@@ -398,13 +398,26 @@ impl Session {
                 continue;
             }
             target.push(match w {
-                ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
+                ir::RelationWhere::Value {
+                    related: p,
+                    text,
+                    literal,
+                    ..
+                } => FieldFilter {
                     equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
-                    expr: self
-                        .parse_filter_text(text, &related.fields[*p].ty)
-                        .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    // On a FlowField of the related table the literal reading is not measured.
+                    expr: match literal
+                        .as_deref()
+                        .filter(|_| !self.is_flow_field(related.object, *p))
+                        .and_then(|l| self.relation_literal(l, text, &related.fields[*p].ty))
+                    {
+                        Some(one) => one,
+                        None => self
+                            .parse_filter_text(text, &related.fields[*p].ty)
+                            .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    },
                     group: 0,
                 },
                 ir::RelationWhere::Field { related: p, own } => FieldFilter {
