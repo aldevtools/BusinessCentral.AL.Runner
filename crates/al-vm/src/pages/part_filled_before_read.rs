@@ -27,11 +27,19 @@ impl Session {
         filled.then(|| self.page_rec(st).borrow().working_copy())
     }
 
-    /// Whether the part and its host are of the measured kinds. No cell's part declares OnAfterGetCurrRecord.
+    /// Whether the part and its host are of the measured kinds. Every cell's part declares OnAfterGetRecord and none
+    /// OnAfterGetCurrRecord; no cell has a page extension with triggers on either page.
     pub(super) fn filled_part_is_measured(&self, st: &St) -> bool {
         self.is_find_and_next_list_part(st)
+            && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
+            && !self.extension_declares_triggers(st)
             && self.part_host_is_measured(st)
+    }
+
+    fn extension_declares_triggers(&self, st: &St) -> bool {
+        let engine = self.engine();
+        !page_of(&engine, st).ext_triggers.is_empty()
     }
 
     /// The host kinds the cells open the part on: Card, Document, ListPlus and List
@@ -43,6 +51,9 @@ impl Session {
         };
         use al_ir::PageType::{Card, Document, List, ListPlus};
         // A Card shown as a part fails in BC with "Server page is already open.": only a top-level host is measured.
+        if self.extension_declares_triggers(&host) {
+            return false;
+        }
         let plain = {
             let h = host.borrow();
             h.mode != PageMode::New && !h.lookup && h.host.is_none()
@@ -208,10 +219,12 @@ impl Session {
         let key = self.row_key(&rec)?;
         let held = {
             let fields = rec.borrow().fields.to_vec();
-            st.borrow()
-                .window
-                .iter()
-                .any(|w| Self::same_key(&w.key, &key) && Self::same_key(&w.shown, &fields))
+            // Identity, not AL equality: a Blob compares with nothing, and what is asked is whether the field is as it was.
+            st.borrow().window.iter().any(|w| {
+                Self::same_key(&w.key, &key)
+                    && w.shown.len() == fields.len()
+                    && w.shown.iter().zip(&fields).all(|(a, b)| a.identical(b))
+            })
         };
         st.borrow_mut().filled_cursor_key = if held { key } else { Vec::new() };
         Ok(())

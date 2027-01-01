@@ -381,3 +381,361 @@ page 54030 "NB34 Three Parts Host"
         CurrPage.P0.Page.Fill(); CurrPage.P1.Page.Fill(); CurrPage.P2.Page.Fill();
     end;
 }
+
+table 54002 "NB34 Blob Row" { fields { field(1; "Line No."; Integer) { } field(2; Qty; Integer) { } field(3; Note; Blob) { } } keys { key(PK; "Line No.") { } } }
+
+page 54007 "NB34 No Row Trigger"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54031 "NB34 No Row Trigger Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 No Row Trigger") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54008 "NB34 Blob Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Blob Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54032 "NB34 Blob Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Blob Lines") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54009 "NB34 Key Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+        if Rec."Line No." = 2 then
+            Rec."Line No." := 20;
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54033 "NB34 Key Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Key Lines") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54010 "NB34 View Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        if Steps < 0 then
+            Rec.SetFilter("Line No.", '>0');
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54034 "NB34 View Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 View Lines") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54011 "NB34 Hide Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54035 "NB34 Hide Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Hide Lines") { Visible = Show; } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin Show := false; end; } } }
+    var
+        Show: Boolean;
+
+    trigger OnInit()
+    begin
+        Show := true;
+    end;
+
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54012 "NB34 Veto Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54036 "NB34 Veto Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Veto Lines") { } } }
+    actions { area(Processing) { action(Shut) { trigger OnAction() begin CurrPage.Close(); end; } } }
+    var
+        Vetoed: Boolean;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        if Vetoed then
+            exit(true);
+        Vetoed := true;
+        exit(false);
+    end;
+
+    trigger OnOpenPage()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Setup: Codeunit "NB34 Setup";
+    begin
+        if not Setup.FillOnOpen() then
+            CurrPage.P.Page.Fill();
+    end;
+}
+

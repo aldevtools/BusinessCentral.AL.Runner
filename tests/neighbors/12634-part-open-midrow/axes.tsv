@@ -2,6 +2,9 @@
 part page type	cells	ListPart
 find triggers	cells	both
 part OnAfterGetCurrRecord	cells	false
+part OnAfterGetRecord	cells	true
+extension triggers	cells	false
+Rec inside the view	cells	true
 view order	cells	ascending
 read of the part	cells	first
 host page type	cells	Card|Document|ListPlus|List

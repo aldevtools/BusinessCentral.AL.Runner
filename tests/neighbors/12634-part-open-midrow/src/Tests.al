@@ -314,4 +314,78 @@ codeunit 54040 "NB34 Tests"
     begin
         Error('boom');
     end;
+
+    [Test]
+    procedure NoRowTriggerOnRowThree()
+    var
+        Card: TestPage "NB34 No Row Trigger Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure BlobPartWalksAndCloses()
+    var
+        Card: TestPage "NB34 Blob Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        if Card.P.Previous() then
+            Error('Previous on the first row answered true');
+        Card.P.Next();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TriggerWritesKeyThenClose()
+    var
+        Card: TestPage "NB34 Key Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.P.First();
+        Card.P.Next();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure TriggerChangesView()
+    var
+        Card: TestPage "NB34 View Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure PartHiddenAfterOpen()
+    var
+        Card: TestPage "NB34 Hide Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Shut.Invoke();
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('VetoedOkHandler')]
+    procedure VetoedCloseThenClose()
+    var
+        Head: Record "NB34 Head";
+    begin
+        Seed(3, 3, false);
+        Head.Get('A');
+        Page.RunModal(Page::"NB34 Veto Host", Head);
+    end;
+
+    [ModalPageHandler]
+    procedure VetoedOkHandler(var Card: TestPage "NB34 Veto Host")
+    begin
+        Card.OK().Invoke();
+    end;
 }

@@ -75,3 +75,9 @@ part read again	true	NOT MEASURED no cell closes after a second read
 cursor row at close	18	corpus-pr3179:"PHF Part Open Tests"/Card_MovedToRowEighteenOfNineteen_CloseReadsRowEighteen
 cursor row at close	19	corpus-pr3179:"PHF Part Open Tests"/Card_PartFilledOnRowNineteenOfTwenty_CloseReadsRowNineteen
 cursor row at close	20	corpus-pr3179:"PHF Part Open Tests"/Card_PartFilledOnRowTwentyOfTwenty_CloseReadsRowTwenty
+part OnAfterGetRecord	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+part OnAfterGetRecord	false	NOT MEASURED every cell part declares it
+extension triggers	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+extension triggers	true	NOT MEASURED no cell extends the part or the host
+Rec inside the view	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree
+Rec inside the view	false	NOT MEASURED no cell leaves Rec outside the view

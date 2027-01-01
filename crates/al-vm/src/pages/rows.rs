@@ -1087,6 +1087,13 @@ impl Session {
             }
         }
         if let Some(view) = first_of_part.filter(|_| filled_part) {
+            // A Rec outside the part's view is moved by the first find: no cell measures that.
+            let start = self.table(&rec)?.primary_key(&view.fields);
+            if !Self::same_key(&start, &forward[0].key) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose Rec is outside its view (not pinned)",
+                );
+            }
             if !Self::same_view(&rec.borrow(), &view) {
                 return unsupported(
                     "the open read of a part with OnFindRecord and OnNextRecord whose triggers change the view (not pinned)",
