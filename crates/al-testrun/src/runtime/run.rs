@@ -2052,8 +2052,9 @@ impl Start<'_> {
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
-    /// could not run) and those BC's run of an earlier codeunit can have left otherwise (`Carried::may_write`). `None` when a manual binding of an earlier codeunit moved
-    /// into the codeunit's session, or the open did not end. What the open relied on marks every later codeunit's tests through its own open.
+    /// could not run) and those BC's run of an earlier codeunit can have left otherwise (`Left::not_for_the_ask`). `None`
+    /// when a manual binding of an earlier codeunit moved into the codeunit's session, or the open did not end. What the
+    /// open relied on marks every later codeunit's tests through its own open.
     fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<super::not_run_link::AtStart> {
         let moved = self.moved.clone()?;
         let s = &self.steps;

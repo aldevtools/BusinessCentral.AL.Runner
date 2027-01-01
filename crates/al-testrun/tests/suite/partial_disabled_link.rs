@@ -777,7 +777,7 @@ codeunit 51806 "Earlier Partial"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     {earlier onrun}
-    [Test] procedure StopsEarly() var Source: Record "Source Row"; Plain: Record "Plain Row"; Any: RecordRef; begin {stop} {earlier} end;
+    [Test] procedure StopsEarly() var Plain: Record "Plain Row"; {variable} begin {stop} {earlier} end;
 }
 codeunit 51807 "Asking Partial"
 {
@@ -803,23 +803,28 @@ codeunit 51849 "Switch Reader"
 fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_written_keeps_the_full_reach() {
     const STOP: &str = "trigger OnRun() begin Error('stopped'); end;";
     let setup = "if TableId = Database::\"Asked Row\" then if not Switch.IsEmpty() then OnDatabaseInsert := true;";
-    for (earlier, known) in [
-        ("Source.Insert();", false),
-        ("Source.Rename('B');", false),
-        ("Source.Modify();", false),
+    const SOURCE: &str = "Source: Record \"Source Row\";";
+    for (variable, earlier, known) in [
+        (SOURCE, "Source.Insert();", false),
+        (SOURCE, "Source.Rename('B');", false),
+        (SOURCE, "Source.Modify();", false),
         // It can have written any table.
-        ("Any.Open(StrLen(Source.K) + 1); Any.Modify();", false),
+        ("Any: RecordRef;", "Any.Open(StrLen(Plain.K) + 1); Any.Modify();", false),
         // Nothing it can run writes the switch.
-        ("Plain.Insert();", true),
+        ("", "Plain.Insert();", true),
+        // Nor here, but a record variable brings the subscribers of its table's events into a reach (`written.rs` `slot`):
+        // main's answer stays.
+        (SOURCE, "Plain.Insert();", false),
     ] {
         for (earlier_onrun, onrun) in [("", ""), ("", STOP), (STOP, "")] {
             let more = ASKED
                 .replace("{earlier onrun}", earlier_onrun)
-                .replace("{stop}", "if Source.K = '' then Error('early');")
+                .replace("{variable}", variable)
+                .replace("{stop}", "if Plain.K = '' then Error('early');")
                 .replace("{onrun}", onrun)
                 .replace("{earlier}", earlier);
             let o = outcomes_of("Partial Row", "", setup, &more);
-            let shape = format!("{earlier} [{earlier_onrun}] [{onrun}]: {o:?}");
+            let shape = format!("{variable} {earlier} [{earlier_onrun}] [{onrun}]: {o:?}");
             assert_ne!(outcome(&o, "StopsEarly"), &Outcome::Pass, "{shape}");
             assert_ne!(outcome(&o, "AsksTheSetup"), &Outcome::Pass, "{shape}");
             for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
@@ -829,6 +834,45 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
             // can write without naming it is not.
             let reader = outcome(&o, "ReadsTheSwitch");
             assert_eq!(reader == &Outcome::Pass, earlier_onrun.is_empty() || known, "{shape}");
+        }
+    }
+}
+
+/// A codeunit that ran to its end, but from what an earlier one left not known or after a refused step, can have taken
+/// another branch than in BC: the trigger setup may not read what its other branches write either.
+#[test]
+fn a_trigger_setup_that_reads_a_table_a_codeunit_after_an_unknown_state_can_have_written_keeps_the_full_reach() {
+    const FIRST: &str = r#"
+codeunit 51805 "Leaves Plain Rows"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    {first onrun}
+    [Test] procedure LeavesARow() var Plain: Record "Plain Row"; begin Plain.Insert(); Commit(); {end} end;
+}
+"#;
+    // Refused while it runs, so its reach stays known.
+    const REFUSED: &str = "trigger OnRun() begin Sleep(-1); end;";
+    let setup = "if TableId = Database::\"Asked Row\" then if not Switch.IsEmpty() then OnDatabaseInsert := true;";
+    for (first_onrun, end, middle_runs) in [("", "Error('early');", false), (REFUSED, "", true)] {
+        for (variable, other_branch, known) in [
+            ("Source: Record \"Source Row\";", "Source.Insert();", false),
+            ("", "exit;", true),
+        ] {
+            let first = FIRST.replace("{first onrun}", first_onrun).replace("{end}", end);
+            let more = ASKED
+                .replace("{earlier onrun}", "")
+                .replace("{variable}", variable)
+                .replace("{stop}", "if Plain.Count() > 5 then")
+                .replace("{onrun}", "")
+                .replace("{earlier}", other_branch);
+            let o = outcomes_of("Partial Row", "", setup, &(first + &more));
+            let shape = format!("[{first_onrun}] {other_branch}: {o:?}");
+            assert_eq!(outcome(&o, "LeavesARow") == &Outcome::Pass, middle_runs, "{shape}");
+            assert_eq!(outcome(&o, "StopsEarly") == &Outcome::Pass, middle_runs, "{shape}");
+            assert_ne!(outcome(&o, "AsksTheSetup"), &Outcome::Pass, "{shape}");
+            assert_eq!(outcome(&o, "ReadsTheWholeRow") == &Outcome::Pass, known, "{shape}");
         }
     }
 }

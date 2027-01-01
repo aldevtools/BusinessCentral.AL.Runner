@@ -128,4 +128,18 @@ mod tests {
         assert_eq!(unknown_tables(&after), own);
         assert!(unknown_tables(&partial()).is_empty());
     }
+
+    /// After a discovery pass that did not run to its end the ask may read no table, whatever ran between. No AL case shows
+    /// it: an OnRun's writes after the pass are taken back, so no later link writes a table the pass left known.
+    #[test]
+    fn after_a_discovery_pass_that_did_not_end_the_ask_may_read_no_table() {
+        let mut whole = carry(&BTreeSet::from([1]), Unnamed::default());
+        assert_eq!(not_for_the_ask(&whole), Unnamed::Only(BTreeSet::new()));
+        follow(
+            &mut whole,
+            &super::super::super::discovery::not_known("a panic"),
+            Ran::Known,
+        );
+        assert_eq!(not_for_the_ask(&whole), Unnamed::Any);
+    }
 }
