@@ -578,6 +578,178 @@ codeunit 97105 "NB MDD Tests"
         Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
     end;
 
+    // A MediaSet.ImportFile through a record of the other company: the set has no known company any more.
+    [Test]
+    procedure CompanyImportStreamThenImportFile()
+    var
+        Row: Record "NB MDD Set Only";
+        Other: Record "NB MDD Set Only";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+        OutF: File;
+        Path: Text;
+    begin
+        Pictures(Row);
+        // a set of one picture: an ImportFile into a set of two is refused
+        Row.DeleteAll();
+        Clear(Row.Pics);
+        Stream(InS, Temp, 'one');
+        Row.Pics.ImportStream(InS, 's');
+        Row.Insert();
+        Elsewhere(Other, Row);
+        Path := TemporaryPath() + 'nbmdd.txt';
+        OutF.TextMode(true);
+        OutF.Create(Path);
+        OutF.Write('there');
+        OutF.Close();
+        Other.Pics.ImportFile(Path, 's');
+        Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
+    end;
+
+    local procedure NestedClear(ByRecordRef: Boolean)
+    var
+        Row: Record "NB MDD Nested";
+        Second: Record "NB MDD Nested";
+        Temp: Record "NB MDD Blob";
+        Nested: Codeunit "NB MDD Nested Clear";
+        InS: InStream;
+    begin
+        Nested.Reset(ByRecordRef);
+        Row."No." := 1;
+        Stream(InS, Temp, 'n');
+        Row.Content.ImportStream(InS, 'a.txt');
+        Row.Insert();
+        Second."No." := 2;
+        Second.Content := Row.Content;
+        Second.Insert();
+        Row.Delete(true);
+        Done(Format(Row.Content.HasValue()));
+    end;
+
+    // Another row held the Media at the delete, and no row holds it after the event: the read carries the id.
+    [Test]
+    procedure DeleteWithNestedClearOfTheOtherHolder()
+    begin
+        NestedClear(false);
+    end;
+
+    [Test]
+    procedure DeleteWithNestedRecordRefClearOfTheOtherHolder()
+    begin
+        NestedClear(true);
+    end;
+
+    // Main's answer: a row of another table holds the cleared Media.
+    [Test]
+    procedure ModifyClearsMediaHeldByAnotherTable()
+    var
+        Row: Record "NB MDD Plain";
+        Holder: Record "NB MDD Silent";
+    begin
+        Plain(Row, 1);
+        Holder."No." := 1;
+        Holder.Content := Row.Content;
+        Holder.Insert();
+        Clear(Row.Content);
+        Row.Modify();
+        Done(Format(Holder.Content.HasValue()));
+    end;
+
+    // Main's answer: another field of the row holds the cleared Media.
+    [Test]
+    procedure ModifyClearsMediaHeldByAnotherField()
+    var
+        Row: Record "NB MDD Two Media";
+        Temp: Record "NB MDD Blob";
+        InS: InStream;
+    begin
+        Row."No." := 1;
+        Stream(InS, Temp, 'f');
+        Row.Content.ImportStream(InS, 'a.txt');
+        Row.Other := Row.Content;
+        Row.Insert();
+        Clear(Row.Content);
+        Row.Modify();
+        Done(Format(Row.Other.HasValue()));
+    end;
+
+    // Main's answer: a row of another table holds the cleared MediaSet.
+    [Test]
+    procedure ModifyClearsSetHeldByAnotherTable()
+    var
+        Row: Record "NB MDD Plain";
+        Holder: Record "NB MDD Set Only";
+    begin
+        Plain(Row, 1);
+        Holder.DeleteAll();
+        Holder."No." := 1;
+        Holder.Pics := Row.Pics;
+        Holder.Insert();
+        Clear(Row.Pics);
+        Row.Modify();
+        Done(Format(Holder.Pics.Count()));
+    end;
+
+    // Main's answer: a replaced MediaSet keeps its items.
+    [Test]
+    procedure ModifyReplacesSet()
+    var
+        Row: Record "NB MDD Plain";
+        Old: Record "NB MDD Plain";
+    begin
+        Plain(Row, 2);
+        Old.Get(2);
+        Row.Get(1);
+        Old.Pics := Row.Pics;
+        Row.Get(2);
+        Row.Pics := Old.Pics;
+        Old.Get(2);
+        Row.Modify();
+        Done(Format(Old.Pics.Count()));
+    end;
+
+    // Main's answer: the record called ChangeCompany.
+    [Test]
+    procedure ChangeCompanyDeleteWithEvent()
+    var
+        Row: Record "NB MDD Watched";
+    begin
+        Watched(Row, 1);
+        Row.ChangeCompany(CompanyName());
+        Row.Get(1);
+        Row.Delete(true);
+        Done(Seen.Get() + Format(Row.Content.HasValue()));
+    end;
+
+    // Main's answer: a ModifyAll that replaces the Media of a row.
+    [Test]
+    procedure ModifyAllReplacesWithEvent()
+    var
+        Row: Record "NB MDD Watched";
+        Old: Record "NB MDD Watched";
+        Donor: Record "NB MDD Plain";
+    begin
+        Plain(Donor, 1);
+        Watched(Row, 1);
+        Old.Get(1);
+        Row.ModifyAll(Content, Donor.Content, true);
+        Done(Seen.Get() + Format(Old.Content.HasValue()));
+    end;
+
+    // Main's answer: a ModifyAll that clears the Media of a row.
+    [Test]
+    procedure ModifyAllClearsPlain()
+    var
+        Row: Record "NB MDD Plain";
+        Old: Record "NB MDD Plain";
+        Blank: Record "NB MDD Plain";
+    begin
+        Plain(Row, 1);
+        Old.Get(1);
+        Row.ModifyAll(Content, Blank.Content);
+        Done(Format(Old.Content.HasValue()));
+    end;
+
     // Last: it was refused on an earlier head, and a refusal marks every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()

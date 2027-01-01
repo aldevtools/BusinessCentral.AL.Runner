@@ -19,6 +19,11 @@ use super::delete_all_media::{MediaHeld, StatementMedia};
 use super::sql_range::ModifyCaller;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::media::BeforeRule;
+
+/// The refusal of a write that lets go of a shared MediaSet without the rule.
+const SHARED_SET: &str =
+    "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)";
 
 /// What the answer without the rule does with the items of a write, for the marks.
 #[derive(Clone, Copy, PartialEq)]
@@ -93,10 +98,8 @@ impl Session {
             }
         }
         for (pos, set) in held.sets {
-            if self.row_holds_guid(cx, t, pos, set)? {
-                return unsupported(
-                    "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
-                );
+            if self.delete_was_refused(set) || self.row_holds_guid(cx, t, pos, set)? {
+                return unsupported(SHARED_SET);
             }
             let items = self.set_items(set);
             for &item in &items {
@@ -133,7 +136,8 @@ impl Session {
     }
 
     /// A row of another table, company or field than field `pos` of `t` holds `id`, or another MediaSet lists it or one of
-    /// its items. No cell of the two probes has such a holder.
+    /// its items. No cell of the two probes has such a holder. A value that such a write dropped before counts too
+    /// (`leave_rule`).
     fn held_elsewhere(
         &mut self,
         cx: &al_data::AccessContext,
@@ -142,6 +146,13 @@ impl Session {
         id: [u8; 16],
     ) -> Result<bool, Signal> {
         let items = self.set_items(id);
+        {
+            let marks = self.media.before_rule.borrow();
+            let unserved = |i: &[u8; 16]| marks.get(i).is_some_and(|m| m.unserved);
+            if unserved(&id) || items.iter().any(unserved) {
+                return Ok(true);
+            }
+        }
         let listed = |(s, members): (&[u8; 16], &Vec<[u8; 16]>)| {
             *s != id && (members.contains(&id) || items.iter().any(|i| members.contains(i)))
         };
@@ -188,6 +199,9 @@ impl Session {
                 if before == Before::Removes && self.row_holds_guid(cx, t, pos, set)? {
                     // Refused without the rule, so every answer after it rests on the assumption.
                     assume(Assumption::MediaReleasedAfterDeleteEvents);
+                    for item in self.set_items(set) {
+                        self.mark(item, |mark| mark.refused = true);
+                    }
                 }
                 for item in self.set_items(set) {
                     self.mark_before(item, before);
@@ -200,21 +214,7 @@ impl Session {
 
     /// Records whether the answer without the rule has the media `id` after this write.
     fn mark_before(&self, id: [u8; 16], before: Before) {
-        let there = before == Before::Keeps;
-        let mut marks = self.media.before_rule.borrow_mut();
-        match marks.get_mut(&id) {
-            Some(mark) => mark.there &= there,
-            None if self.media.objects.borrow().contains_key(&id) => {
-                marks.insert(
-                    id,
-                    al_builtins::media::BeforeRule {
-                        there,
-                        committed: false,
-                    },
-                );
-            }
-            None => {}
-        }
+        self.mark(id, |mark| mark.there &= before == Before::Keeps);
     }
 
     /// The end of a Modify of one row: the release of the statement of its own, when it has one.
@@ -324,62 +324,121 @@ impl Session {
         };
         let (mut was, now) = (MediaHeld::of_row(t, old), MediaHeld::of_row(t, row));
         was.media.retain(|held| !now.media.contains(held));
-        was.sets.retain(|(pos, _)| now.sets.iter().all(|(n, _)| n != pos));
+        was.sets.retain(|held| !now.sets.contains(held));
         if was.is_empty() {
             return Ok(None);
         }
-        let (media, mut cleared): (Vec<_>, Vec<_>) = was
-            .media
-            .into_iter()
-            .partition(|(pos, _)| now.media.iter().any(|(n, _)| n == pos));
+        let replaces = |(pos, _): &(usize, _)| now.media.iter().chain(&now.sets).any(|(n, _)| n == pos);
+        let (replaced, mut cleared): (Vec<_>, Vec<_>) = was.media.into_iter().partition(replaces);
+        let (replaced_sets, cleared_sets): (Vec<_>, Vec<_>) = was.sets.into_iter().partition(replaces);
         let replaced = MediaHeld {
-            media,
+            media: replaced,
             sets: Vec::new(),
         };
-        if modify_all_row || !self.follows_statement_rule(t, rec) {
+        self.leave_rule(
+            cx,
+            t,
+            &MediaHeld {
+                media: Vec::new(),
+                sets: replaced_sets,
+            },
+        )?;
+        let follows = !modify_all_row && self.follows_statement_rule(t, rec);
+        cleared.retain(|(_, id)| !self.is_stored_tenant_media_id(*id));
+        let mut cleared = MediaHeld {
+            media: cleared,
+            sets: cleared_sets,
+        };
+        if !follows || caller != ModifyCaller::Statement {
+            self.leave_rule(cx, t, &std::mem::take(&mut cleared))?;
+        }
+        if !follows {
             self.release_at_store_write(cx, t, replaced)?;
             return Ok(None);
         }
         for &(_, id) in &replaced.media {
             self.refuse_stored_tenant_media(id)?;
         }
-        let (free, held) = self.split_held(cx, t, replaced)?;
-        self.release_at_store_write(cx, t, held)?;
+        let (replaced, elsewhere) = self.split_elsewhere(cx, t, replaced)?;
+        self.release_at_store_write(cx, t, elsewhere)?;
         let own = StatementMedia::default();
-        self.note_row(cx, t, &own, free, Before::Removes)?;
-        if caller == ModifyCaller::Statement {
-            cleared.retain(|(_, id)| !self.is_stored_tenant_media_id(*id));
-            let sets = if was.sets.len() == 1 { was.sets } else { Vec::new() };
-            let (media, _) = self.split_held(
-                cx,
-                t,
-                MediaHeld {
-                    media: cleared,
-                    sets: Vec::new(),
-                },
-            )?;
-            let (sets, _) = self.split_held(cx, t, MediaHeld { media: Vec::new(), sets })?;
-            self.note_row(cx, t, &own, sets, Before::Keeps)?;
-            // FO_ClearedField pins it: no mark.
-            own.note(media, |set| self.set_items(set));
+        let replaced = self.without_held(cx, t, replaced)?;
+        self.note_row(cx, t, &own, replaced, Before::Removes)?;
+        let (mut cleared, mut elsewhere) = self.split_elsewhere(cx, t, cleared)?;
+        if cleared.sets.len() + elsewhere.sets.len() > 1 {
+            elsewhere.sets.append(&mut cleared.sets);
         }
+        self.leave_rule(cx, t, &elsewhere)?;
+        let MediaHeld { media, sets } = self.without_held(cx, t, cleared)?;
+        let sets = MediaHeld {
+            media: Vec::new(),
+            sets,
+        };
+        self.note_row(cx, t, &own, sets, Before::Keeps)?;
+        // FO_ClearedField pins it: no mark.
+        let media = MediaHeld {
+            media,
+            sets: Vec::new(),
+        };
+        own.note(media, |set| self.set_items(set));
         Ok(Some(own))
     }
 
-    /// Splits `held` into the values nothing holds any more and those a stored row or another MediaSet holds.
-    fn split_held(
+    /// The values of `held` that no stored row of `t` holds in the same field.
+    fn without_held(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         held: MediaHeld,
-    ) -> Result<(MediaHeld, MediaHeld), Signal> {
-        let (mut free, mut other) = self.split_elsewhere(cx, t, held)?;
-        for (from, to) in [(&mut free.media, &mut other.media), (&mut free.sets, &mut other.sets)] {
-            for (pos, id) in std::mem::take(from) {
-                let into = if self.row_holds_guid(cx, t, pos, id)? { &mut *to } else { &mut *from };
-                into.push((pos, id));
+    ) -> Result<MediaHeld, Signal> {
+        let mut free = MediaHeld::default();
+        for (from, to) in [(held.media, &mut free.media), (held.sets, &mut free.sets)] {
+            for (pos, id) in from {
+                if !self.row_holds_guid(cx, t, pos, id)? {
+                    to.push((pos, id));
+                }
             }
         }
-        Ok((free, other))
+        Ok(free)
+    }
+
+    /// A Modify the rule does not serve dropped `held`, and the items stay: a later write lets go of them without the rule
+    /// too. An item of a shared MediaSet whose Delete the rule served is refused once no row holds the set, as that Delete
+    /// was without the rule.
+    fn leave_rule(&mut self, cx: &al_data::AccessContext, t: &TableDef, held: &MediaHeld) -> Result<(), Signal> {
+        let mut ids: Vec<_> = held.media.iter().map(|&(_, id)| id).collect();
+        for &(pos, set) in &held.sets {
+            if self.delete_was_refused(set) && !self.row_holds_guid(cx, t, pos, set)? {
+                return unsupported(SHARED_SET);
+            }
+            ids.extend(self.set_items(set));
+        }
+        for id in ids {
+            self.mark(id, |mark| mark.unserved = true);
+        }
+        Ok(())
+    }
+
+    /// The rule served a Delete of a row that shared `set`, which is refused without it.
+    fn delete_was_refused(&self, set: [u8; 16]) -> bool {
+        let marks = self.media.before_rule.borrow();
+        self.set_items(set).iter().any(|i| marks.get(i).is_some_and(|m| m.refused))
+    }
+
+    /// Changes the mark of the media `id`, a new one when it has none. A media that is not stored gets none.
+    fn mark(&self, id: [u8; 16], change: impl FnOnce(&mut BeforeRule)) {
+        if let Some(mark) = self.media.before_rule.borrow_mut().get_mut(&id) {
+            return change(mark);
+        }
+        if self.media.objects.borrow().contains_key(&id) {
+            let mut mark = BeforeRule {
+                there: true,
+                refused: false,
+                unserved: false,
+                committed: false,
+            };
+            change(&mut mark);
+            self.media.before_rule.borrow_mut().insert(id, mark);
+        }
     }
 }

@@ -138,6 +138,47 @@ codeunit 97104 "NB MDD Seen"
     end;
 }
 
+// The delete event of row 1 clears the Media of row 2, which holds the same one.
+table 97111 "NB MDD Nested"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Content; Media) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 97112 "NB MDD Nested Clear"
+{
+    SingleInstance = true;
+
+    var
+        ByRecordRef: Boolean;
+
+    procedure Reset(NewByRecordRef: Boolean)
+    begin
+        ByRecordRef := NewByRecordRef;
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"NB MDD Nested", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "NB MDD Nested")
+    var
+        Second: Record "NB MDD Nested";
+        Ref: RecordRef;
+    begin
+        if Rec."No." <> 1 then
+            exit;
+        Second.Get(2);
+        Clear(Second.Content);
+        if ByRecordRef then begin
+            Ref.GetTable(Second);
+            Ref.Modify();
+        end else
+            Second.Modify();
+    end;
+}
+
 // Delete and Modify events that read no media, unless a test asks for the Tenant Media count.
 table 97106 "NB MDD Silent"
 {

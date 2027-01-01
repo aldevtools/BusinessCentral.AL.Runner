@@ -311,6 +311,10 @@ pub enum MemberFrom {
 pub struct BeforeRule {
     /// It is in Tenant Media.
     pub there: bool,
+    /// The rule served a Delete of a row whose MediaSet with this item another row held: refused without the rule.
+    pub refused: bool,
+    /// A write the rule does not serve dropped it: later writes let go of it without the rule too.
+    pub unserved: bool,
     /// A Commit ran since: a rollback leaves the mark.
     pub committed: bool,
 }
