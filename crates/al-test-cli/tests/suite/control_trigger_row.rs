@@ -1142,12 +1142,10 @@ fn nothing_of_the_changed_row_is_left_after_a_reopen() {
         "No Yes 2:n2 / TM1=x|1=n1 2=n2 3=n3 |",
     );
     let records = temporary_page("List", "SV Row", "ModifyAllowed = false; InsertAllowed = false;", "");
-    steps_end_with(
-        &records,
-        "MODIFY",
-        "DD CLOSE OPEN NEXT SHOW CLOSE",
-        "Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |1=n1 2=n2 3=n3 |",
-    );
+    // Nobody reads the error Close records, so the test carries no assumption.
+    let seen = observed_with(&records, GO, "begin Go('MODIFY', 'DD CLOSE OPEN NEXT SHOW CLOSE'); end;");
+    let expected = "OBS<Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |1=n1 2=n2 3=n3 |>";
+    assert_eq!(seen, (expected.into(), false));
 }
 
 /// Cells H7_B3_XM_Close, H7_B3_XM_Next: an action stored the row of a temporary table with a Blob, the page has nothing left to save.

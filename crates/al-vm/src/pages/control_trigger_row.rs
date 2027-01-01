@@ -227,6 +227,7 @@ impl Session {
             && !is_stored
             && self.is_list(st)
             && self.list_read_runs_get_record(st)
+            && !self.get_record_runs_no_code(st)
         {
             return Ok(None);
         }
@@ -430,15 +431,10 @@ impl Session {
     pub(super) fn runs_after_go_to_key(&mut self, st: &St, m: PageMethod) -> Result<bool, Signal> {
         if !matches!(m, PageMethod::DrillDown | PageMethod::AssistEdit | PageMethod::Lookup)
             || self.changed_row_rule(st)?.is_none()
-            || self.ext_declares(st, &["onaftergetrecord"])
         {
             return Ok(false);
         }
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let empty = (page_of(&engine, st).triggers.iter())
-            .filter(|(n, _)| n == "onaftergetrecord")
-            .all(|(_, r)| pinned_shape::code_stmts(&engine.program, object, *r).is_empty());
+        let empty = self.get_record_runs_no_code(st);
         let rec = self.page_rec(st);
         let as_read = self
             .stored_row(&rec)?
@@ -447,6 +443,19 @@ impl Session {
             assume(Assumption::PageKeepsRowOfControlTrigger);
         }
         Ok(empty && as_read)
+    }
+
+    /// Whether no extension of the page has an OnAfterGetRecord and the page's own, if any, has no code statement.
+    fn get_record_runs_no_code(&self, st: &St) -> bool {
+        const GET: &str = "onaftergetrecord";
+        if self.ext_declares(st, &[GET]) {
+            return false;
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        (page_of(&engine, st).triggers.iter())
+            .filter(|(n, _)| n == GET)
+            .all(|(_, r)| pinned_shape::code_stmts(&engine.program, object, *r).is_empty())
     }
 
     /// The changed row while the page still stands on it and nothing but the trigger changed it, on the page or in the table.
