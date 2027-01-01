@@ -52,6 +52,15 @@ pub(super) enum Receiver {
     Node,
 }
 
+impl Receiver {
+    pub(super) fn of(r: &Option<&mut Value>) -> Receiver {
+        match r {
+            Some(Value::Library(name, _)) if name.as_str() == "XmlNode" => Receiver::Node,
+            _ => Receiver::Own,
+        }
+    }
+}
+
 /// What the node `h` writes, when it is a receiver 77583-77586 measured: an XmlElement, XmlText, XmlComment, XmlCData,
 /// XmlProcessingInstruction or XmlAttribute, through its own type or an XmlNode (77586 forms 21-24, 32, 33: an XmlNode gives
 /// the bytes and error of the node's own type, XmlWriteToStreamReceivers.al:243-:276); a document of [`document_form`]
@@ -375,12 +384,29 @@ pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Opti
     {
         return Ok(Some(kept.clone()));
     }
+    Ok(kept.filter(|_| is_new_stream(&buf, enc)))
+}
+
+/// `WriteTo(OutStream)` of `h` that stops at half of a surrogate pair, `bad`, and raises: writes what was written up to the value,
+/// into the only stream that is measured, an OutStream made without an encoding on an empty Temp Blob, nothing written
+/// (corpus:"Xml Invalid Chars Elem Paths", observations `stream=`). What is written into the Blob after it is refused, and
+/// any look into it unless its bytes are `measured`.
+pub(super) fn keep_before_half(h: &Handle, stream: &mut Value, bad: &Unwritable, measured: bool) -> Result<(), Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(stream))?;
+    let kept = bad.value_start.as_ref().map(|(value, _)| says_utf8(value));
+    match kept.filter(|_| is_new_stream(&b.borrow(), enc)) {
+        Some(kept) => write_kept(h, stream, &kept)?,
+        None => return unsupported("WriteTo of half of a surrogate pair into a stream that is not new (not pinned)"),
+    }
+    crate::stream_after_stop::note_half(&mut b.borrow_mut(), measured);
+    Ok(())
+}
+
+/// Whether `buf` is an empty Temp Blob with one OutStream, made without an encoding, into which nothing was written.
+fn is_new_stream(buf: &crate::stream::BlobBuf, enc: crate::stream::Encoding) -> bool {
     let opens = (buf.line_breaks.out_opens(), buf.line_breaks.empty_opens);
     let empty = (buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
-    if (enc, opens, empty) != (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0)) {
-        return Ok(None);
-    }
-    Ok(kept)
+    (enc, opens, empty) == (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0))
 }
 
 /// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say

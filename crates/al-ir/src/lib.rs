@@ -11,19 +11,27 @@ use serde::{Deserialize, Serialize};
 mod body;
 mod facts;
 mod head;
+mod keys;
 mod objects;
 mod objkind;
 mod positions;
+mod relation;
 pub mod report_layouts;
 pub mod sym;
+mod translation_files;
 pub mod types;
 pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
+pub use keys::listed_names;
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
+pub use relation::{MetaRelationArm, RelationArm, RelationCond, RelationSetBy, RelationWhere};
+pub use translation_files::{
+    TranslationFile, TranslationSource, TranslationSourceRef, UnitState, xliff_hash, xliff_object_kind, xliff_part,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Program {
@@ -460,129 +468,6 @@ impl AppInfo {
             None => &self.translation_files[index],
         }
     }
-}
-
-/// Reads the translation files of an app's package or folder when a translated read needs them (ADR-053 step 2): the BE
-/// Base Application's nl-BE file is 80 MB with 130 000 units, so a run reads a file only on its first translated read, and a
-/// run in 1033 reads none. The front end that loaded the app supplies it (core crates do no OS access, ADR-006).
-pub trait TranslationSource: Send + Sync {
-    /// The translation files (`Translations/*.xlf`, not `*.g.xlf`), sorted by name, without units: name, the target language
-    /// of the file's header, and why the header could not be read.
-    fn files(&self) -> &[TranslationFile];
-    /// File `index` of [`Self::files`] with its units; `error` set when it could not be read.
-    fn file(&self, index: usize) -> &TranslationFile;
-    /// What the files hold, for a source whose content no other key holds (an app folder: the compile cache keys a folder
-    /// by its AL files only). `None`: the key of what the source was read from already holds it (a package).
-    fn identity(&self) -> Option<[u8; 32]> {
-        None
-    }
-}
-
-/// A [`TranslationSource`] as an app carries it: never serialized, never compared.
-#[derive(Clone)]
-pub struct TranslationSourceRef(pub std::sync::Arc<dyn TranslationSource>);
-
-impl std::fmt::Debug for TranslationSourceRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("TranslationSourceRef")
-    }
-}
-
-impl PartialEq for TranslationSourceRef {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-/// The `state` attribute of a unit's `<target>` (XLIFF 1.2), as far as a lookup tells states apart.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UnitState {
-    /// No `state` attribute.
-    #[default]
-    Absent,
-    /// `state="translated"`, as every unit of Microsoft's files.
-    Translated,
-    /// Any other state (`needs-translation`, `final`, ...), as written.
-    Other(String),
-}
-
-/// One translation file of an app (`Translations/<name>.xlf`), ADR-053 step 2.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TranslationFile {
-    /// Path relative to the app.
-    pub name: String,
-    /// Its `target-language` (`nl-BE`).
-    pub target_language: String,
-    /// `(XLIFF unit id, target)` of the units that give a text, sorted by id.
-    pub units: Vec<(String, String)>,
-    /// Why the file could not be read; its language then refuses every translated read.
-    pub error: Option<String>,
-    /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
-    #[serde(default)]
-    pub states: Vec<UnitState>,
-    /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
-    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
-    /// `xliff-irregular-body`).
-    #[serde(default)]
-    pub irregular: bool,
-}
-
-impl TranslationFile {
-    /// The target of unit `id`, when the file gives one.
-    pub fn target(&self, id: &str) -> Option<&str> {
-        self.unit(id).map(|(t, _)| t)
-    }
-
-    /// The target and the state of unit `id`, when the file gives a text for it.
-    pub fn unit(&self, id: &str) -> Option<(&str, &UnitState)> {
-        static ABSENT: UnitState = UnitState::Absent;
-        let i = self.unit_index(id)?;
-        Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
-    }
-
-    /// The position of unit `id` in `units`.
-    fn unit_index(&self, id: &str) -> Option<usize> {
-        self.units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()
-    }
-}
-
-/// The number the AL compiler writes for a name in the id of an XLIFF unit (`Codeunit 414859830 - NamedType 868134460`):
-/// 32-bit FNV-1a over the name's UTF-16LE bytes, read as a signed number, plus 2147483647. Checked on the ids of al-runner
-/// issue 5772 (`HelloLbl` 868134460, `ALR Labels` 414859830, `Rel` 2943620325, `Caption` 2879900210) and on about 2 800
-/// units of Microsoft's generated `.g.xlf` files (BC 29, E-Document Core and others, checked locally).
-pub fn xliff_hash(name: &str) -> i64 {
-    let mut h: u32 = 0x811C_9DC5;
-    for unit in name.encode_utf16() {
-        for b in unit.to_le_bytes() {
-            h ^= u32::from(b);
-            h = h.wrapping_mul(0x0100_0193);
-        }
-    }
-    i64::from(h as i32) + 2_147_483_647
-}
-
-/// `<kind> <hash of name>`, one part of an XLIFF unit id.
-pub fn xliff_part(kind: &str, name: &str) -> String {
-    format!("{kind} {}", xliff_hash(name))
-}
-
-/// The word the XLIFF id of a text of an object of kind `kind` starts with; `None` for a kind not mapped (its texts keep
-/// the step 1 refusal).
-pub fn xliff_object_kind(kind: ObjKind) -> Option<&'static str> {
-    Some(match kind {
-        ObjKind::Table => "Table",
-        ObjKind::TableExtension => "TableExtension",
-        ObjKind::Page => "Page",
-        ObjKind::PageExtension => "PageExtension",
-        ObjKind::Codeunit => "Codeunit",
-        ObjKind::Report => "Report",
-        ObjKind::ReportExtension => "ReportExtension",
-        ObjKind::XmlPort => "XmlPort",
-        ObjKind::Query => "Query",
-        ObjKind::Enum => "Enum",
-        ObjKind::EnumExtension => "EnumExtension",
-        _ => return None,
-    })
 }
 
 /// A `.NET` type declared by a `dotnet { }` block.
@@ -1504,6 +1389,9 @@ pub struct Page {
     /// extensions). The page lists none of them as a control: the test client has no member for them.
     #[serde(default)]
     pub dropped_parts: usize,
+    /// How many of `dropped_parts` are `usercontrol`s.
+    #[serde(default)]
+    pub user_controls: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.
@@ -1881,11 +1769,6 @@ impl Control {
     }
 }
 
-/// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
-/// keys: none written, Normal and Temporary.
-pub fn key_rows_measured(table_type: Option<&str>) -> bool {
-    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
-}
 /// The message and code of an index outside an array, as BC words them.
 pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
 
@@ -1940,16 +1823,6 @@ pub struct Table {
 /// (corpus:"LT Y35 UN Field Rows"/C305_UserNameFieldRows_OwnTable).
 pub fn user_name_field_no(id: u32) -> Option<u32> {
     (2_000_001_005..=2_000_001_008).contains(&id).then(|| id - 1_000)
-}
-
-/// What set a field's `TableRelation`: its declaration (also when nothing did), or the `modify(..)` block of one table
-/// extension, or those of two or more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum RelationSetBy {
-    #[default]
-    Declaration,
-    OneModify,
-    SeveralModifies,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2011,8 +1884,16 @@ pub struct Field {
     /// when a value is validated. Nothing but validation reads them.
     #[serde(default)]
     pub relation_runtime: Vec<RelationArm>,
+    /// The arms of a relation that `modify(..)` blocks mix from arms with and without conditions (`relation_arms` and
+    /// `relation_runtime` empty). Only a Validate that AL code calls reads them.
+    #[serde(default)]
+    pub relation_mixed: Vec<RelationArm>,
+    /// The arms of every text in `relation_texts` that can be read alone, for a relation that no reader applies as a whole
+    /// (`relation_arms` and `relation_runtime` empty). Only a rename reads them, to tell which rows it cannot leave alone.
+    #[serde(default)]
+    pub relation_by_text: Vec<RelationArm>,
     /// The `TableRelation` texts of a field a tableextension's `modify(..)` extended: the base's first, then each
-    /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
+    /// extension's. Empty when the field has at most one. The Field platform table and a rename read them.
     #[serde(default)]
     pub relation_texts: Vec<String>,
     /// What set the field's `TableRelation`. Only the Field platform table reads it.
@@ -2034,13 +1915,24 @@ pub struct Field {
     /// system field. Its app is the app that owns the field's column (test data, ADR-020).
     #[serde(default)]
     pub declared_in: Option<u32>,
-    /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
+    /// Who sets the field's caption, when a table extension does: the declaration, then every table extension whose `modify`
+    /// block sets `Caption` or `CaptionML`, in merge order. The last one gives the text in `properties`. Empty when no
+    /// extension sets it.
     #[serde(default)]
-    pub caption_modified: bool,
+    pub caption_set_by: Vec<CaptionSetBy>,
     /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
     /// order: the last one gives the text in `properties`.
     #[serde(default)]
     pub option_caption_modified_by: Vec<u32>,
+}
+
+/// What one object says about the caption of a field ([`Field::caption_set_by`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptionSetBy {
+    /// The table or table extension.
+    pub object: u32,
+    /// Its `Caption` and `CaptionML` as written; the declaration may have neither.
+    pub properties: Vec<(String, String)>,
 }
 
 impl Field {
@@ -2051,73 +1943,6 @@ impl Field {
             .flat_map(|arm| &arm.conditions)
             .find_map(|c| c.assumes)
     }
-}
-
-/// One arm of a `TableRelation`: `if (Kind = const(A)) Table.Field where(...)`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RelationArm {
-    /// The arm applies when every condition holds (none: always, as the else arm does).
-    pub conditions: Vec<RelationCond>,
-    /// Object index of the related table; `None` when the workspace does not declare it.
-    pub table: Option<usize>,
-    /// The related table as written.
-    pub table_name: String,
-    /// Position of the related field in the related table; `None`: the first primary key field.
-    pub field: Option<usize>,
-    /// Which related rows are valid; `None` when a where() clause is there but not understood.
-    pub wheres: Option<Vec<RelationWhere>>,
-    /// The unprobed assumptions the arm rests on; the VM marks them when a value is validated against it.
-    #[serde(default)]
-    pub assumes: Vec<al_builtins::assumptions::Assumption>,
-}
-
-/// An arm of a relation as the Table Relations Metadata table lists it (see [`Field::relation_meta`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MetaRelationArm {
-    /// Positions of the own fields the arm's conditions name.
-    pub conditions: Vec<usize>,
-    /// Parallel to `conditions`: the condition is `Field = filter(...)`, not `const(...)`.
-    #[serde(default)]
-    pub filters: Vec<bool>,
-    /// Parallel to `conditions`: the Condition Value text the table lists, when it is known: the
-    /// ordinal of a `const` option member, the ordinals of a `filter(A | B)` joined by `|`.
-    #[serde(default)]
-    pub values: Vec<Option<String>>,
-    /// Parallel to `conditions`: for `const(" ")` on an Option with a blank member, that member's position. Lowering leaves a blank
-    /// member that is not the first one without a relation arm (al-sema `blank_const_member`).
-    #[serde(default)]
-    pub blank_member: Vec<Option<usize>>,
-    /// Object index of the related table.
-    pub table: usize,
-    /// Position of the related field; `None`: the first primary key field.
-    pub field: Option<usize>,
-}
-
-/// `Field = const(x)` on the referencing table: `field` is a position in its own field list.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RelationCond {
-    pub field: usize,
-    /// The constant of `Field = const(x)`; for a `filter` condition the filter text as written.
-    pub value: Const,
-    /// `Field = filter(text)`: the arm applies when the field's value passes the filter `value` holds.
-    #[serde(default)]
-    pub filter: bool,
-    /// The unprobed assumption `value` rests on; the VM marks it each time it evaluates the condition.
-    #[serde(default)]
-    pub assumes: Option<al_builtins::assumptions::Assumption>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum RelationWhere {
-    /// `related = const(text)` / `filter(text)` (`filter`): `text` is a filter on the related field.
-    Value {
-        related: usize,
-        text: String,
-        #[serde(default)]
-        filter: bool,
-    },
-    /// `related = field(own)`: the related field equals the referencing row's field.
-    Field { related: usize, own: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2963,32 +2788,5 @@ mod tests {
         let s = Stmt::Assign(Place::BaseGlobal(0), Expr::Const(Const::Integer(1)));
         let back: Stmt = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
-    }
-}
-
-#[cfg(test)]
-mod xliff_tests {
-    use super::*;
-
-    #[test]
-    fn the_xliff_hash_gives_the_ids_of_issue_5772() {
-        for (name, id) in [
-            ("HelloLbl", 868_134_460),
-            ("ALR Labels", 414_859_830),
-            ("ALR Status", 2_458_498_293),
-            ("Rel", 2_943_620_325),
-            ("Caption", 2_879_900_210),
-            ("OptionCaption", 62_802_879),
-        ] {
-            assert_eq!(xliff_hash(name), id, "{name}");
-        }
-        assert_eq!(
-            format!(
-                "{} - {}",
-                xliff_part("Codeunit", "ALR Labels"),
-                xliff_part("NamedType", "HelloLbl")
-            ),
-            "Codeunit 414859830 - NamedType 868134460"
-        );
     }
 }

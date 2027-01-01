@@ -2,7 +2,7 @@
   "bc_build": "27.5.46862.58057",
   "passes": {
     "extra apps: ; dirs: al-language-implied-a, al-language-implied-b, al-language-implied-d, al-language-implied-e, al-language-implied-e4, al-language-implied-c, al-language-implied-e5, al-language-implied-p, al-language-implied-e5p, al-language-implied-h, al-language-implied-e6, al-language-implied-e8, al-language-implied-e2a, al-language-implied-e2b, al-language-implied-h4, al-language-implied-p4": {
-      "baseline_rows": 5461,
+      "baseline_rows": 5695,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -19,7 +19,7 @@
       "tests_run": 23
     },
     "extra apps: ; dirs: al-language-login-a, al-language-login-b, al-language-login-c, al-language-login-d, al-language-login-e, al-language-login-f": {
-      "baseline_rows": 3928,
+      "baseline_rows": 4162,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -36,7 +36,7 @@
       "tests_run": 0
     },
     "extra apps: Tests-TestLibraries, Data Archive; dirs: al-language-xhandler-lib, al-language-xhandler-a, al-language-xhandler-c, al-language-xhandler-d": {
-      "baseline_rows": 5085,
+      "baseline_rows": 5319,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -53,7 +53,7 @@
       "tests_run": 99
     },
     "main": {
-      "baseline_rows": 5452,
+      "baseline_rows": 5686,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -61,16 +61,16 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 8875,
-      "dependency_routines_lowered": 104556,
+      "dependency_routines_lowered": 104668,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34200,
       "objects_lowered": 24479,
       "routines_lowered": 135701,
-      "tests_run": 44095
+      "tests_run": 44710
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
-      "baseline_rows": 4955,
+      "baseline_rows": 5189,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -87,7 +87,7 @@
       "tests_run": 33
     },
     "suite: install-session": {
-      "baseline_rows": 5184,
+      "baseline_rows": 5418,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -104,7 +104,7 @@
       "tests_run": 4
     },
     "total": {
-      "baseline_rows": 30065,
+      "baseline_rows": 31469,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 6,
@@ -112,13 +112,13 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 59,
       "dependency_objects_lowered": 9066,
-      "dependency_routines_lowered": 112434,
+      "dependency_routines_lowered": 112546,
       "objects_from_cache": 0,
       "objects_from_kept": 163310,
       "objects_loaded": 203324,
       "objects_lowered": 29955,
       "routines_lowered": 136520,
-      "tests_run": 44254
+      "tests_run": 44869
     }
   }
 }

@@ -11,7 +11,11 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
+use crate::platform::{cell, column};
+use crate::platform::{columns, set};
+use crate::table_keys::{KeyRow, TableKeys};
 use al_builtins::assumptions::Assumption;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -122,7 +126,7 @@ fn type_name(ty: &RtType) -> Option<String> {
 fn shell_entries(o: &Object, t: &TableDef, key_of: &dyn Fn(u32) -> Vec<(u32, Value)>) -> Entry {
     let mut k = blank(t);
     for (id, v) in key_of(o.id.unwrap_or(0)) {
-        k[pos(t, id)] = v;
+        set!(k, t, id, v);
     }
     Entry::poisoned(
         k,
@@ -207,7 +211,7 @@ pub(super) fn relation_field_no_assumption(
     t: &TableDef,
     row: &[Value],
 ) -> Option<al_builtins::assumptions::Assumption> {
-    let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+    let (Some(Value::Integer(table)), Some(Value::Integer(no))) = (cell(t, row, 1), cell(t, row, 2)) else {
         return None;
     };
     let c = Catalog::new(engine);
@@ -263,8 +267,8 @@ fn table_entries(
             continue;
         }
         let mut r = blank.row();
-        r[pos(t, 1)] = Value::Integer(tid as i32);
-        r[pos(t, 2)] = Value::Integer(f.id as i32);
+        set!(r, t, 1, Value::Integer(tid as i32));
+        set!(r, t, 2, Value::Integer(f.id as i32));
         if system_ids {
             set_field_row_system_id(t, &mut r, tid, f.id);
         }
@@ -283,17 +287,17 @@ fn table_entries(
             // relation without a field that `field_relation` assumes only RelationFieldNo does (issue 10396): a buffer that takes
             // the row carries the mark with the value, and a read of it marks the assumption (`assumed_value`).
             Ok(relation) => out.push(match (f.relation_condition_assumption(), relation) {
-                (Some(a), _) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
+                (Some(a), _) => Entry::ok(r).assuming_in(a, columns(t, &[21, 22])),
                 (None, Some(rest)) if rest.table_too => {
-                    Entry::ok(r).assuming_in(rest.assumption, vec![pos(t, 21), pos(t, 22)])
+                    Entry::ok(r).assuming_in(rest.assumption, columns(t, &[21, 22]))
                 }
-                (None, Some(rest)) => Entry::ok(r).assuming_only_in(rest.assumption, vec![pos(t, 22)]),
+                (None, Some(rest)) => Entry::ok(r).assuming_only_in(rest.assumption, columns(t, &[22])),
                 (None, None) => Entry::ok(r),
             }),
             Err(why) => {
                 let mut k = blank.row();
-                k[pos(t, 1)] = Value::Integer(tid as i32);
-                k[pos(t, 2)] = Value::Integer(f.id as i32);
+                set!(k, t, 1, Value::Integer(tid as i32));
+                set!(k, t, 2, Value::Integer(f.id as i32));
                 out.push(Entry::poisoned(k, why));
             }
         }
@@ -396,12 +400,12 @@ fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank
             r[i] = Value::Unknown(why.clone());
         }
     }
-    r[pos(t, 1)] = Value::Integer(tid as i32);
-    r[pos(t, 3)] = Value::Text(o.name.chars().take(30).collect());
-    r[pos(t, 9)] = Value::Text("BigInteger".into());
-    r[pos(t, 20)] = Value::Text("timestamp".into());
-    r[pos(t, 21)] = Value::Integer(0);
-    r[pos(t, 22)] = Value::Integer(0);
+    set!(r, t, 1, Value::Integer(tid as i32));
+    set!(r, t, 3, Value::Text(o.name.chars().take(30).collect()));
+    set!(r, t, 9, Value::Text("BigInteger".into()));
+    set!(r, t, 20, Value::Text("timestamp".into()));
+    set!(r, t, 21, Value::Integer(0));
+    set!(r, t, 22, Value::Integer(0));
     if let Some(col) = t.fields.iter().position(|x| x.id == 23) {
         r[col] = match &blank.row[col] {
             Value::Option(_, m) => match m.iter().position(|x| x.eq_ignore_ascii_case("Varchar")) {
@@ -411,20 +415,20 @@ fn rowversion_row(o: &Object, schema: &al_ir::Table, t: &TableDef, blank: &Blank
             _ => Value::Unknown(why.clone()),
         };
     }
-    r[pos(t, 24)] = Value::Text("".into());
-    r[pos(t, 25)] = blank.option(t, 25, 0);
-    r[pos(t, 26)] = Value::Text("".into());
-    r[pos(t, 27)] = blank.option(t, 27, 1);
+    set!(r, t, 24, Value::Text("".into()));
+    set!(r, t, 25, blank.option(t, 25, 0));
+    set!(r, t, 26, Value::Text("".into()));
+    set!(r, t, 27, blank.option(t, 27, 1));
     if let Some(col) = t.fields.iter().position(|x| x.name == "IsPartOfPrimaryKey") {
         r[col] = Value::Boolean(false);
     }
-    r[pos(t, 2)] = Value::Integer(0);
-    let name = pos(t, 4);
+    set!(r, t, 2, Value::Integer(0));
+    let name = column(t, 4)?;
     r[name] = Value::Text("timestamp".into());
-    r[pos(t, 5)] = blank.option(t, 5, 17);
-    r[pos(t, 6)] = Value::Integer(8);
-    r[pos(t, 7)] = blank.option(t, 7, 0);
-    r[pos(t, 8)] = Value::Boolean(true);
+    set!(r, t, 5, blank.option(t, 5, 17));
+    set!(r, t, 6, Value::Integer(8));
+    set!(r, t, 7, blank.option(t, 7, 0));
+    set!(r, t, 8, Value::Boolean(true));
     let refuse = (!rowversion_row_pinned(o, tid)).then(|| {
         format!(
             "the Field row of the rowversion (No. 0, timestamp) of table '{}': it is pinned only for tables with TableType Normal, Temporary and CRM and for the platform tables User, Field, Integer and Date (types/AjMisc.al:466-521, metadata/platform-tables/FieldTimestampRowTableTypes.al)",
@@ -598,49 +602,83 @@ fn field_row(
     // SystemId is named `$systemId` (corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform).
     // FieldName is cut to its 30 characters; a tableextension field may have a longer name
     // (corpus:"TableExt Field Modify"/TableExt_FieldNameLongerThan30_NameAndValue).
-    r[pos(t, 4)] = Value::Text(if f.id == 2_000_000_000 {
-        "$systemId".into()
-    } else {
-        f.name.chars().take(30).collect::<String>().into()
-    });
+    set!(
+        r,
+        t,
+        4,
+        Value::Text(if f.id == 2_000_000_000 {
+            "$systemId".into()
+        } else {
+            f.name.chars().take(30).collect::<String>().into()
+        })
+    );
     // App Package ID and App Runtime Package ID: the table's ([`package_columns`]), or the extension's that adds the field
     // ([`extension_packages`]).
     for (col, v) in packages {
         r[*col] = v.clone();
     }
-    r[pos(t, 5)] = blank.option(
+    set!(
+        r,
         t,
         5,
-        type_ordinal(&f.ty).ok_or_else(|| format!("{}: the type is not understood", what()))?,
+        blank.option(
+            t,
+            5,
+            type_ordinal(&f.ty).ok_or_else(|| format!("{}: the type is not understood", what()))?,
+        )
     );
-    r[pos(t, 6)] =
-        Value::Integer(field_len(&f.ty).ok_or_else(|| format!("{}: the length of the type is not pinned", what()))?);
+    set!(
+        r,
+        t,
+        6,
+        Value::Integer(field_len(&f.ty).ok_or_else(|| format!("{}: the length of the type is not pinned", what()))?)
+    );
     // Class: Normal, FlowField, FlowFilter (corpus:"Test Field DC Inheritance", the FlowField case).
     let is_flow_field = !f.stored && !f.flow_filter;
-    r[pos(t, 7)] = blank.option(t, 7, if f.flow_filter { 2 } else { i32::from(is_flow_field) });
+    set!(
+        r,
+        t,
+        7,
+        blank.option(t, 7, if f.flow_filter { 2 } else { i32::from(is_flow_field) })
+    );
     // TableName, Enabled and Field Caption come from the declaration (docs/probes-needed.md, probe batch 5):
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
-    r[pos(t, 3)] = Value::Text(table.name.chars().take(30).collect());
-    r[pos(t, 8)] = Value::Boolean(fprop("Enabled").is_none_or(truthy));
+    set!(r, t, 3, Value::Text(table.name.chars().take(30).collect()));
+    set!(r, t, 8, Value::Boolean(fprop("Enabled").is_none_or(truthy)));
     // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
     // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
     // table's Caption column.
-    r[pos(t, 20)] = match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
-        Ok(c) => Value::Text(c.chars().take(80).collect()),
-        Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
-    };
+    set!(
+        r,
+        t,
+        20,
+        match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
+            Ok(c) => Value::Text(c.chars().take(80).collect()),
+            Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
+        }
+    );
     // Type Name: the type's name, with its length for a Text or Code (`Text30`, `Code20`), `Option` for an enum
     // (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
     // corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others, every type below; corpus:"W6 Field Key Rows"/Field_OtherColumns_Len_Class_TypeName_FieldCaption_Enabled).
-    r[pos(t, 9)] = match type_name(&f.ty) {
-        Some(n) => Value::Text(n.into()),
-        None => super::unknown(t, 9, &what()),
-    };
+    set!(
+        r,
+        t,
+        9,
+        match type_name(&f.ty) {
+            Some(n) => Value::Text(n.into()),
+            None => super::unknown(t, 9, &what()),
+        }
+    );
     // ExternalName (10) is blank and SQLDataType (23) Varchar for a Text field that declares neither (record/
     // corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField: `Text30` fields). A declared ExternalName and the SQLDataType of the other
     // types are pinned by no corpus test: unknown, so a read of one is refused.
     if let Some(v) = fprop("ExternalName") {
-        r[pos(t, 10)] = super::unknown(t, 10, &format!("{}, which declares ExternalName = {v}", what()));
+        set!(
+            r,
+            t,
+            10,
+            super::unknown(t, 10, &format!("{}, which declares ExternalName = {v}", what()))
+        );
     }
     if t.fields.iter().any(|x| x.id == 23) {
         // A Code field reads Varchar when it declares none, and the member it declares among Varchar, Integer, BigInteger and
@@ -652,21 +690,26 @@ fn field_row(
                 .find(|m| m.eq_ignore_ascii_case(v.trim())),
             _ => None,
         };
-        r[pos(t, 23)] = match member {
-            Some(member) => match &blank.row[pos(t, 23)] {
-                Value::Option(_, m) => match m.iter().position(|x| x.eq_ignore_ascii_case(member)) {
-                    Some(n) => Value::Option(n as i32, m.clone()),
-                    None => super::unknown(t, 23, &format!("{}: SQLDataType has no member {member}", what())),
+        set!(
+            r,
+            t,
+            23,
+            match member {
+                Some(member) => match &blank.row[pos(t, 23)?] {
+                    Value::Option(_, m) => match m.iter().position(|x| x.eq_ignore_ascii_case(member)) {
+                        Some(n) => Value::Option(n as i32, m.clone()),
+                        None => super::unknown(t, 23, &format!("{}: SQLDataType has no member {member}", what())),
+                    },
+                    _ => super::unknown(t, 23, &format!("{}: SQLDataType is not an option", what())),
                 },
-                _ => super::unknown(t, 23, &format!("{}: SQLDataType is not an option", what())),
-            },
-            None => {
-                static WHY: std::sync::OnceLock<std::sync::Arc<str>> = std::sync::OnceLock::new();
-                let why =
-                    WHY.get_or_init(|| super::unknown_why(t, 23, "a field that is neither a Text nor a Code field"));
-                Value::Unknown(why.clone())
+                None => {
+                    static WHY: std::sync::OnceLock<std::sync::Arc<str>> = std::sync::OnceLock::new();
+                    let why = WHY
+                        .get_or_init(|| super::unknown_why(t, 23, "a field that is neither a Text nor a Code field"));
+                    Value::Unknown(why.clone())
+                }
             }
-        };
+        );
     }
     // OptimizeForTextSearch: the declared property of a Text or Code field, false where it is not declared
     // (record/LtAkFulltext.al:119, :122, :167-168). Declared on another type it is pinned by no test: unknown.
@@ -694,7 +737,7 @@ fn field_row(
             .join(","),
         _ => String::new(),
     };
-    r[pos(t, 24)] = Value::Text(option_string.into());
+    set!(r, t, 24, Value::Text(option_string.into()));
     // ObsoleteState and ObsoleteReason (corpus:"Test Field ObsoleteState VTbl"/Field_Get_LiveField_ReportsObsoleteStateNo, corpus:"Test Field ObsoleteState VTbl"/Field_Get_PendingField_ReportsObsoleteStatePending).
     let state = match fprop("ObsoleteState") {
         None => 0,
@@ -705,8 +748,13 @@ fn field_row(
         Some(v) => ordinal_of(OBSOLETE_STATES, v)
             .ok_or_else(|| format!("{}: ObsoleteState `{v}` is not understood", what()))?,
     };
-    r[pos(t, 25)] = blank.option(t, 25, state);
-    r[pos(t, 26)] = Value::Text(fprop("ObsoleteReason").and_then(string_lit).unwrap_or_default().into());
+    set!(r, t, 25, blank.option(t, 25, state));
+    set!(
+        r,
+        t,
+        26,
+        Value::Text(fprop("ObsoleteReason").and_then(string_lit).unwrap_or_default().into())
+    );
     // DataClassification: the field's own; else the table's; a FlowField is SystemMetadata and a
     // silent Blob is CustomerContent (corpus:"Test Field DC Inheritance"/FieldDcInherit_SilentOrdinaryField_ReportsTheTableValue, corpus:"Test Field DC Inheritance"/FieldDcInherit_FieldWithItsOwnValue_KeepsIt).
     let is_blob = matches!(&f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob));
@@ -726,7 +774,7 @@ fn field_row(
                 .ok_or_else(|| format!("table '{}': DataClassification `{v}` is not understood", table.name))?,
         },
     };
-    r[pos(t, 27)] = blank.option(t, 27, dc);
+    set!(r, t, 27, blank.option(t, 27, dc));
     Ok(super::field_relation::relation_columns(c, table, f, t, r))
 }
 
@@ -741,9 +789,10 @@ fn key_row(
     no: i32,
     key: &[usize],
     props: &[(String, String)],
-    clustered_first: bool,
+    // The primary key of a table none of whose keys, the Removed ones included, says `Clustered = true`.
+    default_clustered: bool,
+    primary: bool,
     unique: bool,
-    measured_type: bool,
 ) -> Entry {
     let kprop = |name: &str| {
         props
@@ -752,42 +801,55 @@ fn key_row(
             .map(|(_, v)| v.trim())
     };
     let mut r = blank.row();
-    r[pos(t, 1)] = Value::Integer(tid as i32);
-    r[pos(t, 2)] = Value::Integer(no);
+    set!(r, t, 1, Value::Integer(tid as i32));
+    set!(r, t, 2, Value::Integer(no));
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-    r[pos(t, 4)] = Value::Text(
-        key.iter()
-            .map(|&f| schema.fields[f].name.as_str())
-            .collect::<Vec<_>>()
-            .join(",")
-            .into(),
-    );
-    // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
+    // The columns whose values were others before assumption key-table-declared-key-properties, or are lists it decides.
+    let mut resting = Vec::new();
+    let (listed, rests) = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
+    set!(r, t, 4, Value::Text(listed.into()));
+    resting.extend(column(t, 4).filter(|_| rests));
+    // SumIndexFields: the names of the property
     // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
     if let (Some(col), Some(sum)) = (
         t.fields.iter().position(|x| x.name == "SumIndexFields"),
         kprop("SumIndexFields"),
     ) {
-        let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
-        r[col] = Value::Text(names.join(",").into());
+        let names = al_ir::listed_names(sum);
+        let (sums, rests) = field_list(&schema.fields, names.iter().map(String::as_str));
+        r[col] = Value::Text(sums.into());
+        resting.extend(rests.then_some(col));
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
-    r[pos(t, 7)] = Value::Boolean(enabled);
-    r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
+    set!(r, t, 7, Value::Boolean(enabled));
+    let clustered = default_clustered || kprop("Clustered").is_some_and(truthy);
+    set!(r, t, 10, Value::Boolean(clustered));
+    // A primary key that is not the clustered one because another key is.
+    resting.extend(column(t, 10).filter(|_| primary && !clustered));
+    // SQLIndex and MaintainSQLIndex, whatever the TableType (corpus PR 2781, assumption
+    // key-table-declared-key-properties): a key that says `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
+    let maintain_sql = kprop("MaintainSQLIndex").is_none_or(truthy);
+    let sql_index = kprop("SQLIndex")
+        .filter(|_| maintain_sql)
+        .map(al_ir::listed_names)
+        .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)).0)
+        .unwrap_or_default();
+    set!(r, t, 6, Value::Text(sql_index.into()));
+    set!(r, t, 8, Value::Boolean(enabled && maintain_sql));
     // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
     // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
     // disabled (assumption key-table-disabled-key-sift).
     let declared_sift = kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy);
-    let disabled_sift = declared_sift && !enabled && measured_type;
-    r[pos(t, 9)] = Value::Boolean(declared_sift && !disabled_sift);
+    let disabled_sift = declared_sift && !enabled;
+    set!(r, t, 9, Value::Boolean(declared_sift && !disabled_sift));
     let state = match kprop("ObsoleteState") {
         None => 0,
         Some(v) => match ordinal_of(OBSOLETE_STATES, v) {
             Some(i) => i,
             None => {
                 let mut k = blank.row();
-                k[pos(t, 1)] = Value::Integer(tid as i32);
-                k[pos(t, 2)] = Value::Integer(no);
+                set!(k, t, 1, Value::Integer(tid as i32));
+                set!(k, t, 2, Value::Integer(no));
                 return Entry::poisoned(
                     k,
                     format!("key {no} of table '{table}': ObsoleteState `{v}` is not understood"),
@@ -795,12 +857,60 @@ fn key_row(
             }
         },
     };
-    r[pos(t, 11)] = blank.option(t, 11, state);
-    r[pos(t, 13)] = Value::Boolean(unique);
-    match disabled_sift {
-        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+    set!(r, t, 11, blank.option(t, 11, state));
+    set!(r, t, 13, Value::Boolean(unique));
+    let row = match disabled_sift {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, columns(t, &[9])),
         false => Entry::ok(r),
-    }
+    };
+    with_assumed_columns(row, t, resting)
+}
+
+/// SQLIndex, MaintainSQLIndex and the columns `resting` of a row rest on the assumption: a filter or an order on them marks
+/// it, and so does a read of one of their values, by the mark a buffer takes with the row ([`key_row_mark`]). A count, or a read
+/// of another column, does not.
+fn with_assumed_columns(row: Entry, t: &TableDef, mut resting: Vec<usize>) -> Entry {
+    resting.extend(columns(t, &[6, 8]));
+    row.and_in(Assumption::KeyTableDeclaredKeyProperties, resting)
+}
+
+/// The mark of the values of `row`, a row of the Key table as the database holds it: the columns [`key_row`] built it with. Told
+/// by its key (TableNo, No.), since a row of the database table is the key it describes; a buffer or a temporary row carries its
+/// own mark (`assumed_value`).
+pub(super) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
+    let (Some(Value::Integer(table)), Some(Value::Integer(no))) = (cell(t, row, 1), cell(t, row, 2)) else {
+        return None;
+    };
+    let c = Catalog::new(engine);
+    let i = c.table_index(u32::try_from(*table).ok()?)?;
+    let mut built = Vec::new();
+    table_key_rows(engine, &c, t, &Blank::new(t), i, Some(*no), &mut built);
+    let mut assumed = built.pop()?.also_in.into_iter();
+    let (assumption, cols) = assumed.find(|(a, _)| *a == Assumption::KeyTableDeclaredKeyProperties)?;
+    ValueMark::on(cols, assumption)
+}
+
+/// The names of a column that lists fields (`Key`, `SumIndexFields`, `SQLIndex`), comma-joined, each as the table declares it
+/// whatever way the property spells it, and quoted when it holds a comma, and whether that text rests on assumption
+/// key-table-declared-key-properties: a name is spelled in another way there, or holds a comma or a quote. The rule holds for
+/// every TableType; `Key` and `SumIndexFields` of the on-premise ones are corpus PR 2781, codeunit 98654.
+fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> (String, bool) {
+    let mut rests = false;
+    let listed = names
+        .map(|n| {
+            let name = declared
+                .iter()
+                .find(|f| f.name.eq_ignore_ascii_case(n))
+                .map_or(n, |f| f.name.as_str());
+            rests |= name != n || name.contains([',', '"']);
+            match name.contains(',') {
+                true => format!("\"{name}\""),
+                false => name.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    (listed, rests)
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -808,78 +918,103 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let c = Catalog::new(&engine);
     let blank = Blank::new(t);
     let mut out = Vec::new();
-    for (i, o) in c.objects.iter().enumerate() {
-        let (Some(tid), al_ir::ObjKind::Table) = (o.id, o.kind) else {
-            continue;
-        };
-        let Some((_, schema)) = table_of(&c, i) else {
-            out.push(shell_entries(o, t, &|id| {
-                vec![(1, Value::Integer(id as i32)), (2, Value::Integer(1))]
-            }));
-            continue;
-        };
-        let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
-        // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
-        let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
-            true => row.assuming(Assumption::TableExtensionKeyOrder),
-            false => row,
-        };
-        // Every declared key in declaration order, the Removed ones at their place.
-        let mut removed = schema.removed_keys.iter().peekable();
-        let mut no = 0;
-        for n in 0..=schema.keys.len() {
-            while let Some(rk) = removed.next_if(|r| r.before as usize == n) {
-                no += 1;
-                let row = key_row(
-                    &blank,
-                    t,
-                    (tid, &o.name),
-                    schema,
-                    no,
-                    &rk.fields,
-                    &rk.props,
-                    false,
-                    rk.unique,
-                    measured_type,
-                );
-                out.push(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow)));
-            }
-            let Some(key) = schema.keys.get(n) else {
-                break;
-            };
-            no += 1;
-            let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
-            let unique = schema.unique_keys.get(n).copied().unwrap_or(false);
-            let row = key_row(
-                &blank,
+    for i in 0..c.objects.len() {
+        table_key_rows(&engine, &c, t, &blank, i, None, &mut out);
+    }
+    out
+}
+
+/// The Key rows of program object `i` (none for another kind of object). With `only`, those of the key with that No. alone.
+fn table_key_rows(
+    engine: &crate::Engine,
+    c: &Catalog,
+    t: &TableDef,
+    blank: &Blank,
+    i: usize,
+    only: Option<i32>,
+    out: &mut Vec<Entry>,
+) {
+    let o = &c.objects[i];
+    let (Some(tid), al_ir::ObjKind::Table) = (o.id, o.kind) else {
+        return;
+    };
+    let Some((_, schema)) = table_of(c, i) else {
+        out.push(shell_entries(o, t, &|id| {
+            vec![(1, Value::Integer(id as i32)), (2, Value::Integer(1))]
+        }));
+        return;
+    };
+    let keys = TableKeys::of(engine, engine.tables[i].as_ref().expect("a table with a schema"));
+    let declares_clustered = |props: &[(String, String)]| {
+        props
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("Clustered") && truthy(v.trim()))
+    };
+    let any_clustered = schema.key_props.iter().any(|p| declares_clustered(p))
+        || schema.removed_keys.iter().any(|r| declares_clustered(&r.props));
+    // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
+    let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
+        true => row.assuming(Assumption::TableExtensionKeyOrder),
+        false => row,
+    };
+    for (no, key) in keys.rows().filter(|(no, _)| only.is_none_or(|o| o == *no)) {
+        let row = match key {
+            KeyRow::Removed(rk) => key_row(
+                blank,
                 t,
                 (tid, &o.name),
                 schema,
                 no,
-                key,
-                props,
-                n == 0,
-                unique,
-                measured_type,
-            );
-            // Its No. counts the Removed keys before it.
-            out.push(ordered(match no as usize > n + 1 {
-                true => row.assuming(Assumption::KeyTableRemovedKeyRow),
-                false => row,
-            }));
-        }
-        // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
-        let mut r = blank.row();
-        r[pos(t, 1)] = Value::Integer(tid as i32);
-        r[pos(t, 2)] = Value::Integer(no + 1);
-        r[pos(t, 4)] = Value::Text("$systemId".into());
-        r[pos(t, 7)] = Value::Boolean(true);
-        r[pos(t, 13)] = Value::Boolean(true);
-        let row = Entry::ok(r);
-        out.push(match schema.removed_keys.is_empty() {
-            true => row,
-            false => row.assuming(Assumption::KeyTableRemovedKeyRow),
-        });
+                &rk.fields,
+                &rk.props,
+                false,
+                false,
+                rk.unique,
+            )
+            .assuming(Assumption::KeyTableRemovedKeyRow),
+            KeyRow::Declared(n) => {
+                let row = key_row(
+                    blank,
+                    t,
+                    (tid, &o.name),
+                    schema,
+                    no,
+                    &schema.keys[n],
+                    schema.key_props.get(n).map_or(&[][..], Vec::as_slice),
+                    n == 0 && !any_clustered,
+                    n == 0,
+                    schema.unique_keys.get(n).copied().unwrap_or(false),
+                );
+                // Its No. counts the Removed keys before it.
+                match no as usize > n + 1 {
+                    true => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                    false => row,
+                }
+            }
+            KeyRow::SystemId => {
+                let row = system_key_row(blank, t, tid, no);
+                // Where the table has no such key, a read that would have found its row is flagged.
+                out.push(match (keys.has_system_key(), keys.has_removed()) {
+                    (false, _) => row.left_out(Assumption::KeyTableDeclaredKeyProperties),
+                    (true, true) => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                    (true, false) => row,
+                });
+                continue;
+            }
+        };
+        out.push(ordered(row));
     }
-    out
+}
+
+/// The row of the key on the SystemId: BC adds a unique key after the declared ones (TestKeyVirtualTable.al:50-56).
+fn system_key_row(blank: &Blank, t: &TableDef, table: u32, no: i32) -> Entry {
+    let mut r = blank.row();
+    set!(r, t, 1, Value::Integer(table as i32));
+    set!(r, t, 2, Value::Integer(no));
+    set!(r, t, 4, Value::Text("$systemId".into()));
+    set!(r, t, 7, Value::Boolean(true));
+    set!(r, t, 13, Value::Boolean(true));
+    set!(r, t, 6, Value::Text("$systemId".into()));
+    set!(r, t, 8, Value::Boolean(true));
+    with_assumed_columns(Entry::ok(r), t, Vec::new())
 }

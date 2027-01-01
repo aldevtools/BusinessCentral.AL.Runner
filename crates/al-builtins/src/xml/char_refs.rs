@@ -13,7 +13,7 @@ use super::*;
 use crate::assumptions::{Assumption, assume};
 
 /// The characters XML 1.0 does not allow that the corpus wrote as the text of an element on every path
-/// (corpus:"Xml Invalid Chars Elem Paths"). Half of a surrogate pair is refused when the element is made.
+/// (corpus:"Xml Invalid Chars Elem Paths"). Half of a surrogate pair is not one of them (`lone_halves`).
 pub(super) const MEASURED_IN_TEXT: &[char] = &['\u{1}', '\u{8}', '\u{B}', '\u{C}', '\u{1F}', '\u{FFFE}', '\u{FFFF}'];
 
 /// Those corpus PR 2644 wrote beside other nodes and in child elements.

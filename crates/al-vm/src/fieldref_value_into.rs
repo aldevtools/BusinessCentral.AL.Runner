@@ -69,13 +69,6 @@ impl Session {
         if *ty == RtType::Guid && !variant && before28 && !fieldref_convert::typed_into_guid_pinned_before_28(v) {
             return false;
         }
-        if fieldref_convert::pinned_in_every_state(v, ty, variant, validate) {
-            return true;
-        }
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let own = schema
-            .and_then(|s| s.fields.get(pos))
-            .is_some_and(|f| f.declared_in == Some(t.object));
         let state = {
             let r = rec.borrow();
             let blank = crate::recmeta::is_blank(&r.fields[pos]).unwrap_or(false);
@@ -90,11 +83,20 @@ impl Session {
         };
         measured
             && written != Some(WrittenArg::RecordVariant)
-            && own
-            && t.fields[pos].stored
+            && self.pinned_field(t, pos)
             && state == (false, 0, true)
             && self.global_language() == 1033
             && fieldref_convert::pinned(v, ty)
+    }
+
+    /// Whether the field at `pos` is one the pins have: a stored field (no FlowField, no FlowFilter) that the table itself declares,
+    /// and no system field.
+    pub(crate) fn pinned_field(&self, t: &TableDef, pos: usize) -> bool {
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
+        let own = schema
+            .and_then(|s| s.fields.get(pos))
+            .is_some_and(|f| f.declared_in == Some(t.object));
+        own && t.fields[pos].stored && t.fields[pos].id < FIRST_SYSTEM_FIELD
     }
 
     /// The value `v` for the field at `pos` of type `ty`: a value of another type converts or raises as

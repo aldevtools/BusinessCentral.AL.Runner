@@ -1,0 +1,16 @@
+{
+  "id": "5d1c7a20-6b1e-4f0a-9c55-11518e5e0004",
+  "name": "Neighbors: lookup OK shapes",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 61000,
+      "to": 63099
+    }
+  ],
+  "dependencies": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "5d0e2a71-9c43-4b8e-a2f6-11448a0b0c01",
+  "name": "Neighbors part steps on a host without a source table",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79700, "to": 79899 }],
+  "dependencies": []
+}

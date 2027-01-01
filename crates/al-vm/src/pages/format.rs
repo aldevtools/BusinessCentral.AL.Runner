@@ -91,7 +91,7 @@ impl Session {
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }
-                self.relation_field_no_row_read(
+                self.row_value_read(
                     &rec,
                     Some(pos),
                     rfn::Reader::PageControl(self.field_page_open(st), read),
@@ -1877,13 +1877,7 @@ impl Session {
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };
-        let mut visible = own;
-        let mut parent = page.controls[idx].parent;
-        while let Some(p) = parent {
-            visible &= self.prop_bool_now(st, p, "visible", true)?;
-            parent = page.controls[p].parent;
-        }
-        Ok(visible)
+        Ok(self.groups_visible(st, idx)? && own)
     }
 
     /// Evaluates every control's Visible once, at open (`PageState::frozen_visible`), after OnOpenPage and before the first row's

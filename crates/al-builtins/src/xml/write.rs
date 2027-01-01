@@ -94,8 +94,10 @@ pub(super) struct Writer {
 
 /// Where `WriteTo` met the first character XML 1.0 does not allow ([`serialize_checked`]).
 pub(super) struct Unwritable {
-    /// The character.
+    /// The character; U+FFFD for half of a surrogate pair, which `half` holds.
     pub(super) c: char,
+    /// The value, when it holds half of a surrogate pair (`lone_halves`).
+    pub(super) half: Option<Txt>,
     /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
     pub(super) in_text: bool,
     /// How many elements it is inside: 0 for a value of the node written or of the root's start tag.
@@ -158,7 +160,7 @@ const PUBLIC_ID_MEASURED: &[char] = &['\t', '\u{7F}'];
 /// The values of `d` that `WriteTo` checks: whether each is a text node's value, the characters it refuses beyond those XML
 /// 1.0 does not allow, and whether [`Lead::Node`] names its place. An element's names, namespaces and attributes are checked
 /// in `Writer::element`.
-fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char], bool)> {
+fn checked_values(d: &XData) -> Vec<(Txt, bool, &'static [char], bool)> {
     match d {
         XData::Text(t) => vec![(t.clone(), true, &[], true)],
         XData::CData(t) | XData::Comment(t) => vec![(t.clone(), false, &[], true)],
@@ -166,8 +168,8 @@ fn checked_values(d: &XData) -> Vec<(String, bool, &'static [char], bool)> {
         XData::Attribute { value, .. } => vec![(value.clone(), false, &[], false)],
         XData::DocType { public, subset, .. } => {
             vec![
-                (public.clone(), false, PUBLIC_ID_MEASURED, false),
-                (subset.clone(), false, &[], false),
+                (public.into(), false, PUBLIC_ID_MEASURED, false),
+                (subset.into(), false, &[], false),
             ]
         }
         _ => Vec::new(),
@@ -197,21 +199,34 @@ impl Writer {
         if !self.check {
             return Ok(());
         }
-        if let Some(c) = value
+        match value
             .chars()
             .find(|c| parse::is_invalid_xml_char(*c) || also.contains(c))
         {
-            let value_start = lead.and_then(|lead| self.value_start(lead));
-            self.bad = Some(Unwritable {
-                c,
-                in_text,
-                level: self.level,
-                written: self.out.clone(),
-                value_start,
-            });
-            return Err(nav_argument());
+            Some(c) => self.stop(c, None, in_text, lead),
+            None => Ok(()),
         }
-        Ok(())
+    }
+
+    /// [`Self::guard`] of the value of a node, which may hold half of a surrogate pair.
+    fn guard_value(&mut self, value: &Txt, in_text: bool, also: &[char], lead: Option<Lead>) -> Result<(), Signal> {
+        if self.check && value.has_lone() {
+            return self.stop('\u{FFFD}', Some(value.clone()), in_text, lead);
+        }
+        self.guard(value, in_text, also, lead)
+    }
+
+    fn stop(&mut self, c: char, half: Option<Txt>, in_text: bool, lead: Option<Lead>) -> Result<(), Signal> {
+        let value_start = lead.and_then(|lead| self.value_start(lead));
+        self.bad = Some(Unwritable {
+            c,
+            half,
+            in_text,
+            level: self.level,
+            written: self.out.clone(),
+            value_start,
+        });
+        Err(nav_argument())
     }
 
     /// [`Unwritable::value_start`] of a value at `lead`, in the places 77583 measured (XmlWriteToStreamWriters.al:155): a
@@ -272,7 +287,7 @@ impl Writer {
     fn guard_node(&mut self, h: &Handle) -> Result<(), Signal> {
         if self.check {
             for (value, in_text, also, lead) in with(h, |d| checked_values(d)) {
-                self.guard(&value, in_text, also, lead.then_some(Lead::Node(h)))?;
+                self.guard_value(&value, in_text, also, lead.then_some(Lead::Node(h)))?;
             }
         }
         Ok(())
@@ -444,7 +459,7 @@ impl Writer {
         let mark = self.scope.len();
         // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
-        let items: Vec<(String, String, String, String)> = attrs // prefix, local, ns, value
+        let items: Vec<(String, String, String, Txt)> = attrs // prefix, local, ns, value
             .iter()
             .zip(spaces)
             .map(|(a, space)| {
@@ -458,7 +473,7 @@ impl Writer {
                         prefix.clone(),
                         local.clone(),
                         ns.clone(),
-                        space.unwrap_or_else(|| value.clone()),
+                        space.map_or_else(|| value.clone(), Txt::from),
                     ),
                     _ => unreachable!("attributes hold attributes"),
                 })
@@ -489,14 +504,14 @@ impl Writer {
                 }),
                 _ => None,
             };
-            self.guard(av, false, &[], lead)?;
+            self.guard_value(av, false, &[], lead)?;
         }
         // Every declaration of the element is known before the first name is written, whatever the order they were added in
         // (Decl7208_AttributeInNamespace `attrbefore`).
         for (ap, al, ans, av) in &items {
             if ans == XMLNS_URI {
                 self.scope
-                    .push((if ap == "xmlns" { al.clone() } else { String::new() }, av.clone()));
+                    .push((if ap == "xmlns" { al.clone() } else { String::new() }, av.to_string()));
             }
         }
         // An element in a namespace without a prefix of its own is written with the last prefix declared for it, unless the
@@ -660,7 +675,7 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
             local,
             ns,
             value,
-        } => Some((prefix.clone(), local.clone(), ns.clone(), value.clone())),
+        } => Some((prefix.clone(), local.clone(), ns.clone(), value.to_string())),
         _ => None,
     })?;
     note_reserved(h);

@@ -15,6 +15,9 @@
 //! field type (al-builtins `fieldref_convert`), and where that has no answer keeps the conversion.
 //! One typed Boolean given to `FieldRef.SetRange(X)` or `FieldRef.SetFilter('%1', X)` is pinned for the six field types of
 //! `typed_boolean_into_field` (`typed_boolean_call`); a Boolean in any other shape keeps the answer it had.
+//! A text with a letter into a number field raises in more calls than those cells (`no_number`, al-runner issue 9263).
+
+mod no_number;
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
@@ -615,7 +618,7 @@ impl Session {
                 && f.id < 2_000_000_000
                 && measured_call(at, &f.ty, state(), pair)
         };
-        for v in values.iter_mut() {
+        for (i, v) in values.iter_mut().enumerate() {
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -636,7 +639,17 @@ impl Session {
                 }
                 _ => (Pair::Pr1552, None),
             };
-            match self.setrange_cell(v, &f.ty, at) {
+            let cell = self.setrange_cell(v, &f.ty, at);
+            // A cell of corpus PR 1552 goes first: it runs through its own entry. No cell measures a system field (SystemRowVersion).
+            if i == 0
+                && f.id < 2_000_000_000
+                && matches!(cell, Some(Cell::Convert(_) | Cell::Unmeasured))
+                && !(matches!(cell, Some(Cell::Convert(_))) && measured(pair))
+                && let Some(e) = self.text_with_letter_error(v, &f.ty, &rec.borrow(), at, text)
+            {
+                return Err(e);
+            }
+            match cell {
                 Some(Cell::MainEveryShape) => {}
                 // A number into a number field that fits it: the filter converts it, as before the table.
                 None if number_fits(v, &f.ty) => {}
@@ -752,6 +765,7 @@ impl Session {
             && at.written == Some(Written::Typed)
             && at.values == 1
             && state == (false, 0)
+            && self.pinned_field(t, pos)
             && !member
             && pinned_pair(v, ty)
             && al_builtins::fieldref_convert::pinned(v, ty);

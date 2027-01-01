@@ -15,6 +15,10 @@
 //!   (corpus:"LT FRC Number Tests"/Int5_G) or, written as a Text, the text of one.
 //! - A Text or Code field takes the Format text (`fieldref_value_text::variant_into_text_field`).
 
+mod unmeasured_write;
+
+pub use unmeasured_write::{Write, unmeasured_write};
+
 use crate::conv::variant_scalars::temporal_number;
 use crate::fieldref_variant_cells::{guid_value_error, nav_of, temporal_value_error, text_evaluate_error};
 use crate::format::FormatCtx;
@@ -104,64 +108,6 @@ pub fn pinned(v: &Value, t: &RtType) -> bool {
     }
 }
 
-/// Whether a write (`FieldRef.Value`, `FieldRef.Validate`, `Record.Validate` of a Variant) of `v` into a field of type `t` counts as
-/// pinned in every state of the record and under every language. The pins (corpus:"LT Y67 FV Tests", corpus:"REC Validate Variant Tests")
-/// measure these kinds on a blank record; they ran unmarked in every state before the table did, and a mark on them now would
-/// only take the clean pass from tests whose answer did not change. No new cell comes here: it is [`pinned`] or assumed.
-pub fn pinned_in_every_state(v: &Value, t: &RtType, variant: bool, validate: bool) -> bool {
-    let small = |n: i64| (0..=31).contains(&n);
-    let digits = |s: &str| {
-        s.bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| s.parse::<i64>().ok())
-            .flatten()
-    };
-    let letters = |s: &str| {
-        s.is_empty() || s.bytes().all(|b| b.is_ascii_alphanumeric()) && s.bytes().any(|b| b.is_ascii_alphabetic())
-    };
-    match (v, t) {
-        (_, RtType::Text(_) | RtType::Code(_)) => true,
-        (Value::Text(s) | Value::Code(s), RtType::Guid) => {
-            !variant && (!validate || crate::ops::parse_guid(s.as_str()).is_some())
-        }
-        (Value::Text(s) | Value::Code(s), RtType::Option(_)) if !validate && !has_digit(s.as_str()) => true,
-        (Value::Text(s) | Value::Code(s), _) => {
-            letters(s.as_str())
-                || digits(s.as_str()).is_some_and(|n| match t {
-                    RtType::Date | RtType::Time | RtType::DateTime => !small(n),
-                    RtType::Boolean => n != 0 && whole_into(n, t).is_some(),
-                    _ => whole_into(n, t).is_some(),
-                })
-        }
-        (_, RtType::Guid) => true,
-        (Value::Byte(_) | Value::Char(_), _) => {
-            matches!(
-                t,
-                RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Duration | RtType::Option(_)
-            )
-        }
-        (Value::Date(_, true), _) => false,
-        _ if undefined(v) => {
-            matches!(
-                t,
-                RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Duration
-            )
-        }
-        (Value::Boolean(b), _) => *b || matches!(t, RtType::Date | RtType::Time | RtType::DateTime | RtType::Guid),
-        (Value::Decimal(d), RtType::Date | RtType::Time | RtType::DateTime) => {
-            !d.fract().is_zero() || !d.to_i64().is_some_and(small)
-        }
-        // A whole Decimal that does not fit raises another error than it did before the table.
-        (Value::Decimal(d), _) if whole_field(t) && d.fract().is_zero() => {
-            !(d.is_zero() && *t == RtType::Boolean) && d.to_i64().is_some_and(|n| whole_into(n, t).is_some())
-        }
-        (Value::Integer(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(i64::from(*n)),
-        (Value::BigInteger(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(*n),
-        (_, RtType::Boolean) => whole_of(v) != Some(0),
-        _ => true,
-    }
-}
-
 /// Whether the write of the typed value `v` into a Guid field is pinned before BC 28, where the error names the value's type
 /// (corpus:"LT FRC Number Tests", corpus:"LT FRC Bool Date Tests").
 pub fn typed_into_guid_pinned_before_28(v: &Value) -> bool {
@@ -181,17 +127,8 @@ fn plain_text(s: &str) -> bool {
     s.bytes().all(|b| b.is_ascii_alphanumeric()) && s.trim_start_matches('0').len() <= 9
 }
 
-fn has_digit(s: &str) -> bool {
-    s.bytes().any(|b| b.is_ascii_digit())
-}
-
 fn format_text(v: &Value, ctx: &dyn FormatCtx) -> Option<String> {
     crate::format::try_format(v, 0, 0, ctx).ok()
-}
-
-/// Whether a field of type `t` reads a whole number ([`whole_into`]).
-fn whole_field(t: &RtType) -> bool {
-    whole_into(0, t).is_some() && *t != RtType::Decimal
 }
 
 /// The .NET type a number field reads its value as.

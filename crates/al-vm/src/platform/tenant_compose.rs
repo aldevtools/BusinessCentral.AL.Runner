@@ -22,6 +22,7 @@
 
 use super::mat::Entry;
 use super::{Providers, blank, pos};
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
 use al_data::memory::MemStore;
@@ -340,7 +341,7 @@ pub(super) fn tenant_expanded_entries(
 ) -> Result<Vec<Entry>, StoreError> {
     super::refuse_unpinned(filters)?;
     let sets = p.tenant_sets(store, cx)?;
-    let (app_pos, role_pos) = (pos(t, 1), pos(t, 2));
+    let (app_pos, role_pos) = (pos(t, 1)?, pos(t, 2)?);
     let mut out = Vec::new();
     let mut keys: Vec<&SetKey> = sets.keys().collect();
     keys.sort();
@@ -382,15 +383,15 @@ pub(super) fn tenant_expanded_entries(
                 for ((kind, id), level) in rights {
                     let mut r = key_only.clone();
                     if let Some(name) = &sets[key].name {
-                        r[pos(t, 3)] = name.clone();
+                        set!(r, t, 3, name.clone());
                     }
-                    r[pos(t, 4)] = super::option(t, 4, kind);
-                    r[pos(t, 5)] = Value::Integer(id);
+                    set!(r, t, 4, super::option(t, 4, kind));
+                    set!(r, t, 5, Value::Integer(id));
                     for (k, l) in level.iter().enumerate() {
-                        r[pos(t, 7 + k as u32)] = super::option(t, 7 + k as u32, i32::from(*l));
+                        set!(r, t, 7 + k as u32, super::option(t, 7 + k as u32, i32::from(*l)));
                     }
                     // Scope (14): Tenant.
-                    r[pos(t, 14)] = super::option(t, 14, 1);
+                    set!(r, t, 14, super::option(t, 14, 1));
                     out.push(Entry::ok(r));
                 }
             }

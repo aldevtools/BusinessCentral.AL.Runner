@@ -18,6 +18,8 @@ impl Session {
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        // The view is no read of the buffer, and the buffer of the copy is replaced below.
+        crate::records::handed_back::end(&mut copy.borrow_mut());
         copy.borrow_mut().crm_opened.into_new_record();
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
         // `SetTableView(TempGlobalEntrySummary)` and then fills its own temporary Rec; the page must keep that Rec).
@@ -52,20 +54,26 @@ impl Session {
 
     /// `P.RunModal()` on page variable `st`.
     pub(super) fn page_var_run_modal(&mut self, st: &St) -> Result<Value, Signal> {
+        self.note_left_row_read(st);
         let asserted = self.run_modal_asserted();
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
         s.run_asserted = asserted;
+        let noted = s.selection_assumed.take().and_then(|_| s.selection.take());
+        s.run_on_held_row = s.ran && s.cursor == Cursor::Row && !s.draft;
         drop(s);
+        if let Some(fields) = noted {
+            self.hold_noted_record(st, fields.into());
+        }
         self.note_kept_run_modal(st);
-        let (was_open, handed) = {
+        let handed_row = self.handed_by_set_record(st);
+        let was_open = {
             let mut s = st.borrow_mut();
             // Only an open of this run counts: one that raises leaves it false.
             s.opened_on_no_row &= s.open;
             s.cleared_rec_pinned = false;
-            (s.open, s.set_record.clone())
+            s.open
         };
-        let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
         let result = self.run_page_var(st, true);
         if !was_open && matches!(result, Err(Signal::Error(_))) {
             let no_row = !handed_row && st.borrow().opened_on_no_row && st.borrow().cursor != Cursor::Row;
@@ -73,6 +81,71 @@ impl Session {
             st.borrow_mut().opened_on_no_row = no_row;
         }
         result
+    }
+
+    /// The variable of a run that handed back another record than the row its page showed holds that record: the next run opens on
+    /// it, and a blank one is no record it was handed (cells L2 of the matrix `record-after-close`, al-runner issue 12036).
+    fn hold_noted_record(&mut self, st: &St, fields: al_builtins::record_fields::Fields) {
+        let rec = self.page_rec(st);
+        rec.borrow_mut().fields = fields;
+        let blank = self
+            .table(&rec)
+            .is_ok_and(|t| Self::key_is_blank(&rec, &t).unwrap_or(false));
+        if blank {
+            let initial = self.initial_fields(rec.borrow().table as usize);
+            rec.borrow_mut().fields = initial;
+        }
+        let mut s = st.borrow_mut();
+        s.run_on_held_row &= !blank;
+        if let Some(view) = s.set_record.as_ref().filter(|_| s.set_view) {
+            view.borrow_mut().fields = rec.borrow().fields.clone();
+        }
+    }
+
+    /// `SetRecord(r)` after a cancelled run whose row had left the view: `GetRecord` hands back `r` then, not the noted record.
+    /// On an open page it is the page's own `CurrPage.SetRecord`, noted for the close.
+    pub(super) fn set_record_over_left_record(st: &St, r: &Rec) {
+        let fields = || r.borrow().fields.clone().into_vec();
+        let mut s = st.borrow_mut();
+        if s.open {
+            s.own_set_record.called(fields());
+        } else if s.selection_assumed.is_some() {
+            s.selection = Some(fields());
+            s.selection_assumed = Some(EarlierRecord::Unknown);
+        }
+    }
+
+    /// After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it; after
+    /// OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode, P106_Inst_RunModal_List). The filters an
+    /// earlier `SetTableView` gave stay with the variable, on assumption `modal-builtin-ok-cancel-shapes`: the next run flags.
+    pub(super) fn hold_row_after_lookup_ok(&mut self, st: &St) {
+        let slot = self.engine.program.objects[st.borrow().object as usize].rec_slot;
+        let (Some(inst), Some(slot)) = (st.borrow().instance.clone(), slot) else {
+            return;
+        };
+        let Value::Record(src) = inst.borrow().globals[slot].clone() else {
+            return;
+        };
+        let view = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
+        if let Some(view) = view.filter(|v| !v.borrow().filters.is_empty()) {
+            RecordState::copy_buffer(&view, &src);
+            crate::records::handed_back::mark(&mut view.borrow_mut());
+            return;
+        }
+        let mut copy = src.borrow().clone();
+        copy.filters.clear();
+        st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
+        st.borrow_mut().variable_runs.record_of_lookup_ok = true;
+    }
+
+    /// Whether `SetRecord` handed the Page variable a record; `SetTableView` alone keeps a blank one beside its view.
+    pub(super) fn handed_by_set_record(&mut self, st: &St) -> bool {
+        let Some(handed) = st.borrow().set_record.clone() else {
+            return false;
+        };
+        // Not `is_blank_row`: it calls no record of a table with a Blob field blank.
+        let initial = self.initial_fields(handed.borrow().table as usize);
+        !Self::same_stored_images(&handed.borrow().fields, &initial)
     }
 
     /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a
@@ -131,6 +204,12 @@ impl Session {
     /// (corpus:"W2 Init Tests"/PageVariable_RunThenGetter, PageVariable_RunTwice). Every other use comes here before it
     /// makes the next form, or before it applies to the variable, and runs under the assumption (corpus PR 2701).
     pub(crate) fn note_unpinned_next_use(&self, st: &St) {
+        self.note_left_row_read(st);
+        self.note_released_use(st);
+    }
+
+    /// A use of variable `st` after a run released its form.
+    pub(super) fn note_released_use(&self, st: &St) {
         if self.is_released(st) {
             assume(Assumption::DialogCloseRefused);
         }
@@ -157,6 +236,7 @@ impl Session {
         routine: usize,
     ) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         let instance = self.construct_page(st)?;
+        self.note_left_row_read(st);
         self.note_cleared_call(st, object, routine);
         Ok(instance)
     }
@@ -231,6 +311,8 @@ impl Session {
     /// `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
     pub(super) fn page_var_set_record(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.page_var_set_record_marked_only(st, r)?;
+        crate::records::handed_back::note_read(r);
+        Self::set_record_over_left_record(st, r);
         self.note_unpinned_next_use(st);
         // A call on a Page variable that never ran constructs the page, and its OnInit runs then
         // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
@@ -330,7 +412,7 @@ impl Session {
         }
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
-        d.filters = r.filters.clone();
+        d.filters.assign(r.filters.clone());
         d.filter_generation.bump();
         d.marks = r.marks.clone();
         d.marked_only = true;
@@ -566,7 +648,7 @@ impl Session {
             && !dst.borrow().marked_only
         {
             let mut d = dst.borrow_mut();
-            d.filters = page_filters;
+            d.filters.assign(page_filters);
             d.filter_generation.bump();
             return Ok(true);
         }

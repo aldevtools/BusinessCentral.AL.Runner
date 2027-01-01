@@ -215,6 +215,7 @@ impl Session {
                             // (`Session::load_blobs`, al-runner issue 7360).
                             written: b.written,
                             written_base: b.written_base.clone(),
+                            replaced: b.replaced.clone(),
                             render_pending: b.render_pending.clone(),
                             call_stack_text: b.call_stack_text,
                             inserted: b.inserted,
@@ -244,6 +245,7 @@ impl Session {
         let mut d = dst.borrow_mut();
         let fields = crate::platform::assumed_value::copied(fields, &src.borrow(), &d);
         self.replace_record_fields(dst, &mut d, fields, records::WholeWriter::Assignment);
+        Session::blobs_of_other_record(&d, &src.borrow().fields);
         d.row_origin = row_origin;
         // The row's source comes over with the row (`records/row_source.rs`).
         d.row_source = row_source;

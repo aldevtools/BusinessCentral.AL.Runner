@@ -579,6 +579,7 @@ impl Session {
         self.note_fields_from_other_record(rec, d, writer);
         self.end_codeunit_read_in(None, d);
         super::row_source::after_whole_write(d, writer == WholeWriter::Assignment);
+        super::handed_back::end(d);
         self.note_record_touch(None, rec, &[]);
         // `TransferFields(Src, false)` leaves xRec the copy of the call (act 13, XRecRecMethodsSObjects.al:54).
         if writer != WholeWriter::TransferFields {
