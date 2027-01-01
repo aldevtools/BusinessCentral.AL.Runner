@@ -514,14 +514,6 @@ codeunit 50130 "NB Tests"
         P.View().Invoke(); Seen += ' ' + Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
     end;
 
-    // The same with a change the drill-down did not store: refused, as on main.
-    [Test]
-    procedure ListRefused_Unstored_View()
-    var P: TestPage "NB Denied";
-    begin
-        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); P.View().Invoke(); Done(P.No.Value());
-    end;
-
     // main refuses the three tests below: they stay last, or every later test is flagged on main only.
     [Test]
     procedure Served_ReadOnly_Assign_Close()
@@ -550,5 +542,13 @@ codeunit 50130 "NB Tests"
     var P: TestPage "NB Card Denied";
     begin
         W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.Next(); P.Edit().Invoke(); Done(P.No.Value());
+    end;
+
+    // View of a list after a refused move with a change the drill-down did not store: refused, as on main. Last, as above.
+    [Test]
+    procedure ListRefused_Unstored_View()
+    var P: TestPage "NB Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); P.View().Invoke(); Done(P.No.Value());
     end;
 }
