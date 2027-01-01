@@ -144,7 +144,7 @@ impl Session {
     }
 
     fn held_rows(&mut self, st: &St) -> Result<HeldRows, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         let rows = self.gate_read(|this| this.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut []))?;
         let Value::Integer(count) = rows else {
             return unsupported("Record.Count that is not an Integer");
@@ -186,7 +186,7 @@ impl Session {
     /// Every row of `keys` is still in the table: the test's rename or delete does not show in the rows the page holds.
     fn all_keys_stored(&mut self, rec: &Rec, keys: &[Vec<Value>]) -> Result<bool, Signal> {
         for key in keys {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             let mut key = key.clone();
             self.ret_used = true;
             let found =
