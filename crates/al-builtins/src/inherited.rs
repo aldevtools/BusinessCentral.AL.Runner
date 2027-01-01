@@ -60,7 +60,7 @@ pub fn inherited_summary() -> Option<String> {
         .map(|(run, from)| format!("BC {run} took BC {from}"))
         .collect();
     Some(format!(
-        "Not measured, values of the nearest measured version used (flagged: version-inherits-nearest-measured, for the .NET version dotnet-version-inherits-nearest-measured): {}.",
+        "Not measured, values of the nearest measured version used (flagged: version-inherits-nearest-measured, or for a .NET version dotnet-version-inherits-nearest-measured): {}.",
         list.join("; ")
     ))
 }
