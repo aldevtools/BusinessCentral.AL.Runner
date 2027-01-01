@@ -58,11 +58,17 @@ impl SaveOutput {
 /// The `documenttype` of an Xml save (corpus-pr3091:"Test Report Document Ready").
 const XML_CONTENT_TYPE: &str = "text/xml";
 
-/// The ObjectPayload of `OnDocumentReady`, which `ReportManagement` passes on: of a document this module serves, its
-/// `documenttype` (corpus-pr3091:"Test Report Document Ready"); every other key is refused.
-pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
+/// The ObjectPayload of the report event `event`: of a document this module serves (`OnDocumentReady`, which
+/// `ReportManagement` passes on), its `documenttype` (corpus-pr3091:"Test Report Document Ready"); every other key is
+/// refused.
+pub(crate) fn object_payload(event: &'static str, documenttype: Option<&str>) -> Value {
     let known = documenttype.map(|t| ("documenttype", t, Assumption::ReportDocumentReadyEvent));
-    al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
+    let why = match event {
+        "GetFilename" => "the ObjectPayload of GetFilename is not pinned",
+        "OnDocumentDownload" => "the ObjectPayload of OnDocumentDownload is not pinned",
+        _ => "the ObjectPayload of OnDocumentReady is not pinned",
+    };
+    al_builtins::json::partial_object(why, known.as_slice())
 }
 
 /// The save to a stream of the dataset that holds it, for the event before OnPostReport.
@@ -106,11 +112,19 @@ pub(crate) struct Document<'a> {
     pub(crate) documenttype: Option<&'a str>,
 }
 
+/// BC's error for a run whose report gave no dataset row.
+pub(crate) fn empty_run() -> Signal {
+    let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
+    Signal::Error(Box::new(empty))
+}
+
 impl Session {
-    /// Whether a Run, RunModal or Execute of the report raises the event for its PDF.
-    pub(super) fn run_makes_a_document(&self, schema: &Schema) -> bool {
+    /// Whether a Run, RunModal or Execute of the report raises the event for its PDF: no request page shown, whatever the
+    /// report declares (corpus-pr3196:"Test PNT Forward"/Fwd_D_run_1), or the report declares `UseRequestPage = false`.
+    pub(super) fn run_makes_a_document(&self, run: &Run, schema: &Schema) -> bool {
         let report = schema.report();
-        matches!(report.default_layout_kind.as_str(), "rdlc" | "word") && report.use_request_page == Some(false)
+        matches!(report.default_layout_kind.as_str(), "rdlc" | "word")
+            && (!run.facts.page_shown || report.use_request_page == Some(false))
     }
 
     /// Puts the plan of a save on the dataset of its run, and the document of one to a stream without a Custom layout
@@ -202,7 +216,7 @@ impl Session {
             let save = self.report.dataset.as_ref().and_then(|d| d.document.as_ref());
             save.is_some_and(|save| save.plain && save_makes_a_document(schema, save))
         } else {
-            run.wrote_row.get() && self.run_makes_a_document(schema)
+            run.wrote_row.get() && self.run_makes_a_document(run, schema)
         };
         made && !self.after_document_ready_is_seen(at)
     }
@@ -237,11 +251,10 @@ impl Session {
             }
             return handed;
         }
-        if !run.wrote_row.get() || !self.run_document_is_seen(schema, at) {
+        if !run.wrote_row.get() {
             return Ok(());
         }
-        self.refuse_rebound_run_events(schema, since)?;
-        self.raise_run_document(schema)
+        self.raise_run_document_events(run, schema, since)
     }
 
     /// Hands the document of a save to the subscriber and writes the target. A save of an RDLC layout without a dataset row
@@ -300,15 +313,21 @@ impl Session {
         Ok(())
     }
 
-    fn run_document_is_seen(&self, schema: &Schema, at: BoundAt) -> bool {
-        self.run_makes_a_document(schema) && self.after_document_ready_is_seen(at)
+    pub(crate) fn run_document_is_seen(&self, run: &Run, schema: &Schema, at: BoundAt) -> bool {
+        self.run_makes_a_document(run, schema) && self.after_document_ready_is_seen(at)
     }
 
     /// The end of a run that renders and gave no dataset row: no document, no event, and the "report was empty" error
     /// (assumption `report-document-ready-event`). `failed`: OnPostReport raised an error; which of the two errors BC gives
     /// is not measured, so that is refused, and so is a Word layout.
-    pub(crate) fn run_without_a_row(&self, schema: &Schema, failed: bool, at: BoundAt) -> Result<(), Signal> {
-        if !self.run_document_is_seen(schema, at) {
+    pub(crate) fn run_without_a_row(
+        &self,
+        run: &Run,
+        schema: &Schema,
+        failed: bool,
+        at: BoundAt,
+    ) -> Result<(), Signal> {
+        if !self.run_document_is_seen(run, schema, at) {
             return Ok(());
         }
         if failed || schema.report().default_layout_kind != "rdlc" {
@@ -319,13 +338,12 @@ impl Session {
             ));
         }
         assume(Assumption::ReportDocumentReadyEvent);
-        let empty = super::errors::error_of(super::cell::ErrorId::ResultEmpty, 0, Format::Pdf);
-        Err(Signal::Error(Box::new(empty)))
+        Err(empty_run())
     }
 
     /// The event of a run that renders: the document is a PDF placeholder whose content is refused, and the run writes no
     /// output, so a subscriber's Success changes nothing.
-    fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
+    pub(crate) fn raise_run_document(&mut self, schema: &Schema) -> Result<(), Signal> {
         let document = al_builtins::stream::new_blob();
         write_routed(&document, &Format::Pdf.bytes(), Route::Unmeasured)?;
         let mark = al_builtins::placeholder_output::mark(Format::Pdf.name(), schema.name());
@@ -368,7 +386,7 @@ impl Session {
         let target = LibraryValue::report_event_stream(output.clone());
         let mut args = vec![
             Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            object_payload(made.and_then(|d| d.documenttype)),
+            object_payload("OnDocumentReady", made.and_then(|d| d.documenttype)),
             stream("InStream", source),
             stream("OutStream", target),
             Value::Boolean(false),

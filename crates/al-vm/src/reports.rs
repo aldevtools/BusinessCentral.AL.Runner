@@ -548,6 +548,7 @@ impl Session {
                 };
                 if let Some(rec) = args.get(3) {
                     self.report_set_view(&inst, &schema, Some(rec))?;
+                    self.note_run_record(&inst, Some(rec));
                 }
                 if quit {
                     return Ok(Value::Null);
@@ -1405,6 +1406,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            facts: Default::default(),
         }
     }
 
@@ -1458,6 +1460,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            facts: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1508,6 +1511,7 @@ impl Session {
         record_ref: Option<Value>,
         start: UnshownStart,
     ) -> Result<bool, Signal> {
+        let record = self.take_run_record(inst);
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
@@ -1518,6 +1522,13 @@ impl Session {
         self.taken_starts(inst, shows_page);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
+        run.facts.page_shown = shows_page;
+        run.facts.record = record;
+        run.facts.executed = matches!(
+            self.report.report_preview_pinned.last(),
+            Some(crate::state::ReportStart::Execute)
+        );
+        run.facts.variable_execute = run.facts.executed && start == UnshownStart::Stored;
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
@@ -1577,7 +1588,7 @@ impl Session {
                         // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
                         (None, _) if schema.report().excel_rendering_default() => {
                             let why = schema.report().output.first().cloned().unwrap_or_default();
-                            self.run_without_output(schema, &why)?;
+                            self.run_without_output(&run, schema, &why)?;
                         }
                         // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
@@ -1659,8 +1670,9 @@ impl Session {
         }
         // A run that renders writes no output (ADR-040 amendment 2026-11-11, `report_placeholder::run`).
         if let Some(why) = report.output.first().filter(|_| !run.dataset) {
-            self.run_without_output(schema, why)?;
+            self.run_without_output(run, schema, why)?;
         }
+        let at = run.facts.after_events(at);
         // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
         // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
         // report (corpus pull request 2736, "RPT SVS Item Start Tests"); another report keeps the rest (issue 11879).
@@ -1949,6 +1961,7 @@ pub(crate) struct Run {
     /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
     /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
     pub(crate) past_pre_report: std::cell::Cell<bool>,
+    pub(crate) facts: crate::report_placeholder::RunFacts,
 }
 
 impl Run {
@@ -1978,6 +1991,11 @@ impl Run {
             ItemRef::Added(k, _) => (&self.exts[k].0, self.exts[k].1),
             ItemRef::Base(_) => (&self.base, self.object),
         }
+    }
+
+    /// How many data items the report has, those of its extensions included.
+    pub(crate) fn item_count(&self) -> usize {
+        self.all_items().len()
     }
 
     fn all_items(&self) -> Vec<ItemRef> {
@@ -2577,35 +2595,18 @@ impl Session {
     }
 
     /// Raises `SetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])` with an empty dictionary when something
-    /// subscribes to it. What the subscribers add is not read: a printer they add is refused.
-    fn raise_setup_printers(&mut self) -> Result<(), Signal> {
+    /// subscribes to it. Answers whether a subscriber added a printer.
+    pub(crate) fn raise_setup_printers(&mut self) -> Result<bool, Signal> {
         if !self
             .engine
             .events
             .is_subscribed(crate::events::REPORTING_TRIGGERS, "setupprinters")
         {
-            return Ok(());
+            return Ok(false);
         }
-        let names = vec!["Printers".to_string()];
-        let printers = Value::Dictionary(Rc::default());
-        let mut args = vec![printers.clone()];
-        let call = crate::dispatch::EventCall {
-            object: crate::events::REPORTING_TRIGGERS,
-            event: "setupprinters",
-            element: None,
-            isolated: false,
-            names: &names,
-            sender: None,
-        };
-        self.raise(&call, &mut args)?;
-        if let Value::Dictionary(d) = &args[0] {
-            if !d.borrow().is_empty() {
-                return unsupported(
-                    "a SetupPrinters subscriber added a printer (what a request page does with it is not pinned)",
-                );
-            }
-        }
-        Ok(())
+        let mut args = [Value::Dictionary(Rc::default())];
+        self.raise_reporting("setupprinters", &["Printers"], &mut args)?;
+        Ok(matches!(&args[0], Value::Dictionary(d) if !d.borrow().is_empty()))
     }
 
     /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the

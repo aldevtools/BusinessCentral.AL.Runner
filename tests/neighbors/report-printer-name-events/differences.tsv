@@ -1,0 +1,51 @@
+# test	entry
+PN Edge Tests::DownloadSubscriber_Refused	REFUSED a run of report "PN Rdlc" with a subscriber to ondocumentdownload
+PN Edge Tests::PlatformSubscriberAndPrintReady	ASSUMED ran-after-refused-step,report-run-without-output
+PN Edge Tests::PlatformSubscriberWithoutARow_Error	ASSUMED ran-after-refused-step,report-run-without-output
+PN Late Tests::BoundInPreReport_IsTooLate	ASSUMED report-run-without-output
+PN Late Tests::LayoutSelectionRow_KeepsMain	ASSUMED report-run-without-output
+PN Tests::BoundDuringTheNameEvent_GetsTheTrayEvent	ASSUMED report-run-without-output
+PN Tests::Draft1303_RunModal_PrinterRow	ASSUMED report-run-without-output
+PN Tests::NameBlankedBySubscriber	ASSUMED report-run-without-output
+PN Tests::NameSetBySubscriber	ASSUMED report-run-without-output
+PN Tests::Own_Execute_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Own_Run_NoPrinterRow	ASSUMED report-run-without-output
+PN Tests::Own_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::PlatformSubscriber_NameThenTrayThenPreReport	ASSUMED report-run-without-output
+PN Tests::PrinterRowOrder	ASSUMED report-run-without-output
+PN Tests::ProForma1302_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_RunModal_PrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_Run_NoPrinterRow	ASSUMED report-run-without-output
+PN Tests::Quote1304_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::SaveAsPdf_RaisesNoNameEvent	ASSUMED report-pdf-placeholder
+PN Tests::TwoSubscribers	ASSUMED report-run-without-output
+PN Tests::UnboundDownloadSubscriberBesideABinder	ASSUMED report-run-without-output
+PN Tests::UnboundDuringTheNameEvent_GetsNoTrayEvent	ASSUMED report-run-without-output
+PN Tests::Word_Run_PrinterRow	ASSUMED report-run-without-output
+PN Tests::MaxStrLenOfTheForwardedName	ASSUMED report-run-without-output
+PD Tests::NameTarget_BoundDuringTheNameEvent	ASSUMED report-run-without-output
+PD Tests::NameTarget_ReceivesTheWrittenName	ASSUMED report-run-without-output
+PD Tests::NameTarget_Word	ASSUMED report-run-without-output
+PD Tests::TrayTarget_BoundDuringTheNameEvent	ASSUMED report-run-without-output
+PD Tests::NameTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PD Tests::ForwardTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Run_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_RunModal_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_FileNameSubscriber_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Execute_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_Variable_Error	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_TwoItems_Error	ASSUMED report-run-without-output
+PD Refused Tests::DownloadTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ondocumentdownload
+PD Refused Tests::MergeTarget_Refused	REFUSED a run of report "PD Post" with a subscriber to ApplicationReportMergeStrategy
+PD Tests::NameTarget_BeforeItsBinder	ASSUMED report-run-without-output
+PD Tests::TrayTarget_BoundDuringTheTrayEvent	ASSUMED report-run-without-output
+PD Tests::NoSubscriberWithoutARow_Error	ASSUMED report-run-without-output
+PD List Tests::NameTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::ForwardTarget_UnboundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::SecondInstance_BoundByALowerSubscriber	ASSUMED report-run-without-output
+PD List Tests::SecondInstance_BoundByItsOwnCodeunit	ASSUMED report-run-without-output
+PD List Tests::SecondForwardInstance_BoundByItsOwnCodeunit	ASSUMED report-run-without-output
+PD List Tests::EveryRowSkipped_Error	ASSUMED report-run-without-output
+PD List Tests::BreakAtTheFirstRow_Error	ASSUMED report-run-without-output
+PD List Tests::BreakBeforeTheDataItem_Error	ASSUMED report-run-without-output
+PD List Tests::RowsFilteredByTheView_Error	ASSUMED report-run-without-output

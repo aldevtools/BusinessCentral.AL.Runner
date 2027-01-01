@@ -1,0 +1,357 @@
+# axis	value	cell
+1304	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1304	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithATenantLayoutRowRaisesEveryEvent
+1302	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1302	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1302_WithATenantLayoutRowRaisesEveryEvent
+1303	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1303	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1303_WithATenantLayoutRowRaisesEveryEvent
+1306	1.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	1.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	3.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	3.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	4.norow	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+1306	4.printer	corpus-pr3144:"Test Report Printer Answers"::Report1306_WithATenantLayoutRowRaisesEveryEvent
+del	1304.norow	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+del	1304.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+del	1304.modal.printer	corpus-pr3144:"Test Report Printer Answers"::Report1304_WithoutTheTenantRowChangesOnlyTheLayout
+three	norow	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	norow.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W1	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.modal	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.exec	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	R1	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	R1.printer	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	nolayout	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.company	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.otherco	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.me	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.otheruser	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	W2.me.company	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	blankR1+meW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	blankR1+coW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+three	coR1+meW2	corpus-pr3144:"Test Report Printer Answers"::TenantRow_SelectsTheLayoutOfTheRun
+g2R	tray.norow	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	tray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	ftray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	traybad.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	tray+ftray.exec	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2R	blank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fblank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fblank+name.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	fname.norow	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2R	blank+fname.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	tray.norow	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	tray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	ftray.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	traybad.row	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	tray+ftray.exec	corpus-pr3144:"Test Report Printer Answers"::PaperTraysOfASubscriber_ChangeNoLaterEvent
+g2W	blank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fblank.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fblank+name.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	fname.norow	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g2W	blank+fname.row	corpus-pr3144:"Test Report Printer Answers"::PrinterName_AfterAllSubscribersDecides
+g8	low+high	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	low.name	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	high.name	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g8	mf+fname	corpus-pr3144:"Test Report Printer Answers"::PrinterNameSubscribers_RunByCodeunitId
+g5	v1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1
+g5	v-1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v-1
+g5	v0	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v0
+g5	v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2
+g5	v3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v3
+g5	vbig	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 vbig
+g5	v1.5	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.5
+g5	v"1"	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v"1"
+g5	empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty
+g5	noversion	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 noversion
+g5	notrays	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 notrays
+g5	emptytrays	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 emptytrays
+g5	emptytray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 emptytray
+g5	extraroot	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 extraroot
+g5	extratray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 extratray
+g5	sourceonly	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 sourceonly
+g5	kindonly	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 kindonly
+g5	badsource	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 badsource
+g5	badkind	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 badkind
+g5	2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 2
+g5	3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 3
+g5	repeat	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 repeat
+g5	good,emptytray	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good,emptytray
+g5	many20	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 many20
+g5	v1.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.name
+g5	empty.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty.name
+g5	v2.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2.name
+g5	v1.word	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v1.word
+g5	v2.word	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2.word
+g5	empty.word.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty.word.name
+g5	good+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+good
+g5	good+empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+empty
+g5	empty+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty+good
+g5	v2+empty	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2+empty
+g5	empty+v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 empty+v2
+g5	good+v2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 good+v2
+g5	v2+good	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g5 v2+good
+g6	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 base
+g6	code	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 code
+g6	succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 succ
+g6	code+succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 code+succ
+g6	type1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type1
+g6	type2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type2
+g6	type3+code+succ	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type3+code+succ
+g6	type4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 type4
+g6	hcl1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl1
+g6	hcl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl2
+g6	hcl3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl3
+g6	hcl4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl4
+g6	sbl1	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl1
+g6	sbl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl2
+g6	sbl3	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl3
+g6	sbl4	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 sbl4
+g6	hcl1+sbl2	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 hcl1+sbl2
+g6	msapp	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 msapp
+g6	msapp.rdlc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g6 msapp.rdlc
+g7R	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R base
+g7R	intsucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R intsucc
+g7R	intsucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R intsucc+write
+g7R	rdysucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc
+g7R	rdysucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc+write
+g7R	rdysucc+write.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7R rdysucc+write.name
+g7W	base	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W base
+g7W	intsucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W intsucc
+g7W	intsucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W intsucc+write
+g7W	rdysucc	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc
+g7W	rdysucc+write	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write
+g7W	rdysucc+write.name	NOT MEASURED by a corpus test in this change; probe 50210 "PG Tests": g7W rdysucc+write.name
+document-stream-reads	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+Report.Print-and-others	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+BC-27.5-29.0	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+Preview-with-name	NOT MEASURED	NOT MEASURED by a corpus test in this change; -
+during	P.GPN	corpus-pr3170:"Test Printer Name Events"::AbP0_GPN
+during	P.GPN.name	corpus-pr3170:"Test Printer Name Events"::AbP1_GPN
+during	P.GPN.word	corpus-pr3170:"Test Printer Name Events"::AwP0_GPN
+during	P.GPT	corpus-pr3170:"Test Printer Name Events"::AbP0_GPT
+during	F.GPN	corpus-pr3170:"Test Printer Name Events"::AbF0_GPN
+during	F.fPN	corpus-pr3170:"Test Printer Name Events"::AfullF0
+during	P.SP	corpus-pr3170:"Test Printer Name Events"::AbP0_SP
+during	P.DL	corpus-pr3170:"Test Printer Name Events"::AbP0_DL
+during	P.MS	corpus-pr3170:"Test Printer Name Events"::AfullP0
+during	F.SP	corpus-pr3170:"Test Printer Name Events"::AbF0_SP
+during	F.DL	corpus-pr3170:"Test Printer Name Events"::AbF0_DL
+during	below	NOT MEASURED by a corpus test in this change (a target with a lower object id than its binder); probe app: codeunit 52262 mbP_TL
+during	tray	NOT MEASURED by a corpus test in this change (a target bound while the platform tray event runs); probe app: codeunit 52262 mbTP_TH
+during	P.unbound	corpus-pr3170:"Test Printer Name Lists"::Unbind_P_r2
+during	F.unbound	corpus-pr3170:"Test Printer Name Lists"::Unbind_F_r2
+during	P.second.binder	corpus-pr3170:"Test Printer Name Lists"::Second_binder_P_r2
+during	P.second.self	corpus-pr3170:"Test Printer Name Lists"::Second_self_P_r2
+during	F.second.self	corpus-pr3170:"Test Printer Name Lists"::Second_self_F_r2
+len	P250	corpus-pr3170:"Test Printer Name Events"::P250_len
+len	PText	corpus-pr3170:"Test Printer Name Events"::PText_len
+len	P100	corpus-pr3170:"Test Printer Name Events"::P100_len
+len	P300	corpus-pr3170:"Test Printer Name Events"::P300_len
+len	F250	corpus-pr3170:"Test Printer Name Events"::F250_len
+len	FText	corpus-pr3170:"Test Printer Name Events"::FText_len
+len	F100	corpus-pr3170:"Test Printer Name Events"::F100_len
+len	F300	corpus-pr3170:"Test Printer Name Events"::F300_len
+fwd.norow	run.both	corpus-pr3170:"Test Printer Name Events"::Cr_both_none_r0_n0
+fwd.norow	run.fPN	corpus-pr3170:"Test Printer Name Events"::Cr_fPN_none_r0_n0
+fwd.norow	run.fTR	corpus-pr3170:"Test Printer Name Events"::Cr_fTR_none_r0_n0
+fwd.norow	runmodal.both	corpus-pr3170:"Test Printer Name Events"::Cm_both_none_r0_n0
+fwd.norow	word.both	corpus-pr3170:"Test Printer Name Events"::Cw_both_none_r0_n0
+fwd.norow	extension	corpus-pr3170:"Test Printer Name Events"::Dcol_fwd0
+fwd.norow	getfilename	corpus-pr3170:"Test Printer Name Events"::Cr_both_tFN_r0_n0
+fwd.norow	static	corpus-pr3170:"Test Printer Name Static"::CS_none_r0_n0
+fwd.norow	execute	NOT MEASURED Report.Execute without a row
+fwd.norow	variable	NOT MEASURED a run of a report variable without a row
+fwd.norow	two.items	NOT MEASURED several data items without a row
+fwd.norow	skip	corpus-pr3170:"Test Printer Name Lists"::Skip_run_fwd_r2
+fwd.norow	break	corpus-pr3170:"Test Printer Name Lists"::Break_run_fwd_r2
+fwd.norow	prebreak	corpus-pr3170:"Test Printer Name Lists"::PreBreak_run_fwd_r2
+fwd.norow	view	corpus-pr3170:"Test Printer Name Lists"::View_run_fwd_r2
+extension	column	corpus-pr3170:"Test Printer Name Events"::Dcol_fwd
+extension	rdlc.layout	corpus-pr3170:"Test Printer Name Events"::DR_fwd
+extension	word.layout	corpus-pr3170:"Test Printer Name Events"::DW_fwd
+subscriber order	codeunit id, static and manual mixed	corpus-pr3196:"Test PNS Static"/base_F
+bind during event	binder static; printer name event; manual target with lower id	corpus-pr3196:"Test PNS Static"/slF_TL
+bind during event	binder static; printer name event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/slF_MT
+bind during event	binder static; printer name event; manual target with highest id	corpus-pr3196:"Test PNS Static"/slF_TH
+bind during event	binder static; paper tray event; manual target with lower id	corpus-pr3196:"Test PNS Static"/slTF_TL
+bind during event	binder static; paper tray event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/slTF_MT
+bind during event	binder static; paper tray event; manual target with highest id	corpus-pr3196:"Test PNS Static"/slTF_TH
+bind during event	binder static SingleInstance; printer name event; manual target with lower id	corpus-pr3196:"Test PNS Static"/ilF_TL
+bind during event	binder static SingleInstance; printer name event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/ilF_MT
+bind during event	binder static SingleInstance; printer name event; manual target with highest id	corpus-pr3196:"Test PNS Static"/ilF_TH
+bind during event	binder static SingleInstance; paper tray event; manual target with lower id	corpus-pr3196:"Test PNS Static"/ilTF_TL
+bind during event	binder static SingleInstance; paper tray event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/ilTF_MT
+bind during event	binder static SingleInstance; paper tray event; manual target with highest id	corpus-pr3196:"Test PNS Static"/ilTF_TH
+bind during event	binder manual; printer name event; manual target with lower id	corpus-pr3196:"Test PNS Static"/mbF_TL
+bind during event	binder manual; printer name event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/mbF_MT
+bind during event	binder manual; printer name event; manual target with highest id	corpus-pr3196:"Test PNS Static"/mbF_TH
+bind during event	binder manual; paper tray event; manual target with lower id	corpus-pr3196:"Test PNS Static"/mbTF_TL
+bind during event	binder manual; paper tray event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/mbTF_MT
+bind during event	binder manual; paper tray event; manual target with highest id	corpus-pr3196:"Test PNS Static"/mbTF_TH
+bind during event	binder static behind the manual subscribers; printer name event; manual target with lower id	corpus-pr3196:"Test PNS Static"/shF_TL
+bind during event	binder static behind the manual subscribers; printer name event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/shF_MT
+bind during event	binder static behind the manual subscribers; printer name event; manual target with highest id	corpus-pr3196:"Test PNS Static"/shF_TH
+bind during event	binder static behind the manual subscribers; paper tray event; manual target with lower id	corpus-pr3196:"Test PNS Static"/shTF_TL
+bind during event	binder static behind the manual subscribers; paper tray event; manual target with id between binder and later subscribers	corpus-pr3196:"Test PNS Static"/shTF_MT
+bind during event	binder static behind the manual subscribers; paper tray event; manual target with highest id	corpus-pr3196:"Test PNS Static"/shTF_TH
+unbind during event	unbind_slF_MT	corpus-pr3196:"Test PNS Static"/unbind_slF_MT
+unbind during event	unbind_ilF_MT	corpus-pr3196:"Test PNS Static"/unbind_ilF_MT
+unbind during event	unbind_mbF_MT	corpus-pr3196:"Test PNS Static"/unbind_mbF_MT
+unbind during event	unbind_slTF_MT	corpus-pr3196:"Test PNS Static"/unbind_slTF_MT
+subscriber bound before the run	RDLC one data item; fN+Setup	corpus-pr3196:"Test PNT Forward"/ctl_Setup
+subscriber bound before the run	RDLC one data item; fN+Download	corpus-pr3196:"Test PNT Forward"/ctl_Download
+subscriber bound before the run	RDLC one data item; fN+Merger	corpus-pr3196:"Test PNT Forward"/ctl_Merger
+subscriber bound before the run	RDLC one data item; fN+Strategy	corpus-pr3196:"Test PNT Forward"/ctl_Strategy
+subscriber bound before the run	RDLC one data item; fN+PrintReady	corpus-pr3196:"Test PNT Forward"/ctl_PrintReady
+subscriber bound before the run	RDLC one data item; fN+DocReady	corpus-pr3196:"Test PNT Forward"/ctl_DocReady
+subscriber bound before the run	Word one data item; fN+Setup	corpus-pr3196:"Test PNT Forward"/ctlW_Setup
+subscriber bound before the run	Word one data item; fN+Download	corpus-pr3196:"Test PNT Forward"/ctlW_Download
+subscriber bound before the run	Word one data item; fN+Merger	corpus-pr3196:"Test PNT Forward"/ctlW_Merger
+subscriber bound before the run	Word one data item; fN+Strategy	corpus-pr3196:"Test PNT Forward"/ctlW_Strategy
+subscriber bound before the run	Word one data item; fN+PrintReady	corpus-pr3196:"Test PNT Forward"/ctlW_PrintReady
+subscriber bound before the run	Word one data item; fN+DocReady	corpus-pr3196:"Test PNT Forward"/ctlW_DocReady
+subscriber bound before the run	Word one data item; fAll	corpus-pr3196:"Test PNT Forward"/ctlW_fAll
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Setup	corpus-pr3196:"Test PNT Forward"/loF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Download	corpus-pr3196:"Test PNT Forward"/loF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Merger	corpus-pr3196:"Test PNT Forward"/loF_Merger
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target Strategy	corpus-pr3196:"Test PNT Forward"/loF_Strategy
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/loF_PrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target DocReady	corpus-pr3196:"Test PNT Forward"/loF_DocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fSetup	corpus-pr3196:"Test PNT Forward"/loF_fSetup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fDownload	corpus-pr3196:"Test PNT Forward"/loF_fDownload
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fMerger	corpus-pr3196:"Test PNT Forward"/loF_fMerger
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fPrintReady	corpus-pr3196:"Test PNT Forward"/loF_fPrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/loF_fDocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Setup	corpus-pr3196:"Test PNT Forward"/hiF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Download	corpus-pr3196:"Test PNT Forward"/hiF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Merger	corpus-pr3196:"Test PNT Forward"/hiF_Merger
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target Strategy	corpus-pr3196:"Test PNT Forward"/hiF_Strategy
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/hiF_PrintReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target DocReady	corpus-pr3196:"Test PNT Forward"/hiF_DocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bHi; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/hiF_fDocReady
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target Setup	corpus-pr3196:"Test PNT Forward"/loTF_Setup
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target Download	corpus-pr3196:"Test PNT Forward"/loTF_Download
+bind a platform or forward subscriber during event	RDLC one data item; binder bLo; TF; target DocReady	corpus-pr3196:"Test PNT Forward"/loTF_DocReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Setup	corpus-pr3196:"Test PNT Forward"/loWF_Setup
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Download	corpus-pr3196:"Test PNT Forward"/loWF_Download
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Merger	corpus-pr3196:"Test PNT Forward"/loWF_Merger
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target Strategy	corpus-pr3196:"Test PNT Forward"/loWF_Strategy
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target PrintReady	corpus-pr3196:"Test PNT Forward"/loWF_PrintReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target DocReady	corpus-pr3196:"Test PNT Forward"/loWF_DocReady
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target fMerger	corpus-pr3196:"Test PNT Forward"/loWF_fMerger
+bind a platform or forward subscriber during event	Word one data item; binder bLo; F; target fDocReady	corpus-pr3196:"Test PNT Forward"/loWF_fDocReady
+rows read	RDLC one data item; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_run_none
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_run_fN
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_run_fAll
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_run_fN_GF
+rows read	RDLC one data item; Report.Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_run_fN_OF
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_modal_none
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_modal_fN
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_modal_fAll
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_modal_fN_GF
+rows read	RDLC one data item; Report.RunModal; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_modal_fN_OF
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_exec_none
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_exec_fN
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_exec_fAll
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_exec_fN_GF
+rows read	RDLC one data item; Report.Execute; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_exec_fN_OF
+rows read	RDLC one data item; Report.Execute; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_exec_fN_rows
+rows read	RDLC one data item; variable Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_var_none
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_var_fN
+rows read	RDLC one data item; variable Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_var_fAll
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN+GF	corpus-pr3196:"Test PNT Forward"/One_var_fN_GF
+rows read	RDLC one data item; variable Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/One_var_fN_OF
+rows read	RDLC one data item; variable Run; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_var_fN_rows
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/One_varmodal_none
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/One_varmodal_fN
+rows read	RDLC one data item; variable RunModal; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/One_varmodal_fAll
+rows read	Word one data item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_run_fN
+rows read	Word one data item; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Word_run_fAll
+rows read	Word one data item; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_exec_fN
+rows read	Word one data item; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Word_var_fN
+rows read	two top-level data items; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Two00_run_none
+rows read	two top-level data items; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_run_fN
+rows read	two top-level data items; Report.Run; rows 0/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Two00_run_fAll
+rows read	two top-level data items; Report.Run; rows 0/0; bound fN+OF	corpus-pr3196:"Test PNT Forward"/Two00_run_fN_OF
+rows read	two top-level data items; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_modal_fN
+rows read	two top-level data items; Report.Execute; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_exec_fN
+rows read	two top-level data items; variable Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_var_fN
+rows read	two top-level data items; variable RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two00_varmodal_fN
+rows read	two top-level data items; Report.Run; rows 0/1; bound none	corpus-pr3196:"Test PNT Forward"/Two01_run_none
+rows read	two top-level data items; Report.Run; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_run_fN
+rows read	two top-level data items; Report.RunModal; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_modal_fN
+rows read	two top-level data items; Report.Execute; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_exec_fN
+rows read	two top-level data items; variable Run; rows 0/1; bound fN	corpus-pr3196:"Test PNT Forward"/Two01_var_fN
+rows read	two top-level data items; Report.Run; rows 1/0; bound fN	corpus-pr3196:"Test PNT Forward"/Two10_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone0_run_none
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone0_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone0_modal_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone2_run_none
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone2_run_fN
+rows read	PrintOnlyIfDetail without child item; Report.Run; rows 2/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Alone2_run_fAll
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Alone2_modal_none
+rows read	PrintOnlyIfDetail without child item; Report.RunModal; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Alone2_modal_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail00_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail00_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/2; bound none	corpus-pr3196:"Test PNT Forward"/Detail02_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 0/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail02_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail20_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail20_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/0; bound fAll	corpus-pr3196:"Test PNT Forward"/Detail20_run_fAll
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Detail20_modal_none
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Detail20_modal_fN
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/2; bound none	corpus-pr3196:"Test PNT Forward"/Detail22_run_none
+rows read	PrintOnlyIfDetail parent with child; Report.Run; rows 2/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail22_run_fN
+rows read	PrintOnlyIfDetail parent with child; Report.RunModal; rows 2/2; bound fN	corpus-pr3196:"Test PNT Forward"/Detail22_modal_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound none	corpus-pr3196:"Test PNT Forward"/Off20_run_none
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off20_run_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off00_run_fN
+rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/2; bound fN	corpus-pr3196:"Test PNT Forward"/Off02_run_fN
+static SingleInstance vs static	no difference	corpus-pr3196:"Test PNS Static"/ilF_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	base_P	NOT MEASURED by a corpus test in this change; probe app: codeunit 52261 base_P
+platform event subscriber bound (standalone probe app only, not in the corpus)	slP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	slP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	slP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	shP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	shP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	shP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	slTP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slTP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	slTP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slTP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	slTP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 slTP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilTP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilTP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilTP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilTP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	ilTP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 ilTP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbTP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbTP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbTP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbTP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	mbTP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 mbTP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	shTP_TL	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shTP_TL
+platform event subscriber bound (standalone probe app only, not in the corpus)	shTP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shTP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	shTP_TH	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 shTP_TH
+platform event subscriber bound (standalone probe app only, not in the corpus)	unbind_slP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 unbind_slP_MT
+platform event subscriber bound (standalone probe app only, not in the corpus)	unbind_mbP_MT	NOT MEASURED by a corpus test in this change; probe app: codeunit 52262 unbind_mbP_MT
+not measured axis	subscriber bound by one that was itself bound during the event	NOT MEASURED subscriber bound by one that was itself bound during the event
+not measured axis	two static subscribers of one codeunit	NOT MEASURED two static subscribers of one codeunit
+not measured axis	PrintOnlyIfDetail with skipped child rows	NOT MEASURED PrintOnlyIfDetail with skipped child rows
+not measured axis	SaveAs routes	NOT MEASURED SaveAs routes
+not measured axis	BC 27.5 and 29.0	NOT MEASURED BC 27.5 and 29.0
