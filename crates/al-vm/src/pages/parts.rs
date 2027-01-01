@@ -1052,7 +1052,9 @@ impl Session {
         };
         let part_empty = {
             let c = child.borrow();
-            c.open && c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty()
+            // A part linked to the blank key again after its open (`link_blank_key`) stands on no row, as it did at open before.
+            let on_blank_line = c.cursor == Cursor::NewLine && c.draft || c.links_blank_key;
+            c.open && on_blank_line && !c.dirty && c.window.is_empty()
         };
         if !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
             return Ok(false);
@@ -1447,7 +1449,7 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let started = self.started_value(src_page, *hf);
+                    let started = self.started_value(src_page, child, *hf);
                     let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value

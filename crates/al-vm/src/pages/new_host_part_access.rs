@@ -25,6 +25,7 @@
 use super::new_host_part_bodies::{
     HostTableRoute, unlinked_controls_plain, unlinked_host_table_is, unlinked_part_table_is,
 };
+use super::new_row_links::call_keeps_started_rows;
 use super::pinned_shape::PinnedPart;
 use super::*;
 use al_builtins::native::AlError;
@@ -58,6 +59,8 @@ impl Session {
         if !new_host || !self.has_source(host) {
             return Ok(false);
         }
+        // First: linking the blank key again decides `shows_rows`.
+        self.link_blank_key_unless_served(host, child, m, field_read)?;
         let shows_rows = host.borrow().new_host_part_rows;
         let o = host.borrow().object as usize;
         let engine = self.engine();
@@ -108,7 +111,10 @@ impl Session {
         // which passes clean and does not observe the insert.
         let factbox =
             idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
-        if factbox && pinned_call && !reached_before && !host.borrow().dirty {
+        // An action of a FactBox part that shows the rows of the started values inserts the host, as one of a content part does
+        // (corpus-pr3192:"RPM Create Part First Call Action"/FACB, FACE).
+        let action = m == PageMethod::Invoke && idx.is_some_and(|i| self.links_started_values(host, i));
+        if factbox && pinned_call && !action && !reached_before && !host.borrow().dirty {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
             // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
             host.borrow_mut().new_host_part_rows = false;
@@ -125,6 +131,36 @@ impl Session {
             return Ok(false);
         }
         self.insert_new_host_for_part(host, m, true, false)
+    }
+
+    /// Part `child` of new host `host` that shows the rows of the started values links the blank key again at a call that is
+    /// not served on those rows (`call_keeps_started_rows`).
+    fn link_blank_key_unless_served(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        field_read: bool,
+    ) -> Result<(), Signal> {
+        let control = child.borrow().host.as_ref().map(|(_, c)| *c);
+        let Some(control) = control.filter(|&c| self.links_started_values(host, c)) else {
+            return Ok(());
+        };
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let factbox = page_of(&self.engine(), host).controls[control].factbox;
+        if call_keeps_started_rows(page_type.as_ref(), factbox, m, field_read) {
+            return Ok(());
+        }
+        // Last() of a FactBox part of a host with page triggers: refused, as on the blank key before the first read
+        // (`insert_untouched_new_host`, which the part does not reach once it is linked again).
+        if factbox && m == PageMethod::Last && !page_of(&self.engine(), host).triggers.is_empty() {
+            return unsupported(
+                "Last() on a FactBox part of a new Document host that nothing was typed into, whose host has page triggers (not pinned)",
+            );
+        }
+        self.link_blank_key(host, control, child)
     }
 
     /// The insert of new host `host` that call `m` on one of its parts makes; `field_linked`: the part is linked by a field,
