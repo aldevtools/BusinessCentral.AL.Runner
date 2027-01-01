@@ -761,6 +761,7 @@ const ASKED: &str = r#"
 table 51860 "Asked Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 table 51861 "Source Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 table 51862 "Source Child" { fields { field(1; P; Code[20]) { TableRelation = "Source Row"; } } keys { key(PK; P) { } } }
+table 51863 "Plain Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 codeunit 51860 "Switch Subscribers"
 {
     [EventSubscriber(ObjectType::Table, Database::"Source Row", 'OnAfterInsertEvent', '', false, false)]
@@ -776,7 +777,7 @@ codeunit 51806 "Earlier Partial"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
     {earlier onrun}
-    [Test] procedure StopsEarly() var Source: Record "Source Row"; Any: RecordRef; begin {stop} {earlier} end;
+    [Test] procedure StopsEarly() var Source: Record "Source Row"; Plain: Record "Plain Row"; Any: RecordRef; begin {stop} {earlier} end;
 }
 codeunit 51807 "Asking Partial"
 {
@@ -808,7 +809,8 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
         ("Source.Modify();", false),
         // It can have written any table.
         ("Any.Open(StrLen(Source.K) + 1); Any.Modify();", false),
-        ("Source.Delete();", true),
+        // Nothing it can run writes the switch.
+        ("Plain.Insert();", true),
     ] {
         for (earlier_onrun, onrun) in [("", ""), ("", STOP), (STOP, "")] {
             let more = ASKED
@@ -823,9 +825,10 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
             for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
                 assert_eq!(outcome(&o, test) == &Outcome::Pass, known, "{test}: {shape}");
             }
-            // A codeunit that stopped before its tests names all it can write: its reader is refused (main's answer).
-            let ran = matches!(outcome(&o, "ReadsTheSwitch"), Outcome::Pass);
-            eprintln!("switch ran={ran} {earlier} [{earlier_onrun}] [{onrun}]");
+            // What a codeunit that stopped before its tests can write is in the carry (`not_run_link.rs`), what a partial one
+            // can write without naming it is not.
+            let reader = outcome(&o, "ReadsTheSwitch");
+            assert_eq!(reader == &Outcome::Pass, earlier_onrun.is_empty() || known, "{shape}");
         }
     }
 }
