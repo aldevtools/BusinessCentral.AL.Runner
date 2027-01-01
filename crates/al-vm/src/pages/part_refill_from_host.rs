@@ -1002,7 +1002,7 @@ impl Session {
     }
 
     /// The calls of the cell of `RefillFrom::RunModalOpen` (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious`): value
-    /// reads, two or more part Previous that landed, and the host's OK; the test's own writes to the store between them
+    /// reads, two part Previous that landed, and the host's OK; the test's own writes to the store between them
     /// are no fact here. After any other call the close reads nothing, as on main.
     fn run_modal_calls_measured(host: &St) -> bool {
         let h = host.borrow();
@@ -1012,7 +1012,7 @@ impl Session {
             .filter(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::Previous))
             .count();
         super::pinned_shape::tree_calls_all_kept(&h)
-            && moves >= 2
+            && moves == 2
             && h.tree_calls.iter().all(|c| {
                 !c.no
                     && !c.failed

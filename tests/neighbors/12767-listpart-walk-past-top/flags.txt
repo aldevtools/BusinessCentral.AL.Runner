@@ -1,3 +1,0 @@
-# A refused test taints the ones after it in one codeunit run.
---isolation
-test

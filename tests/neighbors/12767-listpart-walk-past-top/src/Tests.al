@@ -204,69 +204,9 @@ codeunit 60010 "NB RFW Walk Tests"
 
     [Test]
     [HandlerFunctions('HandlerPlain')]
-    procedure Walk_SecondWindow()
-    begin
-        Initialize('A,P41', 200, 100, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
-    procedure Walk_ThenFirst()
-    begin
-        Initialize('A,P25,F', 200, 100, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
-    procedure Walk_ThenLast()
-    begin
-        Initialize('A,P25,E', 200, 100, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
-    procedure Walk_ThenNextToTheEnd()
-    begin
-        Initialize('A,P25,N60', 200, 100, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
     procedure Walk_19RowsAbove()
     begin
         Initialize('A,P41', 200, 40, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
-    procedure Walk_20RowsAbove()
-    begin
-        Initialize('A,P41', 200, 41, 1);
-        RunPlain(true);
-        Note('closed');
-        Error(Out);
-    end;
-
-    [Test]
-    [HandlerFunctions('HandlerPlain')]
-    procedure Walk_21RowsAbove()
-    begin
-        Initialize('A,P41', 200, 42, 1);
         RunPlain(true);
         Note('closed');
         Error(Out);
@@ -376,6 +316,26 @@ codeunit 60010 "NB RFW Walk Tests"
 
     [Test]
     [HandlerFunctions('HandlerPlain')]
+    procedure Close_OnePrevious()
+    begin
+        Initialize('P1', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_ThreePrevious()
+    begin
+        Initialize('P3', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
     procedure Close_NoMove()
     begin
         Initialize('', 200, 100, 1);
@@ -458,6 +418,66 @@ codeunit 60010 "NB RFW Walk Tests"
         Note('open:' + P.Lines."Day No.".Value());
         DrivePlain(P);
         P.Close();
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_SecondWindow()
+    begin
+        Initialize('A,P41', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_ThenFirst()
+    begin
+        Initialize('A,P25,F', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_ThenLast()
+    begin
+        Initialize('A,P25,E', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_ThenNextToTheEnd()
+    begin
+        Initialize('A,P25,N60', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_20RowsAbove()
+    begin
+        Initialize('A,P41', 200, 41, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Walk_21RowsAbove()
+    begin
+        Initialize('A,P41', 200, 42, 1);
+        RunPlain(true);
         Note('closed');
         Error(Out);
     end;
