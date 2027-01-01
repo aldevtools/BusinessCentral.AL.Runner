@@ -41,7 +41,8 @@ const ENOUGH: usize = PAGE + 5;
 /// Every load reads one page, and a second one when it holds fewer than [`ENOUGH`] rows by then. That is all after a move of the
 /// host (cells `H_D*`, `H_Old*`). An action reads on to three pages above the line when the reads of the part before it had
 /// shown the end of its view (`end_shown`), and one page when they had not (cells `S_*`, `X_*`, `W_*`). Not served: BC reads
-/// fewer pages when the part had loaded at most one page before the action, or stood on its first row (`W_9_0_D5_A50`).
+/// fewer pages when the part had loaded at most one page before the action, or stood on its first row (`W_9_0_D5_A50`,
+/// `W_0_9_D5_A50`, issue 12904).
 fn pages_up(after: LoadAfter, end_shown: bool, down: usize) -> &'static [usize] {
     match (after, down + PAGE < ENOUGH) {
         (LoadAfter::HostMove, true) => &[PAGE, PAGE],

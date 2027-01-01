@@ -318,7 +318,9 @@ impl Session {
 
     /// The reload is one the cells hold: the host moved to another record, it runs an action whose save before it changed the
     /// link of `child` and did not load it, or it stayed and runs an action. A save that loads the part does so as main does.
-    /// An action that itself changed the link lands the part too: cells X_* of corpus PR 3222, for the parts of their kind.
+    /// An action that itself changed the link lands the part too, for the parts of the kind the cells of corpus PR 3222 hold and
+    /// for a view of every length: 1 to 41 lines (`X_L1`, `X_L2_First`, `X_L2_Last`, `X_L3_Middle`, `X_L20_First`,
+    /// `X_L20_Last`, `X_L21_First`, `X_L41_Middle`) and more (`X_D5_A41`, `X_Below0_Above90`).
     pub(super) fn part_landing_measured(&self, host: &St, control: usize, child: &St, link_changed: bool) -> bool {
         let action = host.borrow().running_action.is_some();
         match link_changed {

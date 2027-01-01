@@ -195,6 +195,100 @@ codeunit 50168 "Sl Skip Tests"
     marks.contains(&A)
 }
 
+/// The save before an action changes the link, loads the part by it and ends in an error of the part's trigger: the action does not
+/// run, and what the save did to the link counts for the next move of the host alone. The move after that one lands from the
+/// line the part shows.
+#[test]
+fn a_save_that_fails_before_the_action_counts_for_one_host_move() {
+    let src = r#"
+codeunit 50164 "Sl Fail Switch"
+{
+    SingleInstance = true;
+    var On: Boolean;
+    procedure Set(NewOn: Boolean) begin On := NewOn; end;
+    procedure Get(): Boolean begin exit(On); end;
+}
+table 50164 "Sl Fail Doc"
+{
+    fields { field(1; "No."; Code[10]) { } field(2; "Link Code"; Code[10]) { } }
+    keys { key(PK; "No.") { } }
+}
+table 50165 "Sl Fail Line"
+{
+    fields { field(1; "Line No."; Integer) { } field(2; "Doc No."; Code[10]) { } }
+    keys { key(PK; "Line No.") { } }
+}
+page 50164 "Sl Fail Part"
+{
+    PageType = ListPart;
+    SourceTable = "Sl Fail Line";
+    layout { area(Content) { repeater(R) { field("Line No."; Rec."Line No.") { } } } }
+    trigger OnAfterGetRecord()
+    var
+        Switch: Codeunit "Sl Fail Switch";
+    begin
+        if Switch.Get() then
+            Error('the part cannot read');
+    end;
+}
+page 50165 "Sl Fail Host"
+{
+    PageType = Document;
+    SourceTable = "Sl Fail Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field("Link Code"; Rec."Link Code") { }
+            part(Lines; "Sl Fail Part") { SubPageLink = "Doc No." = field("Link Code"); }
+        }
+    }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin end; } } }
+}
+codeunit 50167 "Sl Fail Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure T()
+    var
+        Doc: Record "Sl Fail Doc";
+        Line: Record "Sl Fail Line";
+        Switch: Codeunit "Sl Fail Switch";
+        Host: TestPage "Sl Fail Host";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            Doc."No." := 'D' + Format(I);
+            Doc."Link Code" := Doc."No.";
+            Doc.Insert();
+        end;
+        for I := 0 to 8 do begin
+            Line."Line No." := 10 + I;
+            Line."Doc No." := 'D' + Format(I mod 3 + 1);
+            Line.Insert();
+        end;
+        Commit();
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(13);
+        Host."Link Code".SetValue('D2');
+        Switch.Set(true);
+        asserterror Host.Act.Invoke();
+        Switch.Set(false);
+        Host.GoToKey('D2');
+        Host.Lines."Line No.".AssertEquals(11);
+        Host.Lines.GoToKey(14);
+        Host.GoToKey('D3');
+        Host.Lines."Line No.".AssertEquals(15);
+    end;
+}"#;
+    let o = al_testkit::outcomes_and_marks_alone_in(src, "Sl Fail Tests");
+    let (_, outcome, _) = o.first().expect("the test ran");
+    assert!(matches!(outcome, al_testrun::Outcome::Pass), "{outcome:?}");
+}
+
 /// `Update` of the part's page reads nothing of the part back; any other call into the part does, also one that updates
 /// its own page.
 #[test]

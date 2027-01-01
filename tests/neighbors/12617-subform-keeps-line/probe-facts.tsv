@@ -65,5 +65,36 @@ part link	filter()	NOT MEASURED no cell
 part filter	set by test, held line deleted in a range	corpus-pr3123:"LT SL Walk Tests"/kRng_pre_del
 part filter	set by test, held line kept in a list	corpus-pr3123:"LT SL Walk Tests"/fLst_pre_out
 action trigger	no OnAction, page extension calls CurrPage.Update	corpus-pr3123:"LT SL Walk Tests"/NoRows_NBF_del
-line count	more than one load	NOT MEASURED measured, not served: main answer (issue 12668)
+host move	long part, 1 down, 20 above	corpus-pr3222:"PLS Load Size"/H_D1_A20
+host move	long part, 1 down, 21 above	corpus-pr3222:"PLS Load Size"/H_Below0_Above21
+host move	long part, 1 down, 40 above	corpus-pr3222:"PLS Load Size"/H_D1_A40
+host move	long part, 1 down, 41 above	corpus-pr3222:"PLS Load Size"/H_D1_A41
+host move	long part, 4 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D4_A21
+host move	long part, 5 down, 20 above	corpus-pr3222:"PLS Load Size"/H_D5_A20
+host move	long part, 5 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D5_A21
+host move	long part, 5 down, 40 above	corpus-pr3222:"PLS Load Size"/H_D5_A40
+host move	long part, 9 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D9_A21
+host move	long part, 10 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D10_A21
+host move	long part, 10 down, 41 above	corpus-pr3222:"PLS Load Size"/H_D10_A41
+host move	long part, 11 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D11_A21
+host move	long part, 19 down, 21 above	corpus-pr3222:"PLS Load Size"/H_D19_A21
+host move	long part, 19 down, 41 above	corpus-pr3222:"PLS Load Size"/H_D19_A41
+action effect	changes the link, 1 down, 0 above	corpus-pr3222:"PLS Load Size"/X_L1
+action effect	changes the link, 1 down, 1 above	corpus-pr3222:"PLS Load Size"/X_L2_Last
+action effect	changes the link, 2 down, 1 above	corpus-pr3222:"PLS Load Size"/X_L3_Middle
+action effect	changes the link, 11 down, 9 above	corpus-pr3222:"PLS Load Size"/X_L20_Middle
+action effect	changes the link, 11 down, 10 above	corpus-pr3222:"PLS Load Size"/X_L21_Middle
+action effect	changes the link, 21 down, 20 above	corpus-pr3222:"PLS Load Size"/X_L41_Middle
+action effect	changes the link, 1 down, 20 above	corpus-pr3222:"PLS Load Size"/X_D1_A20
+action effect	changes the link, 1 down, 21 above	corpus-pr3222:"PLS Load Size"/X_D1_A21
+action effect	changes the link, 1 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D1_A41
+action effect	changes the link, 5 down, 20 above	corpus-pr3222:"PLS Load Size"/X_D5_A20
+action effect	changes the link, 5 down, 21 above	corpus-pr3222:"PLS Load Size"/X_D5_A21
+action effect	changes the link, 5 down, 40 above	corpus-pr3222:"PLS Load Size"/X_D5_A40
+action effect	changes the link, 5 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D5_A41
+action effect	changes the link, 10 down, 50 above	corpus-pr3222:"PLS Load Size"/X_D10_A50
+action effect	changes the link, 19 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D19_A41
+action effect	changes the link, 10 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D10_A41
+action effect	changes the link, 11 down, 41 above	corpus-pr3222:"PLS Load Size"/X_D11_A41
+line count	more than one load, a part with other triggers or links	NOT MEASURED measured, not served: main answer (issue 12668)
 host move	filter the test set, other than <>X	NOT MEASURED measured, not served: BC walks the host records (issue 12665)
