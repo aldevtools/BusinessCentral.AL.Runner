@@ -116,7 +116,6 @@ SubformKeepsShownLine => {
             r#"corpus-pr3222:"PLS Load Size"/HXNS_19_0_200_14"#,
             r#"corpus-pr3222:"PLS Load Size"/HXKS_50_50_200_4"#,
             r#"corpus-pr3222:"PLS Load Size"/HLHX_20_40_200_4"#,
-            r#"corpus-pr3222:"PLS Load Size"/HX_1_0_0_20"#,
             r#"corpus-pr3222:"PLS Load Size"/HX_2_0_50_60"#,
             r#"corpus-pr3222:"PLS Load Size"/HX_3_0_19_40"#,
             r#"corpus-pr3222:"PLS Load Size"/HX_5_0_20_24"#,

@@ -40,9 +40,9 @@ const PAGE: usize = load_size();
 /// The rows from the landed line downward that a load wants: with fewer it reads further upward.
 const WANTED_DOWN: usize = 5;
 
-/// An action reads a second page downward, after those above, when the client `counted` 1 to 5 rows above the line, whatever the
-/// new view holds: measured with 0 to 50 rows above the line and 20 to 60 below it (corpus PR 3222 cells `HX_1_0_0_20`,
-/// `HX_3_0_19_40`, `HX_5_0_20_24`, `HX_2_0_50_60`, `HX_6_0_50_40`).
+/// An action reads a second page downward, after those above, when the client `counted` 1 to 5 rows above the line: measured
+/// with 1 to 50 rows above the landed line and 20 to 60 below it (corpus PR 3222 cells `HX_3_0_19_40`, `HX_5_0_20_24`,
+/// `HX_2_0_50_60`, `HX_6_0_50_40`). On the first line of the view main's load runs, and BC differs there (issue 12904).
 fn reads_page_down(counted: usize) -> bool {
     (1..=5).contains(&counted)
 }

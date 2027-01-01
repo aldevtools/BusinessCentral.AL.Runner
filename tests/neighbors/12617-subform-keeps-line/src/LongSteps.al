@@ -59,7 +59,8 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HLHX_19_40_200_4() begin Run('HLHX', 19, 40, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
     [Test] procedure HLHX_20_40_200_4() begin Run('HLHX', 20, 40, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
 
-    // A second page downward: read with 1 to 5 lines counted above the line, not with 6, whatever the new view holds.
+    // A second page downward: read with 1 to 5 lines counted above the line, not with 6. HX_1_0_0_20 lands on the first line
+    // of the view: BC reads it there too, main and head do not (issue 12904).
     [Test] procedure HX_1_0_0_20() begin Run('HX', 1, 0, 0, 20, 'r701..739 r701 r739..741 r701 r701 c701 =701'); end;
     [Test] procedure HX_2_0_1_24() begin Run('HX', 2, 0, 1, 24, 'r701..739 r701..699 r701 r739..749 r701 r701 c701 =701'); end;
     [Test] procedure HX_4_0_10_60() begin Run('HX', 4, 0, 10, 60, 'r701..739 r701..681 r701 r739..779 r701 r701 c701 =701'); end;

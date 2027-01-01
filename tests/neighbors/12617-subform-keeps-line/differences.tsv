@@ -87,7 +87,6 @@ NB SL Long Step Tests::HLHX_5_40_200_4	ASSUMED subform-keeps-shown-line (corpus 
 NB SL Long Step Tests::HLHX_6_40_200_4	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SL Long Step Tests::HLHX_19_40_200_4	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SL Long Step Tests::HLHX_20_40_200_4	ASSUMED subform-keeps-shown-line (corpus PR 3222)
-NB SL Long Step Tests::HX_1_0_0_20	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SL Long Step Tests::HX_2_0_1_24	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SL Long Step Tests::HX_4_0_10_60	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SL Long Step Tests::HX_3_0_19_40	ASSUMED subform-keeps-shown-line (corpus PR 3222)
