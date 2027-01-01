@@ -450,13 +450,15 @@ impl Session {
         if !on_text && !code_or_integer && !blank_option {
             return Permitted::Unmeasured;
         }
-        let found = match permitted(e, code_or_integer) {
+        // A marked content did not run before the reader, so it has no code point answer to keep.
+        let marked = quoted_content_marked(text);
+        let found = match permitted(e, code_or_integer && !marked) {
             Permitted::Unmeasured => permitted_quoted_only(e, on_text),
             known => known,
         };
         // A shape code points do not answer was refused before: it has the language limit of the probe.
         let new_shape = matches!(permitted_in(e, &code_point_order), Permitted::Unmeasured);
-        if code_or_integer && !new_shape && !quoted_content_marked(text) {
+        if code_or_integer && !new_shape && !marked {
             return found;
         }
         // BC translates the error: only the English text is served.
@@ -555,8 +557,9 @@ fn refuse<T>(f: &ir::Field, why: &str) -> Result<T, Signal> {
 /// upper bound, else an error (corpus PR 2715). Only the measured shapes of an expression answer. The bounds follow the
 /// order CalcFields reads them in, collation, not code points
 /// (corpus-pr3191:"QCG Quoted Filter Tests"/ValidateTakesTheLowestValueInKeyOrder); an answer that differs from the code
-/// point one is flagged. `by_code_points`: the source field is a Code or Integer field, whose shapes code points answered
-/// before; where the key order measures none, that answer stays.
+/// point one is flagged. `by_code_points`: a condition on a Code or Integer field that code points answered before (a
+/// quoted literal without marked characters, a `filter()`, a FlowFilter); where the key order measures none, that answer
+/// stays.
 fn permitted(e: &FilterExpr, by_code_points: bool) -> Permitted {
     let found = match permitted_in(e, &bound_order) {
         Permitted::Unmeasured => left_out_below(e),

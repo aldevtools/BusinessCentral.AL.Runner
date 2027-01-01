@@ -42,6 +42,8 @@ table 50121 "QB Head"
         field(22; VTwo; Decimal) { FieldClass = FlowField; CalcFormula = sum("QB Row".Amount where(T = filter('A&B'))); }
         field(23; VEmpty; Decimal) { FieldClass = FlowField; CalcFormula = sum("QB Row".Amount where(T = filter(''))); }
         field(24; VRanges; Decimal) { FieldClass = FlowField; CalcFormula = sum("QB Row".Amount where(T = filter('A..C&B..D'))); }
+        field(25; PRange; Decimal) { FieldClass = FlowField; CalcFormula = sum("QB Row".Amount where(C = filter('(A-B..AB)&<>A-B'))); }
+        field(26; PUnion; Decimal) { FieldClass = FlowField; CalcFormula = sum("QB Row".Amount where(C = filter('(..A-B|AB)'))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -152,4 +154,17 @@ fn validate_gives_the_new_row_the_lowest_permitted_text() {
         run("GlobalLanguage(1031); H.Validate(VTwo, 100);"),
         Err(al_builtins::native::Signal::Unsupported(..))
     ));
+}
+
+/// A Code content with parentheses did not run before the reader, so `Validate` takes no code point answer where the key
+/// order measures none: no cell measures these forms.
+#[test]
+fn validate_of_a_parenthesized_code_content_takes_no_code_point_answer() {
+    for field in ["PRange", "PUnion"] {
+        let found = run(&format!("H.Validate({field}, 100); R.FindLast(); S := R.C;"));
+        assert!(
+            matches!(found, Err(al_builtins::native::Signal::Unsupported(..))),
+            "{field}: {found:?}"
+        );
+    }
 }

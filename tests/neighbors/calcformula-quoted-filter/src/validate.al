@@ -62,6 +62,8 @@ table 83423 "NQV Head"
         field(26; UTouch; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('AB' | ..'A-B'))); }
         field(27; UBelow; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('A-B'..'AC' & <> 'AB'))); }
         field(28; UUnder; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter(..'AB' | 'A-B'))); }
+        field(29; QParenAbove; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('(A-B..AB)&<>A-B'))); }
+        field(30; QParenTouch; Decimal) { FieldClass = FlowField; CalcFormula = sum("NQV Row".Amount where(C = filter('(..A-B|AB)'))); }
     }
     keys { key(PK; "No.") { } }
 }
@@ -397,5 +399,25 @@ codeunit 83424 "NQV Tests"
     procedure CodeFlowFilterValueUnderTheUpperBound()
     begin
         Flow('..AB|A-B', 'AB');
+    end;
+
+    [Test]
+    procedure CodeParenthesizedValueAboveIsNotRun()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QParenAbove, 7);
+        Code('AB');
+    end;
+
+    [Test]
+    procedure CodeParenthesizedTouchingUnionIsNotRun()
+    var
+        Head: Record "NQV Head";
+    begin
+        Setup(Head);
+        Head.Validate(QParenTouch, 7);
+        Code('A-B');
     end;
 }
