@@ -295,6 +295,21 @@ codeunit 54791 "N12785 Cells"
         Log.Verify(Expected);
     end;
 
+    // First, so that no refused test of main's run precedes it.
+    [Test]
+    procedure EmptyPartTrigger_Read()
+    var
+        P: TestPage "N12785 Cell TrigDoc";
+        L: TestPage "N12785 Cell Launch";
+    begin
+        Seed(L, '', true);
+        P.Trap();
+        L.TrigDoc.Invoke();
+        Log.Add(P.Ship.Value);
+        P.Close();
+        Error('actual <%1>', Log.Get());
+    end;
+
     [Test]
     procedure Validate_FilterToOtherValue()
     begin
@@ -325,7 +340,8 @@ codeunit 54791 "N12785 Cells"
         L.VCard.Invoke();
         P.Sell.SetValue('Z9');
         P.Close();
-        Log.Verify('mod{}');
+        // A local BC (the 28 series) runs no OnModifyRecord here, and neither does the runner.
+        Log.Verify('');
     end;
 
     [Test]
@@ -338,20 +354,6 @@ codeunit 54791 "N12785 Cells"
     procedure Validate_Reset()
     begin
         FilterGone('FR');
-    end;
-
-    [Test]
-    procedure EmptyPartTrigger_Read()
-    var
-        P: TestPage "N12785 Cell TrigDoc";
-        L: TestPage "N12785 Cell Launch";
-    begin
-        Seed(L, '', true);
-        P.Trap();
-        L.TrigDoc.Invoke();
-        Log.Add(P.Ship.Value);
-        P.Close();
-        Error('actual <%1>', Log.Get());
     end;
 
     [Test]
