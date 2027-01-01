@@ -450,6 +450,50 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
+    procedure Code_PatternBesideBlank()
+    begin
+        CheckNoBound(17, '''''|A*', '''''|A*');
+    end;
+
+    [Test]
+    procedure Code_PatternBesideNotBlank()
+    begin
+        CheckNoBound(17, '<>''''|A*', '<>''''|A*');
+    end;
+
+    [Test]
+    procedure Text_PatternBesideBlank()
+    begin
+        CheckNoBound(18, 'a*|''''', 'a*|''''');
+    end;
+
+    [Test]
+    procedure Text_PatternBesideApostrophe()
+    begin
+        CheckNoBound(18, '''a''''b''|c*', 'a''b|c*');
+    end;
+
+    [Test]
+    procedure Text_PatternBesideBlankAtTheEnd()
+    var
+        Row: Record "NB List Row";
+    begin
+        // main's answer, known to be wrong: BC finds no bound and writes 'a ' in quotes
+        Row.SetFilter("Words", '''a ''|c*');
+        Check(Bounds(Row, Row.FieldNo("Words")), '[a |c*]');
+    end;
+
+    [Test]
+    procedure Text_PatternBesideOtherSign()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Words", 'a+b|c*');
+        Check(Bounds(Row, Row.FieldNo("Words")), '[a+b|c*]');
+    end;
+
+    [Test]
     procedure Code_WildcardBesideNestedList()
     var
         Row: Record "NB List Row";

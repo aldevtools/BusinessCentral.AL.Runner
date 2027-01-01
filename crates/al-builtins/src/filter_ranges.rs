@@ -3,8 +3,8 @@
 //! ranges are an error that names the joined list.
 //!
 //! Entry points: `join` (the ranges, or `None` for a list this module does not know), `list_text` (the list as the error
-//! writes it), `list_with_pattern`. Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*) and
-//! "LT GetRange List Order" (assumption `filter-list-ranges-joined`).
+//! writes it), `list_with_pattern`. Every fact here is measured in corpus "LT P68 Range MinMax" (GetRange_*,
+//! assumption `filter-list-ranges-joined`).
 
 use crate::collation::text_key_order;
 use crate::filter::FilterExpr;
@@ -112,16 +112,15 @@ pub fn list_text(parts: &[String]) -> String {
 }
 
 /// Whether `e` is a list with at least one wildcard or `@` pattern, also a negated one (`<>A*`), beside other patterns, values,
-/// ranges and comparisons: BC finds no range in it, whatever the other parts are. Measured on Code and Text fields. A nested list
-/// and `&` are not.
+/// ranges and comparisons: BC finds no range in it, whatever the other parts are. Measured on Code and Text fields, for the
+/// values of `known_beside_pattern`. A nested list and `&` are not.
 pub fn list_with_pattern(e: &FilterExpr) -> bool {
     use FilterExpr as F;
     let pattern = |p: &F| matches!(p, F::Like(..) | F::NotLike(..));
-    let plain = |p: &F| {
-        matches!(
-            p,
-            F::Eq(_) | F::RangeSame(_) | F::Range(..) | F::Lt(_) | F::Le(_) | F::Gt(_) | F::Ge(_) | F::Ne(_)
-        )
+    let plain = |p: &F| match p {
+        F::Eq(v) | F::RangeSame(v) | F::Lt(v) | F::Le(v) | F::Gt(v) | F::Ge(v) | F::Ne(v) => known_beside_pattern(v),
+        F::Range(a, b) => a.iter().chain(b).all(known_beside_pattern),
+        _ => false,
     };
     let F::Or(parts) = e else { return false };
     parts.iter().any(pattern) && parts.iter().all(|p| pattern(p) || plain(p))
@@ -263,6 +262,17 @@ fn known_text(t: &str) -> bool {
         && !t.ends_with(inner)
         && t.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, 'ä' | 'Ä') || inner(c))
+}
+
+/// Whether the value is measured beside a pattern, where its place does not count, only how the error writes it: as `known_text`,
+/// and the signs below (GetRange_CodePatternBesidePunctuation_*, GetRange_TextPatternBesideQuotedValue_*). A blank at the start or
+/// the end is not: BC puts such a Text in quotes.
+fn known_beside_pattern(v: &Value) -> bool {
+    let (Value::Text(t) | Value::Code(t)) = v else {
+        return false;
+    };
+    let signs = |c: char| matches!(c, '\'' | '|' | '(' | '*' | '.');
+    !t.has_marker() && known_text(&t.replace(signs, "A"))
 }
 
 #[cfg(test)]
