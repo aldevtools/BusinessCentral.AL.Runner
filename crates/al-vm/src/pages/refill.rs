@@ -567,6 +567,9 @@ impl Session {
         if load.more_above {
             window.from_start = false;
         }
+        if load.shows_end {
+            window.note_short_fill();
+        }
         if let Some(counted) = load.counted_above {
             window.keep_count_above(load.at, counted);
         }

@@ -28,6 +28,9 @@ pub(super) struct PartLoad {
     pub(super) more_above: bool,
     /// The rows the client goes on counting above the landed line. `None`: those the load reads.
     pub(super) counted_above: Option<usize>,
+    /// Fewer rows than a page go downward from the landed line: the load shows the end of the view (cells `H2S_50_50_200_4`,
+    /// `HXKS_50_50_200_4`).
+    pub(super) shows_end: bool,
     /// The view goes on past one page above the landed line, or from that line downward.
     pub(super) long: bool,
 }
@@ -131,6 +134,7 @@ impl Session {
         rows.truncate(reach + 1);
         let at = rows.len() - 1;
         rows.reverse();
+        let shows_end = below.len() < PAGE;
         rows.extend(below.into_iter().skip(1));
         Ok(Some(PartLoad {
             rows,
@@ -138,6 +142,7 @@ impl Session {
             pages_up,
             more_above,
             counted_above,
+            shows_end,
             long,
         }))
     }
