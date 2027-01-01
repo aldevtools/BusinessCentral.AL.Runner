@@ -167,7 +167,10 @@ fn caller_pads_zero(v: &Value, text: &str) -> bool {
     matches!(
         text,
         "Hours24,2" | "Hours12,2" | "Minutes,2" | "Seconds,2" | "Day,2" | "Month,2" | "Year4" | "Year,2"
-    ) || matches!(v, Value::Date(..)) && ["Day,", "Month,", "Year4,", "Year,"].iter().any(|p| text.starts_with(p))
+    ) || matches!(v, Value::Date(..))
+        && ["Day,", "Month,", "Year4,", "Year,"]
+            .iter()
+            .any(|p| text.starts_with(p))
         || matches!(v, Value::Time(_)) && second_dec::without_width(text)
 }
 
@@ -207,7 +210,10 @@ pub(super) fn moment(
     }
     let pad = width.saturating_sub(length);
     // `#` that pads shows another text where a further filler follows, and on `<Thousands>` of 0: neither has a rule.
-    let another = pieces.iter().skip(i + 3).any(|(code, t)| *code && character(t).is_some());
+    let another = pieces
+        .iter()
+        .skip(i + 3)
+        .any(|(code, t)| *code && character(t).is_some());
     if c == '#' && pad > 0 && (another || name == "Thousands" && text == "0") {
         return Some(Err(format!(
             "`<Filler Character,#>` that pads `<{}>` here (not pinned)",
