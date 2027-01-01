@@ -178,13 +178,9 @@ impl Session {
     fn save_frozen_row(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         st.borrow_mut().dirty = false;
-        const INSERT: &str = "oninsertrecord";
         if self.stored_row(&rec)?.is_none() {
-            // OnInsertRecord of the page or an extension; BelowxRec is Yes on a List. After No nothing is stored.
-            let below = Value::Boolean(self.is_list_page(st));
-            if self.page_trigger_answer(st, INSERT, vec![below])? != Some(false) {
-                self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
-            }
+            // No page with OnInsertRecord comes here (`freeze_measured`).
+            self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)])?;
             return Ok(());
         }
         let keep = self.with_modify_record_xrec(st, |s| s.page_trigger_answer(st, MODIFY, vec![]))?;
@@ -197,21 +193,30 @@ impl Session {
     }
 
     /// The control trigger of `m` ended on a frozen page. OnAssistEdit that saved and OnLookup that updated read the row now;
-    /// any other trigger leaves the page frozen.
+    /// any other trigger leaves the page frozen. `changed`: the trigger changed Rec.
     pub(super) fn trigger_ended_on_frozen_page(
         &mut self,
         st: &St,
         own_modify: bool,
+        changed: bool,
         m: PageMethod,
     ) -> Result<bool, Signal> {
         let Some((saved, asked)) = (st.borrow().changed_row.as_ref()).map(|h| (h.page_saved, h.update_asked)) else {
             return Ok(false);
         };
+        let rec = self.page_rec(st);
         let stored = match own_modify || saved {
-            true => Some(self.stored_row(&self.page_rec(st))?),
+            true => Some(self.stored_row(&rec)?),
             false => None,
         };
+        // As the first change of a list: a step without a cell (another key, the built-in Edit) is refused.
+        let unstored = m == PageMethod::DrillDown
+            && changed
+            && self.is_list(st)
+            && !(self.gate_read(|s| s.stored_row(&rec))?)
+                .is_some_and(|row| Self::same_but_unwritten_blobs(&rec.borrow().fields, &row));
         if let Some(h) = st.borrow_mut().changed_row.as_mut() {
+            h.refuses_other_steps |= unstored;
             h.page_saved = false;
             if let Some(stored) = stored {
                 h.stored = stored;
@@ -275,9 +280,6 @@ impl Session {
             return self.step_on_refused_row(st, op, recv, args);
         }
         if let Some(declared) = on_page {
-            if declared && m == PageMethod::Invoke && self.gone_row_read_by_extension(st)? {
-                return unsupported(temp_list_gone_row::GONE_ROW);
-            }
             self.read_frozen_row(st)?;
             self.step_after_frozen_list_read(st, op, declared)?;
             return Ok(None);
@@ -316,16 +318,6 @@ impl Session {
             }
         }
         answer
-    }
-
-    /// A temporary list whose held row is gone and whose OnAfterGetRecord only an extension has: no cell has an action there, so
-    /// main's refusal stays.
-    fn gone_row_read_by_extension(&mut self, st: &St) -> Result<bool, Signal> {
-        const GET: &str = "onaftergetrecord";
-        let rec = self.page_rec(st);
-        let by_extension =
-            rec.borrow().temporary && self.is_list_page(st) && !self.declares(st, GET) && self.ext_declares(st, &[GET]);
-        Ok(by_extension && self.gate_read(|s| s.stored_row(&rec))?.is_none())
     }
 
     /// A search on a Card that finds no later row goes through every row: on to the last one, then from the first one back to

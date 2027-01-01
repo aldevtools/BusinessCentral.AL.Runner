@@ -167,7 +167,8 @@ impl Session {
     pub(super) fn hold_changed_row(&mut self, st: &St, before: &mut RowBefore, m: PageMethod) -> Result<bool, Signal> {
         let watch = std::mem::replace(&mut self.pages.trigger_row, std::mem::take(&mut before.outer));
         if Self::holds_refused_row(st) {
-            return self.trigger_ended_on_frozen_page(st, watch.modified, m);
+            let changed = self.trigger_changed_row(st, before);
+            return self.trigger_ended_on_frozen_page(st, watch.modified, changed, m);
         }
         let page_saved = st.borrow().saves_asked != before.saves_asked;
         let changed = self.trigger_changed_row(st, before);
@@ -800,7 +801,8 @@ impl Session {
         if asks_no_save && stays {
             // No row is read, not even with code in OnAfterGetRecord (GS_Last, FS_Last). Last answers Yes on a list and No on a
             // card. A Next or Previous of a page opened with OpenView reads nothing without the held row either, and the Next of
-            // a card then does not run OnAfterGetRecord.
+            // a card then does not run OnAfterGetRecord: it answers the same with and without the held row
+            // (corpus-pr3198:"LT CRN Tests"/AX_Edge_Next, EX_Edge_Next), and Close sets its own flag.
             const CURRENT: &str = "onaftergetcurrrecord";
             let same_without = match how {
                 PageMethod::Next if !list => !self.declares(st, CURRENT) && !self.ext_declares(st, &[CURRENT]),
