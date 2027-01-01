@@ -1,9 +1,10 @@
 //! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read, leaving Rec past the first row
 //! (al-runner issue 12634). The open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
 //! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (merged, not at the pin yet),
-//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PRs 3146 and 3179), assumption `part-open-rows-before-first`.
+//! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PRs 3146, 3179 and 3234), assumption `part-open-rows-before-first`.
 
 use super::*;
+use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RecordState;
 
@@ -136,14 +137,22 @@ impl Session {
         }
         // A page handler does not set the dialog scope's `in_handler`: it raises `page_handler_depth`.
         let in_handler = self.ui_state.page_handler_depth > 0;
+        // Of the dialog handlers, only a Close() in a Confirm or Message one is measured (corpus PR 3234).
+        let dialog = self
+            .ui_state
+            .scope
+            .as_ref()
+            .filter(|s| s.in_handler)
+            .and_then(|s| s.handling);
+        let other_dialog = dialog.is_some_and(|k| via_action || !matches!(k, UiKind::Confirm | UiKind::Message));
         let measured = if via_action {
             action == "OK" && (modal || !in_handler)
         } else {
             handler_end || (test_close && !modal && !in_handler)
-        };
+        } && !other_dialog;
         if !measured {
             return unsupported(
-                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() outside a handler on a page that is not modal (not pinned)",
+                "closing a page whose part was filled before its first read, other than by OK outside a dialog handler, a handler end, or Close() on a page that is not modal outside any handler but a Confirm or Message one (not pinned)",
             );
         }
         for (_, child) in parts.iter().rev() {

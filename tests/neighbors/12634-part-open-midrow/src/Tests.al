@@ -443,9 +443,9 @@ codeunit 54040 "NB34 Tests"
     [Test]
     procedure ProviderLinkThenClose()
     var
-        Card: TestPage "NB34 Provider Host";
+        Card: TestPage "NB34 Provided Host";
     begin
-        Seed(3, 3, false);
+        Seed(5, 3, false);
         Card.OpenView();
         Card.Close();
     end;
@@ -498,6 +498,33 @@ codeunit 54040 "NB34 Tests"
     procedure CloseInMessage(Msg: Text[1024])
     begin
         GlobalCard.Close();
+    end;
+
+    [Test]
+    procedure VetoedTestCloseThenClose()
+    var
+        Card: TestPage "NB34 Veto Host";
+    begin
+        Seed(3, 3, false);
+        Card.OpenView();
+        Card.Close();
+        asserterror Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('CloseInStrMenu')]
+    procedure CloseFromStrMenuHandler()
+    begin
+        Seed(3, 3, false);
+        GlobalCard.OpenView();
+        if StrMenu('close') = 0 then;
+    end;
+
+    [StrMenuHandler]
+    procedure CloseInStrMenu(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
+    begin
+        GlobalCard.Close();
+        Choice := 1;
     end;
 
     var

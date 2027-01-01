@@ -822,46 +822,11 @@ page 54038 "NB34 Sorted Host"
     end;
 }
 
-page 54015 "NB34 Narrow Lines"
-{
-    PageType = ListPart;
-    SourceTable = "NB34 Row";
-    SourceTableTemporary = true;
-    SourceTableView = where("Line No." = filter(2 .. 4));
-
-    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } field(Qty; Rec.Qty) { } } } }
-    trigger OnFindRecord(Which: Text): Boolean
-    begin
-        exit(Rec.Find(Which));
-    end;
-    trigger OnNextRecord(Steps: Integer): Integer
-    begin
-        exit(Rec.Next(Steps));
-    end;
-    trigger OnAfterGetRecord()
-    begin
-    end;
-
-    procedure Fill()
-    var
-        Setup: Codeunit "NB34 Setup";
-        LineNo: Integer;
-    begin
-        Rec.DeleteAll();
-        for LineNo := 1 to Setup.RowCount() do begin
-            Rec."Line No." := LineNo;
-            Rec.Qty := LineNo * 3 mod 7;
-            Rec.Insert();
-        end;
-        Rec.Get(Setup.Position());
-    end;
-}
-
 page 54039 "NB34 Narrow Host"
 {
     PageType = Card;
     SourceTable = "NB34 Head";
-    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Narrow Lines") { } } }
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Linked Lines") { SubPageView = where("Line No." = filter(2 .. 4)); } } }
     trigger OnAfterGetRecord()
     begin
         CurrPage.P.Page.Fill();
@@ -921,5 +886,17 @@ page 54042 "NB34 Linked Host"
     trigger OnAfterGetRecord()
     begin
         CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54043 "NB34 Provided Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Lines") { } part(Q; "NB34 Linked Lines") { Provider = P; SubPageLink = "Line No." = filter(2 .. 4); } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P.Page.Fill();
+        CurrPage.Q.Page.Fill();
     end;
 }
