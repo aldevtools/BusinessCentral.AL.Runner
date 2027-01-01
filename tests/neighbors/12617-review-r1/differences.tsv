@@ -26,6 +26,7 @@ NB SR Round 4 Tests::TestFilterRange_HostWalksPastARow_AsMain	ASSUMED subform-ke
 # Host with an unsaved edit, and a part whose saved link an error left unread (issue 12745 holds the rows still open).
 NB SR Tests::ReadOnlyPart_DirtyHost_ReadsLineBeforeAction	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 3 Tests::DirtyBareHost_ReadsLineOnce	ASSUMED subform-keeps-shown-line (corpus PR 3123)
+NB SR Round 3 Tests::LongPart_HostMove_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3222)
 NB SR Round 3 Tests::DirtyBareHost_SecondAction_KeepsLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 10 Tests::Edited_First_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 10 Tests::Edited_Next_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
@@ -45,7 +46,6 @@ NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenEmptyError	ASSUMED s
 NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 
 # Rows named _AsMain where main and head answer the same and BC (28.5, December 31) differs. No entry unless the flag differs.
-# LongPart_HostMove_AsMain: BC keeps line 255 (issue 12745, "More than one load of lines").
 # DescendingProviderPart_Action_ReadsTheDependentPart_AsMain: BC reads the dependent part again (issue 12648).
 # ConstLink_FirstLine_HostMove_AsMain: BC reads no line, the runner loads the part; the line shown is the same (issue 12745).
 # FilterLink_HostMove_AsMain: BC keeps line 20 and reads nothing, the runner shows line 10 (issue 12745).

@@ -365,9 +365,9 @@ codeunit 80602 "NB SR Round 3 Tests"
         Check('', '', '35', Host.Lines."Line No.".Value());
     end;
 
-    // Past one load of lines: main's answer.
+    // Past one load of lines. The log is the one BC 28.5 gave for this test.
     [Test]
-    procedure LongPart_HostMove_AsMain()
+    procedure LongPart_HostMove_LandsFromHeldLine()
     var
         Host: TestPage "NB SR Filtered Doc";
     begin
@@ -378,8 +378,8 @@ codeunit 80602 "NB SR Round 3 Tests"
         Log.Take();
         Host.GoToKey('D2');
         Check(
-            'CD1 CD2 r15 r25 r35 r45 r55 r65 r75 r85 r95 r105 r115 r125 r135 r145 r155 r165 r175 r185 r195 r205 r15 c15',
-            Log.Take(), '15', Host.Lines."Line No.".Value());
+            'CD1 CD2 r255 r265 r275 r285 r295 r305 r255 r245 r235 r225 r215 r205 r195 r185 r175 r165 r155 r145 r135 r125 r115 r105 r95 r85 r75 r65 r55 r255 r255 c255',
+            Log.Take(), '255', Host.Lines."Line No.".Value());
     end;
 
     // VW_a00_b00
