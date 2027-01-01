@@ -20,14 +20,9 @@ action trigger	cells	no OnAction, page extension calls CurrPage.Update
 host edit	cells	no unsaved edit as the action begins|unsaved edit, link unchanged|unsaved edit, link changed
 action end	cells	no error
 part row triggers	cells	none|OnAfterGetCurrRecord|OnAfterGetRecord
-part row triggers (chain)	cells	both
 host row triggers	cells	both|none
-commit before error	cells	no|yes
-lines above held line	rule	0|2|9
-first call	cells	First|Next|Previous|read|Last|GoToRecord|FindFirstField
-provider depth	rule	1|2|3
 action without OnAction	cells	OnBeforeAction|OnAfterAction
-error text	cells	none|empty|x
+error text	cells	none
 call from OnAction	cells	GetKey|GetRecord|SetSelectionFilter|Modify|part Update|host Update(false)|host Update(true)
 held line position	cells	first|later
 host edit before the action	cells	changes link|keeps link|none

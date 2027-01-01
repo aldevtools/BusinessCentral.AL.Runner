@@ -357,7 +357,6 @@ impl Session {
     /// scenario knows what the test did since the page opened.
     pub(super) fn test_page_op_held(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         self.end_test_filter_steps_elsewhere(st, method);
-        self.load_parts_skipped_over_save(st)?;
         let call = self.note_test_call(st, method, None, args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
@@ -478,7 +477,6 @@ impl Session {
     ) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
-        self.load_parts_skipped_over_save(st)?;
         let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);

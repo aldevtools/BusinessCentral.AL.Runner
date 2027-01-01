@@ -1247,9 +1247,9 @@ impl Session {
         }
         let engine = self.engine();
         let page = page_of(&engine, host);
-        let held_line = self.part_held_line(host, control, child)?;
-        if held_line.is_some()
-            && (self.part_stays_over_action_save(host, control, child)?
+        let (held_line, link_moved_by_save) = self.part_line_to_land_from(host, control, child)?;
+        if let Some(held) = &held_line
+            && (self.part_stays_over_action_save(host, control, child, held)?
                 || self.part_stays_over_host_move(host, control, child)?)
         {
             child.borrow_mut().landed_by_host = true;
@@ -1263,7 +1263,7 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
-            same_link = Self::rows_have_link(&rec, &fresh, &fields);
+            same_link = !link_moved_by_save && Self::rows_have_link(&rec, &fresh, &fields);
             if keeps_link.is_some() && !child.borrow().dirty {
                 // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
                 if same_link && !const_entry && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {

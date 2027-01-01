@@ -77,10 +77,10 @@ host edit	no unsaved edit as the action begins	corpus-pr3123:"LT SL Subform Line
 host edit	unsaved edit, link unchanged	corpus-pr3123:"LT SL Saved Tests"/B_2_unrel
 host edit	unsaved edit, link changed	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
 action end	no error	corpus-pr3123:"LT SL Action Tests"/BB_m_ok_x_3_2_w
-action end	Error('') after a save that changed the link	corpus-pr3123:"LT SL Action Tests"/BB_m_ee_x_3_2_w
-action end	error after a save that changed the link	corpus-pr3123:"LT SL Action Tests"/BA_m_er_x_3_2_w
-action end	error after a Commit	corpus-pr3123:"LT SL Action Tests"/BA_m_er_cx_3_2_w
-action end	reading the Provider part after the error	corpus-pr3123:"LT SL Action Tests"/PA_m_er_x_3_2_w
+action end	Error('') after a save that changed the link	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	error after a save that changed the link	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	error after a Commit	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+action end	reading the Provider part after the error	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
 action end	a test move in the part after an error that followed a Commit	NOT MEASURED in the corpus: local BC cells of round 6, served as open in corpus PR 3123
 action end	error after CurrPage.Update, link changed	NOT MEASURED in the corpus: local BC cell TA_m_up_x_3_2_w differs, main refuses, kept (issue 12745)
 action end	error in the refresh after CurrPage.Update	NOT MEASURED in the corpus: local BC cells of round 9 (RWorkUpd_HG_P_N) differ, main refuses, kept (issue 12745)
@@ -89,31 +89,13 @@ part view	descending or filtered, action that ends with an error	NOT MEASURED no
 part row triggers	none	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
 part row triggers	OnAfterGetCurrRecord	corpus-pr3185:"SKR Subform After Action"/H1_a_F_9
 part row triggers	OnAfterGetRecord	corpus-pr3185:"SKR Subform After Action"/H2_a_F_9
-part row triggers (chain)	both	corpus-pr3185:"SKR Subform After Action"/p_3_er_CR
 host row triggers	both	corpus-pr3185:"SKR Subform After Action"/H0_t_ActQ_q
 host row triggers	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
-commit before error	no	corpus-pr3185:"SKR Subform After Action"/H0_a_F_9
-commit before error	yes	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
-lines above held line	0	corpus-pr3185:"SKR Subform After Action"/H0_k_F_0
-lines above held line	1	corpus-pr3185:"SKR Subform After Action"/H0_k_F_1
-lines above held line	2	corpus-pr3185:"SKR Subform After Action"/H0_k_F_2
-lines above held line	9	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
-first call	First	corpus-pr3185:"SKR Subform After Action"/H0_k_F_9
-first call	Next	corpus-pr3185:"SKR Subform After Action"/H0_k_N_9
-first call	Previous	corpus-pr3185:"SKR Subform After Action"/H0_k_P_9
-first call	read	corpus-pr3185:"SKR Subform After Action"/H0_k_R_9
-first call	Last	corpus-pr3185:"SKR Subform After Action"/H0_k_L_9
-first call	GoToRecord	corpus-pr3185:"SKR Subform After Action"/H0_k_G_9
-first call	FindFirstField	corpus-pr3185:"SKR Subform After Action"/H0_k_X_9
-first call	GoToKey	NOT MEASURED not in corpus PR 3185
-provider depth	1	corpus-pr3185:"SKR Subform After Action"/p_0_er_LR
-provider depth	2	corpus-pr3185:"SKR Subform After Action"/p_0_er_BR
-provider depth	3	corpus-pr3185:"SKR Subform After Action"/p_0_er_CR
-action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_q
-action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_q
+action without OnAction	OnBeforeAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
+action without OnAction	OnAfterAction	corpus-pr3185:"SKR Subform After Action"/B0_t_NoA_n
 error text	none	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_n
-error text	empty	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_q
-error text	x	corpus-pr3185:"SKR Subform After Action"/B0_t_NoB_x
+error text	empty	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
+error text	x	NOT MEASURED not served: measured with a failed action only, main's answer stays (issue 12776)
 call from OnAction	GetKey	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_K
 call from OnAction	GetRecord	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_R
 call from OnAction	SetSelectionFilter	corpus-pr3185:"SKR Subform After Action"/H0_c_2_m_S
