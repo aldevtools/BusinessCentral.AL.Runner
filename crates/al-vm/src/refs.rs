@@ -2095,12 +2095,10 @@ impl Session {
                 self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
-                let r = self.flow_op_asked(
-                    RecordOp::CalcFields,
-                    &rec,
-                    &[Value::Integer(pos as i32)],
-                    temporary_field_ref_asked(&rec),
-                );
+                let asked = temporary_field_ref_asked(&rec);
+                let r = self.calc_field_ref_in_set_of_now(&t, &rec, pos, |s| {
+                    s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                });
                 self.unmark_al_record_read(read);
                 r
             }

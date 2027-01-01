@@ -215,7 +215,7 @@ impl Session {
     /// read does not refuse a Time stored as 23:59:59.999 in the key (`Session::scan`): the delete is the store's, not an
     /// AL read of the cursor, and the row sorts last in the key (matrix `Time` cells).
     pub(super) fn note_rows_in_order(&mut self, t: &TableDef, rec: &Rec, rule: &StatementMedia) -> Result<(), Signal> {
-        let mut rows = self.rows_in_order(rec, t, true, false)?;
+        let mut rows = self.rows_in_order(rec, t, true, false, None)?;
         if !rec.borrow().ascending {
             rows.reverse();
         }
