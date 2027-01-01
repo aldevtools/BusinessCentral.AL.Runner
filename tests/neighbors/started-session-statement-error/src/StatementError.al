@@ -328,16 +328,6 @@ codeunit 50110 "NB SE Tests"
         Check(Format(TryRecord(Id)) + ' ' + Left(), 'No ' + Wrapped('plain subscriber error'));
     end;
 
-    // Not run on main and head: the Integer Timeout overload.
-    [Test]
-    procedure Try_Timeout()
-    var
-        Id: Integer;
-    begin
-        Arm('OPEN', 'ERR');
-        Check(Format(TryTimeout(Id)) + ' ' + Left(), 'No ' + Wrapped('plain subscriber error'));
-    end;
-
     // Two procedures between the statement and the TryFunction; BC measured with none (depth is no shape).
     [Test]
     procedure Try_TwoProceduresAway()
@@ -430,7 +420,7 @@ codeunit 50110 "NB SE Tests"
         Check(Left(), 'Dialog|earlier error|RUN ');
     end;
 
-    // Last in the codeunit: it fails in BC too, and under Disabled isolation a failed test leaves its rows.
+    // Near the end: it fails in BC too, and under Disabled isolation a failed test leaves its rows.
     [Test]
     procedure Uncaught()
     var
@@ -438,5 +428,15 @@ codeunit 50110 "NB SE Tests"
     begin
         Arm('OPEN', 'ERR');
         StartSession(Id, Codeunit::"NB SE Ran");
+    end;
+
+    // Not run on main and head: the overload with an Integer Timeout. Last, because it marks every test after it.
+    [Test]
+    procedure Try_Timeout()
+    var
+        Id: Integer;
+    begin
+        Arm('OPEN', 'ERR');
+        Check(Format(TryTimeout(Id)) + ' ' + Left(), 'No ' + Wrapped('plain subscriber error'));
     end;
 }

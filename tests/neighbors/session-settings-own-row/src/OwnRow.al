@@ -199,7 +199,8 @@ codeunit 50110 "NB SR Disabled Tests"
     end;
 }
 
-codeunit 50111 "NB SR Codeunit Tests"
+// This codeunit and the next have lower ids than the Disabled one: on main its failed tests keep later codeunits from running.
+codeunit 50109 "NB SR Codeunit Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -220,7 +221,7 @@ codeunit 50111 "NB SR Codeunit Tests"
 }
 
 // Neighbor: Function isolation is not measured in BC. This shows only that the head keeps main's answer.
-codeunit 50112 "NB SR Function Tests"
+codeunit 50108 "NB SR Function Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
