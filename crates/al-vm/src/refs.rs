@@ -417,7 +417,8 @@ impl Session {
                 }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                    let call = (sig.name == "SetRange").then_some(crate::setrange_convert::Call::FieldRefSetRange);
+                    self.held_options_into_field(rec, *pos, call, args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
@@ -2094,12 +2095,10 @@ impl Session {
                 self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
-                let r = self.flow_op_asked(
-                    RecordOp::CalcFields,
-                    &rec,
-                    &[Value::Integer(pos as i32)],
-                    temporary_field_ref_asked(&rec),
-                );
+                let asked = temporary_field_ref_asked(&rec);
+                let r = self.calc_field_ref_in_set_of_now(&t, &rec, pos, |s| {
+                    s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                });
                 self.unmark_al_record_read(read);
                 r
             }
