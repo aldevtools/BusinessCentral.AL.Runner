@@ -831,9 +831,10 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
                 assert_eq!(outcome(&o, test) == &Outcome::Pass, known, "{test}: {shape}");
             }
             // What a codeunit that stopped before its tests can write is in the carry (`not_run_link.rs`), what a partial one
-            // can write without naming it is not.
+            // can write without naming it is not, nor what a write through a RecordRef can reach (main's answer too).
             let reader = outcome(&o, "ReadsTheSwitch");
-            assert_eq!(reader == &Outcome::Pass, earlier_onrun.is_empty() || known, "{shape}");
+            let in_the_carry = !earlier_onrun.is_empty() && variable == SOURCE;
+            assert_eq!(reader == &Outcome::Pass, !in_the_carry, "{shape}");
         }
     }
 }
