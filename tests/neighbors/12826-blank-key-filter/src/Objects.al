@@ -88,17 +88,23 @@ codeunit 50100 "NB Log"
         end;
     end;
 
-    // Mode 6: DateInvalid, held. Mode 7: InvalidFilterExpression, a code no cell of the landing measures.
+    // Mode 6: DateInvalid, held. Mode 7: TypeConversion:Overflow, a code no cell of the landing measures.
     procedure FailInValidate()
     var
-        Num: Record "NB Num";
+        Big: BigInteger;
+        Any: Variant;
+        Letter: Char;
         Span: Integer;
     begin
         case Mode of
             6:
                 Span := Today() - 0D;
             7:
-                Num.SetFilter(No, 'abc');
+                begin
+                    Big := 3000000000L;
+                    Any := Big;
+                    Letter := Any;
+                end;
         end;
     end;
 
