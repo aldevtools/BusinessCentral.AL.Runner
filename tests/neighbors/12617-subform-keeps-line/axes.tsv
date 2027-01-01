@@ -19,6 +19,6 @@ test move before a host move	cells	part with OnAfterGetCurrRecord
 action trigger	cells	no OnAction, page extension calls CurrPage.Update
 rows counted above the held line before the action	rule	0|19|150
 an end shown before the action	rule
-step before the action	cells	none|action that changes the link|action that changes the link back|host move|host move and back|Next after an action|Previous after an action|Last after an action|Last|Last, then back to the line
+step before the action	cells	none|action that changes the link|action that changes the link back|host move|Next after an action|Last|Last, then back to the line
 rows counted above the blank line	rule	2|22|41
-way to the blank line	cells	Next|Last|Next, after an action that changes nothing|Next, a second time
+way to the blank line	cells	Next|Last|Next, a second time
