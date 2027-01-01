@@ -34,7 +34,7 @@ impl Session {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowField
     }
 
-    fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
+    pub(crate) fn is_flow_filter(&self, table: u32, pos: usize) -> bool {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowFilter
     }
 
