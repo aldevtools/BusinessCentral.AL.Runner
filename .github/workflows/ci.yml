@@ -961,6 +961,11 @@ jobs:
     needs: docs-check
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    # issues: read for the last step only. A pull request from a fork has the same read-only token (github.token is made
+    # by GitHub for every run, it is no secret of this repository), so the step works there too.
+    permissions:
+      contents: read
+      issues: read
     strategy:
       fail-fast: false
       matrix:
@@ -977,7 +982,16 @@ jobs:
       - name: Microsoft apps of the pinned builds
         uses: ./.github/actions/bc-artifacts
       - name: Run ${{ matrix.binary }}
+        env:
+          AL_AWAITING_OUT: ${{ runner.temp }}/awaiting.txt
         run: tools/run_test_binaries.sh --release -- al-test-cli:${{ matrix.binary }}
+      # ADR-081 amendment 2, point 3: every contradicted assumption has an open `wrong-result` issue that names its
+      # suspect passes, and the job summary shows a warning. Also after a red check, so the warning stays visible.
+      - name: Contradicted assumptions have an open issue
+        if: ${{ !cancelled() && matrix.binary == 'awaiting_registry' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/contradicted_assumptions.py metrics/awaiting-pending.txt "$RUNNER_TEMP/awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails

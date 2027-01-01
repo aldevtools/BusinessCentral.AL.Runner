@@ -5,6 +5,8 @@
 //! `cli-end-to-end` job of `ci.yml` with the release binary. The mechanics of the check (waiting, partly landed, pending, a
 //! pin outliving its entry) are `tests/suite/awaiting_assumptions.rs`, on injected entries, fast at any pin.
 //! `AL_AWAITING_ROOT` points the run at another checkout (the root of `--root`), for example a corpus bump's.
+//! `AL_AWAITING_OUT` names a file for the output of the run, which `tools/contradicted_assumptions.py` reads in the
+//! next step of the job.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -40,5 +42,8 @@ fn no_assumption_outlives_its_corpus_pin() {
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr),
     );
+    if let Some(file) = std::env::var_os("AL_AWAITING_OUT") {
+        std::fs::write(file, &*out).unwrap();
+    }
     assert_eq!(code, Some(0), "{out}{err}");
 }

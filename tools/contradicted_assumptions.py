@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""The contradicted assumptions of the corpus pin, checked and shown (ADR-081 amendment 2, point 3).
+
+    python3 -I tools/contradicted_assumptions.py LIST OUTPUT
+
+LIST is metrics/awaiting-pending.txt; its rows `<id> contradicted <issue>` are the landed assumptions whose pin shows a
+wrong value that main already gives (crates/al-test-cli/src/awaiting_contradicted.rs owns them). OUTPUT is what
+`al-test-cli --awaiting-assumptions` printed; its lines `contradicted-by-pin <id>: <cases>` name the wrong cases.
+
+1. Writes a warning with every contradicted assumption to the job summary ($GITHUB_STEP_SUMMARY, else stdout).
+2. Exits 1 unless the issue of every row is an open issue with the label `wrong-result` whose body has the line
+   "Passes that rest on `<id>`: N" (printed by `al-test-cli --passes-through <id>`): those passes are suspect.
+   An issue that cannot be read fails too, after three attempts.
+
+`al-test-cli --awaiting-assumptions` itself fails on a contradicted assumption without a row, without an issue number or
+with a case on no not-passing list; this script holds only what needs the network. Without a row it calls no `gh`.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from corpus_bump_area_issues import gh_and_repo  # noqa: E402
+
+LABEL = "wrong-result"
+ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
+BY_PIN = re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
+ATTEMPTS = 3
+
+
+def passes_line(assumption):
+    """The line of an issue body that names the pass count of `assumption`; group 1 is the count."""
+    return re.compile(rf"^Passes that rest on `{re.escape(assumption)}`: (\d+)\b", re.M)
+
+
+def view(number):
+    """(issue, None), or (None, why it cannot be read)."""
+    gh, repo = gh_and_repo()
+    why = ""
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(attempt)
+        r = subprocess.run([gh, "issue", "view", number, "--repo", repo, "--json", "state,labels,body,url"],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return json.loads(r.stdout), None
+        why = r.stderr.strip()
+    return None, why
+
+
+def check(assumption, number):
+    """(the pass count the issue names or None, the problems of the row)."""
+    if not number.isdigit():
+        return None, [f"its row names no issue (`{number}`)"]
+    issue, why = view(number)
+    if issue is None:
+        return None, [f"issue #{number} cannot be read: {why}"]
+    problems = []
+    if "/pull/" in issue["url"]:
+        problems.append(f"#{number} is a pull request, not an issue")
+    if issue["state"] != "OPEN":
+        problems.append(f"issue #{number} is not open")
+    if LABEL not in [l["name"] for l in issue["labels"]]:
+        problems.append(f"issue #{number} has no label `{LABEL}`")
+    count = passes_line(assumption).search((issue["body"] or "").replace("\r\n", "\n"))
+    if not count:
+        problems.append(f"the body of issue #{number} has no line \"Passes that rest on `{assumption}`: N\" "
+                        f"(`al-test-cli --passes-through {assumption}`)")
+    return count and count.group(1), problems
+
+
+def summary(rows, cases, counts):
+    """The warning of the job summary, or nothing when no assumption is contradicted."""
+    ids = sorted(rows.keys() | cases.keys())
+    if not ids:
+        return ""
+    out = ["> [!WARNING]",
+           f"> The corpus pin contradicts {len(ids)} assumption(s): the runner gives a wrong value there. The cases count "
+           "as not passing, and the passes that rest on the assumption are suspect (ADR-081 amendment 2).", ""]
+    for i in ids:
+        number = rows.get(i, "")
+        issue = f"issue #{number}" if number.isdigit() else "no issue"
+        out.append(f"- `{i}`: {issue}, {counts.get(i) or 'unknown'} suspect pass(es). Wrong cases: "
+                   f"{cases.get(i, '(the check printed none)')}")
+    return "\n".join(out) + "\n"
+
+
+def main(list_file, output_file):
+    with open(list_file, encoding="utf-8") as f:
+        rows = dict(ROW.findall(f.read()))
+    # A check that broke before it wrote its output is red by itself; the rows are checked and shown all the same.
+    cases = {}
+    if os.path.exists(output_file):
+        with open(output_file, encoding="utf-8") as f:
+            cases = dict(BY_PIN.findall(f.read()))
+    counts, failed = {}, False
+    for assumption, number in sorted(rows.items()):
+        counts[assumption], problems = check(assumption, number)
+        for p in problems:
+            failed = True
+            print(f"::error::contradicted assumption `{assumption}`: {p} (ADR-081 amendment 2)")
+    text = summary(rows, cases, counts)
+    if text and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(text)
+    print(text or "no contradicted assumption")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    sys.exit(main(sys.argv[1], sys.argv[2]))

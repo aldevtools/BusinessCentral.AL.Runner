@@ -60,6 +60,7 @@ mod close_save_error;
 mod codemap;
 mod consistent_guarded_fail;
 mod consistent_guarded_run;
+mod contradicted_assumptions;
 mod control_add_in_calls;
 mod conversions;
 mod corpus_bump_area_issues;
