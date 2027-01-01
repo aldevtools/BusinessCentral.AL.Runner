@@ -658,7 +658,8 @@ impl Session {
             r.probe_calls = progress;
         }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
-        if result.is_err() || no {
+        // A value read that gives false answers no question of a move.
+        if result.is_err() || (no && !pending.is_some_and(|(_, call)| Self::call_reads_row(call))) {
             r.close_calls.unmeasured = true;
         }
         r.tree_call_set.ended(method.method(), no || result.is_err());

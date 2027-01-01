@@ -54,6 +54,8 @@ codeunit 60010 "NB RFW Walk Tests"
                     Note('H=' + Format(P.Next()) + ':' + P.Lines."Day No.".Value());
                 'V':
                     Note('V=' + Format(P.Previous()) + ':' + P.Lines."Day No.".Value());
+                'Q':
+                    P.Lines."Day No.".AssertEquals(98);
                 'F':
                     Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
                 'E':
@@ -82,6 +84,14 @@ codeunit 60010 "NB RFW Walk Tests"
         Note('open:' + P.Lines."Day No.".Value());
         DrivePlain(P);
         P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerBareOK(var P: TestPage "NB RFW Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        if P.OK().Visible() then;
     end;
 
     local procedure DriveQuiet(var P: TestPage "NB RFW Quiet Host")
@@ -505,6 +515,31 @@ codeunit 60010 "NB RFW Walk Tests"
     begin
         Initialize('P2', 200, 100, 2);
         RunPlain(false);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerBareOK')]
+    procedure Close_BareOK()
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        Initialize('P2', 200, 100, 1);
+        HostRow.Get('A');
+        Page.RunModal(Page::"NB RFW Host", HostRow);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_AssertEquals()
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        Initialize('P2,Q', 200, 100, 1);
+        RunPlain(true);
         Note('closed');
         Error(Out);
     end;

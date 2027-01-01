@@ -230,10 +230,10 @@ enum ReadsAt {
 /// (`note_close_call`).
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub struct CloseCalls {
-    /// The host's OK or Close was made: the close reads.
+    /// The host's OK was invoked or its Close made: the close reads.
     pub ok: bool,
-    /// The part's Next was called: a second one is not measured.
-    pub part_next: bool,
+    /// The host's `OK()` was called: the `Invoke` after it makes `ok`.
+    pub ok_called: bool,
     /// A call no cell made, one that answered No or raised, or a write between calls: the close reads nothing, as on main.
     pub unmeasured: bool,
 }
@@ -1054,28 +1054,24 @@ impl Session {
         control: Option<usize>,
         written_unmeasured: bool,
     ) {
-        use TestCall::{Other, Page, Read};
-        let ok = part.is_none()
-            && control.is_none()
-            && matches!(
-                call,
-                Page(PageMethod::OK | PageMethod::Close) | Other(PageMethod::OK | PageMethod::Close)
-            );
+        use TestCall::{Other, Page};
+        let host = part.is_none() && control.is_none();
+        let on_host = |m: PageMethod| host && matches!(call, Page(c) | Other(c) if c == m);
+        // A bare `OK()` is no cell: only its `Invoke` is (corpus PR 3228 `CallsRunModal`), and `Close` (`CallsOpenEdit`).
+        let (ok, invoke, close) = (
+            on_host(PageMethod::OK),
+            on_host(PageMethod::Invoke),
+            on_host(PageMethod::Close),
+        );
         let measured = match (part, call) {
-            _ if ok => true,
-            (_, Read) => true,
+            _ if ok || invoke || close || Self::call_reads_row(call) => true,
             (Some(_), Page(PageMethod::Previous | PageMethod::Next | PageMethod::First | PageMethod::Last)) => true,
-            (_, Other(m)) if Self::field_read(m) => true,
-            (None, Page(m) | Other(m)) => {
-                control.is_none() && matches!(m, PageMethod::Invoke | PageMethod::Next | PageMethod::First)
-            }
+            (None, Page(m) | Other(m)) => host && matches!(m, PageMethod::Next | PageMethod::First),
             _ => false,
         };
-        let second_next = part.is_some()
-            && call == Page(PageMethod::Next)
-            && std::mem::replace(&mut root.close_calls.part_next, true);
-        root.close_calls.unmeasured |= !measured || second_next || written_unmeasured;
-        root.close_calls.ok |= ok;
+        root.close_calls.unmeasured |= !measured || written_unmeasured;
+        root.close_calls.ok |= close || (invoke && root.close_calls.ok_called);
+        root.close_calls.ok_called |= ok;
     }
 
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
