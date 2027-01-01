@@ -22,6 +22,7 @@ page 54772 "N12785 PartRows"
     SourceTable = "N12785 Host";
 
     layout { area(Content) { repeater(R) { field(Name; Rec.Name) { ApplicationArea = All; } } } }
+    actions { area(Processing) { action(PartAct) { ApplicationArea = All; trigger OnAction() begin end; } } }
 }
 
 page 54773 "N12785 PartDoc"
@@ -35,9 +36,11 @@ page 54773 "N12785 PartDoc"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             part(Lines; "N12785 PartRows") { ApplicationArea = All; SubPageLink = "No." = field("Sell-to No."); }
+            field(Ship; Rec."Ship Code") { ApplicationArea = All; }
         }
         area(FactBoxes) { part(Info; "N12785 PartRows") { ApplicationArea = All; SubPageLink = "No." = field("Sell-to No."); } }
     }
+    actions { area(Processing) { action(HostAct) { ApplicationArea = All; trigger OnAction() begin end; } } }
 
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'P1'; end;
 }
@@ -175,6 +178,66 @@ codeunit 54762 "N12785 Part Calls"
         VerifyBool(Doc.Lines.Name.Editable(), true);
         VerifyStored(1);
         VerifyRows(Doc);
+    end;
+
+    // The cells of "RPM Create Part Typed Later" for a stored line of a FactBox on the new row: S_F_SV, X_F_PRAC, V_F_HA,
+    // X_F_NN and X_F_HM.
+    [Test]
+    procedure FactBox_Edit_PartAction()
+    var
+        Doc: TestPage "N12785 PartDoc";
+    begin
+        EditFactBox(Doc);
+        VerifyName('linked');
+        Doc.Info.PartAct.Invoke();
+        VerifyName('s');
+    end;
+
+    [Test]
+    procedure FactBox_Edit_HostAction()
+    var
+        Doc: TestPage "N12785 PartDoc";
+    begin
+        EditFactBox(Doc);
+        Doc.HostAct.Invoke();
+        VerifyName('s');
+    end;
+
+    [Test]
+    procedure FactBox_Edit_NextLastRow_Close()
+    var
+        Doc: TestPage "N12785 PartDoc";
+    begin
+        EditFactBox(Doc);
+        VerifyBool(Doc.Info.Next(), false);
+        Doc.Info.Name.AssertEquals('s');
+        Doc.Close();
+        VerifyName('linked');
+    end;
+
+    [Test]
+    procedure FactBox_Edit_HostSetValue()
+    var
+        Doc: TestPage "N12785 PartDoc";
+    begin
+        EditFactBox(Doc);
+        Doc.Ship.SetValue('M');
+        VerifyName('linked');
+    end;
+
+    local procedure EditFactBox(var Doc: TestPage "N12785 PartDoc")
+    begin
+        OpenDoc(Doc);
+        Doc.Info.Name.SetValue('s');
+        Doc.Info.Name.AssertEquals('s');
+    end;
+
+    local procedure VerifyName(Expected: Text)
+    var
+        Row: Record "N12785 Host";
+    begin
+        Row.Get('P1');
+        VerifyText(Row.Name, Expected);
     end;
 
     local procedure OpenDoc(var Doc: TestPage "N12785 PartDoc")

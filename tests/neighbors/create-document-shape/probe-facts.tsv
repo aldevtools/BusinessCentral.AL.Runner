@@ -113,3 +113,7 @@ part call: host value at the call	typed	corpus-pr3192:"RPM Create Part Typed Lat
 part move: from	stored row	corpus-pr3192:"RPM Create Part Typed Later"/S_F_GK
 part move: from	stored row with a typed value	corpus-pr3192:"RPM Create Part Typed Later"/S_F_SV
 part move: from	untouched line of New()	corpus-pr3192:"RPM Create Part Typed Later"/H_D_NW
+FactBox line edit: then	action of the part	corpus-pr3192:"RPM Create Part Typed Later"/V_F_AC
+FactBox line edit: then	action of the host	corpus-pr3192:"RPM Create Part Typed Later"/V_F_HA
+FactBox line edit: then	Next on the last row	corpus-pr3192:"RPM Create Part Typed Later"/X_F_NN
+FactBox line edit: then	SetValue on the host	corpus-pr3192:"RPM Create Part Typed Later"/X_F_HM

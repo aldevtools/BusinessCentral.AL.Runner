@@ -37,3 +37,4 @@ part call: lines for the blank key	no-shape	the gate does not read it; every cel
 part call: place in the test	cells	first call|after a read|after a typed host field
 part call: host value at the call	cells	started|typed
 part move: from	cells	stored row|stored row with a typed value|untouched line of New()
+FactBox line edit: then	cells	action of the part|action of the host|Next on the last row|SetValue on the host
