@@ -2,4 +2,13 @@
 NB Tests::Served_KeyFilter	ASSUMED blank-record-key-filter,blank-record-landing
 NB Tests::Served_ErrorInNewRecordIsHeld	ASSUMED blank-record-key-filter,blank-record-landing
 NB Tests::Served_RangeOfValuesStaysBlank	ASSUMED blank-record-key-filter,blank-record-landing (OnNewRecord now runs, the record stays blank)
-NB Tests::UnmeasuredErrorRoute_TestFieldUnderPageRun	ASSUMED blank-record-key-filter,blank-record-landing (the key value is on the record, the error is not seen)
+NB Tests::Served_TestFieldUnderPageRun	ASSUMED blank-record-key-filter,blank-record-landing (FormAbort, as corpus ErrorCodesUnderPageRun)
+NB Tests::Served_DuplicateInsertIsRaisedByTheOpen	ASSUMED blank-record-key-filter,blank-record-landing
+NB Tests::Served_RelatedRowMissing	ASSUMED blank-record-key-filter (the value is on the record, as corpus RelationMissIsHeld)
+NB Tests::Served_FirstAfterLaterRow	ASSUMED blank-record-key-filter
+NB Tests::Served_GoToKeyAfterLaterRow	ASSUMED blank-record-key-filter
+NB Tests::Served_KeyOrderDiffersFromFieldOrder	ASSUMED blank-record-key-filter
+NB Tests::Served_IntegerKeyWithOnValidate	ASSUMED blank-record-key-filter (same answer as main, now flagged: the validation runs code)
+NB Tests::Unchanged_ElseArmRelationMissing	ASSUMED blank-record-key-filter (main's answer for an unmeasured relation shape, now flagged)
+NB Tests::Unchanged_MissingObjectUnderRunModal	ASSUMED blank-record-key-filter,blank-record-landing (main's answer, not served, now flagged)
+NB Tests::Unchanged_GetRecordOfPageWithoutCode	ASSUMED blank-record-key-filter (main's blank record, now flagged: the page's record holds the filter value)
