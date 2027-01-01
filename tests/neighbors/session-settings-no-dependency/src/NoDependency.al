@@ -1,6 +1,6 @@
 // SessionSettings.Init in an app without dependencies in which nothing names table User Personalization. BC reads the row
-// (corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_GlobalLanguageOtherThanRow_ReadsTheRow); al-runner does not compile a table
-// that nothing names and answers the running session, main and head alike.
+// (corpus-pr3215:"LT SSI Tests"/SessionSettings_Init_GlobalLanguageOtherThanRow_ReadsTheRow); so does the head, and main
+// answered the running session.
 codeunit 50110 "NB SN Tests"
 {
     Subtype = Test;
@@ -17,7 +17,7 @@ codeunit 50110 "NB SN Tests"
         GlobalLanguage(1031);
         SS.Init();
         GlobalLanguage(Old);
-        if SS.LanguageId() <> 1031 then
+        if SS.LanguageId() <> 1033 then
             Error('got %1', SS.LanguageId());
     end;
 }

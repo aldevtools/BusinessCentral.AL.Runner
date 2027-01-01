@@ -86,13 +86,8 @@ pub(crate) struct OpenError {
 const EMPTY_ERROR: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
-/// `e` with the text and the code of a StartSession statement whose session did not open. What `GetLastErrorCallStack` reads of
-/// a subscriber's own error is not measured, so no text function reads past the mark; the end of a chain keeps main's stack.
-fn wrapped(mut e: AlError, text: String, of_chain: bool) -> AlError {
-    if !of_chain {
-        e.call_stack.push('\n');
-        e.call_stack.push_str(UNTRACKED_CALL_STACK);
-    }
+/// `e` with the text and the code of a StartSession statement whose session did not open.
+fn wrapped(e: AlError, text: String) -> AlError {
     AlError {
         message: text,
         code: "DB:Ok".into(),
@@ -495,13 +490,20 @@ impl Session {
             {
                 true
             }
+            // Caught any other way, a subscriber's own error is not measured: the last error stays, as on main.
+            _ if !of_chain => false,
             _ => return Some(e),
         };
         assume(match of_chain {
             true => Assumption::StartedSessionChain,
             false => Assumption::StartedSessionCompanyOpen,
         });
-        gets_text.then(|| wrapped(e, text, of_chain))
+        gets_text.then(|| AlError {
+            // What the other readers answer for a subscriber's own error is not measured: main raises none, so they read the
+            // error from before the call.
+            earlier: (!of_chain).then(|| Box::new((*self.last_error).clone().for_unmeasured_reader())),
+            ..wrapped(e, text)
+        })
     }
 
     /// The result of a test: no AL code caught the error of its StartSession statement whose session did not open because of a
@@ -513,7 +515,7 @@ impl Session {
                     return Err(Signal::Error(e));
                 };
                 assume(Assumption::StartedSessionCompanyOpen);
-                Err(Signal::Error(Box::new(wrapped(*e, text, false))))
+                Err(Signal::Error(Box::new(wrapped(*e, text))))
             }
             result => result,
         }

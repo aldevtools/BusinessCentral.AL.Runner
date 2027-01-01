@@ -22,6 +22,10 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// The last error this one took the place of, where the readers no cell measured for this one still answer that
+    /// ([`AlError::for_unmeasured_reader`]). Set only for a subscriber's own error raised by a StartSession statement (al-vm
+    /// `started_open.rs` `caught_not_opened`).
+    pub earlier: Option<Box<AlError>>,
     /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (every other reader keeps the frames the VM
     /// adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table and of a blank RecordId
     /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877). Its
@@ -213,6 +217,14 @@ impl AlError {
                 temporary: rec.temporary,
                 other_company: rec.company.is_some(),
             });
+        }
+    }
+
+    /// The error `GetLastErrorCallStack`, `GetLastErrorText(true)` and `GetLastErrorObject` read: `earlier` where it is set.
+    pub fn for_unmeasured_reader(self) -> AlError {
+        match self.earlier {
+            Some(earlier) => *earlier,
+            None => self,
         }
     }
 

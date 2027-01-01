@@ -460,9 +460,9 @@ codeunit 50110 "NB SE Tests"
         Same: Boolean;
     begin
         Arm('OPEN', 'ERR');
-        Stack := GetLastErrorCallStack();
+        Stack := GetLastErrorCallStack() + GetLastErrorText(true);
         if TryPlain(Id) then;
-        Same := (Stack <> '') and (Stack = GetLastErrorCallStack()) and (GetLastErrorText(true) = 'earlier error');
+        Same := (Stack <> '') and (Stack = GetLastErrorCallStack() + GetLastErrorText(true));
         if Left() = '' then;
         Check(Format(Same), 'Yes');
     end;
