@@ -417,7 +417,8 @@ impl Session {
                 }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                    let call = (sig.name == "SetRange").then_some(crate::setrange_convert::Call::FieldRefSetRange);
+                    self.held_options_into_field(rec, *pos, call, args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
