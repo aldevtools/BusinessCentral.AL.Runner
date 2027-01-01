@@ -1757,7 +1757,7 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let mut unnamed = Unnamed::default();
+    let (mut unnamed, mut may_write) = (Unnamed::default(), Unnamed::default());
     let partial = unfinished.is_some() || after_refused.is_some();
     // A test runner's own triggers are not in the own reach: it keeps the full one.
     let own = |own_reach, known: fn(&_, &_) -> bool| match runner_disabled {
@@ -1788,6 +1788,7 @@ fn carry_disabled(
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
         }
+        may_write = Unnamed::bounded_by(changeable);
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
@@ -1825,6 +1826,7 @@ fn carry_disabled(
         },
         tables,
         unnamed,
+        may_write,
         unfinished,
         storage_why,
         unpinned: left.unpinned,
@@ -2050,7 +2052,7 @@ impl Start<'_> {
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
-    /// could not run) and those an earlier codeunit left not known. `None` when a manual binding of an earlier codeunit moved
+    /// could not run) and those BC's run of an earlier codeunit can have left otherwise (`Carried::may_write`). `None` when a manual binding of an earlier codeunit moved
     /// into the codeunit's session, or the open did not end. What the open relied on marks every later codeunit's tests through its own open.
     fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<super::not_run_link::AtStart> {
         let moved = self.moved.clone()?;
@@ -2060,7 +2062,7 @@ impl Start<'_> {
         let (skipped, (company_open, _)) =
             (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
         let mut watched = with_skipped(company_open.watched().iter(), &skipped);
-        watched.extend(scratch.leak.iter().flat_map(|l| &l.unknown.tables));
+        watched.extend(scratch.leak.iter().flat_map(|l| l.not_for_the_ask(s.lowered)));
         Some(super::not_run_link::AtStart {
             session,
             watched,
@@ -2215,6 +2217,10 @@ pub(crate) struct Carried {
     /// What a link that did not run to its end may have written beside the tables it names. Such a table counts as not
     /// known when it is in `tables`, those later links add included (`carry_after/unnamed.rs` `unknown_tables`).
     pub unnamed: Unnamed,
+    /// Every table BC's run of a link that has no complete result, or that read what such a link left, may have written,
+    /// also one that nothing here changed or names. Only the trigger setup ask of a later codeunit looks at it
+    /// (`carry_after/unnamed.rs` `not_for_the_ask`): it refuses no reader.
+    pub may_write: Unnamed,
     /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
     /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub storage: al_vm::StorageSet,
@@ -2260,6 +2266,7 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unnamed: Unnamed::default(),
+            may_write: Unnamed::default(),
             storage: Default::default(),
             unpinned: Default::default(),
             storage_by_reach: false,

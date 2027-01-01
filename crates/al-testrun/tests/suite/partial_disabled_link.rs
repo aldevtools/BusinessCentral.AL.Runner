@@ -754,3 +754,78 @@ fn a_sequence_a_partial_codeunit_only_reads_and_a_company_open_can_take_stays_un
         not_run(&o, "ReadsTheOpenedKey");
     }
 }
+
+/// The trigger setup enables OnDatabaseInsert for "Asked Row" when "Switch Row" has a row, and "Earlier Partial" stops before
+/// `{earlier}`, which may be what writes that row. It does not name "Switch Row". Then "Asking Partial" inserts an "Asked Row".
+const ASKED: &str = r#"
+table 51860 "Asked Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 51861 "Source Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 51862 "Source Child" { fields { field(1; P; Code[20]) { TableRelation = "Source Row"; } } keys { key(PK; P) { } } }
+codeunit 51860 "Switch Subscribers"
+{
+    [EventSubscriber(ObjectType::Table, Database::"Source Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnSource(var Rec: Record "Source Row"; RunTrigger: Boolean) var S: Record "Switch Row"; begin if S.Insert() then; end;
+    [EventSubscriber(ObjectType::Table, Database::"Source Row", 'OnAfterModifyEvent', '', false, false)]
+    local procedure OnSourceModify(var Rec: Record "Source Row"; var xRec: Record "Source Row"; RunTrigger: Boolean) var S: Record "Switch Row"; begin if S.Modify() then; end;
+    [EventSubscriber(ObjectType::Table, Database::"Source Child", 'OnAfterRenameEvent', '', false, false)]
+    local procedure OnChild(var Rec: Record "Source Child"; var xRec: Record "Source Child"; RunTrigger: Boolean) var S: Record "Switch Row"; begin if S.Insert() then; end;
+}
+codeunit 51806 "Earlier Partial"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    {earlier onrun}
+    [Test] procedure StopsEarly() var Source: Record "Source Row"; Any: RecordRef; begin {stop} {earlier} end;
+}
+codeunit 51807 "Asking Partial"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    {onrun}
+    [Test] procedure AsksTheSetup() var Asked: Record "Asked Row"; begin if Asked.Insert() then; Commit(); Error('asked'); end;
+}
+codeunit 51849 "Switch Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsTheSwitch() var S: Record "Switch Row"; begin if S.IsEmpty() then; end;
+}
+"#;
+
+/// The trigger setup ask of a partial codeunit counts only when it reads no table an earlier codeunit can have left otherwise
+/// than BC's run of it did: also one that no codeunit changed or names, such as a table only a subscriber writes. A reader of
+/// that table still runs, as on main.
+#[test]
+fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_written_keeps_the_full_reach() {
+    const STOP: &str = "trigger OnRun() begin Error('stopped'); end;";
+    let setup = "if TableId = Database::\"Asked Row\" then if not Switch.IsEmpty() then OnDatabaseInsert := true;";
+    for (earlier, known) in [
+        ("Source.Insert();", false),
+        ("Source.Rename('B');", false),
+        ("Source.Modify();", false),
+        // It can have written any table.
+        ("Any.Open(StrLen(Source.K) + 1); Any.Modify();", false),
+        ("Source.Delete();", true),
+    ] {
+        for (earlier_onrun, onrun) in [("", ""), ("", STOP), (STOP, "")] {
+            let more = ASKED
+                .replace("{earlier onrun}", earlier_onrun)
+                .replace("{stop}", "if Source.K = '' then Error('early');")
+                .replace("{onrun}", onrun)
+                .replace("{earlier}", earlier);
+            let o = outcomes_of("Partial Row", "", setup, &more);
+            let shape = format!("{earlier} [{earlier_onrun}] [{onrun}]: {o:?}");
+            assert_ne!(outcome(&o, "StopsEarly"), &Outcome::Pass, "{shape}");
+            assert_ne!(outcome(&o, "AsksTheSetup"), &Outcome::Pass, "{shape}");
+            for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
+                assert_eq!(outcome(&o, test) == &Outcome::Pass, known, "{test}: {shape}");
+            }
+            // A codeunit that stopped before its tests names all it can write: its reader is refused (main's answer).
+            let ran = matches!(outcome(&o, "ReadsTheSwitch"), Outcome::Pass);
+            eprintln!("switch ran={ran} {earlier} [{earlier_onrun}] [{onrun}]");
+        }
+    }
+}

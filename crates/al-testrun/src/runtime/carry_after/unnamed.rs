@@ -6,14 +6,19 @@
 //! counts as not known, and with one those the codeunit names or can have written. So a table that only the measured
 //! reach names refuses no reader, unless a link changed it. [`unknown_tables`] picks from `Carried::tables`, which makes
 //! the rule hold for every measured reach.
+//!
+//! The `Global Triggers` setup ask of a later partial codeunit is no reader: main has none, and its answer takes tables off.
+//! It counts only when it read no table that BC's run of an earlier link can have written otherwise, in the carry or not
+//! ([`not_for_the_ask`], `Carried::may_write`).
 
 use super::super::run::Carried;
 use std::collections::BTreeSet;
 
-/// What the links of a carry that did not run to their end may have written beside the tables they name.
+/// What the links of a carry that did not run as BC's run of them may have written: beside the tables they name
+/// (`Carried::unnamed`), or in all (`Carried::may_write`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Unnamed {
-    /// These tables and no other. Empty: the named tables bound what was left.
+    /// These tables and no other. Empty in `Carried::unnamed`: the named tables bound what was left.
     Only(BTreeSet<u32>),
     /// Any table: a part of a reach is not known or writes a table not known statically, such as through a RecordRef
     /// (`not_run_link::writes_unbounded`), or a discovery pass did not run to its end.
@@ -32,8 +37,13 @@ impl Unnamed {
         if any { Unnamed::Any } else { Unnamed::default() }
     }
 
-    /// Adds what the links before may have written.
-    pub(super) fn merge(&mut self, before: &Unnamed) {
+    /// `tables`, or any when there is no bound (`not_run_link::tables_changeable`).
+    pub(crate) fn bounded_by(tables: Option<BTreeSet<u32>>) -> Self {
+        tables.map_or(Unnamed::Any, Unnamed::Only)
+    }
+
+    /// Adds what another reach or the links before may have written.
+    pub(crate) fn merge(&mut self, before: &Unnamed) {
         match (&mut *self, before) {
             (Unnamed::Only(own), Unnamed::Only(earlier)) => own.extend(earlier),
             (_, Unnamed::Any) => *self = Unnamed::Any,
@@ -49,6 +59,13 @@ pub(super) fn unknown_tables(carry: &Carried) -> BTreeSet<u32> {
         Unnamed::Only(written) => carry.unknown.contains(t) || written.contains(t),
     };
     carry.tables.iter().copied().filter(unknown).collect()
+}
+
+/// The tables the trigger setup ask of a codeunit after `carry` may not read (`run.rs` `Start::scratch`).
+pub(super) fn not_for_the_ask(carry: &Carried) -> Unnamed {
+    let mut tables = Unnamed::Only(unknown_tables(carry));
+    tables.merge(&carry.may_write);
+    tables
 }
 
 #[cfg(test)]

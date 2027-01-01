@@ -419,6 +419,7 @@ pub(super) fn run_onrun_left(mut left: Carried, start: &al_vm::Baseline, name: &
     left.tables.clear();
     left.unknown.clear();
     left.unnamed = Unnamed::default();
+    left.may_write = Unnamed::default();
     left.as_started = false;
     if !left.storage.is_empty() {
         left.unpinned = left.storage.clone();
@@ -544,6 +545,7 @@ pub(super) fn run_pass(
         },
         tables,
         unnamed: Unnamed::any_if(unbounded),
+        may_write: Unnamed::any_if(unfinished.is_some()),
         storage_why: unfinished.clone().filter(|_| !storage.is_empty()),
         unfinished,
         storage,
@@ -594,6 +596,7 @@ pub(super) fn not_known(why: &str) -> Carried {
     Carried {
         unfinished: Some(why.clone()),
         unnamed: Unnamed::Any,
+        may_write: Unnamed::Any,
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
         changeable: al_vm::StorageKinds::ALL,

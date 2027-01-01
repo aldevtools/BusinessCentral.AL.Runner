@@ -202,6 +202,24 @@ pub(super) fn tables_changeable(
     Some(tables)
 }
 
+/// The tables BC's run of the whole codeunit `oi` may write on any branch (`Carried::may_write`): those of its full reach,
+/// with the subscribers of the related rows of a Rename.
+pub(super) fn may_write(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> Unnamed {
+    roots_may_write(engine, lowered, &link_roots(lowered, oi, false), true)
+}
+
+/// [`may_write`] of the routines `roots`; `database_events` as for [`reach_with_related_rows`].
+fn roots_may_write(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    roots: &[(usize, usize)],
+    database_events: bool,
+) -> Unnamed {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let f = reach_with_related_rows(&engine.events, lowered, &index, roots, database_events);
+    Unnamed::bounded_by(tables_changeable(engine, lowered, &f))
+}
+
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
 /// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
 pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
@@ -447,6 +465,8 @@ pub(super) fn not_run_link(
     let own = stopped
         .and_then(|s| s.own.as_ref())
         .filter(|s| s.onrun_only == onrun_only);
+    // No database event counts when its own reach was measured.
+    let may_write = roots_may_write(engine, lowered, &roots, own.is_none());
     let own = own.map(|s| (s.writes.clone(), s.storage, false));
     // What its run measured is bounded ([`own_reach_known`]); the reach of a routine that may write a table it does not
     // name is not (`Carried::unnamed`).
@@ -480,7 +500,10 @@ pub(super) fn not_run_link(
         changed.merge(&s.opened.storage);
     }
     if tables.is_empty() && changed.is_empty() {
-        return Carried::nothing();
+        return Carried {
+            may_write,
+            ..Carried::nothing()
+        };
     }
     let who = if onrun_only {
         format!(
@@ -504,6 +527,7 @@ pub(super) fn not_run_link(
         unknown: tables.clone(),
         tables,
         unnamed: Unnamed::any_if(unbounded),
+        may_write,
         unfinished: Some(reason.clone()),
         unpinned: left.clone(),
         storage_why: (!left.is_empty()).then_some(reason),

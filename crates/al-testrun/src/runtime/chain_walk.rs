@@ -17,7 +17,7 @@
 //! link or a member with a test refused mid-run starts fresh); `ChainReport::singles_kept` and `singles_read_carried`
 //! count for `--timings`.
 
-use super::carry_after::{After, Ran};
+use super::carry_after::{After, Ran, Unnamed};
 use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
 use super::*;
@@ -326,6 +326,13 @@ impl ChainWalk<'_> {
                 };
                 if left.partial() || b.partial() {
                     left.changeable |= can_change;
+                }
+                // The same for the tables; a partial link named its own where it was made.
+                if !(left.partial() || known_run && !read_flagged) {
+                    left.may_write.merge(&match discovery || self.runner_code(si) {
+                        true => Unnamed::Any,
+                        false => super::not_run_link::may_write(engine, lowered, link_oi),
+                    });
                 }
                 let ran = match known_run {
                     true => Ran::Known,
