@@ -33,3 +33,16 @@ PL Caption Tests::RunModalWithARecord_TheRecord	ASSUMED report-run-without-outpu
 PL Caption Tests::TemporaryRecord_StaysTemporary	ASSUMED report-run-without-output
 PL Caption Tests::ExecuteWithARecordRef_TheRecord	ASSUMED report-run-without-output
 PL Caption Tests::RecordOfAReportWithTwoDataItems_TheRecord	ASSUMED report-run-without-output
+PL Company Tests::DuplicateOfOther_Other	ASSUMED report-run-without-output
+PL Company Tests::ExecuteRecordAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::GetTableAfterChangeCompanyToOwn_Own	ASSUMED report-run-without-output
+PL Company Tests::GetTableAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::OpenOnOther_Other	ASSUMED report-run-without-output
+PL Company Tests::OpenOnOwnName_Own	ASSUMED report-run-without-output
+PL Company Tests::RunAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::RunModalAfterChangeCompany_Other	ASSUMED report-run-without-output
+PL Company Tests::SetTableFromOther_OwnWithTheValues	ASSUMED report-run-without-output
+PL Company Tests::TemporaryAfterChangeCompany_NotCalled	ASSUMED report-run-without-output
+PL Company Tests::VariantOfOther_Other	ASSUMED report-run-without-output
+PL Caption Tests::RecordAfterChangeCompanyToOwn_ReaderBoundDuringTheName_Called	ASSUMED report-run-without-output
+PL Caption Tests::RecordAfterChangeCompanyToOwn_TheRecord	ASSUMED report-run-without-output
