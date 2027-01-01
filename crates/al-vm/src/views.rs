@@ -156,7 +156,7 @@ impl Session {
         filters: &[FieldFilter],
         fields: &[al_ir::Field],
     ) -> Result<bool, Signal> {
-        let mut copy: RecordState = rec.borrow().clone();
+        let mut copy: RecordState = rec.borrow().working_copy();
         for f in filters
             .iter()
             .filter(|f| crate::filter_order::formula_less(&fields[f.field]))
