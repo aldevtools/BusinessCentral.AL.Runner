@@ -5,6 +5,7 @@ use crate::pages::page_run_close::PageRunClose;
 use crate::pages::part_close_order::CloseAsked;
 use crate::pages::platform_close::action_value;
 use crate::state::ImmediateErrors;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -132,17 +133,19 @@ impl Session {
     /// temp=Yes;P.OnQueryClosePage:LookupOK:CUSTOM`, :480 after a Copy from a stored row, :530 _Cancel `T.OnRename:CUSTOM x=DEF
     /// temp=Yes;P.AGCR:CUSTOM;P.OnQueryClosePage:LookupCancel:CUSTOM`, :551 a database source). Another page type, close action
     /// or a page with parts keeps the refusal of `save_row`.
+    ///
+    /// A request page with a typed key: OK and Cancel rename the row too, temporary or stored, in the shape
+    /// `request_ok_writes_changed_row` names (assumption `request-page-source-table`).
     pub(super) fn rename_changed_key_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();
             s.dirty && !s.draft && s.cursor == Cursor::Row && s.host.is_none() && s.parts.is_empty()
         };
         let object = st.borrow().object as usize;
-        if !shape
-            || !self.has_source(st)
-            || self.engine.object_facts[object].page_type != Some(al_ir::PageType::StandardDialog)
-            || !matches!(action, "LookupOK" | "LookupCancel")
-        {
+        let dialog = self.engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog)
+            && matches!(action, "LookupOK" | "LookupCancel");
+        let request = self.is_request_page(st) && matches!(action, "OK" | "Cancel");
+        if !shape || !self.has_source(st) || !(dialog || request) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -193,8 +196,12 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
+        if self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
             return Ok(false);
+        }
+        let held = self.page_xrec_fields(st);
+        if !Self::same_key(&table.primary_key(&held), &table.primary_key(&rec.borrow().fields)) {
+            return self.request_page_renames_row(st, &table, &held);
         }
         // The table's own code at that write (OnModify, its extensions', the table events) is not observed by the pinning
         // cases, and no Microsoft test needs it, so it is refused (needs probe: docs/probes-needed.md
@@ -203,6 +210,10 @@ impl Session {
             return unsupported(format!(
                 "{action} on a request page with a changed row of a table that runs code when it is written (only a table without OnModify, extension triggers and table events is pinned)"
             ));
+        }
+        // A temporary row is written the same way (assumption `request-page-source-table`).
+        if rec.borrow().temporary {
+            assume(Assumption::RequestPageSourceTable);
         }
         Ok(true)
     }
@@ -335,6 +346,7 @@ impl Session {
             self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
+        let only_write = self.source_page_before_save(st);
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
@@ -363,6 +375,7 @@ impl Session {
             }
             other => other?,
         }
+        self.source_page_row_saved(st, only_write);
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows

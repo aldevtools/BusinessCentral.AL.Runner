@@ -7,20 +7,16 @@
 
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::hostvalues::same_value;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Whether a control over a section variable of type `ty` shows its value on the request page `st`, which has a source table
-    /// and just opened: the page opened on a row, temporary (corpus PR 2680 RowRead, RowTypedRead) or stored (StoredRowRead).
-    /// A page that opened without a row shows blanks until a control is set (EmptyRead): not implemented. A page that loses its
-    /// row later goes on showing the values (EmptiedDel, StoredEmptiedDel), so only the open is asked.
+    /// Whether a control over a section variable of type `ty` of the request page `st`, which has a source table and just opened,
+    /// is measured: on a row, temporary (corpus PR 2680 RowRead, RowTypedRead) or stored (StoredRowRead), it shows the value;
+    /// on no row it reads blank first (`no_row_blanks_control`).
     pub(super) fn source_row_shows_variable(&self, st: &St, ty: &RtType) -> bool {
-        let on_row = {
-            let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft
-        };
-        let shown = on_row
+        let shown = !st.borrow().draft
             && !self.save_values(st)
             && matches!(
                 ty,
@@ -30,6 +26,113 @@ impl Session {
             assume(Assumption::RequestPageSourceTable);
         }
         shown
+    }
+
+    /// Whether control `idx`, over no field of Rec, reads blank because the request page `st` with a source table opened on no
+    /// row: every such control, over a variable of the report or of the section or over an expression, until the handler sets
+    /// one of them (corpus PR 2680 EmptyRead, EmptyProcedureSource, EmptyRunRequestPage, EmptyCancel). A caught SetValue of a
+    /// field of Rec changes nothing. A page that loses its row later goes on showing the values (EmptiedDel, StoredEmptiedDel),
+    /// so the open is asked. A page with SaveValues and a control of an extension are not measured: main's answer.
+    fn no_row_blanks_control(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let over_field = |i: usize| matches!(controls[i].binding, ir::Binding::Field(_));
+        let s = st.borrow();
+        s.opened_on_no_row
+            && s.cursor == Cursor::None
+            && controls[idx].owner.is_none()
+            && !matches!(
+                controls[idx].binding,
+                ir::Binding::Field(_) | ir::Binding::Caption | ir::Binding::None
+            )
+            && s.set_controls.iter().all(|&i| over_field(i))
+            && self.is_request_page(st)
+            && self.has_source(st)
+            && !self.save_values(st)
+    }
+
+    /// Whether `Value()` reads control `idx` as blank on a page without a row although the control is over no field of Rec: a
+    /// field of another record on a list (`reads_blank_without_row`) or any such control of a request page.
+    pub(super) fn control_reads_blank_without_row(&mut self, st: &St, idx: usize) -> bool {
+        self.reads_blank_without_row(st, idx) || self.no_row_reads_blank(st, idx)
+    }
+
+    /// Whether OK or Cancel renames the row of the request page `st`, whose key the handler typed over (`held`: the row as the
+    /// page read it): nothing but the key changed, and no table code, event or global trigger runs at a rename.
+    pub(super) fn request_page_renames_row(
+        &mut self,
+        st: &St,
+        table: &al_data::TableDef,
+        held: &[Value],
+    ) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let only_key = {
+            let r = rec.borrow();
+            (0..r.fields.len())
+                .filter(|i| !table.keys[0].contains(i))
+                .all(|i| same_value(&r.fields[i], &held[i]))
+        };
+        let mut code = self.table_trigger(table, "OnRename").is_some()
+            || self.global_enabled(table, crate::globaltriggers::GlobalOp::Rename)?;
+        for name in ["OnBeforeRename", "OnRename", "OnAfterRename"] {
+            code |= !self.ext_triggers(table, name).is_empty();
+        }
+        for event in ["onbeforerenameevent", "onafterrenameevent"] {
+            code |= self.listened(table, event, None)?;
+        }
+        if !only_key || code {
+            return Ok(false);
+        }
+        assume(Assumption::RequestPageSourceTable);
+        Ok(true)
+    }
+
+    /// Whether the save of the typed row at an OK or Cancel of the handler is the first write since the handler took over the
+    /// request page `st`, and no OnModifyRecord runs at it: asked before that save, for `source_page_row_saved`.
+    pub(super) fn source_page_before_save(&self, st: &St) -> bool {
+        self.is_request_page(st)
+            && self.has_source(st)
+            && st.borrow().open_writes == Some(self.write_mark())
+            && !self.declares(st, "onmodifyrecord")
+    }
+
+    /// The client saved the typed row: that write is the page's own, so `source_page_veto_measured` counts from here (the
+    /// saved row stays when OnQueryClosePage answers false).
+    pub(super) fn source_page_row_saved(&self, st: &St, only_write: bool) {
+        if only_write {
+            self.source_page_reaches_handler(st);
+        }
+    }
+
+    /// Whether `Value()` or `AssertEquals` reads control `idx` as blank (`no_row_blanks_control`; AssertEquals: corpus PR 2680
+    /// EmptyEqualsCi5, EmptyEqualsCiBlank, EmptyEqualsCtxO0). The assumption runs only where the blank is not what the value
+    /// itself shows.
+    pub(super) fn no_row_reads_blank(&mut self, st: &St, idx: usize) -> bool {
+        if !self.no_row_blanks_control(st, idx) {
+            return false;
+        }
+        let value = self
+            .control_value(st, idx)
+            .and_then(|v| self.control_text_for(st, idx, &v, super::auto_format_writer_cell::ControlRead::Value));
+        if !matches!(value, Ok(text) if text.is_empty()) {
+            assume(Assumption::RequestPageSourceTable);
+        }
+        true
+    }
+
+    /// `As<type>` of control `idx` where it reads blank (`no_row_blanks_control`): AsBoolean answers No (corpus PR 2680
+    /// EmptyAsboolCb). Another type is refused over a section variable; elsewhere `None` keeps main's answer.
+    pub(super) fn no_row_as(&self, st: &St, idx: usize, to: &RtType) -> Option<Result<Value, Signal>> {
+        if !self.no_row_blanks_control(st, idx) {
+            return None;
+        }
+        if matches!(to, RtType::Boolean) {
+            assume(Assumption::RequestPageSourceTable);
+            return Some(Ok(Value::Boolean(false)));
+        }
+        self.over_section_variable(st, idx).then(|| {
+            unsupported("a typed read of a request page control over a variable on a page without a row (not pinned)")
+        })
     }
 
     /// The handler takes over the page `st`. The open itself moves the write clock (OnOpenPage of a temporary source table
