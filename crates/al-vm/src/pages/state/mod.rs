@@ -1151,6 +1151,8 @@ pub struct PageState {
     /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
     /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
     pub link_validate_failed: bool,
+    /// A `field()` entry of the part's link passed no filter, the host having none on its FlowFilter (`Session::link_filters`).
+    pub link_flow_unfiltered: bool,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,

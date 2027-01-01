@@ -811,12 +811,7 @@ impl Session {
         let (host_rec, part_rec) = (self.page_rec(st), self.page_rec(part));
         let key = self.table(&host_rec)?.keys[0].clone();
         let (h, p) = (host_rec.borrow(), part_rec.borrow());
-        Ok(h.table == p.table
-            && !p.temporary
-            && !p.marked_only
-            && p.filters
-                .iter()
-                .all(|f| f.group == super::parts::LINK_GROUP && key.contains(&f.field)))
+        Ok(h.table == p.table && !p.temporary && !p.marked_only && self.filtered_by_link_on(part, &key))
     }
 
     /// Whether every subscriber to an event of table object `table` is a manual one with no instance bound now (the probe's

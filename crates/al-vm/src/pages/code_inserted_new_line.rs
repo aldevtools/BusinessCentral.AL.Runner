@@ -392,12 +392,7 @@ impl Session {
         let key = self.table(&host_rec)?.keys[0].clone();
         let same_table = {
             let (h, p) = (host_rec.borrow(), part_rec.borrow());
-            h.table == p.table
-                && !p.temporary
-                && !p.marked_only
-                && p.filters
-                    .iter()
-                    .all(|f| f.group == super::parts::LINK_GROUP && key.contains(&f.field))
+            h.table == p.table && !p.temporary && !p.marked_only && self.filtered_by_link_on(part, &key)
         };
         let engine = self.engine();
         let part_object = part.borrow().object as usize;

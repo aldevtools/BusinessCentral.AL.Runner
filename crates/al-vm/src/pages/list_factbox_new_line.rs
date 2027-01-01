@@ -128,9 +128,7 @@ impl Session {
                 && !h.temporary
                 && !p.temporary
                 && !p.marked_only
-                && p.filters
-                    .iter()
-                    .all(|f| f.group == super::parts::LINK_GROUP && f.field == key)
+                && self.filtered_by_link_on(part, &[key])
         };
         if !(same_table && self.rec_view_is(host, 0)) {
             return Ok(None);

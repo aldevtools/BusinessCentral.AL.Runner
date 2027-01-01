@@ -135,6 +135,17 @@ page 50906 "SPF Act Card"
     {
         area(Processing)
         {
+            action(CrossDim)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.FilterGroup(-1);
+                    Rec.SetFilter("Dim Filter", 'D1');
+                    Rec.FilterGroup(0);
+                    CurrPage.Update(false);
+                end;
+            }
             action(ClearDim)
             {
                 ApplicationArea = All;
@@ -355,13 +366,13 @@ codeunit 50904 C
     procedure GroupMinusOne(): Text
     var
         H: Record "SPF Host";
+        A: TestPage "SPF Act Card";
     begin
         Open(H);
-        H.FilterGroup(-1);
-        H.SetFilter("Dim Filter", 'D1');
-        H.FilterGroup(0);
-        Page.Run(Page::"SPF Card", H);
-        exit(Read());
+        A.Trap();
+        Page.Run(Page::"SPF Act Card", H);
+        A.CrossDim.Invoke();
+        exit(A.Box.Total.Value() + '[' + A.Box.Filters.Value() + ']');
     end;
 }
 "#;
@@ -428,7 +439,8 @@ fn an_unchanged_filter_keeps_the_parts_rows() {
 /// Only filter groups 0 and 2 are measured.
 #[test]
 fn a_filter_in_group_minus_one_is_not_served() {
-    assert_eq!(run("GroupMinusOne"), ("100[Id: H, Dim Filter: '']".into(), false));
+    // The flag is the measured open, before the action: no filter on the host.
+    assert_eq!(run("GroupMinusOne").0, "100[Id: H, Dim Filter: '']");
 }
 
 /// BC differs by version here (corpus PR 2983 Date_BlankValue: the 28 series passes the filter `''`, the 29 series none), so a

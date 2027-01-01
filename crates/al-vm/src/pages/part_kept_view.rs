@@ -300,6 +300,18 @@ impl Session {
         r.filters.extend(fresh);
     }
 
+    /// Whether part `st` is filtered by its link alone, on fields of `key` only. A `field()` entry that passed no filter (the
+    /// host has none on its FlowFilter) counts as the entry outside the key it is: no cell of these gates has such a link.
+    pub(super) fn filtered_by_link_on(&self, st: &St, key: &[usize]) -> bool {
+        !st.borrow().link_flow_unfiltered
+            && self
+                .page_rec(st)
+                .borrow()
+                .filters
+                .iter()
+                .all(|f| f.group == LINK_GROUP && key.contains(&f.field))
+    }
+
     /// Part `child`'s filters outside the link become `filters`.
     fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) {
         Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), filters);

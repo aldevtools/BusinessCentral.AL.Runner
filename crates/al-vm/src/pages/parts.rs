@@ -1246,6 +1246,15 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
+                // A `field()` entry into a FlowFilter carries the host's filter, in any form: compared as a filter.
+                let facts = &self.engine.field_facts[self.table(&rec)?.object as usize];
+                let carries_filter = |field: usize| {
+                    facts[field].class == ir::FieldClass::FlowFilter
+                        && link
+                            .entries
+                            .iter()
+                            .any(|e| matches!(e, ir::LinkEntry::Field(pf, _) if *pf == field))
+                };
                 let same = {
                     let r = rec.borrow();
                     let old: Vec<&FieldFilter> = r
@@ -1262,8 +1271,8 @@ impl Session {
                                             && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                     }
                                     // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
+                                    (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
+                                    (x, y) => carries_filter(a.field) && crate::records::same_expr(x, y),
                                 }
                         })
                 };
@@ -1351,11 +1360,24 @@ impl Session {
         if !(part_flow && listed && self.table(host_rec)?.fields[hf].ty == *ty) {
             return Ok(None);
         }
+        // Only filter groups 0 and 2 of the host are measured (corpus PR 2983, Groups_*).
+        let measured_group = host_rec
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.field != hf || matches!(f.group, 0 | 2));
+        // A filter the host no longer has is not measured: a part that holds one takes the blank value again.
+        let part_holds_one = || {
+            let r = part_rec.borrow();
+            r.filters.iter().any(|f| f.group == LINK_GROUP && f.field == pf)
+        };
         let passed = match self.host_flow_filter(host_rec, hf, ty)? {
-            HostFlowFilter::Unfiltered => None,
+            HostFlowFilter::Unfiltered if !part_holds_one() => None,
             // A Date filter is served for a date or a range of dates, none blank: with a blank one the 28 series passes `''`
             // to the part and the 29 series passes nothing (corpus PR 2983, Date_BlankValue).
-            HostFlowFilter::One(expr) if *ty != RtType::Date || filters_on_dates(&expr) => Some(expr),
+            HostFlowFilter::One(expr) if measured_group && (*ty != RtType::Date || filters_on_dates(&expr)) => {
+                Some(expr)
+            }
             _ => return Ok(None),
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubpagelinkHostFlowfilter);
@@ -1392,6 +1414,7 @@ impl Session {
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
         let mut empty = Vec::new();
+        let mut unfiltered = false;
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1412,9 +1435,15 @@ impl Session {
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
-                    if link.provider.is_none() && src_page.borrow().cursor != Cursor::None && !unsaved_host {
+                    // The FlowFilter cells stand on a stored row, also for a host that is itself a part.
+                    let on_new_row = {
+                        let p = src_page.borrow();
+                        p.draft && !p.draft_stored
+                    };
+                    if link.provider.is_none() && src_page.borrow().cursor != Cursor::None && !on_new_row {
                         let src_rec = self.page_rec(src_page);
                         if let Some(filter) = self.passed_flow_filter(&src_rec, *hf, &rec, *pf)? {
+                            unfiltered |= filter.is_none();
                             fresh.extend(filter.map(|expr| FieldFilter {
                                 equal_ends: None,
                                 lang: al_builtins::filter::filter_language(),
@@ -1514,6 +1543,7 @@ impl Session {
                 fresh[at].expr = FilterExpr::Or(Vec::new());
             }
         }
+        child.borrow_mut().link_flow_unfiltered = unfiltered;
         Ok((fresh, fields))
     }
 
