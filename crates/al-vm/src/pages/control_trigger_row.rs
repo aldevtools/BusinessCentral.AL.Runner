@@ -7,7 +7,7 @@
 use super::state::client_arrival::LastRow;
 use super::*;
 use crate::globaltriggers::GlobalOp;
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, HitBits, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 mod frozen_page;
@@ -921,14 +921,15 @@ impl Session {
                 st.borrow_mut().changed_row = None;
                 false
             }
+            // The page closes as it does without the held row; only the recorded error differs, and it carries the assumption.
+            Some(held) if held.rule == Rule::RecordsAtClose => true,
             Some(held) => {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
-                match held.rule {
-                    Rule::Saves => Self::save_changed_row_now(st),
-                    Rule::RecordsAtClose | Rule::Shows => {}
-                    Rule::Refuses => return Err(error_code("Page cannot be saved.", "TestWrapped")),
+                if held.rule == Rule::Refuses {
+                    return Err(error_code("Page cannot be saved.", "TestWrapped"));
                 }
-                held.rule == Rule::RecordsAtClose
+                Self::save_changed_row_now(st);
+                false
             }
             None => self.back_on_left_row(st)?,
         };
@@ -955,11 +956,7 @@ impl Session {
         if !on_row || !Self::same_key(&table.primary_key(&now), &table.primary_key(&left.fields)) {
             return Ok(false);
         }
-        let same = self.is_list_page(st) && same_beside_blobs(&now, &left.fields);
-        if same {
-            assume(Assumption::PageKeepsRowOfControlTrigger);
-        }
-        Ok(same)
+        Ok(self.is_list_page(st) && same_beside_blobs(&now, &left.fields))
     }
 
     /// The page's own OnClosePage at a close; after a refused move off a changed row it does not run, nor does OnQueryClosePage
@@ -972,10 +969,12 @@ impl Session {
     }
 }
 
+/// The error a page records without raising it. A test that reads the last error marks the assumption, no other test does.
 fn save_abort() -> al_builtins::native::AlError {
     al_builtins::native::AlError {
         message: "Page cannot be saved.".into(),
         code: "SaveAbort".into(),
+        read_hits: HitBits::EMPTY.with(Assumption::PageKeepsRowOfControlTrigger),
         ..Default::default()
     }
 }

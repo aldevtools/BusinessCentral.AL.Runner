@@ -47,8 +47,12 @@ impl Session {
         };
         if Self::same_values(&st.borrow().window[at].stored, &rec.borrow().fields)
             || self.row_stored_as_shown(st, &rec, false)?
-            || held
         {
+            return Ok(r);
+        }
+        if held {
+            // Only the held row keeps the page from the refusal below, so no later step has to mark it.
+            assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(r);
         }
         // Only a Blob keeps the comparison above from answering: the trigger changed nothing and the stored row is the one read.

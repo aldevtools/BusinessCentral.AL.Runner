@@ -153,6 +153,10 @@ impl Session {
             return self.move_after_refused_save(st, m);
         }
         if !asked {
+            if m == PageMethod::Ascending && self.turns_database_list(st, args)? {
+                Self::forget_changed_row(st);
+                return Ok(None);
+            }
             return self.step_on_refused_row(st, op, recv, args);
         }
         // Last on a list longer than one load reads the last rows first, in an order that is not built: main's refusal stays.
@@ -222,6 +226,19 @@ impl Session {
             }
         }
         answer
+    }
+
+    /// Whether `Ascending` turns the rows of a List over a database table that run OnAfterGetRecord. BC keeps the page frozen and
+    /// its next Update reads in the turned order (corpus-pr3253:"LT FZU Tests"/D_Z_U_N, D_Z_F_N): not built, so the page does
+    /// what main does from there.
+    fn turns_database_list(&self, st: &St, args: &[Value]) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let r = rec.borrow();
+        let turns = match args {
+            [up] => ops::truthy(up)? != r.ascending,
+            _ => false,
+        };
+        Ok(turns && !r.temporary && self.is_list_with_get_record_alone(st))
     }
 
     /// A temporary list whose held row is gone and whose OnAfterGetRecord only an extension has: no cell has an action there, so
