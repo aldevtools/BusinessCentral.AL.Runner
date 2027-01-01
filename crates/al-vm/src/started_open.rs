@@ -50,6 +50,41 @@ pub enum OpenStep {
     Refused(String),
 }
 
+/// Who calls StartSession, and whether the caller uses what it returns: which error of the open the call answers.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum StartForm {
+    /// The return value is used: every error answers false.
+    Function,
+    /// A statement of the test session: every error is raised.
+    OfTest,
+    /// A statement of a company-open subscriber of a started session: the end of a chain is raised.
+    OfSubscriber,
+    /// A statement of the codeunit of a started session: nothing is measured.
+    OfCodeunit,
+}
+
+impl StartForm {
+    fn answers(self, e: &AlError) -> bool {
+        match self {
+            Self::Function | Self::OfTest => true,
+            Self::OfSubscriber => e.raised_by.chain_end.is_some(),
+            Self::OfCodeunit => false,
+        }
+    }
+}
+
+/// The error of a StartSession statement whose session did not open.
+#[derive(Debug)]
+pub(crate) struct OpenError {
+    text: String,
+    /// The end of a chain of sessions raised it, not a subscriber's own error.
+    pub(crate) of_chain: bool,
+}
+
+/// The text inside the error of a StartSession statement when a subscriber raised `Error('')` (standalone app, the 28 series).
+const EMPTY_ERROR: &str =
+    "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
+
 /// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
 /// A company-open subscriber that reads it keeps main's answer: the session opens as if it had no subscriber.
 #[derive(Debug, Clone, Default)]
@@ -74,7 +109,7 @@ pub struct StartedOpen {
     pub(crate) unopened: Option<i32>,
     /// The text of the error the last StartSession statement raised because its session did not open. `None`: no such statement,
     /// or one whose text no cell measured. No AL code runs between the raise and the catch, so it belongs to the error on its way.
-    pub(crate) open_error: Option<String>,
+    pub(crate) open_error: Option<OpenError>,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -202,11 +237,11 @@ impl Session {
         self.started_open.unknown = unknown.into();
     }
 
-    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns. A failed open of
-    /// a call that does not raises in BC (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_AssertError); it is served for the
-    /// end of a chain only, and only for the callers `chain_end_measured` names
-    /// (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen), else it is main's answer (issue 12200).
-    pub(crate) fn run_started_open(&mut self, value_used: bool, chain_end_measured: bool) -> Opened {
+    /// Opens the company in the session just started. A failed open answers false to the function form and raises from a
+    /// statement: of the test itself for every error (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_AssertError), of a
+    /// subscriber for the end of a chain (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen). Any other
+    /// statement keeps main's answer ([`StartForm::answers`]).
+    pub(crate) fn run_started_open(&mut self, form: StartForm) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
             return Opened::NoSubscriber;
@@ -250,10 +285,8 @@ impl Session {
             }
             opened = match (self.started_open_step(step), step) {
                 (Ok(()), _) => continue,
-                (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. })
-                    if value_used || (chain_end_measured && e.raised_by.chain_end.is_some()) =>
-                {
-                    self.started_open.open_error = self.open_error_text(&e, step);
+                (Err(Signal::Error(e)), OpenStep::Open(..) | OpenStep::Initialization { .. }) if form.answers(&e) => {
+                    self.started_open.open_error = self.open_error_of(&e, step);
                     Opened::Failed
                 }
                 _ => Opened::NotServed,
@@ -380,26 +413,38 @@ impl Session {
         }
     }
 
-    /// The text of the error a StartSession statement raises because `e`, the end of a chain, left the subscriber `step` of the
-    /// session it started: the text of the error inside, wrapped once per session whose company did not open
+    /// The text of the error a StartSession statement raises because `e` left the subscriber `step` of the session it started
+    /// (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry,
+    /// corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_StatementInTry). The end of a chain is wrapped once per session whose company did not open
     /// (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementInTryFunction_WrappedError). That cell pins the start of each level
     /// and of the innermost text; the stack trace after each level and the one backslash per line break of the innermost text
     /// are measured on a standalone app only. `None`: an error, an event or a company no cell measured.
-    fn open_error_text(&mut self, e: &AlError, step: &OpenStep) -> Option<String> {
+    fn open_error_of(&mut self, e: &AlError, step: &OpenStep) -> Option<OpenError> {
         let inside = self.started_open.open_error.take();
-        let inner = match e.raised_by.chain_end? {
-            ChainEnd::TooDeep => e.message.replace("\r\n", "\\"),
-            ChainEnd::NotOpened => inside?,
+        let of_chain = e.raised_by.chain_end.is_some();
+        let inner = match e.raised_by.chain_end {
+            Some(ChainEnd::NotOpened) => inside?.text,
+            None if e.message.is_empty() => EMPTY_ERROR.to_string(),
+            Some(ChainEnd::TooDeep) | None => e.message.replace("\r\n", "\\"),
         };
-        if !matches!(step, OpenStep::Open(..)) || self.works_elsewhere() || e.call_stack.contains(UNTRACKED_CALL_STACK)
-        {
+        if self.works_elsewhere() || e.call_stack.contains(UNTRACKED_CALL_STACK) {
             return None;
         }
         let company = &self.cx.company;
-        let frames = e.call_stack.replace('\n', "\\");
-        Some(format!(
+        let mut frames = e.call_stack.replace('\n', "\\");
+        match step {
+            OpenStep::Open(..) => {}
+            // Microsoft's subscriber of OnCompanyOpen raises the event; its line is the one of the 28 series, minor 5.
+            OpenStep::Initialization { .. } if !of_chain => {
+                let app = e.call_stack.lines().last()?.split_once(" - ")?.1;
+                frames += &format!("\\\"System Initialization Impl.\"(CodeUnit 151).Init line 18 - {app}");
+            }
+            _ => return None,
+        }
+        let text = format!(
             "While opening company '{company}', the following error occurred: '{inner}'\\\\AL stack trace:\\{frames}\\\"Company Triggers\"(CodeUnit 2000000003).OnCompanyOpen(Event) line 2\\"
-        ))
+        );
+        Some(OpenError { text, of_chain })
     }
 
     /// AL code of the test caught `e` (`by`): the error that becomes the last error, `None` when the last error stays. An
@@ -411,31 +456,28 @@ impl Session {
         if e.raised_by.chain_end != Some(ChainEnd::NotOpened) || self.background_session {
             return Some(e);
         }
-        let Some(message) = self.started_open.open_error.take() else {
+        let Some(OpenError { text, of_chain }) = self.started_open.open_error.take() else {
             return Some(e);
         };
         // The catcher added the frames of the routines still running (`add_top_frame`).
         let routines_left = e.frames().len().checked_sub(self.call_stack.len());
-        match (by, routines_left) {
-            (
-                TrappedBy::AssertError {
-                    lone: LoneBody::StartSession,
-                },
-                Some(0),
-            ) => {
-                assume(Assumption::StartedSessionChain);
-                None
-            }
-            (TrappedBy::TryFunction, Some(1)) => {
-                assume(Assumption::StartedSessionChain);
-                Some(AlError {
-                    message,
-                    code: "DB:Ok".into(),
-                    ..e
-                })
-            }
-            _ => Some(e),
-        }
+        // A subscriber's own error has more measured catches than the end of a chain: an asserterror with other statements,
+        // one around a procedure that holds the statement, and a Codeunit.Run whose OnRun does (a standalone app, the 28 series).
+        let gets_text = match (by, routines_left) {
+            (TrappedBy::AssertError { lone }, Some(0)) if !of_chain || matches!(lone, LoneBody::StartSession) => false,
+            (TrappedBy::TryFunction, Some(1)) => true,
+            (TrappedBy::AssertError { .. } | TrappedBy::GuardedRun, Some(1)) if !of_chain => true,
+            _ => return Some(e),
+        };
+        assume(match of_chain {
+            true => Assumption::StartedSessionChain,
+            false => Assumption::StartedSessionCompanyOpen,
+        });
+        gets_text.then(|| AlError {
+            message: text,
+            code: "DB:Ok".into(),
+            ..e
+        })
     }
 
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with

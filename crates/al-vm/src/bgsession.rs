@@ -24,7 +24,7 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
-use crate::started_open::Opened;
+use crate::started_open::{Opened, StartForm};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::{ChainEnd, RaisedBy, unpinned_error_for};
@@ -301,8 +301,14 @@ impl Session {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
         // A failed open of a statement call is measured for the end of a chain: in a company-open subscriber, where it goes up
         // the chain, and in the test itself, which gets the error.
-        let chain_end_measured = from_open || !starter_in_background;
-        let opened = self.run_started_open(value_used, chain_end_measured);
+        // Any other error is measured for the test's own statement only.
+        let form = match (value_used, starter_in_background) {
+            (true, _) => StartForm::Function,
+            (false, false) => StartForm::OfTest,
+            (false, true) if from_open => StartForm::OfSubscriber,
+            (false, true) => StartForm::OfCodeunit,
+        };
+        let opened = self.run_started_open(form);
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
         let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
@@ -405,9 +411,9 @@ impl Session {
             return match value_used {
                 true => Ok(id),
                 false => {
-                    // No cell hands a record or a Timeout to a session that does not open.
+                    // No cell hands a record or a Timeout to a session that a chain end keeps from opening.
                     if !plain_call {
-                        self.started_open.open_error = None;
+                        self.started_open.open_error.take_if(|e| e.of_chain);
                     }
                     Err(did_not_open())
                 }
