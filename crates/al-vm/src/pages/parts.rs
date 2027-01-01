@@ -644,8 +644,9 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
-                    self.part_sync_keeps_same_link = (goto_record
+                    let link_stays = matches!(how, Sync::Move { .. } | Sync::HostRows | Sync::GoToKeyMoved)
+                        && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (link_stays
                         || matches!(how, Sync::Move { .. })
                             && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)

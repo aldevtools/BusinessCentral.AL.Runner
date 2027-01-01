@@ -60,11 +60,14 @@ impl Session {
         // A find-records part is the other caller's even when another page's move runs.
         if keeps
             && asked == Some(false)
-            && self.goes_to_record(host)
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
         {
-            assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
+            if self.goes_to_record(host) {
+                assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
+            } else if self.moves_by_next_key_or_filter(host) {
+                assume(Assumption::HostMoveUnchangedLinkPartKeeps);
+            }
         }
         if !keeps {
             self.note_link_read(child)?;
@@ -101,6 +104,16 @@ impl Session {
         }
     }
 
+    /// Whether a TestPage Next, GoToKey or a SetFilter that leaves the row moves `host` (corpus PR 3230, the Lnk_Next*, Lnk_Key* and
+    /// Lnk_Filter* cells). Previous, First and Last are not measured.
+    fn moves_by_next_key_or_filter(&self, host: &St) -> bool {
+        return false; // RED
+        host.borrow().filter_moving
+            || self
+                .host_move_running
+                .is_some_and(|m| m == HostMove::moved(PageMethod::Next) || m == HostMove::moved(PageMethod::GoToKey))
+    }
+
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
     /// walk passes, and its shown part as they have it, its table not written since the link last made it read (corpus PR 2765,
@@ -112,7 +125,8 @@ impl Session {
     /// after GoToRecord only the host and the page extension log). A Boolean entry runs the part after each host load there (cell
     /// Lnk_BoolS_Action_Quiet), so it is not this rule.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        if !self.goes_to_record(host) {
+        let goto_record = self.goes_to_record(host);
+        if !goto_record && !self.moves_by_next_key_or_filter(host) {
             return Ok(false);
         }
         {
@@ -178,6 +192,12 @@ impl Session {
         {
             return Ok(false);
         }
+        // The Next, GoToKey and filter cells have one Code entry and a part control directly in the page, uncaptioned.
+        if !goto_record
+            && !(matches!(pair, (RtType::Code(_), RtType::Code(_))) && self.plain_part_control(host, control))
+        {
+            return Ok(false);
+        }
         // The host value is the one the link was built from, character for character, and not blank: values that differ
         // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet). Zero
         // is measured for Integer and Option only (cells Lnk_IntZero_ and Lnk_OptZero_Quiet).
@@ -218,6 +238,13 @@ impl Session {
         // A virtual table's stamp never moves, so it shows no write. A rollback puts an earlier stamp back under rows the
         // part read in between, so it keeps the old read too.
         Ok(!store.is_virtual(&table) && noted == Some((store.table_stamp(&cx, &table), rollbacks)))
+    }
+
+    /// Whether the part control at `control` stands directly in the page's areas and has no `Caption`.
+    fn plain_part_control(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, host).controls[control];
+        control.parent.is_none() && !control.props.iter().any(|(n, _)| n.eq_ignore_ascii_case("caption"))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,
