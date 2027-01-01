@@ -10,7 +10,7 @@ use super::blank_record::{Cause, NoRow};
 use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::AlError;
+use al_builtins::native::{AlError, RelationShape, UNPINNED_ERROR};
 use al_ir::FieldClass;
 
 /// What the code of an error in the landing does to the open (corpus PR 3217 ErrorCodesUnderRunModal, ErrorCodesUnderPageRun,
@@ -36,8 +36,6 @@ fn at_open(e: &AlError) -> AtOpen {
         | "DB:TableIsEmpty"
         | "DB:NotIntervalFilter"
         | "DB:NoFilter" => AtOpen::Held,
-        // A missed table relation whose code is not pinned (corpus PR 3217 RelationMissIsHeld, the if() arm).
-        _ if e.raised_by.relation.is_some() => AtOpen::Held,
         "TestField" | "AL:DivideByZero" | "AL:Overflow" | "AL:MetadataNotFound" => AtOpen::PageAbort,
         "Evaluate"
         | "IndexOutOfBounds"
@@ -169,6 +167,11 @@ impl Session {
             let s = st.borrow();
             (s.object as usize, s.modal && s.page_run.is_none())
         };
+        // The one missed relation whose code is measured here and nowhere else (RelationMissIsHeld, the if() arm). Any other
+        // missed relation without a pinned code is not measured.
+        if e.code == UNPINNED_ERROR && e.raised_by.relation == Some(RelationShape::IfArmByOneKeyConst) {
+            e.code = "DB:NothingInsideFilter".into();
+        }
         let class = e.code.split(':').next().unwrap_or_default().to_string();
         match at_open(&e) {
             AtOpen::Held => {
