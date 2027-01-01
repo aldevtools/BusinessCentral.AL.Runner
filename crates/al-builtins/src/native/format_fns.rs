@@ -37,6 +37,15 @@ pub(super) fn option_caption_ml(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
     Ok(Value::Option(*o, captions.into()))
 }
 
+/// A value whose declared type is FieldClass, on its way into `Format` or a Variant (al-sema writes it there): it carries the
+/// shared member list of its type (`sysenum::field_class_members`), which `sysenum::ordinals_hidden` is gated on.
+pub(super) fn from_field_class(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    match args.first() {
+        Some(Value::Option(o, _)) => Ok(Value::Option(*o, crate::sysenum::field_class_members())),
+        _ => unsupported("a FieldClass from a value that is no option"),
+    }
+}
+
 /// The value argument of `Format` whose declared type is IsolationLevel (al-sema writes it around the argument): it carries the
 /// shared member list of its type (`sysenum::isolation_level_members`), which `format::isolation_level_text` is gated on.
 pub(super) fn from_isolation_level(
