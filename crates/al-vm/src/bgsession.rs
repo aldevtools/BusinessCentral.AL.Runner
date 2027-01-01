@@ -740,11 +740,18 @@ impl Session {
     /// Whether the media the session imported so far are ones a cell of [`Self::bg_drop_uncommitted_media`] rolls back.
     fn bg_media_rollback_measured(&self) -> bool {
         let notes = &self.background_notes;
-        if notes.media_committed.iter().any(|id| !notes.media_at_start.contains(id)) {
+        if notes
+            .media_committed
+            .iter()
+            .any(|id| !notes.media_at_start.contains(id))
+        {
             return false;
         }
         let objects = self.media.objects.borrow();
-        let new: Vec<_> = objects.keys().filter(|id| !notes.media_committed.contains(*id)).collect();
+        let new: Vec<_> = objects
+            .keys()
+            .filter(|id| !notes.media_committed.contains(*id))
+            .collect();
         if new.is_empty() {
             return true;
         }
