@@ -14,7 +14,9 @@ impl Session {
     /// rows or more that end inside one load: what the cells measure.
     fn has_measured_shape(&self, st: &St) -> bool {
         let object = st.borrow().object;
-        if st.borrow().host.is_some()
+        // The lines `filter_new_line.rs` serves read by its rules: their last read is the server's row, not the page's.
+        if st.borrow().filter_line.is_some()
+            || st.borrow().host.is_some()
             || !st.borrow().parts.is_empty()
             || self.engine.object_facts[object as usize].page_type != Some(al_ir::PageType::List)
             || !self.is_list(st)

@@ -73,6 +73,81 @@ codeunit 77301 "NB LR Log"
     end;
 }
 
+table 77320 "NB LR Qty Row"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Qty; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+// A header filter with CurrPage.Update leaves these pages to filter_new_line.rs: they read as on main.
+page 77319 "NB LR Header"
+{
+    PageType = List;
+    SourceTable = "NB LR Qty Row";
+    ApplicationArea = All;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(QtyFilter; QtyFilter)
+                {
+                    trigger OnValidate()
+                    begin
+                        CurrentQty := QtyFilter;
+                        Rec.SetRange(Qty, CurrentQty);
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { }
+                field(QtyF; Rec.Qty) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Qty, CurrentQty);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+
+    var
+        Log: Codeunit "NB LR Log";
+        QtyFilter: Integer;
+        CurrentQty: Integer;
+}
+
 page 77302 "NB LR Plain"
 {
     PageType = List;
@@ -772,6 +847,107 @@ codeunit 77340 "NB LR Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    [Test]
+    procedure HeaderFilterClose()
+    var
+        P: TestPage "NB LR Header";
+        Log: Codeunit "NB LR Log";
+    begin
+        SeedQty();
+        P.OpenEdit();
+        Log.Take();
+        P.QtyFilter.SetValue(4);
+        Log.Add('/');
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure HeaderFilterAction()
+    var
+        P: TestPage "NB LR Header";
+        Log: Codeunit "NB LR Log";
+    begin
+        SeedQty();
+        P.OpenEdit();
+        Log.Take();
+        P.QtyFilter.SetValue(4);
+        Log.Add('/');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure HeaderFilterNextAction()
+    var
+        P: TestPage "NB LR Header";
+        Log: Codeunit "NB LR Log";
+    begin
+        SeedQty();
+        P.OpenEdit();
+        Log.Take();
+        P.QtyFilter.SetValue(4);
+        Log.Add('/');
+        P.Next();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure HeaderFilterLastClose()
+    var
+        P: TestPage "NB LR Header";
+        Log: Codeunit "NB LR Log";
+    begin
+        SeedQty();
+        P.OpenEdit();
+        Log.Take();
+        P.QtyFilter.SetValue(4);
+        Log.Add('/');
+        P.Last();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure HeaderFilterFirstNextClose()
+    var
+        P: TestPage "NB LR Header";
+        Log: Codeunit "NB LR Log";
+    begin
+        SeedQty();
+        P.OpenEdit();
+        Log.Take();
+        P.QtyFilter.SetValue(4);
+        Log.Add('/');
+        P.First();
+        P.Next();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    local procedure SeedQty()
+    var
+        Row: Record "NB LR Qty Row";
+    begin
+        Row.DeleteAll();
+        InsertQty('A');
+        InsertQty('B');
+        InsertQty('C');
+        Commit();
+    end;
+
+    local procedure InsertQty(No: Code[10])
+    var
+        Row: Record "NB LR Qty Row";
+    begin
+        Row."No." := No;
+        Row.Qty := 4;
+        Row.Insert();
+    end;
 
     local procedure Seed(Count: Integer)
     var
