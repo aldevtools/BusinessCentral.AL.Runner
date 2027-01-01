@@ -15,6 +15,9 @@ use al_builtins::assumptions::{Assumption, assume};
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
     pub(super) fn page_get_record(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
+        if st.borrow().blank_values_unflagged {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
+        }
         // A variable an error cleared stands on no row: GetRecord builds the page and hands back its blank record. Pinned where
         // the failed page stood on no row either, over an empty table and over one whose rows the view hides
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);

@@ -28,17 +28,39 @@ impl Session {
         }
         let (_, on_main) = self.filter_stamps(st)?;
         let (_, on_bc) = self.blank_record_stamps(st)?;
-        if on_main.len() != on_bc.len() {
-            return Ok(true);
-        }
+        Ok(on_main.len() != on_bc.len() || self.stamps_run_code(st)?)
+    }
+
+    /// Whether the validation of a value of `blank_record_stamps` runs code or checks a table relation.
+    fn stamps_run_code(&mut self, st: &St) -> Result<bool, Signal> {
+        let (_, stamps) = self.blank_record_stamps(st)?;
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        for (pos, _) in &on_bc {
+        for (pos, _) in &stamps {
             if self.validation_code(&table, *pos)? != (false, false) {
                 return Ok(true);
             }
         }
         Ok(false)
+    }
+
+    /// Whether no code of the page can read its Rec: no trigger of the page, a control or an extension of it, no expression
+    /// behind a control or its properties, no subscriber to an event of any of them.
+    fn page_has_no_code(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        page.triggers.is_empty()
+            && page.ext_triggers.is_empty()
+            && page.controls.iter().all(|c| {
+                c.triggers.is_empty()
+                    && c.ext_triggers.is_empty()
+                    && !matches!(c.binding, ir::Binding::Expr(_))
+                    && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
+            })
+            && std::iter::once(&object)
+                .chain(&page.extensions)
+                .all(|&o| !engine.events.any_subscriber_of(o))
     }
 
     /// The values the blank record takes from the filters of page `st`, and whether the page sets PopulateAllFields. Left out next
@@ -70,13 +92,14 @@ impl Session {
         self.pages.failed_trigger = None;
         let before = self.page_rec(st).borrow().fields.clone();
         let landed = self.land_on_new_line_staged(st, StampXRec::BlankRecord);
-        // Flagged only where main's answer differs: code ran, or Rec holds other values than it did.
-        if measured
-            || !matches!(landed, Ok(Landing::Done))
-            || self.landing_dispatches_a_body(st)
-            || !Self::same_values(&before, &self.page_rec(st).borrow().fields)
-        {
+        // Flagged only where main's answer differs: code ran, or Rec holds other values than it did and code can read them. A page
+        // without code keeps the flag for a GetRecord of its variable (`page_get_record`).
+        let filled = !Self::same_values(&before, &self.page_rec(st).borrow().fields);
+        let quiet = !measured && matches!(landed, Ok(Landing::Done)) && !self.landing_dispatches_a_body(st);
+        if !quiet || (filled && !self.page_has_no_code(st)) || self.stamps_run_code(st)? {
             assume(Assumption::BlankRecordKeyFilter);
+        } else if filled {
+            st.borrow_mut().blank_values_unflagged = true;
         }
         match landed {
             Ok(Landing::Done) => Ok(false),
