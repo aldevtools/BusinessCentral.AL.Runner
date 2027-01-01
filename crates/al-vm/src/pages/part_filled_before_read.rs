@@ -109,7 +109,7 @@ impl Session {
     /// (Card_PartFilledOnRowThree_CloseReadsRowThree, Run_HandlerLeavesOpen_CloseReadsThePartRow, Card_OkReadsThePartRow,
     /// Modal_HandlerInvokesOk_ReadsThePartRowInTheHandlerOnly). `Close()` on a modal page raises in BC
     /// (Modal_HandlerCallsClose_ReadsTheRowAndRunModalFails) and is refused here, as is every other shape: among them a `Close()`
-    /// or a non-modal OK inside a handler, a cursor on the first row, and a part read again since it was served.
+    /// or a non-modal OK inside a handler (but for a `Close()` in a Confirm or Message handler, corpus PR 3234), a cursor on the first row, and a part read again since it was served.
     pub(super) fn filled_parts_read_at_close(
         &mut self,
         st: &St,
@@ -144,7 +144,8 @@ impl Session {
             .as_ref()
             .filter(|s| s.in_handler)
             .and_then(|s| s.handling);
-        let other_dialog = dialog.is_some_and(|k| via_action || !matches!(k, UiKind::Confirm | UiKind::Message));
+        let other_dialog =
+            dialog.is_some_and(|k| via_action || handler_end || !matches!(k, UiKind::Confirm | UiKind::Message));
         let measured = if via_action {
             action == "OK" && (modal || !in_handler)
         } else {
