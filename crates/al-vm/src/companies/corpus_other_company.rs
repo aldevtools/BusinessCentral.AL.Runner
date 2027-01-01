@@ -3,9 +3,8 @@
 //! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). On a run known to be of W1
 //! (`Engine::w1_database`) each other table that a sweep of that database looked at and found without rows, on the version
 //! of the run, or else the nearest measured one (`al_version::other_company_tables`), is empty too: assumption
-//! `other-company-empty-tables`. After AL code
-//! deleted the company and inserted it again, so are the swept tables that held rows. The sweep says nothing about a company
-//! without its row or one that holds a copy of the session company. The rest stays refused (decision 5).
+//! `other-company-empty-tables`. The sweep speaks for the company of that database only: nothing is known of the name once
+//! AL code deleted the company. The rest stays refused (decision 5).
 //!
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
@@ -52,17 +51,21 @@ const MEASURED_APPS: [&str; 5] = [
 ];
 
 impl Session {
-    /// Before the rows of `company` go with its Company row: marks the tables of [`CORPUS_OTHER_COMPANY`] that hold a write
-    /// (`MemStore::note_written`, which a rollback undoes and every copy of the store carries). A table written in the
-    /// transaction that deletes the company keeps its rows on BC when the company is inserted again (assumption
-    /// `other-company-empty-tables`).
-    pub(super) fn note_writes_before_delete(&mut self, company: &str) {
-        if company != CORPUS_OTHER_COMPANY {
-            return;
+    /// The Company row `company` was deleted: [`CORPUS_OTHER_COMPANY`] is no longer the company of the database, also when a
+    /// row takes the name again. The mark is the written mark of the Company table (`MemStore::note_written`), which a
+    /// rollback undoes and every copy of the store carries. A rename of a declared company is refused
+    /// (`refuse_selected_company_rename`).
+    pub(super) fn note_company_gone(&mut self, company: &str) {
+        if company == CORPUS_OTHER_COMPANY
+            && let Some(t) = self.company_table()
+        {
+            self.store.note_written(t.object);
         }
-        for object in self.store.objects_written_in(company) {
-            self.store.note_written(object);
-        }
+    }
+
+    /// Whether [`CORPUS_OTHER_COMPANY`] is still the company of the database ([`Self::note_company_gone`]).
+    fn corpus_other_company_is_untouched(&self) -> bool {
+        self.company_table().is_some_and(|t| !self.store.was_written(t.object))
     }
 
     /// Whether the per-company table `t` of a dependency app holds no row in `company` of the corpus CI database, which a
@@ -85,25 +88,14 @@ impl Session {
             && MEASURED_APPS.into_iter().any(of)
             && matches!(facts.table_type, None | Some(TableType::Normal))
             && !(facts.moved || facts.removed);
-        // The sweep speaks for a company that has its row and is not a copy: a record switched before the company's
-        // delete is answered no read on BC, and a copy of the session company holds that company's rows
-        // (assumption `other-company-empty-tables`).
-        if !of_the_sweep || self.full_copies.contains(company) || !matches!(self.find_company(company), Ok(Some(_))) {
+        if !of_the_sweep || !self.corpus_other_company_is_untouched() {
             return false;
         }
         let target = self.engine.target.as_ref();
         let Some(found) = al_version::other_company_tables(target) else {
             return false;
         };
-        let sweep = &found.value;
-        // Deleted and inserted again, the company is a new one: each swept table is empty there, also those that held rows
-        // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession), and also for a record switched
-        // before the delete. A table written before the delete can keep its rows on BC
-        // ([`Session::note_writes_before_delete`]), so the sweep does not answer it.
-        let empty = match self.store.company_was_dropped(company) {
-            true => sweep.looked_at(id) && !self.store.was_written(t.object),
-            false => sweep.found_empty(id),
-        };
+        let empty = found.value.found_empty(id);
         if empty {
             assume(Assumption::OtherCompanyEmptyTables);
             // A version without a sweep of its own: the answer is also flagged as inherited.
