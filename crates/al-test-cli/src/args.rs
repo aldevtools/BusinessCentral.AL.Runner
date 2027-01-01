@@ -29,7 +29,7 @@ pub struct Args {
     pub list_new_cases: Option<String>,
     /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary); a line
     /// added to a strict list (`strict_not_run.rs`) or an id to `metrics/awaiting-pending.txt` at the same pin exits 3;
-    /// with `--pass-loss-before`, a line added for a pass the pin does not show wrong exits 5; a line added for a case
+    /// with `--pass-loss-before`, a line added for a pass of the old pin exits 5; a line added for a case
     /// REV's oracle had while the corpus pin moves exits 6 (ADR-081 decision 1b).
     pub list_changes: Option<String>,
     /// `--update-work`: rewrite `metrics/<major>/work.json` from this run's counts (the work ratchet, `work.rs`).

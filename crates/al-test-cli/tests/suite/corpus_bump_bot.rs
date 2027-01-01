@@ -1295,7 +1295,7 @@ fn loss_table(v: &str, n: u32) -> String {
         ""
     };
     format!(
-        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 pass(es) the pin does not show wrong; must be 0), 0 flagged pass(es) of an assumption the pin contradicts\n{rows}\n"
+        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 flagged pass(es); must be 0)\n{rows}\n"
     )
 }
 

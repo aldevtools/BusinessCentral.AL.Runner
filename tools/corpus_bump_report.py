@@ -146,11 +146,11 @@ def main(d):
                      "the code or refuse its path", capped(new)))
     loss = pass_loss(read(d, "diff.txt"))
     if any(t[1] > 0 for t in pass_loss_gate.tables("\n".join(loss))):
-        left.append(("Passes lost that the pin does not show wrong: a true pass, or a flagged pass none of whose "
-                     "assumptions the awaiting check of this bump blocks, that fails or does not run now. A bump never "
+        left.append(("Passes lost: a pass of the old pin, true or flagged, that fails or does not run now. A bump never "
                      "takes one (ADR-081): fix the code", [quote("\n".join(loss))]))
     if code(d, "awaiting") != 0:
-        left.append(("Assumptions whose awaited corpus pin landed (ADR-081): fix the code of each wrong value, and "
+        left.append(("Assumptions whose awaited corpus pin landed (ADR-081): for each contradicted one open an issue with the "
+                     "label `wrong-result` and put its number in the row of `metrics/awaiting-pending.txt`; "
                      "apply the printed edits of each assumption whose tests all pass "
                      "(`al-test-cli --root . --awaiting-assumptions`)",
                      [quote(read(d, "awaiting.txt"))]))
