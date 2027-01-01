@@ -154,10 +154,11 @@ codeunit 50904 "UC Quiet Reader"
     );
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
-    for t in ["LogReader", "OnlyReadReader"] {
-        assert!(held_back(&o, t), "{t}: {o:?}");
+    assert!(held_back(&o, "OnlyReadReader"), "{o:?}");
+    // No test names the log that the runner's trigger writes: main's answer.
+    for t in ["LogReader", "QuietReader"] {
+        assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
     }
-    assert_eq!(outcome(&o, "QuietReader"), &Outcome::Pass, "{o:?}");
 }
 
 // BC calls the data source of a data-driven test (`ListTestCases`, then `GetTestCase` for each case) before its cases
@@ -238,10 +239,13 @@ codeunit 50916 "UC Store Reader"
     let o = run(src, Some("29.0"), &hub());
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Rows"), Outcome::NotRun(_)), "{o:?}");
-    for t in ["ReadsListed", "ReadsGot", "ReadsSourceOnly", "ReadsStore"] {
+    for t in ["ReadsListed", "ReadsGot", "ReadsStore"] {
         assert!(held_back(&o, t), "{t}: {o:?}");
     }
-    assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
+    // No test names the table of "ReadsSourceOnly": main's answer.
+    for t in ["ReadsQuiet", "ReadsSourceOnly"] {
+        assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
+    }
 }
 
 /// The platform tables of the cases below, with the fields they use.
@@ -266,8 +270,7 @@ report 50920 "UC Report" { ProcessingOnly = true; }
 "#;
 
 // The runtime writes rows of other tables itself along with some writes and calls of AL (al-vm `also_written.rs`, one case per
-// line). The Disabled codeunit only reads such a table, or does not name it at all, and stops before the write, so its later
-// reader is not run. A write of the same table that takes no other table along leaves the reader running, and so does one of
+// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write of the same table that takes no other table along leaves the reader running, and so does one of
 // a temporary record.
 #[test]
 fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
@@ -343,6 +346,8 @@ codeunit 50922 "UC Reader"
         );
         let o = run(&src, Some("29.0"), &hub());
         assert!(matches!(outcome(&o, "Stops"), Outcome::Fail(_)), "{statement}: {o:?}");
+        // A table that the stopped codeunit does not name keeps main's answer: its reader runs.
+        let not_known = not_known && (named || read == "UC Plain");
         if held_back(&o, "Reads") != not_known || !not_known && outcome(&o, "Reads") != &Outcome::Pass {
             wrong.push((written, read, statement, named, outcome(&o, "Reads").clone()));
         }

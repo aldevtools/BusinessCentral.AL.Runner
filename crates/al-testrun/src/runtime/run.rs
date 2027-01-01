@@ -1585,7 +1585,7 @@ fn run_codeunit_inner(
         carry_disabled(
             &mut session,
             start,
-            runner_disabled.then_some(scratch.runner),
+            runner_disabled,
             &out,
             (engine, lowered),
             object,
@@ -1684,13 +1684,13 @@ fn not_run_after_panic(
     }
 }
 
-/// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner`: the
-/// isolation is a test runner's TestIsolation = Disabled, with the runner codeunit when one is given (not al-runner's own).
+/// What a codeunit under Disabled isolation left for the later codeunits ([`CARRIED`]), from `start` on. `runner_disabled`:
+/// the isolation is a test runner's TestIsolation = Disabled.
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
     (start, rollbacks_at_start): (al_vm::Baseline, u64),
-    runner: Option<Option<usize>>,
+    runner_disabled: bool,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
     object: usize,
@@ -1702,7 +1702,6 @@ fn carry_disabled(
     scratch: &Scratch,
 ) {
     let obj = &lowered.program.objects[object];
-    let runner_disabled = runner.is_some();
     // The first refused step a test of it ran after (its OnRun, a runner step, an earlier refused test, install code).
     let ran = &scratch.after_refused;
     let after_refused = (out.iter())
@@ -1731,11 +1730,12 @@ fn carry_disabled(
     });
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
-    // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables its
-    // static reach can change count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`);
-    // not the ones it only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run
-    // code that this reach does not name, so then every table the tests name counts, with those the triggers are known to
-    // change.
+    // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables the
+    // tests name count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones
+    // that the static reach of the rest cannot change (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A table that
+    // the reach changes and no test names does not count: with the event fan-out that is most of Base Application, and it
+    // held back almost every later codeunit. A test runner's triggers run code that this reach does not name, so then every
+    // table the tests name counts.
     let partial = unfinished.is_some() || after_refused.is_some();
     // The rest is what BC's run can have done otherwise: from the first routine in run order that did not run to its end,
     // or ran after a refused step, every routine that runs after it. A routine that ran to its end before that one did on
@@ -1775,11 +1775,10 @@ fn carry_disabled(
         .as_deref()
         .map(|roots| super::not_run_link::can_leave(engine, lowered, object, roots));
     if let Some(rest) = &rest {
-        tables.extend(&rest.tables);
-        let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
-        tables.extend(triggers.into_iter().flatten());
-        let named = tests.iter().chain(data_driven).copied().filter(|_| runner_disabled);
-        tables.extend(named.flat_map(|r| tables_touched(lowered, object, r)));
+        let named: BTreeSet<u32> = (tests.iter().chain(data_driven))
+            .flat_map(|&r| tables_touched(lowered, object, r))
+            .collect();
+        tables.extend(named.iter().filter(|t| runner_disabled || rest.tables.contains(t)));
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
@@ -1797,16 +1796,12 @@ fn carry_disabled(
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
         Some(rest) => changed.kinds | rest.changeable,
     };
-    // A store that the rest names counts as changed before its first change here, as for a codeunit that was not run
-    // (`not_run_link`). A part of the rest that is not known names none: then a run that changed none leaves both as
-    // they were, main's answer.
+    // A store that the calls of the rest change counts as changed before its first change here. One that only an event or
+    // code that is not known can reach counts for none: then a run that changed none leaves both as they were.
     let verb = if changed.is_empty() { "can change" } else { "changed" };
     let mut storage = changed;
-    if let (Some(rest), Some(roots)) = (&rest, &roots)
-        && unfinished.is_some()
-    {
-        let sequences = super::not_run_link::sequences_by_calls(engine, lowered, object, roots);
-        storage.widen(rest.storage.without(al_vm::StorageKind::Sequences) | sequences);
+    if let Some(roots) = roots.as_ref().filter(|_| unfinished.is_some()) {
+        storage.widen(super::not_run_link::stores_by_calls(engine, lowered, object, roots));
     }
     let mut storage = super::carry_after::widen_changed(changeable, storage);
     let changes = !storage.is_empty();

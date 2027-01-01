@@ -65,6 +65,10 @@ impl FirstRuns {
     /// with the single instances of the walk.
     pub(super) fn run(&mut self, u: &mut Unit, member: &Member, run: &mut dyn FnMut(&Unit) -> UnitResult) -> Ran {
         u.onrun_pass = pass(u, member.after);
+        // What the codeunit before left, with or without an OnRun: here every codeunit passes.
+        let unlike_login =
+            |lane: &Option<Option<MovedSingles>>| (lane.iter().flatten()).any(MovedSingles::binds_unlike_login);
+        self.bound |= LANE_SINGLES.with_borrow(unlike_login);
         let lane = LANE_SINGLES.with(|c| c.borrow().is_some());
         if !lane || u.onrun_pass == OnRunPass::Only {
             let r = run(u);
@@ -105,8 +109,9 @@ impl FirstRuns {
     /// outlives it. Its OnRun read no global that can differ from BC's. What its tests leave counts only under
     /// RequiredTestIsolation = Disabled: they read no global an earlier codeunit wrote. The one run from the walk's instances
     /// needs the second run too: no global an earlier codeunit wrote was read before the call that asks for it. Else a single
-    /// instance that looks at isolated storage when it is first used asks for it here only, and the walk's answers. And the
-    /// tests before the first one that needs the second run pass, so that they do not rest on it.
+    /// instance that looks at isolated storage when it is first used asks for it here only, and the walk's answers. And no
+    /// test comes before the first one that needs the second run: when that run is not used (`onrun.rs` `serve`), such a test
+    /// would keep what it did with the listing session's instances, and the walk's are gone by then.
     fn stands(&self, u: &Unit, member: &Member, after: &After, r: &UnitResult) -> bool {
         let Ok(done) = &r.result else { return false };
         let Some(out) = &done.5.singles_out else { return false };
@@ -125,14 +130,11 @@ impl FirstRuns {
                 Some(0) => !self.unlike.contains(g),
                 _ => u.isolation != TestIsolation::Disabled || !wrote(g),
             })
-            && done.0.iter().take(first).all(|(_, o)| matches!(o, Outcome::Pass))
+            && first == 0
     }
 
     /// A codeunit whose OnRun BC runs twice ran once (`r`), from the single instances of the walk.
     fn ran_once(&mut self, r: &UnitResult) {
-        let unlike_login =
-            |lane: &Option<Option<MovedSingles>>| (lane.iter().flatten()).any(MovedSingles::binds_unlike_login);
-        self.bound |= LANE_SINGLES.with_borrow(unlike_login);
         match singles_out(r) {
             Some(out) => self.unlike.extend(&out.wrote),
             None => self.lost = true,
@@ -175,7 +177,12 @@ impl<'a> Earlier<'a> {
     pub(super) fn can_write_what(&self, engine: &Arc<Engine>, runs: [&UnitResult; 2]) -> bool {
         let Lane { lowered, units, .. } = *self.lane;
         let u = &units[self.k];
-        if !u.watch {
+        let refused: Vec<usize> = (self.refused.iter())
+            .filter(|(si, ..)| u.hub_leg && *si == u.si)
+            .map(|(_, _, oi, _)| *oi)
+            .collect();
+        // No earlier codeunit of its session, run or not.
+        if !u.watch && refused.is_empty() {
             return false;
         }
         let [Some(a), Some(b)] = runs.map(singles_out) else {
@@ -187,8 +194,7 @@ impl<'a> Earlier<'a> {
             .filter_map(|ks| ks.iter().position(|&k| k == self.k).map(|at| &ks[..at]))
             .flatten()
             .map(|&k| units[k].oi);
-        let refused = (self.refused.iter()).filter(|(si, ..)| u.hub_leg && *si == u.si);
-        let objects: BTreeSet<usize> = before.chain(refused.map(|(_, _, oi, _)| *oi)).collect();
+        let objects: BTreeSet<usize> = before.chain(refused).collect();
         let roots: Vec<_> = (objects.into_iter())
             .flat_map(|oi| super::handlers::unit_roots(lowered, oi, true))
             .collect();

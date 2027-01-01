@@ -21,8 +21,7 @@
 //!   back nothing for its login. (Counting what the login subscribers write through their own calls, Guided
 //!   Experience, Translation and more, held back about 2,100 BC 27.5 corpus cases that pass on BC.)
 //!
-//! The writes are those of the routine's static reach, with the tables that a Rename in it rewrites
-//! (`ReachIndex::changed_tables`). Where that reach is not fully known or writes a table not known
+//! The writes are those of the routine's static reach. Where that reach is not fully known or writes a table not known
 //! statically, every table the routine and its calls name counts as well; its session state counts only through what it
 //! is known to change, as for the chain's members (`chain.rs` `onrun_writes`). A codeunit that can leave nothing of
 //! these leaves the state it was given.
@@ -131,6 +130,9 @@ pub(super) struct CanLeave {
     /// The tables their reach changes ([`ReachIndex::changed_tables`]), named by the codeunit or not, and every table the
     /// routines and their calls name when `unbounded`.
     pub tables: BTreeSet<u32>,
+    /// `tables` without those the runtime writes itself along with a write (a Rename): what a codeunit that was not run leaves.
+    /// A later reader of one of the others runs, as on main: not measured.
+    pub written: BTreeSet<u32>,
     /// One of them may write a table that its reach does not name ([`writes_bounded`], `Carried::unbounded`).
     pub unbounded: bool,
     /// The stores the known part of their reach changes.
@@ -155,19 +157,21 @@ pub(super) fn can_leave(
         left.unbounded |= !writes_bounded(&f);
         left.storage |= storage_changed(&f);
         left.changeable |= storage_changeable(&f);
+        left.written.extend(f.writes);
     }
     if left.unbounded {
         let named = roots.iter().flat_map(|&(_, r)| tables_touched(lowered, oi, r));
-        left.tables.extend(named);
+        left.written.extend(named);
+        left.tables.extend(&left.written);
     }
     left
 }
 
-/// The number sequences the calls of `roots` can change ([`call_reach_facts`]). Not the event fan-out of a walk: it
-/// reaches a sequence from almost any record of Microsoft's apps, and so does the run of many later codeunits
+/// The stores the calls of `roots` can change ([`call_reach_facts`]). Not the event fan-out of a walk: it
+/// reaches both stores from almost any record of Microsoft's apps, and so does the run of many later codeunits
 /// (`carry_after.rs` `After::read_storage`), so counting it would hold back much of a run for a codeunit whose tests take
 /// no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
-pub(super) fn sequences_by_calls(
+pub(super) fn stores_by_calls(
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
     oi: usize,
@@ -177,20 +181,9 @@ pub(super) fn sequences_by_calls(
     let mut kinds = StorageKinds::NONE;
     for &(_, r) in roots {
         let f = call_reach_facts(&engine.events, lowered, &index, oi, r);
-        kinds |= storage_changed(&f).without(StorageKind::IsolatedStorage);
+        kinds |= storage_changed(&f);
     }
     kinds
-}
-
-/// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
-/// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
-pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let triggers: Vec<_> = super::written::trigger_routines(&lowered.program.objects[runner], None)
-        .map(|r| (runner, r))
-        .collect();
-    let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &triggers, &[]);
-    index.changed_tables(lowered, &f)
 }
 
 /// Whether reach `f` writes only tables known statically: no part of it is unknown, and it writes through no RecordRef,
@@ -259,20 +252,19 @@ pub(crate) fn note_stopped(
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
     let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let writes = index.changed_tables(lowered, &own);
-    let other_changed = changed.difference(&runner_rows).any(|t| !writes.contains(t));
+    let other_changed = changed.difference(&runner_rows).any(|t| !own.writes.contains(t));
     if !own_reach_known(&own, lowered) || other_changed {
         return;
     }
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &writes, watched));
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &own.writes, watched));
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
         let stopped = StoppedSession {
             onrun_only,
             storage: storage_changed(&own),
-            writes,
+            writes: own.writes,
         };
         STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }
@@ -322,12 +314,13 @@ pub(super) fn not_run_link(
         Some(s) => (s.writes.clone(), s.storage, false),
         None => {
             let left = can_leave(engine, lowered, oi, &roots);
-            (left.tables, left.storage, left.unbounded)
+            (left.written, left.storage, left.unbounded)
         }
     };
-    // The numbers its tests and the handler functions they name took ([`sequences_by_calls`]).
+    // The numbers its tests and the handler functions they name took ([`stores_by_calls`]).
     if onrun_only {
-        storage |= sequences_by_calls(engine, lowered, oi, &super::handlers::unit_roots(lowered, oi, false));
+        let tests = super::handlers::unit_roots(lowered, oi, false);
+        storage |= stores_by_calls(engine, lowered, oi, &tests).without(StorageKind::IsolatedStorage);
     }
     if tables.is_empty() && storage.is_empty() {
         return Carried::nothing();

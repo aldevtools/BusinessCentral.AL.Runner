@@ -963,6 +963,53 @@ fn the_second_run_finds_the_single_instance_an_earlier_codeunit_left() {
     passes_by_one_run(&o, "Finds");
 }
 
+/// The test of a codeunit without OnRun leaves a manual binding. BC's second run hears it (corpus-pr2941:"LT IRR Held Writer E"),
+/// so the test before the one that reads `K` fails as on main: it must not keep a pass from the instances of the listing
+/// session, where nothing is bound, also when the second OnRun raises.
+#[test]
+fn a_binding_left_by_a_codeunit_without_on_run_is_heard_before_the_first_refused_test() {
+    let objects = r#"
+codeunit 50899 "OS Leaves"
+{
+    Subtype = Test;
+    [Test] procedure Leaves() var S: Codeunit "OS State"; begin S.Bind(); end;
+}
+codeunit 50904 "OS State"
+{
+    SingleInstance = true;
+    procedure Bind() begin BindSubscription(Listener); end;
+    var Listener: Codeunit "OS Listener";
+}
+codeunit 50905 "OS Raises"
+{
+    procedure Ask() var Heard: Boolean; begin OnAsk(Heard); if Heard then Error('heard'); end;
+    [IntegrationEvent(false, false)] local procedure OnAsk(var Heard: Boolean) begin end;
+}
+codeunit 50906 "OS Listener"
+{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"OS Raises", 'OnAsk', '', false, false)]
+    local procedure Hear(var Heard: Boolean) begin Heard := true; end;
+}"#;
+    let reads = reads("if IsolatedStorage.Contains('K', DataScope::Module) then;");
+    let members = format!("[Test] procedure Quiet() var R: Codeunit \"OS Raises\"; begin R.Ask(); end;\n    {reads}");
+    for on_run in [
+        "if Row.Get('R') then Error('again'); Row.K := 'R'; Row.Insert();",
+        "if Row.Get('R') then exit; Row.K := 'R'; Row.Insert();",
+    ] {
+        let o = Case {
+            properties: "",
+            on_run,
+            members: &members,
+            objects,
+            ..Default::default()
+        }
+        .run();
+        assert!(matches!(outcome(&o, "Quiet"), Outcome::Fail(_)), "{on_run}: {o:?}");
+        assert!(not_run(&o), "{on_run}: {o:?}");
+    }
+}
+
 /// BC's first OnRun finds what the first OnRun of the earlier codeunit wrote, which ran here only once: main's answer.
 #[test]
 fn a_first_run_that_reads_what_an_earlier_on_run_wrote_keeps_mains_answer() {
