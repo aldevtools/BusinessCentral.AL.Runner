@@ -1389,7 +1389,7 @@ mod login_binding_tests {
             let mut s = crate::session_fields::tests::session();
             let (in_array, own) = (Rc::default(), Rc::default());
             bind(&mut s, &in_array);
-            s.note_login_end();
+            s.note_login_end(&[]);
             change(&mut s, &own);
             s.take_single_instances().binds_unlike_login()
         };

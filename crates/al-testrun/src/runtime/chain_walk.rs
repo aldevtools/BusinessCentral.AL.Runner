@@ -56,8 +56,11 @@ pub(super) struct ChainWalk<'a> {
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
     /// The default order: the BC sessions of the run and the codeunits not run ([`Earlier`]).
-    pub lane: Option<(&'a super::single_lane::Lane<'a>, &'a [(usize, u32, usize, String)])>,
+    pub lane: Option<DefaultOrder<'a>>,
 }
+
+/// [`ChainWalk::lane`].
+type DefaultOrder<'a> = (&'a super::single_lane::Lane<'a>, &'a [(usize, u32, usize, String)]);
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
 /// to, the globals the members of that session wrote so far with the member (unit) that wrote each last, and what a
