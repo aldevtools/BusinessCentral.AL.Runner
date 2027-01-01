@@ -9,10 +9,8 @@ state	pushed scope	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_
 array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
 array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
 xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
-xmlns declaration	declared	NOT MEASURED no cell declares the prefix xmlns itself; the runner keeps main's answer
-xmlns declaration	declared, then dropped by PopScope	NOT MEASURED neighbor row PoppedXmlnsPrefix, main's answer
-xmlns declaration	declared, then lost to a new table	NOT MEASURED neighbor row XmlnsPrefixLostToTable, main's answer
-xmlns declaration	declared through another element of the same array	NOT MEASURED neighbor row XmlnsPrefixOfAnotherElement, main's answer
+xmlns declaration	none, after a manager is assigned to an array element	corpus-pr3232:"LT UL Xmlns Prefix"/XmlnsPrefix_ElementAfterAssignment_IsKnown
+xmlns declaration	declared	NOT MEASURED in the corpus: BC raises an exception AL cannot catch (standalone app, al-runner issue 10605); the runner refuses the declaration
 xmlns manager state	never used	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns manager state	scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown

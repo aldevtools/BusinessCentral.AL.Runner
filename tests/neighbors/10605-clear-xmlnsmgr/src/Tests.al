@@ -404,7 +404,8 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
-    // Not measured on BC: a manager that declared the prefix xmlns itself keeps main's answer.
+    // BC raises a System.ArgumentException AL cannot catch at AddNamespace of xmlns: the head refuses the declaring
+    // statement, where main ran it and answered what these tests assert.
     [Test]
     procedure DeclaredXmlnsPrefix()
     var
@@ -415,7 +416,6 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '0[]');
     end;
 
-    // Main's answer, not measured on BC: the declaration of xmlns went away with its scope.
     [Test]
     procedure PoppedXmlnsPrefix()
     var
@@ -427,7 +427,6 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '0[]');
     end;
 
-    // Main's answer, not measured on BC: the declaration of xmlns went away with a new table.
     [Test]
     procedure XmlnsPrefixLostToTable()
     var
@@ -440,7 +439,6 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '0[]');
     end;
 
-    // Main's answer, not measured on BC: another element of the same array declared xmlns.
     [Test]
     procedure XmlnsPrefixOfAnotherElement()
     var
@@ -448,6 +446,50 @@ codeunit 61200 "CXM Tests"
     begin
         A[1].AddNamespace('xmlns', 'urn:own');
         Check(Ns(A[2], 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure DeclaredThroughAssignedElement()
+    var
+        A: array[2] of XmlNamespaceManager;
+        M: XmlNamespaceManager;
+    begin
+        A[1] := M;
+        A[1].AddNamespace('xmlns', 'urn:own');
+        Check(Ns(A[2], 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure DeclaringManagerAssignedToElement()
+    var
+        A: array[2] of XmlNamespaceManager;
+        M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('xmlns', 'urn:own');
+        A[1] := M;
+        Check(Ns(A[2], 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure DeclaredThenElementAssigned()
+    var
+        A: array[2] of XmlNamespaceManager;
+        M: XmlNamespaceManager;
+    begin
+        A[2].AddNamespace('xmlns', 'urn:own');
+        A[1] := M;
+        Check(Ns(A[1], 'xmlns'), '0[]');
+    end;
+
+    // No declaration: the assigned manager and the other element know xmlns (corpus PR for the array element).
+    [Test]
+    procedure AssignedElementKnowsXmlns()
+    var
+        A: array[2] of XmlNamespaceManager;
+        M: XmlNamespaceManager;
+    begin
+        A[1] := M;
+        Check(Ns(A[1], 'xmlns') + Ns(A[2], 'xmlns'), '1[http://www.w3.org/2000/xmlns/]1[http://www.w3.org/2000/xmlns/]');
     end;
 
     // A global manager one test clears and the next one only reads: the reader carries the assumption of the Clear.

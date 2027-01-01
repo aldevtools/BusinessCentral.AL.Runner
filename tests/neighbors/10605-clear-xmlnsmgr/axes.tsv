@@ -2,7 +2,7 @@
 variable	rule
 state	rule
 array element	cells	no
-# gate: al-builtins/src/xml/manager.rs, declares_nothing
-xmlns declaration	cells	none
+# gate: al-builtins/src/xml/manager.rs, manager_lookup_namespace
+xmlns declaration	cells	none|none, after a manager is assigned to an array element
 xmlns manager state	rule
 xmlns table given	rule
