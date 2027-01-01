@@ -1030,7 +1030,7 @@ codeunit 50905 "OS Notes"
 {
     trigger OnRun() var S: Codeunit "OS State"; begin S.Add('W'); end;
 }"#;
-    // After the key: the test run hands the instance on only to a codeunit that can use it.
+    // It uses the instance after it read the key: a use before that gives main's answer for another reason.
     let reads = reads(&format!("{} Codeunit.Run(50905);", expect("J", "second")));
     let after_quiet = format!("[Test] procedure Quiet() begin end;\n    {reads}");
     let run = |members: &str| {

@@ -10,7 +10,9 @@ sequence made by	the second run only	corpus-pr2941:"LT IRR Held Reader"/Sequence
 test runner	130450	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
 test runner	another	NOT MEASURED the probe runs under runner 130450 only
 OnRun result	no error	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
-OnRun result	error	NOT MEASURED the probe has no writer whose OnRun raises an error
+OnRun result	error	NOT MEASURED in the corpus probe; a standalone app on the 28 series only (no test of the codeunit runs), main's answer stays
+test before the first one that needs the second run	none	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+test before the first one that needs the second run	yes	NOT MEASURED in the corpus probe; a standalone app on the 28 series only, main's answer stays
 default order, instance global read by a run	not written by an earlier codeunit	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
 default order, instance global read by a run	written by an earlier codeunit	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
 default order, manual binding	no earlier codeunit can make one	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
