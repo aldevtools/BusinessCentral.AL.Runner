@@ -1285,6 +1285,7 @@ impl Session {
             s.focus_in_row = false;
             s.refused = false;
             s.pending = None;
+            s.update_reread_no_row = false;
         }
         self.part_rec_back_to_open_row(host, control, child, open_row)?;
         let mode = child.borrow().mode;
@@ -1306,6 +1307,9 @@ impl Session {
         {
             let mut c = child.borrow_mut();
             c.provider_loaded_no_row = no_row;
+            // Recorded on every fill: a part that had a row at its first one is not empty since the open.
+            let first = !std::mem::replace(&mut c.provider_filled, true);
+            c.provider_empty_since_open = no_row && first;
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
