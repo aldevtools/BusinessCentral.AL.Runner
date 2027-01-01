@@ -1000,9 +1000,10 @@ impl Session {
                 if t.fields[from].ty != dt.fields[to].ty {
                     // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
                     // sentence; assumption `filter-text-member-captions` for the rest), with a filter on the source or without.
+                    // In another language than 1033 BC translates it: an Enum or Option source stays refused there.
                     let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
                         (RtType::Code(_), RtType::Text(_)) => "Code",
-                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) => {
+                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) if self.global_language() == 1033 => {
                             assume(Assumption::FilterTextMemberCaption);
                             "Option"
                         }

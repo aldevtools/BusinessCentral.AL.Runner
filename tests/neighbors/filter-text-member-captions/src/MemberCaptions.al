@@ -366,6 +366,17 @@ codeunit 78700 "NFC Tests"
         Row.CopyFilter(Kind, Other.Txt);
     end;
 
+    // Outside a 1033 session BC raises the error in the session language, which the runner does not have.
+    [Test]
+    procedure CopyFilter_ToTextGerman()
+    var
+        Row: Record "NFC Row";
+        Other: Record "NFC Row";
+    begin
+        GlobalLanguage(1031);
+        Row.CopyFilter(Kind, Other.Txt);
+    end;
+
     local procedure PageOpt(FilterText: Text)
     var
         TP: TestPage "NFC Rows";
