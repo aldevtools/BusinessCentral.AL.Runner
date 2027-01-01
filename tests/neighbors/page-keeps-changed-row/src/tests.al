@@ -448,8 +448,12 @@ codeunit 50130 "NB Tests"
                 P.View().Invoke();
             'ACTION':
                 P.Act.Invoke();
+            'ASCENDING':
+                P.Filter.Ascending(false);
+            'SECONDCHANGE':
+                P.Status.DrillDown();
         end;
-        Seen += ' ' + Format(P.Next()) + ' ' + P.No.Value() + ':' + P.Status.Value();
+        Seen +=' ' + Format(P.Next()) + ' ' + P.No.Value() + ':' + P.Status.Value();
         P.Close();
         Done(Seen);
     end;
@@ -480,6 +484,12 @@ codeunit 50130 "NB Tests"
 
     [Test]
     procedure Served_CardRefused_View() begin CardAfter('VIEW'); end;
+
+    [Test]
+    procedure Served_CardRefused_Ascending() begin CardAfter('ASCENDING'); end;
+
+    [Test]
+    procedure Served_CardRefused_SecondChange() begin CardAfter('SECONDCHANGE'); end;
 
     [Test]
     procedure Served_CardRefused_Action() begin CardAfter('ACTION'); end;

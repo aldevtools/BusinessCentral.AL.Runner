@@ -114,7 +114,7 @@ step after refused move	unused result of Filter.Ascending(false)	corpus-pr3224:"
 step after refused move	unused result of FindFirstField, GoToRecord or GoToKey that misses	corpus-pr3224:"LT CRN Tests"/LR_FFU2_Next
 step after refused move	unused result of FindFirstField, GoToRecord or GoToKey that finds the held row	corpus-pr3224:"LT CRN Tests"/LR_GRU1_Next
 step after refused move	move of the ListPart	corpus-pr3224:"LT CRN Tests"/PR_PNEXT_Next
-step after refused move	SetValue on the ListPart	NOT MEASURED the host field of the same name shows the typed value with and without the held row (LT CRN Tests/PR_PSV_Ctl)
+step after refused move	SetValue on the ListPart	NOT MEASURED the host field of the same name shows the typed value with and without the held row (LT CRN Tests/PR_PSV_Ctl, issue 12887)
 step after refused move	View on a list	NOT MEASURED BC crashes (NullReferenceException)
 read before Close	none	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 read before Close	GetFilter	corpus-pr3177:"LT CRM Tests"/CR_Rd_GF

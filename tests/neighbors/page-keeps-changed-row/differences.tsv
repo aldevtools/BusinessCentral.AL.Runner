@@ -37,3 +37,5 @@ NB Tests::Served_ListRefused_View	ASSUMED page-keeps-row-of-control-trigger (cor
 NB Tests::Served_Part_Refused_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3198)
 NB Tests::Served_QueryClose_Refused_Next	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3198)
 NB Tests::ListRefused_Unstored_View	REFUSED a drill-down that changed the row without storing it on a list whose ModifyAllowed is false
+NB Tests::Served_CardRefused_Ascending	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3224)
+NB Tests::Served_CardRefused_SecondChange	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3224)
