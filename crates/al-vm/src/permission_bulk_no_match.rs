@@ -288,16 +288,8 @@ impl Session {
         self.codeunit_test_permissions().eq_ignore_ascii_case("Disabled")
     }
 
-    /// Whether the running test method (the first frame) declares a `[TestPermissions]` of its own.
-    pub(crate) fn test_method_declares_permissions(&self) -> bool {
-        let base = self.test_frame_base();
-        let routine = (self.frames.get(base).zip(self.call_stack.get(base)))
-            .and_then(|(&object, call)| self.engine.program.objects[object].routines.get(call.routine));
-        routine.is_some_and(|r| (r.attributes.iter()).any(|a| a.name.eq_ignore_ascii_case("TestPermissions")))
-    }
-
     /// The TestPermissions of the test codeunit of the running test (its first frame).
-    pub(crate) fn codeunit_test_permissions(&self) -> &str {
+    fn codeunit_test_permissions(&self) -> &str {
         let heads = self.engine.program.objects.heads();
         let codeunit = self.frames.get(self.test_frame_base()).map(|&t| &heads[t]);
         crate::test_runner_host::codeunit_test_permissions(codeunit.map_or(&[], |c| c.properties.as_slice()))
