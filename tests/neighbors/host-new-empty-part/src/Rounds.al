@@ -550,13 +550,55 @@ codeunit 54703 "NHE Round Tests"
     end;
 
     [Test]
-    procedure EditGoToKeyFindPartNew()
+    procedure EditSecondNewStaysOnFailedLineThenKey()
     var
-        P: TestPage "NHE Doc GoKey";
+        P: TestPage "NHE Doc Act";
     begin
         Init(true);
         P.OpenEdit();
-        P.GoToKey('H1');
+        P.New();
+        P."No.".SetValue('H1');
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure EditGoToKeyFindPartNew()
+    begin
+        GoToKeyThenNew(0, 'H1');
+    end;
+
+    [Test]
+    procedure EditReadsGoToKeyFindPartNew()
+    begin
+        GoToKeyThenNew(40, 'H1');
+    end;
+
+    [Test]
+    procedure EditGoToKeyMissFindPartNew()
+    begin
+        GoToKeyThenNew(0, 'ZZ');
+    end;
+
+    [Test]
+    procedure EditReadsGoToKeyMissFindPartNew()
+    begin
+        GoToKeyThenNew(40, 'ZZ');
+    end;
+
+    local procedure GoToKeyThenNew(Reads: Integer; HostNo: Code[20])
+    var
+        P: TestPage "NHE Doc GoKey";
+        i: Integer;
+    begin
+        Init(true);
+        P.OpenEdit();
+        for i := 1 to Reads do
+            P."No.".AssertEquals('H1');
+        if P.GoToKey(HostNo) then;
         P.New();
         Log.Add('|');
         P."No.".SetValue('D1');
