@@ -18,3 +18,4 @@ NF Option Tests::FillerAlone_OnFieldClass_IsEmpty	ASSUMED format-filler-element
 NF Option Tests::FillerAlone_OnUserOption_IsEmpty	ASSUMED format-filler-element
 NF Option Tests::PlatformElementCodes_Raise	ASSUMED format-field-class-element
 NF Option Tests::PlatformInXmlElement_IsTheName	ASSUMED xml-content-of-values
+NF Option Tests::PlatformNumberInALength_Raises	ASSUMED format-field-class-element

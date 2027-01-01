@@ -124,6 +124,10 @@ fn a_second_integer_that_changed_is_marked() {
     let (r, hit) = fmt(&d, "<Integer,6><Filler Character,0><Integer,6>|");
     assert_eq!(r.unwrap(), "000123   123|");
     assert!(hit);
+    // Main padded the second element of a two digit string with the first filler too.
+    let (r, hit) = fmt(&Value::Integer(5), "<Integer,2><Filler Character,0>:<Integer,2>");
+    assert_eq!(r.unwrap(), "05: 5");
+    assert!(hit);
 }
 
 /// Shapes without a cell keep the refusal: a DateTime, 0T, two fillers in a row, and `#` that pads before a further

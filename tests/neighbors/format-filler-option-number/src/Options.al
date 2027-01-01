@@ -185,6 +185,26 @@ codeunit 50000 "NF Option Tests"
     end;
 
     [Test]
+    procedure PlatformNumberInALength_Raises()
+    var
+        R: Record "NF Opt";
+        RR: RecordRef;
+        V: Variant;
+        Result: Text;
+    begin
+        V := Give();
+        asserterror Result := Format(FieldClass::FlowField, 10, '<Number>');
+        asserterror Result := Format(V, 1, '<Number>');
+        RR.GetTable(R);
+        asserterror Result := Format(RR.Field(2).Class, 10, '<Number>');
+        asserterror Result := Format(V, -10, '<Number>');
+        asserterror Result := Format(V, 10, '<Number,3>');
+        asserterror Result := Format(V, -1, '<Text>');
+        R.FC := R.FC::FlowField;
+        Check(Format(R.FC, 10, '<Number>'), '1         ');
+    end;
+
+    [Test]
     procedure PlatformInXmlElement_IsTheName()
     var
         E: XmlElement;

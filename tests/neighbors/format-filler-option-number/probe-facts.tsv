@@ -108,3 +108,4 @@ FormatString	Date elements, MonthElements	corpus-pr3231:"FormatFillerElement Mom
 FormatString	Date elements, WeekAndWeekdayElements	corpus-pr3231:"FormatFillerElement Moments"/WeekAndWeekdayElements
 FormatString	Date elements, QuarterAndYearElements	corpus-pr3231:"FormatFillerElement Moments"/QuarterAndYearElements
 FormatString	Time elements	corpus-pr3231:"FormatFillerElement Moments"/TimeElements
+FormatString	Date element on a closing date, <Day,3>	corpus-pr3231:"FormatFillerElement Moments"/QuarterAndYearElements

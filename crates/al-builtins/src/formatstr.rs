@@ -1427,9 +1427,13 @@ fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool 
 /// the length and cut to it when it is longer, like `<Number,N>` (corpus:"LT OT Format Tests"/Number_OptionField,
 /// corpus:"LT OT Format Tests"/Number_EnumVariable, corpus:"LT OT Format Tests"/Number_EnumExtensionValue: lengths 5 and 1; `2` in 5 is
 /// `2    `, 82822 in 1 is `8`). `None` for another string, value or
-/// length (a negative length keeps its refusal).
+/// length (a negative length keeps its refusal), and for a value declared FieldClass, which raises at every length
+/// (assumption `format-field-class-element`): the element check of the codes raises it.
 fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
     if template != "<Number>" || length <= 0 {
+        return None;
+    }
+    if matches!(v, Value::Option(_, m) if crate::sysenum::field_class_rejects(m, "Number")) {
         return None;
     }
     option_number(v, &format!("Number,{length}"))?.ok()
