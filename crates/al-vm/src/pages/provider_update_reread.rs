@@ -62,6 +62,8 @@ impl Session {
         let rows = self.view_row_count(&part)?;
         if rows > MEASURED_ROWS
             || (rows == 0 && part.borrow().cursor == Cursor::None)
+            // A part with row triggers is measured with one row in its view and `Update(false)`.
+            || (self.has_row_triggers(&part) && (save || rows != 1))
             // `Update(true)` is measured on the Card host over the temporary part with OnFindRecord only
             // (corpus-pr3129:"FPE Provider Empty Tests"/UpdateTrue_ProviderLosesItsRows_FactBoxGroupIsHidden).
             || (save && !(self.card_host(host) && self.temporary_with_find(&part)))
@@ -127,6 +129,10 @@ impl Session {
             });
         }
         Ok(!save && self.card_host(host) && self.temporary_with_find(part))
+    }
+
+    fn has_row_triggers(&self, part: &St) -> bool {
+        self.declares(part, "onaftergetrecord") || self.declares(part, "onaftergetcurrrecord")
     }
 
     fn card_host(&self, host: &St) -> bool {
@@ -199,7 +205,7 @@ impl Session {
                 )
             };
             let finds = self.declares(&part, "onfindrecord");
-            if on_row || !(at_open || after_reread && !finds) {
+            if on_row || !(at_open || after_reread && !finds) || self.has_row_triggers(&part) {
                 continue;
             }
             // An insert: the view had no row and no filter as the trigger began.
@@ -313,6 +319,12 @@ impl Session {
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
             part.borrow_mut().cursor = Cursor::None;
+            // Twice on the blank record
+            // (corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice).
+            if self.has_row_triggers(part) {
+                self.part_current_record_triggers(part)?;
+                self.part_current_record_triggers(part)?;
+            }
             return Ok(());
         }
         self.read_rows_around_found(part, false)
@@ -415,8 +427,13 @@ impl Session {
             && self.page_rec(part).borrow().ascending
             && page_of(&engine, part).extensions.is_empty()
             && !engine.events.any_subscriber_of(object)
-            && !self.declares(part, "onaftergetrecord")
-            && !self.declares(part, "onaftergetcurrrecord")
+            // Row triggers: both, on a Card host over a temporary part with OnFindRecord
+            // (corpus-pr3264:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersKeepsItsRow_RunsItsRowTriggers).
+            && self.declares(part, "onaftergetrecord") == self.declares(part, "onaftergetcurrrecord")
+            && (!self.has_row_triggers(part)
+                || self.card_host(host)
+                    && self.page_rec(part).borrow().temporary
+                    && self.declares(part, "onfindrecord"))
             && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord")
             // A stored Provider is measured without them only.
             && (self.page_rec(part).borrow().temporary || !self.declares(part, "onfindrecord"))

@@ -1,0 +1,11 @@
+# axis	value	cell
+row triggers of a part	both	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
+row triggers of a part	one of the two	NOT MEASURED no cell
+rows in the view	1	corpus-pr3264:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersKeepsItsRow_RunsItsRowTriggers
+rows in the view	0 or 2 or more	NOT MEASURED no cell
+Update argument	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
+Update argument	true	corpus-pr3264:"FPE Provider Empty Tests"/UpdateTrue_ProviderWithRowTriggersLosesItsRow_FactBoxGroupIsHidden
+host page type	Card	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
+host page type	Document	NOT MEASURED no cell
+part source	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
+part source	stored or without OnFindRecord	NOT MEASURED no cell

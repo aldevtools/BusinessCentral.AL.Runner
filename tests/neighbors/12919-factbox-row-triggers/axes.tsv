@@ -1,0 +1,6 @@
+# gate: al-vm/src/pages/provider_update_reread.rs, reread_provider_after_update, a part with row triggers
+row triggers of a part	cells	both
+rows in the view	cells	1
+Update argument	cells	false
+host page type	cells	Card
+part source	cells	temporary with OnFindRecord
