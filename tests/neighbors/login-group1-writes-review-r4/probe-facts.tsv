@@ -1,0 +1,85 @@
+# axis	value	cell
+# Corpus pull request 2953: codeunits "LT G1O Event Forms Tests" and "LT G1P Ask Order Tests".
+# Corpus pull request 3195: codeunit "LT G1Q Open Range Tests".
+# A form other than Boolean and FlowFilter has no corpus test for "taken during statement": the exact cell
+# (B3_<form>_DeleteAll_replace_other) is in standalone run standalone-lg4-round-3-cells-3aca46f5acd6.json only. Its row
+# cites the form's own test (the form is one measured step, the first event's replacement the other, on Boolean).
+set form at start	CodeWild	corpus-pr2953:"LT G1O Event Forms Tests"/Form_CodeWildcard_DeleteAll
+set form taken during statement	CodeWild	corpus-pr2953:"LT G1O Event Forms Tests"/Form_CodeWildcard_DeleteAll
+set form at start	TextWild	corpus-pr2953:"LT G1O Event Forms Tests"/Form_TextWildcard_DeleteAll
+set form taken during statement	TextWild	corpus-pr2953:"LT G1O Event Forms Tests"/Form_TextWildcard_DeleteAll
+set form at start	OrOpt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrOption_DeleteAll
+set form taken during statement	OrOpt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrOption_DeleteAll
+set form at start	OrInt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrInteger_DeleteAll
+set form taken during statement	OrInt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrInteger_DeleteAll
+set form at start	OrCode	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrCode_DeleteAll
+set form taken during statement	OrCode	corpus-pr2953:"LT G1O Event Forms Tests"/Form_OrCode_DeleteAll
+set form at start	FlowFlt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_FlowFilter_DeleteAll
+set form taken during statement	FlowFlt	corpus-pr2953:"LT G1O Event Forms Tests"/FirstEventReplacesWithFlowFilter_DeleteAll
+set form at start	Bool	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+set form taken during statement	Bool	corpus-pr2953:"LT G1O Event Forms Tests"/FirstEventReplacesWithBoolean_DeleteAll
+set form at start	Opt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Option_DeleteAll
+set form taken during statement	Opt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Option_DeleteAll
+set form at start	Enum	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Enum_DeleteAll
+set form taken during statement	Enum	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Enum_DeleteAll
+set form at start	Date	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Date_DeleteAll
+set form taken during statement	Date	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Date_DeleteAll
+set form at start	EqInt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_EqualEndsInteger_DeleteAll
+set form taken during statement	EqInt	corpus-pr2953:"LT G1O Event Forms Tests"/Form_EqualEndsInteger_DeleteAll
+set form at start	EqCode	corpus-pr2953:"LT G1O Event Forms Tests"/Form_EqualEndsCode_DeleteAll
+set form taken during statement	EqCode	corpus-pr2953:"LT G1O Event Forms Tests"/Form_EqualEndsCode_DeleteAll
+set form at start	IntOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntGe_DeleteAll_other
+set form taken during statement	IntOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_IntGe_DeleteAll_replace
+set form at start	DecOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_DecGe_DeleteAll_other
+set form taken during statement	DecOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_DecGe_DeleteAll_replace
+set form at start	DateOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_DateGe_DeleteAll_other
+set form taken during statement	DateOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_DateGe_DeleteAll_replace
+set form at start	TxtOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_TxtGe_DeleteAll_other
+set form taken during statement	TxtOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_TxtGe_DeleteAll_replace
+set form at start	CodOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_CodGe_DeleteAll_other
+set form taken during statement	CodOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_CodGe_DeleteAll_replace
+set form at start	KeyOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O1_KeyGe_DeleteAll_other
+set form taken during statement	KeyOpen	corpus-pr3195:"LT G1Q Open Range Tests"/O3_KeyGe_DeleteAll_replace
+set form at start	BigIntegerOpen	NOT MEASURED open range on BigInteger
+open range end	Ge	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntGe_DeleteAll_other
+open range end	Le	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntLe_DeleteAll_other
+open range end	Gt	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntGt_DeleteAll_other
+open range end	Lt	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntLt_DeleteAll_other
+open range end	From	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntFrom_DeleteAll_other
+open range end	To	corpus-pr3195:"LT G1Q Open Range Tests"/O1_IntTo_DeleteAll_other
+statement	Insert	corpus-pr2953:"LT G1O Event Forms Tests"/Write_Insert_InAndOutsideTheSet
+statement	Modify	corpus-pr2953:"LT G1O Event Forms Tests"/Write_Modify_InAndOutsideTheSet
+statement	Delete	corpus-pr2953:"LT G1O Event Forms Tests"/Write_Delete_InAndOutsideTheSet
+statement	Rename	corpus-pr2953:"LT G1O Event Forms Tests"/Write_Rename_InAndOutsideTheSet
+statement	ModifyAll	corpus-pr2953:"LT G1O Event Forms Tests"/Write_ModifyAll_RowsInTheSetOnly
+statement	DeleteAll	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+set holder	login	corpus-pr2953:"LT G1O Event Forms Tests"/SetByLoginSubscriber_DeleteAll
+set holder	other	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+set holder	writer itself	NOT MEASURED for the forms of rule 9
+only database event on	ins	corpus-pr2953:"LT G1O Event Forms Tests"/OnlyInsertEvent_Insert
+only database event on	mod	corpus-pr2953:"LT G1O Event Forms Tests"/OnlyModifyEvent_ModifyAll
+only database event on	del	corpus-pr2953:"LT G1O Event Forms Tests"/OnlyDeleteEvent_DeleteAll
+only database event on	ren	corpus-pr2953:"LT G1O Event Forms Tests"/OnlyRenameEvent_Rename
+change in first event	replace	corpus-pr2953:"LT G1O Event Forms Tests"/FirstEventReplacesWithBoolean_DeleteAll
+change in first event	gain	corpus-pr2953:"LT G1O Event Forms Tests"/FirstEventAddsBoolean_DeleteAll
+table code	trg	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_WithTrigger_AsksAfterTheTrigger
+table code	sub	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_SubscribersOnly_AsksFirst
+table code	both	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_WithTriggerAndSubscribers_Set_ThreeRows
+table code	none	corpus-pr2953:"LT G1P Ask Order Tests"/NoRow_ModifyAll_NoTrigger_Asks
+table code	tableextension trigger	NOT MEASURED
+RunTrigger	t	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_WithTriggerAndSubscribers_Set_ThreeRows
+RunTrigger	f	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_RunTriggerFalse_AsksFirst
+rows	0	corpus-pr2953:"LT G1P Ask Order Tests"/NoRow_ModifyAll_NoTrigger_Asks
+rows	1	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_SubscribersOnly_AsksFirst
+rows	3	corpus-pr2953:"LT G1P Ask Order Tests"/ModifyAll_WithTriggerAndSubscribers_Set_ThreeRows
+error raised in	ask	corpus-pr2953:"LT G1P Ask Order Tests"/Error_ModifyAll_RunTriggerFalse_AskFirst
+error raised in	asktrg	corpus-pr2953:"LT G1P Ask Order Tests"/Error_ModifyAll_TriggerBeforeAsk
+error raised in	asksub	corpus-pr2953:"LT G1P Ask Order Tests"/Error_DeleteAll_OnBeforeBeforeAsk
+writer kind	Record variable only	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+writer own filters in blocks 1-3	none	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+record	database, not temporary	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+record	temporary	NOT MEASURED
+BC version	28.5	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+app	one app, events and subscribers in the writing app	corpus-pr2953:"LT G1O Event Forms Tests"/Form_Boolean_DeleteAll
+# Not measured, on no axis above: change at a second or a later event (new forms), change during Insert, Modify, Delete
+# or Rename, ask order for Insert, Modify, Delete and Rename, and 27.5 and 29.0 for these forms.
