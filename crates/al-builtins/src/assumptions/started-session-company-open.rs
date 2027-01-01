@@ -6,7 +6,15 @@ StartedSessionCompanyOpen => {
     awaiting: Awaiting {
         issues: &[11570, 12200],
         cases: &[
-            r#"corpus-pr2655:"LT COS Tests""#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError"#,
+            r#"corpus-pr2655:"LT COS Tests"/AfterLogin_SubscriberError"#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError"#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpen_AfterNothing_CallsA"#,
+            r#"corpus-pr2655:"LT COS Tests"/AfterLogin_AfterNothing_CallsA"#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_AfterInsert"#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpenThenAfterLogin_AfterInsert"#,
+            r#"corpus-pr2655:"LT COS Tests"/CompanyOpenThenCompanyOpenCompleted_AfterInsert"#,
+            r#"corpus-pr2655:"LT COS Tests"/AfterLoginThenCompanyOpenCompleted_AfterInsert"#,
             r#"corpus-pr2924:"LT SCH Tests"/StartSession_SessionIdOwnFunctionPlainError_IsTheFirstSession"#,
             r#"corpus-pr2924:"LT SCH Tests"/StartSession_SessionIdInSubscriberPlainError_IsTheNextSession"#,
             r#"corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_Function"#,
