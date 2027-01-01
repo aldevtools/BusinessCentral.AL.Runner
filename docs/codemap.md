@@ -117,6 +117,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `recordref_closed.rs`: Never opened or closed RecordRef. Entry: `not_open`.
 - `sessionfns.rs`: Session-state builtins.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
+- `shared_elements.rs`: Arrays whose elements are one object (TextBuilder, Notification, XmlDocument, ErrorInfo, XmlNamespaceManager)… Entry: `share`, `clear`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Blob field streams. Entry: `BlobBuf`.
@@ -167,6 +168,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `autoinc/refusal.rs`: refusals of `Truncate`. Entry: `truncate_refusal`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
+- `shared_elements.rs`: Reads, stores and clears an element of an array whose elements are one object; Notification `:=`… Entry: `Session::store_into_shared_element`.
+- `shared_elements/held.rs`: A reset of globals that hold such an array further down… Entry: `Session::reset_held`.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
 - `setup_ask_left.rs`: Whether a database event setup ask left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks. Entry: `add_frame`.
