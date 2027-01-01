@@ -2054,7 +2054,7 @@ impl Session {
                 let m = al_builtins::sysenum::option_members("FieldClass").expect("known");
                 Ok(Value::Option(ord, m.into()))
             }
-            "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
+            "Relation" => self.field_relation(&rec, &t, pos, true).map(Value::Integer),
             "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
             // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
