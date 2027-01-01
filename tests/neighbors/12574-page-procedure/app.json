@@ -1,0 +1,31 @@
+{
+ "publisher": "Neighbor",
+ "version": "1.0.0.0",
+ "platform": "1.0.0.0",
+ "application": "29.0.0.0",
+ "runtime": "18.0",
+ "features": [
+  "NoImplicitWith"
+ ],
+ "resourceExposurePolicy": {
+  "allowDebugging": true,
+  "allowDownloadingSource": true,
+  "includeSourceInSymbolFile": true
+ },
+ "id": "0e12574a-1111-4222-8333-444455556666",
+ "name": "Neighbor Page Procedure",
+ "dependencies": [
+  {
+   "id": "40860557-a18d-42ad-aecb-22b7dd80dc80",
+   "name": "Permissions Mock",
+   "publisher": "Microsoft",
+   "version": "29.0.0.0"
+  }
+ ],
+ "idRanges": [
+  {
+   "from": 50100,
+   "to": 50149
+  }
+ ]
+}
