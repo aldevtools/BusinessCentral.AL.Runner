@@ -149,7 +149,7 @@ impl Session {
                     let copy = if variant {
                         self.record_handed_on(&rc)
                     } else {
-                        self.record_by_value_unmeasured(&rc)
+                        self.record_by_value_unmeasured(&rc, al_builtins::marks::Transfer::EventArgument)
                     };
                     crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                     if variant {

@@ -445,7 +445,9 @@ impl Session {
         }
         self.page_instance(target)?;
         let base = self.page_rec(target);
-        let rec = Rc::new(RefCell::new(base.borrow().clone()));
+        let rec = Rc::new(RefCell::new(
+            base.borrow().transfer(al_builtins::marks::Transfer::PageRun),
+        ));
         let table = self.table(&rec)?;
         let host_rec = if self.has_source(host) {
             Some(self.page_rec(host))

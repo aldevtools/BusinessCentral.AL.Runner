@@ -175,7 +175,7 @@ impl Session {
         without_parts: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let view = rec.borrow().clone();
+        let view = rec.borrow().working_copy();
         let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
         self.ret_used = true;
         self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut pk)?;
@@ -537,7 +537,7 @@ impl Session {
     /// is the last statement (review of #8720, point 1).
     pub(super) fn extra_code_at_update(&mut self, st: &St) -> Result<SavedView, Signal> {
         Ok(SavedView {
-            rec: self.page_rec(st).borrow().clone(),
+            rec: std::rc::Rc::new(self.page_rec(st).borrow().working_copy()),
             writes: self.write_mark(),
             rows: Some(self.extra_code_rows(st)?),
             extra: true,

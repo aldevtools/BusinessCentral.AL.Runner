@@ -70,7 +70,7 @@ impl Session {
         if !Self::same_values(&stored, &rec.borrow().fields) || !(2..=4).contains(&self.view_row_count(st)?) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let above = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-2)])?;
         Ok(matches!(above, Value::Integer(0 | -1)))
