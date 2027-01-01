@@ -338,7 +338,7 @@ impl Session {
         self.leave_rule(
             cx,
             t,
-            &MediaHeld {
+            MediaHeld {
                 media: Vec::new(),
                 sets: replaced_sets,
             },
@@ -350,7 +350,7 @@ impl Session {
             sets: cleared_sets,
         };
         if !follows || caller != ModifyCaller::Statement {
-            self.leave_rule(cx, t, &std::mem::take(&mut cleared))?;
+            self.leave_rule(cx, t, std::mem::take(&mut cleared))?;
         }
         if !follows {
             self.release_at_store_write(cx, t, replaced)?;
@@ -368,7 +368,7 @@ impl Session {
         if cleared.sets.len() + elsewhere.sets.len() > 1 {
             elsewhere.sets.append(&mut cleared.sets);
         }
-        self.leave_rule(cx, t, &elsewhere)?;
+        self.leave_rule(cx, t, elsewhere)?;
         let MediaHeld { media, sets } = self.without_held(cx, t, cleared)?;
         let sets = MediaHeld {
             media: Vec::new(),
@@ -403,12 +403,13 @@ impl Session {
     }
 
     /// A Modify the rule does not serve dropped `held`, and the items stay: a later write lets go of them without the rule
-    /// too. An item of a shared MediaSet whose Delete the rule served is refused once no row holds the set, as that Delete
-    /// was without the rule.
-    fn leave_rule(&mut self, cx: &al_data::AccessContext, t: &TableDef, held: &MediaHeld) -> Result<(), Signal> {
+    /// too. A value that another row of `t` holds stays by the rule as well, so it follows the rule later. The items of a
+    /// shared MediaSet whose Delete the rule served are refused, as that Delete was without the rule.
+    fn leave_rule(&mut self, cx: &al_data::AccessContext, t: &TableDef, held: MediaHeld) -> Result<(), Signal> {
+        let held = self.without_held(cx, t, held)?;
         let mut ids: Vec<_> = held.media.iter().map(|&(_, id)| id).collect();
-        for &(pos, set) in &held.sets {
-            if self.delete_was_refused(set) && !self.row_holds_guid(cx, t, pos, set)? {
+        for (_, set) in held.sets {
+            if self.delete_was_refused(set) {
                 return unsupported(SHARED_SET);
             }
             ids.extend(self.set_items(set));
