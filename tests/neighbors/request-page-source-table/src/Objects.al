@@ -21,6 +21,8 @@ codeunit 77190 "NB RS Log"
         Rows: Integer;
         May: Boolean;
         Raise: Boolean;
+        RefuseFirst: Boolean;
+        WriteRow: Boolean;
 
     procedure Start(NewRows: Integer; NewMay: Boolean; NewRaise: Boolean)
     begin
@@ -28,6 +30,24 @@ codeunit 77190 "NB RS Log"
         Rows := NewRows;
         May := NewMay;
         Raise := NewRaise;
+        RefuseFirst := false;
+        WriteRow := false;
+    end;
+
+    // MayClose answers false once, then what Start set.
+    procedure RefuseOnce()
+    begin
+        RefuseFirst := true;
+    end;
+
+    procedure WriteAtQueryClose()
+    begin
+        WriteRow := true;
+    end;
+
+    procedure Writes(): Boolean
+    begin
+        exit(WriteRow);
     end;
 
     procedure Add(Line: Text)
@@ -49,6 +69,10 @@ codeunit 77190 "NB RS Log"
     begin
         if Raise then
             Error('raised');
+        if RefuseFirst then begin
+            RefuseFirst := false;
+            exit(false);
+        end;
         exit(May);
     end;
 }
@@ -140,6 +164,8 @@ report 77191 "NB RS Rows"
         trigger OnQueryClosePage(CloseAction: Action): Boolean
         begin
             Log.Add('query ' + Format(CloseAction) + ' ' + Rec.Code + ' ' + Rec.Descr);
+            if Log.Writes() then
+                if Rec.Modify() then;
             exit(Log.MayClose());
         end;
 

@@ -1,10 +1,10 @@
+// One test per neighbor row of the area table: a request page with a source table whose handler returns.
 codeunit 77191 "NB RS Tests"
 {
     Subtype = Test;
 
     var
         Log: Codeunit "NB RS Log";
-        SetIt: Boolean;
 
     [Test]
     [HandlerFunctions('ImportHandler')]
@@ -25,21 +25,19 @@ codeunit 77191 "NB RS Tests"
     end;
 
     [Test]
-    [HandlerFunctions('RowsHandler')]
+    [HandlerFunctions('SetHandler')]
     procedure OneRowSetLeftOpen()
     begin
         Log.Start(1, true, false);
-        SetIt := true;
         Report.Run(Report::"NB RS Rows");
         AssertLog('query Cancel 1 typed;close typed;');
     end;
 
     [Test]
-    [HandlerFunctions('RowsHandler')]
+    [HandlerFunctions('SetHandler')]
     procedure OneRowSetVetoed()
     begin
         Log.Start(1, false, false);
-        SetIt := true;
         Report.Run(Report::"NB RS Rows");
         AssertLog('query Cancel 1 typed;run typed;');
         if GetLastErrorCode() <> 'FormCloseNotAllowed' then
@@ -68,6 +66,32 @@ codeunit 77191 "NB RS Tests"
     procedure QueryCloseRaises()
     begin
         Log.Start(1, true, true);
+        Report.Run(Report::"NB RS Rows");
+    end;
+
+    [Test]
+    [HandlerFunctions('RowsOkHandler')]
+    procedure OkRefusedThenClosed()
+    begin
+        Log.Start(1, true, false);
+        Log.RefuseOnce();
+        Report.Run(Report::"NB RS Rows");
+    end;
+
+    [Test]
+    [HandlerFunctions('SetOkHandler')]
+    procedure SetBeforeRefusedOk()
+    begin
+        Log.Start(1, false, false);
+        Report.Run(Report::"NB RS Rows");
+    end;
+
+    [Test]
+    [HandlerFunctions('RowsHandler')]
+    procedure WriteAtQueryCloseVetoed()
+    begin
+        Log.Start(1, false, false);
+        Log.WriteAtQueryClose();
         Report.Run(Report::"NB RS Rows");
     end;
 
@@ -101,8 +125,25 @@ codeunit 77191 "NB RS Tests"
     [RequestPageHandler]
     procedure RowsHandler(var Page: TestRequestPage "NB RS Rows")
     begin
-        if SetIt then
-            Page.DescrCtl.SetValue('typed');
+    end;
+
+    [RequestPageHandler]
+    procedure SetHandler(var Page: TestRequestPage "NB RS Rows")
+    begin
+        Page.DescrCtl.SetValue('typed');
+    end;
+
+    [RequestPageHandler]
+    procedure RowsOkHandler(var Page: TestRequestPage "NB RS Rows")
+    begin
+        Page.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure SetOkHandler(var Page: TestRequestPage "NB RS Rows")
+    begin
+        Page.DescrCtl.SetValue('typed');
+        Page.OK().Invoke();
     end;
 
     [RequestPageHandler]

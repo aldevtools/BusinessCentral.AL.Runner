@@ -1,0 +1,9 @@
+# key	entry
+NB RS Tests::NoRowLeftOpen	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::OneRowSetLeftOpen	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::OneRowSetVetoed	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::ReporterPageLeftOpen	ASSUMED query-close-answer-starts-yes,request-page-control-binding,request-page-source-table (the reporter shape, runner issue 11500)
+NB RS Tests::ReporterPageOk	ASSUMED request-page-control-binding,request-page-source-table (the reporter shape, runner issue 11500)
+NB RS Tests::OkRefusedThenClosed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that lets the page close after it refused the handler's OK or Cancel
+NB RS Tests::QueryCloseRaises	REFUSED a request page handler that left the page open, with a close trigger that raises, on a request page with a source table
+NB RS Tests::WriteAtQueryCloseVetoed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises

@@ -496,7 +496,7 @@ impl Session {
     /// `source_page_left_open_measured` names. Close triggers of an extension run only
     /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
     /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
-    /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
+    /// OnQueryClosePage that answers false runs the report where `left_open_veto` holds (`request_query_close.rs`), else refused.
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| {
