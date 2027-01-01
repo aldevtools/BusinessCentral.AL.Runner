@@ -62,6 +62,7 @@ codeunit 50477 "PL File Binder"
 
     var
         Setup: Codeunit "PL Setup Sub";
+        FileName: Codeunit "PL File Name Sub";
         Download: Codeunit "PL Download Sub";
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnGetFilename', '', false, false)]
@@ -71,7 +72,25 @@ codeunit 50477 "PL File Binder"
     begin
         Log.Add('bind');
         BindSubscription(Setup);
+        BindSubscription(FileName);
         BindSubscription(Download);
+    end;
+}
+
+codeunit 50479 "PL Setup Binder"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Adder: Codeunit "PL Printer Adder";
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnAfterGetPrinterName', '', false, false)]
+    local procedure OnName()
+    var
+        Log: Codeunit "PN Log";
+    begin
+        Log.Add('bind');
+        BindSubscription(Adder);
     end;
 }
 
@@ -327,7 +346,19 @@ codeunit 50478 "PL File Tests"
         EndedEmpty('PRE;');
     end;
 
-    // Cell fileOF_pAll: SetupPrinters is over, OnDocumentDownload is not.
+    // Cell loF_SetupArg_N: called with an empty dictionary.
+    [Test]
+    procedure SetupTarget_BoundDuringTheForward()
+    var
+        Binder: Codeunit "PL Setup Binder";
+    begin
+        Seed(1);
+        BindSubscription(Binder);
+        Report.Run(Report::"PD Post");
+        Same('bind;S(0);PRE;POST;', Log.Take());
+    end;
+
+    // Cell fileOF_pAll: SetupPrinters is over; GetFilename and OnDocumentDownload are not.
     [Test]
     procedure BoundDuringTheFileName()
     var
@@ -336,7 +367,7 @@ codeunit 50478 "PL File Tests"
         Seed(1);
         BindSubscription(Binder);
         Report.Run(Report::"PD Post");
-        Same('bind;PRE;Download;POST;', Log.Take());
+        Same('bind;FileName;PRE;Download;POST;', Log.Take());
     end;
 
     // GetFilename comes before the data items (cell All_N_run_1), so a Quit in one is later.

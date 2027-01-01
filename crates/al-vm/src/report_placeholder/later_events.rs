@@ -111,6 +111,10 @@ impl Session {
             if event.platform == READY.platform && self.run_document_is_seen(run, schema, since.at) {
                 continue;
             }
+            // Nothing refuses a run for a GetFilename listener alone, so one the run does not call leaves it as it was.
+            if event.platform == FILE_NAME.platform && !self.serves(event, schema) {
+                continue;
+            }
             if let Some(who) = self.run_event_seen(schema, event, since)? {
                 return Ok(Some(who));
             }

@@ -166,10 +166,7 @@ codeunit 50434 "PD Setup Target"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
     local procedure OnSetup(var Printers: Dictionary of [Text[250], JsonObject])
-    var
-        Log: Codeunit "PN Log";
     begin
-        Log.Add(StrSubstNo('S(%1)', Printers.Count()));
     end;
 }
 
@@ -366,18 +363,8 @@ codeunit 50450 "PD Tests"
         Same('bind;forward [];PRE;POST;', Log.Take());
     end;
 
-    // Cells AbF0_SP and loF_SetupArg: called with an empty dictionary.
-    [Test]
-    procedure SetupTarget_BoundDuringTheForward()
-    var
-        Binder: Codeunit "PD Forward Binder";
-    begin
-        Seed(1);
-        Binder.Use('setup', '');
-        BindSubscription(Binder);
-        Report.Run(Report::"PD Post");
-        Same('bind;S(0);PRE;POST;', Log.Take());
-    end;
+    // The same with a SetupPrinters target: SetupTarget_BoundDuringTheForward in report-printer-name-events-later. Its log
+    // would make PN Late Tests refuse: an unbound Manual subscriber with code counts beside a binding trigger, as on main.
 
     local procedure WithoutARow(Route: Text): Text
     var
@@ -530,12 +517,6 @@ codeunit 50451 "PD Refused Tests"
         Binder.Use(Target, '');
         BindSubscription(Binder);
         Report.Run(Report::"PD Post");
-    end;
-
-    [Test]
-    procedure SetupTarget_Refused()
-    begin
-        RunBound('setup');
     end;
 
     [Test]

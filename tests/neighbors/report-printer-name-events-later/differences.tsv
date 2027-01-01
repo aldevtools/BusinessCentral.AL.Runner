@@ -7,3 +7,17 @@ PL Tests::Download_BeforeOnPostReport	ASSUMED report-run-without-output
 PL Tests::Download_WithoutARow_Error	ASSUMED report-run-without-output
 PL Tests::ForwardDownload	ASSUMED report-run-without-output
 PL Tests::Strategy_BeforeOnPreReport	ASSUMED report-run-without-output
+PL File Tests::FileNameBesideATraySubscriber	ASSUMED report-run-without-output
+PL File Tests::FileNameArguments	ASSUMED report-run-without-output
+PL File Tests::DefaultPage_Run_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL File Tests::DefaultPage_Variable_InOrder	ASSUMED report-document-ready-event,report-run-without-output
+PL File Tests::DefaultPage_WithoutARow_Error	ASSUMED report-run-without-output
+PL File Tests::DefaultPage_ForwardFileName	ASSUMED report-run-without-output
+PL File Tests::AddedPrinter_RunGoesOn	ASSUMED report-run-without-output
+PL File Tests::Word_Run_SetsUpPrinters	ASSUMED report-run-without-output
+PL File Tests::Word_Execute_SetsUpNoPrinters	ASSUMED report-run-without-output
+PL File Tests::Word_Execute_WithoutARow_Error	ASSUMED report-run-without-output
+PL File Tests::SetupTarget_BoundDuringTheForward	ASSUMED report-run-without-output
+PL File Tests::BoundDuringTheFileName	ASSUMED report-run-without-output
+PL File Tests::FileNameBeforeAQuit	ASSUMED report-run-without-output
+PL Refused Tests::FileNamePayloadRead_Refused	REFUSED the ObjectPayload of OnDocumentReady is not pinned

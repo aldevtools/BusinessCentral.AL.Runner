@@ -28,10 +28,11 @@ fn same(a: &Target, b: &Target) -> bool {
 }
 
 impl Session {
-    /// The live list of the raise of `event`, for the name and tray events of a run and their forwards.
+    /// The live list of the raise of `event`, for the name and tray events of a run and their forwards, and for GetFilename
+    /// (corpus-pr3196:"Test PNT Forward"/fileOF_pAll; its forward is not measured).
     pub(crate) fn live_raise(&self, object: usize, event: &str) -> Option<LiveRaise> {
         let live = match event {
-            "getprintername" | "getpapertrayforreport" => object == crate::events::REPORTING_TRIGGERS,
+            "getprintername" | "getpapertrayforreport" | "getfilename" => object == crate::events::REPORTING_TRIGGERS,
             "onaftergetprintername" | "onaftergetpapertrayforreport" => self.report_management_object() == Some(object),
             _ => false,
         };
