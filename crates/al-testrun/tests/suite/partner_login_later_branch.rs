@@ -26,13 +26,7 @@ fn run_apps(more: &str, objects: &str, login: &str, test: &str) -> CorpusRuntime
 }
 
 /// [`run_apps`] with the run options `opts`.
-fn run_opts(
-    more: &str,
-    objects: &str,
-    login: &str,
-    test: &str,
-    opts: &RunOptions,
-) -> CorpusRuntime {
+fn run_opts(more: &str, objects: &str, login: &str, test: &str, opts: &RunOptions) -> CorpusRuntime {
     let partner = format!(
         "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
@@ -459,11 +453,7 @@ fn a_login_that_finds_what_an_install_subscriber_of_a_later_app_writes() {
     let [result] = rt.results() else {
         panic!("one test");
     };
-    assert!(
-        matches!(result.outcome, Outcome::NotRun(_)),
-        "{:?}",
-        result.outcome
-    );
+    assert!(matches!(result.outcome, Outcome::NotRun(_)), "{:?}", result.outcome);
 }
 
 // A login that stores its answer anew each time: the test session's finds the row of the later app's install code, so what
