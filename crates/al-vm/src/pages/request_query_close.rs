@@ -42,8 +42,8 @@ impl Session {
     }
 
     /// The report was started by the static `Report.RunModal(Id)` (corpus-pr3186:"QCXTests"/Plain_ExitFalse, Plain_IfExit_ExitFalse,
-    /// Plain_NamedFalse_PlainExit, Plain_NamedFalse_Fall) or `Report.RunModal(Id, true)` (runner issue 12341, cells
-    /// `Report_Clear_*`), its request page without an extension.
+    /// Plain_NamedFalse_PlainExit, Plain_NamedFalse_Fall) or `Report.RunModal(Id, true)`
+    /// (corpus-pr3194:"QCL Tests"/Report_Clear_OK), its request page without an extension.
     fn started_by_run_modal(&self, st: &St) -> bool {
         self.report.run_modal
             && (self.report.run_bare || self.report.run_id_and_window)
