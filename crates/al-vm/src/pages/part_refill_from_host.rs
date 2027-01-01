@@ -868,7 +868,6 @@ impl Session {
         {
             let mut p = part.borrow_mut();
             p.window.clear();
-            p.refill_read_back_to_first = None;
             p.stale = false;
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;

@@ -1,0 +1,5 @@
+# axis	value	cell
+second read: open route	RunModal	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_NoUpdate_ThenPrevious
+second read: open route	OpenEdit	corpus-pr2926:"PAG RFW Moves Tests"/Plain_OpenEdit_UpdateOnly_ThenPrevious
+second read: part moves before close under RunModal	two Previous	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_NoUpdate_ThenPrevious
+second read: host	XA RFW Host	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_NoUpdate_ThenPrevious

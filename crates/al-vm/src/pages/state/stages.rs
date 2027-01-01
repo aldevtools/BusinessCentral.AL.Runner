@@ -103,8 +103,6 @@ pub struct HeldAbove {
     /// The page's own `CurrPage.Update` asked for a refresh after the open read took these rows
     /// (`Session::note_update_asked_on_rows_held`): BC reads the page again, so the rows held are no longer the ones it holds.
     pub update_asked: bool,
-    /// Previous on the top row held read one window above it (`Session::move_into_the_window_above`).
-    pub block_read: bool,
 }
 
 /// What Previous on the top row a list holds after its open read stepped back left (al-runner issue 10338). Each state keeps

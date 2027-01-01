@@ -21,9 +21,7 @@
 //! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
 //! again first.
 
-use super::pinned_shape::TestCall;
 use super::*;
-use crate::pages::part_refill_from_host::{HostRefill, RefillFrom};
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -62,15 +60,6 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
-        if held.block_read {
-            return match (how, at) {
-                (PageMethod::Next, Some(at)) if at + 2 < held.rows => Ok(None),
-                (PageMethod::Previous, Some(at)) if at > 0 => Ok(None),
-                _ => unsupported(format!(
-                    "{how}() after Previous on the top row a refilled part held read one window above it (not pinned)"
-                )),
-            };
-        }
         if let Some(previous) = held.previous_on_top_row {
             return self.move_after_previous_on_top_row(st, how, held, at, previous);
         }
@@ -102,12 +91,7 @@ impl Session {
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.close_code_around_previous_on_top_row(st)?;
-        // A read-on since the refill (`top_read_last` false) is not in a walk cell.
-        let one_window = held.top_read_last && self.measured_refilled_part(st, false);
-        let mut new_rows = self.step_up_from_the_rows_held(st, 0, held, one_window)?;
-        if one_window && is_a_load(new_rows.len()) {
-            return self.move_into_the_window_above(st, new_rows, held).map(|()| true);
-        }
+        let mut new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
         let left_on = new_rows.len();
         let (shown, stored) = {
             let mut s = st.borrow_mut();
@@ -127,105 +111,6 @@ impl Session {
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(false)
-    }
-
-    /// Whether `st` is a ListPart without page extension that its host's control refilled, on a host the test opened by a
-    /// route of the cells: `Page.RunModal(Id, Rec)`, or `OpenEdit` when `open_edit_too`. There Previous on the top row held
-    /// reads one window above it (`move_into_the_window_above`; RunModal only, the walk cells of corpus PR 2926), and Previous
-    /// on the first row the refill reached reads nothing (`previous_on_the_first_refilled_row`; both routes,
-    /// Plain_RunModal_RefillFewerRows_ThenPrevious and its OpenEdit cell).
-    fn measured_refilled_part(&self, st: &St, open_edit_too: bool) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let s = st.borrow();
-        let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
-        let route = host.is_some_and(|host| {
-            let extended = !page_of(&engine, &host).extensions.is_empty();
-            let h = host.borrow();
-            let list_plus = engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::ListPlus);
-            let opened = h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit());
-            // A host move or GoTo refills the part by another path than the control's OnValidate, which no cell walks after.
-            opened
-                && list_plus
-                && !extended
-                && !h.tree_calls.iter().any(|c| {
-                    c.part.is_none()
-                        && matches!(
-                            c.call,
-                            TestCall::Page(
-                                PageMethod::First
-                                    | PageMethod::Last
-                                    | PageMethod::Next
-                                    | PageMethod::Previous
-                                    | PageMethod::GoToRecord
-                                    | PageMethod::GoToKey
-                            )
-                        )
-                })
-        });
-        route
-            && page.extensions.is_empty()
-            && page.ext_triggers.is_empty()
-            && matches!(s.host_refill, HostRefill::Done(RefillFrom::Validate, _))
-    }
-
-    /// Previous on the top row a refilled part holds, with a window of rows above it: the part reads that window
-    /// (OnNextRecord(-1) and each row), holds it above the rows it held, answers true and stands on the row just above the one
-    /// it stood on; the rows of the window read after that row are held, so the moves back over them read nothing
-    /// (assumption part-refill-walk-and-first-row, corpus PR 2926: corpus-pr2926:"PAG RFW Moves Tests"
-    /// /Plain_RunModal_UpdateOnly_WalkPastTopRow `P1:81 P1:80 P1:79 ... P1:61` over `N(-1)=-1:79;R79;...;N(-1)=-1:60;R60;`, then
-    /// Next `Yes|62` reads nothing; Plain_RunModal_Refill_WalkPastTopRow the same over every second day). A window that reaches
-    /// the first row of the view is the step-up of `previous_on_top_row_held`, as on a list (measured for 9 rows above, corpus
-    /// PR 2038 WD_DayReadHost_RunModal_Refill_ThenTwentyOnePrevious_Ok). A second window, and every move but Next and Previous
-    /// inside the rows held, are not measured: refused.
-    fn move_into_the_window_above(
-        &mut self,
-        st: &St,
-        mut new_rows: Vec<WindowRow>,
-        held: HeldAbove,
-    ) -> Result<(), Signal> {
-        assume(Assumption::PartRefillWalkAndFirstRow);
-        let at = new_rows.len() - 1;
-        let (shown, stored) = {
-            let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window.take());
-            s.window.set_rows(new_rows);
-            s.window_held_above = Some(HeldAbove {
-                rows: s.window.len(),
-                top_read_last: true,
-                block_read: true,
-                ..held
-            });
-            (s.window[at].shown.clone(), s.window[at].stored.clone())
-        };
-        self.page_rec(st).borrow_mut().fields = shown.into();
-        self.set_xrec_fields(st, stored);
-        Ok(())
-    }
-
-    /// Previous on the first row a part holds after a host control's refill that filled no window and stepped back to the first
-    /// row of the view: it answers false and asks the part nothing (assumption part-refill-walk-and-first-row, corpus PR 2926:
-    /// corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_RefillFewerRows_ThenPrevious `05_P = No|1|10|3|`, and its OpenEdit cell).
-    pub(super) fn previous_on_the_first_refilled_row(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        let top = {
-            let s = st.borrow();
-            let refilled = how == PageMethod::Previous
-                && s.refill_read_back_to_first.as_ref().is_some_and(|(len, top)| {
-                    *len == s.window.len() && s.window.first().is_some_and(|w| Self::same_key(&w.key, top))
-                });
-            refilled.then(|| s.window.first().map(|w| w.key.clone())).flatten()
-        };
-        let Some(top) = top else {
-            return Ok(false);
-        };
-        if !self.measured_refilled_part(st, true) {
-            return Ok(false);
-        }
-        let at_top = Self::same_key(&top, &self.row_key(&self.page_rec(st))?);
-        if at_top {
-            assume(Assumption::PartRefillWalkAndFirstRow);
-        }
-        Ok(at_top)
     }
 
     /// Previous on the first row of the view, the top row held after an open read whose step back reached it and saw
@@ -395,7 +280,7 @@ impl Session {
     /// (WD_DayListDesc_OpensOnDayThirty_First).
     fn first_over_rows_held_above(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<bool, Signal> {
         assume(Assumption::ListFirstAboveHeldRows);
-        let mut new_rows = self.step_up_from_the_rows_held(st, at, held, false)?;
+        let mut new_rows = self.step_up_from_the_rows_held(st, at, held)?;
         if new_rows.is_empty() {
             return unsupported(
                 "First() on a list whose open read stepped back from a full first window, with no row above the rows it holds (what Close then reads is not modeled)",
@@ -424,13 +309,7 @@ impl Session {
     /// a read-on: corpus PR 1969 WD_DayList_NineteenNext_ThirtyNinePrevious_ThenFirstFromTheTopRowHeld `FYes:1[R10;...]`,
     /// _ThenPreviousFromTheTopRowHeld `PNo:10[R10;...]`; after the open nothing, WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld).
     /// Then OnNextRecord(-1) and the read of each row until it answers 0. Returns the rows read, the first row of the view first.
-    fn step_up_from_the_rows_held(
-        &mut self,
-        st: &St,
-        at: usize,
-        held: HeldAbove,
-        one_window: bool,
-    ) -> Result<Vec<WindowRow>, Signal> {
+    fn step_up_from_the_rows_held(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<Vec<WindowRow>, Signal> {
         let rec = self.page_rec(st);
         if at > 0 {
             self.read_held_row(st, at)?;
@@ -439,7 +318,7 @@ impl Session {
             self.read_held_row(st, 0)?;
         }
         let mut new_rows = Vec::new();
-        while !(one_window && is_a_load(new_rows.len())) && self.nav_next(st, -1)? {
+        while self.nav_next(st, -1)? {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;

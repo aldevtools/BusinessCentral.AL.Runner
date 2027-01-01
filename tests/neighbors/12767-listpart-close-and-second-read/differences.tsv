@@ -1,0 +1,4 @@
+# key	entry
+NB RFW Walk Tests::Walk_OpenEdit	ASSUMED openedit-part-second-read corpus PR 2926
+NB RFW Walk Tests::Close_PlainPrevious	ASSUMED openedit-part-second-read corpus PR 2926
+NB RFW Walk Tests::Close_OpenEdit	ASSUMED openedit-part-second-read corpus PR 2926
