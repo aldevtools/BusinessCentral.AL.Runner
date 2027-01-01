@@ -34,3 +34,28 @@ QPV Tests::VariableRun_Leave	ASSUMED request-page-query-close-false-handler (cor
 QPV Tests::Variable_Error	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPV Tests::Ext_Raises_Error	REFUSED a request page handler error with an error in OnQueryClosePage
 QPV Tests::Printing_Clear_Leave	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
+QPR Tests::Language_InTheRun	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Language_InALaterTest	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Language_OfTheVariable	ASSUMED report-language-every-start,request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Quit_InTheItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Quit_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Range_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Range_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Range_InOnPostReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Group2_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Key_InOnPreReport	ASSUMED request-page-query-close-false-handler,report-pre-report-view-gone (corpus PR 3194)
+QPR Tests::Key_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Snapshot_ReportWrites	ASSUMED request-page-query-close-false-handler,transaction-type-read-only-writes (corpus PR 3194)
+QPR Tests::Nested_Items	ASSUMED request-page-query-close-false-handler,ran-after-refused-step (corpus PR 3194)
+QPR Tests::Extension_AddsItem	ASSUMED request-page-query-close-false-handler,ran-after-refused-step (corpus PR 3194)
+QPI Tests::Item_RangeOnTheNext	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::Init_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::Caller_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::View_ThenRange	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::Range_Execute	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::Range_Leave	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPG Tests::Range_NamedItem_Leave	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPG Tests::View_Leave	ASSUMED report-item-view-each-start,request-page-query-close-false-handler (corpus PR 3194)
+QPG Tests::ViewRange_Ok	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPG Tests::ViewKey_Leave	REFUSED a refused close of a RunRequestPage with parameters, with a SetTableView of a key, a direction or marks
+QPG Tests::RangeView_Leave	REFUSED a refused close of a RunRequestPage with parameters, with a SetTableView of a key, a direction or marks

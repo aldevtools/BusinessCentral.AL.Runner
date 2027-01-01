@@ -23,6 +23,7 @@ use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
 use column_source_error::SourceError;
+use item_restart::ItemStart;
 use quit_in_init::InitQuit;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -99,6 +100,8 @@ enum Entry {
     /// corpus:"LT Y13 SP Tests"/RunMode). Its triggers' `UseRequestPage()` is not pinned and keeps the instance's answer
     /// (`use_request_page_getter`).
     Print,
+    /// The run inside a `RunRequestPage` whose request page refused to close (`run_request_page.rs`).
+    Vetoed,
 }
 
 /// The report instance's object, kept alive independently of the session.
@@ -1082,22 +1085,6 @@ impl Session {
         Ok(flow)
     }
 
-    /// Whether a `Run` of `inst` opens the request page: the variable's own `UseRequestPage(..)`
-    /// first, else the report's property, which is true when it is not declared
-    /// (reports/TestReportRuntimeContracts.al:416-440).
-    fn report_shows_page(inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        match inst.borrow().globals[schema.report().request_flag_slot] {
-            Value::Integer(REQUEST_PAGE_ON) => Ok(true),
-            Value::Integer(REQUEST_PAGE_OFF) => Ok(false),
-            Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER | REQUEST_PAGE_UNPINNED_GETTER) => unsupported(format!(
-                "UseRequestPage of report \"{}\" after a static RunModal(id, false) or after an Execute of a variable \
-                 whose UseRequestPage was set (not pinned)",
-                schema.name()
-            )),
-            _ => Ok(schema.report().use_request_page != Some(false)),
-        }
-    }
-
     /// The variable is reset after `Run`: its globals go back to their defaults, and
     /// `OnInitReport` does not run again (reports/TestReportRuntimeContracts.al:395-414; a global
     /// read afterwards is a default: the file header of corpus:"STV Tests",
@@ -1251,7 +1238,7 @@ impl Session {
             .iter()
             .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
-        self.report.set_view_filters_of(&target, origin);
+        let before = crate::records::View::of(&t);
         t.filters = v.filters.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
@@ -1262,6 +1249,7 @@ impl Session {
             t.take_mark_set(&v);
         }
         drop(t);
+        self.report.set_view_filters_of(&target, origin, &before);
         self.callers_item_view(inst, &target);
         Ok(())
     }
@@ -1295,60 +1283,18 @@ impl Session {
         enters: bool,
         record_ref: Option<Value>,
     ) -> Result<(), Signal> {
-        self.report.print_only_if_detail = false;
-        let variable_language = self.run_variable_language(inst)?;
-        let shows_page = self.note_report_start(entry == Entry::Run, window);
-        self.report.report_preview_pinned.push(match entry {
-            Entry::Run => crate::state::ReportStart::Run,
-            Entry::Execute(_) | Entry::Print => crate::state::ReportStart::Execute,
-        });
-        self.push_run_format(inst, &entry, shows_page);
-        // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
-        // runs with no language set after Language_SetAndRead set one).
-        let outer_region = self.report.format_region.take();
-        let outer_property = std::mem::take(&mut self.report.region_property);
-        // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
-        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
-        // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
-        if let Some(r) = schema
-            .report()
-            .format_region
-            .as_deref()
-            .filter(|r| *r == "de-DE" && schema.report().output.is_empty())
-        {
-            self.report.format_region = Some(r.to_string());
-            self.report.region_property = true;
-        }
-        let run_language = variable_language.or(self.report.run_language);
-        let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
-        // Only a Run or RunModal is pinned as running for a nested RunModal (corpus:"LT Y40 BRR Tests"/Y40_BareRequestOptionsPage_Caption).
-        self.report.report_running.push(crate::state::RunningReport {
-            inst: Rc::downgrade(inst),
-            by_run: entry == Entry::Run,
-            shows_page,
-            answers_getter: entry != Entry::Print,
-            depth: self.depth,
-            page_triggers: self.pages.trigger_kinds.len(),
-            typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
-            request_page: Default::default(),
-        });
         // A Print runs as the static Execute it stands for.
         let start = match entry {
-            Entry::Run => UnshownStart::Stored,
+            Entry::Run | Entry::Vetoed => UnshownStart::Stored,
             Entry::Execute(start) => start,
             Entry::Print => UnshownStart::First,
         };
-        let ran = self.report_in_world(enters, |s| {
-            s.report_body(inst, schema, shows_page, None, record_ref, start)
-        });
-        self.report.report_running.pop();
-        self.report.format_region = outer_region;
-        self.report.region_property = outer_property;
-        self.end_report_language(outer_language);
-        self.report.report_preview_pinned.pop();
-        self.pop_format();
-        self.ext_close_run_ended(inst, &ran)?;
-        ran.map(|_| ())
+        self.report_in_setup(inst, schema, entry, window, enters, |s, shows_page| {
+            s.report_in_world(enters, |s| {
+                s.report_body(inst, schema, shows_page, None, record_ref, start)
+            })
+        })
+        .map(|_| ())
     }
 
     /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under
@@ -1405,6 +1351,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            start_views: Default::default(),
         }
     }
 
@@ -1430,7 +1377,13 @@ impl Session {
     /// force. The views are in force before the request page opens (corpus:"Rpt Multi-Line DataItem View": "the request
     /// page applies those views to the data items before the handler runs") and before OnPreReport, which may refine them
     /// (corpus:"RGF Tests"/LoggedFilterValue reads the view there).
-    fn report_prepare(&mut self, inst: &Inst, schema: &Schema, zero_date_pinned: bool) -> Result<Run, Signal> {
+    fn report_prepare(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        zero_date_pinned: bool,
+        how: ItemStart,
+    ) -> Result<Run, Signal> {
         self.report.zero_date_view_failed = false;
         // ShowPrintStatus is inert (al-sema reports.rs `INERT_OBJECT_PROPERTIES`): `false` with Report.Run
         // (corpus:report:"LT P121 Rpt ShowPrint", corpus:"LT P121 Rpt ShowPrint Test"/P121_RunReport), and true, false and unset with Run, RunModal,
@@ -1458,10 +1411,13 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            start_views: Default::default(),
         };
+        let taken = self.start_from_given_views(inst, how)?;
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
         }
+        self.code_views_showed(taken);
         Ok(run)
     }
 
@@ -1516,7 +1472,11 @@ impl Session {
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         // Without the page the run starts on what the variable took at its first use.
         self.taken_starts(inst, shows_page);
-        let mut run = self.report_prepare(inst, schema, !shows_page)?;
+        let how = match save_as {
+            None if !given => ItemStart::Run,
+            _ => ItemStart::Unpinned(save_as.or(execute_parameters.as_deref()).unwrap_or("")),
+        };
+        let mut run = self.report_prepare(inst, schema, !shows_page, how)?;
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
@@ -1661,16 +1621,8 @@ impl Session {
         if let Some(why) = report.output.first().filter(|_| !run.dataset) {
             self.run_without_output(schema, why)?;
         }
-        // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
-        // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
-        // report (corpus pull request 2736, "RPT SVS Item Start Tests"); another report keeps the rest (issue 11879).
-        let saves = self.object_saves_values(run.object);
-        let mut kept = Vec::new();
-        for r in run.all_items() {
-            let rec = self.report_item_record(run, r)?;
-            let view = crate::records::View::of(&rec.borrow());
-            kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
-        }
+        // OnPreDataItem sees the view the item had before OnPreReport (`after_pre_report`).
+        self.keep_item_views(run)?;
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
             if self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::Pre)? == Some(Flow::Quit) {
@@ -1692,9 +1644,7 @@ impl Session {
         }
         self.note_report_management_state(schema)?;
         run.past_pre_report.set(true);
-        for (rec, view, whole) in kept {
-            self.after_pre_report(&run.base, &rec, view, whole)?;
-        }
+        self.item_views_after_pre_report(run)?;
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
                 return Ok(false);
@@ -1745,6 +1695,7 @@ impl Session {
         let item = run.item(r);
         let (owner, object) = run.owner(r);
         let mut rec = self.report_item_record(run, r)?;
+        let taken = self.restart_item_view(run, r, &rec)?;
         let parent_rec = explicit_parent_link::linked_parent(item.link_item, parent_rec, enclosing);
         if let Some(parent) = parent_rec {
             // The link filter is hidden from GetFilters (corpus:report:"Probe Rep Order").
@@ -1821,6 +1772,7 @@ impl Session {
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
+        self.left_view_showed(taken, &rec);
         let base_item = matches!(r, ItemRef::Base(_));
         let mut more = !no_rows && self.runtime_row_read(RecordOp::FindSet, &rec, base_item)?;
         // Where this item's rows start in the dataset, and whether it read any: a SaveAsXml data file writes a Result for an item
@@ -1949,6 +1901,8 @@ pub(crate) struct Run {
     /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
     /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
     pub(crate) past_pre_report: std::cell::Cell<bool>,
+    /// The view each data item had before OnPreReport, which each of its starts gives back (`item_restart.rs`).
+    start_views: RefCell<Vec<item_restart::StartView>>,
 }
 
 impl Run {
@@ -3541,10 +3495,13 @@ mod property_gates;
 mod quit_in_init;
 pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
+mod item_restart;
+mod parameters_after_run;
 mod request_caption;
 mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
+mod run_setup;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
 mod dataset_limit;
 mod request_unshown;

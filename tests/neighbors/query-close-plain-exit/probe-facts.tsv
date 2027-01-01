@@ -41,6 +41,7 @@ trigger write	by reference, callee only reads	corpus-pr3194:"QCL Tests"/Card_Giv
 host of the trigger	card page	corpus-pr3194:"QCL Tests"/Card_Clear
 host of the trigger	page extension	corpus-pr3194:"QCL Tests"/Ext_Clear
 host of the trigger	report request page	corpus-pr3194:"QCL Tests"/Report_Clear_OK
+host of the trigger	report extension on a request page	corpus-pr3194:"QCL Ext Tests"/Clear_Leave
 host of the trigger	xmlport request page	NOT MEASURED the trigger is never asked in a test (Port_Fall_NoHandler, Port_Fall_OK)
 open mode	TestPage OpenEdit	corpus-pr3194:"QCL Tests"/Card_Clear
 open mode	RunModal with handler	corpus-pr3194:"QCL Tests"/Modal_Clear
@@ -70,3 +71,43 @@ extension answer	all Yes	corpus-pr3194:"QCL Ext Tests"/YesModal_Leave
 extension answer	one No	corpus-pr3194:"QCL Ext Tests"/Base_Leave
 report substituted	by SubstituteReport	corpus-pr3194:"QCL Subst Tests"/Run_Leave_No
 report substituted	no	corpus-pr3194:"QCL Ext Tests"/VariableRun_OK
+run after a veto	RunRequestPage(Id)	corpus-pr3194:"QCL Run Tests"/Base_Params_Leave
+run after a veto	RunRequestPage on a variable	corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave
+run language	the report variable's	corpus-pr3194:"QCL Run Tests"/VarLang_VarParams_Leave
+run language	CurrReport.Language	corpus-pr3194:"QCL Run Tests"/CurrLang_Params_Leave
+run quit	in a data item	corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave
+run quit	in OnPreReport	corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave
+run view	filter group 0 in OnPreReport	corpus-pr3194:"QCL Run Tests"/View_Group0_PreReport
+run view	filter group 0 in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Group0_PreDataItem
+run view	filter group 0 in OnPostReport	corpus-pr3194:"QCL Run Tests"/View_Group0_PostReport
+run view	filter group 2 in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Group2_PreDataItem
+run view	key in OnPreReport	corpus-pr3194:"QCL Run Tests"/View_Key_PreReport
+run view	key in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Key_PreDataItem
+run transaction	Snapshot, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Snapshot_Params
+run transaction	Update, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Update_Params
+item view setter	an earlier data item	corpus-pr3257:"QCL Item View Tests"/Plain_APre
+item view setter	the parent	corpus-pr3257:"QCL Item View Tests"/Plain_BRow
+item view setter	the item in an earlier start	corpus-pr3257:"QCL Item View Tests"/Plain_BNPre
+item view setter	a procedure of the report	corpus-pr3257:"QCL Item View Tests"/Plain_Caller
+item view setter	OnInitReport	corpus-pr3257:"QCL Start View Tests"/InitKey_Plain
+item view setter	a procedure after SetTableView	corpus-pr3257:"QCL Start View Tests"/ViewRange_Plain
+item view part	key	corpus-pr3257:"QCL Start View Tests"/InitKey_Plain
+item view part	filter	corpus-pr3257:"QCL Item View Tests"/A_Range
+item view part	direction	corpus-pr3257:"QCL Item View Tests"/A_Descending
+item view part	marks	corpus-pr3257:"QCL Item View Tests"/A_Mark
+item view part	filter group	corpus-pr3257:"QCL Item View Tests"/A_Group
+item view part	Reset	corpus-pr3257:"QCL Item View Tests"/A_Reset
+item view start form	RunModal without the page	corpus-pr3257:"QCL Start View Tests"/InitRange_Plain
+item view start form	RunModal with the page	corpus-pr3257:"QCL Start View Tests"/InitRange_Modal
+item view start form	Execute	corpus-pr3257:"QCL Start View Tests"/InitRange_Execute
+item view start form	SaveAs	corpus-pr3257:"QCL Start View Tests"/InitRange_Save
+item view start form	RunRequestPage, OK	corpus-pr3257:"QCL Start View Tests"/InitRange_Ok
+item view start form	RunRequestPage, refused close	corpus-pr3257:"QCL Start View Tests"/InitRange_Leave
+item view start form	Execute, parameters name another item	corpus-pr3257:"QCL Start Param Tests"/Other_Range_Execute
+item view start form	Execute, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Execute
+item view start form	SaveAs, parameters name another item	corpus-pr3257:"QCL Start Param Tests"/Other_Range_Save
+item view start form	SaveAs, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Save
+item view start form	RunRequestPage OK, parameters name another item	corpus-pr3257:"QCL Start Param Tests"/Other_ViewRange_Ok
+item view start form	RunRequestPage OK, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Ok
+item view start form	RunRequestPage refused close, parameters name another item	corpus-pr3257:"QCL Start Param Tests"/Other_View_Leave
+item view start form	RunRequestPage refused close, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Leave

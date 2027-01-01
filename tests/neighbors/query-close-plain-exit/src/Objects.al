@@ -35,6 +35,14 @@ codeunit 61000 "QPE State"
         exit(ExtForm);
     end;
 
+    procedure AddRow(Id: Integer)
+    var
+        Row: Record "QPR Row";
+    begin
+        Row.Id := Id;
+        Row.Insert();
+    end;
+
     procedure SetFalse(var Value: Boolean)
     begin
         Value := false;

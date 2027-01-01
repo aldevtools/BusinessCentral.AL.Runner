@@ -469,15 +469,13 @@ impl Session {
                     return Ok((RequestClosed::Ok, None));
                 }
                 // On a RunRequestPage only `left_open_veto` closes the page as the platform with the result OK.
-                let vetoed = st.borrow().closed_by == Some(ClosedBy::Platform);
+                // The report then runs first, and its parameters are read after it (`parameters_after_run`).
+                if st.borrow().closed_by == Some(ClosedBy::Platform) {
+                    return Ok((RequestClosed::Vetoed, None));
+                }
                 let seeded = seed.is_some_and(|x| !x.is_empty());
-                let parameters = self.request_parameters(inst, &exts, object, seeded, vetoed)?;
-                let closed = if vetoed {
-                    RequestClosed::Vetoed
-                } else {
-                    RequestClosed::Ok
-                };
-                Ok((closed, Some(parameters)))
+                let parameters = self.request_parameters(inst, &exts, object, seeded)?;
+                Ok((RequestClosed::Ok, Some(parameters)))
             }
             Some("Cancel") => Ok((RequestClosed::Cancel, None)),
             Some("Preview") => Ok((RequestClosed::Preview, None)),
@@ -1028,15 +1026,14 @@ impl Session {
 
     /// The parameters of the request page as BC returns them from `RunRequestPage`: the report's
     /// options (the controls bound to variables) and the view of every data item.
-    /// `seeded`: the page opened with a parameters text. `vetoed`: the page closed as `RequestClosed::Vetoed`, the text has the
-    /// data items and no options (corpus-pr3194:"QCL Ext Tests"/Params_Leave).
-    pub(crate) fn request_parameters(
+    /// `seeded`: the page opened with a parameters text. The text after `RequestClosed::Vetoed` is
+    /// `reports/parameters_after_run.rs`.
+    fn request_parameters(
         &mut self,
         inst: &Inst,
         exts: &[(usize, Inst)],
         object: usize,
         seeded: bool,
-        vetoed: bool,
     ) -> Result<String, Signal> {
         let engine = self.engine();
         let o = &engine.program.objects[object];
@@ -1046,8 +1043,7 @@ impl Session {
         // The base report's controls come first, then each report extension's, whatever place the extension gave them on the
         // page: an `addfirst(Content)` control is written after the base's (corpus:"LT OR RpExt Own Record"/RunRequestPage_OwnRecordControls_ParametersText
         // `BaseVal` before `Params."Per Zone"`, corpus PR 1202; corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls `OwnVal` of the first extension before `Own2` of the second).
-        let in_text = |c: &&ir::Control| !vetoed || c.kind == ir::ControlKind::DataItem;
-        let mut ordered: Vec<&ir::Control> = page.controls.iter().filter(in_text).collect();
+        let mut ordered: Vec<&ir::Control> = page.controls.iter().collect();
         ordered.sort_by_key(|c| {
             c.owner
                 .map(|e| exts.iter().position(|(o, _)| *o == e).map_or(usize::MAX, |p| p + 1))
@@ -1099,11 +1095,7 @@ impl Session {
                         }
                     };
                     let view = self.parameter_view(&rec)?;
-                    items.push_str(&format!(
-                        "<DataItem name=\"{}\">{}</DataItem>",
-                        xml_escape(&c.name),
-                        xml_text(&view)
-                    ));
+                    items.push_str(&data_item_element(&c.name, &view));
                 }
                 // A field of the request page's SourceTable is not in the text
                 // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
@@ -1130,7 +1122,6 @@ impl Session {
                 _ => {}
             }
         }
-        let id = o.id.map_or(String::new(), |i| i.to_string());
         // A page with no option control has no `Options` element
         // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
         let options = if options.is_empty() {
@@ -1141,13 +1132,6 @@ impl Session {
         // A report without data items has no `DataItems` element (reports/Y14ReportSubstitute.al:225, :276, corpus
         // master). Without options as well the text is not pinned by a test.
         let items = if items.is_empty() {
-            if vetoed {
-                // corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave
-                let name = xml_escape(&o.name);
-                return Ok(format!(
-                    "{PARAMETERS_DECLARATION}<ReportParameters name=\"{name}\" id=\"{id}\" />"
-                ));
-            }
             if options.is_empty() {
                 return unsupported("the parameters of a report with no option and no data item (not pinned)");
             }
@@ -1155,10 +1139,7 @@ impl Session {
         } else {
             format!("<DataItems>{items}</DataItems>")
         };
-        Ok(format!(
-            "{PARAMETERS_DECLARATION}<ReportParameters name=\"{}\" id=\"{id}\">{options}{items}</ReportParameters>",
-            xml_escape(&o.name)
-        ))
+        Ok(parameters_element(o, &format!("{options}{items}")))
     }
 
     /// Loads a parameters string into the request page before it opens: the report's options and
@@ -1654,6 +1635,26 @@ fn xml_escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// One `DataItem` element of a parameters text: the data item `name` with its `view`.
+pub(crate) fn data_item_element(name: &str, view: &str) -> String {
+    format!("<DataItem name=\"{}\">{}</DataItem>", xml_escape(name), xml_text(view))
+}
+
+/// The parameters text of report `object` around `content`, the `Options` and `DataItems` elements; without either the root is
+/// an empty element (corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave).
+pub(crate) fn parameters_element(object: &ir::Object, content: &str) -> String {
+    let id = object.id.map_or(String::new(), |i| i.to_string());
+    let root = format!(
+        "{PARAMETERS_DECLARATION}<ReportParameters name=\"{}\" id=\"{id}\"",
+        xml_escape(&object.name)
+    );
+    if content.is_empty() {
+        format!("{root} />")
+    } else {
+        format!("{root}>{content}</ReportParameters>")
+    }
 }
 
 /// One `Field` element of `<Options>`. An empty value is an empty element, `<Field name="TxtVal" />`, for Text, Code, Date, Time
