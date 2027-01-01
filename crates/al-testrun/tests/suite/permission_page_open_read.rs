@@ -20,6 +20,11 @@ page 51550 "PO List"
     begin
         if Extra.Get(Rec.Code) then;
     end;
+
+    procedure Narrow()
+    begin
+        Rec.SetFilter(Code, 'A');
+    end;
 }
 page 51551 "PO Card"
 {
@@ -29,6 +34,10 @@ page 51551 "PO Card"
     var Extra: Record "PO Extra";
     begin
         if Extra.Get(Rec.Code) then;
+    end;
+
+    procedure Nothing()
+    begin
     end;
 }
 
@@ -180,6 +189,40 @@ codeunit 51551 "PO Tests"
         Expect('Sorry, the current permissions prevented the action. (TableData 51551 PO Extra Read: main)', 'ClientPageAbort:FormAbort');
     end;
 
+    local procedure NarrowedList(var P: TestPage "PO List")
+    var Opening: Page "PO List";
+    begin
+        Opening.Narrow();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    local procedure UsedCard(var P: TestPage "PO Card")
+    var Opening: Page "PO Card";
+    begin
+        Opening.Nothing();
+        P.Trap();
+        Opening.Run();
+    end;
+
+    [Test]
+    procedure RunAfterAListProcedureCloses()
+    var P: TestPage "PO List";
+    begin
+        Arrange();
+        asserterror NarrowedList(P);
+        Expect('Page PO List has to close.', 'FormAbort:Permission');
+    end;
+
+    [Test]
+    procedure RunAfterACardProcedureCloses()
+    var P: TestPage "PO Card";
+    begin
+        Arrange();
+        asserterror UsedCard(P);
+        Expect('Page PO Shown has to close.', 'FormAbort:Permission');
+    end;
+
     [ModalPageHandler]
     procedure ListHandler(var P: TestPage "PO List")
     begin
@@ -260,4 +303,12 @@ fn a_run_modal_from_a_procedure_is_a_page_abort() {
 #[test]
 fn a_run_modal_in_the_asserterror_frame_is_a_page_abort() {
     passes("SameFrameRunModalIsAPageAbort");
+}
+#[test]
+fn a_run_after_a_list_procedure_closes() {
+    passes("RunAfterAListProcedureCloses");
+}
+#[test]
+fn a_run_after_a_card_procedure_closes() {
+    passes("RunAfterACardProcedureCloses");
 }
