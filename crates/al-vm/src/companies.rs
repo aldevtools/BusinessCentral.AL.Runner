@@ -18,7 +18,7 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
-use corpus_other_company::CORPUS_OTHER_COMPANY;
+use corpus_other_company::{CORPUS_OTHER_COMPANY, names_company_row};
 use std::rc::Rc;
 
 mod corpus_other_company;
@@ -91,7 +91,7 @@ impl Session {
     /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the
     /// session company's row in install code.
     pub(crate) fn refuse_selected_company_rename(
-        &self,
+        &mut self,
         temporary: bool,
         t: &TableDef,
         old: &[Value],
@@ -117,6 +117,7 @@ impl Session {
                     "renaming the session company {from} in install code is not supported (ADR-046)"
                 ));
             }
+            self.note_company_gone(&from);
         }
         Ok(())
     }
@@ -643,7 +644,7 @@ impl Session {
     /// DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty without).
     /// A session in another company does not delete the row of the test's company either: the test goes on in it.
     pub(crate) fn before_company_row_delete(&mut self, name: &str, _run_trigger: bool) -> Result<(), Signal> {
-        let of_the_test = self.works_elsewhere() && self.companies.first().is_some_and(|c| c == name);
+        let of_the_test = self.works_elsewhere() && self.companies.first().is_some_and(|c| names_company_row(name, c));
         if of_the_test || (!self.cx.company.is_empty() && name == &*self.cx.company) {
             return unsupported("Delete of the session company's row in the Company table (not pinned)");
         }

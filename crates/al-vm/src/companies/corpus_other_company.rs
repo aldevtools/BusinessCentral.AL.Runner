@@ -10,6 +10,7 @@
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
+use al_builtins::collation::without_trailing_blanks;
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
 
@@ -50,13 +51,18 @@ const MEASURED_APPS: [&str; 5] = [
     "23de40a6-dfe8-4f80-80db-d70f83ce8caf",
 ];
 
+/// Whether the text `name` is the key of the Company row of `company`: a text key ignores trailing blanks.
+pub(super) fn names_company_row(name: &str, company: &str) -> bool {
+    without_trailing_blanks(name) == company
+}
+
 impl Session {
-    /// The Company row `company` was deleted: [`CORPUS_OTHER_COMPANY`] is no longer the company of the database, also when a
-    /// row takes the name again. The mark is the written mark of the Company table (`MemStore::note_written`), which a
-    /// rollback undoes and every copy of the store carries. A rename of a declared company is refused
-    /// (`refuse_selected_company_rename`).
-    pub(super) fn note_company_gone(&mut self, company: &str) {
-        if company == CORPUS_OTHER_COMPANY
+    /// The Company row of `name` was deleted or renamed: [`CORPUS_OTHER_COMPANY`] is no longer the company of the database,
+    /// also when a row takes the name again. The mark is the written mark of the Company table (`MemStore::note_written`),
+    /// which a rollback undoes and every copy of the store carries. A rename by the exact name of a declared company is
+    /// refused before (`refuse_selected_company_rename`).
+    pub(super) fn note_company_gone(&mut self, name: &str) {
+        if names_company_row(name, CORPUS_OTHER_COMPANY)
             && let Some(t) = self.company_table()
         {
             self.store.note_written(t.object);

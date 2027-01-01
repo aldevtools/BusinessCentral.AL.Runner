@@ -38,6 +38,18 @@ codeunit 50160 "NB ET Tests"
     end;
 
     [Test]
+    procedure Swept_Empty_Table_Written_First()
+    var
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany(Other());
+        Setup.Insert();
+        if Setup.Count() <> 1 then
+            Error('rows %1', Setup.Count());
+        Setup.Delete();
+    end;
+
+    [Test]
     procedure Pinned_Empty_Table()
     var
         Setup: Record "General Ledger Setup";
@@ -150,6 +162,26 @@ codeunit 50150 "NB ET Deleted Empty Table"
         Setup.ChangeCompany('My Company');
         if Company.Get('My Company') then
             Company.Delete();
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+}
+
+// The key of a text ignores trailing blanks, so this deletes the row "My Company" too.
+codeunit 50153 "NB ET Deleted By Padded Name"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Swept_Empty_Table_After_A_Delete_With_A_Blank()
+    var
+        Company: Record Company;
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany('My Company');
+        Company.Name := 'My Company ';
+        Company.Delete();
         if Setup.Count() <> 0 then
             Error('rows %1', Setup.Count());
     end;
