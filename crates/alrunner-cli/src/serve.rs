@@ -1728,6 +1728,8 @@ mod tests {
         event.assumptions = marks;
         let line = event_line(&event);
         assert_eq!(line["flagged"], true, "{line:?}");
+        // Al-runner issue 12835: the line names the ids.
+        assert_eq!(line["assumptions"], json!(["no-client-session"]), "{line:?}");
         let row = doc["tests"][0].as_object().unwrap().clone();
         assert_eq!(test_line(row), line, "the serve line is the output-json row");
         // Al-runner issue 9914: a skipped row is flagged on its line too.
