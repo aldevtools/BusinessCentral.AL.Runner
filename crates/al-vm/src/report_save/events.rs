@@ -34,7 +34,8 @@ const REPORT_MANAGEMENT_EVENTS: &[&str] = &[
     "onfetchreportlayoutbycode",
 ];
 
-/// The forwards of ReportManagement whose raise no cell measures: OnGetFilename (no cell subscribes to GetFilename), and
+/// The forwards of ReportManagement whose raise no cell measures here: OnGetFilename (measured only for a run, where
+/// `report_placeholder::later_events` raises it), and
 /// the merger and print-ready events (the RDLC cells of corpus:"LT V Platform Event Tests"/PW_RaisedEvents_RunRunModal log
 /// neither; no other layout is measured). While one is heard, ReportManagement's own subscribers count like any other.
 const UNMEASURED_FORWARDS: &[&str] = &["ongetfilename", "oncustomdocumentmergerex", "onafterdocumentprintready"];
@@ -107,7 +108,7 @@ impl Session {
     ///
     /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard,
     /// another subscriber to the platform event GetFilename, or [`Session::report_management_state_unmeasured`].
-    /// GetFilename is not raised and no list of refused events has it, so a run that goes on would skip it silently.
+    /// Where GetFilename is not raised no list of refused events has it, so a run that goes on would skip it silently.
     pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
         let own = self.report_management_object();
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {
