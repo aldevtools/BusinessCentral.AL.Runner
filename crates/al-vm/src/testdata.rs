@@ -864,6 +864,14 @@ impl Backing for TestBacking {
     }
 }
 
+/// The host of a new session: in a run with test data it works in the restored company.
+pub(crate) fn session_host(engine: &Engine, host: al_host::Host) -> al_host::Host {
+    match &engine.test_data {
+        Some(td) => host.in_company(td.provider.company()),
+        None => host,
+    }
+}
+
 /// The last row version of the restored database, 0 without one. A session's rows sort after the restored rows, as on
 /// BC, where the counter is database wide (`TableProvider::last_row_version`).
 pub(crate) fn restored_row_version(engine: &Engine) -> i64 {
