@@ -1,0 +1,85 @@
+# key	entry
+NB TA Search Tests::Codeunits_Contains_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_IndexOf_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_LastIndexOf_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Remove_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Remove_Statement	ASSUMED unassigned-interface-read
+NB TA Search Tests::TableExtension_Unset	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_Plain	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainClearsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainOtherCodeunit	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainRaises	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainSetsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_PlainStatement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryArrayElement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryClearsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryDividesByZero	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryFormat	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryFunctionResult	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryRaises	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TrySetsTheVariable	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryStatement	ASSUMED unassigned-interface-read
+NB TA Later Tests::Later_TryVariant	ASSUMED unassigned-interface-read
+NB TA Tests::ArrayElement	ASSUMED unassigned-interface-read
+NB TA Tests::ClearedVariable	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_CallOnUnset	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_Format	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_ListContains	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_OtherCodeunitProcedure	ASSUMED unassigned-interface-read
+NB TA Tests::Deeper_PlainProcedureOfArgument	ASSUMED unassigned-interface-read
+NB TA Tests::EarlierArgumentCalls	ASSUMED unassigned-interface-read
+NB TA Tests::FunctionResult_NeverAssigned	ASSUMED unassigned-interface-read
+NB TA Tests::GlobalVariable	ASSUMED unassigned-interface-read
+NB TA Tests::InExit	ASSUMED unassigned-interface-read
+NB TA Tests::InExpression_And	ASSUMED unassigned-interface-read
+NB TA Tests::InExpression_Or	ASSUMED unassigned-interface-read
+NB TA Tests::InIf	ASSUMED unassigned-interface-read
+NB TA Tests::InIfNot	ASSUMED unassigned-interface-read
+NB TA Tests::InsideTryFunctionBody	ASSUMED unassigned-interface-read
+NB TA Tests::LaterArgumentCalls	ASSUMED unassigned-interface-read
+NB TA Tests::Local_IgnoringBody	ASSUMED unassigned-interface-read
+NB TA Tests::Local_UsingBody	ASSUMED unassigned-interface-read
+NB TA Tests::OtherCodeunit	ASSUMED unassigned-interface-read
+NB TA Tests::RepeatedCall	ASSUMED unassigned-interface-read
+NB TA Tests::TableProcedure	ASSUMED unassigned-interface-read
+NB TA Tests::VariantParameter	ASSUMED unassigned-interface-read
+Try Argument Repro::UnsetInterface_IsTrapped	ASSUMED unassigned-interface-read
+Try Argument Repro::UnsetInterface_IsTrapped_InIf	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_InPlain	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_Statement	ASSUMED unassigned-interface-read
+NB TA Tests::Nested_ThroughProcedure	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_OnUnset	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_OnUnsetLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_PlainLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_PlainLaterRaises	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnset	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnsetLater	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Method_ResultUnsetLaterRaises	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Page_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Page_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Query_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Query_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Report_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Report_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Table_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::Table_Own	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::XmlPort_Called	ASSUMED unassigned-interface-read
+TAE Object Kind Tests::XmlPort_Own	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_AndArgumentUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_AssignedArgumentUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_CallOnUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_InIfNot	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_IndexFromUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_IntoVariable	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_ProcedureResultUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_ProcedureTakesUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_RecordIndexFromUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Receiver_UnsetBeforeArgumentCalls	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_Contains	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_InUnset	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_IndexOf	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_LastIndexOf	ASSUMED unassigned-interface-read
+TAE Receiver Tests::Search_Remove	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Body	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_BodyStatement	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_BodyDropped	ASSUMED unassigned-interface-read
