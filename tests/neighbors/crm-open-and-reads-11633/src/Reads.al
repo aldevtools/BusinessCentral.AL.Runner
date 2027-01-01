@@ -328,6 +328,35 @@ codeunit 50926 "NCO Open Tests"
         Lib.Same(Format(Row.Insert(false, true)) + Format(Row.Count()), 'Yes5');
     end;
 
+    [Test] procedure SetLoadFields_Temporary_Result()
+    var
+        Temp: Record "NCO Row" temporary;
+    begin
+        Lib.Same(Format(Temp.SetLoadFields(Name)), 'No');
+    end;
+
+    [Test] procedure SystemId_Filter_Null()
+    var
+        Row: Record "NCO Row";
+        Empty: Guid;
+    begin
+        Lib.Seed();
+        Row.SetRange(SystemId, Empty);
+        Lib.Same(Format(Row.Count()), '3');
+    end;
+
+    [Test] procedure SystemId_Filter_GivenNotKept()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.K := Lib.IdOf(7);
+        Row.SystemId := Lib.IdOf(9);
+        Row.Insert();
+        Row.SetRange(SystemId, Lib.IdOf(9));
+        Lib.Same(Format(Row.Count()), '1');
+    end;
+
     [Test] procedure SystemId_IntoTemporary()
     var
         Row: Record "NCO Row";

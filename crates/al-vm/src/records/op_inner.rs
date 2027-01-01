@@ -434,7 +434,7 @@ impl Session {
                 if let (Some(i), Some(Value::Guid(g))) = (id_slot, &set_by_code)
                     && *g == [0; 16]
                     && !rec.borrow().temporary
-                    && !self.crm_rows_without_system_id(rec)
+                    && !self.crm_keeps_null_system_id(rec)
                 {
                     let ext = run
                         && (!self.ext_triggers(&t, "OnBeforeInsert").is_empty()

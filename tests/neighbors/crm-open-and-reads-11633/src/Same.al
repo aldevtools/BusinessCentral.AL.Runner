@@ -91,4 +91,73 @@ codeunit 50925 "NCO Same Tests"
         Row.Delete();
         Lib.Same(Format(Row.Count()), '2');
     end;
+
+    // InsertWithSystemId keeps the id in every table: it is read without the assumption.
+    [Test] procedure Insert_Kept_Read_Clean()
+    var
+        Row: Record "NCO Row";
+    begin
+        InsertKept(Row);
+        Lib.Same(Format(Row.SystemId = Lib.IdOf(9)), 'Yes');
+    end;
+
+    [Test] procedure Insert_Kept_Get_Clean()
+    var
+        Row: Record "NCO Row";
+        Other: Record "NCO Row";
+    begin
+        InsertKept(Row);
+        Other.Get(Row.K);
+        Lib.Same(Format(Other.SystemId = Lib.IdOf(9)), 'Yes');
+    end;
+
+    [Test] procedure Insert_Kept_Filter_Clean()
+    var
+        Row: Record "NCO Row";
+        Other: Record "NCO Row";
+    begin
+        InsertKept(Row);
+        Other.SetRange(SystemId, Lib.IdOf(9));
+        Lib.Same(Format(Other.Count()), '1');
+    end;
+
+    local procedure InsertKept(var Row: Record "NCO Row")
+    begin
+        Lib.Connect('A');
+        Row.K := Lib.IdOf(1);
+        Row.SystemId := Lib.IdOf(9);
+        Row.Insert(false, true);
+    end;
+
+    // A temporary record of any table loads whole rows.
+    [Test] procedure Temporary_SetLoadFields_Clean()
+    var
+        Temp: Record "NCO Row" temporary;
+    begin
+        AddTemp(Temp);
+        Temp.SetLoadFields(Name);
+        Temp.Get(Lib.IdOf(1));
+        Lib.Same(Temp.Name + Format(Temp.Amount) + Format(Temp.AreFieldsLoaded(Amount)), 'one30Yes');
+    end;
+
+    local procedure AddTemp(var Temp: Record "NCO Row" temporary)
+    begin
+        Temp.K := Lib.IdOf(1);
+        Temp.Name := 'one';
+        Temp.Amount := 30;
+        Temp.Insert();
+        Clear(Temp);
+    end;
+
+    [Test] procedure Insert_Kept_Filter_AmongOthers_Clean()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.K := Lib.IdOf(7);
+        Row.SystemId := Lib.IdOf(9);
+        Row.Insert(false, true);
+        Row.SetRange(SystemId, Lib.IdOf(9));
+        Lib.Same(Format(Row.Count()), '1');
+    end;
 }

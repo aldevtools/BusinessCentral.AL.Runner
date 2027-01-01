@@ -3,14 +3,15 @@
 //! CrmRecordRefOpen.al (codeunit "REC CrmOpen Tests") and its neighbors measure. Entry points: `crm_open_check`,
 //! `crm_record_read_check`.
 
-use super::{MUST_REGISTER, is_stored_crm};
+use super::{CrmStore, MUST_REGISTER, is_stored_crm};
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_fields::ValueMark;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RecordState, RtType, Value};
 use al_data::{FieldDef, TableDef};
 
 /// The search words of `Find` that are measured; without a word it searches the key in the buffer.
@@ -127,15 +128,16 @@ impl Session {
         Ok(())
     }
 
-    /// Whether `rec` is of a CRM table, stored or temporary: `SetLoadFields` and `AddLoadFields` ask for nothing there and answer false,
-    /// and every read loads the whole row (the SetLoadFieldsThen tests; Conn_StoredRec_SetLoadFields_KeepsEveryFieldLoaded and
-    /// TempRec_SetLoadFields_KeepsEveryFieldLoaded of ByValueSubscriberCrmTests.al).
+    /// Whether `rec` is of a CRM table, stored or temporary, where `SetLoadFields` of fields asks for nothing and answers false
+    /// (Temporary_SetLoadFields), and every read loads the whole row (the SetLoadFieldsThen tests;
+    /// Conn_StoredRec_SetLoadFields_KeepsEveryFieldLoaded of ByValueSubscriberCrmTests.al). A temporary record of any table loads whole
+    /// rows, so there only the answer rests on the assumption.
     pub(crate) fn crm_loads_whole_rows(&self, rec: &Rec) -> bool {
-        let crm = rec.borrow().crm;
-        if crm {
+        let r = rec.borrow();
+        if r.crm && (!r.temporary || self.ret_used) {
             assume(Assumption::CrmOpenAndRecordReads);
         }
-        crm
+        r.crm
     }
 
     /// `AreFieldsLoaded` of `rec`, by the record or by a RecordRef, answers as on any table.
@@ -152,8 +154,50 @@ impl Session {
         is_stored_crm(rec)
     }
 
-    /// The buffer of `rec`, which an Insert writes as it is: its SystemId rests on the assumption.
-    pub(crate) fn mark_crm_system_id(&self, rec: &Rec) {
+    /// Insert writes the buffer of `rec` with the SystemId it has. An id that InsertWithSystemId (`keep`) keeps is kept in every table; any
+    /// other rests on the assumption. The store remembers which, for the reads of the row.
+    pub(crate) fn crm_system_id_inserted(&mut self, rec: &Rec, keep: bool) {
+        let Some(at) = self.engine.table_facts[rec.borrow().table as usize].assumed_column else {
+            return;
+        };
+        let id = rec.borrow().fields[at].clone();
+        let Value::Guid(id) = id else { return };
+        let kept = keep && id != [0; 16];
+        let registration = self.crm_registration_of(rec);
+        if let Some((_, s)) = registration.and_then(|r| self.crm_stores.stores.get_mut(&r)) {
+            *s.system_ids.entry(id).or_insert(true) &= kept;
+        }
+        if !kept {
+            self.mark_crm_system_id(rec);
+        }
+    }
+
+    /// Whether an Insert of `rec` stores the null SystemId its trigger left in the buffer, which rests on the assumption.
+    pub(crate) fn crm_keeps_null_system_id(&self, rec: &Rec) -> bool {
+        let crm = self.crm_rows_without_system_id(rec);
+        if crm {
+            self.mark_crm_system_id(rec);
+        }
+        crm
+    }
+
+    /// The store whose rows `r`, a stored record of a CRM table, reads.
+    fn crm_store_of(&self, r: &RecordState) -> Option<&CrmStore> {
+        let id = (r.crm_opened.registration().map(|own| own.id)).or_else(|| self.crm_default_id())?;
+        self.crm_stores.stores.get(&id).map(|(_, s)| s)
+    }
+
+    /// Whether each row Insert wrote with the SystemId `id` into the store of `r` has it by InsertWithSystemId: it rests on no assumption.
+    pub(crate) fn crm_system_id_kept(&self, r: &RecordState, id: &Value) -> bool {
+        let Value::Guid(id) = id else { return false };
+        r.crm
+            && self
+                .crm_store_of(r)
+                .is_some_and(|s| s.system_ids.get(id) == Some(&true))
+    }
+
+    /// The SystemId in the buffer of `rec` rests on the assumption.
+    fn mark_crm_system_id(&self, rec: &Rec) {
         let at = self.engine.table_facts[rec.borrow().table as usize].assumed_column;
         let mark = at.and_then(|at| ValueMark::on([at], Assumption::CrmOpenAndRecordReads));
         rec.borrow_mut().fields.set_value_mark(mark);
@@ -165,9 +209,21 @@ impl Session {
         let Some(at) = self.engine.table_facts[r.table as usize].assumed_column else {
             return;
         };
-        let declared = t.keys.get(r.key).is_some_and(|k| k.contains(&at));
-        if declared || r.filters.iter().any(|f| f.field == at) || r.adhoc.as_ref().is_some_and(|(_, k)| k.contains(&at))
-        {
+        let ids = self.crm_store_of(&r).map(|s| &s.system_ids);
+        if ids.is_none_or(|ids| ids.values().all(|kept| *kept)) {
+            return;
+        }
+        // A filter on one id leaves out every row with another, so it only rests on the rows that have this one.
+        let other_id = |e: &FilterExpr| match e {
+            FilterExpr::Eq(Value::Guid(id)) => ids.and_then(|ids| ids.get(id)) != Some(&false),
+            FilterExpr::Range(Some(Value::Guid(from)), Some(Value::Guid(to))) => {
+                from == to && ids.and_then(|ids| ids.get(from)) != Some(&false)
+            }
+            _ => false,
+        };
+        let sorted = t.keys.get(r.key).is_some_and(|k| k.contains(&at))
+            || r.adhoc.as_ref().is_some_and(|(_, k)| k.contains(&at));
+        if sorted || r.filters.iter().any(|f| f.field == at && !other_id(&f.expr)) {
             assume(Assumption::CrmOpenAndRecordReads);
         }
     }

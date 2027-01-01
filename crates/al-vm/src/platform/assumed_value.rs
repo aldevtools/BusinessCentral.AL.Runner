@@ -406,6 +406,9 @@ impl Session {
         if !may_be_assumed(row.get(at)) || matches!(row[at], Value::Integer(_)) && !no_field_zero(t, row) {
             return None;
         }
+        if self.crm_system_id_kept(r, &row[at]) {
+            return None;
+        }
         let a = database_row_assumption(&self.engine, r.table as usize, row)?;
         ValueMark::on([at], a)
     }

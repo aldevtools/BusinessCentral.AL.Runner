@@ -1690,7 +1690,7 @@ impl Session {
             return;
         }
         if self.crm_rows_without_system_id(rec) {
-            return self.mark_crm_system_id(rec);
+            return self.crm_system_id_inserted(rec, keep);
         }
         if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_000) {
             let mut r = rec.borrow_mut();
@@ -1891,7 +1891,7 @@ impl Session {
         let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
+        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary && !self.crm_loads_whole_rows(rec) {
             self.note_partial_fetch(rec, &row, via_get)?;
             if let Some(b) = &mut rec.borrow_mut().load.buffer {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));

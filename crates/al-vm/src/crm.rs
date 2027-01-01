@@ -51,6 +51,8 @@ pub(crate) struct CrmStore {
     written: bool,
     /// What came after a write.
     after: AfterWrite,
+    /// The SystemIds Insert wrote, and whether InsertWithSystemId kept the id each time (`crm/record_reads.rs`).
+    system_ids: HashMap<[u8; 16], bool>,
 }
 
 /// The rollback that came after a write to a connection's rows.
@@ -72,6 +74,7 @@ impl Default for CrmStore {
             uncommitted: false,
             written: false,
             after: AfterWrite::Nothing,
+            system_ids: HashMap::new(),
         }
     }
 }
@@ -157,6 +160,7 @@ impl Session {
                     uncommitted,
                     written,
                     after,
+                    system_ids: _,
                 } = s;
                 (name_of(r), store.change_counter(), *uncommitted, *written, *after)
             })
