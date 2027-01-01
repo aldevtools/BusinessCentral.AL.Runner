@@ -8,3 +8,6 @@ xmlns manager state	rule
 xmlns table given	rule
 # gate: al-vm/src/bgsession.rs, failed_session_served
 boundary	cells	StartSession, rows uncommitted|StartSession, a row committed
+# gate: al-vm/src/bgsession.rs, bg_sequence_called and bg_numbers_stay. Range, Exists and Current and every position of a call
+# are served by standalone cells (probe-facts.tsv, comment rows); Insert, Restart, Delete and an asserterror after a number are not.
+number call	cells	Next

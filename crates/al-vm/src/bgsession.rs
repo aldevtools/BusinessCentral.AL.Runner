@@ -333,8 +333,13 @@ impl Session {
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
-        if failed && self.writes_pending() {
-            self.rollback_failed_run();
+        if failed {
+            // Before the rollback below, which is the session's own and not one it went on after.
+            let numbers_stay = self.bg_numbers_stay();
+            self.background_notes.unmeasured |= !numbers_stay;
+            if self.writes_pending() {
+                self.rollback_failed_run();
+            }
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
         let session_error = self.park_last_error();
@@ -508,10 +513,9 @@ impl Session {
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
     /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
-    /// argument). A number NumberSequence.Next took stays taken
-    /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
-    /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
-    /// writes before it) keeps main's answer.
+    /// argument). A number NumberSequence.Next or Range took stays taken ([`BgNotes`]), also in a session that ends with an
+    /// `uncatchable` error (assumption `failed-session-number-stays`); Exists and Current change nothing. A Restart, Delete or
+    /// Insert, which is rolled back by a rule of its own that depends on the writes before it, keeps main's answer.
     fn failed_session_served(
         &mut self,
         e: &AlError,
@@ -542,14 +546,10 @@ impl Session {
         // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
         // an empty one and every other kind are measured with a Record handed over only.
         let measured_record = plain_record || (no_record && (uncatchable_measured || e.bare_literal));
-        // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
-        // assumption for its error): after the first one only guarded runs rolled back, and the session's own end, which is
-        // a guarded run's too unless the error was `uncatchable`.
-        let numbers_stay = self.bg_numbers_stay(u64::from(uncatchable));
         let notes = std::mem::take(&mut self.background_notes);
         let measured_error = measured_error
             || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);
-        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
+        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured;
         let target = self.engine.target.as_ref();
         // Without a Record, the `Error` cells were read on fewer majors than the rest.
         let majors = if no_record && !uncatchable {
@@ -583,7 +583,7 @@ impl Session {
         let target = self.engine.target.as_ref();
         notes.call_measured
             && !notes.unmeasured
-            && self.bg_numbers_stay(0)
+            && self.bg_numbers_stay()
             && self.bg_media_rollback_measured()
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target))
     }
@@ -617,10 +617,11 @@ impl Session {
         }
     }
 
-    /// Whether the numbers the session took stay taken: of the rollbacks since the first, `own` were not a guarded run's.
-    fn bg_numbers_stay(&self, own: u64) -> bool {
+    /// Whether the numbers the session took so far stay taken by a cell: since the first, only failed guarded runs rolled back.
+    /// An `Error` that ends the session is one of those (the session's own guarded run).
+    fn bg_numbers_stay(&self) -> bool {
         let taken_at = self.background_notes.taken_at;
-        taken_at.is_none_or(|t| t + own == self.bg_other_rollbacks())
+        taken_at.is_none_or(|t| t == self.bg_other_rollbacks())
     }
 
     /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a

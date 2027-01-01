@@ -52,6 +52,10 @@ codeunit 61218 "CXM Number Session"
                 Number := NumberSequence.Current('CXM-N');
             'F':
                 if Codeunit.Run(Codeunit::"CXM Number Inner") then;
+            'G':
+                if Codeunit.Run(Codeunit::"CXM Number Declares") then;
+            'A':
+                asserterror Codeunit.Run(Codeunit::"CXM Number Declares");
             'C':
                 Commit();
             'W':
@@ -76,6 +80,16 @@ codeunit 61219 "CXM Number Inner"
     begin
         Number := NumberSequence.Next('CXM-N');
         Error('inner');
+    end;
+}
+
+codeunit 61220 "CXM Number Declares"
+{
+    trigger OnRun()
+    var
+        Declare: Codeunit "CXM Declare";
+    begin
+        Declare.Declare();
     end;
 }
 
@@ -180,5 +194,20 @@ codeunit 61217 "CXM Number Tests"
     procedure NextInAGuardedRunThatFails()
     begin
         All('FW', 'Yes N2 M1 S1 rows0');
+    end;
+
+    // No cell of its own: a guarded run and asserterror let the xmlns error out (the boundary cells), and it ends the session.
+    [Test]
+    procedure NextThenXmlnsInAGuardedRun()
+    begin
+        One('XNG', false, 'Yes N2 M1 S1 rows0');
+        One('XNWCG', true, 'Yes N2 M1 S1 rows1');
+    end;
+
+    [Test]
+    procedure NextThenXmlnsUnderAssertError()
+    begin
+        One('XNA', false, 'Yes N2 M1 S1 rows0');
+        One('XNWCA', true, 'Yes N2 M1 S1 rows1');
     end;
 }

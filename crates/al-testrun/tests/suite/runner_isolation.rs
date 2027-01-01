@@ -667,7 +667,7 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
 // A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
 // BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus PR 2471
 // BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
-// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady, an error raised by TestField,
+// write and two Commits) and refused, as before, for what is not served (a NumberSequence.Insert, SetTaskReady, an error raised by TestField,
 // a Timeout).
 const FAILED_SESSION: &str = r#"
 codeunit 50756 "Failing Row Writer"
@@ -683,7 +683,7 @@ codeunit 50757 "Two Kinds Writer"
 codeunit 50759 "Number Sequence Writer"
 {
     TableNo = "Row";
-    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); if NumberSequence.Exists('NS') then; Error('session fails'); end;
+    trigger OnRun() var R: Record "Row"; begin R.K := 'SESSION-A'; R.Insert(); NumberSequence.Insert('NS', 1, 1); Error('session fails'); end;
 }
 codeunit 50760 "Test Field Writer"
 {

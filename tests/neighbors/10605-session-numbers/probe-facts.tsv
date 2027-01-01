@@ -1,0 +1,14 @@
+# axis	value	cell
+number call	Next	corpus-pr2405:"TxB Session Tests"/Session_StartSession_TwoInsertsThenError_NoRowStays
+number call	Insert, Restart or Delete	NOT MEASURED in the corpus: undone at the session's end (standalone app, al-runner issue 10605); the runner does not undo an Insert there, main's answer stays
+number call	Next, then a caught asserterror	NOT MEASURED main's answer stays
+# Standalone cells on a local BC of the 28 series minor 5, no corpus case yet (a follow-up of corpus PR 3241). Comment rows: a data
+# row takes a corpus citation only. Each cell: with the xmlns error and with Error, with no Record and with one, the same in all four.
+# number call	Range (count 3)	standalone RANGE: the number after is 4
+# number call	Exists, Current	standalone EXISTS, CURRENT: the number after is 1
+# number position	no write at all	standalone N
+# number position	before, between, after writes	standalone NW, NNW, NWN, WN, WNN
+# number position	around Commits	standalone NC, NCW, NWC, NWCW, NCNW, WCN, WCWN, WNCW, WNCWN
+# number position	two sequences	standalone ABW, WAB, AWB
+# number position	in a guarded Codeunit.Run that fails, that ends clean	standalone INNERFAIL, INNERCLEAN
+# number sequence	CompanySpecific = false	standalone SHARED

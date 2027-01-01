@@ -146,6 +146,31 @@ codeunit 50791 "SR Number Then Read"
         if Info.Name() = '' then;
     end;
 }
+codeunit 50795 "SR Numbers Then Xmlns"
+{
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+    begin
+        if NumberSequence.Exists('SR-NUMBERS') then;
+        if NumberSequence.Range('SR-NUMBERS', 3) = 0 then;
+        Commit();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        if NumberSequence.Current('SR-NUMBERS') = 0 then;
+        Res.Name := 'number';
+        Res.Insert();
+        asserterror Codeunit.Run(Codeunit::"SR Declares");
+    end;
+}
+codeunit 50796 "SR Declares"
+{
+    trigger OnRun()
+    var
+        Names: XmlNamespaceManager;
+    begin
+        Names.AddNamespace('xmlns', 'urn:own');
+    end;
+}
 codeunit 50785 "SR Tests"
 {
     Subtype = Test;
@@ -263,6 +288,15 @@ codeunit 50785 "SR Tests"
         Sequence();
         Row.Get(10);
         if not StartSession(Sid, Codeunit::"SR Number Then Error", CompanyName(), Row) then Error('not started');
+    end;
+    [Test] procedure NumbersThenXmlns()
+    var
+        Sid: Integer;
+    begin
+        Sequence();
+        if not StartSession(Sid, Codeunit::"SR Numbers Then Xmlns") then Error('not started');
+        Expect('');
+        if NumberSequence.Next('SR-NUMBERS') <> 5 then Error('a number came back');
     end;
     [Test] procedure RestartThenXmlns()
     var
@@ -525,12 +559,12 @@ codeunit 50785 "SR Around Tests"
     }
 }
 
-/// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error
-/// (assumption `failed-session-number-stays`).
+/// A number taken in a session stays taken whether the session ends with `Error`, with the `ModuleInfo` read's error or with
+/// the reserved-prefix error, wherever the call stands (assumption `failed-session-number-stays`).
 #[test]
-fn a_number_taken_in_a_session_stays_taken_for_both_endings() {
+fn a_number_taken_in_a_session_stays_taken_for_every_ending() {
     let r = results();
-    for test in ["NumberThenError", "NumberThenRead"] {
+    for test in ["NumberThenError", "NumberThenRead", "NumbersThenXmlns"] {
         let run = of(&r, test);
         assert_eq!(run.1, Outcome::Pass, "{r:?}");
         assert!(run.2.contains(&"failed-session-number-stays"), "{run:?}");
