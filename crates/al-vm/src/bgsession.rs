@@ -332,8 +332,8 @@ impl Session {
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
-        // A Timeout of 0 or less does not stop a session that takes no time.
-        let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t.max(1));
+        // A Timeout of 0 or less does not stop a session that ends by itself; one that waits is refused below.
+        let reached_timeout = timeout_ms.is_some_and(|t| t > 0 && self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
         if failed && self.writes_pending() {
             self.rollback_failed_run();
