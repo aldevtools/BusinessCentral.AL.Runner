@@ -214,7 +214,12 @@ impl Session {
 
     /// Whether a subscriber of the table's events or, with RunTrigger, a trigger of the table or
     /// of a table extension for the operation makes bulk write `method` run code for each row.
-    fn bulk_row_code_declared(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn bulk_row_code_declared(
+        &mut self,
+        rec: &Rec,
+        method: RecordOp,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let (_, triggers, _) = bulk_row_code(method);
         let declared = |name: &&str| self.table_trigger(&t, name).is_some() || !self.ext_triggers(&t, name).is_empty();
