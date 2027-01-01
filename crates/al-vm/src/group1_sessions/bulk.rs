@@ -172,7 +172,7 @@ impl Session {
         BulkRows {
             op,
             rows: rows.into_iter(),
-            view: (measured || undecided).then(|| Rc::new(RefCell::new(rec.borrow().clone()))),
+            view: (measured || undecided).then(|| Rc::new(RefCell::new(rec.borrow().working_copy()))),
             undecided,
             at: None,
             over_other_set: self.reads_other_set(rec),
@@ -289,7 +289,7 @@ impl Session {
         let Some(view) = self.bulk_view_of(rec) else {
             return crate::refs::record_ref_value(rec);
         };
-        let mut row = rec.borrow().clone();
+        let mut row = rec.borrow().working_copy();
         let view = view.borrow();
         show_view(&mut row, &view, view.key);
         crate::refs::record_ref_value(&Rc::new(RefCell::new(row)))
