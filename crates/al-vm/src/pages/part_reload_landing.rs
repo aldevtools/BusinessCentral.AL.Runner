@@ -377,7 +377,11 @@ impl Session {
         if let Some(filters) = self.link_changed(host, control, child)? {
             // How BC lands a part that needs a further load here is not measured: no held line, main's reads.
             if long_part {
-                let saved = LinkSaved { filters, held: None, long_part };
+                let saved = LinkSaved {
+                    filters,
+                    held: None,
+                    long_part,
+                };
                 child.borrow_mut().link_saved_before_action = Some(saved);
                 return Ok(false);
             }
@@ -388,7 +392,11 @@ impl Session {
                 held.last_read = LastRowRead::Shown;
             }
             let held = Some(held);
-            child.borrow_mut().link_saved_before_action = Some(LinkSaved { filters, held, long_part });
+            child.borrow_mut().link_saved_before_action = Some(LinkSaved {
+                filters,
+                held,
+                long_part,
+            });
             return Ok(false);
         }
         if long_part {
