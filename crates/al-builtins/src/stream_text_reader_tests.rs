@@ -110,20 +110,23 @@ fn a_raising_read_stops_at_the_same_place_also_after_a_drain() {
     let mut s = on_blob(b"e\xD6xx", Encoding::Utf16, TextReader::Of(Encoding::Utf8));
     let got = s.read_text_as(true, |s, _| {
         s.drain();
-        crate::native::raise::<()>("raised".into(), "InvalidStreamData")
+        Err::<(), _>(crate::stream_read_len::invalid_data())
     });
     assert!(got.is_err());
     assert_eq!(s.pos.get(), 3);
 }
 
 #[test]
-fn a_code_counts_the_value_it_takes() {
-    for (code, want) in [(true, 6), (false, 12)] {
+fn no_kept_decoder_serves_a_code() {
+    for (code, want) in [(true, Encoding::Utf16), (false, Encoding::Utf8)] {
         let mut s = on_blob(b"abcd", Encoding::Utf16, TextReader::Of(Encoding::Utf8));
-        let read = |_: &mut InState| Ok((" ab  ".to_string(), 0));
-        let (_, count) = s.read_counted_as(true, code, read).expect("served");
-        // The stream's own encoding, UTF-16, counts.
-        assert_eq!(count, want, "{code}");
+        let mut used = None;
+        let read = |s: &mut InState| {
+            used = Some(s.enc);
+            Ok((String::new(), 0))
+        };
+        s.read_counted_as(true, code, read).expect("read");
+        assert_eq!(used, Some(want), "{code}");
     }
 }
 

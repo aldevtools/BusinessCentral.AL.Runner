@@ -72,7 +72,11 @@ impl InState {
     /// Whether the text read that starts here is one whose decoder `enc` is measured.
     fn measured(&self, enc: Encoding) -> bool {
         let pos = self.pos.get();
-        self.followed() && self.with_data(|d| pos < d.len() && measured_bytes(enc, d))
+        // BC raises on a UTF-16 read that starts between the halves of a surrogate pair; the runner's decoder does not.
+        self.followed()
+            && self.with_data(|d| {
+                pos < d.len() && measured_bytes(enc, d) && (enc != Encoding::Utf16 || measured_bytes(enc, &d[pos..]))
+            })
     }
 
     /// `Read(Text)` and `BigText.Read` with a kept decoder are measured on data without a zero byte only.
@@ -159,20 +163,15 @@ impl InState {
         code: bool,
         mut read: impl FnMut(&mut InState) -> Result<(String, usize), Signal>,
     ) -> Result<(String, usize), Signal> {
+        // BC upper-cases and counts the Code; this read does neither, so no kept decoder serves a Code. A first read
+        // into one still decides the decoder.
+        let call_measured = call_measured && !(code && self.switched_from().is_some());
         let ((text, count), own) = self.read_text_as(call_measured, |s, _| read(s))?;
-        let Some(own) = own else {
-            return Ok((text, count));
-        };
-        // A Code counts the value the variable takes, without the blanks around it.
-        let counted = if code {
-            crate::ops::upper_code_assigned(text.trim())
-        } else {
-            text.clone()
-        };
         // Two bytes per UTF-16 unit, or the UTF-8 bytes, plus the terminator's.
         let count = match own {
-            Encoding::Utf16 => counted.encode_utf16().count() * 2 + 2,
-            _ => counted.len() + 1,
+            None => count,
+            Some(Encoding::Utf16) => text.encode_utf16().count() * 2 + 2,
+            Some(_) => text.len() + 1,
         };
         Ok((text, count))
     }

@@ -486,7 +486,7 @@ pub fn turkic_code() -> bool {
 /// The upper case of a Code: a character whose upper case is several characters keeps its own (`ß` stays `ß`,
 /// corpus:"PA Scalar Contracts"/CodeAssign_UpperAndTrim, `umlaut_sharp_s`). Under Turkish a text assigned or passed to a Code
 /// maps `i` to the dotted `İ` (corpus:"LT TxB CaseConv"/PYC_CodeAssign_Turkish, PYC_CodeAssign_Turkish).
-pub(crate) fn upper_code_assigned(s: &str) -> String {
+fn upper_code_assigned(s: &str) -> String {
     if turkic_code() && s.contains('i') {
         return upper_code_plain(&s.replace('i', "İ"));
     }
