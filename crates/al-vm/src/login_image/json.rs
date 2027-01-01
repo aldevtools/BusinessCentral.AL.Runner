@@ -18,12 +18,13 @@ use std::collections::HashMap;
 use std::mem::size_of;
 use std::rc::Rc;
 
-/// A JSON cell's content: its node with the children by node, its live parent by node, and its three marks.
+/// A JSON cell's content: its node with the children by node, its live parent by node, and its marks.
 #[derive(Debug)]
 pub(crate) struct JsonFrozen {
     shape: Shape,
     parent: Option<NodeId>,
     unpinned: Option<&'static str>,
+    assumed: Option<al_builtins::assumptions::Assumption>,
     unassigned_null: bool,
     added_scalar: bool,
     left_behind: bool,
@@ -42,6 +43,7 @@ impl JsonFrozen {
             shape,
             parent,
             unpinned: None,
+            assumed: None,
             unassigned_null: false,
             added_scalar: false,
             left_behind: false,
@@ -138,6 +140,7 @@ impl Walker<'_> {
             shape,
             parent,
             unpinned: c.unpinned,
+            assumed: c.assumed,
             unassigned_null: c.unassigned_null,
             added_scalar: c.added_scalar,
             left_behind: c.left_behind,
@@ -258,6 +261,7 @@ impl Maker<'_> {
             node,
             parent: j.parent.map(|id| Rc::downgrade(&self.json_handle(id))),
             unpinned: j.unpinned,
+            assumed: j.assumed,
             unassigned_null: j.unassigned_null,
             added_scalar: j.added_scalar,
             left_behind: j.left_behind,

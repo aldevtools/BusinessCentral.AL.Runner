@@ -162,8 +162,9 @@ fn names() -> TableDef {
 }
 
 #[test]
-fn an_equality_on_a_recopied_source_checks_the_texts_the_new_source_holds() {
-    // `Baek` and `Bæk` may be equal to BC: not measured (collation_read_tests.rs, an_equality_keeps_mains_answer_...).
+fn an_equality_on_a_recopied_source_ties_the_spelling_the_new_source_holds() {
+    // BC ties `æ` with `ae` in a Text filter (corpus PR 3114, "Filter Collation Letters".TextExpansionEquality
+    // `=ae : æ ae`), so B's row `Baek` matches `Bæk`, under the assumption.
     let t = names();
     let bk = [FieldFilter::new(0, FilterExpr::Eq(Value::Text("Bæk".into())), 0)];
     let mut s = MemStore::default()
@@ -174,6 +175,8 @@ fn an_equality_on_a_recopied_source_checks_the_texts_the_new_source_holds() {
     assert_eq!(s.count(&cx("X"), &t, &bk).unwrap(), 1);
     s.rollback();
     s.copy_company("B", "X");
-    let got = s.count(&cx("X"), &t, &bk);
-    assert!(matches!(got, Err(StoreError::Refused(_))), "{got:?}");
+    assert_eq!(s.count(&cx("X"), &t, &bk).unwrap(), 1);
+    let read = s.get(&cx("X"), &t, &[Value::Text("Bæk".into())]).unwrap();
+    let row = read.expect("B's row");
+    assert_eq!(al_builtins::native::text_of(&row[0]).as_deref(), Some("Baek"));
 }

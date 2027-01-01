@@ -465,6 +465,23 @@ report 68398 "Probe Caption Sources"
     }
 }
 
+// A `label(..)` entry in a report's own labels section, and one in an extension's.
+report 68388 "Probe Label Entry"
+{
+    ProcessingOnly = false;
+    dataset { dataitem(P; "Probe Rep Parent") { column(IdCol; Id) { } } }
+    labels { label(Ml; ENU = 'a', DEU = 'b') }
+}
+report 68389 "Probe Label Entry Base"
+{
+    ProcessingOnly = false;
+    dataset { dataitem(P; "Probe Rep Parent") { column(IdCol; Id) { } } }
+}
+reportextension 68389 "Probe Label Entry Ext" extends "Probe Label Entry Base"
+{
+    labels { label(Ml; ENU = 'a', DEU = 'b') }
+}
+
 // Declared labels and an IncludeCaption column on a report of two data items: the order of the two kinds of label is not pinned
 // (ReportMergerLabelsSM.al pins one data item).
 report 68397 "Probe Labels Both"
@@ -642,7 +659,6 @@ codeunit 68304 Helpers
         Line: Text;
         Result: Text;
     begin
-        Buf.CalcFields(Data);
         Buf.Data.CreateInStream(InStr, TextEncoding::UTF8);
         while not InStr.EOS() do begin
             InStr.ReadText(Line);
@@ -660,7 +676,6 @@ codeunit 68304 Helpers
         N: Integer;
         Out: Text;
     begin
-        Buf.CalcFields(Data);
         Buf.Data.CreateInStream(InStr);
         InStr.Read(A);
         InStr.Read(B);
@@ -1224,7 +1239,6 @@ fn the_dataset_reads_back_as_xml() {
             H.Seed();
             Buf.Data.CreateOutStream(Out);
             Report.SaveAs(Report::\"Probe SaveAs Report\", '', ReportFormat::Xml, Out);
-            Buf.CalcFields(Data);
             Buf.Data.CreateInStream(Inp);
             if not XmlDocument.ReadFrom(Inp, Doc) then exit('unreadable');
             Doc.SelectNodes('//DataItem[@name=''P'']', Rows);
@@ -1472,6 +1486,24 @@ fn caption_labels_come_before_declared_labels_with_two_data_items() {
 }
 
 #[test]
+fn save_as_of_a_report_with_a_label_entry_is_refused_not_written_without_the_label() {
+    for id in [68388, 68389] {
+        let why = refusal(&format!(
+            "var H: Codeunit Helpers; begin exit(H.Dataset({id}, '')); end;"
+        ));
+        assert!(why.contains("label(Name; ..)"), "{id}: {why}");
+    }
+}
+
+#[test]
+fn word_xml_part_of_a_report_with_a_label_entry_is_refused_not_written_without_the_label() {
+    for id in [68388, 68389] {
+        let why = refusal(&format!("begin exit(Report.WordXmlPart({id})); end;"));
+        assert!(why.contains("label(Name; ..)"), "{id}: {why}");
+    }
+}
+
+#[test]
 fn caption_labels_come_before_declared_labels_on_a_report_of_one_data_item() {
     let text = f("var H: Codeunit Helpers; P: Record \"Probe Rep Parent\"; begin
             P.DeleteAll(); exit(H.Dataset(Report::\"Probe Labels One Item\", '')); end;");
@@ -1491,7 +1523,6 @@ fn a_reportextension_rendering_section_leaves_the_xml_dataset_and_the_html_error
             "var Buf: Record \"Probe Rep Parent\"; Out: OutStream; Ok: Boolean; begin
                 Buf.Data.CreateOutStream(Out);
                 Ok := Report.SaveAs({id}, '', ReportFormat::Xml, Out);
-                Buf.CalcFields(Data);
                 exit(Format(Ok) + '|' + Format(Buf.Data.HasValue()));
             end;"
         ));
@@ -1515,7 +1546,6 @@ fn a_reportextension_rendering_section_leaves_the_xml_dataset_and_the_html_error
             "var Buf: Record \"Probe Rep Parent\"; Out: OutStream; Ok: Boolean; begin
             Buf.Data.CreateOutStream(Out);
             Ok := Report.SaveAs(68920, '', ReportFormat::Pdf, Out);
-            Buf.CalcFields(Data);
             exit(Format(Ok) + '|' + Format(Buf.Data.HasValue()));
         end;"
         ),

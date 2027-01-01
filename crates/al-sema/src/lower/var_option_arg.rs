@@ -165,9 +165,7 @@ impl Lowerer<'_> {
             None => Call::Interface,
             // An event publisher runs no code of its own: the run refuses the call where a subscriber hears it, and where none
             // does refuses the callers the probe does not measure (al-vm `Session::var_option_publisher_args`).
-            Some((o, r))
-                if self.routine_has_attribute(o, r, &["IntegrationEvent", "BusinessEvent", "InternalEvent"]) =>
-            {
+            Some((o, r)) if self.is_event_publisher(o, r) => {
                 return None;
             }
             Some(_) => Call::Procedure,

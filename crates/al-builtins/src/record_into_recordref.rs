@@ -41,7 +41,7 @@ pub fn record_into_recordref(v: &Value) -> Result<Value, Signal> {
 /// Automatic Cost Posting), and Find Record Management.FindLastEntryIgnoringSecurityFilter reads `RecRef.SecurityFiltering`
 /// of the RecordRef it took through a Variant.
 pub fn recordref_copy(rec: &RecordState) -> RecordState {
-    let mut copy = rec.clone();
+    let mut copy = rec.transfer(crate::marks::Transfer::RecordRefGetTable);
     copy.crm_opened.into_new_record();
     own_unloaded_blobs(&mut copy);
     copy.security_filtering = 0;
@@ -58,12 +58,12 @@ pub fn own_unloaded_blobs(copy: &mut RecordState) {
     }
     for v in &mut copy.fields {
         if let Value::Blob(b) = v {
-            let unloaded = {
+            let (unloaded, uncompressed) = {
                 let b = b.borrow();
-                b.db_row && !b.loaded
+                (b.db_row && !b.loaded, b.uncompressed)
             };
             if unloaded {
-                *b = crate::stream::copy_blob_db_row(b);
+                *b = crate::stream::copy_blob_db_row_of(b, uncompressed);
             }
         }
     }

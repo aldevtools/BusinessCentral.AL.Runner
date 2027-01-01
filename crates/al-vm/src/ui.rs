@@ -471,7 +471,7 @@ impl Session {
                 return Err(e);
             }
         };
-        let result = self.call(object, routine, instance, args);
+        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }
@@ -490,12 +490,11 @@ impl Session {
                 assume(Assumption::RequestPageHandlerNoTransaction);
                 Err(Signal::Error(e))
             }
-            // A missing object's code comes out as it is (corpus PR 2875, Handler_Codeunit, Handler_CodeunitConfirm and
-            // Handler_RecordRefOpen).
+            // A missing object's code comes out as it is (assumption `missing-object-caller`, its handler cells).
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm) && e.code == "AL:MetadataNotFound" =>
             {
-                e.read_hits = e.read_hits.with(Assumption::MissingObjectOneFrameCaller);
+                e.read_hits = e.read_hits.with(Assumption::MissingObjectCaller);
                 Err(Signal::Error(e))
             }
             // The TryFunctionWrite keeps it without a request page handler too (corpus PR 2532, C2 and C3; C4, a plain Error, is wrapped).
@@ -573,12 +572,12 @@ impl Session {
             ));
         }
         if !scope.handlers.iter().any(|h| h.kind == UiKind::FilterPage) {
-            self.last_error = AlError {
+            self.replace_last_error(AlError {
                 message: "Unhandled UI: FilterPage 9598".into(),
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            };
+            });
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);

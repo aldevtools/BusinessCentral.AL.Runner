@@ -12,6 +12,7 @@
 
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::state::{TxWriteKind, WriteLogMark};
 use al_builtins::page_op::PageMethod;
 
 /// A part's view (up to a window of rows) and the place of its row in it.
@@ -33,7 +34,7 @@ impl Session {
     /// the old value (:25), and its next SetValue validates against the stored header (:26-28). Measured sequence: the
     /// drilldown, reads of host fields, then the host's SetValue; every other test call on the page tree ends the pending
     /// reread (`end_deferred_host_reread`). The saved OpenNew variant before a variable control's Value write
-    /// is measured by corpus PR 2104, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:178,202.
+    /// is measured by corpus PR 2104 and corpus PR 2373, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:181.
     pub(super) fn defer_host_refresh_after_part_drilldown(&mut self, part: &St) -> Result<(), Signal> {
         let (host, index) = {
             let child = part.borrow();
@@ -63,7 +64,7 @@ impl Session {
             let Some(SavedScan::Drilling(idx)) = host.borrow_mut().saved_scan.replace(SavedScan::Spent) else {
                 return Ok(());
             };
-            if !self.saved_scan_document(&host, part, index, idx) {
+            if !self.saved_scan_document(&host, index, idx) {
                 return Ok(());
             }
             Some(idx)
@@ -129,9 +130,7 @@ impl Session {
         let mut r = root.borrow_mut();
         // Corpus PR 2373, PAGONRefreshWorker.Codeunit.al: read-only host steps before
         // drilldown do not depend on the length or contents of the bounded call log.
-        if let Some(scan) = r.saved_scan {
-            r.saved_scan = Some(scan.before_call(part, call));
-        }
+        r.saved_scan = r.saved_scan.take().map(|scan| scan.before_call(part, call));
         if r.deferred_part_drilldown_refresh.is_none() {
             return;
         }
@@ -249,7 +248,7 @@ impl Session {
         if exceeds_a_load(rows.len()) {
             return Ok(false);
         }
-        self.read_part_rows_after_host_update(child, &rows, at)?;
+        self.read_other_part_rows_around(child, &rows, at)?;
         Ok(true)
     }
 
@@ -274,66 +273,14 @@ impl Session {
     }
 }
 
-// Corpus PR 2104, datatypes/testpage/data-type/PAGONRefreshWorker.Codeunit.al:9-173,178,202. Only these bodies
-// can observe the extra reread. Bind object names, keeping the links and calls consistent.
-const SCAN_DOCUMENT: &[&str] = &[
-    "PageType = Document",
-    "SourceTable = \"«H»\"",
-    "ApplicationArea = All",
-    "group General in - {}",
-    "field No in General = No. {applicationarea=All}",
-    "field PackageCode in General = Package Code {applicationarea=All}",
-    "field Description in General = Description {applicationarea=All}",
-    "field Scan in General = var ScanText: Text {applicationarea=All}",
-    "  trigger onvalidate: begin ValidateScan(); CurrPage.Update(false); end",
-    "field ScannedPackage in General = Scanned Package {applicationarea=All}",
-    "part FirstLines in - page «P» link Header No. = field(No.) {applicationarea=All; subpagelink=\"Header No.\" = field(\"No.\")}",
-    "part PackageActions in - page «A» link No. = field(No.) {applicationarea=All; subpagelink=\"No.\" = field(\"No.\"); updatepropagation=Both}",
-    "part SecondLines in - page «P» link Header No. = field(No.) {applicationarea=All; subpagelink=\"Header No.\" = field(\"No.\")}",
-    "trigger onaftergetcurrrecord: begin CurrentDescription := Rec.\"Description\"; end",
-];
-const SCAN_GLOBALS: &[&str] = &[
-    "var ScanText: Text",
-    "var CurrentDescription: Text[50]",
-    "local procedure ValidateScan(): var Worker: Codeunit \"«W»\"; begin Worker.ApplyScan(Rec); ScanText := ''; CurrPage.Update(false); end",
-];
-const SCAN_HEADER: &[&str] = &[
-    "field 1 \"No.\": Code[20]",
-    "field 2 \"Description\": Text[50]",
-    "field 3 \"Package Code\": Code[20]",
-    "field 4 \"Scanned Package\": Code[20]",
-    "key \"No.\" {}",
-    "trigger OnInsert: begin if (Rec.\"No.\" = '') then begin Rec.\"No.\" := 'AUTO'; end; Rec.\"Package Code\" := 'FIRST'; end",
-];
-const SCAN_ACTIONS: &[&str] = &[
-    "PageType = CardPart",
-    "SourceTable = \"«H»\"",
-    "ApplicationArea = All",
-    "cuegroup Commands in - {}",
-    "field NewPackage in Commands = var Count: Integer {applicationarea=All}",
-    "  trigger ondrilldown: var Header: Record \"«H»\"; begin Rec.FilterGroup(4); Header.Get(Rec.GetRangeMax(field#0)); Rec.FilterGroup(0); Header.\"Package Code\" := 'SECOND'; Header.Modify(true); CurrPage.Update(false); end",
-];
-const SCAN_LINES: &[&str] = &[
-    "PageType = ListPart",
-    "SourceTable = \"«L»\"",
-    "ApplicationArea = All",
-    "repeater Lines in - {}",
-    "field LineNo in Lines = Line No. {applicationarea=All}",
-];
-const SCAN_LINE: &[&str] = &[
-    "field 1 \"Header No.\": Code[20]",
-    "field 2 \"Line No.\": Integer",
-    "key \"Header No.\", \"Line No.\" {}",
-];
-const SCAN_WORKER: &[&str] = &[
-    "procedure ApplyScan(var Header: Record \"«H»\"): begin Header.\"Scanned Package\" := Header.\"Package Code\"; Header.Modify(); end",
-];
-
 /// An attempt stays spent on failure or on a second write. Only a completed Value assignment
 /// on the saved row can supply the control for the one pending drilldown.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) enum SavedScan {
-    Writing,
+    /// The write is running; the end of the write log and the key of `Rec`'s row when its validation began.
+    Writing(WriteLogMark, Rc<[Value]>),
+    /// The write is running, and its validation's `Rec` modified its row before it asked for `CurrPage.Update`.
+    Updated,
     Written(usize),
     Checking(usize),
     Finding(usize),
@@ -378,8 +325,8 @@ impl Session {
             && let ControlTarget::Control(idx) = target
         {
             let engine = self.engine();
-            // The complete layout check in saved_scan_document limits these to the
-            // four host fields and the validated scan variable. Only success restores Written.
+            // Corpus PR 2373 reads the host's field controls and the validated scan variable.
+            // Only success restores Written.
             let binding = &page_of(&engine, st).controls.get(*idx)?.binding;
             return (matches!(method, PageMethod::Value | PageMethod::AssertEquals)
                 && (*idx == scan || matches!(binding, ir::Binding::Field(_))))
@@ -395,23 +342,81 @@ impl Session {
             return None;
         }
         let eligible = method == PageMethod::Value;
+        let mark = self.tx.write_log_mark();
+        let has_source = self.has_source(st);
         let mut state = st.borrow_mut();
-        if state.saved_scan.replace(SavedScan::Spent).is_none() && eligible && state.draft_from_open && !state.modal {
-            state.saved_scan = Some(SavedScan::Writing);
+        if state.saved_scan.replace(SavedScan::Spent).is_none()
+            && eligible
+            && has_source
+            && state.draft_from_open
+            && !state.modal
+        {
+            state.saved_scan = Some(SavedScan::Writing(mark, Rc::from([])));
             Some(SavedScan::Written(idx))
         } else {
             None
         }
     }
 
+    /// The scan's OnValidate starts: a save the page made before it is not the validation's.
+    pub(super) fn note_saved_scan_validating(&self, st: &St) {
+        if matches!(st.borrow().saved_scan, Some(SavedScan::Writing(..))) {
+            // A row without a readable key stays empty, which no key equals.
+            let row = self.row_key(&self.page_rec(st)).unwrap_or_default();
+            st.borrow_mut().saved_scan = Some(SavedScan::Writing(self.tx.write_log_mark(), row.into()));
+        }
+    }
+
+    /// Whether the page's `Rec` variable itself modified the row it stands on since `mark`, by the write log. A write by
+    /// another variable that `Rec` then reads is not measured, and a Commit since `mark` empties the log.
+    fn rec_modified_its_row(&self, st: &St, mark: WriteLogMark) -> bool {
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else { return false };
+        let writer = Rc::as_ptr(&rec) as usize;
+        let r = rec.borrow();
+        let key = crate::sqltime::rounded_key(&table.primary_key(&r.fields));
+        self.tx.writes_since(mark).is_some_and(|writes| {
+            writes.iter().any(|w| {
+                w.kind == TxWriteKind::Modify
+                    && w.table == table.object
+                    && w.company == r.company
+                    && crate::records::same_key(&w.pk, &key)
+                    && w.by.is_some_and(|by| by.writer == writer)
+            })
+        })
+    }
+
+    /// `CurrPage.Update` on a page whose scan is running. Only `Update(false)` after `Rec` already modified its row
+    /// counts: the page's own save after the trigger is not the measured `Modify`, and an update that saves (`save`) is
+    /// not measured.
+    pub(super) fn note_saved_scan_update(&self, st: &St, save: bool) {
+        let scan = st.borrow().saved_scan.clone();
+        let next = match scan {
+            Some(SavedScan::Writing(..) | SavedScan::Updated) if save => SavedScan::Spent,
+            Some(SavedScan::Writing(mark, row))
+                if self
+                    .row_key(&self.page_rec(st))
+                    .is_ok_and(|now| Self::same_key(&now, &row))
+                    && self.rec_modified_its_row(st, mark) =>
+            {
+                SavedScan::Updated
+            }
+            _ => return,
+        };
+        st.borrow_mut().saved_scan = Some(next);
+    }
+
+    /// A scan counts only when its validation stored the page's row, then asked for `CurrPage.Update`, and left no
+    /// unsaved edit.
     pub(super) fn finish_saved_scan(st: &St, next: SavedScan, success: bool) {
         let mut state = st.borrow_mut();
+        let done = match state.saved_scan {
+            Some(SavedScan::Updated) => !state.dirty,
+            Some(SavedScan::Checking(_)) => true,
+            _ => false,
+        };
         state.saved_scan = Some(
-            if success
-                && state.trigger_errors.is_empty()
-                && state.errors.is_empty()
-                && matches!(state.saved_scan, Some(SavedScan::Writing | SavedScan::Checking(_)))
-            {
+            if success && state.trigger_errors.is_empty() && state.errors.is_empty() && done {
                 next
             } else {
                 SavedScan::Spent
@@ -419,92 +424,156 @@ impl Session {
         );
     }
 
-    /// The host has one row trigger, the field-only layout extension and exactly two
-    /// ListParts around the cue. Check the validate helper, worker, drilldown and both tables.
-    fn saved_scan_document(&self, host: &St, part: &St, link: usize, scan: usize) -> bool {
-        use pinned_body::{Names, object_code_reads_as, page_is, page_lines_with_field, page_table, table_is};
+    /// The structure the OpenNew reread is served on, the one corpus PRs 2104 and 2373 measured (their host page
+    /// "Probe Packing Document"; object and member names are free): exactly one page extension, which has no code,
+    /// property or subscriber, modifies no control and adds exactly one field bound to a table field; a host whose
+    /// OnAfterGetCurrRecord only copies fields of Rec into variables, without OnAfterGetRecord, subscriber or hidden
+    /// part; a scan control with OnValidate; the drilldown's part (control `link`) and exactly two other part controls,
+    /// one before and one after it, showing the same page, each shown, linked without a provider and open as a ListPart.
+    /// No control of the host has a computed property; all three parts are quiet (`quiet_part`), the ListParts also
+    /// `quiet_list`. Any other host keeps its old row (al-runner issue 12295).
+    fn saved_scan_document(&self, host: &St, link: usize, scan: usize) -> bool {
         let engine = self.engine();
-        let program = &engine.program;
         let object = host.borrow().object as usize;
-        let action = part.borrow().object as usize;
         let page = page_of(&engine, host);
         let [ext] = page.extensions.as_slice() else {
             return false;
         };
-        let layout = &program.objects[*ext];
-        if !layout.routines.is_empty()
-            || !layout.properties.is_empty()
-            || page
-                .controls
-                .iter()
-                .any(|c| !c.ext_modifies.is_empty() || !c.ext_replaced.is_empty() || !c.caption_modifies.is_empty())
-            || engine.events.any_subscriber_of(object)
-            || engine.events.any_subscriber_of(*ext)
-        {
-            return false;
-        }
-        let fields: Vec<_> = page
+        let layout = &engine.program.objects[*ext];
+        let added: Vec<_> = page.controls.iter().filter(|c| c.owner.is_some()).collect();
+        let one_field = matches!(added.as_slice(), [c] if c.kind == ir::ControlKind::Field
+            && matches!(c.binding, ir::Binding::Field(_)));
+        let unmodified = page
             .controls
             .iter()
-            .enumerate()
-            .filter(|(_, c)| c.owner.is_some())
-            .collect();
-        let [(field, added)] = fields.as_slice() else {
-            return false;
-        };
-        if !matches!(added.binding, ir::Binding::Field(_))
+            .all(|c| c.ext_modifies.is_empty() && c.ext_replaced.is_empty() && c.caption_modifies.is_empty());
+        if layout.written_routines().next().is_some()
+            || !layout.properties.is_empty()
+            || engine.events.any_subscriber_of(*ext)
+            || !one_field
+            || !unmodified
+            || !copies_rec_fields_only(&engine.program, object)
+            || engine.events.any_subscriber_of(object)
             || !page
                 .controls
                 .get(scan)
                 .is_some_and(|c| c.trigger("onvalidate").is_some())
+            || self.declares(host, "onaftergetrecord")
+            || !literal_props(page)
+            || !host.borrow().hidden_parts.is_empty()
         {
             return false;
         }
-        let parts: Vec<_> = page
+        // A part with Visible = false is not among the open parts, so every part control of the page is read: neither it
+        // nor a group around it sets Visible to anything but true.
+        let always_shown = |mut i: usize| loop {
+            let c = &page.controls[i];
+            let shown = c
+                .prop("visible")
+                .is_none_or(|v| matches!(v, ir::PropVal::Lit(t) if t.eq_ignore_ascii_case("true")));
+            if !shown {
+                break false;
+            }
+            let Some(parent) = c.parent else { break true };
+            i = parent;
+        };
+        let parts = host.borrow().parts.clone();
+        let others: Vec<_> = page
             .controls
             .iter()
             .enumerate()
-            .filter_map(|(i, c)| c.part_page.map(|p| (i, p)))
+            .filter(|(i, c)| c.part_page.is_some() && *i != link)
             .collect();
-        let [(_, lines), (idx, child), (_, last)] = parts.as_slice() else {
+        let [(before, first), (after, second)] = others.as_slice() else {
             return false;
         };
-        if lines != last || *idx != link || *child != action {
+        if !(*before < link && link < *after && first.part_page == second.part_page) {
             return false;
         }
-        let (Some(header), Some(line)) = (page_table(program, object), page_table(program, *lines)) else {
-            return false;
-        };
-        if page_table(program, action) != Some(header) {
-            return false;
-        }
-        let (mut calls, mut names) = (Vec::new(), Names::default());
-        let Some(body) = page_lines_with_field(program, object, &mut calls, Some(*field)) else {
-            return false;
-        };
-        if !names.lines_are(&body, SCAN_DOCUMENT)
-            || !object_code_reads_as(program, object, SCAN_GLOBALS, &mut calls, &mut names)
-            || !table_is(&engine, header, SCAN_HEADER, &mut calls, &mut names)
-            || !page_is(&engine, action, SCAN_ACTIONS, &mut calls, &mut names)
-            || !object_code_reads_as(program, action, &["var Count: Integer"], &mut calls, &mut names)
-            || !page_is(&engine, *lines, SCAN_LINES, &mut calls, &mut names)
-            || !object_code_reads_as(program, *lines, &[], &mut calls, &mut names)
-            || !table_is(&engine, line, SCAN_LINE, &mut calls, &mut names)
-        {
-            return false;
-        }
-        let [(caller, _), (worker, _)] = calls.as_slice() else {
-            return false;
-        };
-        let app = program.objects[object].app;
-        let mut nested = Vec::new();
-        *caller == object
-            && !self.of_microsoft_app(app)
-            && [*worker, *ext, *lines, action, header, line]
-                .iter()
-                .all(|i| program.objects[*i].app == app)
-            && !engine.events.any_subscriber_of(*worker)
-            && object_code_reads_as(program, *worker, SCAN_WORKER, &mut nested, &mut names)
-            && nested.is_empty()
+        parts.iter().any(|(at, child)| *at == link && self.quiet_part(child))
+            && others.iter().all(|&(i, c)| {
+                let linked = c
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| !l.entries.is_empty() && l.provider.is_none());
+                linked
+                    && always_shown(i)
+                    && parts.iter().any(|(at, child)| {
+                        *at == i
+                            && self.engine.object_facts[child.borrow().object as usize].page_type_lower() == "listpart"
+                            && self.is_list(child)
+                            && self.quiet_part(child)
+                            && self.quiet_list(child)
+                    })
+            })
     }
+
+    /// A part page the host's reread runs no code of: no page extension, subscriber, page trigger or computed property.
+    fn quiet_part(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        self.unextended_unsubscribed(part) && page.triggers.is_empty() && literal_props(page)
+    }
+
+    /// A ListPart whose refill runs no code either: no control trigger, and a source table without code, extension or
+    /// subscriber (the refill of an empty part validates the link field).
+    fn quiet_list(&self, part: &St) -> bool {
+        let engine = self.engine();
+        let Ok(table) = self.table(&self.page_rec(part)) else {
+            return false;
+        };
+        page_of(&engine, part).controls.iter().all(|c| c.triggers.is_empty())
+            && engine.program.objects[table.object as usize]
+                .written_routines()
+                .next()
+                .is_none()
+            && engine.program.objects[table.object as usize]
+                .table
+                .as_ref()
+                .is_some_and(|t| t.extensions.is_empty())
+            && !engine.events.any_subscriber_of(table.object as usize)
+    }
+}
+
+/// Every control property of the page is written as a literal: the reread evaluates computed ones.
+fn literal_props(page: &ir::Page) -> bool {
+    page.controls
+        .iter()
+        .all(|c| c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_))))
+}
+
+/// Whether the page's OnAfterGetCurrRecord has statements and each assigns a local or global variable from a field of
+/// `Rec`, so that running it again calls, writes and shows nothing.
+fn copies_rec_fields_only(program: &ir::Program, object: usize) -> bool {
+    fn field_of(e: &ir::Expr, rec: usize) -> bool {
+        match e {
+            ir::Expr::Convert(_, a) => field_of(a, rec),
+            ir::Expr::Load(ir::Place::Field(base, _)) => matches!(base.as_ref(), ir::Place::Global(g) if *g == rec),
+            _ => false,
+        }
+    }
+    let o = &program.objects[object];
+    let (Some(rec), Some(page)) = (o.rec_slot, o.page.as_ref()) else {
+        return false;
+    };
+    let Some(body) = page
+        .triggers
+        .iter()
+        .find(|(n, _)| n == "onaftergetcurrrecord")
+        .and_then(|(_, r)| o.routines.get(*r))
+    else {
+        return false;
+    };
+    let mut statements = body
+        .body
+        .stmts()
+        .iter()
+        .filter(|s| !matches!(s, ir::Stmt::Pos(_)))
+        .peekable();
+    statements.peek().is_some()
+        && statements.all(|s| match s {
+            ir::Stmt::Assign(ir::Place::Local(_), e) => field_of(e, rec),
+            ir::Stmt::Assign(ir::Place::Global(g), e) => *g != rec && Some(*g) != o.xrec_slot && field_of(e, rec),
+            _ => false,
+        })
 }

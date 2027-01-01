@@ -6,6 +6,7 @@
 //! in lookup mode (al-runner issue 5029). Entry points: `lookup_lock`, `lookup_reads_plain_ok`,
 //! `lookup_part_without_cancel`.
 
+use super::state::ListViewSwitch;
 use super::*;
 
 /// What a page in lookup mode locks.
@@ -27,7 +28,9 @@ impl Session {
     /// ListPart, corpus:"PNL Lookup Editable Types"/CardPart_LookupModeTrueAndFalse_Editable CardPart, corpus:"PNL Lookup Editable Types"/StandardDialog_LookupModeTrueAndFalse_Editable StandardDialog, corpus:"PNL Lookup Editable Types"/NavigatePage_LookupModeTrueAndFalse_Editable NavigatePage, corpus:"PNL Lookup Editable Types"/ConfirmationDialog_LookupModeTrueAndFalse_Editable ConfirmationDialog). `None`: another page type,
     /// whose answer is not pinned (`refuse_unpinned_lookup_editable`).
     pub(super) fn lookup_lock(&self, st: &St) -> Option<LookupLock> {
-        if !st.borrow().lookup {
+        // Edit after View on a list in lookup mode makes it editable (`testpage-row-reread`: C_ListLookup_Edit_Same,
+        // C_ListLookup_Edit_Deleted).
+        if !st.borrow().lookup || st.borrow().list_view == ListViewSwitch::EditBack {
             return Some(LookupLock::Nothing);
         }
         let object = st.borrow().object as usize;

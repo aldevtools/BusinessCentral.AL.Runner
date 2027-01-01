@@ -1,45 +1,245 @@
 # key	entry
-MN N10::HandlerHelper_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N11::ConfirmHandlerLocal_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N12::Nested_CodeunitTry	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N13::PageAfterGet_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N14::NestedLocal_ReportObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N15::Deep_CodeunitObsolete	ASSUMED missing-object-one-frame-caller
-MN N16::TableEvent_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N17::Nested_ReportRunModalTry	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N18::PageAfterGet_Code	REFUSED GetLastErrorCode of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N1::Nested_ReportObsolete	ASSUMED missing-object-one-frame-caller
-MN N2::Subscriber_RaiseObsolete	ASSUMED missing-object-one-frame-caller
-MN N3::HelperLocal_Report	ASSUMED missing-object-one-frame-caller
-MN N4::Nested_ReportTryFunction	ASSUMED missing-object-one-frame-caller
-MN N5::PageAction_Report	ASSUMED missing-object-one-frame-caller
-MN N6::PageAction_Procedure	ASSUMED missing-object-one-frame-caller
-MN N7::PostReport_Codeunit	ASSUMED missing-object-one-frame-caller
-MN N8::ConfirmHandler_Codeunit	ASSUMED missing-object-one-frame-caller
-MN N9::OwnSubscriber_Table	ASSUMED missing-object-one-frame-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_LocalProcedure	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ConfirmHandler_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Deep_AddTable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Deep_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
+MCF Missing Caller Facts::MissingCaller_Deep_CodeunitGuarded	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
+MCF Missing Caller Facts::MissingCaller_Deep_Page	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MCF Missing Caller Facts::MissingCaller_Deep_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Deep_Query	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Deep_RecordRefGet	ASSUMED missing-object-caller,recordref-get-record-id-no-table-error
+MCF Missing Caller Facts::MissingCaller_Deep_Report	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
+MCF Missing Caller Facts::MissingCaller_Deep_ReportExecute	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Deep_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Deep_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Deep_XmlPort	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Deep_XmlPortExport	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Deep_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_HelperLocal_AddTable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit
+MCF Missing Caller Facts::MissingCaller_HelperLocal_CodeunitGuarded	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_CodeunitRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_Page	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_PageRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_PageRunModalRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_Query	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_HelperLocal_RecordRefGet	ASSUMED missing-object-caller,recordref-get-record-id-no-table-error
+MCF Missing Caller Facts::MissingCaller_HelperLocal_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_ReportArguments	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_ReportExecute	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_ReportRunModalArguments	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_HelperLocal_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_HelperLocal_XmlPortArguments	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_HelperLocal_XmlPortExport	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_HelperLocal_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Helper_AddTable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Helper_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MCF Missing Caller Facts::MissingCaller_Helper_CodeunitGuarded	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MCF Missing Caller Facts::MissingCaller_Helper_Page	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MCF Missing Caller Facts::MissingCaller_Helper_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Helper_Query	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Helper_RecordRefGet	ASSUMED recordref-get-record-id-no-table-error
+MCF Missing Caller Facts::MissingCaller_Helper_Report	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
+MCF Missing Caller Facts::MissingCaller_Helper_ReportExecute	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Helper_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Helper_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Helper_XmlPort	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Helper_XmlPortExport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Helper_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Interface_Nested	PINNED corpus:"MOC Missing Caller Tests"/Interface_Codeunit
+MCF Missing Caller Facts::MissingCaller_MessageHandler_BelowHelper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_MessageHandler_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_ModalPageHandler_BelowHelper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ModalPageHandler_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTableTrigger_Delete	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTableTrigger_Insert	PINNED corpus:"MOC Missing Caller Tests"/TableTrigger_Codeunit
+MCF Missing Caller Facts::MissingCaller_NestedTableTrigger_Modify	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTableTrigger_Rename	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTableTrigger_Validate	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_AddTable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_CodeunitGuarded	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_Page	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_Query	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_NestedTry_RecordRefGet	ASSUMED missing-object-caller,recordref-get-record-id-no-table-error
+MCF Missing Caller Facts::MissingCaller_NestedTry_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_ReportExecute	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_NestedTry_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_NestedTry_XmlPortExport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_NestedTry_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Nested_AddTable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CallerCommitBehavior	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CallerInherentPermissions	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CallerNonDebuggable	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MCF Missing Caller Facts::MissingCaller_Nested_CodeunitGuarded	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MCF Missing Caller Facts::MissingCaller_Nested_CodeunitRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CommitBehavior_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CommitBehavior_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_CommitBehavior_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_InherentPermissions_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_InherentPermissions_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_InherentPermissions_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_NonDebuggable_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_NonDebuggable_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_NonDebuggable_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_Page	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MCF Missing Caller Facts::MissingCaller_Nested_PageRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_PageRunModalRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_Query	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Nested_RecordRefGet	ASSUMED missing-object-caller,recordref-get-record-id-no-table-error
+MCF Missing Caller Facts::MissingCaller_Nested_Report	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MCF Missing Caller Facts::MissingCaller_Nested_ReportArguments	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_ReportExecute	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_ReportRunModalArguments	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Nested_XmlPort	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Nested_XmlPortArguments	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Nested_XmlPortExport	ASSUMED missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_Nested_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_OnRun_Deep	PINNED corpus:"MOC Missing Caller Tests"/OnRun_Codeunit
+MCF Missing Caller Facts::MissingCaller_OnRun_Nested	PINNED corpus:"MOC Missing Caller Tests"/OnRun_Codeunit
+MCF Missing Caller Facts::MissingCaller_PageAction_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_ReportRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageAction_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_PageControl_OnValidate	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageEvent_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageExtension_OnAction	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageExtension_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageExtension_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageExtension_OnOpenPage_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageHandler_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageProcedure_FromCodeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageProcedure_FromTest	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageRunModal_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageRun_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnInit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnInit_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnModifyRecord	ASSUMED close-save-error-page-types,missing-object-caller,testpage-row-reread
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnModifyRecord_Helper	ASSUMED close-save-error-page-types,missing-object-caller,testpage-row-reread
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnOpenPage_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnQueryClosePage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageTrigger_OnQueryClosePage_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PageVariable_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportExecute_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportExecute_OnPreReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportExtension_OnPreReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportExtension_OnPreReport_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportProcedure_FromCodeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportRunModal_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportRunModal_OnPreReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportSaveAs_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportSaveAs_OnPreReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnAfterGetRecord_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnInitReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnInitReport_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPostDataItem	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPostDataItem_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPostReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPostReport_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreDataItem	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreDataItem_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreReport	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreReport_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_StrMenuHandler_Codeunit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_BusinessEvent	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit
+MCF Missing Caller Facts::MissingCaller_Subscriber_InternalEvent	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_Nested	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit
+MCF Missing Caller Facts::MissingCaller_Subscriber_PageRunModal	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_Report	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_Table	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_Subscriber_XmlPort	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_TableEvent_OnAfterInsertEvent	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableEvent_OnAfterModifyEvent	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableEvent_OnBeforeInsertEvent	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableExtension_OnBeforeInsert	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableExtension_OnBeforeInsert_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableExtension_Procedure	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_TableProcedure_Nested	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnAfterGetRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnAfterGetRecord_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnInitXmlPort	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnInitXmlPort_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPostXmlPort	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPostXmlPort_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPreXmlItem	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPreXmlItem_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPreXmlPort	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortExport_OnPreXmlPort_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortImport_OnAfterInitRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortImport_OnBeforeInsertRecord	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortImport_OnPostXmlPort	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortImport_OnPreXmlPort	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_XmlPortVariable_OnPreXmlPort	ASSUMED missing-object-caller
+MCG Missing Caller Scope Facts::MissingCaller_Nested_CallerScope	ASSUMED missing-object-caller
+MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Codeunit	ASSUMED missing-object-caller
+MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Report	ASSUMED missing-object-caller
+MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Table	ASSUMED missing-object-caller
+MN N10::HandlerHelper_Codeunit	ASSUMED missing-object-caller
+MN N11::ConfirmHandlerLocal_Codeunit	ASSUMED missing-object-caller
+MN N12::Nested_CodeunitTry	ASSUMED missing-object-caller
+MN N13::PageAfterGet_Codeunit	ASSUMED missing-object-caller
+MN N14::NestedLocal_ReportObsolete	ASSUMED missing-object-caller
+MN N15::Deep_CodeunitObsolete	ASSUMED missing-object-caller
+MN N16::TableEvent_Codeunit	ASSUMED missing-object-caller
+MN N17::Nested_ReportRunModalTry	ASSUMED missing-object-caller
+MN N18::PageAfterGet_Code	ASSUMED missing-object-caller
+MN N1::Nested_ReportObsolete	ASSUMED missing-object-caller
+MN N2::Subscriber_RaiseObsolete	ASSUMED missing-object-caller
+MN N3::HelperLocal_Report	ASSUMED missing-object-caller
+MN N4::Nested_ReportTryFunction	ASSUMED missing-object-caller
+MN N5::PageAction_Report	ASSUMED missing-object-caller
+MN N6::PageAction_Procedure	ASSUMED missing-object-caller
+MN N7::PostReport_Codeunit	ASSUMED missing-object-caller
+MN N8::ConfirmHandler_Codeunit	ASSUMED missing-object-caller
+MN N9::OwnSubscriber_Table	ASSUMED missing-object-caller
 MN Tests::Deep_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
 MN Tests::Deep_Report	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
 MN Tests::Direct_Query	ASSUMED missing-object-emit-version-from-artifact
-MN Tests::Direct_Table	ASSUMED missing-object-direct-caller
+MN Tests::Direct_Table	ASSUMED missing-object-caller
 MN Tests::HelperLocal_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit
-MN Tests::Helper_AddTable	ASSUMED missing-object-one-frame-caller
+MN Tests::Helper_AddTable	ASSUMED missing-object-caller
 MN Tests::Helper_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
 MN Tests::Helper_Page	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
 MN Tests::Helper_Query	ASSUMED missing-object-emit-version-from-artifact
 MN Tests::Helper_Report	PINNED corpus:"MOC Missing Caller Tests"/Helper_All
-MN Tests::Helper_Table	ASSUMED missing-object-one-frame-caller
-MN Tests::Local_Table	ASSUMED missing-object-one-frame-caller
-MN Tests::MessageHandler_Codeunit	ASSUMED missing-object-one-frame-caller
+MN Tests::Helper_Table	ASSUMED missing-object-caller
+MN Tests::Local_Table	ASSUMED missing-object-caller
+MN Tests::MessageHandler_Codeunit	ASSUMED missing-object-caller
 MN Tests::Nested_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
 MN Tests::Nested_CodeunitGuarded	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
-MN Tests::Nested_CodeunitObsolete	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
+MN Tests::Nested_CodeunitObsolete	ASSUMED missing-object-caller
 MN Tests::Nested_Page	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
 MN Tests::Nested_Query	ASSUMED missing-object-emit-version-from-artifact
 MN Tests::Nested_Report	PINNED corpus:"MOC Missing Caller Tests"/Nested_All
 MN Tests::Nested_XmlPort	ASSUMED missing-object-emit-version-from-artifact
-MN Tests::OwnSubscriber_Codeunit	ASSUMED missing-object-one-frame-caller
-MN Tests::PageAction_Codeunit	ASSUMED missing-object-one-frame-caller
-MN Tests::PageOpen_Codeunit	ASSUMED missing-object-one-frame-caller
-MN Tests::PreReport_Codeunit	ASSUMED missing-object-one-frame-caller
-MN Tests::PreXmlPort_Codeunit	ASSUMED missing-object-one-frame-caller
+MN Tests::OwnSubscriber_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit
+MN Tests::PageAction_Codeunit	ASSUMED missing-object-caller
+MN Tests::PageOpen_Codeunit	ASSUMED missing-object-caller
+MN Tests::PreReport_Codeunit	ASSUMED missing-object-caller
+MN Tests::PreXmlPort_Codeunit	ASSUMED missing-object-caller
 MN Tests::Subscriber_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit

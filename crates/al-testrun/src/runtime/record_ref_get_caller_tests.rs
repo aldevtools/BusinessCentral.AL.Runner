@@ -48,12 +48,17 @@ codeunit 60410 \"RGC Tests\"
 
 /// The texts the tests of [`SRC`] fail with on BC `bc`, on the TestRunnerHub leg (`hub_leg`) or under runner 130450.
 fn texts(bc: &str, hub_leg: bool) -> Vec<String> {
+    fail_texts(SRC, 60410, bc, hub_leg)
+}
+
+/// The texts the tests of codeunit `id` in `src` fail with on BC `bc`, on the TestRunnerHub leg (`hub_leg`) or under runner 130450.
+pub(super) fn fail_texts(src: &str, id: u32, bc: &str, hub_leg: bool) -> Vec<String> {
     let (ws, l) = al_sema::lower::compile(
         vec![AppSource {
             id: "a".into(),
             name: "a".into(),
             dependencies: vec![],
-            files: vec![("f.al".into(), SRC.into())],
+            files: vec![("f.al".into(), src.into())],
         }],
         &Default::default(),
     );
@@ -63,7 +68,7 @@ fn texts(bc: &str, hub_leg: bool) -> Vec<String> {
     std::sync::Arc::get_mut(&mut engine)
         .expect("a fresh engine")
         .emit_version = al_vm::emit_version::EmitVersion::known(29022);
-    let object = l.program.objects.iter().position(|o| o.id == Some(60410)).unwrap();
+    let object = l.program.objects.iter().position(|o| o.id == Some(id)).unwrap();
     let mut scratch = Scratch {
         hub_leg,
         ..Scratch::new(crate::host::RunClock::begin())
@@ -90,7 +95,7 @@ fn texts(bc: &str, hub_leg: bool) -> Vec<String> {
         .collect()
 }
 
-fn caller(text: &str) -> &str {
+pub(super) fn caller(text: &str) -> &str {
     let start = text.find("from the object ").expect(text) + "from the object ".len();
     &text[start..start + text[start..].find(". An object").expect(text)]
 }

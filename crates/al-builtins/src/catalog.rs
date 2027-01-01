@@ -404,6 +404,11 @@ impl Catalog {
         self.signatures.iter().any(|s| s.name.eq_ignore_ascii_case(name))
     }
 
+    /// Whether the catalog has methods of type `receiver` (case-insensitive), in any version.
+    pub fn knows_receiver(&self, receiver: &str) -> bool {
+        self.by_method.keys().any(|(r, _)| r.eq_ignore_ascii_case(receiver))
+    }
+
     /// Overloads callable unqualified as `name(...)` at this catalog's runtime.
     pub fn global(&self, name: &str) -> Vec<&Signature> {
         self.globals
