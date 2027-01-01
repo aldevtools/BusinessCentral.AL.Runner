@@ -302,7 +302,7 @@ codeunit 60010 "NB RFW Walk Tests"
     [HandlerFunctions('HandlerPlain')]
     procedure Walk_AfterLateHostMove()
     begin
-        Initialize('A,P33,H,A,P39,N1', 200, 100, 2);
+        Initialize('A,N17,P17,H,P39,N1', 200, 100, 2);
         RunPlain(true);
         Note('closed');
         Error(Out);

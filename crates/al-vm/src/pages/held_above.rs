@@ -22,7 +22,6 @@
 //! again first.
 
 use super::*;
-use crate::pages::part_refill_from_host::{HostRefill, RefillFrom};
 use crate::pages::state::PreviousOnTopRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
