@@ -31,7 +31,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (by, changed): (Option<crate::state::WriteBy>, Vec<u32>),
+        by: Option<crate::state::WriteBy>,
     ) {
         if rec.borrow().temporary {
             return;
@@ -42,7 +42,8 @@ impl Session {
             self.note_row_version_buffer(rec, t.object, &company);
         }
         self.note_watched_write(rec, t.object, kind, pk);
-        self.push_write(t, company, kind, pk, before, (Default::default(), by, changed));
+        let by_level = rec.borrow().read_isolation.assigned() != 0;
+        self.push_write(t, company, kind, pk, before, (Default::default(), by, by_level));
         // After a page-with-code save only (`OpenTx::writers_kept`), a Modify keeps its record, for
         // `extra_coded_other_row_modified` to tell two records from one (review of al-runner PR 9721, 2026-11-30 16:19Z): no walk of
         // the write log, so every write costs what it does on main.
@@ -62,7 +63,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (bulk_shape, by, _changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
+        (bulk_shape, by, by_level): (crate::state::BulkShape, Option<crate::state::WriteBy>, bool),
     ) {
         self.note_write_after_drop(kind);
         self.note_row_lock_write(t.object, &company, kind, pk);
@@ -81,6 +82,7 @@ impl Session {
             after: self.store.change_counter(),
             bulk: None,
             through_recordref: self.through_recordref,
+            by_level,
             failed_insert_source_version: None,
             bulk_shape,
             by,
@@ -392,7 +394,8 @@ impl Session {
             }
         };
         self.note_watched_write(rec, t.object, kind, &[]);
-        self.push_write(t, company, kind, &[], now, (bulk_shape, by, Vec::new()));
+        let by_level = rec.borrow().read_isolation.assigned() != 0;
+        self.push_write(t, company, kind, &[], now, (bulk_shape, by, by_level));
         Some(BulkMark {
             at: self.tx.open.writes.len() - 1,
             before: now,
