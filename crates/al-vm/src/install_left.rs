@@ -299,6 +299,7 @@ impl Session {
             media: _,
             media_removed: _,
             bulk_modify: _,
+            event_writes: _,
             variant_refs: _,
             set_value_from_variant: _,
             written_arg: _,
