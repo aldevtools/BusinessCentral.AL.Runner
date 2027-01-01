@@ -25,25 +25,28 @@ impl Session {
             e.message = message;
             // Only a reader of the text relies on it: the raise and the code are main's.
             e.text_hits = e.text_hits.with(Assumption::RecordGetMissLanguage);
-        } else if let Err(refused) = self.note_english_record_error() {
+        } else if !(self.get_miss_measured(t, by_key, rec) && self.opens_company_in_english())
+            && let Err(refused) = self.note_english_record_error()
+        {
             return refused;
         }
         Signal::Error(e)
     }
 
-    /// The sentence in the language of the session: for a stored table of the session's company whose key is one Code field,
-    /// neither with a caption of its own, by a key value, outside a report and a page background task.
-    fn get_miss_text(
-        &self,
-        t: &TableDef,
-        by_key: Option<&[Value]>,
-        row: &[Value],
-        rec: &RecordState,
-    ) -> Option<String> {
+    /// A company-open subscriber of a started session whose starter's language is 1033: BC's sentence is English too, also
+    /// after an earlier subscriber set `GlobalLanguage(1030)` (corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_LOGIN,
+    /// corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_COMPL), so it is no known wrong value.
+    fn opens_company_in_english(&self) -> bool {
+        self.background_session && self.opening_company && self.get_miss_language() == Some(1033)
+    }
+
+    /// A stored table of the session's company whose key is one Code field, neither with a caption of its own, by a key
+    /// value, outside a report and a page background task.
+    fn get_miss_measured(&self, t: &TableDef, by_key: Option<&[Value]>, rec: &RecordState) -> bool {
         let [key] = t.keys[0][..] else {
-            return None;
+            return false;
         };
-        let measured = !rec.temporary
+        !rec.temporary
             && rec.company.is_none()
             && matches!(by_key, Some([Value::Text(_) | Value::Code(_)]))
             && matches!(t.fields[key].ty, RtType::Code(_))
@@ -51,8 +54,18 @@ impl Session {
             && self.field_caption(t, key) == t.fields[key].name
             && self.report.curr_report_language.is_none()
             && self.report.run_language.is_none()
-            && self.pages.bg_worker.is_none();
-        if !measured {
+            && self.pages.bg_worker.is_none()
+    }
+
+    /// The sentence in the language of the session, where the shape ([`Self::get_miss_measured`]) and the language are measured.
+    fn get_miss_text(
+        &self,
+        t: &TableDef,
+        by_key: Option<&[Value]>,
+        row: &[Value],
+        rec: &RecordState,
+    ) -> Option<String> {
+        if !self.get_miss_measured(t, by_key, rec) {
             return None;
         }
         let ident = self.identification_text(t, row).ok()?;
