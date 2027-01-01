@@ -394,7 +394,6 @@ closed_check! {
     built_before_run: !*built_before_run,
     set_view: !*set_view,
     row_handed: !*row_handed,
-    rec_row_assumed: !*rec_row_assumed,
     new_by_call: !*new_by_call,
     new_line_entry: untouched(new_line_entry),
     typed_handler: !*typed_handler,

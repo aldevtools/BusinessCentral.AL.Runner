@@ -70,6 +70,34 @@ pageextension 79700 "NB PVS Card Ext" extends "NB PVS Card"
         exit(Rec."No." + '/' + Rec.Name);
     end;
 
+    procedure ExtReadsCopy(): Text
+    var
+        Copied: Record "NB PVS Row";
+    begin
+        Copied := Rec;
+        exit(Copied."No.");
+    end;
+
+    procedure ExtReadsThroughRef(): Text
+    var
+        Ref: RecordRef;
+    begin
+        Ref.GetTable(Rec);
+        exit(Format(Ref.Field(1).Value));
+    end;
+
+    procedure ExtHandsRecOn(): Text
+    var
+        Reader: Codeunit "NB PVS Reader";
+    begin
+        exit(Reader.NameOf(Rec));
+    end;
+
+    procedure ExtReadsFilters(): Text
+    begin
+        exit(Rec.GetFilters());
+    end;
+
     procedure ExtReadsOwn(): Text
     begin
         exit(Own + '.');
@@ -203,6 +231,50 @@ codeunit 79701 "NB PVS Source Tests"
     end;
 
     [Test]
+    procedure ExtensionReadsCopy()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtReadsCopy());
+    end;
+
+    [Test]
+    procedure ExtensionReadsThroughRecordRef()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtReadsThroughRef());
+    end;
+
+    [Test]
+    procedure ExtensionHandsRecToCodeunit()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtHandsRecOn());
+    end;
+
+    [Test]
+    procedure ExtensionReadsFiltersOnly()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Seen(Card.ExtReadsFilters());
+    end;
+
+    [Test]
     procedure ExtensionReadsOwnVariable()
     var
         Card: Page "NB PVS Card";
@@ -249,33 +321,12 @@ codeunit 79701 "NB PVS Source Tests"
     end;
 
     [Test]
-    procedure GetRecordAlone()
-    var
-        Card: Page "NB PVS Card";
-    begin
-        Init();
-        Card.GetRecord(Got);
-        Seen(GotText());
-    end;
-
-    [Test]
     procedure GetRecordAfterProcedure()
     var
         Card: Page "NB PVS Card";
     begin
         Init();
         Card.Constant();
-        Card.GetRecord(Got);
-        Seen(GotText());
-    end;
-
-    [Test]
-    procedure GetRecordAfterRecord()
-    var
-        Card: Page "NB PVS Card";
-    begin
-        Init();
-        Card.SetRecord(Row);
         Card.GetRecord(Got);
         Seen(GotText());
     end;
@@ -289,17 +340,6 @@ codeunit 79701 "NB PVS Source Tests"
         Card.SetTableView(F);
         Card.SetRecord(Row);
         Seen(Card.Describe());
-    end;
-
-    [Test]
-    procedure InitCardViewGetRecord()
-    var
-        Card: Page "NB PVS Init Card";
-    begin
-        Init();
-        Card.SetTableView(F);
-        Card.GetRecord(Got);
-        Seen(GotText());
     end;
 
     [Test]
@@ -545,31 +585,6 @@ codeunit 79700 "NB PVS Tests"
     end;
 
     [Test]
-    procedure GetRecordAfterRecordThenView()
-    var
-        Card: Page "NB PVS Card";
-    begin
-        Init();
-        Row.Get('B');
-        Card.SetRecord(Row);
-        Card.SetTableView(F);
-        Card.GetRecord(Got);
-        Seen(Got."No.");
-    end;
-
-    [Test]
-    procedure GetRecordAfterPageWrite()
-    var
-        Card: Page "NB PVS Card";
-    begin
-        Init();
-        Give(Card, 'B');
-        Card.SetName('byproc');
-        Card.GetRecord(Got);
-        Seen(Got."No." + '/' + Got.Name);
-    end;
-
-    [Test]
     procedure SelectionFilterAfterRecord()
     var
         Card: Page "NB PVS Card";
@@ -603,5 +618,133 @@ codeunit 79700 "NB PVS Tests"
         Card.RunModal();
         Card.GetRecord(Got);
         Seen(Got."No.");
+    end;
+}
+
+codeunit 79703 "NB PVS Reader"
+{
+    procedure NameOf(var R: Record "NB PVS Row"): Text
+    begin
+        exit(R.Name);
+    end;
+}
+
+table 79703 "NB PVS Picture"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Pic; Blob) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79705 "NB PVS Picture Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Picture";
+    layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } } }
+}
+
+// Main refuses each test of this codeunit. It stays the last one, so that no other test runs after a refused one.
+codeunit 79704 "NB PVS Unrun Get Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+        F: Record "NB PVS Row";
+        Got: Record "NB PVS Row";
+
+    local procedure Init()
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        Row."No." := 'B';
+        Row.Name := 'second';
+        Row.Grp := 2;
+        Row.Insert();
+        Commit();
+        F.Reset();
+        Clear(F);
+        F.SetRange(Grp, 1);
+        Got.Reset();
+        Clear(Got);
+    end;
+
+    local procedure SeenGot()
+    begin
+        Error('CELL %1', Got."No." + '/' + Got.Name + '/' + Format(Got.Grp) + ' [' + Got.GetFilters() + ']');
+    end;
+
+    [Test]
+    procedure GetRecordAlone()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure GetRecordAfterRecord()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure GetRecordAfterRecordThenView()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.SetTableView(F);
+        Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure GetRecordAfterPageWrite()
+    var
+        Card: Page "NB PVS Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.SetRecord(Row);
+        Card.SetName('byproc');
+        Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure InitCardViewGetRecord()
+    var
+        Card: Page "NB PVS Init Card";
+    begin
+        Init();
+        Card.SetTableView(F);
+        Card.GetRecord(Got);
+        SeenGot();
+    end;
+
+    [Test]
+    procedure BlobTableMissingFields()
+    var
+        Card: Page "NB PVS Picture Card";
+        Other: Record "NB PVS Other";
+        Picture: Record "NB PVS Picture";
+    begin
+        Other."No." := 'X';
+        Card.SetRecord(Other);
+        Card.GetRecord(Picture);
+        Error('CELL %1', Picture."No." + '/' + Picture.Name);
     end;
 }

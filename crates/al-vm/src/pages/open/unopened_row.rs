@@ -1,18 +1,15 @@
 //! What the Rec of a Page variable holds before its first run: the values SetRecord handed it and the filters SetTableView
-//! gave. Owns the reads of it that pass the assumption `page-var-setrecord-after-tableview`.
+//! gave. The fields that hold another value than before on assumption `page-var-setrecord-after-tableview` are marked on Rec
+//! itself (`RecordState::buffer_assumption`), so every read of them flags the test, whatever code reads; the mark ends where
+//! another row fills Rec (`records/handed_back.rs`) and when the page opens.
 
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::builtin_id::BuiltinId;
+use al_builtins::assumptions::Assumption;
 use al_builtins::marks::Transfer;
-use al_ir::{Expr, PageType, Place};
+use al_builtins::value::{BufferAssumption, RecordState};
+use al_ir::PageType;
 
-/// The `CurrPage` methods that read or store the page's row.
-const CURR_PAGE_READS_ROW: [BuiltinId; 3] = [
-    BuiltinId::must("Page.SaveRecord#1"),
-    BuiltinId::must("Page.SetSelectionFilter#1"),
-    BuiltinId::must("Page.Update#1"),
-];
+const UNDER: Assumption = Assumption::PageVarSetRecordAfterTableview;
 
 impl Session {
     /// The Rec of a Page variable that never ran holds what SetRecord and SetTableView handed it: its own procedures read the
@@ -26,7 +23,7 @@ impl Session {
         let view = st.borrow().set_view;
         if !same_table {
             if !view && self.unopened_row_measured(st) {
-                self.seed_from_other_table(st, &rec, &given);
+                self.seed_from_other_table(&rec, &given);
             }
             return;
         }
@@ -36,21 +33,21 @@ impl Session {
             rec.filters = given.filters.clone();
         } else {
             rec.take_buffer(&given, Transfer::PageRun);
-            st.borrow_mut().rec_row_assumed = false;
+            Self::end_mark(&mut rec);
         }
     }
 
     /// `SetRecord` with a record of another table: the n-th stored field of Rec takes the value of the other table's n-th
     /// stored field, whatever the field numbers, names and the length of a text, and Rec keeps its filters (al-runner issue
     /// 12825). Every other field is blank, as before: BC reads a slot of another type or of the platform there.
-    fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
+    fn seed_from_other_table(&mut self, rec: &Rec, given: &Rec) {
         let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
         let mut fields = self.initial_fields(table);
         for (to, from) in self.fields_by_position(table, other) {
             fields[to] = given.borrow().fields[from].clone();
         }
         let mut rec = rec.borrow_mut();
-        st.borrow_mut().rec_row_assumed |= !Self::same_values(&rec.fields, &fields);
+        Self::mark_changed(&mut rec, &fields);
         rec.fields = fields;
         rec.holds_own_insert = false;
         rec.row_id = None;
@@ -90,12 +87,29 @@ impl Session {
         if let Some((rec, given)) = self.unopened_rec_and_given(st) {
             // The view was of another table too.
             if rec.borrow().table != given.borrow().table {
-                return self.seed_from_other_table(st, &rec, &given);
+                return self.seed_from_other_table(&rec, &given);
             }
-            // A record with the values Rec holds already changes nothing a page procedure can read.
             let (mut rec, given) = (rec.borrow_mut(), given.borrow());
-            st.borrow_mut().rec_row_assumed |= !Self::same_values(&rec.fields, &given.fields);
+            Self::mark_changed(&mut rec, &given.fields);
             rec.take_buffer(&given, Transfer::PageRun);
+        }
+    }
+
+    /// `new` goes into `rec`: the fields it changes hold the assumption's answer, beside those already marked. A field that
+    /// keeps its value answers as without the assumption.
+    fn mark_changed(rec: &mut RecordState, new: &[Value]) {
+        let changed = Self::differing_fields(&rec.fields, new);
+        BufferAssumption::mark(&mut rec.buffer_assumption, UNDER, changed);
+    }
+
+    fn end_mark(rec: &mut RecordState) {
+        rec.buffer_assumption.take_if(|m| m.under == UNDER);
+    }
+
+    /// The page opens: what its Rec holds from here on is the open's answer, not that of the variable before its run.
+    pub(in crate::pages) fn end_assumed_rec(&self, st: &St) {
+        if self.has_source(st) {
+            Self::end_mark(&mut self.page_rec(st).borrow_mut());
         }
     }
 
@@ -142,54 +156,9 @@ impl Session {
         }
     }
 
-    /// Before the run Rec still holds values it took on the assumption, or what page code made of them.
-    pub(in crate::pages) fn holds_assumed_rec(&self, st: &St) -> bool {
-        st.borrow().rec_row_assumed && self.never_ran_page_var(st)
-    }
-
-    /// Flags a call of routine `routine` of `object` (the page or one of its extensions) that can read that Rec.
-    #[inline(never)]
-    pub(crate) fn note_assumed_rec_call(&self, st: &St, object: usize, routine: usize) {
-        if self.holds_assumed_rec(st) && self.can_read_rec(st, object, routine, &mut Vec::new()) {
-            assume(Assumption::PageVarSetRecordAfterTableview);
-        }
-    }
-
-    /// Whether the routine names Rec other than as the target of an assignment, calls a `CurrPage` method that reads the row, or
-    /// calls a routine of the page or of its extensions that does. Code of another object reaches Rec only through an argument,
-    /// which names it here, or through a call on the Page variable, which comes here itself.
-    fn can_read_rec(&self, st: &St, object: usize, routine: usize, seen: &mut Vec<(usize, usize)>) -> bool {
-        if seen.contains(&(object, routine)) {
-            return false;
-        }
-        seen.push((object, routine));
-        let page = st.borrow().object as usize;
-        let rec = self.engine.program.objects[page].rec_slot;
-        fn root(p: &Place) -> &Place {
-            match p {
-                Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => root(inner),
-                p => p,
-            }
-        }
-        let is_rec = |p: &Place| match root(p) {
-            Place::Global(n) => object == page && Some(*n) == rec,
-            Place::BaseGlobal(n) => Some(*n) == rec,
-            _ => false,
-        };
-        let of_page = |o: usize| o == page || st.borrow().ext_instances.iter().any(|(e, _)| *e == o);
-        let mut reads = false;
-        let mut calls = Vec::new();
-        let body = self.engine.program.objects[object].routines[routine].body.stmts();
-        al_ir::types::for_each_expr_post(body, &mut |e| {
-            match e {
-                Expr::Load(p) => reads |= is_rec(p),
-                Expr::Call { object, routine, .. } if of_page(*object) => calls.push((*object, *routine)),
-                Expr::Builtin { id, .. } => reads |= CURR_PAGE_READS_ROW.contains(id),
-                _ => {}
-            }
-            al_ir::types::expr_refs(e, &mut |p| reads |= is_rec(p));
-        });
-        reads || calls.into_iter().any(|(o, r)| self.can_read_rec(st, o, r, seen))
+    /// Rec still holds values it took on the assumption.
+    pub(in crate::pages) fn holds_assumed_rec(rec: &Rec) -> bool {
+        (rec.borrow().buffer_assumption.as_ref()).is_some_and(|m| m.under == UNDER)
     }
 
     /// The Rec of a Page variable that never ran and the record it holds for the run, of any table.

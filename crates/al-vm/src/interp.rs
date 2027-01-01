@@ -901,7 +901,6 @@ impl Session {
                     let st = crate::pages::into_st(st);
                     let i = self.construct_for_call(&st, object, routine)?;
                     self.note_outside_page_call(&st, &f.instance);
-                    self.note_assumed_rec_call(&st, object, routine);
                     lagged = self.enter_server_row(&st);
                     // A procedure a page extension declares runs on the extension's instance.
                     let ext = st

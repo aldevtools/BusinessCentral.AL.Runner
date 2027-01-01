@@ -1,7 +1,8 @@
 //! The mark of a record that holds what a closed page handed back on assumption `modal-builtin-ok-cancel-shapes`
 //! (`pages/modal_answer.rs` `hand_back_selection`, `pages/page_get_record.rs`), or the view a Page variable keeps after LookupOK
 //! (`pages/page_var_view.rs` `hold_row_after_lookup_ok`). The mark is `RecordState::buffer_assumption`: a read of the buffer
-//! flags the test, the write of it does not, so a test that never reads the record stays clean.
+//! flags the test, the write of it does not, so a test that never reads the record stays clean. The Rec of a Page variable
+//! that never ran carries the same mark under its own assumption (`pages/open/unopened_row.rs`), with the same reads and ends.
 //!
 //! - A record a close wrote into is marked for the fields where the earlier rule left another value ([`mark_differing`]): a
 //!   read of another field, `TestField` included, answers as without the assumption.
@@ -62,7 +63,8 @@ fn tests_an_unmarked_field(method: RecordOp, rec: &Rec, args: &[Value]) -> bool 
 }
 
 fn is_marked(d: &RecordState) -> bool {
-    d.buffer_assumption.as_ref().is_some_and(|m| m.under == HANDED_BACK)
+    const UNOPENED: Assumption = Assumption::PageVarSetRecordAfterTableview;
+    (d.buffer_assumption.as_ref()).is_some_and(|m| matches!(m.under, HANDED_BACK | UNOPENED))
 }
 
 /// The buffer of `d` holds other values now. The mark of another assumption stays.

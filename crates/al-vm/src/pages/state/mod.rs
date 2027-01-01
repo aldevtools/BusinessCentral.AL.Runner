@@ -1449,9 +1449,6 @@ pub struct PageState {
     pub set_view: bool,
     /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
     pub row_handed: bool,
-    /// The Rec of the never-run Page variable holds the values of a `SetRecord` after `SetTableView`, or of a record of another
-    /// table (`open/unopened_row.rs`): a read of it before the run passes the assumption (al-runner issue 12825).
-    pub rec_row_assumed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the

@@ -456,6 +456,7 @@ impl Session {
         engine.tables.mark(st.borrow().object as usize);
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
+        self.end_assumed_rec(st);
         self.mark_released_row(st, false);
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
