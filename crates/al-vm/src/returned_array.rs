@@ -57,6 +57,7 @@ pub(crate) fn copy_of_dead_record() -> Signal {
         message: "Unexpected CLR exception thrown.: System.ArgumentNullException: Value cannot be null. (Parameter \
                   'fromRecord')"
             .into(),
+        raised_by: al_builtins::native::UncatchableSite::CopyOfDeadRecord.raised(),
         ..Default::default()
     }))
 }

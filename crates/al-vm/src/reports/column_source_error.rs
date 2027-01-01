@@ -104,6 +104,8 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         handler: false,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
+        // Not read: an uncatchable error does not become a column's error.
+        uncatchable: _,
     } = e.raised_by
     else {
         return false;

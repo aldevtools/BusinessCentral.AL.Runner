@@ -514,19 +514,23 @@ impl Session {
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
-        // `uncatchable`: the error arrived as `Signal::Uncatchable`, the .NET exception of a `ModuleInfo` read, its one
-        // raise site. By the StartSession cells of its assumption, without and with a Commit before the read, with no Record
-        // and with a Record handed over. An AL `Error` with the same text is not it.
-        let measured_error = uncatchable
-            || match e.exception {
+        // `uncatchable`: the error arrived as `Signal::Uncatchable`; its raise site says whether BC measured the session's
+        // end ([`al_builtins::native::UncatchableSite::ends_started_session`]), with no Record and with one alike. An AL
+        // `Error` with the same text is not it.
+        let uncatchable_measured =
+            uncatchable && e.raised_by.uncatchable.is_some_and(|site| site.ends_started_session());
+        let measured_error = match uncatchable {
+            true => uncatchable_measured,
+            false => match e.exception {
                 K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
                 K::Unknown => e.code == "DB:RecordExists",
                 _ => false,
-            };
+            },
+        };
         // With no Record, BC measured the `ModuleInfo` read's error and `Error('plain x')` (corpus PR 2618
         // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
         // an empty one and every other kind are measured with a Record handed over only.
-        let measured_record = plain_record || (no_record && (uncatchable || e.bare_literal));
+        let measured_record = plain_record || (no_record && (uncatchable_measured || e.bare_literal));
         let notes = std::mem::take(&mut self.background_notes);
         let measured_error = measured_error
             || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);

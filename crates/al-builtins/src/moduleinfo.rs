@@ -240,6 +240,7 @@ fn not_found_read() -> Signal {
             "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
                   of an object."
                 .into(),
+        raised_by: crate::native::UncatchableSite::ModuleInfoRead.raised(),
         ..Default::default()
     }))
 }

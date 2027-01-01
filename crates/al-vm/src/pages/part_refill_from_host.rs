@@ -144,6 +144,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         handler: _,
         // Not read: a dialog's error is not one the cells raise.
         query_message: _,
+        // Not read: only an `Error` is served here, and a site is set on an uncatchable one.
+        uncatchable: _,
     } = e.raised_by
     else {
         return false;

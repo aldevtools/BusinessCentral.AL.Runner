@@ -301,6 +301,7 @@ fn reserved_prefix_xmlns() -> Signal {
         message:
             "Unexpected CLR exception thrown.: System.ArgumentException: Prefix \"xmlns\" is reserved for use by XML."
                 .into(),
+        raised_by: crate::native::UncatchableSite::ReservedPrefixXmlns.raised(),
         ..Default::default()
     }))
 }
