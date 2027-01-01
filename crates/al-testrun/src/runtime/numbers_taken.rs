@@ -27,23 +27,13 @@ pub(super) fn onrun_left(
     Carried {
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
-        unfinished: None,
-        unknown: Default::default(),
-        unbounded: false,
-        storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
         // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
         // starts from this baseline (`corpus.rs`, `Carried::storage`).
-        storage_why: None,
         storage,
-        unpinned: Default::default(),
-        after_refused: None,
         as_started,
-        hub_disabled: false,
-        followed: Default::default(),
-        followed_keys: Default::default(),
-        changeable: Default::default(),
+        ..Carried::nothing()
     }
 }
 
@@ -83,20 +73,7 @@ fn left_after_tests(
             baseline.install_rows = Some(session.install_rows());
             Carried {
                 baseline: Some(baseline),
-                tables: Default::default(),
-                unfinished: None,
-                unknown: Default::default(),
-                unbounded: false,
-                storage_why: None,
-                storage: Default::default(),
-                unpinned: Default::default(),
-                storage_by_reach: false,
-                after_refused: None,
-                as_started: false,
-                hub_disabled: false,
-                followed: Default::default(),
-                followed_keys: Default::default(),
-                changeable: Default::default(),
+                ..Carried::nothing()
             }
         }
         None => return None,

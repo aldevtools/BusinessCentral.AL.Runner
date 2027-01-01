@@ -317,6 +317,10 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
         }
     }
     left.storage_by_reach |= before.storage_by_reach;
+    left.guard
+        .follow(&before.guard, before.unfinished.is_some() && !known_run);
+    left.tables.extend(left.guard.met(&left.guard.named));
+    left.unknown.extend(left.guard.met(&left.guard.unknown));
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
     }

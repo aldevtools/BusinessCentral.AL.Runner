@@ -1752,7 +1752,7 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let mut unbounded = false;
+    let (mut unbounded, mut guard) = (false, super::not_run_link::OpenGuard::default());
     let partial = unfinished.is_some() || after_refused.is_some();
     let reach = partial.then(|| super::not_run_link::full_reach(engine, lowered, object));
     if let Some(reach) = &reach {
@@ -1760,8 +1760,9 @@ fn carry_disabled(
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
         for r in routines.clone() {
-            let touched = tables_touched(lowered, object, r).into_iter();
-            tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
+            let touched = tables_touched(lowered, object, r);
+            guard.named.extend(&touched);
+            tables.extend((touched.into_iter()).filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
@@ -1792,26 +1793,26 @@ fn carry_disabled(
     baseline
         .isolated_from_disabled
         .extend(left.followed_keys.iter().cloned());
+    let mut unknown = BTreeSet::new();
+    if unfinished.is_some() {
+        unknown.clone_from(&tables);
+        guard.unknown.clone_from(&guard.named);
+    }
     let carried = Carried {
         baseline: Some(baseline),
-        unknown: if unfinished.is_some() {
-            tables.clone()
-        } else {
-            BTreeSet::new()
-        },
+        unknown,
         tables,
         unbounded,
         unfinished,
         storage_why,
         unpinned: left.unpinned,
         storage,
-        storage_by_reach: false,
         after_refused,
-        as_started: false,
-        hub_disabled: false,
         followed: left.followed,
         followed_keys: left.followed_keys,
         changeable,
+        guard,
+        ..Carried::nothing()
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2226,6 +2227,8 @@ pub(crate) struct Carried {
     /// change (`not_run_link::changeable_storage`). Nothing is known of these stores once a link changed one
     /// (`carry_after.rs` `follow`); a store no such link can change stays followed.
     pub changeable: al_vm::StorageKinds,
+    /// The tables that count only once a company open can have changed them (`carry_after.rs` `follow`).
+    pub guard: super::not_run_link::OpenGuard,
 }
 
 impl Carried {
@@ -2248,6 +2251,7 @@ impl Carried {
             followed: BTreeSet::new(),
             followed_keys: BTreeSet::new(),
             changeable: al_vm::StorageKinds::NONE,
+            guard: Default::default(),
         }
     }
 

@@ -42,7 +42,8 @@
 //! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
 //! shape, a codeunit that ran in part (`run.rs` `carry_disabled`) and one refused before it started (no session) keep the
 //! full reach.
-//! What the company opens of its started sessions changed is not looked for: the later codeunits keep their answer.
+//! What the company opens of the sessions of a codeunit that was not run can have changed counts only where the chain holds
+//! the readers back for another codeunit ([`OpenGuard`], `Carried::changeable`); the other readers keep their answer.
 //! What a codeunit that ran in part and can start a session names counts too when a company open can change it
 //! ([`open_changes`]). What only the open names keeps main's answer (issue 12163).
 //!
@@ -127,6 +128,40 @@ struct OpenChanges {
     tables: Option<BTreeSet<u32>>,
     /// The stores, as bits of [`state`].
     storage: u16,
+}
+
+/// The tables that count as changed only when two links of a chain meet in them: one names the table and has no complete
+/// result, but can not have changed it ([`tables_changeable`]), and the company open of a session that the other, a link
+/// that was not run, can start can have changed it ([`OpenChanges`]). BC's run of that link may have started a session that the
+/// run here did not, or whose open it undid. What only one of the two holds stays known.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OpenGuard {
+    /// The tables the links without a complete result name.
+    pub named: BTreeSet<u32>,
+    /// Those of `named` whose rows would not be known (as `Carried::unknown`), not only flagged.
+    pub unknown: BTreeSet<u32>,
+    /// What the opens can have changed.
+    opened: BTreeSet<u32>,
+    /// They can have changed any table.
+    any_opened: bool,
+}
+
+impl OpenGuard {
+    /// Carries on what the links before left. `not_known`: nor are the rows of what this link names.
+    pub(super) fn follow(&mut self, before: &OpenGuard, not_known: bool) {
+        if not_known {
+            self.unknown.extend(&self.named);
+        }
+        self.named.extend(&before.named);
+        self.unknown.extend(&before.unknown);
+        self.opened.extend(&before.opened);
+        self.any_opened |= before.any_opened;
+    }
+
+    /// Those of `tables` that an open can have changed.
+    pub(super) fn met<'a>(&'a self, tables: &'a BTreeSet<u32>) -> impl Iterator<Item = u32> + 'a {
+        (tables.iter().copied()).filter(|t| self.any_opened || self.opened.contains(t))
+    }
 }
 
 /// The [`OpenChanges`] that count for a codeunit of reach `f`: a session it can start opens the company, and BC's run of the
@@ -364,8 +399,26 @@ pub(super) fn not_run_link(
             storage |= storage_changed(&f).without(StorageKind::IsolatedStorage);
         }
     }
+    // What the opens of the sessions it can start can change counts only together with another link of the chain
+    // (`Carried::guard`, `Carried::changeable`).
+    let reach = full_reach(engine, lowered, oi);
+    let open = open_changes(engine, lowered, &reach);
+    let changeable = storage
+        | storage_changeable(engine, lowered, &reach)
+        | open
+            .as_ref()
+            .map_or(StorageKinds::NONE, |open| storage_of(open.storage));
+    let guard = OpenGuard {
+        any_opened: open.as_ref().is_some_and(|open| open.tables.is_none()),
+        opened: open.and_then(|open| open.tables.clone()).unwrap_or_default(),
+        ..Default::default()
+    };
     if tables.is_empty() && storage.is_empty() {
-        return Carried::nothing();
+        return Carried {
+            changeable,
+            guard,
+            ..Carried::nothing()
+        };
     }
     let who = if onrun_only {
         format!(
@@ -382,7 +435,6 @@ pub(super) fn not_run_link(
         "{who}, and it was not run ({}): what BC's run of it left is not known",
         why.chars().take(160).collect::<String>()
     );
-    let changeable = storage | changeable_storage(engine, lowered, oi);
     let left = super::carry_after::widen_changed(changeable, al_vm::StorageSet::any_of(storage));
     Carried {
         baseline: None,
@@ -394,11 +446,7 @@ pub(super) fn not_run_link(
         storage_why: (!left.is_empty()).then_some(reason),
         storage: left,
         changeable,
-        storage_by_reach: false,
-        after_refused: None,
-        as_started: false,
-        hub_disabled: false,
-        followed: Default::default(),
-        followed_keys: Default::default(),
+        guard,
+        ..Carried::nothing()
     }
 }

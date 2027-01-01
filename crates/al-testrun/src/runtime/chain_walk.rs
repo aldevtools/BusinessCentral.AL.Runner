@@ -320,7 +320,10 @@ impl ChainWalk<'_> {
                 let can_change = match known_run && !read_flagged {
                     true => al_vm::StorageKinds::NONE,
                     false if discovery || self.runner_code(si) => al_vm::StorageKinds::ALL,
-                    false => left.storage.kinds | super::not_run_link::changeable_storage(engine, lowered, link_oi),
+                    false => {
+                        let reach = super::not_run_link::changeable_storage(engine, lowered, link_oi);
+                        left.storage.kinds | left.changeable | reach
+                    }
                 };
                 if left.partial() || b.partial() {
                     left.changeable |= can_change;

@@ -146,8 +146,9 @@ codeunit 78723 "PB Opened Row Reader"
     end;
 }
 
-// It stops before its tests, so what its opens changed counts by name. It runs after every other codeunit that starts a session,
-// whose open would read a step that is not known, and after the readers of what those left.
+// It stops before its tests, so the stores its opens can change are not known: an earlier codeunit of the chain changed one. It
+// runs after every other codeunit that starts a session, whose open would read a step that is not known, and after the readers of
+// what those left.
 codeunit 78730 "PB Stopped Chain"
 {
     Subtype = Test;

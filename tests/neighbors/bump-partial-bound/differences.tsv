@@ -1,6 +1,4 @@
 # key	entry
-PB Whole Row Reader::ReaderOfALaterWholeCodeunitsTable	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError
 PB Sequence Reader::ReaderOfALaterWholeCodeunitsSequence	ASSUMED disabled-test-sequence-next-codeunit
-# The undone open left no key. Main counts the full reach of "PB Stopped Chain", which holds the key store. The sequence reader
-# keeps main's answer (not run): that reach also holds the sequence calls of the OnDatabaseInsert subscriber.
-PB Undone Key Reader::ReaderOfAKeyAnUndoneOpenSet	PINNED corpus:"Test Isolated Storage"/IsolatedStorage_Get_MissingKey_ReturnsFalse
+# No row for the "PB Undone" readers: BC 28.5 leaves the row, the sequence and the key of the open al-runner undoes, so the
+# sequence and the key reader stay not run, as on main.
