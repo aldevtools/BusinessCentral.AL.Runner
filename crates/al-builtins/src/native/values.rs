@@ -464,6 +464,13 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
             Value::Library(name.clone(), crate::xml::cleared_name_table())
         }
+        // A cleared XmlNamespaceManager is a never-used one: no declaration, no open scope, a table of its own. Every other
+        // holder of the old manager or of its table keeps it (corpus PR 2438, "LT UL Clear Xml Ref",
+        // ClearXmlNamespaceManager_*; the assumption says which holders). An array element's manager stays refused.
+        Value::Library(name, h) if name.as_str() == "XmlNamespaceManager" && crate::xml::is_clearable(h) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ClearXmlNamespaceManager);
+            Value::Library(name.clone(), Default::default())
+        }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(

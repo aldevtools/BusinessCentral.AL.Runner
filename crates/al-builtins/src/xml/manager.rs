@@ -30,6 +30,10 @@ pub struct NsScopes {
     collected: bool,
     /// Whether it is a variable that was only handed over so far: never assigned, and no method ran on it.
     untouched: bool,
+    /// Whether it is or was an element of an array. BC gives the elements of an array one manager and `Clear` of an element
+    /// or of the array keeps it, which the elements here do not model, so `Clear` of such a manager is refused
+    /// ([`is_clearable`]).
+    element: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -56,6 +60,7 @@ impl NsScopes {
             copied: false,
             collected: false,
             untouched: false,
+            element: false,
         }
     }
 
@@ -165,6 +170,13 @@ pub(super) fn manager_cell(r: Option<&mut Value>) -> Result<Handle, Signal> {
 /// The manager in `h` goes into another variable, a parameter or out of a procedure. They share what it lost (corpus PR 2676,
 /// XmlNamespaceManager_Copy_SharesTheManager), which the pinned corpus does not read.
 pub(super) fn mark_copied(h: &Handle) {
+    if let LibraryValue::XmlNamespaces(m) = &mut *handed(h) {
+        m.copied = true;
+    }
+}
+
+/// The contents of `h`, a never-used manager made into an untouched one, which can carry a mark.
+fn handed(h: &Handle) -> std::cell::RefMut<'_, LibraryValue> {
     let mut b = h.borrow_mut();
     if matches!(&*b, LibraryValue::Empty) {
         *b = LibraryValue::XmlNamespaces(NsScopes {
@@ -172,9 +184,21 @@ pub(super) fn mark_copied(h: &Handle) {
             ..NsScopes::on(managers_own())
         });
     }
-    if let LibraryValue::XmlNamespaces(m) = &mut *b {
-        m.copied = true;
+    b
+}
+
+/// `v` is or goes into an element of an array; only a manager takes the mark ([`NsScopes::element`]).
+pub(super) fn mark_element(v: &Value) {
+    if let Value::Library(crate::library_kind::LibraryKind::XmlNamespaceManager, h) = v
+        && let LibraryValue::XmlNamespaces(m) = &mut *handed(h)
+    {
+        m.element = true;
     }
+}
+
+/// Whether `Clear` of the manager in `h` leaves a never-used one: not for one that is or was an array element.
+pub fn is_clearable(h: &Handle) -> bool {
+    !matches!(&*h.borrow(), LibraryValue::XmlNamespaces(m) if m.element)
 }
 
 /// The manager in `h` goes into a List or a Dictionary. The probe reads the manager there, not its table.
@@ -231,6 +255,7 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             dropped: lost.max(m.dropped),
             copied: m.copied,
             collected: m.collected,
+            element: m.element,
             ..NsScopes::on(table)
         };
         if m.collected {
