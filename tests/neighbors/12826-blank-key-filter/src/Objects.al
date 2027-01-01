@@ -88,6 +88,15 @@ codeunit 50100 "NB Log"
         end;
     end;
 
+    // An error whose code no cell of the landing measures.
+    procedure FailUnmeasured()
+    var
+        Span: Integer;
+    begin
+        if Mode = 6 then
+            Span := Today() - 0D;
+    end;
+
     local procedure InsertExisting()
     var
         Row: Record "NB Line" temporary;
@@ -168,6 +177,7 @@ table 50107 "NB Num"
                 Log: Codeunit "NB Log";
             begin
                 Log.Add('val=' + Format(No));
+                Log.FailUnmeasured();
             end;
         }
     }

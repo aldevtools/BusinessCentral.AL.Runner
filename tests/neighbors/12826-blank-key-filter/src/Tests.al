@@ -200,6 +200,19 @@ codeunit 50101 "NB Tests"
         Expect('val=7;qc=7;');
     end;
 
+    // main does not run this: an unmeasured error of the Integer key's OnValidate at the landing.
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Unchanged_IntegerKeyUnmeasuredError()
+    var
+        N: Record "NB Num";
+    begin
+        Init(6);
+        N.SetRange(No, 7);
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=0;');
+    end;
+
     [Test]
     [HandlerFunctions('BareGoToKeyH')]
     procedure Served_GoToKeyAfterLaterRow()
