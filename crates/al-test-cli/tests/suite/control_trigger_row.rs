@@ -827,8 +827,8 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
 }
 
 /// Corpus PR 3224, cells {LR,CR}_{DM,DU,ASC}_{Next,Close}: a drill-down that changes the row again and Filter.Ascending(false)
-/// leave the refused state, so Next stays and Close runs no OnClosePage, also with OnAfterGetRecord
-/// (corpus-pr3224 cells AfterGetRecord_*).
+/// leave the refused state, so Next stays and Close runs no OnClosePage, also with OnAfterGetRecord (corpus PR 3224, cells
+/// AfterGetRecord_*).
 ///
 /// CurrPage.SaveRecord and OnModifyRecord on a Card are measured by the 330 cells there.
 #[test]
