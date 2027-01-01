@@ -271,7 +271,7 @@ impl CorpusRuntime {
         Ok((rt, None))
     }
 
-    /// Runs the codeunits of `opts.strict_after`, and those of the selection that leave rows before them, with
+    /// Runs the codeunits of `opts.strict_after`, and those of the selection that can leave something before them, with
     /// `strict_order`, then `compiled` as `opts` says over the same compile (its own install baseline, no second compile).
     /// The second run knows which tables the first saw the listed codeunits change (`strict_left.rs`, ADR-070 amendment 1),
     /// and their cases take the outcomes of the first; only the second run tells `opts.hooks` its tests. What the first
