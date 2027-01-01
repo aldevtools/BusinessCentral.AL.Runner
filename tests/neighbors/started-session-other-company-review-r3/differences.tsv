@@ -1,7 +1,2 @@
 # key	entry
-# The start runs before the wrong read, so the refused test carries the id of the start. Main refuses the start itself.
-NB WR Area After::Area_After	REFUSED StartSession under Disabled test isolation: a session in another company in a test session in which ApplicationArea() answered an empty text	29
-# Area After is not run, so the runner does not run the next codeunits that read what it wrote either. The gate for these two
-# starts is covered by a_test_with_a_known_wrong_read_starts_no_session_in_another_company (both orders).
-NB WR German After::German_Record_Error_After	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, NB WR Area After, wrote a table this test reads	29
-NB WR Own Session After::German_Record_Error_In_Own_Session_After	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, NB WR German After, wrote a table this test reads	29
+# Every start in another company is refused on main and on the head. The head's refusal also names the wrong value.
