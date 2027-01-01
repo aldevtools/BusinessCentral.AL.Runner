@@ -15,7 +15,7 @@ use super::Rec;
 use crate::Session;
 use al_builtins::marks::Transfer;
 use al_builtins::ops;
-use al_builtins::record_fields::Fields;
+use al_builtins::record_fields::{Fields, plain};
 use al_builtins::value::{RecordState, Value};
 use std::rc::Rc;
 
@@ -59,28 +59,7 @@ impl Session {
         let fresh: Rc<[usize]> = fields
             .iter()
             .enumerate()
-            .filter(|(_, v)| {
-                !matches!(
-                    v,
-                    Value::Null
-                        | Value::Boolean(_)
-                        | Value::Integer(_)
-                        | Value::BigInteger(_)
-                        | Value::Decimal(_)
-                        | Value::Byte(_)
-                        | Value::Char(_)
-                        | Value::Text(_)
-                        | Value::Code(_)
-                        | Value::Date(..)
-                        | Value::Time(_)
-                        | Value::DateTime(_)
-                        | Value::Duration(_)
-                        | Value::Guid(_)
-                        | Value::DateFormula(_)
-                        | Value::Option(..)
-                        | Value::Enum(..)
-                )
-            })
+            .filter(|(_, v)| !plain(v))
             .map(|(i, _)| i)
             .collect();
         // The cache keeps no shared object of this record: its slots are built fresh on every copy, and a Blob buffer the
@@ -89,7 +68,7 @@ impl Session {
         for &i in fresh.iter() {
             values[i] = Value::Null;
         }
-        let values: Rc<[Value]> = values.into();
+        let values = Rc::new(values);
         let mut fields = if fresh.is_empty() {
             Fields::shared(Rc::clone(&values))
         } else {
@@ -212,8 +191,8 @@ impl Session {
 /// The field values of a fresh record of one table (`Session::initial_fields`): the values to copy, and the positions of
 /// those that are shared objects and are built fresh for each record instead.
 pub(crate) struct InitialFields {
-    /// Shared by every record of a table without fresh slots (`Fields::Shared`).
-    values: Rc<[Value]>,
+    /// Shared by every record of a table without fresh slots (`Fields::shared`).
+    values: Rc<Vec<Value>>,
     fresh: Rc<[usize]>,
 }
 

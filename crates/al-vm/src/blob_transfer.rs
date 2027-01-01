@@ -24,6 +24,7 @@
 use crate::Session;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
+use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::{AssignedWrite, Replaced, copy_blob_db_row_of, copy_for_assignment, new_blob};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
@@ -1238,11 +1239,15 @@ impl Session {
     pub(crate) fn move_blobs(
         &self,
         table: usize,
-        fields: &mut [Value],
+        fields: &mut Fields,
         cur: Option<&[Value]>,
         how: BlobMove,
         holder: Holder,
     ) -> Result<(), Signal> {
+        // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
+        if fields.is_shared() {
+            return Ok(());
+        }
         for &(pos, kind) in self.engine.table_facts[table].blob_fields.iter() {
             let Some(v) = fields.get_mut(pos) else { continue };
             if let Value::Blob(_) = v {

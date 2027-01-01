@@ -9,8 +9,8 @@ fn ints(v: &[i32]) -> Vec<Value> {
     v.iter().map(|i| Value::Integer(*i)).collect()
 }
 
-fn shared(v: &[i32]) -> (Rc<[Value]>, Fields) {
-    let rc: Rc<[Value]> = ints(v).into();
+fn shared(v: &[i32]) -> (Rc<Vec<Value>>, Fields) {
+    let rc = Rc::new(ints(v));
     (Rc::clone(&rc), Fields::shared(rc))
 }
 
@@ -169,13 +169,26 @@ fn from_vec_is_owned() {
 }
 
 #[test]
-fn a_clone_of_an_owned_buffer_is_a_deep_copy() {
-    let mut a: Fields = ints(&[1, 2]).into();
+fn a_clone_of_plain_values_shares_them_until_either_side_writes() {
+    for write_the_clone in [false, true] {
+        let mut a: Fields = ints(&[1, 2]).into();
+        let mut b = a.clone();
+        assert!(a.is_shared() && b.is_shared());
+        let (written, other) = if write_the_clone { (&mut b, &a) } else { (&mut a, &b) };
+        written[0] = Value::Integer(10);
+        assert_eq!((read(written), read(other)), (vec![10, 2], vec![1, 2]));
+        assert!(!written.is_shared() && !other.is_shared());
+    }
+}
+
+/// A value with state of its own keeps its holders: the clone holds the same object as a copy of the vector would.
+#[test]
+fn a_clone_of_a_buffer_with_a_shared_object_is_a_deep_copy() {
+    let object = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let a: Fields = vec![Value::Integer(1), Value::Array(Rc::clone(&object))].into();
     let b = a.clone();
-    a[0] = Value::Integer(10);
-    assert_eq!(read(&a), [10, 2]);
-    assert_eq!(read(&b), [1, 2]);
-    assert!(!b.is_shared());
+    assert!(!a.is_shared() && !b.is_shared());
+    assert_eq!(Rc::strong_count(&object), 3);
 }
 
 #[test]
