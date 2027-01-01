@@ -69,9 +69,9 @@ pub struct AlError {
 pub struct PageAbort {
     /// `Page <caption> has to close.`
     pub text: String,
-    /// The abort went past a catcher that is no `asserterror`: an `asserterror` around it reads the abort, not the error
-    /// inside it.
-    pub past_catcher: bool,
+    /// The call depth of the frame that opened the page: an `asserterror` in a frame above it reads the abort, one in the
+    /// same frame the error inside it.
+    pub opened_at: usize,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
@@ -255,15 +255,16 @@ impl AlError {
         }
     }
 
-    /// The last error after an `asserterror` caught this error: a page abort answers the error inside it with the code
-    /// `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when it went past
-    /// another catcher first (local BC runs for runner PR 10778, cells R_*, T_*, A_*, U1_* and G1_*). Any other error is unchanged.
-    pub fn caught_by_assert_error(mut self) -> AlError {
+    /// The last error after an `asserterror` at call depth `depth` caught this error: a page abort answers the error inside it
+    /// with the code `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when a
+    /// deeper frame opened the page (local BC runs for runner PR 10778: R_* in the same frame; T_*, A_*, U1_*, G1_* and EV_Tf in
+    /// a deeper one, EV_Tf a plain procedure). Any other error is unchanged.
+    pub fn caught_by_assert_error(mut self, depth: usize) -> AlError {
         let Some(abort) = self.page_abort.take() else {
             return self;
         };
         let class = self.code.split(':').next().unwrap_or_default();
-        if abort.past_catcher {
+        if abort.opened_at > depth {
             self.code = format!("FormAbort:{class}");
             self.message = abort.text;
             self.origin = ErrorOrigin::Redacted(String::new());

@@ -89,6 +89,10 @@ pub(super) fn read_text_into(
         {
             Err(xml_data_error(&message, line, pos))
         }
+        Err(None) if statement == Statement::Raises && is_unfinished_root_tag(&text) => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlReadUnfinishedRootTag);
+            Err(xml_data_error("Data at the root level is invalid. Line 1, position 1.", 1, 1))
+        }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
         ),
@@ -96,6 +100,12 @@ pub(super) fn read_text_into(
             "XmlDocument.ReadFrom of invalid XML, result unused (the error text is pinned only for a mismatched end tag)",
         ),
     }
+}
+
+/// `<` and a name of letters, and nothing after it (corpus PR 2602 (open), PageOpenModesR7DialogClasses.al, cells *_AXmlE).
+fn is_unfinished_root_tag(text: &str) -> bool {
+    text.strip_prefix('<')
+        .is_some_and(|name| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// `XmlDocument.ReadFrom(InStream, var XmlDocument)`: reads the stream to its end and parses it as

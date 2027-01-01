@@ -109,7 +109,7 @@ impl Session {
             self.effect_log.caught();
             return Ok(());
         }
-        self.note_caught(e.caught_by_assert_error());
+        self.note_caught(e.caught_by_assert_error(self.call_stack.len()));
         Ok(())
     }
 
@@ -117,18 +117,15 @@ impl Session {
     /// (`AlError::page_abort`) goes on through a TryFunction call and its arguments, a guarded `Codeunit.Run` and an isolated
     /// event's subscriber (corpus PR 2602 (open), PageOpenModesDialogMatrix.al, the Try_*Tf* and Try_*Div* cells; local BC
     /// runs for runner PR 10778, C_*, U0_* and G0_* cells). Each site asks before it undoes or notes anything.
-    pub(crate) fn caught_here(mut e: Box<AlError>, by: TrappedBy) -> Result<Box<AlError>, Signal> {
-        let Some(abort) = e.page_abort.as_mut() else {
+    pub(crate) fn caught_here(e: Box<AlError>, by: TrappedBy) -> Result<Box<AlError>, Signal> {
+        if e.page_abort.is_none() {
             return Ok(e);
-        };
+        }
         match by {
             TrappedBy::TryFunction
             | TrappedBy::GuardedRun
             | TrappedBy::IsolatedSubscriber
-            | TrappedBy::TryArguments => {
-                abort.past_catcher = true;
-                Err(Signal::Error(e))
-            }
+            | TrappedBy::TryArguments => Err(Signal::Error(e)),
             TrappedBy::AssertError | TrappedBy::FailedCommit => Err(Self::abort_not_measured()),
         }
     }

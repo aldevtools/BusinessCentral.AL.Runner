@@ -90,7 +90,20 @@ const FATES: &[(&str, Fate, Fate, Fate)] = &[
 fn error_class(e: &AlError) -> &str {
     match e.code.as_str() {
         "DB:RecordNotFound" | "DB:NothingInsideFilter" => NO_ROW,
+        "TypeConversion:Format" => "TypeConversion",
+        "Xml:Xml" => "Xml",
         code => code,
+    }
+}
+
+/// What `GetLastErrorText(true)` answers for an error an open raises, for the classes whose raise site does not say it
+/// (PageOpenModesR7DialogClasses.al, the `textx` of cells *_AJson, *_AConv, *_AXmlE and *_AOvC); `None`: as the error says.
+fn text_without_data(e: &AlError) -> Option<ErrorOrigin> {
+    match error_class(e) {
+        "InvalidJsonData" | "TypeConversion" => Some(ErrorOrigin::SameText),
+        "Xml" => Some(ErrorOrigin::Redacted(NOT_CLASSIFIED.into())),
+        "StringLengthExceeded" => al_builtins::ops::without_value(&e.message).map(ErrorOrigin::Redacted),
+        _ => None,
     }
 }
 
@@ -267,6 +280,9 @@ impl Session {
                 Ok(true)
             }
             Fate::Fail(code) | Fate::Dropped(code) => {
+                if let Some(origin) = text_without_data(&e) {
+                    e.origin = origin;
+                }
                 e.code = code.into();
                 if code == "DB:RecordExists" {
                     crate::records::hide_duplicate_key(&mut e);
@@ -284,8 +300,12 @@ impl Session {
             Fate::Abort if route == Some(DialogRoute::RunModal) => {
                 self.mark_closed(st);
                 e.code = "ClientPageAbort:FormAbort".into();
-                // `GetLastErrorText(true)` names the page with a number that differs per run.
-                e.origin = ErrorOrigin::Unknown;
+                // `GetLastErrorText(true)` names the page object with a number that differs per run and grows with each page
+                // (cells *_MH_ATf and *_MH_NavTf, `Page POM ATf.361 has to close.`, then `.362`).
+                let object = st.borrow().object as usize;
+                let name = &self.engine.program.objects.heads()[object].name;
+                let number = self.pages.opens_started;
+                e.origin = ErrorOrigin::Redacted(format!("Page {name}.{number} has to close."));
                 Err(Signal::Error(e))
             }
             Fate::Abort => Err(self.abort_dialog(st, e)),
@@ -310,7 +330,7 @@ impl Session {
             }
             e.page_abort = Some(Box::new(PageAbort {
                 text,
-                past_catcher: false,
+                opened_at: self.call_stack.len(),
             }));
         }
         Signal::Error(e)
