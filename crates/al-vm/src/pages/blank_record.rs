@@ -304,7 +304,14 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordFirstAfterPageCode);
                 Ok(None)
             }
-            (false, None) => Ok(Some(false)),
+            (false, None) => {
+                // A list only `blank_record_filters.rs` landed: main found a row stored since the open (corpus PR 3217
+                // NoTriggerPageFirstAfterLaterRow).
+                if main_runs(&f, Cause::Open) == 0 && !self.blank_row_measured(st) && self.view_row_count(st)? > 0 {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
+                }
+                Ok(Some(false))
+            }
             (true, Some(false)) => {
                 self.land_over_empty_view(st, Cause::First)?;
                 Ok(Some(false))
