@@ -827,8 +827,8 @@ fn a_trigger_setup_that_reads_a_table_an_earlier_partial_codeunit_can_have_writt
             let shape = format!("{variable} {earlier} [{earlier_onrun}] [{onrun}]: {o:?}");
             assert_ne!(outcome(&o, "StopsEarly"), &Outcome::Pass, "{shape}");
             assert_ne!(outcome(&o, "AsksTheSetup"), &Outcome::Pass, "{shape}");
-            // An asking codeunit that stopped before its tests keeps its full reach, as on main.
-            let counts = known && onrun.is_empty();
+            // When either codeunit stopped before its tests the full reach stays, as on main.
+            let counts = known && earlier_onrun.is_empty() && onrun.is_empty();
             for test in ["ReadsTheWholeRow", "TakesTheNextNumber"] {
                 assert_eq!(outcome(&o, test) == &Outcome::Pass, counts, "{test}: {shape}");
             }
