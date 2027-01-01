@@ -42,10 +42,10 @@
 //! storage); the run changed no table outside it but the Test Runner's rows al-runner writes for its runner. Any other
 //! shape, a codeunit that ran in part (`run.rs` `carry_disabled`) and one refused before it started (no session) keep the
 //! full reach.
-//! What the company opens of the sessions of a codeunit that was not run can have changed counts only where the chain holds
-//! the readers back for another codeunit ([`OpenGuard`], `Carried::changeable`); the other readers keep their answer.
-//! What a codeunit that ran in part and can start a session names counts too when a company open can change it
-//! ([`open_changes`]). What only the open names keeps main's answer (issue 12163).
+//! What the company opens of the sessions of a codeunit that was not run, ran in part or had an open undone can have
+//! changed counts only where the chain holds the readers back for another codeunit ([`OpenGuard`], `Carried::changeable`);
+//! the other readers keep their answer. What a codeunit that ran in part and can start a session names counts too when a
+//! company open can change it ([`open_changes`]). What only the open names keeps main's answer (issue 12163).
 //!
 //! A link whose reach may write a table it does not name leaves a carry those tables do not bound
 //! ([`writes_unbounded`], `Carried::unbounded`).
@@ -183,6 +183,24 @@ fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) 
             }
         })
     })
+}
+
+/// What the opens of the sessions a codeunit of reach `f` can start can have changed ([`open_changes`]): the tables, as a
+/// guard that names none, and the stores.
+pub(super) fn opens_of(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    f: &ReachFacts,
+) -> (OpenGuard, StorageKinds) {
+    let Some(open) = open_changes(engine, lowered, f) else {
+        return Default::default();
+    };
+    let guard = OpenGuard {
+        any_opened: open.tables.is_none(),
+        opened: open.tables.clone().unwrap_or_default(),
+        ..Default::default()
+    };
+    (guard, storage_of(open.storage))
 }
 
 /// Whether reach `f` can change session state that is not known or not followed (`state::MAY_LEAVE`).
@@ -402,17 +420,8 @@ pub(super) fn not_run_link(
     // What the opens of the sessions it can start can change counts only together with another link of the chain
     // (`Carried::guard`, `Carried::changeable`).
     let reach = full_reach(engine, lowered, oi);
-    let open = open_changes(engine, lowered, &reach);
-    let changeable = storage
-        | storage_changeable(engine, lowered, &reach)
-        | open
-            .as_ref()
-            .map_or(StorageKinds::NONE, |open| storage_of(open.storage));
-    let guard = OpenGuard {
-        any_opened: open.as_ref().is_some_and(|open| open.tables.is_none()),
-        opened: open.and_then(|open| open.tables.clone()).unwrap_or_default(),
-        ..Default::default()
-    };
+    let (guard, opened) = opens_of(engine, lowered, &reach);
+    let changeable = storage | storage_changeable(engine, lowered, &reach) | opened;
     if tables.is_empty() && storage.is_empty() {
         return Carried {
             changeable,

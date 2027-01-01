@@ -442,15 +442,41 @@ fn what_the_open_of_a_stopped_codeunit_can_change_refuses_the_readers_a_partial_
     }
 }
 
+/// The same after a codeunit that ran, whole or in part, and whose started session's open was undone here: BC's run of that
+/// open wrote the row and set the key (BC 28.5, tests/neighbors/bump-partial-bound-undone).
+#[test]
+fn what_an_undone_open_can_change_refuses_the_readers_a_partial_one_refused() {
+    const WHOLE_STARTER: &str = r#"
+codeunit 51807 "Whole Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Starts() var Id: Integer; begin StartSession(Id, Codeunit::"Quiet Session"); end;
+}
+"#;
+    let open = format!("{CHANGES} {NOT_SERVED}");
+    for (before, starter) in [("", WHOLE_STARTER), (START, "")] {
+        let more = format!("{}{starter}", whole_and_reading(51806));
+        let o = opened_by(before, &open, &more);
+        for test in CHANGED_READERS {
+            not_run(&o, test);
+        }
+    }
+}
+
 /// What an inner session's company open changed counts only while the open around it stands: an open that is undone gives
-/// the rows, the numbers and the keys back, so it refuses no later reader.
+/// the rows, the numbers and the keys back, so it refuses no later reader where no partial codeunit names its tables.
 #[test]
 fn what_an_undone_open_changed_through_an_inner_session_refuses_no_later_reader() {
     let undone = chained("N", START, None, NOT_SERVED, "");
-    let refused: Vec<&str> = (CHANGED_READERS.into_iter().chain(NAMED_READERS))
-        .filter(|test| outcome(&undone, test) != &Outcome::Pass)
-        .collect();
-    assert!(refused.is_empty(), "{refused:?}: {undone:?}");
+    for test in ["ReadsTheOpenedRow", "ReadsTheNamedRow"] {
+        assert_eq!(outcome(&undone, test), &Outcome::Pass, "{test}: {undone:?}");
+    }
+    // BC keeps the stores of the undone open (BC 28.5, tests/neighbors/bump-partial-bound-undone): held back, as on main.
+    for test in (CHANGED_READERS.into_iter().chain(NAMED_READERS)).filter(|t| !t.ends_with("Row")) {
+        not_run(&undone, test);
+    }
     // [`NAMES`] is behind `if N <> 0`. With the session id in `N`, the statements `StartSession(N, ...); ... if N <> 0 then
     // begin Named.Insert(); ...` of the open that stands change what it names, too. With the id in `Chain` it names only.
     for (id, named_changed) in [("N", true), ("Chain", false)] {
@@ -476,9 +502,10 @@ fn what_an_earlier_open_changed_counts_after_the_undo_of_a_later_one() {
     for test in NAMED_READERS {
         not_run(&o, test);
     }
-    for test in CHANGED_READERS {
-        assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
-    }
+    // BC keeps the stores of the undone open (BC 28.5, tests/neighbors/bump-partial-bound-undone): held back, as on main.
+    assert_eq!(outcome(&o, "ReadsTheOpenedRow"), &Outcome::Pass, "{o:?}");
+    not_run(&o, "ReadsTheOpenedSequence");
+    not_run(&o, "ReadsTheOpenedKey");
 }
 
 /// A read of "Opened Row", and a read that is refused after [`FAILED`]: what follows it does not run here.
@@ -672,7 +699,9 @@ fn a_sequence_a_partial_codeunit_only_reads_and_a_company_open_can_take_stays_un
     for (before, known) in [
         (format!("{changes} {reads} {START}"), false),
         (format!("{changes} {reads}"), true),
-        (format!("{changes} {START}"), true),
+        (format!("{changes} Commit(); {START}"), true),
+        // The start is refused here (an uncommitted write): BC's run of it may have opened a company.
+        (format!("{changes} {START}"), false),
     ] {
         let o = opened_by(&before, open, "");
         match known {

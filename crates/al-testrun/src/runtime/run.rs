@@ -1752,10 +1752,20 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let (mut unbounded, mut guard) = (false, super::not_run_link::OpenGuard::default());
     let partial = unfinished.is_some() || after_refused.is_some();
-    let reach = partial.then(|| super::not_run_link::full_reach(engine, lowered, object));
-    if let Some(reach) = &reach {
+    // BC's run may have kept what a company open changed and this one did not: behind a test that was not run or ran after a
+    // refused step, or behind an open that was undone here (BC 28.5, tests/neighbors/bump-partial-bound-undone). What those
+    // opens can change counts with another link of the chain (`Carried::guard`).
+    let missed_open = session.undid_started_open()
+        || after_refused.is_some()
+        || (out.iter()).any(|(_, o)| !matches!(o, Outcome::Pass | Outcome::Fail(_)));
+    let reach = (partial || missed_open)
+        .then(|| super::not_run_link::full_reach(engine, lowered, object));
+    let (mut guard, opened) = (reach.as_ref().filter(|_| missed_open))
+        .map(|reach| super::not_run_link::opens_of(engine, lowered, reach))
+        .unwrap_or_default();
+    let mut unbounded = false;
+    if let Some(reach) = reach.as_ref().filter(|_| partial) {
         let changeable = (super::not_run_link::tables_changeable(engine, lowered, reach)).filter(|_| !runner_disabled);
         let triggers = (runner.flatten()).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
         tables.extend(triggers.into_iter().flatten());
@@ -1772,11 +1782,13 @@ fn carry_disabled(
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers. What the company open of a
     // started session changed is in `changed` by name, and widens nothing (issue 12163).
     let changeable = match &reach {
-        None => al_vm::StorageKinds::NONE,
-        Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some(reach) => super::not_run_link::storage_changeable(engine, lowered, reach),
+        Some(_) if partial && runner_disabled => al_vm::StorageKinds::ALL,
+        Some(reach) if partial => super::not_run_link::storage_changeable(engine, lowered, reach),
+        _ => al_vm::StorageKinds::NONE,
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
+    // Also the stores of the opens, which count only where the chain holds the stores back (`carry_after.rs` `follow`).
+    let changeable = changeable | opened;
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
