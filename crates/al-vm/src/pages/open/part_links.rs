@@ -545,7 +545,7 @@ impl Session {
                 self.split_view_upper(st, &rec, &key)?
             }
             Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 {
                     let fields = rec.borrow().fields.clone();
                     let mut p = probe.borrow_mut();

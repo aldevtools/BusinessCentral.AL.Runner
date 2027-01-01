@@ -526,7 +526,7 @@ impl Session {
 
     /// How many rows the host's view moves from the row `rec` stands on, up to `step` (signed, as Next returns it).
     fn host_rows_beyond(&mut self, rec: &Rec, step: i32) -> Result<i32, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         let ret_used = std::mem::replace(&mut self.ret_used, true);
         let moved = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)]);
         self.ret_used = ret_used;

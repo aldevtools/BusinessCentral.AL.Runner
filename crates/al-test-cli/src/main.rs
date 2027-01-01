@@ -1874,13 +1874,15 @@ fn run_version_inner(
         test_time_limit: None,
         lazy: Vec::new(),
         test_runner: args.test_runner.unwrap_or_default(),
-        // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
-        // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
-        // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (the file header of corpus:"LT QU Codeunit A").
+        // The corpus CI script runs a test codeunit through BC's TestRunnerHub, which takes its isolation from the
+        // codeunit's RequiredTestIsolation, on BC 28 and later, and only without handlers and with TestPermissions =
+        // Disabled; every other codeunit, and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation =
+        // Codeunit), where the property has no effect. A difference of the CI's harness, not of the platform (the file
+        // headers of corpus:"LT QU Codeunit A" and corpus:"LT RQ Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
+        hub_by_ci_script: true,
         coverage: false,
         execute: false,
         capture: Default::default(),
