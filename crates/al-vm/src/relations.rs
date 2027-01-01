@@ -58,7 +58,7 @@ fn normal(field: &ir::Field) -> bool {
 /// `filter(...)` condition on the field itself, then at most an else arm (assumption relation-condition-own-field).
 fn own_field_shape(field: &ir::Field, pos: usize, ty: &RtType) -> bool {
     let first = |a: &ir::RelationArm| matches!(&a.conditions[..], [c] if c.filter && c.field == pos);
-    // A filter text that holds quote characters as a value is measured as the whole condition of one arm only: beside an
+    // A filter text with quote characters next to each other inside a value is measured as the whole condition of one arm only: beside an
     // else arm or beside another term its reading has no cell.
     let quoted = |a: &ir::RelationArm, alone: bool| {
         a.conditions.iter().any(
