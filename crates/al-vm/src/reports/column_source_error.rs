@@ -102,6 +102,8 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         relation: None,
         collection: Collection::None,
         handler: false,
+        // Not read: the code decides, as for every other error.
+        interface_use: _,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
         // Not read: an uncatchable error does not become a column's error.

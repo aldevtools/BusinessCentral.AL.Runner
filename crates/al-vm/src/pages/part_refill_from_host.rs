@@ -142,6 +142,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         // Not read: the gate answers an error that left an error-collection scope as before the report column PR.
         collection: _,
         handler: _,
+        // Not read: `call` names the builtin.
+        interface_use: _,
         // Not read: a dialog's error is not one the cells raise.
         query_message: _,
         // Not read: only an `Error` is served here, and a site is set on an uncatchable one.
