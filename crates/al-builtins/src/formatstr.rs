@@ -335,7 +335,9 @@ fn format_pieces(
     }
     // The element codes a FieldClass value does not take (`sysenum::field_class_rejects`).
     if let Value::Option(_, m) = v
-        && pieces.iter().any(|(c, t)| *c && crate::sysenum::field_class_rejects(m, t))
+        && pieces
+            .iter()
+            .any(|(c, t)| *c && crate::sysenum::field_class_rejects(m, t))
     {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
