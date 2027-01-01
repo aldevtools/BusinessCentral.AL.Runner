@@ -341,4 +341,53 @@ codeunit 61200 "CXM Tests"
         ClearAndAdd(M);
         Check(Ns(M, 'a') + Ns(M, 'b') + Ns(Other, 'a') + Ns(Other, 'b'), '0[]1[urn:b]1[urn:a]0[]');
     end;
+
+    [Test]
+    procedure FreshManagerKnowsXmlns()
+    var
+        M: XmlNamespaceManager;
+    begin
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
+    end;
+
+    // Not measured on BC: a manager that declares something, removed something or opened a scope keeps main's answer.
+    [Test]
+    procedure DeclaredManagerXmlns()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('a', 'urn:a');
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure RemovedDeclarationXmlns()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('a', 'urn:a');
+        M.RemoveNamespace('a', 'urn:a');
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure PushedScopeXmlns()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.PushScope();
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
+    [Test]
+    procedure LostToTableXmlns()
+    var
+        M: XmlNamespaceManager;
+        Doc: XmlDocument;
+    begin
+        Doc := XmlDocument.Create();
+        M.AddNamespace('a', 'urn:a');
+        M.NameTable(Doc.NameTable());
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
 }

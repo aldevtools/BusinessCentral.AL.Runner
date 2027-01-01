@@ -2,3 +2,8 @@
 variable	rule
 state	rule
 array element	cells	no
+# gate: al-builtins/src/xml/manager.rs, declares_nothing
+xmlns declarations	cells	none
+xmlns scope	cells	base
+xmlns lost to a table	cells	nothing
+xmlns table given	rule
