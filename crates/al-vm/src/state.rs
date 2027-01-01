@@ -1204,18 +1204,16 @@ impl ReportState {
 
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
-        self.set_view_filters
-            .iter()
-            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, v, _)| v)
+        self.set_view_of(rec).map(|(_, v, _)| v)
     }
 
     /// The view `rec` held right after its last `SetTableView`, if it got one.
     pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&GivenView> {
-        self.set_view_filters
-            .iter()
-            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, _, view)| view)
+        self.set_view_of(rec).map(|(_, _, view)| view)
+    }
+
+    fn set_view_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView)> {
+        self.set_view_filters.iter().find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
     }
 
     /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, over the view `before`, replacing its
