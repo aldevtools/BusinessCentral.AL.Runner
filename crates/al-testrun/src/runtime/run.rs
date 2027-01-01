@@ -4,7 +4,7 @@
 //! `run_codeunit_core`.
 use super::after_refused;
 use super::al_runner::run_unit;
-use super::carry_after::{Unnamed, uncertain::Uncertain};
+use super::carry_after::Unnamed;
 use super::held_login::{
     self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
     login_once_on_hub, own_session_id, thaw_held,
@@ -816,7 +816,7 @@ fn run_codeunit_inner(
     };
     // SingleInstance state an earlier test codeunit left (ADR-066 amendment 2): notes from here on, and in the lane the
     // single instances of the codeunit before are moved in.
-    start_singles(&mut session, execute, moved, scratch.watch || scratch.leak.is_some());
+    start_singles(&mut session, execute, moved, scratch.watch);
     if scratch.discovery.is_some() {
         return discover(
             &mut session,
@@ -917,8 +917,7 @@ fn run_codeunit_inner(
                     break 'on_run Some(format!("OnRun: {reason}"));
                 }
                 // What the partner apps' login subscribers and the held login left is watched too.
-                let watched = scratch.with_uncertain(with_skipped(leak.iter(), &skipped_installs));
-                company_open.watch_on_run(session.store_mut(), watched);
+                company_open.watch_on_run(session.store_mut(), with_skipped(leak.iter(), &skipped_installs));
                 // Al-runner issue 5698: the time limit (CPU time, the wall backstop and the Sleep budget) applies to OnRun too,
                 // with a budget of its own: its time counts toward no test method. A limit is tooling (ADR-009), not something
                 // AL code observes.
@@ -941,7 +940,7 @@ fn run_codeunit_inner(
                 let ran = on_run_time_limit(session, ran, limit, timed_out);
                 let (hits, again) = (session.store_mut().watch_hits(), session.store_mut().watch_again());
                 scratch.leak_hits.extend(leak.intersection(&hits));
-                scratch.end_watch(session);
+                session.store_mut().watch(Default::default());
                 if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
@@ -1147,9 +1146,10 @@ fn run_codeunit_inner(
                     Ok(()) => {
                         began = true;
                         let watched = with_skipped(company_open.watched().union(&leak), &skipped_installs);
-                        session.store_mut().watch(scratch.with_uncertain(watched));
-                        let appends = company_open.partner_login.tables.clone();
-                        session.store_mut().watch_appends(appends);
+                        session.store_mut().watch(watched);
+                        session
+                            .store_mut()
+                            .watch_appends(company_open.partner_login.tables.clone());
                         session.reset_test_errors();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
@@ -1416,7 +1416,7 @@ fn run_codeunit_inner(
                     (outcome, tables)
                 }
             };
-            scratch.end_watch(session);
+            session.store_mut().watch(Default::default());
             scratch.per_test.note_test_calls(session, &name, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
@@ -1757,7 +1757,7 @@ fn carry_disabled(
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
     // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table). A test runner's triggers run code
     // that this reach does not name, so then every table the tests name counts, with those the triggers are known to change.
-    let (mut unnamed, mut uncertain) = (Unnamed::default(), Uncertain::default());
+    let mut unnamed = Unnamed::default();
     let partial = unfinished.is_some() || after_refused.is_some();
     // A test runner's own triggers are not in the own reach: it keeps the full one.
     let own = |own_reach, known: fn(&_, &_) -> bool| match runner_disabled {
@@ -1788,7 +1788,6 @@ fn carry_disabled(
             let touched = tables_touched(lowered, object, r).into_iter();
             tables.extend(touched.filter(|t| changeable.as_ref().is_none_or(|c| c.contains(t))));
         }
-        uncertain.tables = Unnamed::bounded_by(changeable);
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
@@ -1800,7 +1799,6 @@ fn carry_disabled(
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
         Some((reach, _)) => super::not_run_link::storage_changeable(engine, lowered, reach),
     };
-    uncertain.storage = changeable;
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
@@ -1827,7 +1825,6 @@ fn carry_disabled(
         },
         tables,
         unnamed,
-        uncertain,
         unfinished,
         storage_why,
         unpinned: left.unpinned,
@@ -1863,9 +1860,7 @@ fn ended(
     scratch.calls = scratch.per_test.all_calls();
     session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
-    scratch.note_session(out.as_ref(), session.settings_read());
-    // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) or for
-    // `Scratch::reads` are not the lane's.
+    // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
 }
 
@@ -2055,9 +2050,8 @@ impl Start<'_> {
     /// as its last open), without its profile, coverage and trace: the code it runs reaches no test
     /// (`not_run_link.rs` `note_stopped`). With it the tables a test of that session is watched for when it begins
     /// (`run_codeunit_inner`: those the login and the Company Triggers subscribers wrote, and those of install code that
-    /// could not run) and those that can differ from BC (`carry_after/uncertain.rs`). `None`
-    /// when a manual binding of an earlier codeunit moved into the codeunit's session, or the open did not end. What the
-    /// open relied on marks every later codeunit's tests through its own open.
+    /// could not run) and those an earlier codeunit left not known. `None` when a manual binding of an earlier codeunit moved
+    /// into the codeunit's session, or the open did not end. What the open relied on marks every later codeunit's tests through its own open.
     fn scratch(&self, scratch: &Scratch, perturb: &crate::stability::Perturb) -> Option<super::not_run_link::AtStart> {
         let moved = self.moved.clone()?;
         let s = &self.steps;
@@ -2066,12 +2060,11 @@ impl Start<'_> {
         let (skipped, (company_open, _)) =
             (self.open(&mut session, scratch, perturb, self.after_refusal.get())).ok()?;
         let mut watched = with_skipped(company_open.watched().iter(), &skipped);
-        watched.extend(scratch.leak.iter().flat_map(|l| l.before.tables(s.lowered)));
+        watched.extend(scratch.leak.iter().flat_map(|l| &l.unknown.tables));
         Some(super::not_run_link::AtStart {
             session,
             watched,
             moved,
-            before: scratch.leak.clone(),
         })
     }
 
@@ -2101,8 +2094,7 @@ impl Start<'_> {
     ) {
         let s = &self.steps;
         let link = (s.object, s.isolation != TestIsolation::Disabled);
-        let at_start =
-            || (self.scratch(scratch, perturb)).map(|at| super::not_run_link::AtStart { before: None, ..at });
+        let at_start = || self.scratch(scratch, perturb);
         super::not_run_link::note_stopped(session, s.engine, s.lowered, link, (changes_from, runner), at_start);
     }
 
@@ -2171,7 +2163,6 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
     }
     if watch {
         session.track_single_instances();
-        session.note_settings_from_here();
     }
 }
 
@@ -2238,9 +2229,6 @@ pub(crate) struct Carried {
     /// What a link that did not run to its end may have written beside the tables it names. Such a table counts as not
     /// known when it is in `tables`, those later links add included (`carry_after/unnamed.rs` `unknown_tables`).
     pub unnamed: Unnamed,
-    /// What can differ from BC, also a table that nothing here changed or names. Only the trigger setup ask of a later
-    /// codeunit looks at it (`carry_after/uncertain.rs`): it refuses no reader.
-    pub uncertain: Uncertain,
     /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
     /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
     pub storage: al_vm::StorageSet,
@@ -2286,7 +2274,6 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unnamed: Unnamed::default(),
-            uncertain: Uncertain::default(),
             storage: Default::default(),
             unpinned: Default::default(),
             storage_by_reach: false,

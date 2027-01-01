@@ -71,7 +71,6 @@ impl Session {
     /// A read of the manual event bindings ([`Session::mark_binding_reads`]).
     pub(crate) fn binding_read(&self) {
         al_builtins::assumptions::add_hit_bits(self.events.event_stats.binding_marks.get());
-        (self.access_notes.settings).note(crate::session_settings::SessionSettings::BINDINGS);
     }
 
     /// A read of the session's identity ([`Session::mark_identity_reads`]).

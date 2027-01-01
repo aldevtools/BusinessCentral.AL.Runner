@@ -1,3 +1,0 @@
-# key	entry
-# The control: nothing the earlier partial codeunit can run writes the table the trigger setup reads.
-PK Read After Plain::ReadsAWholeRowAfterAPlainWrite	PINNED corpus:"LT SD Isol Commit Reader"/R1_NextCodeunitSeesRowsOfCommitError

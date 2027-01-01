@@ -24,7 +24,6 @@ use std::collections::BTreeSet;
 pub(crate) use unnamed::Unnamed;
 use unnamed::unknown_tables;
 
-pub(super) mod uncertain;
 mod unnamed;
 
 /// What a carry left, for `Unit::leak`.
@@ -34,8 +33,6 @@ pub(super) struct Left {
     pub(super) tables: BTreeSet<u32>,
     /// What of it is not known: a test that reads it is refused ([`After::refused`]).
     pub(super) unknown: al_vm::started_open::UnknownState,
-    /// What can differ from BC when a chain link starts (`uncertain.rs`).
-    pub(super) before: uncertain::Before,
 }
 
 pub(super) type Leak = Option<Arc<Left>>;
@@ -340,30 +337,16 @@ pub(super) fn widen_changed(changeable: al_vm::StorageKinds, mut set: al_vm::Sto
 
 /// What `carry` left, for `Unit::leak`.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {
-    carry.map(|c| Arc::new(left_by(c)))
-}
-
-/// [`leak`] of a chain link, which the codeunits `earlier` come before in its session.
-pub(super) fn leak_to_link(
-    carry: Option<&Carried>,
-    earlier: BTreeSet<usize>,
-    written: &uncertain::SharedWritten,
-) -> Arc<Left> {
-    Arc::new(Left {
-        before: uncertain::Before::new(carry, earlier, written.clone()),
-        ..carry.map(left_by).unwrap_or_default()
-    })
-}
-
-fn left_by(c: &Carried) -> Left {
-    Left {
-        tables: c.tables.clone(),
-        unknown: al_vm::started_open::UnknownState {
+    carry.map(|c| {
+        let unknown = al_vm::started_open::UnknownState {
             tables: unknown_tables(c),
             storage: c.unpinned.clone(),
-        },
-        before: Default::default(),
-    }
+        };
+        Arc::new(Left {
+            tables: c.tables.clone(),
+            unknown,
+        })
+    })
 }
 
 /// The tables of `left` the run of a codeunit watches. The sessions its tests start must not read, when they open their company,

@@ -294,7 +294,6 @@ impl Session {
     /// docs/probes-needed.md: a negative bound counts as its absolute value, 0 as 1, and the
     /// number is `Next(bound) + 1` on the session's generator.
     fn random_op(&mut self, args: &mut [Value]) -> Result<Value, Signal> {
-        (self.access_notes.settings).note(crate::session_settings::SessionSettings::RANDOM);
         let bound = match args.first() {
             Some(Value::Integer(n)) if *n == i32::MIN => {
                 // The absolute value of the smallest integer overflows
@@ -340,7 +339,6 @@ impl Session {
     /// date is the session's, so a new session starts at today again (ADR-001).
     /// The work date as a day number: the date set, or today.
     pub(crate) fn work_date_day(&self) -> Option<i32> {
-        (self.access_notes.settings).note(crate::session_settings::SessionSettings::WORK_DATE);
         // `--no-client`: the date nothing set is the one the skipped login code would have replaced (`clientless.rs`).
         if self.work_date.is_none() {
             self.clientless_work_date_read();

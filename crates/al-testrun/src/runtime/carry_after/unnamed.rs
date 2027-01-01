@@ -6,17 +6,14 @@
 //! counts as not known, and with one those the codeunit names or can have written. So a table that only the measured
 //! reach names refuses no reader, unless a link changed it. [`unknown_tables`] picks from `Carried::tables`, which makes
 //! the rule hold for every measured reach.
-//!
-//! The `Global Triggers` setup ask of a later partial codeunit is no reader: `uncertain.rs` owns what it may not read.
 
 use super::super::run::Carried;
 use std::collections::BTreeSet;
 
-/// What the links of a carry that did not run as BC's run of them may have written: beside the tables they name
-/// (`Carried::unnamed`), or in all (`Carried::uncertain`).
+/// What the links of a carry that did not run to their end may have written beside the tables they name.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Unnamed {
-    /// These tables and no other. Empty in `Carried::unnamed`: the named tables bound what was left.
+    /// These tables and no other. Empty: the named tables bound what was left.
     Only(BTreeSet<u32>),
     /// Any table: a part of a reach is not known or writes a table not known statically, such as through a RecordRef
     /// (`not_run_link::writes_unbounded`), or a discovery pass did not run to its end.
@@ -35,13 +32,8 @@ impl Unnamed {
         if any { Unnamed::Any } else { Unnamed::default() }
     }
 
-    /// `tables`, or any when there is no bound (`not_run_link::tables_changeable`).
-    pub(crate) fn bounded_by(tables: Option<BTreeSet<u32>>) -> Self {
-        tables.map_or(Unnamed::Any, Unnamed::Only)
-    }
-
-    /// Adds what another reach or the links before may have written.
-    pub(crate) fn merge(&mut self, before: &Unnamed) {
+    /// Adds what the links before may have written.
+    pub(super) fn merge(&mut self, before: &Unnamed) {
         match (&mut *self, before) {
             (Unnamed::Only(own), Unnamed::Only(earlier)) => own.extend(earlier),
             (_, Unnamed::Any) => *self = Unnamed::Any,
@@ -118,13 +110,5 @@ mod tests {
         follow(&mut after, &carry(&other, Unnamed::default()), Ran::Known);
         assert_eq!(unknown_tables(&after), own);
         assert!(unknown_tables(&partial()).is_empty());
-    }
-
-    /// After a discovery pass that did not run to its end the ask may read no table, whatever ran between. No AL case shows
-    /// it: an OnRun's writes after the pass are taken back, so no later link writes a table the pass left known.
-    #[test]
-    fn after_a_discovery_pass_that_did_not_end_the_ask_may_read_no_table() {
-        let pass = super::super::super::discovery::not_known("a panic");
-        assert_eq!(pass.uncertain.tables, Unnamed::Any);
     }
 }
