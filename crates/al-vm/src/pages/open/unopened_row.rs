@@ -131,7 +131,7 @@ impl Session {
             .collect();
         let mut rec = rec.borrow_mut();
         if let Some(filters) = filters.filter(|_| rec.filters.is_empty()) {
-            rec.filters = filters;
+            rec.filters = filters.into();
         }
     }
 
