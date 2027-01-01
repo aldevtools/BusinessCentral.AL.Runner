@@ -5,17 +5,9 @@ codeunit 88620 "LIS2 Login"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", 'OnAfterLogin', '', false, false)]
     local procedure WriteAtLogin()
     begin
-        Append(SessionKey());
+        IsolatedStorage.Set(SessionKey(), 'x', DataScope::Module);
         IsolatedStorage.Set('LisConst', 'vLogin', DataScope::Module);
         IsolatedStorage.Set('LisCopy', ReadKey('LisConst'), DataScope::Module);
-    end;
-
-    local procedure Append(KeyName: Text)
-    var
-        Value: Text;
-    begin
-        if IsolatedStorage.Get(KeyName, DataScope::Module, Value) then;
-        IsolatedStorage.Set(KeyName, Value + 'x', DataScope::Module);
     end;
 
     procedure SessionKey(): Text

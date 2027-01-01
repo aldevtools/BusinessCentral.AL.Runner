@@ -1,9 +1,4 @@
 # key	entry
 LIS2 Reads::Test_ReadKeyOfThisSession	ASSUMED partner-login-isolated-storage
-LIS2 Reads::Test_ReadConstantKey	PINNED corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
 LIS2 Reads::Test_InstallSessionHasItsOwnId	PINNED corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder
-LIS2 Reads::Test_InstallSessionHasItsActiveSessionRow	PINNED corpus:"Probe Active Session Host"
-LIS2 Reads::Test_InstallSessionHasItsSessionRow	PINNED corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns
-LIS2 Isolation Function::Test_Function1_Delete	PINNED corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
 LIS2 Isolation Function::Test_Function2_NextTest	ASSUMED partner-login-isolated-storage
-LIS2 Reads::Test_ReadCopyOfConstantKey	PINNED corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete

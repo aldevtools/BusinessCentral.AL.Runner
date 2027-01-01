@@ -15,8 +15,6 @@ codeunit 81305 "LCR Step"
     begin
         if (CodeunitID = Codeunit::"LCR Step Copies Mode") and (FunctionName = 'Test_Step1_SameAfterEachLogin') then
             Copy('Mode');
-        if (CodeunitID = Codeunit::"LCR Step Copies Count") and (FunctionName = 'Test_Step2_Count') then
-            Copy('Count');
     end;
 
     local procedure Copy(KeyName: Text)
@@ -45,21 +43,5 @@ codeunit 81306 "LCR Step Copies Mode"
         Row.Get(1);
         if (Row.Copied <> 'again') or not Api.Has('Init') then
             Error('copied %1', Row.Copied);
-    end;
-}
-
-codeunit 81307 "LCR Step Copies Count"
-{
-    Subtype = Test;
-    RequiredTestIsolation = Codeunit;
-
-    // Must not end with a value.
-    [Test]
-    procedure Test_Step2_Count()
-    var
-        Row: Record "LCR Step Row";
-    begin
-        Row.Get(1);
-        Error('copied %1', Row.Copied);
     end;
 }

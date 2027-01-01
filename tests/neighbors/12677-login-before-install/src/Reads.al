@@ -2,7 +2,7 @@ codeunit 81150 "LIS2 Reads"
 {
     Subtype = Test;
 
-    // The login appends to a key named by its session: the install session's login wrote another key.
+    // The login writes a key named by its session: the install session's login wrote another key.
     [Test]
     procedure Test_ReadKeyOfThisSession()
     var

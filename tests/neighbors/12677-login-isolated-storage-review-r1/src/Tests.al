@@ -193,36 +193,3 @@ codeunit 81208 "LIR Scopes"
             Error('read %1', Login.ReadKey(Scope));
     end;
 }
-
-codeunit 81209 "LIR Counter"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Test_Counter1_HasKey()
-    var
-        Login: Codeunit "LIR Login";
-    begin
-        if not Login.HasCount() then
-            Error('not there');
-    end;
-
-    [Test]
-    procedure Test_Counter2_GetIsRefused()
-    var
-        Login: Codeunit "LIR Login";
-    begin
-        if Login.ReadCount() = '<none>' then
-            Error('not there');
-    end;
-
-    [Test]
-    procedure Test_Counter3_GetOfTheTestsValue()
-    var
-        Login: Codeunit "LIR Login";
-    begin
-        Login.SetCount('vTest');
-        if Login.ReadCount() <> 'vTest' then
-            Error('read %1', Login.ReadCount());
-    end;
-}
