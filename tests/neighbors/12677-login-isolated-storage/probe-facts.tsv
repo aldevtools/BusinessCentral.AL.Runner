@@ -1,0 +1,20 @@
+# axis	value	cell
+entry read	not changed by the login	corpus:"LT EnT Isolated Storage"/Get_Missing
+entry read	set by the test after the login	corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
+entry read	left by the login	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Set	corpus:"LT EnT Isolated Storage"/Overwrite_And_Delete
+call on a left entry	SetEncrypted	corpus:"LT ISO SecretText"/SetEncrypted_EmptySecretText_AndOverwrite
+call on a left entry	Get	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Contains	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+call on a left entry	Delete	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_DeleteAndSetOver
+scope of the entry	Module	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T3_DeleteAndSetInEveryScope
+scope of the entry	Company	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T3_DeleteAndSetInEveryScope
+scope of the entry	User	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T3_DeleteAndSetInEveryScope
+scope of the entry	CompanyAndUser	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T3_DeleteAndSetInEveryScope
+value an earlier test wrote, read in a page background task	the login's	corpus-pr3147:"LUT Iso Cells Task Lock"/Isolated_LoginCells_B_TaskReadsAKeyWrittenWithTheSameValue
+value an earlier test wrote, read in a page background task	another	corpus-pr3147:"LUT Iso Cells Task Lock"/Isolated_LoginCells_C_TaskReadsAKeyWrittenWithAnotherValue
+isolation between that test and the task	Codeunit	corpus-pr3147:"LUT Iso Cells Task Lock"/Isolated_LoginCells_B_TaskReadsAKeyWrittenWithTheSameValue
+isolation between that test and the task	Function	corpus-pr3147:"LUT Iso Cells Task Function"/Isolated_LoginCells_B_TaskReadsTheLoginValues
+isolation between that test and the task	Disabled	corpus-pr3147:"LUT Iso Cells Task Disabled"/Isolated_LoginCells_B_TaskReadsTheTestValues
+login made the value from the earlier one	no	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T1_FirstTestReadsValuesAndCopies
+login made the value from the earlier one	yes	NOT MEASURED the value depends on how many sessions logged in before
