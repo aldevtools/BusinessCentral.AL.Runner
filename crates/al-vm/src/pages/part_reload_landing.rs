@@ -38,6 +38,11 @@ pub(crate) enum LastRowRead {
     PassedBy,
 }
 
+/// `Page.Update`, whose receiver written as a part's page is compiled as `AuxSite::UpdatedPart`.
+pub(crate) fn updates_a_page(id: al_builtins::builtin_id::BuiltinId) -> bool {
+    al_builtins::builtin_id::BuiltinId::of("Page.Update#1") == Some(id)
+}
+
 /// The load of a part that the save before a host action did not make (`PageState::load_skipped_over_save`).
 #[derive(Clone)]
 pub(crate) struct SkippedLoad {
@@ -382,8 +387,23 @@ impl Session {
         }
         let rec = self.page_rec(child);
         let shown = rec.borrow().fields.to_vec();
-        let stored = self.stored_row(&rec)?.is_some_and(|row| Self::same_values(&row, &shown));
+        let stored = self
+            .stored_row(&rec)?
+            .is_some_and(|row| Self::same_values(&row, &shown));
         Ok(stored && self.rows_from(&rec, -1, 2)?.len() == 1)
+    }
+
+    /// [`Session::page_control`] of a part whose page is taken for its `Update` alone ([`updates_a_page`]): the call reads
+    /// nothing of the part back, so code has not seen it without a load the save skipped. A procedure of the part that calls
+    /// `CurrPage.Update` is an ordinary reach.
+    pub(crate) fn updated_part_page(&mut self, page: Value, control: usize) -> Result<Value, Signal> {
+        let part = self.page_control(page, control, true)?;
+        if let Value::TestPage(p) = &part
+            && let Some(skipped) = into_st(p.clone()).borrow_mut().load_skipped_over_save.as_mut()
+        {
+            skipped.code_reaches += 1;
+        }
+        Ok(part)
     }
 
     /// `child` loads now: a load the save before the running action skipped shows no longer, unless page code reached the part

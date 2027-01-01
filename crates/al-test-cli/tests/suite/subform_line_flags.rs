@@ -111,3 +111,101 @@ fn a_move_back_from_another_row_than_the_shown_one_is_flagged() {
     assert!(!marked(FIELD_LINK, ACT_ON_LINE_40));
     assert!(marked(FIELD_LINK, &format!("{ACT_ON_LINE_40} {BACK}")));
 }
+
+/// The marks of a test that edits the host on D1, so that the save before the action moves the link to D2 and the part does
+/// not load at that save, then runs the action `body` and moves in the part.
+fn marked_after_a_skipped_load(body: &str) -> bool {
+    let src = format!(
+        r#"
+table 50162 "Sl Skip Doc"
+{{
+    fields {{ field(1; "No."; Code[10]) {{ }} field(2; Descr; Text[10]) {{ }} field(3; "Link Code"; Code[10]) {{ }} }}
+    keys {{ key(PK; "No.") {{ }} }}
+}}
+table 50163 "Sl Skip Line"
+{{
+    fields {{ field(1; "Line No."; Integer) {{ }} field(2; "Doc No."; Code[10]) {{ }} }}
+    keys {{ key(PK; "Line No.") {{ }} }}
+}}
+page 50162 "Sl Skip Part"
+{{
+    PageType = ListPart;
+    SourceTable = "Sl Skip Line";
+    layout {{ area(Content) {{ repeater(R) {{ field("Line No."; Rec."Line No.") {{ }} }} }} }}
+
+    procedure Number(): Integer
+    begin
+        exit(Rec."Line No.");
+    end;
+
+    procedure Redraw()
+    begin
+        CurrPage.Update(false);
+    end;
+}}
+page 50163 "Sl Skip Host"
+{{
+    PageType = Document;
+    SourceTable = "Sl Skip Doc";
+    layout
+    {{
+        area(Content)
+        {{
+            field("No."; Rec."No.") {{ }}
+            field(Descr; Rec.Descr) {{ }}
+            part(Lines; "Sl Skip Part") {{ SubPageLink = "Doc No." = field("Link Code"); }}
+        }}
+    }}
+    actions {{ area(Processing) {{ action(Act) {{ trigger OnAction() begin {body} end; }} }} }}
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        Rec."Link Code" := 'D2';
+    end;
+}}
+codeunit 50168 "Sl Skip Tests"
+{{
+    Subtype = Test;
+
+    [Test]
+    procedure T()
+    var
+        Doc: Record "Sl Skip Doc";
+        Line: Record "Sl Skip Line";
+        Host: TestPage "Sl Skip Host";
+        I: Integer;
+    begin
+        for I := 1 to 2 do begin
+            Doc."No." := 'D' + Format(I);
+            Doc."Link Code" := Doc."No.";
+            Doc.Insert();
+        end;
+        for I := 1 to 4 do begin
+            Line."Line No." := I * 10;
+            Line."Doc No." := 'D' + Format((I + 1) div 2);
+            Line.Insert();
+        end;
+        Host.OpenEdit();
+        Host.GoToKey('D1');
+        Host.Lines.GoToKey(10);
+        Host.Descr.SetValue('x');
+        Host.Act.Invoke();
+        if Host.Lines.Next() then;
+    end;
+}}"#
+    );
+    let o = al_testkit::outcomes_and_marks_alone_in(&src, "Sl Skip Tests");
+    let (_, outcome, marks) = o.first().expect("the test ran");
+    assert!(matches!(outcome, al_testrun::Outcome::Pass), "{outcome:?}");
+    marks.contains(&A)
+}
+
+/// `Update` of the part's page reads nothing of the part back; any other call into the part does, also one that updates
+/// its own page.
+#[test]
+fn an_update_of_the_part_page_does_not_see_the_load_the_save_skipped() {
+    assert!(!marked_after_a_skipped_load("CurrPage.Lines.Page.Update(false);"));
+    assert!(!marked_after_a_skipped_load("CurrPage.Lines.Page.Update();"));
+    assert!(marked_after_a_skipped_load("if CurrPage.Lines.Page.Number() = 0 then;"));
+    assert!(marked_after_a_skipped_load("CurrPage.Lines.Page.Redraw();"));
+}
