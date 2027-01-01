@@ -209,7 +209,7 @@ impl Session {
         let measured = (one_record || keeps_row && st.borrow().modal) && !st.borrow().statement_run;
         if keeps_row {
             left = measured.then(|| given.as_ref().unwrap_or(&rec).borrow().fields.clone());
-        } else if one_record && !self.page_view_has_rows(st) {
+        } else if given.is_none() && one_record && !self.page_view_has_rows(st) {
             let own_record = std::mem::take(&mut st.borrow_mut().own_set_record);
             let typable = self.line_to_type_in(st, page_type)?;
             closes_on = match stored.filter(|_| self.reads_by_key(st, page_type, typable)) {

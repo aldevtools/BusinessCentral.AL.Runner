@@ -79,14 +79,18 @@ impl Session {
     /// sees Rec on it, or blank when no row is left (corpus:"LT Y89 Gone Single Move"
     /// Y89_NQ_{OpenEdit,OpenView}_On20_delcur `D:20/R:20;R:30;X:30`, _On30_delcur `D:30/R:30;R:20;X:20`, _On20_delall
     /// `R:20;X:0`, _Only_delcur `R:10;X:0`, Y89_NQ_Modal_* the same with `result` LookupCancel).
-    pub(super) fn card_query_close_before_forced_close(&mut self, st: &St) -> Result<(), Signal> {
+    /// `lookup`: a trap caught the page of a Page variable in lookup mode, whose close is asked as LookupCancel.
+    pub(super) fn card_query_close_before_forced_close(&mut self, st: &St, lookup: bool) -> Result<(), Signal> {
         // The card asks OnQueryClosePage first, then runs OnClosePage (corpus master corpus:"LT Y80 Gone Row Tests"
         // Y80_Gone_Card_OpenEdit_DeleteAllUpdate, _DeleteCurrent, _OpenView_* `action log R:10;D:10;Q;X`). It receives the action
         // of a close by the page itself: OK, LookupCancel when run modally in lookup mode (pages/deleted-rows-navigation/
         // corpus:"LT Y89 Gone Single Move" Y89_CA_True_{OpenEdit,OpenView}_* `Q:OK:..`, Y89_CA_Modal_True_* `Q:LookupCancel:..`). A veto is
         // not pinned to the end (the page stays open and asks again in shapes that are not modelled): refused.
         if self.declares(st, "onqueryclosepage") {
-            let action = self.close_action(st, "Close");
+            let action = match lookup {
+                true => "LookupCancel".into(),
+                false => self.close_action(st, "Close"),
+            };
             if self.query_close_answer(st, vec![crate::pages::platform_close::action_value(&action)])? == Some(false) {
                 return unsupported(
                     "a card whose OnQueryClosePage vetoes the close its deleted row forces (not pinned)",
