@@ -103,6 +103,7 @@ page 54780 "N12785 CPart"
             }
             field(PageVar; PageVar) { trigger OnValidate() begin Log.Row('v'); end; }
             field(PageVarSave; PageVar) { trigger OnValidate() begin CurrPage.SaveRecord(); Log.Row('v'); end; }
+            field(PageVarExt; PageVar) { }
         }
     }
 
@@ -152,7 +153,7 @@ pageextension 54788 "N12785 CPart Ext" extends "N12785 CPart"
         modify(P_NBF) { trigger OnBeforeValidate() begin CurrPage.Update(false); XLog.Row('x'); end; }
         modify(P_OAS) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
         // A control that is not bound to a Rec field: no cell.
-        modify(PageVar) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
+        modify(PageVarExt) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
     }
 
     var
