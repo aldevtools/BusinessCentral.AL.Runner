@@ -1,3 +1,14 @@
+/// Reads no isolated storage: runs on both sides.
+codeunit 81442 "LCR9 Final Data Other Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Test_ReadsNoIsolatedStorage()
+    begin
+    end;
+}
+
 codeunit 81441 "LCR9 Final Data Tests"
 {
     Subtype = Test;
