@@ -583,12 +583,12 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
-    procedure NoLetter(): Text
+    procedure LoneMinus(): Text
     var R: RecordRef; F: FieldRef; C: Code[20];
     begin
         R.Open(Database::SRC);
         F := R.Field(4);
-        C := '+-';
+        C := '-';
         F.SetFilter('<>%1', C);
         exit(F.GetFilter());
     end;
@@ -691,8 +691,8 @@ fn a_text_with_a_letter_into_a_number_field_raises_and_is_flagged() {
 }
 
 /// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values,
-/// a character outside ASCII, another session language, a text without a letter,
-/// the system field SystemRowVersion, and a Record call that takes a value which is not in a Variant.
+/// a character outside ASCII, another session language, the system field SystemRowVersion, and a Record call that takes a value
+/// which is not in a Variant.
 #[test]
 fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
     for routine in [
@@ -701,7 +701,6 @@ fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
         "LetterThreeValues",
         "LetterNotAscii",
         "LetterInGerman",
-        "NoLetter",
         "LetterSystemRowVersion",
         "LetterRecordSystemRowVersion",
         "LetterRecordFieldRefValue",
@@ -742,6 +741,10 @@ fn a_measured_pair_in_another_shape_runs_through_the_table() {
     let guid = "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
     for (routine, want) in [
         ("SecondValueRaises", no_integer),
+        (
+            "LoneMinus",
+            "The value \"-\" can't be evaluated into type Integer. | Evaluate:Format",
+        ),
         ("DecimalThreePlacesIntoCode", "1.125"),
         (
             "GuidSetFilterMixed",
