@@ -89,6 +89,10 @@ pub(super) fn installs_for(
 /// The run makes one (`corpus.rs`) and hands it to each codeunit (`Unit`, `Scratch`); it ends with the run.
 #[derive(Default)]
 pub(crate) struct RunInstalls {
+    /// What the logins of other sessions left on the installed data (`login_settled.rs`).
+    pub(super) logins: super::login_settled::RunLogins,
+    /// The company the run builds before its tests (`RunOptions::company_data`), which a replay builds too.
+    company: Option<crate::company_data::CompanyData>,
     /// What the install code left the last time it ran for the run. Held while the install code runs, so that a second
     /// thread waits for it instead of running it too.
     kept: std::sync::Mutex<Option<Installed>>,
@@ -136,6 +140,35 @@ impl Rerun {
 }
 
 impl RunInstalls {
+    pub(super) fn of(company: Option<crate::company_data::CompanyData>) -> RunInstalls {
+        RunInstalls {
+            company,
+            ..Default::default()
+        }
+    }
+
+    /// The install run of the run once more, aside, with `at_point` where BC logs in (`login_points.rs`): what it left;
+    /// `None`: nothing to replay, or the run stopped meanwhile.
+    pub(super) fn replay(
+        &self,
+        (engine, lowered): (&std::sync::Arc<Engine>, &Lowered),
+        scratch: &Scratch,
+        at_point: &mut dyn FnMut(&mut Session),
+    ) -> Option<al_vm::Baseline> {
+        let (company, perturb) = (self.company.as_ref(), &scratch.perturb);
+        let run = crate::baseline::run_with_points(
+            engine,
+            lowered,
+            false,
+            company,
+            perturb,
+            scratch.clock,
+            crate::events::halt_flag(),
+            Some(at_point),
+        )?;
+        crate::events::halted().is_none().then_some(run.baseline)
+    }
+
     /// Keeps `why` when it is the first reason noted in the run.
     fn note(&self, why: Rerun) {
         let _ = self.rerun.set(why);
@@ -183,12 +216,24 @@ struct Left {
 
 /// Everything a codeunit's session is made from besides the program, the same for every codeunit of a run.
 #[derive(PartialEq)]
-struct Key {
+pub(super) struct Key {
     engine: u64,
     clock: crate::host::RunClock,
     perturb: crate::stability::Perturb,
     run_seed: crate::seed::RunSeed,
     flags: super::session_flags::SessionFlags,
+}
+
+impl Key {
+    pub(super) fn of(engine: &Engine, scratch: &Scratch) -> Key {
+        Key {
+            engine: engine.uid,
+            clock: scratch.clock,
+            perturb: scratch.perturb.clone(),
+            run_seed: scratch.run_seed,
+            flags: scratch.flags,
+        }
+    }
 }
 
 /// The start of a pass: its entry's resource texts (`Engine::resource_overrides`), of which [`start_installed`] compares
@@ -277,13 +322,7 @@ fn start_installed(
         return None;
     }
     let engine = session.engine.clone();
-    let key = Key {
-        engine: engine.uid,
-        clock: scratch.clock,
-        perturb: scratch.perturb.clone(),
-        run_seed: scratch.run_seed,
-        flags: scratch.flags,
-    };
+    let key = Key::of(&engine, scratch);
     // A panic in the install code leaves the slot as it was (it is set only after the install returned).
     let mut kept = scratch
         .installs
@@ -370,8 +409,27 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
 
 #[cfg(test)]
 mod tests {
-    use super::resources_digest;
+    use super::{RunInstalls, resources_digest};
     use std::sync::Arc;
+
+    /// A run that stopped at its hard memory limit stops the install code of its replay too (ADR-066 amendment 10,
+    /// decision 6), and nothing is read of a replay that did not end. Without the stop this test never ends.
+    #[test]
+    fn a_stopped_run_stops_the_install_code_of_its_replay() {
+        let main =
+            "codeunit 60950 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin while true do; end; }";
+        let (engine, lowered) = super::super::app_outcomes_tests::compiled_apps(&[("main", &[], main)], &[]);
+        let scratch = super::super::Scratch::new(crate::host::RunClock::At(1_792_101_623_000));
+        let halt = Arc::new(super::super::memory::Halt::new("the memory limit".into()));
+        halt.set("stopped".into());
+        crate::events::install(crate::events::Hooks {
+            halt: Some(halt),
+            ..Default::default()
+        });
+        let left = RunInstalls::default().replay((&engine, &lowered), &scratch, &mut |_| ());
+        crate::events::install(Default::default());
+        assert!(left.is_none());
+    }
 
     fn hex(d: [u8; 32]) -> String {
         d.iter().map(|b| format!("{b:02x}")).collect()

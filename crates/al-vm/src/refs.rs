@@ -618,6 +618,7 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
+        self.note_login_object(object);
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -1245,7 +1246,13 @@ impl Session {
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
-            "Open" => return self.rr_open(lib, args),
+            "Open" => {
+                let opened = self.rr_open(lib, args)?;
+                if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+                    self.note_login_object(rec.borrow().table as usize);
+                }
+                return Ok(opened);
+            }
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
                 if let Some(v) = self.rr_get_record_id(lib, args)? {
                     return Ok(v);
@@ -1481,7 +1488,10 @@ impl Session {
             "Field" if !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_))) => {
                 let pos = self.field_by_name(&t, args, "Field")?;
                 match pos {
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     None => {
                         let name = al_builtins::native::text_of(&args[0]).unwrap_or_default();
                         Err(self.field_not_found(&t, name.as_str()))
@@ -1519,7 +1529,10 @@ impl Session {
                             "MetadataObsolete",
                         ))
                     }
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {

@@ -98,7 +98,7 @@ impl Session {
         }
     }
 
-    fn own_new_record_failed(&self, st: &St) -> bool {
+    pub(super) fn own_new_record_failed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         self.pages
             .failed_trigger
