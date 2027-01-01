@@ -127,3 +127,23 @@ init: page type of the view and OnInit tests	Card	corpus-pr3256:"LT NVV Tests"/O
 init: page type of the view and OnInit tests	other	NOT MEASURED not in the probe
 init: app of the page	the test app	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
 init: page state	never ran	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+update: last key field type of a line with AutoSplitKey	Integer	corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero
+update: last key field type of a line with AutoSplitKey	BigInteger	NOT MEASURED not in the probe
+update: row under the key of a read record	there	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: row under the key of a read record	gone	NOT MEASURED not in the probe
+update: row under the key of a read record	another row	NOT MEASURED not in the probe
+update: subscriber of the save trigger event	none	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: subscriber of the save trigger event	subscribed	NOT MEASURED not in the probe
+update: page extension declares the save trigger	no	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: page extension declares the save trigger	yes	NOT MEASURED not in the probe
+update: xRec after a save other than the pinned AutoSplitKey insert	blank	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: xRec after a save other than the pinned AutoSplitKey insert	set	NOT MEASURED not in the probe
+update: an insert after a modify	no	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: an insert after a modify	yes	NOT MEASURED not in the probe
+init: call in which OnInit raises	GetRecord	corpus-pr3256:"LT NVV Tests"/OnInitRaises_GetRecord
+init: call in which OnInit raises	SetTableView	corpus-pr3256:"LT NVV Tests"/OnInitRaises_SetTableViewThenGetRecord
+init: call in which OnInit raises	page procedure	NOT MEASURED not in the probe
+slots: Rec before a never written record	blank	corpus-pr3256:"LT NVS Tests"/SourceNeverAssigned_OwnTable
+slots: Rec before a never written record	holds values	NOT MEASURED not in the probe
+slots: FlowField past the other table with a never written record	no	corpus-pr3256:"LT NVS Tests"/SourceNeverAssigned_OwnTable
+slots: FlowField past the other table with a never written record	yes	NOT MEASURED not in the probe

@@ -36,7 +36,7 @@ update: AutoSplitKey	rule
 update: SourceTableTemporary	rule
 update: SetTableView before SetRecord	rule
 update: Update after SetRecord of another table	cells	no
-update: second Update in a row	cells	no
+update: second Update in a row	no-shape	a second modify is the same measured step again (CLAUDE.md rule 3, a count is no shape); after an insert it is refused
 update: OnInsertRecord or OnModifyRecord result	cells	true
 update: a row at or after 10000 beside the new line with AutoSplitKey	cells	no
 view: SetRecord order	rule
@@ -50,3 +50,12 @@ view: table Caption in the SetTableView error	cells	no
 init: page type of the view and OnInit tests	cells	Card
 init: app of the page	no-shape	the app of the page's code is no shape (CLAUDE.md rule 3)
 init: page state	cells	never ran
+update: last key field type of a line with AutoSplitKey	cells	Integer
+update: row under the key of a read record	cells	there
+update: subscriber of the save trigger event	cells	none
+update: page extension declares the save trigger	cells	no
+update: xRec after a save other than the pinned AutoSplitKey insert	cells	blank
+update: an insert after a modify	cells	no
+init: call in which OnInit raises	cells	GetRecord|SetTableView
+slots: Rec before a never written record	cells	blank
+slots: FlowField past the other table with a never written record	cells	no
