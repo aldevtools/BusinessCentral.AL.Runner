@@ -4,7 +4,7 @@ TempListOpensFromRec => {
     tests: "No Microsoft test run on BC for this shape here. The issue's repro passed on the three measured versions.",
     probe: "Corpus PR 3075 (open), tests/al-language/pages/list-key-navigation/GfTempFindListGoToAfterFilter.al, the *Open_* tests: plain and OnFindRecord lists of 1, 2, 10 and 30 rows with Rec on several of them. Moves past the rows held: corpus PR 3089 (merged), TleTempListOpenEdges.al, codeunit \"LT TE Temp List Edge Tests\", 5 to 80 rows, and corpus PR 3112 (open), its cells with 1, 10, 19, 20, 21 and 40 rows unread past an edge (10 and 19 above only), and corpus PR 3149 (merged), its *_45Rows_* cells (Rec on row 1 of 45 too), and in TleTempListOpenEdges.al its Find_{21,45}Rows_RecOnRow1_* cells (the same moves on a list with OnFindRecord and no view or hand-on) and its Plain_{21,45}Rows_RecOnRow1_* cells (without OnFindRecord the same reads); the GoToRecord and GoToKey cells of corpus PR 3089 and 3112 are not served. Corpus PR 3223 (open), its Call_* cells, measures a GoToKey, GoToRecord, action or property read after a row-1 open, with and without a walk: the runner matches 34 of the 40; Last after an action straight after the open is refused, and an action after a walk reads fewer times (al-runner issue 12889), and without OnFindRecord a row-1 open with rows left below forgets them at any test call other than First, Last, Next, Previous or a value read.",
     awaiting: Awaiting {
-        issues: &[12438, 12770],
+        issues: &[12438, 12770, 12889],
         cases: &[
             r#"corpus-pr3075:"LT GF GoTo After Filter Tests""#,
             r#"corpus-pr3089:"LT TE Temp List Edge Tests""#,
