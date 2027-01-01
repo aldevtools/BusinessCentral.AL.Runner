@@ -530,7 +530,7 @@ impl Session {
                     equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
-                    expr: match self.where_literal(&related, *p,text, literal.as_deref()) {
+                    expr: match self.where_literal(&related, *p, text, literal.as_deref()) {
                         Some(one) => {
                             assume(Assumption::RelationWhereConstIsOneLiteral);
                             one

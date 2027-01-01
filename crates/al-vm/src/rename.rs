@@ -201,7 +201,7 @@ impl Session {
                 // The reading marks no assumption: a rename that goes on does not rest on it.
                 let (follows, _) = al_builtins::assumptions::with_marks_apart(|| -> Result<bool, Signal> {
                     Ok(self.arm_takes_renamed_row(t, &r.arm, None, new)?
-                        &&!self.rows_that_follow(&cx, t, &child, r, held.clone(), new)?.is_empty())
+                        && !self.rows_that_follow(&cx, t, &child, r, held.clone(), new)?.is_empty())
                 });
                 if follows.unwrap_or(false) {
                     return unsupported(format!(
