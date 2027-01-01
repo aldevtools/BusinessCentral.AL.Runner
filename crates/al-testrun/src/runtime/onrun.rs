@@ -206,7 +206,9 @@ impl Rerun<'_> {
 /// (corpus:"LT DO Reader"/R1_ReadsWhatIsLeft, 'b_seqcur' 2; assumption `test-codeunit-onrun-second-run`). Tables and
 /// isolated storage stay those of the first run.
 pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<run::Carried>) {
-    let (Some(left), Some(second)) = (left, second) else { return };
+    let (Some(left), Some(second)) = (left, second) else {
+        return;
+    };
     let (Some(ours), Some(theirs)) = (left.baseline.as_mut(), &second.baseline) else {
         return;
     };
@@ -218,8 +220,11 @@ pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<run::
         left.storage.merge(&named(differ));
     }
     if second.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
-        left.unpinned
-            .merge(&al_vm::StorageSet::new(sequences, second.unpinned.seq, Default::default()));
+        left.unpinned.merge(&al_vm::StorageSet::new(
+            sequences,
+            second.unpinned.seq,
+            Default::default(),
+        ));
         left.storage_why = left.storage_why.take().or(second.storage_why);
     }
     left.followed.extend(second.followed);
