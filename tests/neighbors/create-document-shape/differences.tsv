@@ -21,3 +21,4 @@ N12785 Part Calls::FactBox_Edit_PartAction	ASSUMED run-object-create-onto-view (
 N12785 Part Calls::FactBox_Edit_HostAction	ASSUMED run-object-create-onto-view (corpus PR 3192)
 N12785 Part Calls::FactBox_Edit_NextLastRow_Close	ASSUMED run-object-create-onto-view (corpus PR 3192)
 N12785 Part Calls::FactBox_Edit_HostSetValue	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_HostSetValue_PartAction	ASSUMED run-object-create-onto-view (corpus PR 3192)

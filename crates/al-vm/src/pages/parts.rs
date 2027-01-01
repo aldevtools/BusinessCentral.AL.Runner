@@ -1645,6 +1645,21 @@ impl Session {
             }
         }
         if !in_key {
+            // A FactBox that holds an edit the save left pending reads nothing and keeps it (`holds_kept_edit`), unless its
+            // link reads the typed field: then it reads the rows of the new value and the edit is gone.
+            let engine = self.engine();
+            let page = page_of(&engine, st);
+            let linked = |i: usize| {
+                let link = page.controls[i].part_link.as_ref();
+                link.is_some_and(|l| l.entries.iter().any(|e| e.host_field() == Some(pos)))
+            };
+            let all: Vec<(usize, St)> = st.borrow().parts.clone();
+            let (kept, read): (Vec<_>, Vec<_>) = all
+                .into_iter()
+                .partition(|(i, c)| !linked(*i) && self.holds_kept_edit(c));
+            if !kept.is_empty() && read.is_empty() {
+                return Ok(true);
+            }
             // A field outside the key typed on that row: the parts read their rows again, three times as at the insert
             // (Y80_NH_Card_NameThenNo `name log` = `LN:;LN:;LN:`). A second edit is not pinned.
             if std::mem::replace(&mut st.borrow_mut().blank_key_edit_reread, true) {
@@ -1652,12 +1667,15 @@ impl Session {
                     "a second field typed on a new host row that a part access stored with a blank key (what the parts read is not pinned)",
                 );
             }
-            let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-            for c in &parts {
+            for (_, c) in &read {
                 c.borrow_mut().field_captions_link_refill = true;
             }
-            let r = self.sync_parts(st);
-            for c in &parts {
+            let r = if kept.is_empty() {
+                self.sync_parts(st)
+            } else {
+                read.iter().try_for_each(|(i, c)| self.sync_part(st, *i, c))
+            };
+            for (_, c) in &read {
                 c.borrow_mut().field_captions_link_refill = false;
             }
             r?;
@@ -2122,10 +2140,7 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            // A stored row of a FactBox on a Create host is not saved here (`save_row_by`). BC also keeps the edit shown
-            // (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM, X_F_HMAC); the part is still read again (al-runner issue 12845).
-            let left_unsaved = !child.borrow().draft && self.started_factbox(&child);
-            if pending && !left_unsaved && !Self::held_until_close(&child) {
+            if pending && !self.holds_kept_edit(&child) && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"

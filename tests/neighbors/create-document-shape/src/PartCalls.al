@@ -222,7 +222,22 @@ codeunit 54762 "N12785 Part Calls"
     begin
         EditFactBox(Doc);
         Doc.Ship.SetValue('M');
+        Doc.Info.Name.AssertEquals('s');
+        Doc.Close();
         VerifyName('linked');
+    end;
+
+    // X_F_HMAC: the action stores the line that the SetValue on the host left pending.
+    [Test]
+    procedure FactBox_Edit_HostSetValue_PartAction()
+    var
+        Doc: TestPage "N12785 PartDoc";
+    begin
+        EditFactBox(Doc);
+        Doc.Ship.SetValue('M');
+        Doc.Info.PartAct.Invoke();
+        Doc.Info.Name.AssertEquals('s');
+        VerifyName('s');
     end;
 
     local procedure EditFactBox(var Doc: TestPage "N12785 PartDoc")

@@ -132,6 +132,17 @@ impl Session {
         flag(self.started_part(child) == Some(StartedPart::FactBox))
     }
 
+    /// Whether `child` is such a FactBox and a stored row of it holds an edit: `save_row_by` leaves it pending. A SetValue on a
+    /// host field outside the key and the part's link neither saves it nor reads the part, and a later action stores it
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM, X_F_HMAC).
+    pub(super) fn holds_kept_edit(&self, child: &St) -> bool {
+        let edited = {
+            let c = child.borrow();
+            c.open && c.dirty && !c.draft
+        };
+        edited && self.started_factbox(child)
+    }
+
     /// Where part `child` stands on its host, when `call_on_started_part` answers for it.
     fn started_part(&self, child: &St) -> Option<StartedPart> {
         let (host, control) = child
