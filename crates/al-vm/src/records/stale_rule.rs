@@ -306,15 +306,15 @@ impl Session {
         if rec.borrow().temporary || mine == 0 || mine >= version(at_call) {
             return Ok(());
         }
+        if self.stale_write_accepted_after_none_test() {
+            return Ok(());
+        }
         let cx = self.cx_for(rec, t)?;
         let store = self.store_for(rec)?;
         let now = (store.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
         let Some(theirs) = now.map(|row| version(&row)) else {
             return Ok(());
         };
-        if self.stale_write_accepted_after_none_test() {
-            return Ok(());
-        }
         let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
         let versions = (mine, theirs, committed);
         let free = self.al_writes_free_read(rec, mine);
