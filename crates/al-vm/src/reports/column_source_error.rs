@@ -103,7 +103,7 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         collection: Collection::None,
         handler: false,
         // Not read: the code decides, as for every other error.
-        unset_interface: _,
+        interface_use: _,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
     } = e.raised_by

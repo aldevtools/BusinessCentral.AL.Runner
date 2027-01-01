@@ -638,12 +638,13 @@ fn eq(a: &Value, b: &Value) -> Result<bool, Signal> {
     }
 }
 
-/// The error of a search in a List of interfaces (also raised at the search value, `Interface.Searched#1`).
+/// The error of a search in a List of interfaces (also raised at the search value, `Interface.Searched#1` and
+/// `Interface.Removed#1`).
 pub(crate) fn list_search_not_supported<T>() -> Result<T, Signal> {
-    error_code(
+    crate::native::interface_use(error_code(
         "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle'.",
         "NotSupportedOperation",
-    )
+    ))
 }
 
 /// `Contains` and `IndexOf`: a list of interfaces does not support them, and two lists are the same list or cannot be compared

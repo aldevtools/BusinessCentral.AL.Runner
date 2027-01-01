@@ -618,7 +618,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Interface.Read#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
-            super::error::unset_interface(raise("Interface not initialized", "InvalidOperation"))
+            super::error::interface_use(raise("Interface not initialized", "InvalidOperation"))
         }
         Some(v) => Ok(v.clone()),
     }),
@@ -627,7 +627,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Interface.Searched#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => {
             crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
-            super::error::unset_interface(list_search_not_supported())
+            list_search_not_supported()
         }
         Some(v) => Ok(v.clone()),
     }),

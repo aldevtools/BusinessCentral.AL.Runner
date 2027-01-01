@@ -28,7 +28,7 @@ fn not_initialized() -> Signal {
         call_stack: String::new(),
         origin: al_builtins::native::ErrorOrigin::SameText,
         raised_by: al_builtins::native::RaisedBy {
-            unset_interface: true,
+            interface_use: true,
             ..Default::default()
         },
         ..Default::default()

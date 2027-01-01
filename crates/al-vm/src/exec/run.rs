@@ -568,14 +568,15 @@ impl Session {
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
             // An error of a procedure the arguments call is pinned (its frame is in the error's call stack already). Of the
-            // errors of the argument expression itself only the use of an unset interface is trapped here (runner issue
-            // 12871; assumption `unassigned-interface-read`). Every other one (a conversion, a builtin, and the division by
-            // zero and the overflow that BC does raise there) goes on at the call as before.
-            Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.unset_interface => Err(Signal::Error(e)),
+            // errors of the receiver and the argument expressions themselves only the use of an interface value is trapped
+            // here (runner issue 12871; assumption `unassigned-interface-read`), whatever object holds the TryFunction.
+            // Every other one (a conversion, a builtin, and the division by zero and the overflow that BC does raise there)
+            // goes on at the call as before.
+            Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.interface_use => Err(Signal::Error(e)),
             // A nested call does not trap it either, and takes the mark off for the calls around it
             // (`Compiler::mark_nested_try_args`).
             Err(Signal::Error(mut e)) if nested && e.call_stack.is_empty() => {
-                e.raised_by.unset_interface = false;
+                e.raised_by.interface_use = false;
                 Err(Signal::Error(e))
             }
             Err(Signal::Error(mut e)) => {

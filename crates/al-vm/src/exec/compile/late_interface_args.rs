@@ -75,13 +75,14 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Whether argument `i` of a call of `callee` is read after the others:a by-value interface parameter of a codeunit's
+    /// Whether argument `i` of a call of `callee` is read after the others: a by-value interface parameter of a codeunit's
     /// procedure, called from a codeunit, with a later argument that does more than name a variable or a literal. The
-    /// argument is a variable, an element of an array variable or a call, declared with the parameter's own interface (one
-    /// that extends it is not measured).
+    /// argument is a variable, an element of an array variable or the result of a procedure, called on its object or
+    /// through an interface, declared with the parameter's own interface (one that extends it is not measured).
     fn waits(&self, (object, routine): (usize, usize), args: &[ir::Arg], i: usize) -> bool {
         let codeunit = |o: usize| self.program.objects[o].kind == ir::ObjKind::Codeunit;
         let r = &self.program.objects[object].routines[routine];
+        let returned = |(o, r): (usize, usize)| self.program.objects[o].routines[r].ret.as_ref();
         let Some((source, into @ RtType::Interface(_))) = interface_source(&args[i]) else {
             return false;
         };
@@ -91,7 +92,9 @@ impl<'a> Compiler<'a> {
                 _ => None,
             },
             ir::Expr::Load(p) => self.variable_ty(p),
-            ir::Expr::Call { object, routine, .. } => self.program.objects[*object].routines[*routine].ret.as_ref(),
+            ir::Expr::Call { object, routine, .. } => returned((*object, *routine)),
+            // Every implementation returns what the interface declares.
+            ir::Expr::InterfaceCall { targets, .. } => ir::walk::interface_routines(targets).next().and_then(returned),
             _ => None,
         };
         declared == Some(into)
