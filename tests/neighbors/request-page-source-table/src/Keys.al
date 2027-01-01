@@ -67,6 +67,9 @@ codeunit 77195 "NB RS Key Log"
     begin
         Asked += 1;
         Add('q ' + Format(A) + ' ' + State(R) + ' x=' + X + ' ' + GetLastErrorCode());
+        // 5: raises the first time, then true.
+        if (Ans = 5) and (Asked = 1) then
+            Error('boom');
         exit((Ans = 1) or (Asked > 1));
     end;
 
@@ -189,6 +192,54 @@ report 77197 "NB RS Key Stored"
                 field(CodeCtl; Rec.Code) { }
             }
         }
+
+        trigger OnQueryClosePage(CloseAction: Action): Boolean
+        begin
+            exit(Log.Query(Rec, xRec.Code, CloseAction));
+        end;
+
+        trigger OnClosePage()
+        begin
+            Log.Closed(Rec);
+        end;
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('RUN');
+    end;
+
+    var
+        Log: Codeunit "NB RS Key Log";
+}
+
+// Temporary source with OnAfterGetCurrRecord and no OnAfterGetRecord.
+report 77198 "NB RS Key Curr"
+{
+    ProcessingOnly = true;
+
+    requestpage
+    {
+        SourceTable = "NB RS Row";
+        SourceTableTemporary = true;
+
+        layout
+        {
+            area(Content)
+            {
+                field(CodeCtl; Rec.Code) { }
+            }
+        }
+
+        trigger OnOpenPage()
+        begin
+            Log.Fill(Rec);
+        end;
+
+        trigger OnAfterGetCurrRecord()
+        begin
+            Log.Add('agcr ' + Rec.Code);
+        end;
 
         trigger OnQueryClosePage(CloseAction: Action): Boolean
         begin

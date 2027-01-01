@@ -84,6 +84,60 @@ codeunit 77196 "NB RS Key Tests"
     end;
 
     [Test]
+    [HandlerFunctions('TakenCancel')]
+    procedure TakenKeyRefusedCancelThenPlatformCancel()
+    begin
+        Log.Start(4);
+        Report.Run(Report::"NB RS Key");
+        AssertLog('q Cancel A[AB] x=A DB:RecordExists;q Cancel A[AB] x=A FormCloseNotAllowed;c A[AB];');
+    end;
+
+    [Test]
+    [HandlerFunctions('TakenCancelTwice')]
+    procedure TakenKeyRefusedCancelThenCancel()
+    begin
+        Log.Start(4);
+        Report.Run(Report::"NB RS Key");
+        AssertLog('q Cancel A[AB] x=A DB:RecordExists;q Cancel A[AB] x=A FormCloseNotAllowed;c A[AB];');
+    end;
+
+    [Test]
+    [HandlerFunctions('TakenCancelThenRead')]
+    procedure TakenKeyRefusedCancelThenRead()
+    begin
+        Log.Start(4);
+        Report.Run(Report::"NB RS Key");
+        AssertLog('q Cancel A[AB] x=A DB:RecordExists;v=A;q Cancel A[AB] x=A FormCloseNotAllowed;c A[AB];');
+    end;
+
+    [Test]
+    [HandlerFunctions('TakenCancelThenOk')]
+    procedure TakenKeyRefusedCancelThenOk()
+    begin
+        Log.Start(4);
+        Report.Run(Report::"NB RS Key");
+        AssertLog('q Cancel A[AB] x=A DB:RecordExists;q OK A[AB] x=A FormCloseNotAllowed;c A[AB];RUN;');
+    end;
+
+    [Test]
+    [HandlerFunctions('TakenOkRaisedTwice,AnyMessage')]
+    procedure TakenKeyRaisedOkThenOk()
+    begin
+        Log.Start(5);
+        Report.Run(Report::"NB RS Key");
+        AssertLog('q OK B[AB] x=B DB:RecordExists;q OK B[AB] x=B Dialog;c B[AB];RUN;');
+    end;
+
+    [Test]
+    [HandlerFunctions('TakenTwiceCurr')]
+    procedure TakenKeySecondCloseWithOnAfterGetCurrRecord()
+    begin
+        Log.Start(4);
+        Report.Run(Report::"NB RS Key Curr");
+        AssertLog('agcr A;q OK B[AB] x=B DB:RecordExists;agcr A;q OK B[AB] x=B FormCloseNotAllowed;c B[AB];RUN;');
+    end;
+
+    [Test]
     [HandlerFunctions('OtherPageNoRow')]
     procedure OtherPageWithoutRow()
     var
@@ -165,6 +219,52 @@ codeunit 77196 "NB RS Key Tests"
         P.CodeCtl.SetValue('B');
         P.OK().Invoke();
         P.CodeCtl.SetValue('Z');
+        P.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure TakenCancelTwice(var P: TestRequestPage "NB RS Key")
+    begin
+        P.CodeCtl.SetValue('B');
+        P.Cancel().Invoke();
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure TakenCancelThenRead(var P: TestRequestPage "NB RS Key")
+    begin
+        P.CodeCtl.SetValue('B');
+        P.Cancel().Invoke();
+        Log.Add('v=' + P.CodeCtl.Value());
+        P.Cancel().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure TakenCancelThenOk(var P: TestRequestPage "NB RS Key")
+    begin
+        P.CodeCtl.SetValue('B');
+        P.Cancel().Invoke();
+        P.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure TakenOkRaisedTwice(var P: TestRequestPage "NB RS Key")
+    begin
+        P.CodeCtl.SetValue('B');
+        P.OK().Invoke();
+        P.OK().Invoke();
+    end;
+
+    [MessageHandler]
+    procedure AnyMessage(Message: Text[1024])
+    begin
+    end;
+
+    [RequestPageHandler]
+    procedure TakenTwiceCurr(var P: TestRequestPage "NB RS Key Curr")
+    begin
+        P.CodeCtl.SetValue('B');
+        P.OK().Invoke();
         P.OK().Invoke();
     end;
 
