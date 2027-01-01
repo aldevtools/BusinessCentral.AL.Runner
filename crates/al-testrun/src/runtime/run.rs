@@ -1249,13 +1249,6 @@ fn run_codeunit_inner(
                         // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
                         let model = models.get(&r).copied().unwrap_or_default();
-                        // TransactionModel::None is handled before the method body: every active
-                        // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
-                        // Test08). Nothing is pending here, because every earlier test ended its
-                        // transaction at its own boundary, so which way it ends is not observable.
-                        if model == al_vm::TxModel::None {
-                            session.commit_transaction();
-                        }
                         session.begin_test_model(model, !skipped);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
