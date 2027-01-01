@@ -36,6 +36,23 @@ codeunit 50738 C
         exit(Format(Ok) + '|' + Seen);
     end;
 
+    [TryFunction]
+    local procedure TryValue(Value: Integer)
+    begin
+    end;
+
+    procedure SearchesAListOfCodeunits(): Text
+    var
+        Squares: List of [Codeunit Square];
+        Square: Codeunit Square;
+        Ok: Boolean;
+    begin
+        Ok := TryValue(Squares.LastIndexOf(Square));
+        Seen := Format(Ok) + '|' + GetLastErrorText();
+        asserterror if Squares.Remove(Square) then;
+        exit(Seen + '|' + GetLastErrorText());
+    end;
+
     procedure LaterArgumentDivides(): Text
     var
         Shape: Interface IShape;
@@ -52,6 +69,16 @@ fn run(proc: &str) -> (String, bool) {
     let got = al_testkit::text(al_testkit::run_in(SRC, "C", proc));
     let flagged = al_builtins::assumptions::hit_bits().has(Assumption::UnassignedInterfaceRead);
     (got, flagged)
+}
+
+/// corpus-pr3226:"TAE Codeunit Search Tests"/LastIndexOf_Empty_Argument and Remove_Empty_Alone, until they are pinned.
+#[test]
+fn a_list_of_codeunits_supports_no_search() {
+    let error = "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavCodeunitHandle'.";
+    assert_eq!(
+        run("SearchesAListOfCodeunits"),
+        (format!("No|{error}|{error}"), true)
+    );
 }
 
 #[test]
