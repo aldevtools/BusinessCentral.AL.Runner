@@ -43,13 +43,18 @@ impl Session {
         } else {
             self.insert_new_host_for_part(host, m, true, false).map(|_| ())
         };
-        match stored {
-            Err(Signal::Error(_)) => unsupported(
-                "a failed insert of the host's new row before an action of its part (what the action then does is not pinned)",
-            ),
-            Ok(()) => Self::refuse_vetoed_insert_since_new(host),
-            r => r,
+        // Visible() or Editable() of a part's field swallows the error of the insert and answers `Ok` (`part_save_swallowed.rs`).
+        let failed = match &stored {
+            Err(Signal::Error(_)) => true,
+            Ok(()) => host.borrow().part_insert_swallowed,
+            Err(_) => false,
+        };
+        if failed {
+            return unsupported(
+                "a failed insert of the host's new row before a call on its part (what the call then does is not pinned)",
+            );
         }
+        stored.and_then(|()| Self::refuse_vetoed_insert_since_new(host))
     }
 
     /// OnInsertRecord answered false to the insert of `host`, beside a part whose `New()` is refused without this rule: BC

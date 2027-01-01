@@ -147,12 +147,19 @@ impl Session {
     /// - A const link on a host opened for view on no row: BC leaves the part's Rec blank (HostNew_DocConst_ViewEmpty).
     /// - An action of a host opened for view between its open and the `New()`: BC holds the link value on the part's Rec
     ///   (cell NoLine_H0_View).
+    /// - A part with OnFindRecord on a host opened for edit that went to a key: the runner gives another xRec to that
+    ///   OnFindRecord than BC (cells DO_FC_empty, DO_FC_twice).
     fn differs_before_new(&mut self, host: &St, control: usize, child: &St, from_row: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         let h = host.borrow();
         if h.mode != PageMode::View {
-            return Ok(false);
+            let went_to_key = |c: &TreeCall| {
+                c.part.is_none() && c.call == TestCall::Page(PageMethod::GoToKey) && !c.no && !c.failed
+            };
+            return Ok(h.mode == PageMode::Edit
+                && h.tree_calls.iter().any(went_to_key)
+                && self.declares(child, "onfindrecord"));
         }
         let host_action =
             |c: &TreeCall| c.part.is_none() && c.control.is_some() && c.call == TestCall::Other(PageMethod::Invoke);
@@ -266,13 +273,17 @@ impl Session {
                 (part, owed)
             })
             .collect();
+        // The parts are refilled after this call (`PageMethod::New`), so the line of an earlier `New()` stays here and any
+        // older one goes.
+        for (_, part) in Self::open_parts_with_hidden(st) {
+            if earlier.iter().all(|(e, _)| !Rc::ptr_eq(e, &part)) {
+                part.borrow_mut().line_before_new = None;
+            }
+        }
         let r = self.within_host_new(st, step);
-        for (part, owed) in earlier {
-            let mut p = part.borrow_mut();
-            if r.is_err() {
-                p.owed_round = owed;
-            } else if !p.owed_round.since_new() {
-                p.line_before_new = None;
+        if r.is_err() {
+            for (part, owed) in earlier {
+                part.borrow_mut().owed_round = owed;
             }
         }
         r
@@ -327,13 +338,15 @@ impl Session {
                 if as_before {
                     return Ok(false);
                 }
+                // Set only when the part was still that of an earlier `New()` (`host_new`). It goes before the row held
+                // since then, which is the blank one of that `New()` (cell M_Doc_ProcNewKey).
+                let earlier = child.borrow().line_before_new.clone();
                 let held = if shown {
                     Some(HeldXRec::read(rec.borrow().fields.to_vec()))
-                } else if child.borrow().held_row.is_some() {
+                } else if earlier.is_none() && child.borrow().held_row.is_some() {
                     Some(self.held_row_on_blank_landing(child)?)
                 } else {
-                    // Set only when the part was still that of an earlier `New()` (`host_new`).
-                    child.borrow().line_before_new.clone()
+                    earlier
                 };
                 child.borrow_mut().line_before_new = held;
                 u
