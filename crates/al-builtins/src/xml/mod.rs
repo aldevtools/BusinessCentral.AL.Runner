@@ -89,7 +89,6 @@ pub use end_tag::EndTag;
 pub use format_node::{format_node, format_typed};
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
-pub(crate) use manager::{cleared_manager, is_clearable};
 pub use name_table::{NameTable, note_handed, note_stored, share_array_elements};
 pub(crate) use name_table::{cleared as cleared_name_table, note_collected};
 pub(crate) use parse::UNDECLARED_PREFIX;

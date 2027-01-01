@@ -134,9 +134,6 @@ fn with_table<R>(h: &Handle, f: impl FnOnce(&mut NameTable) -> R) -> Result<R, S
 /// variable has the table already, and the two share it. No test reads an array element (`element`) that gets a cleared table, by `Clear` or from a
 /// `var` parameter that was cleared.
 pub fn note_stored(v: &Value, assign: bool, element: bool) {
-    if element {
-        super::manager::mark_element(v);
-    }
     if let (true, Value::Library(LibraryKind::XmlNameTable, h)) = (element, v) {
         let _ = with_table(h, |t| t.collected |= t.cleared);
     }
@@ -149,10 +146,6 @@ pub fn note_stored(v: &Value, assign: bool, element: bool) {
 /// measured, so `Add` on it refuses, and it stays without a name for every element whichever way it is. The probe reads such an
 /// element beside an assigned one (corpus PR 2676, XmlNameTable_Copy_SharesTheTable `ArrayElement`).
 pub fn share_array_elements(cells: &mut [Value]) {
-    // Managers keep a cell each here and are marked as elements ([`super::manager::mark_element`]).
-    if let Some(Value::Library(LibraryKind::XmlNamespaceManager, _)) = cells.first() {
-        cells.iter().for_each(super::manager::mark_element);
-    }
     if let Some(Value::Library(LibraryKind::XmlNameTable, _)) = cells.first() {
         let mut table = NameTable::new([""], true);
         table.element = true;

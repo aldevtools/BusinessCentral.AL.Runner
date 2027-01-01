@@ -1,13 +1,4 @@
 # axis	value	cell
-variable	local	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
-variable	global	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_GlobalVariable_PrefixIsGone
-variable	var parameter	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PassedByVar_ClearInProcedureClearsCallersManager
-variable	value parameter	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PassedByValue_ClearInProcedureLeavesCallersManager
-state	filled	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
-state	never used	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_NeverInitialised_RaisesNothing
-state	pushed scope	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PushedScope_PrefixesOfBothScopesAreGone
-array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
-array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
 xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns declaration	none, after a manager is assigned to an array element	corpus-pr3232:"LT UL Xmlns Prefix"/XmlnsPrefix_ElementAfterAssignment_IsKnown
 xmlns declaration	declared	NOT MEASURED in the corpus: BC raises an exception AL cannot catch (standalone app, al-runner issue 10605); the runner raises the same uncatchable error and the test fails

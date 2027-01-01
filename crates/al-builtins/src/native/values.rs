@@ -468,14 +468,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
             Value::Library(name.clone(), crate::xml::cleared_name_table())
         }
-        // A cleared XmlNamespaceManager is a never-used one: no declaration, no open scope, a table of its own. Every other
-        // holder of the old manager or of its table keeps it (corpus PR 2438, "LT UL Clear Xml Ref",
-        // ClearXmlNamespaceManager_*; the assumption says which holders). One that is or was an array element has the next arm.
-        Value::Library(name, h) if name.as_str() == "XmlNamespaceManager" && crate::xml::is_clearable(h) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ClearXmlNamespaceManager);
-            Value::Library(name.clone(), crate::xml::cleared_manager())
-        }
-        // The manager of an array element: cleared it is a new one, and a variable that shares the old one keeps it (corpus-pr2103:"LRE XmlNamespaceManager Tests"/Scalar_Clear,
+        // A cleared XmlNamespaceManager is a new one, and a variable that shares the old one keeps it (corpus-pr2103:"LRE XmlNamespaceManager Tests"/Scalar_Clear,
         // corpus-pr2811:"COL ASO NM Tests"/XmlNamespaceManager_ValueElement_ClearAndAssign_InCallee).
         Value::Library(name, _) if name.as_str() == "XmlNamespaceManager" => {
             crate::assumptions::assume(crate::assumptions::Assumption::ArrayElementsShareOneObject);

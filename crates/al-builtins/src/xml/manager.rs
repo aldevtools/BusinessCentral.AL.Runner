@@ -31,12 +31,6 @@ pub struct NsScopes {
     collected: bool,
     /// Whether it is a variable that was only handed over so far: never assigned, and no method ran on it.
     untouched: bool,
-    /// Whether it is or was an element of an array. BC gives the elements of an array one manager and `Clear` of an element
-    /// or of the array keeps it (`shared_elements`), so `Clear` does not make such a manager a never-used one here
-    /// ([`is_clearable`]).
-    element: bool,
-    /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).
-    cleared: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -63,16 +57,6 @@ impl NsScopes {
             copied: false,
             collected: false,
             untouched: false,
-            element: false,
-            cleared: false,
-        }
-    }
-
-    /// The manager is read or handed on after `Clear` made it: a later test that only does this depends on the same
-    /// assumption as the `Clear`.
-    fn assume_if_cleared(&self) {
-        if self.cleared {
-            assume(Assumption::ClearXmlNamespaceManager);
         }
     }
 
@@ -105,7 +89,6 @@ impl NsScopes {
 
     /// The (prefix, namespace) pairs a select call reads.
     pub(super) fn select_pairs(&self, method: Method) -> Result<Vec<(String, String)>, Signal> {
-        self.assume_if_cleared();
         match method {
             Method::Nodes => self.assume_unless_pinned(),
             Method::Single => self.assume_if_dropped(),
@@ -183,13 +166,6 @@ pub(super) fn manager_cell(r: Option<&mut Value>) -> Result<Handle, Signal> {
 /// The manager in `h` goes into another variable, a parameter or out of a procedure. They share what it lost (corpus PR 2676,
 /// XmlNamespaceManager_Copy_SharesTheManager), which the pinned corpus does not read.
 pub(super) fn mark_copied(h: &Handle) {
-    if let LibraryValue::XmlNamespaces(m) = &mut *handed(h) {
-        m.copied = true;
-    }
-}
-
-/// The contents of `h`, a never-used manager made into an untouched one, which can carry a mark.
-fn handed(h: &Handle) -> std::cell::RefMut<'_, LibraryValue> {
     let mut b = h.borrow_mut();
     if matches!(&*b, LibraryValue::Empty) {
         *b = LibraryValue::XmlNamespaces(NsScopes {
@@ -197,33 +173,9 @@ fn handed(h: &Handle) -> std::cell::RefMut<'_, LibraryValue> {
             ..NsScopes::on(managers_own())
         });
     }
-    if let LibraryValue::XmlNamespaces(m) = &*b {
-        m.assume_if_cleared();
+    if let LibraryValue::XmlNamespaces(m) = &mut *b {
+        m.copied = true;
     }
-    b
-}
-
-/// What `Clear` leaves in the variable: a never-used manager, marked ([`NsScopes::cleared`]).
-pub fn cleared_manager() -> Handle {
-    std::rc::Rc::new(std::cell::RefCell::new(LibraryValue::XmlNamespaces(NsScopes {
-        untouched: true,
-        cleared: true,
-        ..NsScopes::on(managers_own())
-    })))
-}
-
-/// `v` is or goes into an element of an array; only a manager takes the mark ([`NsScopes::element`]).
-pub(super) fn mark_element(v: &Value) {
-    if let Value::Library(crate::library_kind::LibraryKind::XmlNamespaceManager, h) = v
-        && let LibraryValue::XmlNamespaces(m) = &mut *handed(h)
-    {
-        m.element = true;
-    }
-}
-
-/// Whether `Clear` of the manager in `h` leaves a never-used one: not for one that is or was an array element.
-pub fn is_clearable(h: &Handle) -> bool {
-    !matches!(&*h.borrow(), LibraryValue::XmlNamespaces(m) if m.element)
 }
 
 /// The manager in `h` goes into a List or a Dictionary. The probe reads the manager there, not its table.
@@ -244,7 +196,6 @@ pub(super) fn with_manager<R>(
     match &mut *b {
         LibraryValue::XmlNamespaces(m) => {
             m.untouched = false;
-            m.assume_if_cleared();
             f(m)
         }
         _ => unsupported("an XmlNamespaceManager method on something else"),
@@ -281,8 +232,6 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             dropped: lost.max(m.dropped),
             copied: m.copied,
             collected: m.collected,
-            element: m.element,
-            cleared: m.cleared,
             ..NsScopes::on(table)
         };
         if m.collected {
