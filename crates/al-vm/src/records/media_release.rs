@@ -139,7 +139,13 @@ impl Session {
         match marks.get_mut(&id) {
             Some(mark) => mark.there &= there,
             None if self.media.objects.borrow().contains_key(&id) => {
-                marks.insert(id, al_builtins::media::BeforeRule { there, committed: false });
+                marks.insert(
+                    id,
+                    al_builtins::media::BeforeRule {
+                        there,
+                        committed: false,
+                    },
+                );
             }
             None => {}
         }
@@ -203,9 +209,8 @@ impl Session {
         let items = self.set_items(set);
         let mut sharing: Vec<_> = {
             let sets = self.media.sets.borrow();
-            let shares = |(s, members): &(&[u8; 16], &Vec<[u8; 16]>)| {
-                **s != set && items.iter().any(|i| members.contains(i))
-            };
+            let shares =
+                |(s, members): &(&[u8; 16], &Vec<[u8; 16]>)| **s != set && items.iter().any(|i| members.contains(i));
             sets.iter().filter(shares).map(|(s, _)| *s).collect()
         };
         let shared = !sharing.is_empty();

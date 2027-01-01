@@ -95,9 +95,8 @@ impl StatementMedia {
     /// Notes a row's Media and sets (`items_of`: the items a set lists) for the end of the statement.
     pub(super) fn note(&self, held: MediaHeld, items_of: impl Fn([u8; 16]) -> Vec<[u8; 16]>) {
         self.rows.set(self.rows.get() + 1);
-        let one_each = held.media.len() == 1
-            && held.sets.len() == 1
-            && held.sets.iter().all(|&(_, set)| items_of(set).len() == 1);
+        let one_each =
+            held.media.len() == 1 && held.sets.len() == 1 && held.sets.iter().all(|&(_, set)| items_of(set).len() == 1);
         self.uneven.set(self.uneven.get() || !one_each);
         self.held_any
             .set(self.held_any.get() || !held.media.is_empty() || !held.sets.is_empty());
