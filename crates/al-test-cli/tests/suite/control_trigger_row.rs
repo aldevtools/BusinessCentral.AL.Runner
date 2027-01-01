@@ -876,6 +876,22 @@ fn after_a_refused_move_edit_or_view_leaves_the_page_frozen() {
     }
 }
 
+/// A page that only records its error at Close answers as main does until the test reads that error ([`RECORDS`] reads it);
+/// a List whose drill-down assigned the row runs only because the row is held.
+#[test]
+fn a_close_that_records_an_error_nobody_reads_needs_no_assumption() {
+    for (page_type, mode, stored, flagged) in [
+        ("Card", "MODIFY", "TM1=x|1=x 2=n2 3=n3 |", false),
+        ("Card", "ASSIGN", "1=n1 2=n2 3=n3 |", false),
+        ("List", "MODIFY", "TM1=x|1=x 2=n2 3=n3 |", false),
+        ("List", "ASSIGN", "1=n1 2=n2 3=n3 |", true),
+    ] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false; InsertAllowed = false;", "");
+        let seen = observed_with(&page, GO, &format!("begin Go('{mode}', 'DD CLOSE'); end;"));
+        assert_eq!(seen, (format!("OBS</ {stored}>"), flagged), "{page_type} {mode}");
+    }
+}
+
 /// Cells {LS,LR,LX,CS,CR,CX}_Rd_{GF,VC,GE,FVC}: Close does what it does without the read.
 #[test]
 fn a_read_of_a_filter_or_a_validation_error_keeps_the_changed_row() {

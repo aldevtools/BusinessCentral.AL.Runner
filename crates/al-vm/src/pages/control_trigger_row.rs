@@ -794,9 +794,15 @@ impl Session {
             };
         if asks_no_save && stays {
             // No row is read, not even with code in OnAfterGetRecord (GS_Last, FS_Last). Last answers Yes on a list and No on a
-            // card. A Next or Previous of a page opened with OpenView reads nothing without the held row either.
-            let steps = matches!(how, PageMethod::Next | PageMethod::Previous);
-            if !(steps && st.borrow().mode == PageMode::View && self.reads_run_no_code(st)) {
+            // card. A Next or Previous of a page opened with OpenView reads nothing without the held row either, and the Next of
+            // a card then does not run OnAfterGetRecord.
+            const CURRENT: &str = "onaftergetcurrrecord";
+            let same_without = match how {
+                PageMethod::Next if !list => !self.declares(st, CURRENT) && !self.ext_declares(st, &[CURRENT]),
+                PageMethod::Next | PageMethod::Previous => self.reads_run_no_code(st),
+                _ => false,
+            };
+            if !(same_without && st.borrow().mode == PageMode::View) {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
             }
             return Ok(Some(Value::Boolean(list && how == PageMethod::Last)));
