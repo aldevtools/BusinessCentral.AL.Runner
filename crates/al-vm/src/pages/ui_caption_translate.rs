@@ -15,6 +15,12 @@
 use super::*;
 use crate::events::UI_HELPER_TRIGGERS;
 
+/// The key and event name of UI Helper Triggers' CaptionClassTranslate in `Registry::unraised_subscriber`.
+fn caption_class_translate_event() -> (String, String) {
+    let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
+    (key, al_ir::CAPTION_CLASS_TRANSLATE.to_ascii_lowercase())
+}
+
 impl Session {
     /// FieldCaption's translation of an area 3 class: no UI Helper event.
     pub(crate) fn caption_class_translate_silent(&mut self, text: &str) -> Result<String, Signal> {
@@ -24,11 +30,23 @@ impl Session {
         }
     }
 
-    /// Whether the test can see a subscriber of UI Helper Triggers' CaptionClassTranslate, bound or not.
+    /// Whether the test can see a subscriber of UI Helper Triggers' CaptionClassTranslate ([`Session::unraised_seen`]).
     pub(crate) fn ui_helper_caption_subscriber_listed(&self) -> bool {
-        let event = al_ir::CAPTION_CLASS_TRANSLATE.to_ascii_lowercase();
-        let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
-        self.unraised_subscriber_listed(&key, Some(&event), None).is_some()
+        let (key, event) = caption_class_translate_event();
+        self.unraised_subscriber_listed(&key, &event).is_some()
+    }
+
+    /// Records `text` as [`Session::note_caption_class_translated`] does, when a subscriber of UI Helper Triggers'
+    /// CaptionClassTranslate is seen now or can be seen later: a Manual one is seen once any code binds it
+    /// ([`Session::unraised_seen`]). A translation of the same text after the bind then answers as a second one.
+    pub(crate) fn note_for_caption_subscriber(&mut self, text: &str) {
+        let (key, event) = caption_class_translate_event();
+        let events = &self.engine.events;
+        let listens =
+            (events.unraised_subscriber(&key, Some(&event), None, &|u| u.manual || self.unraised_seen(u))).is_some();
+        if listens && !text.is_empty() {
+            self.note_caption_class_translated(text);
+        }
     }
 
     /// Records that `text` was translated in the session language: the one writer of `ui_caption_translated`.
@@ -54,11 +72,12 @@ impl Session {
                 "CaptionClassTranslate with the subscriber {s} of a dependency app (what it does is not pinned)"
             ));
         }
-        // A subscriber the test cannot see (it holds no variable of the subscriber's codeunit or of a SingleInstance codeunit
-        // the subscriber logs to) changes nothing the test can observe: the translation runs as it did before the event was
-        // raised (decided without owner review, 2026-10-19, `Registry::unraised_subscriber`).
+        // A subscriber the test cannot see (`Session::unraised_seen`) changes nothing the test can observe: the translation
+        // runs as it did before the event was raised (decided without owner review, 2026-10-19,
+        // `Registry::unraised_subscriber`).
         let key = crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT);
         if !self.ui_helper_caption_subscriber_listed() {
+            self.note_for_caption_subscriber(text);
             return self.caption_class_translate(text);
         }
         let language = self.global_language();

@@ -17,11 +17,11 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
-pub(crate) use decimal_overflow::digits_18;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, keep_18_digits, literal_at_limit, over_18_digits,
-    past_field_range,
+    FieldProperty, FieldRecord, FieldWrite, VarStore, WrittenField, field_write_range, held_at_limit, keep_18_digits,
+    literal_at_limit, over_18_digits, past_field_range,
 };
+pub(crate) use decimal_overflow::{PAST_995, digits_18};
 mod quotient;
 use quotient::whole_quotient;
 
@@ -34,6 +34,9 @@ pub fn convert_plain(v: Value, t: &RtType) -> Result<Value, Signal> {
         (Value::Integer(_), RtType::Integer)
         | (Value::BigInteger(_), RtType::BigInteger)
         | (Value::Boolean(_), RtType::Boolean) => Ok(v),
+        (Value::Integer(n), RtType::BigInteger) => Ok(Value::BigInteger(i64::from(*n))),
+        // A number beyond Integer takes `convert`'s path, which raises.
+        (Value::BigInteger(n), RtType::Integer) if let Ok(n) = i32::try_from(*n) => Ok(Value::Integer(n)),
         (Value::Decimal(d), RtType::Decimal) if d.mantissa().unsigned_abs() <= 999_999_999_999_999_999 => Ok(v),
         _ => convert(v, t),
     }
@@ -606,6 +609,10 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             return int_arith(op, *a, *b).map(V::Integer);
         }
     }
+    // A BigInteger in a loop: without the walk through `arith_general` and its Decimal (issue 11854's test codeunit 95042).
+    if let Some(n) = big_integer_arith(op, l, r) {
+        return Ok(V::BigInteger(n));
+    }
     // A Decimal with a Decimal or an Integer, `+`, `-` or `*`: the end of `arith_general`, which no earlier arm of it
     // takes for these operands, without its walk past the arms of the other types (the hot path of Decimal loops).
     if let (V::Decimal(_) | V::Integer(_), V::Decimal(_) | V::Integer(_)) = (l, r) {
@@ -626,6 +633,26 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         return res;
     }
     arith_general(op, l, r)
+}
+
+/// A BigInteger with a BigInteger or an Integer, `+`, `-`, `*` or `mod`, in 64 bits: the number `arith_general` computes
+/// through a Decimal, which holds these operands and results exactly. `None` for every other operand or operator, and for
+/// an overflow or a zero divisor: the general path answers those, errors included.
+fn big_integer_arith(op: Arith, l: &Value, r: &Value) -> Option<i64> {
+    use Value as V;
+    let (a, b) = match (l, r) {
+        (V::BigInteger(a), V::BigInteger(b)) => (*a, *b),
+        (V::BigInteger(a), V::Integer(b)) => (*a, i64::from(*b)),
+        (V::Integer(a), V::BigInteger(b)) => (i64::from(*a), *b),
+        _ => return None,
+    };
+    match op {
+        Arith::Add => a.checked_add(b),
+        Arith::Sub => a.checked_sub(b),
+        Arith::Mul => a.checked_mul(b),
+        Arith::Mod => a.checked_rem(b),
+        Arith::IntDiv | Arith::Div => None,
+    }
 }
 
 /// The text of a Variant read as a Decimal: `Some(Ok)` for a pinned number form, `Some(Err)` for a pinned failure, `None`
@@ -682,7 +709,7 @@ pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, 
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
-    let mut st = rec.clone();
+    let mut st = rec.transfer(crate::marks::Transfer::VariantUnbox);
     st.read_isolation.forget_find_for_update();
     st.crm_opened.into_new_record();
     st.key = 0;
@@ -1542,15 +1569,14 @@ pub fn code_key_order(a: &str, b: &str) -> Ordering {
     text_key_order(a, b)
 }
 
-/// [`compare`] for the values of a key: text follows [`crate::collation::text_value_key_order`].
+/// [`compare`] for the values of a key: text follows [`text_key_order`].
 #[inline]
 pub fn compare_key_value(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     match (l, r) {
         (Value::Integer(a), Value::Integer(b)) => Ok(a.cmp(b)),
-        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(code_key_order(a, b)),
-        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(
-            crate::collation::text_value_key_order(a, b, matches!((l, r), (Value::Text(_), Value::Text(_)))),
-        ),
+        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Ok(text_key_order(a, b))
+        }
         _ => compare(l, r),
     }
 }
@@ -1840,6 +1866,10 @@ pub fn truthy(v: &Value) -> Result<bool, Signal> {
 mod marked_text_tests;
 
 #[cfg(test)]
+#[path = "ops_convert_plain_tests.rs"]
+mod convert_plain_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn two_bytes_compare_as_the_general_path_compares_them() {
@@ -2002,6 +2032,51 @@ mod tests {
                         assert_eq!((e.message.as_str(), e.code.as_str()), (message, code), "{a} {op:?} {b}")
                     }
                     (got, want) => panic!("{a} {op:?} {b}: got {got:?}, want {want:?}"),
+                }
+            }
+        }
+    }
+
+    /// The 64-bit path of BigInteger arithmetic answers what the general path through a Decimal answers, errors included.
+    #[test]
+    fn big_integer_arithmetic_gives_what_the_general_path_gives() {
+        let mut rng = Lcg(11);
+        let edges = [
+            0,
+            1,
+            -1,
+            2,
+            -2,
+            16807,
+            2_147_483_647,
+            i64::MAX,
+            i64::MIN,
+            i64::MIN + 1,
+            1 << 62,
+            i64::from(i32::MIN),
+        ];
+        let mut cases: Vec<(i64, i64)> = edges.iter().flat_map(|a| edges.iter().map(|b| (*a, *b))).collect();
+        cases.extend((0..5_000).map(|_| (i64::from(rng.i32()) << (rng.next() % 33), i64::from(rng.i32()))));
+        for (a, b) in cases {
+            for op in [Arith::Add, Arith::Sub, Arith::Mul, Arith::IntDiv, Arith::Mod] {
+                let mut pairs = vec![(Value::BigInteger(a), Value::BigInteger(b))];
+                if let Ok(small) = i32::try_from(b) {
+                    pairs.push((Value::BigInteger(a), Value::Integer(small)));
+                    pairs.push((Value::Integer(small), Value::BigInteger(a)));
+                }
+                pairs.push((Value::BigInteger(a), Value::Decimal(Decimal::from(b))));
+                pairs.push((Value::Decimal(Decimal::from(b)), Value::BigInteger(a)));
+                for (l, r) in pairs {
+                    let shown = |res: Result<Value, Signal>| match res {
+                        Ok(v) => format!("{v:?}"),
+                        Err(Signal::Error(e)) => format!("error {} {}", e.message, e.code),
+                        Err(other) => format!("{other:?}"),
+                    };
+                    assert_eq!(
+                        shown(arith(op, &l, &r)),
+                        shown(arith_general(op, &l, &r)),
+                        "{l:?} {op:?} {r:?}"
+                    );
                 }
             }
         }
@@ -2789,12 +2864,10 @@ mod tests {
     fn key_orders_are_total_over_punctuation_accents_and_unweighted_characters() {
         check_total_order("text_key_order(exotic)", &exotic_texts(), &|a, b| text_key_order(a, b));
         check_total_order("code_key_order(exotic)", &exotic_texts(), &|a, b| code_key_order(a, b));
-        // The capital Æ of a Text key sorts as AE (assumption `text-key-ae-sorts-as-ae`); the order stays total next to the
-        // letters it expands to, the small æ and an unweighted letter.
+        // `Æ` ties with `AE` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions); the order stays total next to
+        // the letters it is spelled as.
         let ae = texts_over(&["", " ", "-", "A", "E", "e", "Æ", "æ", "ø"]);
-        check_total_order("text_value_key_order(Æ)", &ae, &|a, b| {
-            crate::collation::text_value_key_order(a, b, true)
-        });
+        check_total_order("text_key_order(Æ)", &ae, &|a, b| text_key_order(a, b));
     }
 
     #[test]

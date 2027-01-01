@@ -12,7 +12,7 @@ impl Session {
     /// The triggers and data items of a run (`report_triggers_and_items`), with .NET's own time texts when the report has a
     /// region or a language: its own, its variable's, or one that OnInitReport or the request page set. A report that a trigger
     /// starts takes them over from that trigger.
-    pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema, at: Since) -> Result<bool, Signal> {
         let of_run = |w: &std::rc::Weak<_>| {
             let is = |i: &Inst| w.as_ptr() == Rc::as_ptr(i);
             is(&run.base) || run.exts.iter().any(|(i, _)| is(i))
@@ -20,7 +20,7 @@ impl Session {
         let unmeasured = schema.report().format_region.is_some()
             || self.region_or_language_now()
             || self.report.dotnet_culture_set_before_run.iter().any(of_run);
-        self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema))
+        self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema, at))
     }
 
     /// `f`, with .NET's own time texts when `unmeasured`.

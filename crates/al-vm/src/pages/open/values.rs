@@ -42,6 +42,8 @@ pub(crate) struct Saved {
     /// The own data items the report body changed before `SaveAsXml` of the request page stored them. An entry stays while later
     /// closes store the same view: the page opened with it.
     pub(super) body_left: Vec<BodyLeft>,
+    /// The record fields and array elements behind the controls of a request page (`request_binding.rs`).
+    places: Vec<(crate::pages::request_binding::Place, Value)>,
 }
 
 /// What the report body left on an own data item that `SaveAsXml` of the request page stored after the run. BC stores what the page
@@ -111,7 +113,7 @@ fn same_kept(a: &Value, b: &Value) -> bool {
 fn detached(v: &Value) -> Value {
     match v {
         Value::Record(r) => {
-            let mut copy = r.borrow().clone();
+            let mut copy = r.borrow().transfer(al_builtins::marks::Transfer::Assign);
             copy.crm_opened = Default::default();
             Value::Record(Rc::new(RefCell::new(copy)))
         }
@@ -331,6 +333,17 @@ impl Session {
         Ok(())
     }
 
+    /// The new instance `fresh` keeps what `refuse_ext_saved_values_start` holds against `old`: nobody measured a
+    /// reportextension's stored values after a RunModal that raised.
+    pub(crate) fn ext_close_follows(&mut self, old: &Rc<RefCell<Instance>>, fresh: &Rc<RefCell<Instance>>) {
+        let of = Rc::as_ptr(old);
+        let held = self.report.ext_closes.iter().find(|c| c.inst.as_ptr() == of);
+        if let Some(raised_modal) = held.map(|c| c.raised_modal) {
+            let inst = Rc::downgrade(fresh);
+            self.report.ext_closes.push(ExtClose { inst, raised_modal });
+        }
+    }
+
     /// A start of report variable `inst` after a run that failed when its page had closed, refused except for a RunModal after a
     /// RunModal whose handler raised (`ext_close_run_ended`): nobody measured what the request page variables hold there.
     pub(crate) fn refuse_ext_saved_values_start(
@@ -373,6 +386,7 @@ impl Session {
         }
         let items = self.item_view_copies(inst);
         let mut changed = Vec::new();
+        self.restore_places(inst, &stored.places);
         for (owner, slot, v) in stored.iter() {
             if let (None, Some(item)) = (owner, stored_item(&stored, *slot, false)) {
                 if let Value::Record(held) = &inst.borrow().globals[*slot] {
@@ -651,6 +665,7 @@ impl Session {
             moved,
             assumed,
             body_left: Vec::new(),
+            places: self.bound_place_values(st, &inst),
         };
         self.note_body_views(&inst, before_run, &mut saved, &before);
         self.pages.saved_values.insert(object, saved);
@@ -743,6 +758,10 @@ impl Session {
         let taken = self.taken_of(inst).is_some();
         if saved.assumed {
             self.rests_on_stored(inst);
+        }
+        // As a report variable's value below: a report that took them at its first use (`take_stored_values`) keeps what it holds.
+        if !taken {
+            self.restore_places(inst, &saved.places);
         }
         for (owner, slot, v) in saved.values {
             let item = matches!(v, Value::Record(_)) && reader != Reader::Page;

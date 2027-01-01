@@ -132,7 +132,7 @@ fn subtract_level(have: u8, excluded: u8) -> Option<u8> {
 
 /// A copy of `rec` to calculate FlowFields on for a page: a temporary source's too reads the counted table.
 pub(crate) fn calc_probe(rec: &crate::records::Rec) -> crate::records::Rec {
-    let mut p = rec.borrow().clone();
+    let mut p = rec.borrow().working_copy();
     p.temporary = false;
     p.auto_calc.clear();
     std::rc::Rc::new(std::cell::RefCell::new(p))
@@ -1396,6 +1396,22 @@ impl Session {
                 access,
                 "a page control over a FlowField the session cannot read: BC leaves the control off the page",
             ))),
+            // A license cap on the same read is unmeasured: it keeps the denial.
+            // A walk by a lookup key reads its lookups unchecked (`Session::lookup_walk_asked`).
+            Verdict::Deny { .. } if self.lookup_walk_reads(access, table, stack) => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FlowfieldLookupKeyOrder);
+                Ok(())
+            }
+            Verdict::Deny { .. }
+                if self.temporary_holder_reads(id, table, stack)
+                    && (!self.engine.license_caps()
+                        || matches!(self.license_verdict(access, Some(table), true), Verdict::Allow)) =>
+            {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::TemporaryRecordFlowfieldReadUnchecked,
+                );
+                Ok(())
+            }
             Verdict::Deny { by, .. } => {
                 if id >= 2_000_000_000 {
                     // "Published Application"."Tenant Visible" reads "NAV App Extra" in the measured shapes

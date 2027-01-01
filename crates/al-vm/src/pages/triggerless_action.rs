@@ -100,7 +100,7 @@ impl Session {
             .and_then(|()| self.page_action_event(st, "onafteractionevent", element));
         match run {
             Err(Signal::Error(mut e)) => {
-                e.code = action_error_code(&e.code, &e.message);
+                e.code = action_error_code(&e);
                 Err(Signal::Error(e))
             }
             other => other.map(|()| Value::Null),

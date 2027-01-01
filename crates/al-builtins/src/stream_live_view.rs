@@ -24,7 +24,7 @@
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Signal, unsupported};
-use crate::stream::{BlobBuf, BlobRef, InState, Source, new_blob};
+use crate::stream::{BlobBuf, BlobCell, BlobRef, InState, Source, new_blob};
 use crate::value::{RecordState, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -49,6 +49,8 @@ pub struct LiveView {
     /// (`stream_borrowed::write_in_place`), while `BlobBuf::dotnet_ahead` holds; 0 in a Blob
     /// loaded from its stored form.
     pub(crate) copied_end: usize,
+    /// The buffer the record went on with when it left this one to the streams opened before (`blob_replaced`).
+    left_for: Option<std::sync::Weak<BlobCell>>,
 }
 
 /// A copy of a buffer stands in no view: it replaced nothing and nothing replaced it.
@@ -81,6 +83,11 @@ impl LiveView {
             && match (&self.detached, &other.detached) {
                 (None, None) => true,
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
+            && match (&self.left_for, &other.left_for) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.ptr_eq(b),
                 _ => false,
             }
     }
@@ -193,6 +200,13 @@ impl View {
         }
     }
 
+    /// Whether [`follow_out`] of an OutStream on `buf` changes nothing: no buffer took the place of this one, the stream
+    /// never moved, it saw every reload, and no record left the buffer.
+    pub(crate) fn rests_on(&self, buf: &BlobBuf) -> bool {
+        let live = &buf.live_view;
+        !self.moved && self.seen_reloads == live.reloads && !live.has_replacement() && live.left_for.is_none()
+    }
+
     /// Moves the stream's view of `buf` to the buffer that replaced it; notes a reload of the content in place.
     fn settle(&mut self, buf: &BlobRef) -> Option<BlobRef> {
         let reloads = buf.borrow().live_view.reloads;
@@ -262,6 +276,42 @@ pub fn detached(old: &BlobRef) {
     old.live_view.detached = Some(empty);
 }
 
+/// The record whose field held `old` goes on with `new`; the streams on `old` stay there (assumption
+/// `blob-calcfields-by-stored-row`). Marked where that shows: [`look_at_left`] and [`write_to_left`].
+pub fn left_for(old: &BlobRef, new: &BlobRef) {
+    old.borrow_mut().live_view.left_for = Some(Arc::downgrade(new));
+}
+
+/// A look at `b` through something other than the record that left it: the answer differs from a shared buffer's when the content
+/// of the buffer the record ended at does, when another buffer took the place of that one, or when it is gone and not known.
+pub fn look_at_left(b: &BlobBuf) {
+    if let Some(next) = &b.live_view.left_for
+        && !ends_at_content(next, &b.bytes)
+    {
+        assume(Assumption::BlobCalcFieldsByStoredRow);
+    }
+}
+
+/// Whether the record that went on with `next`, and maybe left that one too, has `bytes` now.
+fn ends_at_content(next: &std::sync::Weak<BlobCell>, bytes: &[u8]) -> bool {
+    let mut next = next.clone();
+    while let Some(b) = next.upgrade() {
+        let b = b.borrow();
+        match &b.live_view.left_for {
+            Some(further) => next = further.clone(),
+            None => return !b.live_view.has_replacement() && b.bytes == bytes,
+        }
+    }
+    false
+}
+
+/// A write to `b`: the record that left it does not see it.
+pub fn write_to_left(b: &BlobRef) {
+    if b.borrow().live_view.left_for.is_some() {
+        assume(Assumption::BlobCalcFieldsByStoredRow);
+    }
+}
+
 /// `CalcFields` loaded `bytes` into `buf` in place (InStreamBeforeBlobWrite.al:670): a stream past their end reads freed
 /// memory in BC (`refuse_read_past_end`).
 pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
@@ -285,8 +335,11 @@ pub(crate) fn settle(s: &mut InState) {
     };
     s.view.note_cut(&buf);
     if let Some(next) = s.view.settle(&buf) {
+        look_at_left(&next.borrow());
         s.source = Source::Live(next);
         s.on_blob_field = false;
+    } else {
+        look_at_left(&buf.borrow());
     }
 }
 
@@ -298,14 +351,22 @@ pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
     refuse_read_past_end(s, false)
 }
 
+/// All bytes of the stream, for a reader that looks at the content before it reads: no use of the stream.
+pub fn look_at_whole(s: &mut InState) -> Vec<u8> {
+    settle(s);
+    s.with_data(<[u8]>::to_vec)
+}
+
 /// Before a write through an `OutStream` on `b`: moves it to the buffer that replaced `b`, at the position it stood at. The write
 /// goes over the new content from there, and where the position lies beyond the new content the bytes between are those of
 /// the old buffer (InStreamBeforeBlobWriteCells.al:495 `XYllo`, :534 `hellofXY`). A position beyond the old content is not
 /// measured and refuses.
 pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal> {
     let Some(next) = view.settle(b) else {
+        write_to_left(b);
         return Ok(());
     };
+    write_to_left(&next);
     {
         let old = b.borrow();
         let mut new = next.borrow_mut();
@@ -319,8 +380,10 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
             };
             new.bytes.extend_from_slice(stale);
         }
+        crate::stream_copy_cut::moved_in(&mut new, &old);
         new.write_pos = at;
         new.dotnet_ahead = old.dotnet_ahead;
+        new.xml_position = old.xml_position;
         new.live_view.copied_end = old.live_view.copied_end;
     }
     *b = next;

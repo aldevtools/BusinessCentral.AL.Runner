@@ -81,6 +81,14 @@ pub struct RowBlock {
     pub by_last: bool,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
+    /// A part read a full load upward from the row it stands on (`read_part_from_its_row`): the rows above the top row held are
+    /// unread. Every new set of rows clears it.
+    pub above_unread: bool,
+    /// Some read of this page showed the end of the view it had then: it stays so for every later set of rows.
+    end_shown: bool,
+    /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
+    /// also when that row is the last of it.
+    end_left_open: bool,
 }
 
 impl Deref for RowBlock {
@@ -102,11 +110,59 @@ impl RowBlock {
         self.rows = rows.into();
         self.by_last = false;
         self.dropped = 0;
+        self.above_unread = false;
+    }
+
+    /// Drops every row. What the reads showed about the view stays as it is.
+    pub fn clear(&mut self) {
+        self.rows.clear();
+        self.above_unread = false;
     }
 
     /// Whether no row is held and no read showed anything about the view.
     pub(super) fn is_untouched(&self) -> bool {
-        self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end
+        self.rows.is_empty() && !self.from_start && !self.eof && !self.whole && !self.read_to_end && !self.above_unread
+    }
+
+    /// New rows are read: `eof` no longer says anything about them.
+    pub fn forget_eof(&mut self) {
+        self.end_shown |= self.eof;
+        self.eof = false;
+        self.end_left_open = false;
+    }
+
+    /// The page opens, also once more on the same page variable: no read has shown an end yet (corpus PR 3115, "LT ORF
+    /// Tests": `Saved55S_Kept`).
+    pub fn forget_end(&mut self) {
+        self.eof = false;
+        self.end_shown = false;
+        self.end_left_open = false;
+    }
+
+    /// Some read of this page showed the end of the view it had then.
+    pub fn end_was_shown(&self) -> bool {
+        self.eof || self.end_shown
+    }
+
+    /// A fill ran out of rows inside one load.
+    pub fn note_short_fill(&mut self) {
+        self.end_shown = true;
+    }
+
+    /// A load ends. `open`: the view's end is not shown by it. A load past the rows held, after the fill (a GoToKey, a
+    /// move onto the last row held) leaves the end open when it is full. The fill of the open leaves it open when a row
+    /// follows its last one.
+    pub fn note_later_load(&mut self, open: bool) {
+        self.end_shown |= !open;
+        self.end_left_open = open;
+    }
+
+    /// The last row a fill read, when nothing told yet whether the view goes on after it. A fill of exactly one load that
+    /// ends with the last row of the view knows the end; a later load does not.
+    pub fn last_of_a_full_fill(&self) -> Option<&WindowRow> {
+        self.rows
+            .last()
+            .filter(|_| !self.end_was_shown() && !self.end_left_open)
     }
 
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
@@ -214,6 +270,19 @@ mod tests {
         block.mark_end_known();
         assert!(!block.loads_on_at(19));
         assert!(block.short_or_whole());
+    }
+
+    /// Cells of PR 12616: a GoToKey that reads rows 41 to 60 of 60 leaves the end open (S07), one that reads the one row
+    /// after a full load shows it, also for a later GoToKey (`Rn.H100-5.K.100`).
+    #[test]
+    fn a_full_later_load_leaves_the_end_open() {
+        let mut block = held(20);
+        assert!(block.last_of_a_full_fill().is_some());
+        block.note_later_load(true);
+        assert!(block.last_of_a_full_fill().is_none() && !block.end_was_shown());
+        block.note_later_load(false);
+        block.forget_eof();
+        assert!(block.end_was_shown());
     }
 
     #[test]

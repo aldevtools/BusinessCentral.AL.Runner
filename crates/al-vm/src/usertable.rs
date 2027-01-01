@@ -23,6 +23,7 @@
 //! the other forms keep the fragments the older tests match (`user_checks`).
 
 use crate::Session;
+use crate::platform::set;
 use crate::platform::{blank, pos};
 use crate::user_email::{EmailProblem, normalise_email};
 use al_builtins::native::{AlError, Ctx, Signal, unsupported};
@@ -163,35 +164,38 @@ impl Session {
     /// rules are not pinned, the user name, and the authentication email. Normalises the email in
     /// `row`. `own` is the row's security id on a Modify (it does not compete with itself).
     fn user_checks(&self, t: &TableDef, row: &mut Row, insert: bool) -> Result<(), Signal> {
-        if !text_of(&row[pos(t, F_WINDOWS_SID)]).is_empty() {
+        let sid_at = pos(t, F_SID)?;
+        let name_at = pos(t, F_NAME)?;
+        let state_at = pos(t, F_STATE)?;
+        if !text_of(&row[pos(t, F_WINDOWS_SID)?]).is_empty() {
             return unsupported(
                 "a User with a Windows Security ID: the platform's uniqueness rule for it is not pinned",
             );
         }
-        if t.fields.iter().any(|f| f.id == F_APPLICATION_ID) && !is_blank_guid(&row[pos(t, F_APPLICATION_ID)]) {
+        if t.fields.iter().any(|f| f.id == F_APPLICATION_ID) && !is_blank_guid(&row[pos(t, F_APPLICATION_ID)?]) {
             return unsupported("a User with an Application ID: the platform's validation of it is not pinned");
         }
-        if is_blank_guid(&row[pos(t, F_SID)]) {
+        if is_blank_guid(&row[sid_at]) {
             return unsupported("a User with a blank User Security ID: what the platform does is not pinned");
         }
         let cx = self.cx.clone();
-        let own = row[pos(t, F_SID)].clone();
+        let own = row[sid_at].clone();
         let others: Vec<Row> = self
             .all_rows(&cx, t)?
             .into_iter()
-            .filter(|r| insert || guid(&r[pos(t, F_SID)]) != guid(&own))
+            .filter(|r| insert || guid(&r[sid_at]) != guid(&own))
             .collect();
 
         // User name: one user per name (corpus:"Test User Auth Email Trigger"/UserName_Modify_ToAnotherUsersNameIsRefused). The Insert trigger is
         // said to do the same by the corpus header (the file header of corpus:"Test User Auth Email Trigger").
-        let name = text_of(&row[pos(t, F_NAME)]).to_string();
+        let name = text_of(&row[name_at]).to_string();
         // Full text and code, Insert and Modify alike (corpus:"LT AV User Insert Errors"/Modify_UserNameOfAnotherUser, corpus:"LT AV User Insert Errors"/Insert_UserNameOfAnotherUser).
-        if others.iter().any(|r| text_of(&r[pos(t, F_NAME)]) == name) {
+        if others.iter().any(|r| text_of(&r[name_at]) == name) {
             return refuse_code(&format!("{NAME_TAKEN}."), "UserTableUserNameMustBeUnique");
         }
 
         // Authentication email.
-        let raw = text_of(&row[pos(t, F_EMAIL)]).to_string();
+        let raw = text_of(&row[pos(t, F_EMAIL)?]).to_string();
         let email = match normalise_email(&raw, self.has(al_version::Gate::ProbedValuesDifferFrom29)) {
             Ok(e) => e,
             // Full text and code of an Insert (corpus:"LT AV User Insert Errors"/Insert_AuthenticationEmailWithoutAt). A Modify's are not pinned.
@@ -207,10 +211,10 @@ impl Session {
                 return unsupported(format!("User authentication email, {why}: not pinned"));
             }
         };
-        let enabled = |r: &Row| matches!(r[pos(t, F_STATE)], Value::Option(ENABLED, _));
+        let enabled = |r: &Row| matches!(r[state_at], Value::Option(ENABLED, _));
         if !email.is_empty() && enabled(row) {
             for r in others.iter().filter(|r| enabled(r)) {
-                let theirs = text_of(&r[pos(t, F_EMAIL)]);
+                let theirs = text_of(&r[pos(t, F_EMAIL)?]);
                 if theirs == email {
                     // Full text and code of an Insert whose address needed no normalising (corpus:"LT AV User Insert Errors"/Insert_EmailOfAnotherEnabledUser).
                     // Which form a normalised address takes in the text, and a Modify's text and code, are not pinned:
@@ -231,7 +235,7 @@ impl Session {
             }
         }
         if email != raw {
-            row[pos(t, F_EMAIL)] = Value::Text(email.into());
+            set!(row, t, F_EMAIL, Value::Text(email.into()));
         }
         Ok(())
     }
@@ -252,8 +256,8 @@ impl Session {
             return Ok(());
         };
         let mut row = blank(&up);
-        row[pos(&up, P_SID)] = rec.borrow().fields[pos(t, F_SID)].clone();
-        row[pos(&up, P_TELEMETRY_ID)] = Value::Guid(self.new_guid());
+        set!(row, &up, P_SID, rec.borrow().fields[pos(t, F_SID)?].clone());
+        set!(row, &up, P_TELEMETRY_ID, Value::Guid(self.new_guid()));
         if let Some(p) = up.fields.iter().position(|f| f.id == 2_000_000_000) {
             row[p] = Value::Guid(self.new_guid());
         }
@@ -265,24 +269,25 @@ impl Session {
 
     /// Before a Modify stores the User row, below the OnBefore events and triggers.
     pub(crate) fn user_before_modify(&mut self, t: &TableDef, rec: &crate::records::Rec) -> Result<(), Signal> {
+        let email_at = pos(t, F_EMAIL)?;
         let mut row = rec.borrow().fields.to_vec();
         let before = self.store.get(&self.cx.clone(), t, &t.primary_key(&row))?;
         self.user_checks(t, &mut row, false)?;
-        let email = text_of(&row[pos(t, F_EMAIL)]).to_string();
-        let stored_email = before.as_ref().map(|r| text_of(&r[pos(t, F_EMAIL)]).to_string());
+        let email = text_of(&row[email_at]).to_string();
+        let stored_email = before.as_ref().map(|r| text_of(&r[email_at]).to_string());
         rec.borrow_mut().fields = row.into();
         // A changed email clears the user's Authentication Object ID (corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_ChangingTheEmailClearsTheAuthenticationObjectId, corpus:"Test User Auth Email Trigger"/AuthEmail_Modify_KeepingTheEmailKeepsTheAuthenticationObjectId).
         let changed = stored_email.as_deref().is_some_and(|s| s != email);
         let up = self.table_def(USER_PROPERTY);
         if let Some(up) = up {
-            let sid = rec.borrow().fields[pos(t, F_SID)].clone();
+            let sid = rec.borrow().fields[pos(t, F_SID)?].clone();
             let cx = self.cx.clone();
             if let Some(mut prop) = self
                 .store
                 .get(&cx, &up, &[sid])
                 .map_err(|e| Signal::unsupported(format!("{e}")))?
             {
-                let object_id = pos(&up, P_OBJECT_ID);
+                let object_id = pos(&up, P_OBJECT_ID)?;
                 if changed {
                     if !text_of(&prop[object_id]).is_empty() {
                         prop[object_id] = Value::Text(String::new().into());
@@ -314,23 +319,25 @@ impl Session {
         let Some(ac) = self.table_def(ACCESS_CONTROL) else {
             return Ok(());
         };
-        let sid = rec.borrow().fields[pos(t, F_SID)].clone();
+        let sid = rec.borrow().fields[pos(t, F_SID)?].clone();
         let cx = self.cx.clone();
+        let role_at = pos(&ac, 2)?;
+        let ac_sid_at = pos(&ac, P_SID)?;
         let supers: Vec<Value> = self
             .all_rows(&cx, &ac)?
             .into_iter()
-            .filter(|r| matches!(&r[pos(&ac, 2)], Value::Text(s) | Value::Code(s) if s.eq_ignore_ascii_case("SUPER")))
-            .map(|r| r[pos(&ac, P_SID)].clone())
+            .filter(|r| matches!(&r[role_at], Value::Text(s) | Value::Code(s) if s.eq_ignore_ascii_case("SUPER")))
+            .map(|r| r[ac_sid_at].clone())
             .collect();
         if !supers.iter().any(|g| guid(g) == guid(&sid)) {
             return Ok(());
         }
         let mut other_enabled = false;
         for u in self.all_rows(&cx, t)? {
-            let other = &u[pos(t, F_SID)];
+            let other = &u[pos(t, F_SID)?];
             if guid(other) != guid(&sid)
                 && supers.iter().any(|g| guid(g) == guid(other))
-                && matches!(u[pos(t, F_STATE)], Value::Option(ENABLED, _))
+                && matches!(u[pos(t, F_STATE)?], Value::Option(ENABLED, _))
             {
                 other_enabled = true;
                 break;
@@ -351,7 +358,7 @@ impl Session {
     /// and so do its Access Control rows (staging corpus:"PZ User Delete", BC 29.0, with and
     /// without RunTrigger).
     pub(crate) fn user_after_delete(&mut self, t: &TableDef, rec: &crate::records::Rec) -> Result<(), Signal> {
-        let sid = rec.borrow().fields[pos(t, F_SID)].clone();
+        let sid = rec.borrow().fields[pos(t, F_SID)?].clone();
         let cx = self.cx.clone();
         if let Some(up) = self.table_def(USER_PROPERTY) {
             if let Ok(WriteOutcome::Done | WriteOutcome::NotFound) =
@@ -359,10 +366,11 @@ impl Session {
             {}
         }
         if let Some(ac) = self.table_def(ACCESS_CONTROL) {
+            let ac_sid_at = pos(&ac, P_SID)?;
             let mine: Vec<Row> = self
                 .all_rows(&cx, &ac)?
                 .into_iter()
-                .filter(|r| guid(&r[pos(&ac, P_SID)]) == guid(&sid))
+                .filter(|r| guid(&r[ac_sid_at]) == guid(&sid))
                 .collect();
             for row in mine {
                 let pk = ac.primary_key(&row);
@@ -379,7 +387,7 @@ impl Session {
 /// (TestUserPropertySessionUser.al:312-330).
 pub(crate) fn property_seed(up: &TableDef, sid: [u8; 16], telemetry: [u8; 16]) -> Row {
     let mut r = blank(up);
-    r[pos(up, P_SID)] = Value::Guid(sid);
-    r[pos(up, P_TELEMETRY_ID)] = Value::Guid(telemetry);
+    set!(r, up, P_SID, Value::Guid(sid));
+    set!(r, up, P_TELEMETRY_ID, Value::Guid(telemetry));
     r
 }

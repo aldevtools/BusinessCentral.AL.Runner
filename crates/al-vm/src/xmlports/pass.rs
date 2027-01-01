@@ -20,7 +20,8 @@ impl Session {
         if unlinked {
             self.xp_unlinked_pass_start(inst, schema, node)?;
         }
-        let result = self.xp_export_table_pass(inst, schema, node, out);
+        let rec = self.xp_record(inst, schema.node(node))?;
+        let result = self.xp_in_pass(&rec, |me| me.xp_export_table_pass(inst, schema, node, out));
         if unlinked && result.is_ok() {
             self.xp_unlinked_pass_end(inst, schema, node)?;
         }
@@ -647,7 +648,7 @@ impl Session {
                 (n.link_fields.iter().zip(&link)).any(|(&(_, other), (then, _))| !now[other].identical(then))
             };
             if changed {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 link = self.xp_set_link(n, &probe, &parent, Some(XP_LINK_GROUP))?;
             }
         }
@@ -727,6 +728,7 @@ impl Session {
             self.xp_link_filter(inst, schema, node)?;
             None
         };
+        self.group1_export_view(&rec)?;
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -865,12 +867,22 @@ impl RowsRead {
     }
 }
 
-/// Runs `body` on each row of a text-format export's table element `node`.
-///
+/// Runs `body` on each row of a text-format export's table element `node`, as one pass ([`Session::xp_in_pass`]).
+pub(super) fn for_each_row(
+    me: &mut Session,
+    inst: &Inst,
+    schema: &Schema,
+    node: usize,
+    body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
+) -> Result<RowsRead, Signal> {
+    let rec = me.xp_record(inst, schema.node(node))?;
+    me.xp_in_pass(&rec, |me| for_each_row_of_pass(me, inst, schema, node, body))
+}
+
 /// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after
 /// a Skip; a Break ends the reading. With `MaxOccurs = Once` it stops after that first step, so it holds the second record
 /// afterwards (assumption `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
-pub(super) fn for_each_row(
+fn for_each_row_of_pass(
     me: &mut Session,
     inst: &Inst,
     schema: &Schema,
@@ -943,6 +955,7 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.group1_export_view(rec)?;
         let next = self.record_op(RecordOp::Next, rec, &mut [])?;
         Ok(!matches!(next, Value::Integer(0)))
     }

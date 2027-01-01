@@ -12,7 +12,7 @@ impl CallerRecord {
     /// Takes the record's state (fields, keys, filters of every group, marks, position, calculated fields).
     pub(crate) fn take(rec: &Rc<RefCell<RecordState>>) -> CallerRecord {
         let b = rec.borrow();
-        let mut state = b.clone();
+        let mut state = b.working_copy();
         state.is_dirty_base = b.is_dirty_base.copy();
         CallerRecord(rec.clone(), state)
     }
@@ -24,10 +24,19 @@ impl CallerRecord {
     /// The rows of a temporary table are not part of the state: the run's row changes stay (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord).
     /// The record methods the variable ran are the runner's own fact, not the record's content (`state_render::compared`
     /// leaves them out too): the live ones stay.
-    pub(crate) fn restore(self) {
+    fn restore(self) -> Rc<RefCell<RecordState>> {
         let CallerRecord(rec, mut state) = self;
         state.methods = rec.borrow().methods;
         *rec.borrow_mut() = state;
+        rec
+    }
+}
+
+impl crate::Session {
+    /// After a failed guarded run: [`CallerRecord::restore`], which parts a temporary record from its row (`temp_blob_share.rs`).
+    pub(crate) fn restore_caller(&self, caller: CallerRecord) {
+        let rec = caller.restore();
+        self.cut_temp_blobs(&mut rec.borrow_mut());
     }
 }
 
