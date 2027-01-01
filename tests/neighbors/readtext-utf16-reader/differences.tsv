@@ -19,3 +19,12 @@ KD Tests::Served_Utf16ThenUtf8_ReadText	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_Utf16ThenUtf8_ReadText_OddBytes	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_Utf8ThenUtf16_ReadText	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_Utf8ThenUtf16_ReadText_InvalidUtf8	ASSUMED instream-unicode-reader-kept
+KD Tests::Served_ReadTextLengths	ASSUMED instream-unicode-reader-kept
+KD Tests::Served_ReadTextLengthsWithTheSameAnswer	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Served_EveryMethodRaisesAtTheSamePlace	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Served_FirstReadIntoCodeDecides	ASSUMED instream-unicode-reader-kept
+KD Tests::Served_EarlierStreamMovedAfterItsRead	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Served_FromTheMiddleOfACharacter	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Served_FirstReadFromTheMiddleOfACharacter	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Served_FromTheMiddleOfASurrogatePair	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
+KD Tests::Main_FreshVariableAfterAKeptRead	ASSUMED instream-unicode-reader-kept

@@ -27,7 +27,7 @@ maximum of Read into Text	above the bytes left	corpus-pr3271:"LT ISR Tests"/Firs
 maximum of Read into Text	cuts the text	NOT MEASURED Read(Text, Length) that cuts the text
 ReadText maximum	none	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
 ReadText maximum	one	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
-ReadText maximum	above one	NOT MEASURED ReadText with a length above 1
+ReadText maximum	above one	corpus-pr3271:"LT ISR Tests"/ReadTextLengths
 mark at the start	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 mark at the start	UTF8 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
 mark at the start	UTF16 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
@@ -47,3 +47,12 @@ record of the Blob	temporary	corpus-pr3271:"LT ISR Tests"/TemporaryRecordBlob
 record of the Blob	another record	corpus-pr3271:"LT ISR Tests"/TwoBlobsAndTwoVariables
 read errors	invalid UTF8 bytes	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
 read errors	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+read method	first Read into Code	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched read into a Code	no	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched read into a Code	yes	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched UTF16 read start	not between surrogate halves	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+switched UTF16 read start	between surrogate halves	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+earlier stream moved after its read	no	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+earlier stream moved after its read	yes	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
+switched Read into Text, bytes under the kept decoder	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+switched Read into Text, bytes under the kept decoder	no UTF8	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead

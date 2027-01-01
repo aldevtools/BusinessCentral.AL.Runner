@@ -1,5 +1,5 @@
 # gate: al-builtins/src/stream_text_reader.rs, InState::measured, followed, kept_decoder, lift_switch_refusal, carried
-read method	cells	ReadText|ReadText of one character|Read into Text|Read into Text with a maximum|BigText.Read
+read method	cells	ReadText|ReadText of one character|Read into Text|Read into Text with a maximum|BigText.Read|first Read into Code
 new encoding	cells	UTF8|UTF16
 kept encoding	cells	UTF8|UTF16
 stream source	cells	Blob field
@@ -7,11 +7,15 @@ data left	cells	some|none after a read
 text under both decoders	cells	different|one ASCII character as UTF16
 zero byte for Read and BigText	cells	absent
 maximum of Read into Text	cells	above the bytes left
-ReadText maximum	cells	none|one
+ReadText maximum	cells	none|one|above one
 mark at the start	cells	none
 character at the end	cells	whole
 variable history	cells	stream after stream
 stream moved by a call	cells	no
+switched read into a Code	cells	no
+switched UTF16 read start	cells	not between surrogate halves
+earlier stream moved after its read	rule
+switched Read into Text, bytes under the kept decoder	cells	UTF8
 variable scope	rule
 record of the Blob	rule
 read errors	rule

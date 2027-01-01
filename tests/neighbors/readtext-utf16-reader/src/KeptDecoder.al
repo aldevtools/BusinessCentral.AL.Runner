@@ -20,7 +20,22 @@ codeunit 78621 "KD Tests"
     var
         GlobalIn: InStream;
 
-    // --- BC decodes as the new stream says: main's answer is BC's. First in the codeunit, before any test main refuses.
+    // --- BC answers these and the runner keeps main's answer. First in the codeunit, before any test main refuses.
+
+    [Test]
+    procedure Main_SwitchedReadIntoCode()
+    begin
+        Same('4:101 769 120 |8:69 769 88 |', Chain('65CC8178', '8T6K'));
+    end;
+
+    [Test]
+    procedure Main_SwitchedReadOfInvalidBytes()
+    begin
+        Same('ERR|ERR|', Chain('65D67878', '8T6R'));
+        Same('ERR|ERR|', Chain('65D67878', '8T6N'));
+    end;
+
+    // --- BC decodes as the new stream says: main's answer is BC's.
 
     [Test]
     procedure Same_NoReadBetween()
@@ -341,8 +356,6 @@ codeunit 78621 "KD Tests"
     begin
         Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6GT'));
         Same('ERR|ERR|120:|', Chain('65D67878', '8T6GE'));
-        Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6RT'));
-        Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6NT'));
         Same('ERR|ERR|8:100 101 102 103 |', Chain('6162E96364656667', '8T6GT'));
     end;
 
@@ -362,12 +375,6 @@ codeunit 78621 "KD Tests"
         One(InS2, 'J');
         Make(Blob, InS2, '8');
         Same('6:52325 30849 ', One(InS2, 'T'));
-    end;
-
-    [Test]
-    procedure Main_SwitchedReadIntoCode()
-    begin
-        Same('4:101 769 120 |8:69 769 88 |', Chain('65CC8178', '8T6K'));
     end;
 
     [Test]

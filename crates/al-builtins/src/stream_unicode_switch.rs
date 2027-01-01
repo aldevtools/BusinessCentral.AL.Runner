@@ -12,7 +12,8 @@ impl InState {
     /// only as UTF-16 decode with the odd byte dropped (corpus:"LT StT Encodings" CrossEncodingWindowsToOthers
     /// `windows-as-utf16`); 13 UTF-8 bytes read through a UTF-16 stream after a UTF-8 one give the UTF-8 text
     /// (corpus:"LT P175 Stream Written"/P175_Written_Utf8), and 14 UTF-16 bytes through a UTF-8 stream after a UTF-16 one the UTF-16 text (corpus:"LT P175 Stream Written"/P175_Written_Utf16).
-    /// Which read decides, and whether the write's encoding counts, is not pinned.
+    /// Where the variable keeps the decoder of its first text read, `stream_text_reader` serves the read instead
+    /// (assumption `instream-unicode-reader-kept`); for a fresh variable, and whether the write's encoding counts, not pinned.
     pub(crate) fn refuse_unicode_switch(&self) -> Result<(), Signal> {
         let Source::Live(b) = &self.source else {
             return Ok(());
