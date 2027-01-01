@@ -1,6 +1,0 @@
-# key	entry
-LG5N Flow Tests::EventGives_ModifyAll_NoOtherSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 3218, cell FT_M_EV_offfalse_false_ptrue)
-LG5N Flow Tests::EventGives_ModifyAll_OtherSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 3218, cell FT_M_EV_offfalse_true_ptrue)
-LG5N Flow Tests::EventGives_DeleteAll_NoOtherSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 3218, cell FT_D_EV_offfalse_false_ptrue)
-LG5N Flow Tests::EventGives_DeleteAll_OtherSet	ASSUMED group-one-filter-forms-other-variable (corpus PR 3218, cell FT_D_EV_offfalse_true_ptrue)
-LG5N Flow Tests::OtherRefReads_ModifyAll_NoOtherSet	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2953; the rows after the first one only)
