@@ -1,5 +1,6 @@
 # The head serves the table of value and field type; the expected texts are asserted in each test and passed on a real BC 28.
 FC Place Tests::Guid_TextVariant	ASSUMED fieldref-other-type-value
+FC Place Tests::Record_SetFilter_Three_NotNamed	ASSUMED fieldref-other-type-value
 FC Place Tests::Record_SetFilter_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::Record_Validate_VariantIntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_FilterGroup2	ASSUMED fieldref-other-type-value
@@ -11,7 +12,17 @@ FC Place Tests::SetFilter_Greater_IntegerIntoDate	ASSUMED fieldref-other-type-va
 FC Place Tests::SetFilter_NotEqual_DateIntoInteger	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_NotEqual_IntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_Temporary	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Ten_DigitsIntoInteger	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Ten_LastTextIntoInteger	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_DateIntoInteger	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_LastTextIntoOption	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_LastVariantIntoInteger	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_NotNamedText	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_ReversedOrder	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Three_TextIntoOption	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_Two_DateIntoInteger	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Two_NotNamedText	ASSUMED fieldref-other-type-value
+FC Place Tests::SetFilter_Two_ReversedOrder	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_UpTo_DateIntoInteger	ASSUMED fieldref-other-type-value
 FC Place Tests::SetFilter_UpTo_IntegerIntoDate	ASSUMED fieldref-other-type-value
 FC Place Tests::SetRange_FilterGroup2	ASSUMED fieldref-other-type-value

@@ -20,11 +20,13 @@
 mod no_number;
 
 use crate::Session;
+use crate::filter_text_arg::filter_text;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::fieldref_variant_cells::{
     WrittenArg, guid_value_error, nav_of, temporal_value_error, text_evaluate_error,
 };
+use al_builtins::filter_placeholders::named_values;
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
 use rust_decimal::Decimal;
@@ -202,7 +204,7 @@ enum Filter {
 
 impl Filter {
     fn of(text: Option<&Value>) -> Filter {
-        match crate::filter_text_arg::filter_text(text).as_str() {
+        match filter_text(text).as_str() {
             "%1" => Filter::Pct1,
             "%1..%2" => Filter::Range,
             "<>%1" => Filter::NotEqual,
@@ -531,7 +533,7 @@ impl Session {
             "SetRange" => (Call::FieldRefSetRange, None, &mut args[..]),
             "SetFilter" => match args.split_first_mut() {
                 Some((text, values)) if !values.is_empty() => {
-                    let pct1 = values.len() == 1 && crate::filter_text_arg::filter_text(Some(text)).as_str() == "%1";
+                    let pct1 = values.len() == 1 && filter_text(Some(text)).as_str() == "%1";
                     let call = if pct1 {
                         Call::FieldRefSetFilter
                     } else {
@@ -618,7 +620,35 @@ impl Session {
                 && f.id < 2_000_000_000
                 && measured_call(at, &f.ty, state(), pair)
         };
-        for (i, v) in values.iter_mut().enumerate() {
+        let other_type = |v: &Value| !al_builtins::fieldref_convert::own_type(v, &f.ty);
+        let named = text
+            .filter(|_| values.iter().any(other_type))
+            .and_then(|text| named_values(filter_text(Some(text)).as_str(), values.len()));
+        // BC ends a range on a Date in a DateTime field at the end of that day (the probe's FilterTexts_Date_IntoDateTime); the
+        // runner has no such value, so the call goes on as before the table.
+        let day_end =
+            f.ty == RtType::DateTime && text.is_some_and(|text| filter_text(Some(text)).as_str().contains("..%"));
+        let measured_text = text.is_none() || named.is_some();
+        let order = match named {
+            Some(named) if self.filter_table_applies(rec, call, f.id) => {
+                let skipped = |(i, v): &(usize, &Value)| !named.contains(i) && other_type(v);
+                if values
+                    .iter()
+                    .enumerate()
+                    .filter(skipped)
+                    .any(|(_, v)| !matches!(self.setrange_cell(v, &f.ty, at), None | Some(Cell::MainEveryShape)))
+                {
+                    // Without this order the value went through its cell, which marks, raises or refuses.
+                    assume(Assumption::FieldRefOtherTypeValue);
+                }
+                Some(named)
+            }
+            _ => None,
+        };
+        for k in 0..order.as_ref().map_or(values.len(), Vec::len) {
+            let i = order.as_ref().map_or(k, |order| order[k]);
+            let v = &mut values[i];
+            let table = measured_text && !(day_end && matches!(v, Value::Date(..)));
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -654,7 +684,7 @@ impl Session {
                 // A number into a number field that fits it: the filter converts it, as before the table.
                 None if number_fits(v, &f.ty) => {}
                 None => {
-                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, table) {
                         *v = converted?;
                     }
                 }
@@ -682,7 +712,7 @@ impl Session {
                     | Cell::Unmeasured
                     | Cell::Refused(_)),
                 ) => {
-                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, table) {
                         *v = converted?;
                         continue;
                     }
@@ -702,9 +732,18 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the table of [`Session::other_type_filter`] is measured for the call on the field `id`: under GlobalLanguage 1033
+    /// (the errors follow the language), on no system field, and not in `Record.SetFilter` in filter group 6, the one of the
+    /// FlowFilters of a SubPageView.
+    fn filter_table_applies(&self, rec: &Rc<RefCell<RecordState>>, call: Call, id: u32) -> bool {
+        self.global_language() == 1033
+            && id < 2_000_000_000
+            && !(call == Call::RecordSetFilter && rec.borrow().filter_group == 6)
+    }
+
     /// The conversion of `v`, a value of the call `at`, by the table every FieldRef call shares
-    /// ([`Session::other_type_value`]), in the calls its probe measures: one or two values, a `FieldRef` call or a Record call
-    /// with Variants, a filter text of [`TABLE_FILTERS`]. `None`: the call is not measured, and the caller goes on as before.
+    /// ([`Session::other_type_value`]), in the calls its probe measures: a `FieldRef` call or a Record call
+    /// with Variants, without a filter text or with one [`named_values`] reads (`table`), any number of values. `None`: the call is not measured, and the caller goes on as before.
     fn other_type_filter(
         &self,
         rec: &Rc<RefCell<RecordState>>,
@@ -712,16 +751,13 @@ impl Session {
         pos: usize,
         v: &Value,
         at: CellAt,
-        text: Option<&Value>,
+        table: bool,
     ) -> Option<Result<Value, Signal>> {
-        // The errors follow the language, and the pins are for 1033.
-        if self.global_language() != 1033 {
-            return None;
-        }
         let ty = &t.fields[pos].ty;
-        let filter = || crate::filter_text_arg::filter_text(text);
-        let measured_text = || text.is_none() || TABLE_FILTERS.contains(&(at.values, filter().as_str()));
-        if al_builtins::fieldref_convert::own_type(v, ty) || !(1..=2).contains(&at.values) || !measured_text() {
+        if !table
+            || al_builtins::fieldref_convert::own_type(v, ty)
+            || !self.filter_table_applies(rec, at.call, t.fields[pos].id)
+        {
             return None;
         }
         let variant = match (at.call, at.written) {
@@ -730,10 +766,6 @@ impl Session {
             (_, Some(Written::Typed | Written::FieldRefValue | Written::Label)) => Some(false),
             _ => None,
         };
-        // `Record.SetFilter` in the filter group of the FlowFilters of a SubPageView (6) is not measured.
-        if at.call == Call::RecordSetFilter && rec.borrow().filter_group == 6 {
-            return None;
-        }
         // The filter text the runner writes for a DateTime of the year 1 is not BC's (`temporal_cell`, Time_DT).
         // Midnight into a Date field is no error in BC, and no test of the table has it.
         if matches!(
@@ -937,22 +969,6 @@ fn number_fits(v: &Value, ty: &RtType) -> bool {
     let field = matches!(ty, RtType::Integer | RtType::BigInteger | RtType::Decimal);
     number && field && al_builtins::ops::convert(v.clone(), ty).is_ok()
 }
-
-/// The filter texts, by their number of values, with which the probe of the assumption `fieldref-other-type-value` gives a value of
-/// another type to `SetFilter`.
-const TABLE_FILTERS: &[(usize, &str)] = &[
-    (1, "%1"),
-    (1, "<>%1"),
-    (1, ">%1"),
-    (1, "<%1"),
-    (1, ">=%1"),
-    (1, "<=%1"),
-    (1, "%1.."),
-    (1, "..%1"),
-    (2, "%1|%2"),
-    (2, "%1..%2"),
-    (2, "<>%1&<>%2"),
-];
 
 /// The call a value is given to, how its values are written and how many there are.
 #[derive(Clone, Copy)]

@@ -577,6 +577,79 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure SetFilter_Two_NotNamedNumber()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%1', 5, 7);
+        Is(F.GetFilter(), '5');
+    end;
+
+    [Test]
+    procedure SetFilter_Two_NotNamedNumberIntoDecimal()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(5);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%1', 5, 7);
+        Is(F.GetFilter(), '5');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_NumbersIntoDecimal()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(5);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%3|%1', 5, 7, 9);
+        Is(F.GetFilter(), '9|5');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_WildcardText()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := '5';
+        F.SetFilter('(%1|%2)&<>%3', T, T, T);
+    end;
+
+    [Test]
     procedure DateFormula_IntoGuid()
     var
         Rec: RecordRef;
@@ -705,6 +778,20 @@ codeunit 78803 "FC Place Tests"
         D := 20260117D;
         F.SetFilter('%1|%2', D, D);
         Is(F.GetFilter(), '1479997|1479997');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_DateIntoInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Date;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        D := 20260117D;
+        F.SetFilter('%1|%2|%3', D, D, D);
+        Is(F.GetFilter(), '1479997|1479997|1479997');
     end;
 
     [Test]
@@ -1081,17 +1168,193 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure SetFilter_Three_DateIntoInteger()
+    procedure SetFilter_Three_TextIntoOption()
     var
         Rec: RecordRef;
         F: FieldRef;
-        D: Date;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'XY';
+        U := 'AB';
+        G := '1';
+        V := T;
+        asserterror F.SetFilter('%1|%2|%3', T, T, T);
+        Raised('The value "XY" can''t be evaluated into type Option. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_LastTextIntoOption()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'XY';
+        U := 'AB';
+        G := '1';
+        V := T;
+        asserterror F.SetFilter('%1|%2|%3', G, G, T);
+        Raised('The value "XY" can''t be evaluated into type Option. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_LastVariantIntoInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
     begin
         Rec.Open(Database::"FC Row");
         F := Rec.Field(3);
-        D := 20260117D;
-        F.SetFilter('%1|%2|%3', D, D, D);
-        Is(F.GetFilter(), '1479997|1479997|1479997');
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        asserterror F.SetFilter('<>%1&<>%2&<>%3', G, G, V);
+        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Ten_LastTextIntoInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        asserterror F.SetFilter('%1|%2|%3|%4|%5|%6|%7|%8|%9|%10', G, G, G, G, G, G, G, G, G, T);
+        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Ten_DigitsIntoInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%1|%2|%3|%4|%5|%6|%7|%8|%9|%10', G, G, G, G, G, G, G, G, G, G);
+        Is(F.GetFilter(), '5|5|5|5|5|5|5|5|5|5');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_ReversedOrder()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        asserterror F.SetFilter('%3|%2|%1', T, U, G);
+        Raised('The value "AB" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Two_ReversedOrder()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        asserterror F.SetFilter('%2|%1', T, U);
+        Raised('The value "AB" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_Two_NotNamedText()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%1', G, T);
+        Is(F.GetFilter(), '5');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_NotNamedText()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        U: Text;
+        G: Text;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        T := 'XY';
+        U := 'AB';
+        G := '5';
+        V := T;
+        F.SetFilter('%3', T, U, G);
+        Is(F.GetFilter(), '5');
+    end;
+
+    [Test]
+    procedure Record_SetFilter_Three_NotNamed()
+    var
+        Row: Record "FC Row";
+        V: Variant;
+    begin
+        V := 'XY';
+        Row.SetFilter("Integer Field", '%2', V, 5, V);
     end;
 
     [Test]
@@ -1301,7 +1564,7 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure SetFilter_Three_TextIntoOption()
+    procedure SetFilter_Three_TextIntoOption_1031()
     var
         Rec: RecordRef;
         F: FieldRef;
@@ -1309,8 +1572,39 @@ codeunit 78803 "FC Place Tests"
     begin
         Rec.Open(Database::"FC Row");
         F := Rec.Field(14);
+        GlobalLanguage(1031);
         T := 'XY';
-        F.SetFilter('%1|%2|%3', T, T, T);
+        F.SetFilter('%3|%2|%1', T, T, T);
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure SetFilter_Two_NotNamed_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        GlobalLanguage(1031);
+        T := 'XY';
+        F.SetFilter('%1', 5, T);
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure SetFilter_Two_NotNamed_SystemField()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+        G: Guid;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(2000000000);
+        T := 'XY';
+        F.SetFilter('%1', G, T);
     end;
 
     [Test]

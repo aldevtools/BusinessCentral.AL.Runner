@@ -70,6 +70,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone against read rows. Entry: `AtSignRows`.
 - `filter_date.rs`: Word filters on Date and DateFormula. Entry: `date_filter_value`.
+- `filter_placeholders.rs`: `%1`, `%2` ... of a SetFilter text. Entries: `named_values`, `names_tenth_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/date_names.rs`: Month, weekday names. Entries: `standard_month`, `code_name`.
