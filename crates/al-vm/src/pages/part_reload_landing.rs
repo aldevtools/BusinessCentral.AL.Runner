@@ -219,11 +219,19 @@ impl Session {
     /// skipped load stays due ([`Session::load_parts_skipped_over_save`]).
     pub(super) fn host_action_ended(&self, host: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
         let failed = matches!(&r, Err(Signal::Error(_)));
+        let quietly = matches!(&r, Err(Signal::Error(e)) if super::modal_close_outside_lookup::is_empty_error(e));
         let mut unserved = false;
         let s = host.borrow();
         // A host row trigger that raises in the refresh closes the page, and its parts with it (r9c cell RWorkUpd_HC_P_N).
         for (_, child) in s.parts.iter().chain(&s.closed_parts) {
+            let rereads = quietly && self.declares_only_after_get_record(child);
             let mut c = child.borrow_mut();
+            // After `Error('')` such a part keeps its line, but BC walks its rows again, so the host's next move does not find
+            // from that line: main's answer, the first line (corpus-pr3123:"LT SL E Tests"/R_SE_q). After an error with a text
+            // BC reads nothing and the move finds from the line (corpus-pr3123:"LT SL E Tests"/R_SE_e).
+            if rereads && c.line_before_action != LineBeforeAction::Unread {
+                c.last_row_read = LastRowRead::PassedBy;
+            }
             unserved |= std::mem::take(&mut c.line_before_action) == LineBeforeAction::UpdateAsked && failed;
             let link_changed = c.link_saved_before_action.take().is_some();
             let Some(skipped) = c.load_skipped_over_save.take() else {
