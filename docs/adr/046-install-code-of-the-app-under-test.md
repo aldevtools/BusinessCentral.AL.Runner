@@ -1452,6 +1452,8 @@ data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a 
    `version-inherits-nearest-measured`. The lists are committed as data (`crates/al-version/src/other_company.rs`, source:
    corpus PR 3181). Every corpus bump sweeps the versions it pins.
 3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
+   While the company has no row, or holds a copy of the session company (`Database.CopyCompany`), the sweep answers
+   nothing and the read keeps its refusal.
 4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
    tables corpus tests pin stay clean answers.
 

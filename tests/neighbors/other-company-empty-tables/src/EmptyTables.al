@@ -147,3 +147,61 @@ codeunit 50160 "NB ET Tests"
             Error('%1', GetLastErrorText());
     end;
 }
+
+// A record switched before the company's delete: BC answers no read of it after (probe of PR 12810, 28 series).
+codeunit 50150 "NB ET Deleted Empty Table"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Swept_Empty_Table_In_A_Deleted_Company()
+    var
+        Company: Record Company;
+        Setup: Record "Change Log Setup";
+    begin
+        Setup.ChangeCompany('My Company');
+        if Company.Get('My Company') then
+            Company.Delete();
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+}
+
+codeunit 50151 "NB ET Deleted Table With Rows"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Table_With_Rows_In_A_Deleted_Company()
+    var
+        Company: Record Company;
+        Def: Record "Data Exch. Def";
+    begin
+        Def.ChangeCompany('My Company');
+        if Company.Get('My Company') then
+            Company.Delete();
+        if Def.Count() <> 0 then
+            Error('rows %1', Def.Count());
+    end;
+}
+
+codeunit 50152 "NB ET Deleted RecordRef"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RecordRef_In_A_Deleted_Company()
+    var
+        Company: Record Company;
+        Setup: RecordRef;
+    begin
+        Setup.Open(Database::"Change Log Setup", false, 'My Company');
+        if Company.Get('My Company') then
+            Company.Delete();
+        if Setup.Count() <> 0 then
+            Error('rows %1', Setup.Count());
+    end;
+}
