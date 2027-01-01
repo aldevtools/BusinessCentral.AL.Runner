@@ -38,8 +38,9 @@ pub struct AlError {
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
-    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
-    /// `commit_builtin`, assumption `autorollback-commit-error-code`).
+    /// readers of the text do not. Set for example for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// `commit_builtin`, assumption `autorollback-commit-error-code`). With `relation-where-self-code` the reader also answers
+    /// another code than `code` (`error_fns.rs` `get_last_error_code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
     /// The assumption whose answer is the text `GetLastErrorText(true)` gives for this error, where the message is not empty:
     /// only that reader marks it (`GetLastErrorText(false)` and `GetLastErrorCode` keep main's answer, and so does the true
@@ -78,6 +79,10 @@ pub struct RaisedBy {
     /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
     /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
     pub handler: bool,
+    /// Whether the use of an interface value raised it ([`interface_use`]): a read of or a call on one that holds no
+    /// implementation, or a search for one, assigned or not, in a List. A TryFunction traps it in its receiver and its
+    /// arguments (al-vm `exec/run.rs` `op_try_args`).
+    pub interface_use: bool,
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
@@ -102,7 +107,7 @@ pub struct RaisedOnRecord {
 }
 
 /// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
-/// condition unless `Other`.
+/// condition unless `KeyPartlyNamedByConst` or `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationShape {
     /// No where(): the related field is the related table's one-field primary key.
@@ -111,6 +116,9 @@ pub enum RelationShape {
     ToFieldTableByOneConst,
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
+    /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
+    /// related field is another field of that key, and at least one key field has neither.
+    KeyPartlyNamedByConst,
     Other,
 }
 
@@ -429,6 +437,17 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
         exception,
         ..Default::default()
     })))
+}
+
+/// Marks the error of `r` as raised by the use of an interface value ([`RaisedBy::interface_use`]).
+pub fn interface_use<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    r.map_err(|s| match s {
+        Signal::Error(mut e) => {
+            e.raised_by.interface_use = true;
+            Signal::Error(e)
+        }
+        other => other,
+    })
 }
 
 /// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).

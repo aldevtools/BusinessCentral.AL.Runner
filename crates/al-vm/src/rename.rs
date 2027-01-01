@@ -269,6 +269,12 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("{e}")))?;
             let Some(row) = next else { break };
             after = Some(position(child, 0, &row));
+            // A `Field = filter(<> X)` condition is pinned (corpus:"LT TR Arms"/Rename_FollowsOnlyTheArmsThatApply: the
+            // rows the filter takes follow the rename, the others stay); any other filter form is the assumption. Only a
+            // row that holds the old key asks the filter, so only then does the Rename rest on it.
+            if r.arm.conditions.iter().any(|c| c.filter && !single_not_equal(&c.value)) {
+                assume(Assumption::RenameFollowsFilterConditionArms);
+            }
             if self.arm_applies_to(t, child, &schema.fields, r, &row, new)? {
                 rows.push(row);
             }
@@ -291,7 +297,8 @@ impl Session {
             if ir::FieldFacts::of(&fields[c.field]).class == ir::FieldClass::FlowFilter {
                 continue;
             }
-            if !self.relation_cond_holds(child, &fields[r.pos].name, c, &row[c.field])? {
+            let quotes = crate::relations::quote_value_shape(&fields[r.pos], r.pos, c);
+            if !self.relation_cond_holds(child, &fields[r.pos].name, c, &row[c.field], quotes)? {
                 return Ok(false);
             }
         }
@@ -359,14 +366,6 @@ impl Session {
                 for arm in arms {
                     match arm.table {
                         Some(a) if a == t.object as usize => {
-                            // A `Field = filter(<> X)` arm is pinned (corpus:"LT TR Arms"/Seed
-                            // Rename_FollowsOnlyTheArmsThatApply: the rows the filter takes follow the rename, the others
-                            // stay); any other filter form is the assumption.
-                            if arm.conditions.iter().any(|c| c.filter && !single_not_equal(&c.value)) {
-                                al_builtins::assumptions::assume(
-                                    al_builtins::assumptions::Assumption::RenameFollowsFilterConditionArms,
-                                );
-                            }
                             if arm.wheres.is_none() {
                                 refs.unread.push(unread(format!(
                                     "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",

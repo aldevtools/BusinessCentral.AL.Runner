@@ -39,7 +39,7 @@ pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
-mod empty_find_origin;
+pub(crate) mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
@@ -618,8 +618,13 @@ impl Session {
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
     /// pinned refuses.
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
+        self.identification_of(t, fields, &t.keys[0])
+    }
+
+    /// [`Self::identification`] over the fields `named`.
+    pub(crate) fn identification_of(&self, t: &TableDef, fields: &[Value], named: &[usize]) -> Result<String, Signal> {
         let mut parts = Vec::new();
-        for &i in &t.keys[0] {
+        for &i in named {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
             // The field's caption names it (recordref-fieldref/recordref + records/lt-record-meta: `Code Caption='A1'`).
             parts.push(format!("{}='{}'", self.field_caption(t, i), v));
@@ -1242,8 +1247,10 @@ impl Session {
                         ));
                     }
                 }
-                if verdict == StaleVerdict::Refused {
-                    return Err(self.record_changed(t, rec)?);
+                match verdict {
+                    StaleVerdict::Refused => return Err(self.record_changed(t, rec)?),
+                    StaleVerdict::ChangedSinceFreeRead => return Err(self.changed_since_free_read_error(t, rec)?),
+                    _ => {}
                 }
             }
         }
@@ -1288,14 +1295,7 @@ impl Session {
         match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
                 self.writes.delete();
-                self.note_write(
-                    rec,
-                    t,
-                    crate::state::TxWriteKind::Delete,
-                    &pk,
-                    before,
-                    (None, Vec::new()),
-                );
+                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 self.media_after_delete(&cx, t, held, set_rule)?;
                 if of_a_company {
                     self.after_company_row_delete(&row);
@@ -1650,22 +1650,9 @@ impl Session {
 
     /// Sets the table globals of `rec` back to their initial values, in place: the instances
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
-    /// not touched (ADR-021 decision 4 and 5).
+    /// not touched (ADR-021 decision 4 and 5). For a page; `Clear` and `Reset` of the variable pass `ResetBy::Variable`.
     pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let instances = rec.borrow().globals.instances();
-        let engine = self.engine.clone();
-        for (object, inst) in instances {
-            self.reset_unwatched(&inst)?;
-            let o = &engine.program.objects[object as usize];
-            for (i, slot) in o.globals.iter().enumerate() {
-                if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
-                    continue;
-                }
-                let v = self.slot_default(slot);
-                inst.borrow_mut().globals[i] = v;
-            }
-        }
-        Ok(())
+        self.reset_record_instances(rec, crate::shared_elements::held::ResetBy::Page, &mut Vec::new())
     }
 
     pub(crate) fn run_trigger(
@@ -1913,6 +1900,7 @@ impl Session {
         let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
+        let free_read = self.free_read_of_load(&t, rec, version, [via_get, via_sysid, via_find])?;
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
         let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
@@ -1932,6 +1920,7 @@ impl Session {
             r.position = passes.then_some(pk);
             self.assumed_value_load(&mut r, &t, row);
             r.row_origin = origin;
+            r.free_read = free_read;
             r.version_entry = entry;
             r.row_id = row_id;
             r.own_read = own_read;
@@ -2910,6 +2899,9 @@ pub(crate) enum StaleVerdict {
     Written,
     /// Stale: the write fails with DB:RecordChanged.
     Refused,
+    /// The row changed in the open transaction since a read without a lock gave the buffer its committed version: the write
+    /// fails with DB:RecordChanged (`Session::changed_since_free_read`).
+    ChangedSinceFreeRead,
 }
 
 /// `s` with the text `GetLastErrorText(true)` answers for it, when it is an AL error.

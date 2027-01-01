@@ -93,7 +93,7 @@ impl Session {
     /// outside a host move and the open, the part keeps the view its Rec holds now (see the module). A part without a source
     /// table has no Rec and keeps nothing; whether BC's answer for it is known is `no_source_part_own_update`'s rule
     /// (al-runner issue 10340).
-    pub(super) fn keep_part_view(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn keep_part_view(&mut self, st: &St, save: bool) -> Result<(), Signal> {
         if self.host_move_running.is_some() || self.part_open_running {
             return Ok(());
         }
@@ -109,7 +109,7 @@ impl Session {
             return Ok(());
         }
         if !self.has_source(st) {
-            return self.no_source_part_own_update(st, &host);
+            return self.no_source_part_own_update(st, &host, save);
         }
         let view = Self::view_outside_link(&self.page_rec(st).borrow());
         st.borrow_mut().part_kept_view.keep(view);
@@ -298,6 +298,18 @@ impl Session {
         r.filters
             .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
         r.filters.extend(fresh);
+    }
+
+    /// Whether part `st` is filtered by its link alone, on fields of `key` only. A `field()` entry that passed no filter (the
+    /// host has none on its FlowFilter) counts as the entry outside the key it is: no cell of these gates has such a link.
+    pub(super) fn filtered_by_link_on(&self, st: &St, key: &[usize]) -> bool {
+        !st.borrow().link_flow_unfiltered
+            && self
+                .page_rec(st)
+                .borrow()
+                .filters
+                .iter()
+                .all(|f| f.group == LINK_GROUP && key.contains(&f.field))
     }
 
     /// Part `child`'s filters outside the link become `filters`.

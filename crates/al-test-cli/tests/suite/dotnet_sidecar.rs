@@ -1448,7 +1448,7 @@ fn a_dotnet_call_beside_another_builds_folder_flags_the_test() {
         clear_hits();
         // The call reaches the sidecar: the fake's own reply comes back.
         assert_eq!(refused(sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")])), "m");
-        assert_eq!(marked(Assumption::VersionInheritsNearestMeasured), flagged);
+        assert_eq!(marked(Assumption::DotnetVersionInheritsNearestMeasured), flagged);
         sess.close();
     }
 }
