@@ -11,7 +11,7 @@ table 54785 "N12785 STDoc"
     keys { key(PK; "Doc Type", "No.") { } }
 }
 
-page 54785 "N12785 STHost"
+page 54788 "N12785 STHost"
 {
     PageType = Card;
     SourceTable = "N12785 STDoc";
@@ -28,7 +28,7 @@ page 54785 "N12785 STHost"
     }
 }
 
-page 54786 "N12785 STCard"
+page 54789 "N12785 STCard"
 {
     PageType = Card;
     SourceTable = "N12785 STDoc";
