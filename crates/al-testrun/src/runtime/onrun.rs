@@ -213,7 +213,7 @@ impl Rerun<'_> {
 
 /// Puts the number sequences that the second run of a codeunit left into what the codeunit leaves (`left`): a
 /// number is not given back, so a later codeunit counts both runs of OnRun and the tests
-/// (corpus:"LT DO Reader"/R1_ReadsWhatIsLeft, 'b_seqcur' 2; assumption `test-codeunit-onrun-second-run`). Tables and
+/// (corpus run-onrun/DiscoveryOnRun.al:344, 'b_seqcur' 2; assumption `test-codeunit-onrun-second-run`). Tables and
 /// isolated storage stay those of the first run. `second`: [`Served::second`].
 pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<(run::Carried, al_vm::Baseline)>) {
     let (Some(left), Some((second, start))) = (left, second) else {

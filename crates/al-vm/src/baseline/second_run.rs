@@ -1,6 +1,6 @@
 //! The number sequences that both runs of a test codeunit's OnRun leave for the later codeunits (al-testrun `onrun.rs`
 //! `serve`): a number a run took is not given back, so the later codeunits count both runs and the tests
-//! (corpus:"LT DO Reader"/R1_ReadsWhatIsLeft, 'b_seqcur' 2: each OnRun takes one number).
+//! (corpus run-onrun/DiscoveryOnRun.al:344, 'b_seqcur' 2: each OnRun takes one number).
 
 use super::{Assumption, Baseline, new_origin};
 
