@@ -369,13 +369,17 @@ codeunit 51807 "Stopped Starter"
 "#;
 
 /// A codeunit that stops before its tests, after the company open of the session it started changed something: the later
-/// readers keep the answer they had before a partial codeunit's tables were bounded.
+/// readers keep the answer they had before a partial codeunit's reach was bounded. No partial codeunit names the tables. The
+/// stores were held back: "Partial Writer" fails and "Sequence Writer" changes one.
 #[test]
-fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_no_later_reader() {
+fn what_an_open_subscriber_changed_for_a_codeunit_that_stopped_refuses_no_reader_of_its_tables_alone() {
     let o = opened_by("", &format!("{CHANGES} {NAMES}"), STOPS);
     assert!(matches!(outcome(&o, "NeverRuns"), Outcome::NotRun(_)), "{o:?}");
-    for test in CHANGED_READERS.iter().chain(&NAMED_READERS) {
+    for test in ["ReadsTheOpenedRow", "ReadsTheNamedRow"] {
         assert_eq!(outcome(&o, test), &Outcome::Pass, "{test}: {o:?}");
+    }
+    for test in ["ReadsTheOpenedSequence", "ReadsTheOpenedKey"] {
+        not_run(&o, test);
     }
 }
 
