@@ -91,14 +91,15 @@ fn refusal(step: &str, after: &str) -> String {
 #[test]
 fn an_on_validate_that_does_more_than_the_measured_one_is_refused_after_the_insert_outside_the_view() {
     // The control's own trigger, and the code of a page extension on a control without one.
-    for control in ["Other", "Own", "Raises", "ExtRaises", "ExtFilters"] {
+    for control in ["Other", "Own", "Raises", "ExtFilters"] {
         let why = refusal(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(
             why.contains("an OnValidate that raised, wrote or changed a field or a filter"),
             "{control}: {why}"
         );
     }
-    for control in ["Quiet", "ExtChanges"] {
+    // An error of extension code comes out as on main (corpus-pr3192:"RPM Create Outside View"/X_E).
+    for control in ["Quiet", "ExtChanges", "ExtRaises"] {
         let served = outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();");
         assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
     }

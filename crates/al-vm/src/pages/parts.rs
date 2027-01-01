@@ -1020,7 +1020,7 @@ impl Session {
                 typed_new_row,
             )
         };
-        if !unsaved || !self.has_source(&host) {
+        if !unsaved || !self.has_source(&host) || self.started_factbox(child) {
             return Ok(());
         }
         // A new host whose fields were typed before its key: what BC stores then is not known (pages/
@@ -1052,11 +1052,9 @@ impl Session {
         };
         let part_empty = {
             let c = child.borrow();
-            // A part linked to the blank key again after its open (`link_blank_key`) stands on no row, as it did at open before.
-            let on_blank_line = c.cursor == Cursor::NewLine && c.draft || c.links_blank_key;
-            c.open && on_blank_line && !c.dirty && c.window.is_empty()
+            c.open && c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty()
         };
-        if !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
+        if self.started_factbox(child) || !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
             return Ok(false);
         }
         let o = host.borrow().object as usize;
@@ -2310,7 +2308,11 @@ impl Session {
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
         // A part write (`.Value :=` arrives as Value with an argument) saves on its own way.
-        if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
+        let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
+        if self.call_on_started_part(&host, child, m, writes)? {
+            return Ok(());
+        }
+        if writes {
             Self::note_new_row_part_write(&host);
         } else if !reached_before && self.store_pending_at_first_part_call(&host, child, m, target, field_read)? {
             return Ok(());

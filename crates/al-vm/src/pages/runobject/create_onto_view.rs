@@ -97,10 +97,11 @@ impl Session {
         }
     }
 
-    /// The end of such a SetValue: no measured code raised an error or changed a filter. Code of a page extension or a subscriber
+    /// The end of such a SetValue: no measured code changed a filter. Code of a page extension or a subscriber
     /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
-    /// X_C, S_W, S_C); an OnValidate of the control itself is measured without either (O_Q). Any other outcome is refused, and
-    /// so is every later call: an error of that code comes out on BC instead of the view error (X_E, S_E).
+    /// X_C, S_W, S_C); an error of that code comes out as the validation error of the field instead of the view error
+    /// (X_E, S_E). An OnValidate of the control itself is measured without any of these (O_Q). Any other outcome is refused,
+    /// and so is every later call.
     pub(in crate::pages) fn create_validate_done(
         &mut self,
         st: &St,
@@ -111,9 +112,9 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        let measured = !matches!(set, Err(Signal::Error(_)))
-            && crate::records::same_filters(&rec.filters, &before.filters)
-            && (!before.own || Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes);
+        let raised = matches!(set, Err(Signal::Error(_)));
+        let quiet = !raised && Self::same_values(&rec.fields, &before.fields) && self.write_mark() == before.writes;
+        let measured = crate::records::same_filters(&rec.filters, &before.filters) && (!before.own || quiet);
         if measured {
             return set;
         }

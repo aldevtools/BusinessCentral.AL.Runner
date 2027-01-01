@@ -1,8 +1,10 @@
-//! What the SubPageLink of a part reads from a host row that is new and not stored yet: the row as it started, after the filters
-//! stamped it and OnNewRecord ran (`PageState::draft_start`), when a measured action with `RunPageMode = Create` opened the page
+//! What the SubPageLink of a part reads from a host row that is new and not stored yet: the values the row holds, after the
+//! filters stamped it, OnNewRecord ran (`PageState::draft_start`) and the test typed, when a measured action with
+//! `RunPageMode = Create` opened the page
 //! (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart `lines:OnAfterGetCurrRecord [Order,]`,
-//! corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether `info:OnAfterGetCurrRecord [H2]`). What
-//! the test typed since is not read. Every other new row links the blank value (`Session::link_filters`). On such a page a
+//! corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether `info:OnAfterGetCurrRecord [H2]`), and which calls on
+//! such a part store the host first (`Session::call_on_started_part`).
+//! Every other new row links the blank value (`Session::link_filters`). On such a page a
 //! SetValue also makes a part read again whose link holds a blank value, though the field it set is not in the link
 //! (`Session::set_value_rereads_blank_link`). Both rules apply to every measured Create action, the plain one too; a run is
 //! flagged `run-object-create-onto-view` only where one of them answers differently than a blank link would (`flag`).
@@ -12,7 +14,7 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
-use super::{PageState, St, page_of};
+use super::{Cursor, PageState, St, page_of};
 use crate::records::same_key;
 use crate::{Session, Signal};
 
@@ -33,15 +35,17 @@ impl Session {
     /// The value the link of part `child` reads from field `field` of page `host`: `None` when the row of `host` is no new,
     /// unsaved host row or links the blank value.
     pub(super) fn started_value(&self, host: &St, child: &St, field: usize) -> Option<Value> {
+        let control = child.borrow().host.as_ref().map(|(_, c)| *c)?;
         let p = host.borrow();
         started_row(&p)
-            .filter(|_| unsaved_host(&p) && !child.borrow().links_blank_key)
+            .filter(|_| unsaved_host(&p) && self.part_place_measured(host, control))
             .and_then(|row| self.new_row_link_value(host, row, field))
     }
 
     /// The value a link reads from field `field` of the unsaved row of `host` that started as `started`, by the type of the
     /// field and whether it is in the primary key:
-    /// - outside the key, Code and Integer: the value the row started with (corpus-pr3192:"RPM Create Part Link"/NC_0, NI_0);
+    /// - outside the key, Code and Integer: the value the row holds (corpus-pr3192:"RPM Create Part Link"/NC_0, NI_0), a typed
+    ///   one too (corpus-pr3192:"RPM Create Part Typed Later"/H_D_H2, H_F_H2);
     /// - Integer in the key: the value the row holds, a typed one too (corpus-pr3192:"RPM Create Part Key Start"/I_R, I_T);
     /// - Option or Enum in the key: the value the row started with, while nothing else was typed
     ///   (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetLinesPart);
@@ -54,8 +58,7 @@ impl Session {
         let table = engine.program.objects[rec.table as usize].table.as_ref()?;
         let (start, held) = (&started[field], &rec.fields[field]);
         match (&table.fields[field].ty, table.keys[0].contains(&field)) {
-            (RtType::Code(_) | RtType::Integer, false) => Some(start.clone()),
-            (RtType::Integer, true) => Some(held.clone()),
+            (RtType::Code(_), false) | (RtType::Integer, _) => Some(held.clone()),
             (RtType::Option(_) | RtType::Enum(_), true) => {
                 Self::same_values(std::slice::from_ref(start), std::slice::from_ref(held)).then(|| start.clone())
             }
@@ -63,11 +66,66 @@ impl Session {
         }
     }
 
-    /// Links part `child` (control `control` of `host`) to the blank key from here on, as a part of every other new row, and
-    /// reads its rows again: a call no cell serves on the rows of the started values (`call_keeps_started_rows`).
-    pub(super) fn link_blank_key(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        child.borrow_mut().links_blank_key = true;
-        self.sync_part(host, control, child)
+    /// Whether the part `control` of `host` is where the part calls are measured: a part in the FactBoxes of any host, or a
+    /// content part of a Document or Card host. Every other part links the blank value, as on any other new row.
+    fn part_place_measured(&self, host: &St, control: usize) -> bool {
+        page_of(&self.engine(), host).controls[control].factbox
+            || matches!(
+                self.engine.object_facts[host.borrow().object as usize].page_type,
+                Some(ir::PageType::Document | ir::PageType::Card)
+            )
+    }
+
+    /// A test call reaches part `child`, whose linked host fields are all set, of a page a measured Create action opened, while
+    /// the host is new or edited and not stored. A content part stores the host first, whatever the call; a part in the
+    /// FactBoxes only at a write (`writes`, a SetValue) and at an action
+    /// (corpus-pr3192:"RPM Create Part First Call", corpus-pr3192:"RPM Create Part Other Calls" and
+    /// corpus-pr3192:"RPM Create Part Typed Later"). It does so at a later call too, and after something was typed into the
+    /// host. `Ok(true)`: the call was handled here; `Ok(false)`: another part, or a stored host whose edit the call saves.
+    pub(super) fn call_on_started_part(
+        &mut self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        writes: bool,
+    ) -> Result<bool, Signal> {
+        let control = child.borrow().host.as_ref().map(|(_, c)| *c);
+        let Some(control) = control else { return Ok(false) };
+        let open = {
+            let h = host.borrow();
+            h.open && h.cursor != Cursor::None && !h.part_insert_swallowed
+        };
+        if !open || !flag(self.all_link_values(host, control, false).unwrap_or(false)) {
+            return Ok(false);
+        }
+        let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
+        if !unsaved_host(&host.borrow()) {
+            return Ok(!stores);
+        }
+        if stores {
+            return self.insert_new_host_for_part(host, m, true, false);
+        }
+        // The host stays unsaved and takes its key next, also while another part shows rows of the blank key.
+        host.borrow_mut().new_host_part_rows = false;
+        Ok(true)
+    }
+
+    fn part_call_stores_host(&self, host: &St, control: usize, write_or_action: bool) -> bool {
+        write_or_action || !page_of(&self.engine(), host).controls[control].factbox
+    }
+
+    /// Whether part `child` is a FactBox that `call_on_started_part` answers for: its New() and its moves store nothing of the
+    /// host, and its writes stored it already.
+    pub(super) fn started_factbox(&self, child: &St) -> bool {
+        let host = child
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| Some((h.upgrade()?, *c)));
+        host.is_some_and(|(host, control)| {
+            page_of(&self.engine(), &host).controls[control].factbox
+                && flag(self.all_link_values(&host, control, false).unwrap_or(false))
+        })
     }
 
     /// Whether the link of the part `control` of `host` reads host fields and each had a value other than blank when the new row
@@ -133,17 +191,13 @@ impl Session {
 
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
     /// `started` false and the row stored, in the row the page shows. `None`: a part that links no host field, one linked through
-    /// a Provider or to the blank key (`link_blank_key`), or a page no measured Create action opened.
+    /// a Provider, a place no cell measures (`part_place_measured`), or a page no measured Create action opened.
     fn all_link_values(&self, host: &St, control: usize, started: bool) -> Option<bool> {
         let engine = self.engine();
         let p = host.borrow();
         let started_row = started_row(&p)?;
         let link = page_of(&engine, host).controls[control].part_link.as_ref()?;
-        let blank_key = p
-            .parts
-            .iter()
-            .any(|(c, part)| *c == control && part.borrow().links_blank_key);
-        if blank_key || (!p.draft && !self.on_started_row(host, &p)) {
+        if !self.part_place_measured(host, control) || (!p.draft && !self.on_started_row(host, &p)) {
             return None;
         }
         let rec = self.page_rec(host);
@@ -163,35 +217,6 @@ impl Session {
             value.is_some_and(|value| !is_blank(&value, &table.fields[f].ty))
         }))
     }
-}
-
-/// Whether BC serves call `m` on the rows of the values the new row started with, on a part of a host of type `host`
-/// (`factbox`: the part is in its `area(FactBoxes)`). Every other call links the blank key again (`link_blank_key`).
-/// - All parts: a field read, AssertEquals, Caption, Previous, Visible, Enabled, Editable
-///   (corpus-pr3192:"RPM Create Part First Call", the D, F and L cells).
-/// - Parts of a Document or a Card: First, Next, New, DrillDown, Lookup, AssistEdit and an action
-///   (corpus-pr3192:"RPM Create Part Other Calls"/DDDB, DACB, FACB).
-/// - Content parts of a Document or a Card: Last, SetValue and a filter too (same codeunit, DLAB, DSVB). Not GoToKey, which reads
-///   the rows in another order than al-runner (DGKE); a FactBox part differs in Last and SetValue as well (FLAB, FSVB).
-pub(super) fn call_keeps_started_rows(
-    host: Option<&ir::PageType>,
-    factbox: bool,
-    m: PageMethod,
-    field_read: bool,
-) -> bool {
-    use PageMethod as M;
-    let read = field_read
-        || matches!(
-            m,
-            M::AssertEquals | M::Caption | M::Previous | M::Visible | M::Enabled | M::Editable
-        );
-    if !matches!(host, Some(ir::PageType::Document | ir::PageType::Card)) {
-        return read;
-    }
-    read || matches!(
-        m,
-        M::First | M::Next | M::New | M::DrillDown | M::Lookup | M::AssistEdit | M::Invoke
-    ) || (!factbox && matches!(m, M::Last | M::SetValue | M::Value | M::Filter))
 }
 
 fn is_blank(value: &Value, ty: &RtType) -> bool {
