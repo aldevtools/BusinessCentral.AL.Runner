@@ -1371,6 +1371,14 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A Provider part was filled, and its first fill passed no row: a later fill that passes none is another shape
+    /// (`provider_update_reread.rs` `show_row_inserted_without_update`).
+    pub provider_filled: bool,
+    pub provider_empty_since_open: bool,
+    /// A Provider part whose read after its `CurrPage.Update` found no row (`provider_update_reread.rs`).
+    pub update_reread_no_row: bool,
+    /// A linked part that shows no row finds its first row with OnFindRecord(`-`) as it fills again.
+    pub find_first_after_no_row: bool,
     /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
     /// the link sets it again.
     pub link_names_no_row: bool,

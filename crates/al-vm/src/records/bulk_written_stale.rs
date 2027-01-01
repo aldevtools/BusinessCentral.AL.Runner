@@ -88,7 +88,7 @@ impl Session {
     /// Which locks hold the row now, for the writing variable `rec`: whether LockTable is in effect. `None`, a lock no cell
     /// has: another variable's ReadIsolation UpdLock or RepeatableRead, taken before or after the Get, or another unpinned
     /// lock.
-    fn locks_on_row(&self, t: &TableDef, company: &Option<String>, rec: &Rec) -> Option<bool> {
+    pub(super) fn locks_on_row(&self, t: &TableDef, company: &Option<String>, rec: &Rec) -> Option<bool> {
         let locks = &self.tx.open.locks;
         let measured = matches!(
             locks.lock_unpinned,
