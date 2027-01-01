@@ -289,6 +289,16 @@ codeunit 60010 "NB RFW Walk Tests"
     end;
 
     [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure FewRows_AfterPartUpdate()
+    begin
+        Initialize('L50,C,P4', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
     [HandlerFunctions('HandlerClose')]
     procedure Walk_CloseTriggerHost()
     begin

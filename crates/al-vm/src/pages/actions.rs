@@ -2687,6 +2687,12 @@ impl Session {
                 break;
             }
         }
+        // This refresh replaces the window a host control's refill left.
+        {
+            let mut p = st.borrow_mut();
+            p.refilled_by_validate = false;
+            p.refill_read_back_to_first = None;
+        }
         let first = forward[0].clone();
         rec.borrow_mut().fields = first.stored.clone().into();
         // On the last row the client has not moved, so it puts nothing back (corpus:"LT P168 Update Find Record":
