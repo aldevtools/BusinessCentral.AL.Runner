@@ -532,10 +532,15 @@ fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
         codeunit 60112 Failing {{ trigger OnRun() begin Error('failed'); end; }}
         codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
         codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
-        codeunit 60116 German {{ trigger OnRun() var S: Record Seen; begin GlobalLanguage(1031); asserterror S.Get('none'); end; }}
-        codeunit 60117 Copying {{ trigger OnRun() begin Database.CopyCompany('{SESSION}', 'My Company'); end; }}
+        codeunit 60121 German {{ trigger OnRun() var S: Record Seen; begin GlobalLanguage(1031); asserterror S.Get('none'); end; }}
+        codeunit 60122 Copying {{ trigger OnRun() begin Database.CopyCompany('{SESSION}', 'My Company'); end; }}
+        table 60116 Local {{ fields {{ field(1; K; Integer) {{ }} }} }}
+        codeunit 60117 Counting {{ trigger OnRun() var L: Record Local; S: Record Seen; begin S.Name := Format(L.Count()); S.Insert(); end; }}
+        codeunit 60118 DeletingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Delete(); end; }}
+        codeunit 60119 DeletingTest {{ trigger OnRun() var C: Record Company; begin C.Name := '{SESSION} '; C.Delete(); end; }}
+        codeunit 60120 RenamingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Rename('Moved'); end; }}
         codeunit 60114 T {{ Subtype = Test;
-            [Test] procedure Start() var C: Record Company; S: Record Seen; Id: Integer; begin {body} end; }}"
+            [Test] procedure Start() var C: Record Company; S: Record Seen; L: Record Local; R: RecordRef; Id: Integer; begin {body} end; }}"
     );
     let (engine, l, _, oi) = compiled(&[("main", &[], &main)], None, false);
     let mut hits = Vec::new();
@@ -560,6 +565,58 @@ fn a_session_starts_in_a_remade_company_and_not_in_a_deleted_one() {
         matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company (not pinned)")),
         "{o:?}"
     );
+}
+
+// A delete through a name with trailing blanks deletes the company's row, and its rows go with it: the company made again
+// starts empty (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession). A rename through such a
+// name takes the rows to the new name (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt).
+#[test]
+fn a_company_named_with_trailing_blanks_loses_or_moves_its_rows() {
+    let written = "L.ChangeCompany('My Company'); L.Insert(); Commit(); C.Name := 'My Company ';";
+    let again = "C.Init(); C.Name := 'My Company'; C.Insert(); Commit(); L.Reset();";
+    let counted = "StartSession(Id, Codeunit::Counting, 'My Company'); S.Get('0');";
+    let reference = "R.Open(Database::Company); R.Field(1).Value := 'My Company '; R.Delete();";
+    for gone in ["C.Delete();", "C.Delete(true);", "C.Rename('Moved');", reference] {
+        let (o, _) = start_sessions(&format!("{written} {gone} {again} {counted}"));
+        assert_eq!(o, Outcome::Pass, "{gone}");
+    }
+    let moved = "L.ChangeCompany('Moved'); if L.Count() <> 1 then Error('moved %1', L.Count());";
+    let (o, _) = start_sessions(&format!("{written} C.Rename('Moved'); {moved}"));
+    assert_eq!(o, Outcome::Pass);
+}
+
+// The test session keeps what it did with its own company's row under a name with trailing blanks: the row goes, the rows
+// of the company stay.
+#[test]
+fn the_test_session_keeps_its_rows_when_its_row_goes_through_a_name_with_trailing_blanks() {
+    for gone in ["C.Delete();", "C.Rename('Moved');"] {
+        let body = format!(
+            "L.Insert(); C.Name := '{SESSION} '; {gone} if C.Get('{SESSION}') then Error('the row stayed');
+             if L.Count() <> 1 then Error('rows %1', L.Count());"
+        );
+        let (o, _) = start_sessions(&body);
+        assert_eq!(o, Outcome::Pass, "{gone}");
+    }
+}
+
+// A session in another company gets the refusal of the exact name for the row of its own company and of the test's.
+#[test]
+fn a_session_in_another_company_does_not_delete_or_rename_a_company_in_use_through_trailing_blanks() {
+    for (codeunit, why) in [
+        (
+            "DeletingOwn",
+            "Delete of the session company's row in the Company table",
+        ),
+        (
+            "DeletingTest",
+            "Delete of the session company's row in the Company table",
+        ),
+        ("RenamingOwn", "renaming selected company My Company"),
+    ] {
+        let body = format!("Commit(); StartSession(Id, Codeunit::{codeunit}, 'My Company');");
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
+    }
 }
 
 // What no corpus test measures: a start from a session in another company, and such a session that ends with an error or

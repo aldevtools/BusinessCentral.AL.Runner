@@ -1,0 +1,27 @@
+# axis	value	cell
+catcher frame	above the opening frame	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+catcher frame	the opening frame	corpus-pr3124:"PERM PageOpen Read Denial"/ListSameFrameAfterNothing
+page type	List	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+page type	Card	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterNothing
+procedure before Run	changes nothing	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+procedure before Run	filters Rec	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNarrow
+built-in call before Run	none	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNothing
+built-in call before Run	yes	NOT MEASURED the probe has no such cell
+Rec fields after the procedure	blank	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterNarrow
+Rec fields after the procedure	set	NOT MEASURED the probe has no such cell
+procedure before Run	sets a page global	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterSetFlag
+procedure before Run	sets a page global	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterSetFlag
+procedure before Run	sets a range	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterRange
+procedure before Run	sets a range	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterRange
+procedure before Run	filters in a filter group	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterGroup
+procedure before Run	filters in a filter group	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterGroup
+procedure before Run	sorts descending	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterSort
+procedure before Run	sorts descending	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterSort
+procedure before Run	marks rows	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterMark
+procedure before Run	marks rows	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterMark
+procedure before Run	writes a row	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterWrite
+procedure before Run	writes a row	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterWrite
+procedure before Run	writes a row and commits	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterWriteCommit
+procedure before Run	writes a row and commits	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterWriteCommit
+procedure before Run	binds a manual subscriber	corpus-pr3124:"PERM PageOpen Read Denial"/ListProcedureAfterBind
+procedure before Run	binds a manual subscriber	corpus-pr3124:"PERM PageOpen Read Denial"/CardProcedureAfterBind

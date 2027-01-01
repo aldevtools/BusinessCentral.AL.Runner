@@ -176,6 +176,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `clear_shared_codeunit/`: by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: A record's company, ChangeCompany. Entry: `find_company`.
+- `companies/company_rows.rs`: Delete, Rename of a Company row. Entry: `after_company_row_delete`.
 - `companies/corpus_other_company.rs`: Tables empty in "My Company". Entry: `empty_in_corpus_other_company`.
 - `dataset.rs`: `Report.SaveAs` dataset XML. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch to subscribers. Entry: `publish`.
