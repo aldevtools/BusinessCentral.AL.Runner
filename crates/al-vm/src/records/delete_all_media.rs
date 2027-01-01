@@ -36,6 +36,10 @@ pub(super) struct MediaHeld {
 }
 
 impl MediaHeld {
+    pub(super) fn is_empty(&self) -> bool {
+        self.media.is_empty() && self.sets.is_empty()
+    }
+
     /// The Media and MediaSet values `row` of `t` holds.
     pub(super) fn of_row(t: &TableDef, row: &[Value]) -> Self {
         let held = |i: usize| match &row[i] {
@@ -77,7 +81,7 @@ pub(crate) struct StatementMedia {
     uneven: Cell<bool>,
     media: RefCell<Vec<(usize, [u8; 16])>>,
     /// The sets of the rows that hold items, in the order of the rows.
-    pub(super) candidates: Rc<al_builtins::media::StatementSets>,
+    candidates: RefCell<Vec<(usize, [u8; 16])>>,
     /// The items of the sets of the rows so far, to see whether two rows hold one item.
     items_seen: RefCell<Vec<[u8; 16]>>,
     /// Two rows hold one Media id or one item.
@@ -176,7 +180,7 @@ impl Session {
     pub(super) fn set_rule(&self, t: &TableDef, rec: &Rec, facts: &StatementFacts) -> Option<StatementMedia> {
         let r = rec.borrow();
         let (media, sets) = media_fields(t);
-        if r.temporary || !self.is_app_table(t) || (media.is_empty() && sets.is_empty()) {
+        if !self.follows_statement_rule(t, rec) || (media.is_empty() && sets.is_empty()) {
             return None;
         }
         let object = &self.engine.program.objects[t.object as usize];
@@ -210,8 +214,6 @@ impl Session {
         let shared_unknown = || !self.holders_known(true) && self.set_shares_item(t).unwrap_or(true);
         let measured = facts.rows_of_al
             && VIEW_GROUPS.contains(&r.filter_group)
-            && r.company.is_none()
-            && !r.change_company_called
             && normal_table
             && !facts.events
             && media.len() == 1
@@ -253,6 +255,10 @@ impl Session {
             let mut held = MediaHeld::of_row(t, &row);
             // The ID of a Tenant Media row an AL Insert stored: not measured, the row stays.
             held.media.retain(|(_, id)| !self.is_stored_tenant_media_id(*id));
+            if !rule.first_row_cells() {
+                // A delete in the store lets go of nothing that something else holds too: not measured.
+                held = self.split_elsewhere(cx, t, held)?.0;
+            }
             self.note_row(cx, t, rule, held, Before::Keeps)?;
         }
         Ok(())

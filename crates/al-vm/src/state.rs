@@ -100,9 +100,9 @@ pub(crate) struct TxState {
     /// and cleared when the call returns. Only such a write is in the measured cells of `records/sql_range.rs`. A page's save
     /// and the platform's own writes do not set it.
     pub(crate) write_of_al: Option<WriteOfAl>,
-    /// The ModifyAll whose row's Modify is starting: it lets go of the row's media at its end (`records/media_release.rs`).
-    /// Set and cleared with `write_of_al`, taken by that Modify, so a write of the row's code does not see it.
-    pub(crate) modify_all_media: Option<std::rc::Rc<crate::records::StatementMedia>>,
+    /// The Modify that is starting writes a row of a ModifyAll (`records/media_release.rs`). Set and cleared with
+    /// `write_of_al`, taken by that Modify, so a write of the row's code does not see it.
+    pub(crate) modify_all_row: bool,
     /// The record (its address) whose Insert was the last to leave a duplicate key pending: the insert queue asks whether the
     /// Insert that sends it was itself a duplicate (`Session::note_row_version_buffer`).
     pub(crate) deferred_by: Option<usize>,
@@ -646,7 +646,7 @@ impl TxState {
             rename_from_al: false,
             get_from_al: false,
             write_of_al: None,
-            modify_all_media: None,
+            modify_all_row: false,
             deferred_by: None,
             queue_pending: None,
             queue_counted: Vec::new(),

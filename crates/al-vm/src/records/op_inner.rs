@@ -690,7 +690,7 @@ impl Session {
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
                 let ret_used = self.ret_used;
-                let (caller, bulk_media) = (self.take_modify_caller(), self.tx.modify_all_media.take());
+                let (caller, bulk_row) = (self.take_modify_caller(), std::mem::take(&mut self.tx.modify_all_row));
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
                 self.document_service_trigger_refused(&t, rec, run, "Modify")?;
@@ -852,7 +852,7 @@ impl Session {
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
                         let rows = (stored_row.as_deref(), &row[..]);
-                        let media = self.media_at_store_modify(&cx, &t, rec, rows, caller, bulk_media)?;
+                        let media = self.media_at_store_modify(&cx, &t, rec, rows, caller, bulk_row)?;
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename
                         // (corpus:"Test Blob Rename Isolation"/TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue);
                         // one written after the Insert and never modified does.

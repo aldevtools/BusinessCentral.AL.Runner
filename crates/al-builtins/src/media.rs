@@ -296,13 +296,15 @@ pub struct MediaStore {
     /// For each media a write touched, the answer without the release rule (al-vm `records/media_release.rs`): only a read
     /// that differs from it rests on the assumption.
     pub before_rule: Rc<RefCell<HashMap<Id, BeforeRule>>>,
-    /// The sets of each write statement that has yet to let go of them, with their field positions. A statement an error
-    /// ended is gone with its frame.
-    pub open_statements: Rc<RefCell<Vec<std::rc::Weak<StatementSets>>>>,
 }
 
-/// The MediaSets a write statement has yet to let go of: field position and set id.
-pub type StatementSets = RefCell<Vec<(usize, Id)>>;
+/// How a media becomes a member of a set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MemberFrom {
+    ImportStream,
+    ImportFile,
+    Insert,
+}
 
 /// The answer for a media without the release rule.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -314,19 +316,13 @@ pub struct BeforeRule {
 }
 
 impl MediaStore {
-    /// A write statement noted `sets`, which it lets go of at its end.
-    pub fn open_statement(&self, sets: &Rc<StatementSets>) {
-        let mut open = self.open_statements.borrow_mut();
-        open.retain(|s| s.strong_count() > 0 && !std::ptr::eq(s.as_ptr(), Rc::as_ptr(sets)));
-        open.push(Rc::downgrade(sets));
-    }
-
-    /// `set` belongs to a write statement that has yet to let go of it.
-    pub fn in_open_statement(&self, set: Id) -> bool {
-        let open = self.open_statements.borrow();
-        open.iter()
-            .filter_map(std::rc::Weak::upgrade)
-            .any(|sets| sets.borrow().iter().any(|&(_, s)| s == set))
+    /// `member` joins `set`, a new or a stored one. The company of the set's items stays known only for `ImportStream`,
+    /// whose caller notes it (al-vm `records/media_company.rs`).
+    fn add_member(&self, set: Id, member: Id, from: MemberFrom) {
+        if from != MemberFrom::ImportStream {
+            self.set_company.borrow_mut().remove(&set);
+        }
+        self.sets.borrow_mut().entry(set).or_default().push(member);
     }
 
     /// Every read of the members of `set` asks here first: one a write emptied answers under the assumption (al-runner
@@ -655,12 +651,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             return Ok(Value::Guid([0; 16]));
         };
         c.note_media_set_import(current, member);
-        store(c)?
-            .sets
-            .borrow_mut()
-            .get_mut(&current)
-            .expect("checked")
-            .push(member);
+        store(c)?.add_member(current, member, MemberFrom::ImportStream);
         return Ok(Value::Guid(current));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
@@ -670,7 +661,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     };
     let set = c.new_guid();
     c.note_media_set_import(set, member);
-    store(c)?.sets.borrow_mut().insert(set, vec![member]);
+    store(c)?.add_member(set, member, MemberFrom::ImportStream);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -856,7 +847,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Insert of a media that no MediaSet holds (not pinned)");
     }
     let set = c.new_guid();
-    store(c)?.sets.borrow_mut().insert(set, vec![m]);
+    store(c)?.add_member(set, m, MemberFrom::Insert);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -1008,7 +999,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
             logo_icon: None,
         },
     );
-    media.sets.borrow_mut().entry(set).or_default().push(member);
+    media.add_member(set, member, MemberFrom::ImportFile);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }

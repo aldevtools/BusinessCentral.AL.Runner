@@ -1,24 +1,23 @@
-//! The one rule for what a write lets go of in Tenant Media and Tenant Media Set, and when (al-runner issue 12828;
-//! assumption `media-released-after-delete-events`). It holds for `Delete`, `DeleteAll`, `Modify` and `ModifyAll`, with and
-//! without RunTrigger, by a Record, a RecordRef, a page or a record of another company:
+//! What a write lets go of in Tenant Media and Tenant Media Set, and when (al-runner issue 12828; assumption
+//! `media-released-after-delete-events`):
 //! - a statement lets go once, after all its AL code has run (`release_statement_media`). An error before that lets go of
 //!   nothing. A write that code makes is a statement of its own;
 //! - a Media goes unless a stored row of the same table and company holds it in the same field;
 //! - one MediaSet of the statement goes: the first, in the order of the rows and then of the fields, that holds items and
-//!   that no such row holds (`first_free_set`). It loses its members, and each item goes unless another set that a row
-//!   holds lists it (`release_first_set`).
+//!   that no such row holds (`first_free_set`).
 //!
-//! A platform table has no such moment: its rows let go at the store write (`release_platform_row`).
+//! The rule serves only the shapes the two probes measure: `Session::follows_statement_rule` for the record and
+//! `held_elsewhere` for the value. Every other write lets go at the store write (`release_at_store_write`), and a value a
+//! Modify cleared then stays.
 //!
 //! The assumption is noted where the result shows. `mark_before` records for each id a write touches whether the answer
 //! without the rule has it in Tenant Media; a read whose answer differs is flagged (`MediaStore::note_read`,
-//! `note_table_read`, `note_members_read`). A cleared Media or MediaSet that no row held at a Modify statement gets no
-//! mark: Y48FindOrphans.al:412 `FO_ClearedField` pins that it leaves.
+//! `note_table_read`, `note_members_read`). A cleared Media that nothing holds gets no mark: Y48FindOrphans.al:412
+//! `FO_ClearedField` pins that it leaves.
 
 use super::delete_all_media::{MediaHeld, StatementMedia};
 use super::sql_range::ModifyCaller;
 use super::*;
-use crate::tenant_layouts::TENANT_REPORT_LAYOUT;
 use al_builtins::assumptions::{Assumption, assume};
 
 /// What the answer without the rule does with the items of a write, for the marks.
@@ -38,50 +37,58 @@ impl Session {
             .is_some_and(|id| id < 2_000_000_000)
     }
 
-    /// The store deleted a row of `t` that held `held`. A row of a `DeleteAll` is noted in its `statement`; a `Delete` of
-    /// one row gives back a statement of its own, for `release_statement_media` after its code.
+    /// A write of `rec` is measured to let go at the end of its statement: a database record of a table of an app that did
+    /// not call ChangeCompany.
+    pub(super) fn follows_statement_rule(&self, t: &TableDef, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        !r.temporary && r.company.is_none() && !r.change_company_called && self.is_app_table(t)
+    }
+
+    /// The store deleted the row `rec` of `t`, which held `held`. A row of a `DeleteAll` is noted in its `statement`; a
+    /// `Delete` of one row gives back a statement of its own, for `release_statement_media` after its code.
     pub(super) fn media_at_store_delete(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
+        rec: &Rec,
         held: MediaHeld,
         statement: Option<&StatementMedia>,
     ) -> Result<Option<StatementMedia>, Signal> {
-        if held.media.is_empty() && held.sets.is_empty() {
+        if held.is_empty() {
             return Ok(None);
         }
-        if !self.is_app_table(t) {
-            self.release_platform_row(cx, t, held)?;
+        if !self.follows_statement_rule(t, rec) {
+            self.release_at_store_write(cx, t, held)?;
             return Ok(None);
         }
         for &(_, id) in &held.media {
             self.refuse_stored_tenant_media(id)?;
         }
-        if let Some(statement) = statement {
-            self.note_row(cx, t, statement, held, Before::Removes)?;
-            return Ok(None);
-        }
-        let own = StatementMedia::default();
-        self.note_row(cx, t, &own, held, Before::Removes)?;
-        Ok(Some(own))
+        let held = if statement.is_some_and(StatementMedia::first_row_cells) {
+            held
+        } else {
+            let (held, elsewhere) = self.split_elsewhere(cx, t, held)?;
+            self.release_at_store_write(cx, t, elsewhere)?;
+            held
+        };
+        let own = statement.is_none().then(StatementMedia::default);
+        let into = own.as_ref().or(statement).expect("one of the two");
+        self.note_row(cx, t, into, held, Before::Removes)?;
+        Ok(own)
     }
 
-    /// The Delete of a platform row: its media leave at the store delete, before OnAfterDeleteEvent. On Tenant Report
-    /// Layout they leave also while another row holds them. Other platform tables and MediaSets with a holder: not measured.
-    fn release_platform_row(
+    /// Lets go of `held` at the store write: each Media and the items of each MediaSet, unless another row holds them in
+    /// the same field. A MediaSet another row holds is refused (not pinned).
+    fn release_at_store_write(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
         held: MediaHeld,
     ) -> Result<(), Signal> {
-        // The platform table whose Delete is measured to remove a media that another row still holds.
-        let whoever_holds = self.engine.program.objects[t.object as usize].id == Some(TENANT_REPORT_LAYOUT);
         for (pos, id) in held.media {
             self.refuse_stored_tenant_media(id)?;
             if !self.row_holds_guid(cx, t, pos, id)? {
-                self.remove_media_items([id]);
-            } else if whoever_holds {
-                self.mark_before(id, Before::Keeps);
+                self.mark_before(id, Before::Removes);
                 self.remove_media_items([id]);
             }
         }
@@ -92,9 +99,74 @@ impl Session {
                 );
             }
             let items = self.set_items(set);
+            for &item in &items {
+                self.mark_before(item, Before::Removes);
+            }
             self.remove_media_items(items);
         }
         Ok(())
+    }
+
+    /// Splits `held` into the values the probes measure and those something else holds too (`held_elsewhere`).
+    pub(super) fn split_elsewhere(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        held: MediaHeld,
+    ) -> Result<(MediaHeld, MediaHeld), Signal> {
+        let (mut measured, mut elsewhere) = (MediaHeld::default(), MediaHeld::default());
+        for (pos, id) in held.media {
+            let into = match self.held_elsewhere(cx, t, pos, id)? {
+                true => &mut elsewhere,
+                false => &mut measured,
+            };
+            into.media.push((pos, id));
+        }
+        for (pos, set) in held.sets {
+            let into = match self.held_elsewhere(cx, t, pos, set)? {
+                true => &mut elsewhere,
+                false => &mut measured,
+            };
+            into.sets.push((pos, set));
+        }
+        Ok((measured, elsewhere))
+    }
+
+    /// A row of another table, company or field than field `pos` of `t` holds `id`, or another MediaSet lists it or one of
+    /// its items. No cell of the two probes has such a holder.
+    fn held_elsewhere(
+        &mut self,
+        cx: &al_data::AccessContext,
+        t: &TableDef,
+        pos: usize,
+        id: [u8; 16],
+    ) -> Result<bool, Signal> {
+        let items = self.set_items(id);
+        let listed = |(s, members): (&[u8; 16], &Vec<[u8; 16]>)| {
+            *s != id && (members.contains(&id) || items.iter().any(|i| members.contains(i)))
+        };
+        if self.media.sets.borrow().iter().any(listed) {
+            return Ok(true);
+        }
+        let companies = self.company_names(true)?;
+        for (other, fields) in self.holder_tables(false) {
+            for company in &companies {
+                let there = al_data::AccessContext {
+                    company: company.as_str().into(),
+                    user: cx.user.clone(),
+                };
+                for &(field, _) in &fields {
+                    let here = other.object == t.object && field == pos && there.company == cx.company;
+                    if !here && self.row_holds_guid(&there, &other, field, id)? {
+                        return Ok(true);
+                    }
+                }
+                if !other.per_company {
+                    break;
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// Notes what one written row of `statement` held and holds no more, for the end of the statement.
@@ -108,9 +180,9 @@ impl Session {
     ) -> Result<(), Signal> {
         if !statement.first_row_cells() {
             for &(pos, id) in &held.media {
-                if before == Before::Keeps || !self.row_holds_guid(cx, t, pos, id)? {
-                    self.mark_before(id, before);
-                }
+                // Without the rule a media that another row still holds stays, whichever write clears that row later.
+                let kept = before == Before::Keeps || self.row_holds_guid(cx, t, pos, id)?;
+                self.mark_before(id, if kept { Before::Keeps } else { Before::Removes });
             }
             for &(pos, set) in &held.sets {
                 if before == Before::Removes && self.row_holds_guid(cx, t, pos, set)? {
@@ -122,14 +194,8 @@ impl Session {
                 }
             }
         }
-        self.note_held(statement, held);
-        Ok(())
-    }
-
-    /// Adds `held` to `statement`, whose sets keep their items until it ends (`release_first_set`).
-    fn note_held(&self, statement: &StatementMedia, held: MediaHeld) {
         statement.note(held, |set| self.set_items(set));
-        self.media.open_statement(&statement.candidates);
+        Ok(())
     }
 
     /// Records whether the answer without the rule has the media `id` after this write.
@@ -209,12 +275,10 @@ impl Session {
         Ok((None, passed_held))
     }
 
-    /// Lets go of `set`: it loses its members, and its items leave Tenant Media, but those another set lists that a row of
-    /// any table of the session's company holds (a row of another table that holds `set` itself does not keep them,
-    /// `Holders_OtherTable`; a set of a deleted row holds nothing, `Combinations_SharedItems`; another company's rows do
-    /// not count, `Holders_OtherCompany`, all of corpus PR 2262). A set that an outer statement has yet to let go of counts
-    /// too: the event code of a write that lets go of a set with the same item leaves that item. Where the holders are not
-    /// known every other set counts. Whether another set lists an item.
+    /// Lets go of the items of `set`, but those another set lists that a row of any table of the session's company holds
+    /// (a row of another table that holds `set` itself does not keep them, `Holders_OtherTable`; a set of a deleted row
+    /// holds nothing, `Combinations_SharedItems`; another company's rows do not count, `Holders_OtherCompany`, all of corpus
+    /// PR 2262). Where the holders are not known every other set counts. Whether another set lists an item.
     fn release_first_set(&mut self, set: [u8; 16]) -> Result<bool, Signal> {
         let items = self.set_items(set);
         let mut sharing: Vec<_> = {
@@ -226,14 +290,13 @@ impl Session {
         let shared = !sharing.is_empty();
         if shared && self.holders_known(true) {
             let held = self.media_holders(false, true)?;
-            sharing.retain(|s| held.sets.contains(s) || self.media.in_open_statement(*s));
+            sharing.retain(|s| held.sets.contains(s));
         }
-        let (kept, free): (Vec<_>, Vec<_>) = {
+        let free: Vec<_> = {
             let sets = self.media.sets.borrow();
             let kept = |id: &[u8; 16]| sharing.iter().any(|s| sets.get(s).is_some_and(|m| m.contains(id)));
-            items.into_iter().partition(kept)
+            items.into_iter().filter(|id| !kept(id)).collect()
         };
-        self.drop_members(set, kept);
         self.release_set_items(set, free);
         Ok(shared)
     }
@@ -243,9 +306,10 @@ impl Session {
         self.media.sets.borrow().get(&set).cloned().unwrap_or_default()
     }
 
-    /// A Modify stored `row` over `old`: notes each Media and MediaSet value the row stopped holding, in the `ModifyAll`
-    /// whose row it is or in a statement of its own, which this gives back for `release_statement_media`. A Modify of a
-    /// platform table lets go of a replaced Media at once; its other values are not measured and stay.
+    /// A Modify stored `row` over `old`: gives back a statement with the values the row stopped holding that it lets go of
+    /// at its end. Measured are a replaced Media (`C17_ModifyReplaces`, `M_Page_none` of corpus PR 3212), and a cleared Media or
+    /// one cleared MediaSet of a Modify statement on a Record variable (`K_ClearMedia`, `K_ClearSet`), held by nothing else. Any other replaced Media
+    /// goes at once (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField); any other value stays.
     pub(super) fn media_at_store_modify(
         &mut self,
         cx: &al_data::AccessContext,
@@ -253,71 +317,69 @@ impl Session {
         rec: &Rec,
         (old, row): (Option<&[Value]>, &[Value]),
         caller: ModifyCaller,
-        statement: Option<Rc<StatementMedia>>,
+        modify_all_row: bool,
     ) -> Result<Option<StatementMedia>, Signal> {
         let Some(old) = old.filter(|_| !rec.borrow().temporary) else {
             return Ok(None);
         };
         let (mut was, now) = (MediaHeld::of_row(t, old), MediaHeld::of_row(t, row));
         was.media.retain(|held| !now.media.contains(held));
-        was.sets.retain(|held| !now.sets.contains(held));
-        let replaced = |(pos, _): &(usize, [u8; 16])| now.media.iter().any(|(n, _)| n == pos);
-        for held in was.media.iter().filter(|held| replaced(held)) {
-            self.refuse_stored_tenant_media(held.1)?;
-        }
-        was.media.retain(|(_, id)| !self.is_stored_tenant_media_id(*id));
-        if !self.is_app_table(t) {
-            was.media.retain(replaced);
-            was.sets.clear();
-            self.release_platform_modify(cx, t, was)?;
+        was.sets.retain(|(pos, _)| now.sets.iter().all(|(n, _)| n != pos));
+        if was.is_empty() {
             return Ok(None);
         }
-        if was.media.is_empty() && was.sets.is_empty() {
-            return Ok(None);
-        }
-        let own = statement.is_none().then(StatementMedia::default);
-        let into = own.as_ref().or(statement.as_deref()).expect("one of the two");
-        let (swapped, cleared): (Vec<_>, Vec<_>) = was.media.into_iter().partition(replaced);
-        // FO_ClearedField pins the clear of a value no other row holds, by a Modify statement.
-        let mut pinned = MediaHeld::default();
-        let mut rest = MediaHeld::default();
-        for (held, is_set) in cleared
+        let (media, mut cleared): (Vec<_>, Vec<_>) = was
+            .media
             .into_iter()
-            .map(|h| (h, false))
-            .chain(was.sets.into_iter().map(|h| (h, true)))
-        {
-            let clears = !is_set || now.sets.iter().all(|(n, _)| *n != held.0);
-            let clean = caller == ModifyCaller::Statement && clears && !self.row_holds_guid(cx, t, held.0, held.1)?;
-            let into = if clean { &mut pinned } else { &mut rest };
-            if is_set { &mut into.sets } else { &mut into.media }.push(held);
-        }
-        // The sets keep the order of the fields: a pinned one is alone or the statement notes them all as unpinned.
-        if !rest.sets.is_empty() || pinned.sets.len() > 1 {
-            rest.sets.append(&mut pinned.sets);
-            rest.sets.sort_by_key(|&(pos, _)| pos);
-        }
-        let swapped = MediaHeld {
-            media: swapped,
+            .partition(|(pos, _)| now.media.iter().any(|(n, _)| n == pos));
+        let replaced = MediaHeld {
+            media,
             sets: Vec::new(),
         };
-        self.note_row(cx, t, into, swapped, Before::Removes)?;
-        self.note_row(cx, t, into, rest, Before::Keeps)?;
-        self.note_held(into, pinned);
-        Ok(own)
+        if modify_all_row || !self.follows_statement_rule(t, rec) {
+            self.release_at_store_write(cx, t, replaced)?;
+            return Ok(None);
+        }
+        for &(_, id) in &replaced.media {
+            self.refuse_stored_tenant_media(id)?;
+        }
+        let (free, held) = self.split_held(cx, t, replaced)?;
+        self.release_at_store_write(cx, t, held)?;
+        let own = StatementMedia::default();
+        self.note_row(cx, t, &own, free, Before::Removes)?;
+        if caller == ModifyCaller::Statement {
+            cleared.retain(|(_, id)| !self.is_stored_tenant_media_id(*id));
+            let sets = if was.sets.len() == 1 { was.sets } else { Vec::new() };
+            let (media, _) = self.split_held(
+                cx,
+                t,
+                MediaHeld {
+                    media: cleared,
+                    sets: Vec::new(),
+                },
+            )?;
+            let (sets, _) = self.split_held(cx, t, MediaHeld { media: Vec::new(), sets })?;
+            self.note_row(cx, t, &own, sets, Before::Keeps)?;
+            // FO_ClearedField pins it: no mark.
+            own.note(media, |set| self.set_items(set));
+        }
+        Ok(Some(own))
     }
 
-    /// A Modify of a platform row lets go of the media it replaced, unless another row holds them.
-    fn release_platform_modify(
+    /// Splits `held` into the values nothing holds any more and those a stored row or another MediaSet holds.
+    fn split_held(
         &mut self,
         cx: &al_data::AccessContext,
         t: &TableDef,
-        replaced: MediaHeld,
-    ) -> Result<(), Signal> {
-        for (pos, id) in replaced.media {
-            if !self.row_holds_guid(cx, t, pos, id)? {
-                self.remove_media_items([id]);
+        held: MediaHeld,
+    ) -> Result<(MediaHeld, MediaHeld), Signal> {
+        let (mut free, mut other) = self.split_elsewhere(cx, t, held)?;
+        for (from, to) in [(&mut free.media, &mut other.media), (&mut free.sets, &mut other.sets)] {
+            for (pos, id) in std::mem::take(from) {
+                let into = if self.row_holds_guid(cx, t, pos, id)? { &mut *to } else { &mut *from };
+                into.push((pos, id));
             }
         }
-        Ok(())
+        Ok((free, other))
     }
 }

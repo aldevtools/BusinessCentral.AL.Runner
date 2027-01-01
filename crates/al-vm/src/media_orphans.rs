@@ -21,16 +21,7 @@ impl Session {
     /// session's company alone (a company's Tenant Media Set rows are its own: corpus PR 2262 `Holders_OtherCompany`).
     /// `sets_only`: the MediaSet fields alone (a table with only a Media field cannot hold a set and is not read).
     pub(crate) fn media_holders(&mut self, all_companies: bool, sets_only: bool) -> Result<MediaHolders, Signal> {
-        let mut companies = vec![self.cx.company.to_string()];
-        if let Some(ct) = self.company_table().filter(|_| all_companies) {
-            for row in self.all_rows(&self.cx.clone(), &ct)? {
-                if let Some(Value::Text(n) | Value::Code(n)) = row.first()
-                    && !companies.iter().any(|c| c == &**n)
-                {
-                    companies.push(n.to_string());
-                }
-            }
-        }
+        let companies = self.company_names(all_companies)?;
         let mut held = MediaHolders::default();
         for (t, fields) in self.holder_tables(sets_only) {
             if let Some(refusal) = self.holders_refusal(&t) {
@@ -64,10 +55,25 @@ impl Session {
         Ok(held)
     }
 
+    /// The session's company, and with `all_companies` every other one after it.
+    pub(crate) fn company_names(&mut self, all_companies: bool) -> Result<Vec<String>, Signal> {
+        let mut companies = vec![self.cx.company.to_string()];
+        if let Some(ct) = self.company_table().filter(|_| all_companies) {
+            for row in self.all_rows(&self.cx.clone(), &ct)? {
+                if let Some(Value::Text(n) | Value::Code(n)) = row.first()
+                    && !companies.iter().any(|c| c == &**n)
+                {
+                    companies.push(n.to_string());
+                }
+            }
+        }
+        Ok(companies)
+    }
+
     /// Every table whose stored rows can hold Media or a MediaSet, with its (field position, is a MediaSet) pairs. A platform
     /// table nothing provides cannot be written, so it holds nothing (its reads are refused); the rows of a virtual one are
     /// the platform's lists (a report layout's media is no Tenant Media row).
-    fn holder_tables(&self, sets_only: bool) -> Vec<HolderTable> {
+    pub(crate) fn holder_tables(&self, sets_only: bool) -> Vec<HolderTable> {
         let mut out = Vec::new();
         for t in self.engine.tables.iter().flatten() {
             let fields: Vec<(usize, bool)> = t

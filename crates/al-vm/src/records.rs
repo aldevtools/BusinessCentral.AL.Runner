@@ -1087,22 +1087,6 @@ impl Session {
         }
     }
 
-    /// Drops `ids` from the membership of `set` alone: their Tenant Media rows stay. A rollback puts them back.
-    fn drop_members(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
-        for id in ids {
-            let mut sets = self.media.sets.borrow_mut();
-            let Some(members) = sets.get_mut(&set) else { return };
-            let (Some(at), Some(obj)) = (
-                members.iter().position(|i| *i == id),
-                self.media.objects.borrow().get(&id).cloned(),
-            ) else {
-                continue;
-            };
-            members.remove(at);
-            self.media_removed.0.push((id, obj, Some((set, at))));
-        }
-    }
-
     /// `Delete()` and `Delete(true)` of a Tenant Media row (corpus:"Test Media Png Import" TP_TenantMedia_Delete,
     /// TQ_TenantMedia_DeleteTrue_Statement, _Used, _SharedMedia, _Missing_Statement): the media leaves Tenant Media and Delete
     /// returns true (the statement form raises no error); every row that holds it, also two rows, keeps the MediaId with
@@ -1283,7 +1267,7 @@ impl Session {
             WriteOutcome::Done => {
                 self.writes.delete();
                 self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
-                let media = self.media_at_store_delete(&cx, t, held, set_rule)?;
+                let media = self.media_at_store_delete(&cx, t, rec, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }

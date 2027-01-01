@@ -70,9 +70,11 @@ impl Session {
         other
     }
 
-    /// The rule is measured on tables with `DataPerCompany` only.
+    /// The rule is measured on tables of an app with `DataPerCompany` only.
     fn is_per_company(&self, rec: &Rec) -> bool {
         let table = rec.borrow().table as usize;
-        self.engine.tables[table].as_ref().is_some_and(|t| t.per_company)
+        self.engine.tables[table]
+            .as_ref()
+            .is_some_and(|t| t.per_company && self.is_app_table(t))
     }
 }
