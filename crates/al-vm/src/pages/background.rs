@@ -109,6 +109,16 @@ impl Session {
         Ok(Value::Null)
     }
 
+    /// The client runs the page's background tasks before a call on the page returns (corpus
+    /// corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_CompletesBeforeOpenViewReturns). The tasks an
+    /// `EnqueueBackgroundTask` call queued run once it wrote its task id back ([`Self::bg_drain_after_call`]).
+    pub(super) fn bg_drain_after_page_op(&mut self, st: &St, name: PageMethod) -> Result<(), Signal> {
+        if name != PageMethod::EnqueueBackgroundTask {
+            self.bg_drain(st)?;
+        }
+        Ok(())
+    }
+
     /// Runs the tasks an `EnqueueBackgroundTask` call queued, after the call wrote its arguments back.
     pub(crate) fn bg_drain_after_call(&mut self) -> Result<(), Signal> {
         let Some(st) = self.pages.bg_drain_after_call.take() else {

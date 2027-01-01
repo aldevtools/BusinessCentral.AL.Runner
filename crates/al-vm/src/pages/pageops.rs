@@ -658,12 +658,7 @@ impl Session {
             }
             r => r?,
         };
-        // The client runs the page's background tasks before the call returns (corpus
-        // corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_CompletesBeforeOpenViewReturns). The tasks an
-        // `EnqueueBackgroundTask` call queued run once it wrote its task id back (`Session::bg_drain_after_call`).
-        if name != PageMethod::EnqueueBackgroundTask {
-            self.bg_drain(st)?;
-        }
+        self.bg_drain_after_page_op(st, name)?;
         // A move of the host re-points its parts; a move of a part re-points the parts that take
         // their link from it (corpus:"PVD Provider Move Tests").
         let moved = match name {
@@ -698,10 +693,8 @@ impl Session {
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {
                 self.sync_dependents_then_host_follows(st, name)?;
-            } else if held_row_keeps_part {
-                // `control_trigger_row.rs`: the part reads nothing.
-            } else if self.journal_part_stays(st, name, journal_before.as_ref())? {
-                // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
+            } else if held_row_keeps_part || self.journal_part_stays(st, name, journal_before.as_ref())? {
+                // The part reads nothing: a held row (`control_trigger_row.rs`), a journal stay (`hidden_part_journal.rs`).
             } else {
                 // First and Last that move the host, Next and Previous: only the linked parts follow
                 // (`sync_parts_after_move`, corpus:"LT PartReads Open"/Next_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation); a measured First/Last stay reads none
