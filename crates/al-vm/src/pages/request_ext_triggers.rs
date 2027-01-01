@@ -126,7 +126,7 @@ impl Session {
                     && self.request_ext_triggers(st.borrow().object as usize) =>
             {
                 assume(Assumption::RpextRequestPageSteps);
-                e.code = super::actions::action_error_code(&e.code, &e.message);
+                e.code = super::actions::action_error_code(&e);
                 Err(Signal::Error(e))
             }
             other => other,
