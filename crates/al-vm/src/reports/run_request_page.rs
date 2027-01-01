@@ -161,13 +161,9 @@ impl Session {
     /// none (corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave, corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave). Unlike after
     /// a Run, a report variable is not cleared (corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave).
     fn report_run_vetoed(&mut self, run: &Run, schema: &Schema, enters: bool) -> Result<String, Signal> {
-        let nested = run.report().items.iter().any(|item| item.parent.is_some());
-        let added = (0..run.exts.len()).any(|k| run.ext_ir(k).is_some_and(|x| !x.added.is_empty()));
-        if nested || added {
-            return unsupported(
-                "RunRequestPage of a report with a nested data item or one of a reportextension, whose OnQueryClosePage answers false (not pinned)",
-            );
-        }
+        // The start gate of a Run (`report_run_unshown`): a report that declares InherentPermissions or InherentEntitlements
+        // is decided here; any other report the lookup checked when the call began.
+        self.report_start_gate(&run.base, schema, super::permission_gates::StartKind::Run, false)?;
         let ran = self.report_in_setup(&run.base, schema, Entry::Vetoed, true, enters, |s, _| {
             s.report_after_page(run, schema)
         })?;
