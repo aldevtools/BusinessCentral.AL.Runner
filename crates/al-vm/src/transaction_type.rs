@@ -216,7 +216,7 @@ impl Session {
     }
 
     /// A set to `new` while the test session opens the company, after a read or a lock and no write (`None`: the rules
-    /// of every other place decide). Measured by the cells of corpus-pr2501:"LT COS Tests", assumption
+    /// of every other place decide). Measured by the cells of corpus-pr2655:"LT COS Tests", assumption
     /// `company-open-pending-transaction`:
     /// - the transaction has started after a locking ReadIsolation or a LockTable on a database table, and after a read
     ///   of [`Self::note_company_open_read`]. After every other read the set takes effect, any number of times;
@@ -254,7 +254,7 @@ impl Session {
     }
 
     /// After a read of a database table while the test session opens the company: whether it started the transaction.
-    /// The one list of the reads that did every time (corpus-pr2501:"LT COS Tests"): a Find('-') and a FindSet that
+    /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
     /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
     /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
     /// with the server's data cache, and the runner has none: they start nothing here.
@@ -272,7 +272,7 @@ impl Session {
     }
 
     /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot
-    /// raise, every other set has no effect (corpus-pr2501:"LT COS Tests", assumption
+    /// raise, every other set has no effect (corpus-pr2655:"LT COS Tests", assumption
     /// `transaction-type-set-after-locktable`).
     fn set_after_lock(&mut self, new: i32) -> Result<(), Signal> {
         let from = self.transaction_type_seen()?;

@@ -20,6 +20,9 @@ use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+pub(crate) use open_risk::class_method;
+mod reads_only;
+pub(crate) use reads_only::{place_reads_only, reads_only};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -543,8 +546,8 @@ impl Walk<'_> {
             | Expr::BaseInstance
             | Expr::ThisInstance
             | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => Ok(()),
+            | Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a, at, inst)),
             Expr::Unary(_, a)
             | Expr::Convert(_, a)
             | Expr::FieldOf(a, _)
@@ -856,7 +859,7 @@ pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> b
 }
 
 /// Whether `body` calls ClearAll, which resets every global of the object.
-fn calls_clear_all(body: &[Stmt]) -> bool {
+pub(crate) fn calls_clear_all(body: &[Stmt]) -> bool {
     let mut found = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
         found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);

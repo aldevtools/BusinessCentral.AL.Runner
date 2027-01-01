@@ -15,7 +15,8 @@
 //! event subscribers, the database insert trigger) can fill it (al-runner issue 6924; the reporter's
 //! BC run shows a validation error after Next, not measured by the corpus; docs/probes-needed.md row
 //! "TestPage, DelayedInsert new row"). Entry points: `refuse_delayed_blank_not_blank_key` (by
-//! `insert_draft`).
+//! `insert_draft`). Also owns the list of code that can take part in an insert from a page
+//! (`insert_code_besides_table_on_insert`), which `expr_set_value.rs` reads for a failed insert.
 
 use super::*;
 use crate::globaltriggers::GlobalOp;
@@ -44,14 +45,21 @@ impl Session {
         ))
     }
 
-    /// Whether code or the platform can run between the save and the write of `rec`: the page's or a page extension's
-    /// OnInsertRecord, a subscriber (bound or not) to the page's OnInsertRecordEvent (`insert_draft` raises it with `var Rec`
-    /// before the write), an AutoSplitKey on the page, an AutoIncrement field of the table, the table's OnInsert, a table
+    /// Whether code or the platform can run between the save and the write of `rec`: the table's OnInsert or anything in
+    /// `insert_code_besides_table_on_insert`.
+    pub(in crate::pages) fn key_can_be_filled_on_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let t = self.table(rec)?;
+        Ok(self.table_trigger(&t, "OnInsert").is_some() || self.insert_code_besides_table_on_insert(st, rec)?)
+    }
+
+    /// The code besides the table's OnInsert that can take part in an insert of `rec` from page `st`: the page's or a page
+    /// extension's OnInsertRecord, a subscriber (bound or not) to the page's OnInsertRecordEvent (`insert_draft` raises it
+    /// with `var Rec` before the write), an AutoSplitKey on the page, an AutoIncrement field of the table, a table
     /// extension's OnBeforeInsert or OnInsert, a subscriber (bound or not) to the table's OnBeforeInsertEvent or
     /// OnAfterInsertEvent, or the database insert trigger (`Global Triggers` OnDatabaseInsert) on for the table. The database
-    /// trigger setup is asked last, only when nothing else can run: the insert asks it then anyway, after the page code and
-    /// events above, which are all in the list.
-    fn key_can_be_filled_on_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+    /// trigger setup is asked last, only when nothing else can run: the insert asks it too, after the page code and events
+    /// above, which are all in the list.
+    pub(in crate::pages) fn insert_code_besides_table_on_insert(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let engine = self.engine();
         let t = self.table(rec)?;
         let page = page_of(&engine, st);
@@ -64,13 +72,12 @@ impl Session {
             .table
             .as_ref()
             .is_some_and(|schema| schema.fields.iter().any(|f| f.auto_increment));
-        let table_code = self.table_trigger(&t, "OnInsert").is_some()
-            || !self.ext_triggers(&t, "OnBeforeInsert").is_empty()
-            || !self.ext_triggers(&t, "OnInsert").is_empty();
+        let ext_code =
+            !self.ext_triggers(&t, "OnBeforeInsert").is_empty() || !self.ext_triggers(&t, "OnInsert").is_empty();
         let subscribed = ["onbeforeinsertevent", "onafterinsertevent"]
             .iter()
             .any(|e| engine.events.is_subscribed(t.object as usize, e));
-        if page_code || page_event_sub || self.has_auto_split_key(st) || auto_increment || table_code || subscribed {
+        if page_code || page_event_sub || self.has_auto_split_key(st) || auto_increment || ext_code || subscribed {
             return Ok(true);
         }
         // A temporary record raises no database event and asks no setup (globaltriggers.rs `global_trigger`).

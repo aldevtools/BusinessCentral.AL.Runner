@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
-pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression, xor_client_error};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
@@ -61,6 +61,18 @@ pub fn dynamic_type(prop: &str) -> Option<PropType> {
         "autoformatexpression" | "captionclass" => Some(PropType::Text),
         _ => None,
     }
+}
+
+/// The properties that get a routine: those of [`dynamic_type`], and `ShowMandatory` when its expression has none of the
+/// forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic). Its routine is no property
+/// value: the property keeps its text, and the page opens as it did before (`al_ir::show_mandatory_routine_name`).
+fn routine_type(prop: &str, value: &str) -> Option<PropType> {
+    if prop.eq_ignore_ascii_case("showmandatory") {
+        // `::` is left out too: the lowering cannot take every such value, and a routine it refuses refuses the page's tests.
+        let plain = client_expression(value).is_none() && binary_arithmetic(value).is_empty() && !value.contains("::");
+        return plain.then_some(PropType::Boolean);
+    }
+    dynamic_type(prop)
 }
 
 /// Whether a property value is a literal rather than an expression.
@@ -554,6 +566,39 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
         .collect()
 }
 
+/// The variables of a report's own `requestpage` section a control binds by name (lower case): the types al-vm
+/// `pages/request_binding.rs` serves. A control over any other one stays an expression source, which is not lowered.
+pub fn served_section_names(obj: &ast::Object) -> BTreeSet<String> {
+    use crate::types::Ty;
+    if obj.kind() != "report" {
+        return BTreeSet::new();
+    }
+    let served = |ty: &Ty| {
+        matches!(
+            ty,
+            Ty::Text(_)
+                | Ty::Code(_)
+                | Ty::Integer
+                | Ty::BigInteger
+                | Ty::Decimal
+                | Ty::Boolean
+                | Ty::Date
+                | Ty::Time
+                | Ty::DateTime
+                | Ty::Duration
+                | Ty::Guid
+                | Ty::DateFormula
+                | Ty::Option(_)
+                | Ty::Enum(_)
+        )
+    };
+    obj.request_page_var_decls()
+        .filter(|v| v.type_ref().is_some_and(|t| served(&Ty::from_type_ref(&t))))
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
 /// A control's section and the properties and source of it that need routines:
 /// (property name, type, offset used in the name, expression text).
 ///
@@ -579,8 +624,10 @@ fn needed(
         if holder && !name.eq_ignore_ascii_case("visible") {
             continue;
         }
-        let Some(ty) = dynamic_type(&name) else { continue };
         let value = p.value_text();
+        let Some(ty) = routine_type(&name, &value) else {
+            continue;
+        };
         if !is_literal(ty, &value) {
             out.push((
                 name.to_ascii_lowercase(),
@@ -800,7 +847,8 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
         if !["page", "pageextension", "report", "reportextension"].contains(&kind.as_str()) {
             continue;
         }
-        let globals = global_names(&obj);
+        let mut globals = global_names(&obj);
+        globals.extend(served_section_names(&obj));
         let extension_routines: Option<BTreeSet<String>> = kind
             .ends_with("extension")
             .then(|| obj.routines().map(|r| r.name().to_lowercase()).collect());
@@ -844,12 +892,23 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                 p.value_text()
             ));
         }
+        // One routine per `ShowMandatory` expression text of the object (`al_ir::show_mandatory_routine_name`).
+        let mut show_mandatory = BTreeSet::new();
         for sec in control_sections(&obj) {
             for (prop, ty, offset, expr) in needed(&sec, base, &globals, extension_routines.as_ref(), rec_methods) {
                 let offset = shifted(offset);
+                let routine = if prop == "showmandatory" {
+                    let name = al_ir::show_mandatory_routine_name(&expr);
+                    if !show_mandatory.insert(name.clone()) {
+                        continue;
+                    }
+                    name
+                } else {
+                    synthetic_name(&prop, offset)
+                };
                 text.push_str(&format!(
                     "\nprocedure {}(): {} begin exit({}); end;",
-                    synthetic_name(&prop, offset),
+                    routine,
                     ty.al(),
                     expr
                 ));
@@ -945,6 +1004,8 @@ pub struct RawControl {
     /// `modify` blocks of page extensions that apply to this control, in the order the extensions
     /// apply: (extension object, the `modify` section).
     pub modifies: Vec<(usize, ast::Section)>,
+    /// A page extension's `move...` moved this control.
+    pub moved: bool,
     /// Declared in the layout's `area(FactBoxes)` (or within a control there).
     pub factbox: bool,
 }
@@ -960,6 +1021,8 @@ pub struct Layout {
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
     pub dropped_parts: usize,
+    /// The `usercontrol`s among `dropped_parts`.
+    pub user_controls: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -969,6 +1032,7 @@ struct Node {
     section: ast::Section,
     owner: Option<usize>,
     modifies: Vec<(usize, ast::Section)>,
+    moved: bool,
     children: Vec<usize>,
     /// The control is only an anchor for extensions: it is not part of the page the test client sees
     /// (a `systempart`).
@@ -1058,6 +1122,8 @@ struct Tree {
     assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The nodes of `separator`s: an anchor of `addafter`/`addbefore` only (`find_anchor`).
     separators: Vec<usize>,
+    /// The `usercontrol`s declared so far (`Layout::user_controls`).
+    user_controls: usize,
 }
 
 /// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
@@ -1124,6 +1190,7 @@ fn layout_of(
         implicit_assume,
         assumes: Vec::new(),
         separators: Vec::new(),
+        user_controls: 0,
     };
     for top in sections {
         let n = top.name().to_ascii_lowercase();
@@ -1215,6 +1282,7 @@ impl Tree {
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
             "systempart" | "customaction" | "usercontrol" | "fileuploadaction" => {
+                self.user_controls += usize::from(name == "usercontrol");
                 let idx = self.nodes.len();
                 self.nodes.push(Node {
                     name: arg0,
@@ -1222,6 +1290,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1240,6 +1309,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1263,6 +1333,7 @@ impl Tree {
             section: s.clone(),
             owner,
             modifies: Vec::new(),
+            moved: false,
             children: Vec::new(),
             anchor_only: false,
         });
@@ -1506,6 +1577,7 @@ impl Tree {
                 for &m in &ms {
                     let (from, at) = self.parent_list(m).expect("checked above");
                     self.list_mut(from).remove(at);
+                    self.nodes[m].moved = true;
                 }
                 if let Some(holder) = holder {
                     let list = self.list_mut(holder);
@@ -1636,6 +1708,7 @@ impl Tree {
                     section: op.section.clone(),
                     owner: None,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1697,6 +1770,7 @@ impl Tree {
             areas,
             reasons,
             mut assumes,
+            user_controls,
             ..
         } = self;
         assumes.dedup();
@@ -1723,6 +1797,7 @@ impl Tree {
                 section: n.section,
                 owner: n.owner,
                 modifies: n.modifies,
+                moved: n.moved,
                 factbox: false,
             });
             for c in n.children {
@@ -1757,6 +1832,7 @@ impl Tree {
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
             dropped_parts,
+            user_controls,
         }
     }
 }

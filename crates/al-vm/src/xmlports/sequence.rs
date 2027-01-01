@@ -186,6 +186,9 @@ impl Sequence {
     /// element after the last element of the sequence; elsewhere the list is not pinned and is refused. A `Prefixed` port reads
     /// the element by its resolved namespace instead (`accept_resolved`).
     pub(super) fn accept(&mut self, schema: &Schema, ce: &Elem) -> Result<Option<usize>, Signal> {
+        if let Some(e) = super::namespace_import::stopped(ce) {
+            return Err(e);
+        }
         if self.naming.is_prefixed() && schema.resolves() && !self.naming.keeps_main(ce) {
             return self.accept_resolved(schema, ce);
         }

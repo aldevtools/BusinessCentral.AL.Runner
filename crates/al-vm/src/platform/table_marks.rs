@@ -47,7 +47,7 @@ impl Numbers {
             typed: (typed.into_iter())
                 .filter_map(|(kind, number)| Some((column(kind)?, column(number)?)))
                 .collect(),
-            other: other.then(|| super::pos(t, 1)),
+            other: other.then(|| super::column(t, 1)).flatten(),
         }
     }
 
