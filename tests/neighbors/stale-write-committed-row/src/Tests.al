@@ -124,7 +124,7 @@ codeunit 50121 "SWN Tests"
         Cells.ExpectChanged(B);
     end;
 
-    // corpus PR 3180, "LT SW Model Tests" CommittedRow_RecordRefGetBySystemId_Raises.
+    // corpus PR 3180, "LT SW Loop Tests" CommittedRow_RecordRefGetBySystemId_Raises.
     [Test]
     procedure RecordRefGetBySystemId_Changed()
     var

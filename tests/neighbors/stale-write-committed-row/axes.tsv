@@ -1,4 +1,4 @@
-# gate: al-vm/src/records/stale_rule.rs, free_read_of_load, changed_since_free_read and plain_card_saves
+# gate: al-vm/src/records/stale_rule.rs, free_read_of_load, changed_since_free_read, refuse_changed_modify, swept_since and plain_card_saves
 B read method	rule
 Next relative to the write of A	rule
 B buffer transfer	rule
@@ -33,3 +33,7 @@ write of B after a walk	cells	Delete and Rename
 row not committed	rule
 variable kind	rule
 row origin	cells	committed by Commit in the test method
+TestPermissions of the codeunit after a None test	cells	absent
+route of the ModifyAll of A	cells	one statement
+save of the page	cells	TestPage.Close
+code the stale Modify runs in	cells	the test method|a page action

@@ -335,6 +335,18 @@ page 50114 "SWN Card"
                     Cells.BWrite(Rec);
                 end;
             }
+            action(LocalStale)
+            {
+                trigger OnAction()
+                var
+                    B: Record "SWN Row";
+                    Cells: Codeunit "SWN Cells";
+                begin
+                    B.Get('A');
+                    Cells.AWrite('A');
+                    Cells.BWrite(B);
+                end;
+            }
             action(RecPassed)
             {
                 trigger OnAction()
