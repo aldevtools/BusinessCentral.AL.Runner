@@ -396,7 +396,7 @@ closed_check! {
     trapped_set_record: trapped_set_record.is_none(),
     trapped_lookup: !*trapped_lookup,
     given_record: given_record.is_none(),
-    built_before_run: !*built_before_run,
+    unmeasured_before_run: !*unmeasured_before_run,
     set_view: !*set_view,
     row_handed: !*row_handed,
     new_by_call: !*new_by_call,
