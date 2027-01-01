@@ -38,6 +38,7 @@ page 60100 "LT CUN No Source"
                 CuegroupLayout = Wide;
                 field(WideInteger; IntegerValue) { }
                 field(WideLong; LongValue) { }
+                label(WideLabel) { Caption = 'Wide info'; }
             }
         }
     }
@@ -55,6 +56,23 @@ page 60100 "LT CUN No Source"
         OptionValue: Option Zero,One,Two;
         IntegerValue: Integer;
         LongValue: Integer;
+}
+
+page 60102 "LT CUN No Source List"
+{
+    PageType = List;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                label(ListLabel) { Caption = 'Info'; }
+            }
+        }
+    }
 }
 
 page 60101 "LT CUN Formats"
@@ -131,6 +149,24 @@ codeunit 60100 "LT CUN Tests"
     begin
         Pg.OpenView();
         Assert.AreEqual('0', Pg.InfoLabel.Value(), 'label');
+    end;
+
+    [Test]
+    procedure NoSourceTable_WideLabel()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('0', Pg.WideLabel.Value(), 'wide label');
+    end;
+
+    [Test]
+    procedure NoSourceTable_ListLabel()
+    var
+        Pg: TestPage "LT CUN No Source List";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('0', Pg.ListLabel.Value(), 'label on a list');
     end;
 
     [Test]
