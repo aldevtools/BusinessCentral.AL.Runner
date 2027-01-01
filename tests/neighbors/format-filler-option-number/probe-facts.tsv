@@ -1,0 +1,111 @@
+# axis	value	cell
+Value	DecPos	corpus-pr3231:"FormatFillerElement DecPos"/SignOneZeroIntegerZeroDecimals
+FormatString	<Sign,1><Filler Character,0><Integer,5><Filler Character,0><Decimals>	corpus-pr3231:"FormatFillerElement DecPos"/SignOneZeroIntegerZeroDecimals
+FormatString	<Sign,2><Filler Character,0><Integer,5><Decimals>	corpus-pr3231:"FormatFillerElement DecPos"/SignTwoZeroIntegerDecimals
+FormatString	<Sign,1><Filler Character,*><Integer,6>	corpus-pr3231:"FormatFillerElement DecPos"/SignOneStarInteger
+FormatString	<Integer,6><Sign,1><Filler Character,0>	corpus-pr3231:"FormatFillerElement DecPos"/IntegerSignOneZero
+FormatString	<Sign><Integer,6><Filler Character,0>	corpus-pr3231:"FormatFillerElement DecPos"/SignIntegerZero
+FormatString	<Sign><Filler Character,*><Integer,6>	corpus-pr3231:"FormatFillerElement DecPos"/SignStarInteger
+FormatString	<Sign,3><Filler Character,*>|<Integer,6>|	corpus-pr3231:"FormatFillerElement DecPos"/SignThreeStarBarInteger
+FormatString	<Filler Character,*><Sign,3>|<Integer,6>|	corpus-pr3231:"FormatFillerElement DecPos"/StarSignThreeBarInteger
+FormatString	<Integer,6>|<Decimals,5><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerBarDecimalsStar
+FormatString	<Integer,6><Filler Character,#>|<Decimals,5><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerHashBarDecimalsStar
+FormatString	<Integer,6><Decimals,5><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerDecimalsStar
+FormatString	<Integer,6>|<Decimals><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerBarDecimalsPlainStar
+FormatString	<Integer,6>ab<Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerAbStar
+FormatString	ab<Filler Character,*><Integer,6>|	corpus-pr3231:"FormatFillerElement DecPos"/AbStarInteger
+FormatString	<Integer,6>|<Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerBarStar
+FormatString	<Integer,6><Filler Character,0><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerZeroStar
+FormatString	<Sign,3><Filler Character,#><Filler Character,*>|<Integer,6>|	corpus-pr3231:"FormatFillerElement DecPos"/SignThreeHashStarBarInteger
+FormatString	<Integer,2><Filler Character,*>|<Sign,3>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerTwoStarBarSignThree
+FormatString	<Integer><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerStar
+FormatString	<Sign><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/SignStar
+FormatString	<Integer Thousand,8><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerThousandStar
+FormatString	<Precision,2:2><Filler Character,*><Integer,6><Decimals>|	corpus-pr3231:"FormatFillerElement DecPos"/PrecisionStarIntegerDecimals
+FormatString	<Integer,6><Precision,2:2><Filler Character,*><Decimals>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerPrecisionStarDecimals
+FormatString	<Integer,6><Comma,,><Filler Character,*><Decimals,4>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerCommaStarDecimals
+FormatString	<Sign,3><Filler Character, >|<Integer,6><Filler Character, >|	corpus-pr3231:"FormatFillerElement DecPos"/SignSpaceBarIntegerSpace
+FormatString	<Standard Format,0><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DecPos"/StandardFormatStar
+FormatString	<Integer,6><Filler Character,0><Decimals,4><Filler Character,0>|	corpus-pr3231:"FormatFillerElement DecPos"/IntegerZeroDecimalsZero
+FormatString	<Sign,1><Integer,6><Filler Character,0>|	corpus-pr3231:"FormatFillerElement DecPos"/SignOneIntegerZero
+Value	DecNeg	corpus-pr3231:"FormatFillerElement DecNeg"/SignOneZeroIntegerZeroDecimals
+Value	DecBig	corpus-pr3231:"FormatFillerElement DecBig"/SignOneZeroIntegerZeroDecimals
+Value	IntPos	corpus-pr3231:"FormatFillerElement IntPos"/SignOneZeroIntegerZeroDecimals
+Value	IntNeg	corpus-pr3231:"FormatFillerElement IntNeg"/SignOneZeroIntegerZeroDecimals
+Value	IntZero	corpus-pr3231:"FormatFillerElement IntZero"/SignOneZeroIntegerZeroDecimals
+Value	BigInt	corpus-pr3231:"FormatFillerElement BigInt"/SignOneZeroIntegerZeroDecimals
+Value	Date	corpus-pr3231:"FormatFillerElement DateTime"/DayStar
+FormatString	<Day><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/DayStar
+FormatString	<Day,4><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/DayFourStar
+FormatString	<Day,4><Filler Character,*>|<Month,4>|	corpus-pr3231:"FormatFillerElement DateTime"/DayFourStarBarMonth
+FormatString	|<Day,4>-<Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/BarDayFourDashStar
+FormatString	<Month Text,8><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/MonthTextStar
+FormatString	<Year4,6><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/Year4SixStar
+FormatString	<Day,4><Filler Character,#><Month,4><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/DayHashMonthStar
+Value	Time	corpus-pr3231:"FormatFillerElement DateTime"/Hours24Star
+FormatString	<Hours24><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/Hours24Star
+FormatString	<Hours24,4><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/Hours24FourStar
+FormatString	<Hours24,4>:<Filler Character,*><Minutes,4>|	corpus-pr3231:"FormatFillerElement DateTime"/Hours24StarMinutes
+FormatString	<Hours24,2>:<Minutes,4><Filler Character,*>|	corpus-pr3231:"FormatFillerElement DateTime"/Hours24MinutesStar
+OptionSource	DirectFC	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectFC
+OptionSource	DirectOther	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectOther
+OptionSource	DirectCap	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectCap
+OptionSource	DirectEmptyCap	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectEmptyCap
+OptionSource	DirectFewCap	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectFewCap
+OptionSource	DirectE	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectE
+OptionSource	DirectAct	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectAct
+OptionSource	DirectIso	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectIso
+OptionSource	DirectObj	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectObj
+OptionSource	DirectFCTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectFCTextElement
+OptionSource	DirectFCNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/DirectFCNumberElement
+OptionSource	VariantFC	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantFC
+OptionSource	VariantFCTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantFCTextElement
+OptionSource	VariantFCNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantFCNumberElement
+OptionSource	VariantOther	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantOther
+OptionSource	VariantOtherTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantOtherTextElement
+OptionSource	VariantOtherNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantOtherNumberElement
+OptionSource	VariantAct	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantAct
+OptionSource	VariantActTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantActTextElement
+OptionSource	VariantActNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantActNumberElement
+OptionSource	VariantIso	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantIso
+OptionSource	VariantIsoTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantIsoTextElement
+OptionSource	VariantIsoNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/VariantIsoNumberElement
+OptionSource	LocalVariable	corpus-pr3231:"FormatOptionFieldClass Tests"/LocalVariable
+OptionSource	LocalVariableInVariant	corpus-pr3231:"FormatOptionFieldClass Tests"/LocalVariableInVariant
+OptionSource	LocalVariableInVariantTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/LocalVariableInVariantTextElement
+OptionSource	LocalVariableInVariantNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/LocalVariableInVariantNumberElement
+OptionSource	TemporaryRecordField	corpus-pr3231:"FormatOptionFieldClass Tests"/TemporaryRecordField
+OptionSource	FieldRefValue	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefValue
+OptionSource	FieldRefValueInVariant	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefValueInVariant
+OptionSource	FieldRefValueInVariantTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefValueInVariantTextElement
+OptionSource	FieldRefValueInVariantNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefValueInVariantNumberElement
+OptionSource	FieldRefItself	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefItself
+OptionSource	FlowFieldAfterCalcFields	corpus-pr3231:"FormatOptionFieldClass Tests"/FlowFieldAfterCalcFields
+OptionSource	OnValidateXRecAndRec	corpus-pr3231:"FormatOptionFieldClass Tests"/OnValidateXRecAndRec
+OptionSource	OptionParameter	corpus-pr3231:"FormatOptionFieldClass Tests"/OptionParameter
+OptionSource	FieldClassVariable	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassVariable
+OptionSource	FieldClassLiteral	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassLiteral
+OptionSource	FieldClassInVariant	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassInVariant
+OptionSource	FieldClassInVariantTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassInVariantTextElement
+OptionSource	FieldClassInVariantNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassInVariantNumberElement
+OptionSource	FieldRefClass	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefClass
+OptionSource	FieldRefClassInVariant	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefClassInVariant
+OptionSource	FieldRefClassInVariantTextElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefClassInVariantTextElement
+OptionSource	FieldRefClassInVariantNumberElement	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldRefClassInVariantNumberElement
+OptionSource	FieldClassParameter	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassParameter
+OptionSource	FieldClassReturnValue	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldClassReturnValue
+OptionSource	FieldTableClassDirect	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassDirect
+OptionSource	FieldTableClassInVariant	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassInVariant
+OptionSource	FieldTableClassAsParameter	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassAsParameter
+OptionSource	FieldTableClassFieldRef	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassFieldRef
+OptionSource	FieldTableClassFieldRefInVar	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassFieldRefInVar
+FormatString	<Integer,6><Comma,,><Filler Character,*><Decimals,4>| with Integer -123, 0, BigInteger 123	corpus-pr3231:"FormatFillerElement IntNeg"/IntegerCommaStarDecimals
+OptionElementErrorText	a raising <Text> or <Number>	NOT MEASURED
+CommaStringDecimal	other than 0	corpus-pr3231:"FormatFillerElement DecPos"/IntegerCommaStarDecimals
+CommaStringDecimal	0	NOT MEASURED refused, as on main
+OptionFiller	<Filler Character,*> alone	corpus-pr3231:"FormatFillerElement Moments"/FillerAloneOnAnOption
+FormatString	Date elements, MonthElements	corpus-pr3231:"FormatFillerElement Moments"/MonthElements
+FormatString	Date elements, WeekAndWeekdayElements	corpus-pr3231:"FormatFillerElement Moments"/WeekAndWeekdayElements
+FormatString	Date elements, QuarterAndYearElements	corpus-pr3231:"FormatFillerElement Moments"/QuarterAndYearElements
+FormatString	Time elements	corpus-pr3231:"FormatFillerElement Moments"/TimeElements
+FormatString	Date element on a closing date, <Day,3>	corpus-pr3231:"FormatFillerElement Moments"/QuarterAndYearElements

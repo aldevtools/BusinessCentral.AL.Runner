@@ -1,0 +1,6 @@
+# axis	kind	values
+# gate: al-testrun/src/partner_login.rs, login_storage_unsettled
+copy holder	rule
+app of the copying code	rule
+order of the copying login subscriber	cells	after the writing one
+event of the copying code	no-shape	a read of a committed key and then an ordinary write are two measured steps; the event that raises the code is not a step; Company Triggers OnCompanyOpenCompleted runs after OnAfterLogin (corpus:"LT IE9 Tests A"/A1_FirstTest_LoginLog)

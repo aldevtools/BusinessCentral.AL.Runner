@@ -198,19 +198,6 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        // OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
-        // answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed); read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
-        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
-        // tells an unassigned value from an assigned one.
-        let qcp =
-            r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean));
-        if qcp {
-            if let Some(l) = ret_local {
-                let flag = locals.len();
-                locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-                self.qcp_ret = Some((l, flag));
-            }
-        }
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
         let mut body = match r.body() {
@@ -223,24 +210,12 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        if qcp {
-            // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
-            // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            let yes = ir::Expr::Const(ir::Const::Boolean(true));
-            match self.qcp_ret.take() {
-                Some((l, flag)) => {
-                    let guard = vec![ir::Stmt::If(
-                        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-                        vec![ir::Stmt::Assign(ir::Place::Local(l), yes.clone())],
-                        Vec::new(),
-                    )];
-                    body = guard_exits(body, &guard);
-                    body.extend(guard);
-                }
-                None => {
-                    body.push(ir::Stmt::Exit(Some(yes)));
-                }
-            }
+        if query_close_answer::applies(r, ret.as_ref()) {
+            let extension = matches!(
+                self.ws.objects[self.oi].kind,
+                ObjKind::PageExtension | ObjKind::ReportExtension
+            );
+            body = query_close_answer::start(body, ret_local, &mut locals, extension);
         }
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
@@ -1832,19 +1807,6 @@ impl Lowerer<'_> {
             _ => value,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some((l, flag)) = self.qcp_ret {
-            if place == ir::Place::Local(l) {
-                // An assignment to the named return value of an OnQueryClosePage notes that it has one.
-                return Ok(ir::Stmt::If(
-                    ir::Expr::Const(ir::Const::Boolean(true)),
-                    vec![
-                        ir::Stmt::Assign(place, value),
-                        ir::Stmt::Assign(ir::Place::Local(flag), ir::Expr::Const(ir::Const::Boolean(true))),
-                    ],
-                    Vec::new(),
-                ));
-            }
-        }
         Ok(ir::Stmt::Assign(place, value))
     }
 
@@ -2282,53 +2244,6 @@ fn member_ident(n: &SyntaxNode) -> Option<String> {
     let text = n.text_string();
     let last = text.rsplit('.').next()?.trim().trim_matches('"');
     (!last.is_empty()).then(|| last.to_string())
-}
-
-/// `body` with `guard` in front of every `exit` that gives no value (the named return value of an OnQueryClosePage).
-fn guard_exits(body: Vec<ir::Stmt>, guard: &[ir::Stmt]) -> Vec<ir::Stmt> {
-    use ir::Stmt as S;
-    let mut out = Vec::with_capacity(body.len());
-    for s in body {
-        match s {
-            S::Exit(None) => {
-                out.extend(guard.iter().cloned());
-                out.push(S::Exit(None));
-            }
-            S::If(c, a, b) => out.push(S::If(c, guard_exits(a, guard), guard_exits(b, guard))),
-            S::While(c, b) => out.push(S::While(c, guard_exits(b, guard))),
-            S::Repeat(b, c) => out.push(S::Repeat(guard_exits(b, guard), c)),
-            S::AssertError(b) => out.push(S::AssertError(guard_exits(b, guard))),
-            S::For {
-                var,
-                from,
-                to,
-                down,
-                body,
-            } => out.push(S::For {
-                var,
-                from,
-                to,
-                down,
-                body: guard_exits(body, guard),
-            }),
-            S::Foreach { var, collection, body } => out.push(S::Foreach {
-                var,
-                collection,
-                body: guard_exits(body, guard),
-            }),
-            S::Case {
-                scrutinee,
-                branches,
-                otherwise,
-            } => out.push(S::Case {
-                scrutinee,
-                branches: branches.into_iter().map(|(e, b)| (e, guard_exits(b, guard))).collect(),
-                otherwise: guard_exits(otherwise, guard),
-            }),
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 /// `if <cond> then continue else <stmt>`, the then branch a bare `continue` or a block with a `continue` of its own.

@@ -84,8 +84,14 @@ impl Session {
     /// A test under the hub's Function isolation ended, after its database rollback: each isolated storage key `cp`
     /// held that the test changed in a shape cells K4 and K5 measure goes back to `cp`, and its calls in the tests
     /// up to the [`LAST_MEASURED_TEST`]th pass through assumption `hub-function-storage`; every other key stays as the
-    /// test left it (main's result). Nothing is logged without [`Session::begin_storage_log`].
+    /// test left it (main's result), except what a partner login wrote (`login_left_storage.rs`).
     pub fn restore_hub_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) {
+        self.restore_logged_keys(cp, end);
+        self.put_back_login_storage(&cp.isolated);
+    }
+
+    /// The keys the runner log measures. Nothing is logged without [`Session::begin_storage_log`].
+    fn restore_logged_keys(&mut self, cp: &StorageCheckpoint, end: TestEnd) {
         let major = self.engine.target.as_ref().map(|t| t.bc.major);
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {

@@ -247,6 +247,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.FormatOptionColumn#1",
         "System.FormatRecordId#1",
         "System.FormatXmlNode#1",
+        "System.FromFieldClass#1",
         "System.FromIsolationLevel#1",
         "System.ClearWithEventsTimer#1",
         "System.OptionCaptionML#1",
