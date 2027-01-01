@@ -4,7 +4,7 @@ FailedSessionNumberStays => {
     tests: "No Microsoft test. Measured by the corpus pull request's CI on the middle and the newest supported major, the same on both; on the oldest the session is refused before it starts. The ending by the `ModuleInfo` read: a local BC of the 28 series minor 5, 16 cells (the read and Error, one and two `Next`, with and without a Commit, with no Record and a plain Record), and corpus pull request 2618.",
     probe: "Corpus pull request 2405 (merged, not pinned yet), tests/al-language/session-system/background-session/BgSessionBoundaries.al, cells S05, S06 and S07. The ending by the `ModuleInfo` read: corpus pull request 2618 (open), tests/al-language/session-system/ModuleInfoUncatchableNumbers.al, codeunit \"LT MIU Number Sequence Tests\". With no Record and an `Error` with a literal: the `NoRecord_*_Error` cells of the same file. The ending by the reserved-prefix error: a standalone app on a local BC of the 28 series minor 5, cells NumberNoRecord and NumberWithRecord (the session answers true, its rows are gone, the next Next gives 2 after a start value of 1), al-runner issue 10605; no corpus case.",
     awaiting: Awaiting {
-        issues: &[11037],
+        issues: &[10605, 11037],
         cases: &[r#"corpus-pr2405:"TxB Session Tests"/Session_StartSession_TwoInsertsThenError_NoRowStays"#, r#"corpus-pr2405:"TxB Session Tests"/Session_StartSession_FiveInsertsThenError_NoRowStays"#, r#"corpus-pr2405:"TxB Session Tests"/Session_StartSession_CommitBeforeInsertsThenError_NoRowStays"#, r#"corpus-pr2618:"LT MIU Number Sequence Tests""#],
         since: "2026-12-23",
     },
