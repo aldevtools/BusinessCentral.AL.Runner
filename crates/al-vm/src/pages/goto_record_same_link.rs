@@ -17,6 +17,11 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 /// The page properties of the cells' host and parts (a part also `Editable = false`).
 const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
 
+/// Whether the link has a const() entry: whether a part reads nothing then is not measured, it reads again.
+fn has_const_entry(fresh: &[FieldFilter]) -> bool {
+    fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)))
+}
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh`, keeps its rows and runs nothing: `same_link` says the filters are
     /// the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -28,13 +33,31 @@ impl Session {
         same_link: bool,
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        if asked.is_none() || child.borrow().dirty {
+        // Whether the host stands on another row than at the part's last read, however it got there (a move, a walk, a
+        // filter, an action that moved `Rec`).
+        let moved = if self.has_source(host) {
+            let rec = self.page_rec(host);
+            let table = self.table(&rec)?;
+            let host_key = table.primary_key(&rec.borrow().fields);
+            child
+                .borrow_mut()
+                .host_key_read
+                .replace(host_key.clone())
+                .is_some_and(|read| !Self::same_values(&read, &host_key))
+        } else {
+            false
+        };
+        if (asked.is_none() && !moved) || child.borrow().dirty {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        // A link with a const() entry: whether the part reads nothing then is not measured, it reads again.
-        let const_entry = fresh.iter().any(|f| matches!(f.expr, FilterExpr::Eq(_)));
-        let keeps = same_link && !const_entry && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        let same = same_link && !has_const_entry(fresh);
+        let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
+        // (`no_source_part_row_triggers.rs`).
+        if !keeps && same && moved {
+            child.borrow_mut().read_at_unchanged_link = true;
+        }
         // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
         // Previous (find-records parts) or with `Some(true)` (Provider).
         // A find-records part is the other caller's even when another page's move runs.
@@ -50,6 +73,28 @@ impl Session {
             self.note_link_read(child)?;
         }
         Ok(keeps)
+    }
+
+    /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
+    /// has, outside the shape that leaves it alone: it would then run triggers BC may not.
+    pub(super) fn will_reread_unchanged_link(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let read = child.borrow().host_key_read.clone();
+        let Some(read) = read else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let host_key = table.primary_key(&rec.borrow().fields);
+        if Self::same_values(&read, &host_key) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        let same = !has_const_entry(&fresh) && Self::rows_have_link(&self.page_rec(child), &fresh, &fields);
+        Ok(same && !self.goto_record_link_shape(host, control, child)?)
     }
 
     /// Notes the state of `child`'s table: its link is about to make the part read its rows.

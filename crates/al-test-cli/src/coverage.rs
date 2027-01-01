@@ -308,7 +308,7 @@ fn floor_symbols(root: &std::path::Path) -> Result<std::collections::BTreeSet<St
 pub fn corpus_workspace(root: &std::path::Path) -> Result<Workspace, String> {
     let tests = root.join("corpus/tests");
     let main = MainApps::of(root, &floor_oracle(root)?.0);
-    let corpus_deps = main.publish_dirs(&[])?;
+    let corpus_deps = main.publish_dirs()?;
     let dirs: Vec<std::path::PathBuf> = corpus_deps
         .iter()
         .chain(main.dirs())

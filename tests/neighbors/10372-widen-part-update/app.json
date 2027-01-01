@@ -1,0 +1,16 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-103720000002",
+  "name": "Neighbors 10372-widen-part-update",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 79900,
+      "to": 79999
+    }
+  ],
+  "dependencies": []
+}

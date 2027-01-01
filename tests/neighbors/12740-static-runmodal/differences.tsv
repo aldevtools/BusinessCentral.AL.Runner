@@ -1,0 +1,4 @@
+# key	entry
+NQ Tests::CardVariable	ASSUMED page-open-read-denial-closes
+NQ Tests::StaticList	ASSUMED page-open-read-denial-closes
+NQ Tests::StaticListSameFrame	ASSUMED page-open-read-denial-closes
