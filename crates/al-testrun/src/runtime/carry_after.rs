@@ -130,8 +130,7 @@ impl<'c> After<'c> {
     /// wrote, and which it did not, rests on the run BC keeps (`Carried::onrun_named_changed`).
     pub(super) fn read_storage(&self, r: &UnitResult) -> bool {
         let by_onrun = self.onrun_named_changed
-            && (r.result.as_ref())
-                .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::IsolatedStorage));
+            && (r.result.as_ref()).is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::IsolatedStorage));
         by_onrun || !self.storage.is_empty() && (self.storage_by_reach || self.read_by(&self.storage, r))
     }
 
@@ -294,7 +293,12 @@ fn mark_isolated_readers(r: &mut UnitResult) {
     let per_test = &done.5.per_test;
     let all = calls(per_test.before());
     for (test, outcome) in &done.0 {
-        let own = || per_test.tests().iter().any(|(name, reads)| name == test && calls(reads));
+        let own = || {
+            per_test
+                .tests()
+                .iter()
+                .any(|(name, reads)| name == test && calls(reads))
+        };
         if !matches!(outcome, Outcome::NotRun(_)) && (all || own()) {
             super::after_refused::add_hit(&mut done.3, test, Assumption::TestCodeunitOnrunSecondRun);
         }
