@@ -1,0 +1,11 @@
+# key	entry
+NB FC Tests::Card_DeletesOnlyRow	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Card_VetoThenAnotherActionReads	ASSUMED error-text-procedure-result,forced-close-events (corpus PR 3152)
+NB FC Tests::Document_PartWithoutCloseCode	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Modal_VetoWithRowLeft	ASSUMED forced-close-events (corpus PR 3152)
+NB FC Tests::Card_SubscriberRaises	ASSUMED error-text-procedure-result,forced-close-events (corpus PR 3152)
+NB FC Tests::Card_CloseSubscriberRaises	ASSUMED error-text-procedure-result,forced-close-events (corpus PR 3152)
+NB FC Tests::Card_TakenRaiseThenClose	ASSUMED error-text-procedure-result,forced-close-events (corpus PR 3152)
+NB FC Tests::TrigPart_VetoRereadsPartAndKeepsError	ASSUMED error-text-procedure-result,forced-close-events (corpus PR 3152)
+NB FC Tests::Card_RunObjectDeletes	ASSUMED forced-close-events (corpus PR 3174)
+NB FC Tests::Card_TemporarySource	ASSUMED forced-close-events (corpus PR 3174)

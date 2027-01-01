@@ -374,6 +374,8 @@ mod rendered_field;
 mod show_mandatory;
 mod stored_key_write;
 use lookup_editable::LookupLock;
+mod forced_close_events;
+mod given_row_at_close;
 pub(crate) mod key_spelling;
 mod lookup_next;
 mod lookup_ok_assigned;
