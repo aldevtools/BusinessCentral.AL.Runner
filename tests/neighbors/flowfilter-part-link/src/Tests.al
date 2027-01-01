@@ -236,6 +236,32 @@ codeunit 50900 "NFF Tests"
         HostMoves('D1..D2');
     end;
 
+    // A wildcard text written as a literal value: the text of such a filter is not pinned, the filter is the same one.
+    [Test]
+    procedure FindList_HostMovesEqualWildcard()
+    begin
+        HostMoves('=D*1');
+    end;
+
+    [Test]
+    procedure FindList_HostMovesGreaterWildcard()
+    begin
+        HostMoves('>D*1');
+    end;
+
+    // "@" alone.
+    [Test]
+    procedure FindList_HostMovesAtSign()
+    begin
+        HostMoves('@');
+    end;
+
+    [Test]
+    procedure FindList_HostMovesWildcardInOr()
+    begin
+        HostMoves('=D*1|D2');
+    end;
+
     // An action of a part without rows reads the key field of its link. The host has no filter on "Dim Filter": Rec
     // holds the same value as on main.
     [Test]
