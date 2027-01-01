@@ -83,13 +83,7 @@ impl Session {
     /// Whether the table of `child` holds rows for the link of part `control` with the values the new row of `host` holds
     /// (`started`), or with the blank ones. A link that also has a `const`, `filter` or `field(filter())` entry answers false
     /// for the values the row holds: this probe does not build those filters.
-    fn part_table_has_rows(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-        started: bool,
-    ) -> Result<bool, Signal> {
+    fn part_table_has_rows(&mut self, host: &St, control: usize, child: &St, started: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok(false);
