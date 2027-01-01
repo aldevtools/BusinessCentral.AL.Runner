@@ -77,6 +77,34 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure SetRange_FlowFilter()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(20);
+        V := 'XY';
+        asserterror F.SetRange(V);
+        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure SetFilter_FlowFilter()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        V: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(20);
+        V := 'XY';
+        asserterror F.SetFilter('%1', V);
+        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
     procedure Value_FlowFilter()
     var
         Rec: RecordRef;
@@ -463,6 +491,92 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure Value_Text5_IntoDate_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        asserterror F.Value := '5';
+    end;
+
+    [Test]
+    procedure Validate_Text5_IntoDateTime_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(10);
+        asserterror F.Validate('5');
+    end;
+
+    [Test]
+    procedure Value_Decimal3Billion_IntoInteger_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        GlobalLanguage(1031);
+        asserterror F.Value := 3000000000.0;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Validate_Text3Billion_IntoInteger_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        GlobalLanguage(1031);
+        asserterror F.Validate('3000000000');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Value_Decimal3Billion_IntoOption_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        GlobalLanguage(1031);
+        asserterror F.Value := 3000000000.0;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Validate_Text3Billion_IntoOption_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        GlobalLanguage(1031);
+        asserterror F.Validate('3000000000');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure SetFilter_ExtensionField_TypedInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(78800);
+        asserterror F.SetFilter('%1', 5);
+        Raised('The format of the Date ''5'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''. | Evaluate:Conversion');
+    end;
+
+    [Test]
     procedure DateFormula_IntoGuid()
     var
         Rec: RecordRef;
@@ -784,34 +898,6 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
-    procedure SetRange_FlowFilter()
-    var
-        Rec: RecordRef;
-        F: FieldRef;
-        V: Variant;
-    begin
-        Rec.Open(Database::"FC Row");
-        F := Rec.Field(20);
-        V := 'XY';
-        asserterror F.SetRange(V);
-        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
-    end;
-
-    [Test]
-    procedure SetFilter_FlowFilter()
-    var
-        Rec: RecordRef;
-        F: FieldRef;
-        V: Variant;
-    begin
-        Rec.Open(Database::"FC Row");
-        F := Rec.Field(20);
-        V := 'XY';
-        asserterror F.SetFilter('%1', V);
-        Raised('The value "XY" can''t be evaluated into type Integer. | Evaluate:Format');
-    end;
-
-    [Test]
     procedure Value_ExtensionField()
     var
         Rec: RecordRef;
@@ -886,6 +972,112 @@ codeunit 78803 "FC Place Tests"
         V := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
         asserterror F.Value := V;
         Raised('The value "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure Value_Integer2_IntoDate_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        asserterror F.Value := 2;
+    end;
+
+    [Test]
+    procedure Validate_Integer1_IntoDate_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        asserterror F.Validate(1);
+    end;
+
+    [Test]
+    procedure Value_Integer1_IntoDateTemporary_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row", true);
+        F := Rec.Field(8);
+        asserterror F.Value := 1;
+    end;
+
+    [Test]
+    procedure Value_Integer2_IntoTime_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(9);
+        asserterror F.Value := 2;
+    end;
+
+    [Test]
+    procedure Value_Decimal3Billion_IntoInteger_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        asserterror F.Value := 3000000000.0;
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Validate_Text3Billion_IntoInteger_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(3);
+        asserterror F.Validate('3000000000');
+        Raised('Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure Value_Decimal3Billion_IntoOption_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        asserterror F.Value := 3000000000.0;
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Validate_Text3Billion_IntoOption_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        asserterror F.Validate('3000000000');
+        Raised('Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure SetRange_FlowFilter_TypedDate()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Date;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(20);
+        D := 20260117D;
+        F.SetRange(D);
+        Is(F.GetFilter(), '1479997');
     end;
 
     [Test]
@@ -993,6 +1185,132 @@ codeunit 78803 "FC Place Tests"
         F := Rec.Field(6);
         V := Rec.RecordId;
         F.Value := V;
+    end;
+
+    [Test]
+    procedure Value_Decimal20Digits_IntoDate_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        asserterror F.Value := 99999999999999999999.0;
+    end;
+
+    [Test]
+    procedure Value_Integer2_IntoDate_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Value := 2;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Validate_Integer1_IntoDate_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Validate(1);
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Value_Text5_IntoDate_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Value := '5';
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Value_Integer1_IntoDateTemporary_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row", true);
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Value := 1;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Value_Integer2_IntoTime_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(9);
+        GlobalLanguage(1031);
+        asserterror F.Value := 2;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Validate_Text5_IntoDateTime_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(10);
+        GlobalLanguage(1031);
+        asserterror F.Validate('5');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Value_Decimal20Digits_IntoDate_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(8);
+        GlobalLanguage(1031);
+        asserterror F.Value := 99999999999999999999.0;
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure SetRange_SystemId_TypedInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(2000000000);
+        asserterror F.SetRange(5);
+    end;
+
+    [Test]
+    procedure SetFilter_Three_TextIntoOption()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'XY';
+        F.SetFilter('%1|%2|%3', T, T, T);
     end;
 
     [Test]
