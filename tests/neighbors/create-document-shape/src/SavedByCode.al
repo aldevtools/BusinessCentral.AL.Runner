@@ -95,6 +95,11 @@ page 54780 "N12785 CPart"
                 field(NameUpdF; Rec.Name) { trigger OnValidate() begin CurrPage.Update(false); Log.Row('v'); end; }
                 field(ExtraSave; Rec.Extra) { trigger OnValidate() begin CurrPage.SaveRecord(); Log.Row('v'); end; }
                 field(NameLookup; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); Log.Row('lk'); end; }
+                // Saved from a page extension's validate trigger; P_O* also have an own OnValidate.
+                field(P_NAS; Rec.Extra) { }
+                field(P_NBT; Rec.Extra) { }
+                field(P_NBF; Rec.Extra) { }
+                field(P_OAS; Rec.Extra) { trigger OnValidate() begin Log.Row('v'); end; }
             }
             field(PageVar; PageVar) { trigger OnValidate() begin Log.Row('v'); end; }
             field(PageVarSave; PageVar) { trigger OnValidate() begin CurrPage.SaveRecord(); Log.Row('v'); end; }
@@ -123,6 +128,8 @@ page 54781 "N12785 CHost"
             field("No."; Rec."No.") { }
             field(ShipPartSave; Rec.Ship) { trigger OnValidate() begin CurrPage.Info.Page.SaveRecord(); Log.Row('v'); end; }
             field(ShipPartUpdT; Rec.Ship) { trigger OnValidate() begin CurrPage.Info.Page.Update(true); Log.Row('v'); end; }
+            field(H_NAS; Rec.Ship) { }
+            field(H_OBT; Rec.Ship) { trigger OnValidate() begin Log.Row('v'); end; }
         }
         area(FactBoxes) { part(Info; "N12785 CPart") { SubPageLink = PartKey = field(PartKey); } }
     }
@@ -134,6 +141,34 @@ page 54781 "N12785 CHost"
 
     var
         Log: Codeunit "N12785 CLog";
+}
+
+pageextension 54788 "N12785 CPart Ext" extends "N12785 CPart"
+{
+    layout
+    {
+        modify(P_NAS) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
+        modify(P_NBT) { trigger OnBeforeValidate() begin CurrPage.Update(true); XLog.Row('x'); end; }
+        modify(P_NBF) { trigger OnBeforeValidate() begin CurrPage.Update(false); XLog.Row('x'); end; }
+        modify(P_OAS) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
+        // A control that is not bound to a Rec field: no cell.
+        modify(PageVar) { trigger OnAfterValidate() begin CurrPage.SaveRecord(); XLog.Row('x'); end; }
+    }
+
+    var
+        XLog: Codeunit "N12785 CLog";
+}
+
+pageextension 54789 "N12785 CHost Ext" extends "N12785 CHost"
+{
+    layout
+    {
+        modify(H_NAS) { trigger OnAfterValidate() begin CurrPage.Info.Page.SaveRecord(); XLog.Row('x'); end; }
+        modify(H_OBT) { trigger OnBeforeValidate() begin CurrPage.Info.Page.Update(true); XLog.Row('x'); end; }
+    }
+
+    var
+        XLog: Codeunit "N12785 CLog";
 }
 
 page 54782 "N12785 CLauncher"
@@ -302,6 +337,14 @@ codeunit 54781 "N12785 Saved By Code"
     [Test] procedure C_N_HostPartUpdT() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.ShipPartUpdT.SetValue('S1'); Cl(P); end;
     // No cell saves from a lookup: refused, as the write before it was.
     [Test] procedure Refused_C_N_LookupSave() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.NameLookup.Lookup(); Cl(P); end;
+
+    [Test] procedure C_Ext_A_NAS() var P: TestPage "N12785 CHost"; begin Create(P); P.Info.P_NAS.SetValue('X1'); Cl(P); end;
+    [Test] procedure C_Ext_B_NBT() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.P_NBT.SetValue('X1'); Cl(P); end;
+    [Test] procedure C_Ext_B_OAS() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.P_OAS.SetValue('X1'); Cl(P); end;
+    [Test] procedure C_Ext_B_NBF() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.P_NBF.SetValue('X1'); Cl(P); end;
+    [Test] procedure C_Ext_H_NAS() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.H_NAS.SetValue('S1'); Cl(P); end;
+    [Test] procedure C_Ext_H_OBT() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.H_OBT.SetValue('S1'); Cl(P); end;
+    [Test] procedure C_Ext_Var() var P: TestPage "N12785 CHost"; begin Create(P); Pend(P); P.Info.PageVar.SetValue('X1'); Cl(P); end;
 
     [Test] procedure T_Plain() var P: TestPage "N12785 CPlain"; begin Start(false); P.Trap(); Page.Run(Page::"N12785 CPlain", Temp); P.Ship.SetValue('S1'); Log.Doc('sv'); P.HostAct.Invoke(); P.Close(); Done(); end;
     [Test] procedure T_TPlain() var P: TestPage "N12785 CTPlain"; begin Start(false); P.Trap(); Page.Run(Page::"N12785 CTPlain", Temp); P.Ship.SetValue('S1'); Log.Doc('sv'); P.HostAct.Invoke(); P.Close(); Done(); end;

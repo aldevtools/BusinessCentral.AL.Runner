@@ -189,9 +189,10 @@ impl Session {
     /// xRec the row the running SetValue found (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL, C_Save_NX, C_UpdT_CL,
     /// C_UpdT_NX, C_Upd_CL, C_N_ExtraSave, C_N_VarSave, C_N_VarUpdT). The same from OnBeforeValidate or OnAfterValidate of
     /// its page extension on a control of Rec, also after a test write into the part (assumption
-    /// `run-object-create-onto-view`, cells `A_NBS` to `B_OAT` of its local probe). Called by a validate trigger of a host
-    /// control they store nothing
-    /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT; cells `H_NBS` to `H_OAT`).
+    /// `run-object-create-onto-view`, corpus-pr3246:"RPM Part Save From Ext"/A_NBS to B_OAT). Called by a validate trigger
+    /// of a host control they store nothing
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave, C_N_HostPartUpdT;
+    /// corpus-pr3246:"RPM Part Save From Ext"/H_NBS to H_OAT).
     ///
     /// A save from other code of the part (lookup, drilldown, action) is measured by no cell. It stores as it did before this
     /// rule, but not after a test write into a blank key link (`write_into_blank_link`): the test was refused at that write

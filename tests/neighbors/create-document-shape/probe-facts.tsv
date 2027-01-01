@@ -138,3 +138,14 @@ blank key rows: refused call	action outside the Create filters	corpus-pr3214:"RP
 part save called by	OnValidate of the part	corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL
 part save called by	OnValidate of a page variable of the part	corpus-pr3214:"RPM Create Part Typed Later"/C_N_VarSave
 part save called by	OnValidate of a host control	corpus-pr3214:"RPM Create Part Typed Later"/C_N_HostPartSave
+part save called by	OnBeforeValidate of a page extension on a part control	corpus-pr3246:"RPM Part Save From Ext"/B_NBS
+part save called by	OnAfterValidate of a page extension on a part control	corpus-pr3246:"RPM Part Save From Ext"/B_NAS
+part save called by	OnBeforeValidate of a page extension on a host control	corpus-pr3246:"RPM Part Save From Ext"/H_NBS
+part save called by	OnAfterValidate of a page extension on a host control	corpus-pr3246:"RPM Part Save From Ext"/H_NAS
+part save: own OnValidate	none	corpus-pr3246:"RPM Part Save From Ext"/B_NAS
+part save: own OnValidate	present	corpus-pr3246:"RPM Part Save From Ext"/B_OAS
+part save: call	SaveRecord	corpus-pr3246:"RPM Part Save From Ext"/B_NBS
+part save: call	Update(true)	corpus-pr3246:"RPM Part Save From Ext"/B_NBT
+part save: call	Update(false)	corpus-pr3246:"RPM Part Save From Ext"/B_NBF
+part save: lines for the blank key	none	corpus-pr3246:"RPM Part Save From Ext"/B_NBS
+part save: lines for the blank key	present	corpus-pr3246:"RPM Part Save From Ext"/C_NBS
