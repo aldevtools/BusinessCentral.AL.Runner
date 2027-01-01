@@ -5,7 +5,6 @@ create arguments	3	corpus-pr3237:"XDTP Parts"/Create3_PublicAndSystemPresent
 create arguments	4	corpus-pr3237:"XDTP Parts"/Create4_AllPresent
 identifier value	text	corpus-pr3237:"XDTP Parts"/Create3_PublicAndSystemPresent
 identifier value	empty	corpus-pr3237:"XDTP Parts"/Create3_EmptyIdentifiersArePresent
-identifier value	quote	NOT MEASURED no probe test writes a quoted identifier of a type without all three parts
 setter	none	corpus-pr3237:"XDTP Parts"/Create1_NothingPresent
 setter	name	corpus-pr3237:"XDTP Parts"/Create1_SetName
 setter	public	corpus-pr3237:"XDTP Parts"/Create1_SetPublicId
@@ -17,9 +16,19 @@ written parts	system	corpus-pr3237:"XDTP Parts"/Create1_SetSystemId
 written parts	public and system	corpus-pr3237:"XDTP Parts"/Create3_PublicAndSystemPresent
 written parts	subset	corpus-pr3237:"XDTP Parts"/Create1_SetSubset
 written parts	all three	corpus-pr3237:"XDTP Parts"/Create3_SetSubset
-written parts	subset and one identifier	NOT MEASURED no probe test writes this pair
 getter of an absent property	result used	corpus-pr3237:"XDTP Parts"/Create1_NothingPresent
 getter of an absent property	statement	corpus-pr3237:"XDTP Parts"/AbsentGetterAsStatementRaises
 type reached by	the variable that was made	corpus-pr3237:"XDTP Parts"/Create1_NothingPresent
 type reached by	GetDocumentType of a document	corpus-pr3237:"XDTP Parts"/TypeReadBackFromADocument
 type reached by	XmlNode and back	corpus-pr3237:"XDTP Parts"/TypeThroughXmlNode
+identifier value	quote in public	corpus-pr3237:"XDTF Format"/QuotedPublicOnlyRaises
+identifier value	quote in system	corpus-pr3237:"XDTF Format"/QuotedSystemOnly
+written parts	public and subset	corpus-pr3237:"XDTF Format"/PublicAndSubset
+written parts	system and subset	corpus-pr3237:"XDTF Format"/SystemAndSubset
+output	WriteTo	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	document	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	XmlNode	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	Format	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	StrSubstNo	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	Format 9	corpus-pr3237:"XDTF Format"/SubsetOnly
+output	Variant	corpus-pr3237:"XDTF Format"/SubsetOnly
