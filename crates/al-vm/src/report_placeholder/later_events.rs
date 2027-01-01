@@ -104,11 +104,7 @@ impl Session {
     /// 250 characters, a backslash after the last dot.
     fn file_name_texts(&self, schema: &Schema) -> Option<(String, String)> {
         let o = &self.engine.program.objects[schema.object()];
-        let prop = |name: &str| {
-            (o.properties.iter())
-                .find(|(k, _)| k.eq_ignore_ascii_case(name))
-                .map(|(_, v)| v.as_str())
-        };
+        let prop = |name| self.object_property(schema.object(), name);
         let language = || match al_builtins::format::FormatCtx::language(self) {
             1033 => Some("ENU"),
             1031 => Some("DEU"),
@@ -118,11 +114,11 @@ impl Session {
             (None, None) => o.name.clone(),
             (Some(written), None) => {
                 language()?;
-                let text = crate::recmeta::string_literal(written)?;
+                let text = crate::recmeta::string_literal(&written)?;
                 self.caption_untranslated(o, &text).then_some(text)?
             }
             (None, Some(ml)) if self.report.curr_report_language.is_none() => {
-                let entry = |code| crate::platform::objects::ml_entry(ml, code).ok();
+                let entry = |code| crate::platform::objects::ml_entry(&ml, code).ok();
                 entry(language()?)?.or(entry("ENU")?)?
             }
             _ => return None,
