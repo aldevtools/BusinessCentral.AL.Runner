@@ -1,0 +1,3 @@
+# key	entry
+RXN Tests::EnumVariable	ASSUMED report-column-enum-member-name (corpus pull request 3236)
+RXN Tests::ParentFieldInChild	ASSUMED report-column-enum-member-name (corpus pull request 3236)
