@@ -10,6 +10,7 @@ array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_Af
 array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
 xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns declaration	declared	NOT MEASURED no cell declares the prefix xmlns itself
-xmlns manager state	used, scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
+xmlns manager state	never used	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
+xmlns manager state	scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
 xmlns table given	new, loaded, variable, another manager's or its own, with or without lost declarations	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterNameTable_IsKnown
