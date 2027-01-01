@@ -435,9 +435,9 @@ pub(super) fn doctype_recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
 
 /// The getter of `property` of a document type made by `Create` with `args` arguments. A present property answers true;
 /// an absent one answers false where the result is used, and raises as a statement (corpus:"LT P83 DocType Create"/Create_NameOnly,
-/// Create_ThreeArguments). The statement form on one to three arguments is pinned (corpus:"LT P142 DocType Args"/
-/// P142_Getters_On_NewTypes_BeforeSetters, P142_Create_TwoArguments), and every member of a type made with four. A used
-/// result, and an empty value of three arguments, are assumption `xml-document-type-optional-parts`.
+/// Create_ThreeArguments). The statement form on one to three arguments is pinned, and so is every member of a type made
+/// with four (corpus:"LT P142 DocType Args"/P142_Getters_On_NewTypes_BeforeSetters, P142_Create_TwoArguments).
+/// A used result, and an empty value of three arguments, are assumption `xml-document-type-optional-parts`.
 fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Value) -> NResult {
     let raises = property.is_none() && !c.ret_used();
     if args != 4 && (c.ret_used() || (args == 3 && property.as_deref() == Some(""))) {
