@@ -1,0 +1,25 @@
+# axis	value	cell
+# The page, control, element and access facts of the page cells are the rules of al-vm pages/areas.rs, which this gate does not read.
+codeunit isolation	Disabled	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+codeunit isolation	Codeunit	corpus-pr3225:"LT LAA Values CU Isol"/T1_OnRunAndFirstTestReadTheList
+session	with a client	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+place	OnRun	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+place	first test	corpus-pr3225:"LT LAA Values"/T2_FirstReadsTheListThenSetsSuite
+place	later test	corpus-pr3225:"LT LAA Values"/T3_AfterASetReadsTheListThenEmpties
+place	a test after it started a session	corpus-pr2924:"LT SHV Tests"/StartedSession_BASE_AFTER
+place	OnAfterLogin subscriber	corpus-pr3225:"LT LAA Values CU Isol"/T3_OnAfterLoginSubscriberReadTheList
+place	OnCompanyOpenCompleted subscriber	corpus-pr3225:"LT LAA Values CU Isol"/T4_OnCompanyOpenCompletedSubscriberReadTheList
+earlier change	set #Suite in a test	corpus-pr3225:"LT LAA Values"/T3_AfterASetReadsTheListThenEmpties
+earlier change	set empty in a test	corpus-pr3225:"LT LAA Values"/T4_AfterAnEmptyingReadsTheListThenAProcedureSetsAndRaises
+earlier change	set #Basic in a procedure that raised	corpus-pr3225:"LT LAA Values"/T5_AfterARaisedErrorReadsTheList
+earlier change	setup rows deleted and committed, same test	corpus-pr3225:"LT LAA Values"/T6_SetupRowsDeletedKeepsTheList
+earlier change	setup rows deleted, next test	corpus-pr3225:"LT LAA Values"/T7_NextTestAfterTheDeleteReadsTheList
+earlier change	set #Basic in OnRun, first test	corpus-pr3225:"LT LAA Values Next"/T1_FirstReadsWhatOnRunSet
+earlier change	set #Basic in OnRun, second test	corpus-pr3225:"LT LAA Values Next"/T2_SecondReadsTheList
+earlier change	set empty in OnRun, first test	corpus-pr3225:"LT LAA Values Emptied"/T1_FirstReadsEmpty
+earlier change	set empty in OnRun, second test	corpus-pr3225:"LT LAA Values Emptied"/T2_SecondReadsTheList
+earlier change	setup rows left deleted by an earlier codeunit	NOT MEASURED standalone app only, a shared app cannot leave them deleted; BC gave the list
+areas while the page opens	login list	corpus-pr3225:"LT LAA Page Tests"/LoginList_PageWithoutArea
+areas while the page opens	same list set by the test	corpus-pr3225:"LT LAA Page Tests"/ListSetByTheTest_PageWithoutArea
+areas while the page opens	empty	corpus-pr3225:"LT LAA Page Tests"/EmptyAreas_PageWithoutArea
+areas while the page opens	#Basic set by the test	corpus-pr3225:"LT LAA Page Tests"/BasicSetByTheTest_PageWithAreaAll
