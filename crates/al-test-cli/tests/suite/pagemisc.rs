@@ -762,9 +762,9 @@ fn running_a_report_with_allow_scheduling_runs_it() {
     ));
 }
 
-// SetSelectionFilter and GetRecord are in no corpus test: a page that declares a routine calling them
+// A page that declares a routine calling SetSelectionFilter or GetRecord
 // opens (corpus:"Precompiled Option Caption"/Page_ValueReadsTheOptionCaption over Base App's Item Tracing, pageapplicationarea/
-// corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound over Package No. Information List), reaching them is refused.
+// corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound over Package No. Information List).
 #[test]
 fn a_page_declaring_selection_routines_opens() {
     passes(&format!(
@@ -775,21 +775,17 @@ fn a_page_declaring_selection_routines_opens() {
 }
 
 #[test]
-fn set_selection_filter_of_a_page_that_never_ran_runs_and_get_record_is_refused() {
-    let o = outcomes(&format!(
+fn set_selection_filter_and_get_record_of_a_page_that_never_ran_run() {
+    // A Page variable that never ran and has no OnInit filters the record on its blank key (corpus:"LT P82 Page Var"/BeforeRun_Members,
+    // corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction). Its GetRecord hands back the blank record (assumption
+    // page-var-setrecord-after-tableview, corpus PR 3207, step G).
+    passes(&format!(
         "{HELPERS}
         [Test]
         procedure Selects() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin P.Selected(R); end;
         [Test]
-        procedure Gets() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin P.Picked(R); end;"
+        procedure Gets() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin R.\"No.\" := 'X'; P.Picked(R); Check('', R.\"No.\"); end;"
     ));
-    // A Page variable that never ran and has no OnInit filters the record on its blank key (corpus:"LT P82 Page Var"/BeforeRun_Members,
-    // corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction).
-    assert!(matches!(&o[0].1, Outcome::Pass), "{o:?}");
-    assert!(
-        matches!(&o[1].1, Outcome::NotRun(why) if why.contains("GetRecord")),
-        "{o:?}"
-    );
 }
 
 // `P.Editable := false` and `P.Editable(false)` on a Page variable that has not run are accepted without an error; the
