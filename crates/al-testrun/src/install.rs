@@ -1737,8 +1737,7 @@ pub(crate) fn test_session_company_open(
     skipped: &[al_vm::SkippedInstall],
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
-    crate::login_areas::set_up(lowered, session);
-    match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
+    let opened: Result<CompanyOpenWrites, NotOpened> = match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
         s.group1_part_begins(al_vm::group1_sessions::Part::Open);
         let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
@@ -1757,7 +1756,11 @@ pub(crate) fn test_session_company_open(
         )
         .into()),
         (opened, _) => opened,
-    }
+    };
+    let opened = opened?;
+    // Last: the company-open subscribers read the areas as before the step existed (what they read is not measured).
+    crate::login_areas::set_up(lowered, session);
+    Ok(opened)
 }
 
 /// [`test_session_company_open`] without the watch.
