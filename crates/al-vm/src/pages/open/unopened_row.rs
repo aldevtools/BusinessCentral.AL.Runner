@@ -116,10 +116,10 @@ impl Session {
         (choice(a) && choice(b)) || std::mem::discriminant(a) == std::mem::discriminant(b)
     }
 
-    /// A page handed the buffer marked `of_src` to the record `dst`: a field whose read raises there raises on `dst` too.
-    pub(in crate::pages) fn carry_past_end(dst: &Rec, of_src: Option<BufferAssumption>) {
+    /// GetRecord or `:=` put the buffer marked `of_src` into `dst`: a field whose read raises there raises on `dst` too.
+    pub(crate) fn carry_past_end(dst: &mut RecordState, of_src: Option<BufferAssumption>) {
         if let Some(mark) = of_src.filter(|m| m.under == UNDER) {
-            BufferAssumption::set_past_end(&mut dst.borrow_mut().buffer_assumption, UNDER, mark.past_end);
+            BufferAssumption::set_past_end(&mut dst.buffer_assumption, UNDER, mark.past_end);
         }
     }
 

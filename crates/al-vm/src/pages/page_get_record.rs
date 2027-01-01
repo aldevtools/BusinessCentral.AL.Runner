@@ -157,7 +157,7 @@ impl Session {
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
         let as_read = al_builtins::marks::Transfer::PageGetRecord;
         al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
-        Self::carry_past_end(dst, mark);
+        Self::carry_past_end(&mut dst.borrow_mut(), mark);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static
