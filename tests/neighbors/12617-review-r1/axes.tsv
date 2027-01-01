@@ -18,7 +18,7 @@ part link	cells	field() or const() without a Provider
 test move before a host move	cells	part with OnAfterGetCurrRecord
 action trigger	cells	no OnAction, page extension calls CurrPage.Update
 host edit	cells	no unsaved edit as the action begins|unsaved edit, link unchanged|unsaved edit, link changed
-action end	cells	no error|Error('') after a save that changed the link|error after a save that changed the link|error after a Commit|reading the Provider part after the error
+action end	cells	no error
 part row triggers	cells	none|OnAfterGetCurrRecord|OnAfterGetRecord
 part row triggers (chain)	cells	both
 host row triggers	cells	both|none

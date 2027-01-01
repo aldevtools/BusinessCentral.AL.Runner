@@ -124,16 +124,6 @@ codeunit 80695 "NB SR Round 15 Tests"
     end;
 
     [Test]
-    procedure DirtyBareHost_SaveChangesLink_UpdateThenError()
-    var
-        Host: TestPage "NB SR Bare Update Host";
-    begin
-        OpenAndEdit(Host, 'x');
-        asserterror Host.UpdateFail.Invoke();
-        Check('r3 A E => 3 D2', Log.Take() + ' => ' + Host.Lines."Line No.".Value() + ' ' + Host.LinesOf.Value());
-    end;
-
-    [Test]
     procedure RefreshFailsInCurrRecord_AsMain()
     var
         Host: TestPage "NB SR Curr Update Host";

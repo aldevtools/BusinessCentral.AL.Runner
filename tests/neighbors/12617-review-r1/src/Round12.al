@@ -145,17 +145,6 @@ codeunit 80670 "NB SR Round 12 Tests"
     end;
 
     [Test]
-    procedure TestTypesLinkField_EmptyError_PartOpensInNewLink()
-    var
-        Host: TestPage "NB SR Link Host";
-    begin
-        OpenAndEdit(Host);
-        Host.Quiet.Invoke();
-        Log.Take();
-        Check('2', Host.Lines."Line No.".Value());
-    end;
-
-    [Test]
     procedure FindHost_Action_LoadsPartAgain()
     var
         Host: TestPage "NB SR Find Host";

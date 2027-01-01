@@ -40,17 +40,10 @@ NB SR Round 12 Tests::FindHost_Action_LoadsPartAgain	ASSUMED subform-keeps-shown
 NB SR Round 12 Tests::FindHost_FirstLine_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_EmptyError_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 13 Tests::SaveChangesLink_Action_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 13 Tests::SaveChangesLink_EmptyError_ProviderPartFollows	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 13 Tests::SaveChangesLink_Error_ProviderPartReadLoadsOldLink	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 13 Tests::SaveChangesLink_ErrorAfterCommit_ProviderPartReadLoadsNewLink	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 13 Tests::SaveChangesLink_ErrorAfterCommit_FirstGoesToNewLink	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 14 Tests::SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenEmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 15 Tests::DirtyBareHost_SaveChangesLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # Refused by main and head; the head flags the CurrPage.Update whose action then fails (issue 12745).
-NB SR Round 14 Tests::SaveChangesLink_UpdateThenError_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 14 Tests::SaveChangesLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 
 # Rows named _AsMain where main and head answer the same and BC (28.5, December 31) differs. No entry unless the flag differs.
@@ -60,12 +53,5 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-ke
 # FilterLink_HostMove_AsMain: BC keeps line 20 and reads nothing, the runner shows line 10 (issue 12745).
 # FilterLink_Action_AsMain: BC reads r10 r10 c10 between the two host reads; the line shown is the same (issue 12745).
 # Refused by main and head: ActionWithoutOnAction_HostWithRowTriggers_AsMain (BC: r20 A E CD1 r20 r30 r20 r10, line 20) and, for
-# CurrPage.Update, SaveChangesLink_UpdateThenError_AsMain, both UpdateRefreshFails_AsMain rows, UpdateAddsLines_MoreThanOneLoad_AsMain
+# CurrPage.Update, SaveKeepsLink_UpdateRefreshFails_AsMain, UpdateAddsLines_MoreThanOneLoad_AsMain
 # and RefreshFailsInCurrRecord_AsMain; these expect what BC gives (issue 12745).
-# Round 16. The two LoadsOnlyWhereTheSaveDidBefore rows expect main's lines; only the flag differs.
-NB SR Round 16 Tests::CommitThenError_FirstAndNextAreUsedUpByTheLoad	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::CommitThenError_CurrRecordPart_LoadsFromTheLineTheMoveReached	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::CommitThenError_ReadOfTheThirdPartLoadsTheChain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::CommitThenError_LastLoadsOnlyWhereTheSaveDidBefore	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::CommitThenError_FindFirstFieldLoadsOnlyWhereTheSaveDidBefore	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::NoOnAction_ExtensionTriggerEmptyError_LoadsTheNewLink	ASSUMED subform-keeps-shown-line (corpus PR 3123)
