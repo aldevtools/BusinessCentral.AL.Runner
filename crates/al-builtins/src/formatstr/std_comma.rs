@@ -3,6 +3,7 @@
 //! values; GlobalLanguage 1031 writes what 1033 writes).
 
 use super::INVALID_FORMAT_MARK;
+use crate::assumptions::{Assumption, assume};
 use crate::format::FormatCtx;
 use crate::value::Value;
 
@@ -21,6 +22,26 @@ const PINNED: &[(&str, u8, &[char])] = &[
     ("", 9, &[',']),
 ];
 
+/// The one string measured with both a `<Comma,x>` element and a filler character (assumption `format-filler-element`).
+const FILLED: &str = "<Integer,6><Comma,,><Filler Character,*><Decimals,4>|";
+
+/// [`FILLED`]: an Integer and a BigInteger raise the invalid-format error; a Decimal writes what the string writes without
+/// the `<Comma,,>`. `None`: a Decimal 0, a Decimal field with fewest places, a format region other than en-US, or another type.
+fn filled_comma(v: &Value, places: super::FieldPlaces, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
+    let region_measured =
+        ctx.region_unpinned().is_none() && crate::format::region_in_force(ctx).is_none_or(|r| r == "en-US");
+    let out = match v {
+        Value::Integer(_) | Value::BigInteger(_) => Err(format!("{INVALID_FORMAT_MARK}{FILLED}")),
+        Value::Decimal(d) if !d.is_zero() && places.0 == 0 && region_measured => {
+            let without = FILLED.replace("<Comma,,>", "");
+            super::format_with_field_places(v, 0, &without, places, ctx)
+        }
+        _ => return None,
+    };
+    assume(Assumption::FormatFillerElement);
+    Some(out)
+}
+
 /// `Format(v, 0, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
 /// `<Comma,x>` element. `None`: not such a template, or a shape the probe does not pin (the caller refuses it).
 pub(super) fn standard_comma(
@@ -30,6 +51,9 @@ pub(super) fn standard_comma(
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     const P11_STD0: &str = "<Precision,1:1><Standard Format,0>";
+    if template == FILLED {
+        return filled_comma(v, places, ctx);
+    }
     match v {
         // An Integer and a BigInteger write their digits (:620 Format_Std0CommaComma_OtherTypes_En).
         Value::Integer(_) | Value::BigInteger(_) => {
