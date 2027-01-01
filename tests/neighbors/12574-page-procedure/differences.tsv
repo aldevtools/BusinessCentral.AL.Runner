@@ -1,0 +1,11 @@
+# key	entry
+NQ Tests::ListAfterNothing	ASSUMED page-open-read-denial-closes
+NQ Tests::CardAfterNothing	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterSetFlag	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterRange	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterGroup	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterSortDown	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterMarkRow	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterWriteRow	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterWriteAndCommit	ASSUMED page-open-read-denial-closes
+NQ Tests::ListAfterBindOne	ASSUMED page-open-read-denial-closes

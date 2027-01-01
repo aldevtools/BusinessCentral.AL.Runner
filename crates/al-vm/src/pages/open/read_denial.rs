@@ -52,7 +52,10 @@ impl Session {
         self.pages.read_denial = None;
         let (modal, only_call) = {
             let s = st.borrow();
-            (s.modal, s.code_calls == [PageMethod::RunModal] && !s.built_before_run)
+            (
+                s.modal,
+                s.code_calls == [PageMethod::RunModal] && !s.unmeasured_before_run,
+            )
         };
         let own = codeunits_only
             && origin == Some("onaftergetrecord")
@@ -91,7 +94,10 @@ impl Session {
     fn measured_denied_open(&mut self, st: &St, mode: PageMode, test_open: bool) -> bool {
         let (route, variable_run) = {
             let s = st.borrow();
-            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.built_before_run;
+            // Procedures of the page may have run on the variable before (`code_calls` does not count them): they change
+            // not the answer above the opening frame (corpus PR 3124, cells {List,Card}ProcedureAfter*). Every measured body leaves Rec's
+            // fields blank: a procedure that sets them is not measured. The opening frame keeps the denial, as before.
+            let variable_run = s.trapped_run == Some(PageRunCall::VariableRunOnly) && !s.unmeasured_before_run;
             let run = s.caught_by_trap && (variable_run || s.trapped_run == Some(PageRunCall::StaticWithoutRecord));
             let route = matches!(mode, PageMode::View | PageMode::Edit)
                 && !s.modal

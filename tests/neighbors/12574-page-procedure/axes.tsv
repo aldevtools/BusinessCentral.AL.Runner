@@ -1,0 +1,6 @@
+# gate: al-vm/src/pages/open/read_denial.rs, measured_denied_open
+catcher frame	rule
+page type	cells	List|Card
+procedure before Run	no-shape	ten measured bodies on a List and a Card give one answer, so the body is not a shape while Rec stays blank
+built-in call before Run	cells	none
+Rec fields after the procedure	cells	blank
