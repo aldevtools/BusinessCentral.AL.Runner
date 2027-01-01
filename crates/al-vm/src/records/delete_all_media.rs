@@ -71,6 +71,9 @@ pub(super) struct StatementMedia {
     /// The statement is the shape of the pinned cell (an empty OnDelete, no load list, unfiltered, the primary key,
     /// ascending).
     pinned_shape: bool,
+    /// Delete event subscribers or an extension's OnAfterDelete run for its rows (al-runner issue 12828; assumption
+    /// `media-released-after-delete-events`).
+    pub(super) runs_after_code: bool,
     rows: Cell<usize>,
     /// Every row held one Media and a set of one item.
     one_each: Cell<bool>,
@@ -89,9 +92,10 @@ pub(super) struct StatementMedia {
 }
 
 impl StatementMedia {
-    fn new(pinned_shape: bool) -> Self {
+    fn new(pinned_shape: bool, runs_after_code: bool) -> Self {
         Self {
-            pinned_shape,
+            pinned_shape: pinned_shape && !runs_after_code,
+            runs_after_code,
             rows: Cell::new(0),
             one_each: Cell::new(true),
             media: RefCell::default(),
@@ -108,6 +112,8 @@ impl StatementMedia {
 pub(super) struct StatementFacts {
     /// A statement of AL code on a Record variable (`take_write_of_al`), not a RecordRef.
     pub(super) rows_of_al: bool,
+    /// `DeleteAll(true)`.
+    pub(super) run: bool,
     /// Delete event subscribers listen.
     pub(super) events: bool,
     /// The Global Triggers' OnDatabaseDelete.
@@ -183,6 +189,14 @@ impl Session {
         // A table with only a Media field, and sets no row of the table holds, are not read (`Holders_UnrelatedTables`).
         // It is asked last: it reads tables, so a DeleteAll that fails a cheap fact does not pay for it.
         let shared_unknown = || !self.holders_known(true) && self.set_shares_item(t).unwrap_or(true);
+        // With delete events, or an extension's OnAfterDelete, the statement lets go after its last row too, also for a
+        // table with only one of the two fields, whatever the table's OnDelete does (al-runner issue 12828).
+        let after_code = facts.events || facts.run &&!self.ext_triggers(t, "OnAfterDelete").is_empty();
+        let fields = if after_code {
+            media.len() <= 1 && sets.len() <= 1 && !(media.is_empty() && sets.is_empty())
+        } else {
+            media.len() == 1 && sets.len() == 1 && own_extensions_only && body_measured
+        };
         let measured = facts.rows_of_al
             && VIEW_GROUPS.contains(&r.filter_group)
             && !r.temporary
@@ -190,14 +204,10 @@ impl Session {
             && !r.change_company_called
             && table_of_an_app
             && normal_table
-            && media.len() == 1
-            && sets.len() == 1
-            && !facts.events
+            && fields
             && !facts.global
             && !facts.user_rows
             && !r.marked_only
-            && own_extensions_only
-            && body_measured
             && keys
             && r.field_descending == 0
             && r.filters
@@ -207,6 +217,7 @@ impl Session {
         measured.then(|| {
             StatementMedia::new(
                 empty_body && r.load.list.request().is_none() && r.key == 0 && r.ascending && r.filters.is_empty(),
+                after_code,
             )
         })
     }
@@ -253,7 +264,14 @@ impl Session {
         self.media.sets.borrow().get(&set).map_or(0, Vec::len)
     }
 
-    fn note_row(&self, rule: &StatementMedia, held: MediaHeld) {
+    /// A statement that `runs_after_code` is flagged at its first row that holds media: that code sees them still there,
+    /// also when it fails before the statement ends.
+    pub(super) fn note_row(&self, rule: &StatementMedia, held: MediaHeld) {
+        if rule.runs_after_code
+            && (!held.media.is_empty() || held.sets.iter().any(|&(_, set)| self.items_in(set) > 0))
+        {
+            assume(Assumption::MediaReleasedAfterDeleteEvents);
+        }
         rule.rows.set(rule.rows.get() + 1);
         let one_each =
             held.media.len() == 1 && held.sets.len() == 1 && held.sets.iter().all(|&(_, set)| self.items_in(set) == 1);
@@ -278,28 +296,6 @@ impl Session {
                 rule.candidates.borrow_mut().push((i, set));
             }
         }
-    }
-
-    /// What a Delete does with the Media and the sets `held` of a row it deleted: a row of a `DeleteAll` with `rule` is
-    /// noted for the end of the statement, any other lets go of all at once.
-    pub(super) fn media_after_delete(
-        &mut self,
-        cx: &al_data::AccessContext,
-        t: &TableDef,
-        held: MediaHeld,
-        rule: Option<&StatementMedia>,
-    ) -> Result<(), Signal> {
-        if let Some(rule) = rule {
-            self.note_row(rule, held);
-            return Ok(());
-        }
-        for (i, id) in held.media {
-            self.release_media(cx, t, i, id)?;
-        }
-        for (i, set) in held.sets {
-            self.release_media_set(cx, t, i, set)?;
-        }
-        Ok(())
     }
 
     /// After the last row of the statement: the Media of every deleted row, and the items of the first set, but those a

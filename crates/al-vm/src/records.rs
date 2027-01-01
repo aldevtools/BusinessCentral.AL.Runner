@@ -36,6 +36,7 @@ pub(crate) use delete_all::row_record;
 mod delete_all_cursor;
 mod delete_all_flow;
 pub(crate) mod delete_all_media;
+mod media_release;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
@@ -1006,6 +1007,16 @@ impl Session {
             .map_err(|e| restore(rec, e, snapshot))
     }
 
+    /// A Modify or Delete may not let go of `id` when an AL Insert stored that Tenant Media row: not pinned.
+    fn refuse_stored_tenant_media(&self, id: [u8; 16]) -> Result<(), Signal> {
+        if self.is_stored_tenant_media_id(id) {
+            return unsupported(
+                "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// A Modify or Delete let go of media `id` that field `pos` of table `t` held: the media leaves Tenant Media unless another
     /// row of the same field still holds it (streams/media/TestMediaPngImport.al:297-334: kept while the other row holds it, removed with
     /// the Delete of that row; corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField: removed when no row holds it). A media another
@@ -1017,11 +1028,7 @@ impl Session {
         pos: usize,
         id: [u8; 16],
     ) -> Result<(), Signal> {
-        if self.is_stored_tenant_media_id(id) {
-            return unsupported(
-                "a Modify or Delete that lets go of the ID of a Tenant Media row an AL Insert stored (not pinned)",
-            );
-        }
+        self.refuse_stored_tenant_media(id)?;
         // Another row of the same table holding it in the same field keeps it (streams/media/TestMediaPngImport.al:297-334
         // Media_Replace_WhileAnotherRowSharesTheMedia). A row of another table, or another field of a row, does not: the
         // media leaves Tenant Media, and that holder keeps the MediaId with HasValue false and ExportStream false, before
@@ -1136,29 +1143,10 @@ impl Session {
         }
     }
 
-    /// The Delete of a row whose MediaSet holds items: their Tenant Media rows go (corpus:"Test Media Png Import"/MediaSet_Remove_KeepsTheTenantMediaRow). What happens
-    /// when another row still holds the same set is not pinned: refused.
-    pub(super) fn release_media_set(
-        &mut self,
-        cx: &al_data::AccessContext,
-        t: &TableDef,
-        pos: usize,
-        set: [u8; 16],
-    ) -> Result<(), Signal> {
-        let shared = self.row_holds_guid(cx, t, pos, set)?;
-        if shared {
-            return unsupported(
-                "a Delete of a row whose MediaSet another row still holds (what happens to its Tenant Media rows is not pinned)",
-            );
-        }
-        let items = self.media.sets.borrow().get(&set).cloned().unwrap_or_default();
-        self.remove_media_items(items);
-        Ok(())
-    }
-
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
     /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    /// `own_delete`: the row of a `Delete` of one row (when its media go: `media_release.rs`).
     fn delete_row(
         &mut self,
         t: &TableDef,
@@ -1166,6 +1154,7 @@ impl Session {
         run: bool,
         delete_all: Option<RowOf>,
         set_rule: Option<&StatementMedia>,
+        own_delete: bool,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
         let _row = self.begin_delete_all_row(rec, run);
@@ -1298,7 +1287,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                self.media_after_delete(&cx, t, held, set_rule)?;
+                let pending = self.media_at_store_delete(&cx, t, held, set_rule, own_delete, run)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }
@@ -1314,6 +1303,7 @@ impl Session {
                 self.in_row_place(RowPlace::AfterDeleteEvent, |s| {
                     s.table_event(t, "onafterdeleteevent", rec, None, run, None)
                 })?;
+                self.release_pending(&cx, t, pending)?;
                 Ok(Value::Boolean(true))
             }
             WriteOutcome::NotFound => self.fail(t, &row, false),

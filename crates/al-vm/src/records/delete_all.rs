@@ -29,7 +29,7 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(t, rec, run, None, None)?;
+        let deleted = self.delete_row(t, rec, run, None, None, true)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -151,7 +151,7 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)), set_rule)?;
+            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)), set_rule, false)?;
         }
         Ok(())
     }
@@ -277,6 +277,7 @@ impl Session {
             rec,
             &StatementFacts {
                 rows_of_al,
+                run,
                 events,
                 global,
                 user_rows,
@@ -289,7 +290,8 @@ impl Session {
                 row_code,
                 events,
                 unmeasured: global || user_rows,
-                media_rule: set_rule.is_some(),
+                // The rule for the code behind the rows takes the route those rows take without it.
+                media_rule: set_rule.as_ref().is_some_and(|r| !r.runs_after_code),
             };
             self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
             if let Some(rule) = &set_rule {

@@ -9,6 +9,7 @@
 //!
 //! Entry points: `Id`, `MediaObject`, `MediaStore`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::stream::InState;
@@ -288,6 +289,18 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// Sets whose items a `Delete` of one row let go of, out of the membership too (al-vm `records/media_release.rs`).
+    pub emptied_by_delete: Rc<RefCell<std::collections::HashSet<Id>>>,
+}
+
+impl MediaStore {
+    /// Every read of the members of `set` asks here first: one a `Delete` emptied answers under the assumption (al-runner
+    /// issue 12828).
+    pub fn note_members_read(&self, set: Id) {
+        if self.emptied_by_delete.borrow().contains(&set) && self.sets.borrow().get(&set).is_none_or(Vec::is_empty) {
+            assume(Assumption::MediaReleasedAfterDeleteEvents);
+        }
+    }
 }
 
 type Out = Result<Value, Signal>;
@@ -562,6 +575,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
+    store(c)?.note_members_read(current);
     if current != [0; 16] && !store(c)?.sets.borrow().contains_key(&current) {
         return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
     }
@@ -697,6 +711,7 @@ fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if id == [0; 16] {
         return Ok(Value::Integer(0));
     }
+    store(c)?.note_members_read(id);
     let n = store(c)?.sets.borrow().get(&id).map_or(0, Vec::len);
     Ok(Value::Integer(n as i32))
 }
@@ -707,6 +722,7 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Item with this index");
     };
     let i = *i;
+    store(c)?.note_members_read(id);
     let item = usize::try_from(i - 1)
         .ok()
         .and_then(|i| store(c).ok()?.sets.borrow().get(&id)?.get(i).copied());
@@ -730,6 +746,7 @@ fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Remove with this argument");
     };
     let store = store(c)?;
+    store.note_members_read(id);
     let mut sets = store.sets.borrow_mut();
     let Some(members) = sets.get_mut(&id) else {
         return Ok(Value::Boolean(false));
@@ -759,6 +776,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if m == [0; 16] || !s.objects.borrow().contains_key(&m) {
         return Ok(Value::Boolean(false));
     }
+    s.note_members_read(id);
     let held = s.sets.borrow().get(&id).cloned().unwrap_or_default();
     if held.contains(&m) {
         return Ok(Value::Boolean(false));
@@ -869,6 +887,7 @@ fn bare_file_name(path: &str) -> &str {
 /// set of two or more members, is refused.
 fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let set = id_of(&r)?;
+    store(c)?.note_members_read(set);
     let held = if set == [0; 16] {
         0
     } else {
@@ -949,6 +968,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     if !c.fs_dir_exists(folder) {
         return unsupported("MediaSet.ExportFile into a folder that does not exist (the error is not pinned)");
     }
+    store(c)?.note_members_read(set);
     let items = if set == [0; 16] {
         Vec::new()
     } else {
