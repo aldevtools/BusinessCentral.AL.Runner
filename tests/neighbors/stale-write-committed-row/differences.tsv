@@ -27,7 +27,7 @@ SWN Body Disabled Tests::S05_AfterCommit_Changed	ASSUMED stale-write-after-free-
 SWN Body Disabled Tests::S13_AfterTestBetween_Changed	ASSUMED stale-write-after-free-read (corpus PR 3233)
 SWN Body Disabled Tests::S14_AfterEmptyNone_Changed	ASSUMED stale-write-after-free-read (corpus PR 3233)
 SWN Body Disabled Tests::S15_AfterRead_RenameChanged	ASSUMED stale-write-after-free-read (corpus PR 3233)
-SWN Body Rename Tests::S16_AfterRefusedModify_RenameAccepted	ASSUMED stale-write-after-free-read (corpus PR 3233)
+SWN Body Rename Tests::S16_AfterRefusedModify_RenameRaised	ASSUMED stale-write-after-free-read (corpus PR 3233)
 SWN Body Inherit Tests::S01_InheritAfterRead_Changed	ASSUMED stale-write-after-free-read (corpus PR 3233)
 SWN Body Inherit Tests::S02_InheritAfterRefused_Changed	ASSUMED stale-write-after-free-read (corpus PR 3233)
 SWN Body NonR Tests::S01_NonRAfterRead_Changed	ASSUMED stale-write-after-free-read (corpus PR 3233)

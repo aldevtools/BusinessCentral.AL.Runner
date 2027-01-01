@@ -1,5 +1,5 @@
-// The body of the None test decides the stale write of the next test (corpus PR 3233, StaleNoneBodyDisabledTests.al and
-// StaleNoneBodyPermissionTests.al). Every N_ method is a None test and the method after it is the cell: the method order counts.
+// A stale write in the test after a None test raises through the page runner, whatever the None test did (standalone runs on
+// a local BC; corpus PR 3233, StaleNoneBodyPermissionTests.al). Every N_ method is a None test, the method after it the cell.
 codeunit 50138 "SWN Body Writer"
 {
     trigger OnRun()
@@ -24,36 +24,24 @@ codeunit 50139 "SWN Body Steps"
         Commit();
     end;
 
-    procedure StaleDelete(Accepted: Boolean)
+    procedure StaleDelete()
     var
         B: Record "SWN Seeded";
     begin
         B.Get('A');
         OtherWrite();
-        if Accepted then begin
-            B.Delete();
-            Seed();
-        end else begin
-            asserterror B.Delete();
-            ExpectRecordChanged();
-        end;
+        asserterror B.Delete();
+        ExpectRecordChanged();
     end;
 
-    procedure StaleRename(Accepted: Boolean)
+    procedure StaleRename()
     var
         B: Record "SWN Seeded";
-        Renamed: Record "SWN Seeded";
     begin
         B.Get('A');
         OtherWrite();
-        if Accepted then begin
-            B.Rename('A2');
-            Renamed.Get('A2');
-            Renamed.Rename('A');
-        end else begin
-            asserterror B.Rename('A2');
-            ExpectRecordChanged();
-        end;
+        asserterror B.Rename('A2');
+        ExpectRecordChanged();
     end;
 
     local procedure OtherWrite()
@@ -114,7 +102,7 @@ codeunit 50140 "SWN Body Disabled Tests"
     [Test]
     procedure S02_AfterRead_DeleteChanged()
     begin
-        Steps.StaleDelete(false);
+        Steps.StaleDelete();
     end;
 
     [Test]
@@ -151,9 +139,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S06_AfterRefusedModify_Accepted()
+    procedure S06_AfterRefusedModify_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     [Test]
@@ -167,9 +155,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S07_AfterRefusedInsert_Accepted()
+    procedure S07_AfterRefusedInsert_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     [Test]
@@ -183,9 +171,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S08_AfterRefusedModifyAll_Accepted()
+    procedure S08_AfterRefusedModifyAll_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     [Test]
@@ -199,9 +187,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S09_AfterRefusedDeleteAll_Accepted()
+    procedure S09_AfterRefusedDeleteAll_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     // BC raises DB:BWTMissing in this body; the runner does not (al-runner issue 12897).
@@ -216,9 +204,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S10_AfterLockTable_Accepted()
+    procedure S10_AfterLockTable_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     // Not measured: the answer is main's.
@@ -249,9 +237,9 @@ codeunit 50140 "SWN Body Disabled Tests"
     end;
 
     [Test]
-    procedure S12_AfterCommitThenRefused_Accepted()
+    procedure S12_AfterCommitThenRefused_Raised()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 
     // The note of a None test ends with the test after it, and a later None test starts its own.
@@ -305,7 +293,7 @@ codeunit 50140 "SWN Body Disabled Tests"
     [Test]
     procedure S15_AfterRead_RenameChanged()
     begin
-        Steps.StaleRename(false);
+        Steps.StaleRename();
     end;
 }
 
@@ -332,9 +320,9 @@ codeunit 50143 "SWN Body Rename Tests"
     end;
 
     [Test]
-    procedure S16_AfterRefusedModify_RenameAccepted()
+    procedure S16_AfterRefusedModify_RenameRaised()
     begin
-        Steps.StaleRename(true);
+        Steps.StaleRename();
     end;
 }
 

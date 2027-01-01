@@ -33,15 +33,16 @@ write of B after a walk	cells	Delete and Rename
 row not committed	rule
 variable kind	rule
 row origin	cells	committed by Commit in the test method
-TestPermissions of the codeunit after a None test	cells	absent|Restrictive|NonRestrictive|InheritFromTestCodeunit|Disabled
+test route	cells	page runner
+TestPermissions of the codeunit after a None test	no-shape	on the page runner every value raises; the property only picks the test route
 route of the ModifyAll of A	cells	one statement
 save of the page	cells	TestPage.Close
 code the stale Modify runs in	cells	the test method|a page action
-content of the None test	cells	empty|assignment|Commit only|temporary insert|read only|Codeunit.Run that writes|refused Modify|refused Insert|refused ModifyAll|refused DeleteAll of no row|refused LockTable and Get|Commit then refused Insert|LockTable only|LockTable and SetRange|LockTable and FindSet|UpdLock or RepeatableRead level with a read, SetRange, Reset or Init|FindSet(true)
-codeunit of the None test	cells	the same codeunit|the codeunit before
-None test before	cells	absent
-write of B after a None test	cells	Delete|Rename
+content of the None test	no-shape	on the page runner every measured body raises, so the gate does not read the test before
+codeunit of the None test	no-shape	the gate does not read the test before
+None test before	no-shape	the gate does not read the test before
+write of B after a None test	no-shape	the gate does not read the test before; the page runner raises for each write
 TestPermissions set on a method	no-shape	measured on the None test, the next test, both and neither: no value changes the answer, so the gate does not read it
-BC series after a refused write	cells	27|28|29
+BC series after a refused write	no-shape	on the page runner the three series raise; the gate reads no version
 who writes B	cells	AL code
-TransactionModel attribute of the test after a None test	no-shape	the gate reads the model of the test before, not an attribute of this one; the cell (accepted under Disabled) keeps main
+TransactionModel attribute of the test after a None test	no-shape	the gate does not read it; on the page runner every measured model raises

@@ -1,5 +1,5 @@
-// None tests and the stale write after them, on a local BC of the 28 series (standalone; no corpus case for the codeunit
-// boundary). Only a Disabled codeunit after a None test of its own that tried to write keeps main's answer.
+// None tests and the stale write after them, through the page runner of a local BC (standalone; no corpus case for the
+// codeunit boundary). Every one raises, whatever the None test did.
 codeunit 50127 "SWN Boundary"
 {
     procedure TryWrite()
@@ -21,16 +21,6 @@ codeunit 50127 "SWN Boundary"
         asserterror B.Modify();
         if GetLastErrorCode() <> 'DB:RecordChanged' then
             Error('code %1: %2', GetLastErrorCode(), GetLastErrorText());
-    end;
-
-    procedure StaleAccepted()
-    var
-        B: Record "SWN Seeded";
-    begin
-        B.Get('A');
-        OtherWrite();
-        B.N += 10;
-        B.Modify();
     end;
 
     local procedure OtherWrite()
@@ -80,9 +70,9 @@ codeunit 50129 "SWN Tried Disabled Tests"
     end;
 
     [Test]
-    procedure B_AfterTriedDisabled_Kept()
+    procedure B_AfterTriedDisabled_Changed()
     begin
-        Boundary.StaleAccepted();
+        Boundary.StaleChanged();
     end;
 }
 
