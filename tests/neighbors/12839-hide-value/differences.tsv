@@ -1,6 +1,4 @@
 # key	entry
-NB HV Tests::ListServed	ASSUMED computed-hide-value (corpus PR 3208)
-NB HV Tests::ListServedAfterLast	ASSUMED computed-hide-value (corpus PR 3208)
 NB HV Tests::FormsNot	ASSUMED computed-hide-value (corpus PR 3208)
 NB HV Tests::FormsZero	ASSUMED computed-hide-value (corpus PR 3208)
 NB HV Tests::FormsVariable	ASSUMED computed-hide-value (corpus PR 3208)

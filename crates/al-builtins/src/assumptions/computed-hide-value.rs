@@ -4,7 +4,7 @@ ComputedHideValue => {
     tests: "No Microsoft test: al-runner issues 12839 and 12973.",
     probe: "tests/al-language/pages/controls/ComputedHideValue.al (corpus pull request 3208, merged, not yet in the pinned corpus): the codeunit \"HVC Computed HideValue Tests\".",
     awaiting: Awaiting {
-        issues: &[12973],
+        issues: &[12839, 12973],
         cases: &[r#"corpus-pr3208:"HVC Computed HideValue Tests""#],
         since: "2027-01-01",
     },

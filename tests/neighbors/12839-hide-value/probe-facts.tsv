@@ -11,3 +11,9 @@ move	GoToKey	corpus-pr3208:"HVC Computed HideValue Tests"/List_GoToKey_HideValue
 page triggers	none	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
 page triggers	assign page variables	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
 other controls	fields in the repeater	corpus-pr3208:"HVC Computed HideValue Tests"/BareList_UnshownField_HideValueFollowsRow
+page type	Card	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow
+expression	not a Boolean field	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+expression	Integer field = 0	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+expression	page variable, three triggers	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+move	Previous	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+other controls	Card fields	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow
