@@ -36,9 +36,9 @@ codeunit 93553 "GP Cells"
     [Test] [HandlerFunctions('H_Move')] procedure Mov_invoke_3_1() begin Moved(1, 0, 'Ec 2:7c2;a OK;g 2:7c2;'); end;
     [Test] [HandlerFunctions('H_Move')] procedure Mov_goto_3_1_2() begin Moved(1, 2, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
 
-    // Moves off the given row that no cell has: main's answer.
-    [Test] [HandlerFunctions('H_Moves')] procedure Keep_next() begin How := 'next'; DbGiven(1, 3, false, 'a OK;g 2:7c2;'); end;
-    [Test] [HandlerFunctions('H_Moves')] procedure Keep_read() begin How := 'read'; DbGiven(1, 3, false, 'a OK;g 3:7c2;'); end;
+    // Other calls before the delete change nothing: the page closes on the given row 1 (standalone probe "Given").
+    [Test] [HandlerFunctions('H_Moves')] procedure Keep_next() begin How := 'next'; DbGiven(1, 3, false, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
+    [Test] [HandlerFunctions('H_Moves')] procedure Keep_read() begin How := 'read'; DbGiven(1, 3, false, 'Ec 1:7c2;a OK;g 1:7c2;'); end;
     [Test] [HandlerFunctions('H_Moves')] procedure Keep_static()
     var
         Row: Record "GP Row";
@@ -48,7 +48,7 @@ codeunit 93553 "GP Cells"
         Row.Get(1);
         T.Add('a ' + Format(Page.RunModal(Page::"GP Db", Row)));
         T.Add('g ' + T.State(Row));
-        T.Check('a LookupCancel;g 2:7c2;');
+        T.Check('Ec 1:7c2;a LookupCancel;g 1:7c2;');
     end;
 
     local procedure Moved(Given: Integer; GoTo: Integer; Want: Text)

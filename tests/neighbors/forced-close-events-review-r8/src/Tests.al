@@ -33,8 +33,8 @@ codeunit 93573 "GV Cells"
     [Test] procedure LookupRun_none_a() begin Asks(true, 'q LookupCancel;Ec 2:7c4;'); end;
     [Test] procedure PlainRun_none_a() begin Asks(false, 'q OK;Ec 2:7c4;'); end;
 
-    [Test] [HandlerFunctions('H_Db')] procedure Keep_otherrow() begin Cell('Var', 'goto', 's', 'a OK;g 0:0c4;'); end;
-    [Test] [HandlerFunctions('H_Repeater')] procedure Keep_repeater() begin Cell('Repeater', 'goto', 'a', 'a OK;g 2:7c4;'); end;
+    [Test] [HandlerFunctions('H_Db')] procedure Keep_otherrow() begin Cell('Var', 'goto', 's', 'Ec 5:7c4;a OK;g 5:7c4;'); end;
+    [Test] [HandlerFunctions('H_Repeater')] procedure Keep_repeater() begin Cell('Repeater', 'goto', 'a', 'Ec 2:7c4;a OK;g 2:7c4;'); end;
     [Test] procedure Keep_runobject()
     var
         List: TestPage "GV List";
