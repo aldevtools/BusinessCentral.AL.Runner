@@ -1,0 +1,10 @@
+# gate: al-vm/src/pages/blank_record.rs, blank_row_filters_measured and blank_record_held.rs, hold_key_filter_error
+page type	cells	List|ListPlus
+filtered field type	cells	Code|Integer|Boolean|Date FlowFilter
+filter allows	cells	one value|many values
+filter source	cells	caller record|SetTableView|SourceTableView|OnOpenPage|OnOpenPage filter group|two groups
+PopulateAllFields	cells	absent|true
+source table	cells	stored|temporary
+error raised by	cells	Error|failed Get|TestField|FieldError|divide by zero
+error raised in	cells	OnValidate|OnNewRecord|OnAfterGetCurrRecord|event subscriber
+open mode	cells	RunModal|Run|trap
