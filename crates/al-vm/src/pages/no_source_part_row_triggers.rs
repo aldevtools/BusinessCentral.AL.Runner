@@ -37,7 +37,7 @@ impl Session {
     ///   UpdatePropagation, hidden when the host opened, shown from the open on (at the open, at each action start and now);
     /// - the other hidden parts like it, not visible at the open, at any action start or now;
     /// - beside it parts of the measured kinds, all visible now (`measured_sibling`);
-    /// - no page of them asked for an Update or a SaveRecord, and the host declares none of `HOST_PROPERTIES`.
+    /// - the host and the siblings asked for no Update, none of the pages for a SaveRecord, and the host declares none of `HOST_PROPERTIES`.
     pub(in crate::pages) fn row_trigger_shape(&mut self, part: &St, host: &St, route: Route, save: bool) -> bool {
         let engine = self.engine();
         let object = |st: &St| st.borrow().object as usize;
