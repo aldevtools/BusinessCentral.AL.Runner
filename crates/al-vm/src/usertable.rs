@@ -130,7 +130,7 @@ impl Session {
     pub(crate) fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
         let running = Ctx::session_locale(self)?;
         let in_measured_test = self.in_test_codeunit && (self.hub_disabled || self.isolation_codeunit());
-        let measured = self.started_with_client() && (self.background_session || in_measured_test);
+        let measured = !self.without_client() && (self.background_session || in_measured_test);
         if !measured || self.global_language.update_requested {
             return Some(running);
         }
