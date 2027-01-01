@@ -2314,11 +2314,6 @@ fn required_isolation_of(lowered: &Lowered, oi: usize) -> Option<String> {
     found.map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string())
 }
 
-/// Whether codeunit `oi` declares `RequiredTestIsolation = Disabled`.
-pub(super) fn declares_disabled(lowered: &Lowered, oi: usize) -> bool {
-    required_isolation_of(lowered, oi).and_then(|v| TestIsolation::parse(&v)) == Some(TestIsolation::Disabled)
-}
-
 /// The isolation BC's TestRunnerHub runs test codeunit `oi` under: its `RequiredTestIsolation`, `None` when that is
 /// Codeunit or not set (the codeunit then runs as under Microsoft's runner 130450, QuCommitIsolation.al:331-399 and
 /// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or

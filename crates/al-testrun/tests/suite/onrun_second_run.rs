@@ -788,8 +788,7 @@ fn a_writer_without_disabled_isolation_runs_on_run_twice() {
 
 /// A codeunit that names only a key and a sequence of its own, after a change of isolated storage: its tests find what the
 /// second OnRun did (same app, cell "PW Cell B": the OnRun sees its key and takes number 2, the test takes 3). It hides no
-/// sequence an earlier codeunit left, but how far its own one is, is not known: ours ran OnRun once (the next codeunit
-/// takes 4).
+/// sequence an earlier codeunit left, and the next codeunit counts both runs and the test: it takes 4.
 #[test]
 fn a_codeunit_that_names_only_its_own_key_hides_no_other_sequence() {
     let on_run = "if not IsolatedStorage.Contains('Z', DataScope::Module) then begin
@@ -797,25 +796,24 @@ fn a_codeunit_that_names_only_its_own_key_hides_no_other_sequence() {
             NumberSequence.Insert('OWN', 1, 1);
         end;
         NumberSequence.Next('OWN');";
-    let sequence = "codeunit 50899 \"OS Inserts\" { Subtype = Test; RequiredTestIsolation = Disabled;
+    // The codeunits that declare Disabled run first, so these two declare nothing, as in the cell.
+    let objects = "codeunit 50899 \"OS Inserts\" { Subtype = Test;
         trigger OnRun() begin NumberSequence.Insert('EARLIER', 5, 1); end;
-        [Test] procedure Inserts() begin end; }";
-    let case = |later: &str| {
-        Case {
-            properties: "",
-            on_run,
-            members: &reads("if NumberSequence.Next('OWN') <> 3 then Error('own');"),
-            later,
-            objects: sequence,
-            ..Default::default()
-        }
-        .run()
-    };
-    let o = case("if NumberSequence.Next('EARLIER') <> 5 then Error('earlier');");
+        [Test] procedure Inserts() begin end; }
+    codeunit 50904 \"OS Reads Numbers\" { Subtype = Test;
+        [Test] procedure Earlier() begin if NumberSequence.Next('EARLIER') <> 5 then Error('earlier'); end;
+        [Test] procedure Own() begin if NumberSequence.Next('OWN') <> 4 then Error('own'); end; }";
+    let o = Case {
+        properties: "",
+        on_run,
+        members: &reads("if NumberSequence.Next('OWN') <> 3 then Error('own');"),
+        objects,
+        ..Default::default()
+    }
+    .run();
     passes_by_second_run(&o, "WriterReads");
-    passes_by_one_run(&o, "LaterReads");
-    let o = case("if NumberSequence.Next('OWN') <> 4 then Error('own');");
-    assert!(later_not_run(&o), "{o:?}");
+    passes_by_one_run(&o, "Earlier");
+    passes_by_second_run(&o, "Own");
 }
 
 /// A test read a key of OnRun and left a number sequence: main's answer for the later codeunit (runner issue 12196).

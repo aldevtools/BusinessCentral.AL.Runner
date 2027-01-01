@@ -1,9 +1,8 @@
 //! The call of a test codeunit's OnRun (`call_test_onrun`), and the second run of it. BC's runner 130450 runs OnRun twice,
 //! and the tests find what the second run did (`runs_twice`; runner issue 12196). We run it once, except for a codeunit
-//! that one run does not answer for (`carry_after.rs` `After::one_run`) and that declares RequiredTestIsolation =
-//! Disabled ([`pass`]): [`serve`] runs that one again from what its first
-//! OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes from the
-//! first run ([`OnRunEnd::undo_tests`]).
+//! that one run does not answer for (`carry_after.rs` `After::one_run`, [`pass`]): [`serve`] runs that one again from what
+//! its first OnRun left (`ended`, `take_left`), and its tests get the results of that run. What later codeunits find comes
+//! from the first run ([`OnRunEnd::undo_tests`]), except the number sequences: both runs count ([`count_second`]).
 
 use super::carry_after::{After, Refused};
 use super::corpus::observed_detail;
@@ -130,14 +129,11 @@ pub(super) fn take_left() -> Option<al_vm::Baseline> {
 /// The pass of the run of `u` that starts from what earlier codeunits left (`after`). A codeunit gets a second run only
 /// under runner 130450 itself: BcContainerHelper's driver ran OnRun in a discovery pass before, and a test runner codeunit
 /// of the app calls it on its own. `held`: the walk hands `u` single instances of an earlier codeunit, which BC's second
-/// run finds and ours, in a new session, would not. Every other codeunit keeps the refusal of its one run.
-///
-/// The measured writers all declare RequiredTestIsolation = Disabled (corpus PR 2941, OnRunIsoRerunCarry.al, codeunits
-/// 90964 to 90967; assumption `test-codeunit-onrun-second-run`): no other codeunit gets a second run.
-pub(super) fn pass(lowered: &Lowered, u: &Unit, after: Option<&After>, held: bool) -> OnRunPass {
+/// run finds and ours, in a new session, would not. Every other codeunit keeps the refusal of its one run. The isolation the
+/// codeunit declares does not matter (assumption `test-codeunit-onrun-second-run`).
+pub(super) fn pass(u: &Unit, after: Option<&After>, held: bool) -> OnRunPass {
     let own_runner = u.driver == TestDriver::BcLinux && u.runner.is_none();
-    let measured = super::corpus::declares_disabled(lowered, u.oi);
-    match own_runner && measured && !held && after.is_some_and(After::may_need_second) {
+    match own_runner && !held && after.is_some_and(After::may_need_second) {
         true => OnRunPass::First,
         false => OnRunPass::Only,
     }
@@ -162,7 +158,7 @@ impl Rerun<'_> {
     /// of its OnRun where it needs one. It is the run reported, so `--explain` names its sites.
     pub(super) fn after(self, after: &After, start: Option<&al_vm::Baseline>) -> UnitResult {
         let mut unit = self.unit.clone();
-        unit.onrun_pass = pass(self.lowered, &unit, Some(after), false);
+        unit.onrun_pass = pass(&unit, Some(after), false);
         let mut observe = |name: &str, _: &Outcome, seen: &run::Observed| {
             let key = (unit.si, unit.id, name.to_lowercase());
             self.details.insert(key, observed_detail(self.lowered, seen));
@@ -178,9 +174,9 @@ impl Rerun<'_> {
     }
 
     /// Runs the codeunit from `state` in a new session and gives back what [`Rerun::details`] gets for the tests that take
-    /// their result from it. Nothing of the run reaches a later codeunit: not its single instances, its carry or the
-    /// writes a stopped run notes.
-    fn run(&self, state: &al_vm::Baseline) -> (UnitResult, Details) {
+    /// their result from it, and what it left. Of that only the number sequences reach a later codeunit ([`count_second`]):
+    /// not its single instances or the writes a stopped run notes.
+    fn run(&self, state: &al_vm::Baseline) -> (UnitResult, Details, Option<run::Carried>) {
         let mut unit = self.unit.clone();
         unit.onrun_pass = OnRunPass::Second;
         let mut details = Details::new();
@@ -195,18 +191,49 @@ impl Rerun<'_> {
         let stopped = not_run_link::STOPPED.take();
         let ran = run_unit(self.engine, self.lowered, Some(state), &unit, observe, self.limit);
         run::LANE_SINGLES.set(lane);
-        run::CARRIED.set(carried);
+        let mut second = run::CARRIED.replace(carried);
         not_run_link::STOPPED.set(stopped);
-        (ran, details)
+        // It left the state it started from.
+        if let Some(second) = second.as_mut().filter(|s| s.baseline.is_none()) {
+            second.baseline = Some(state.clone());
+        }
+        (ran, details, second)
     }
+}
+
+/// Puts the number sequences that the second run of a codeunit left (`second`) into what the codeunit leaves (`left`): a
+/// number is not given back, so a later codeunit counts both runs of OnRun and the tests
+/// (corpus:"LT DO Reader"/R1_ReadsWhatIsLeft, 'b_seqcur' 2; assumption `test-codeunit-onrun-second-run`). Tables and
+/// isolated storage stay those of the first run.
+pub(super) fn count_second(left: Option<&mut run::Carried>, second: Option<run::Carried>) {
+    let (Some(left), Some(second)) = (left, second) else { return };
+    let (Some(ours), Some(theirs)) = (left.baseline.as_mut(), &second.baseline) else {
+        return;
+    };
+    let differ = ours.take_sequences(theirs);
+    let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
+    let named = |names| al_vm::StorageSet::new(sequences, al_vm::SeqScope::Keys(names), Default::default());
+    if !differ.is_empty() {
+        left.as_started = false;
+        left.storage.merge(&named(differ));
+    }
+    if second.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
+        left.unpinned
+            .merge(&al_vm::StorageSet::new(sequences, second.unpinned.seq, Default::default()));
+        left.storage_why = left.storage_why.take().or(second.storage_why);
+    }
+    left.followed.extend(second.followed);
 }
 
 /// How a run after an earlier codeunit is judged ([`serve`]).
 pub(super) struct Served<'a> {
     /// The tests that stay refused.
     pub refused: Option<Refused<'a>>,
-    /// One run of OnRun does not answer for a test of it (`After::one_run`), whether or not a second one did.
-    pub one_run: bool,
+    /// What BC's run of it did is known: one run of OnRun answers for every test (`After::one_run`), or a second one ran to
+    /// its end and neither named isolated storage an earlier codeunit changed (`After::named_changed`).
+    pub run_known: bool,
+    /// What the second run left ([`count_second`]).
+    pub second: Option<run::Carried>,
     /// What its OnRun did to isolated storage is known for later codeunits (`After::onrun_known`). Not when a second run
     /// is needed and did not run to its end.
     pub onrun_known: bool,
@@ -228,7 +255,8 @@ pub(super) fn serve<'a>(
     let Some(one) = after.one_run(r) else {
         return Served {
             refused: other,
-            one_run: false,
+            run_known: true,
+            second: None,
             onrun_known: known,
         };
     };
@@ -240,11 +268,12 @@ pub(super) fn serve<'a>(
     };
     let stop = |refused| Served {
         refused: Some(refused),
-        one_run: true,
+        run_known: false,
+        second: None,
         onrun_known: false,
     };
     let Some(left) = left else { return stop(stays) };
-    let (second, details) = rerun.run(&left);
+    let (second, details, second_left) = rerun.run(&left);
     if !same_tests_after_onrun(r, &second) || whole(&second) {
         return stop(stays);
     }
@@ -264,7 +293,9 @@ pub(super) fn serve<'a>(
         .extend(details.into_iter().filter(|(key, _)| of_replaced(key)));
     Served {
         refused,
-        one_run: true,
+        // `r` holds the calls of both runs now.
+        run_known: !after.named_changed(r),
+        second: second_left,
         onrun_known: known,
     }
 }

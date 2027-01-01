@@ -202,8 +202,7 @@ impl ChainWalk<'_> {
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
                     let after = before.map(|(_, _, leg, b)| After::new(engine, lowered, b, units[k].oi, *leg));
-                    u.onrun_pass =
-                        super::onrun::pass(lowered, &u, after.as_ref(), super::strict_walk::hands_on_singles());
+                    u.onrun_pass = super::onrun::pass(&u, after.as_ref(), super::strict_walk::hands_on_singles());
                     // `--explain` names where a test of the chain failed too (al-runner issue 6924).
                     let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
                         details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
@@ -269,7 +268,6 @@ impl ChainWalk<'_> {
                         };
                         let unpinned = unplaced(&r);
                         let whole = after.login_only(&r).or(unpinned.as_ref());
-                        // What later codeunits find is what this run did, not a second one of its OnRun.
                         called_sequences = (r.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         let rerun = super::onrun::Rerun {
@@ -283,7 +281,8 @@ impl ChainWalk<'_> {
                         let all = |r: &UnitResult| after.login_only(r).is_some() || unplaced(r).is_some();
                         let served = super::onrun::serve(after, &mut r, onrun_left, &all, rerun);
                         let refused = super::carry_after::Refused::with_whole(served.refused, whole);
-                        known_run = r.result.is_ok() && refused.is_none() && !served.one_run;
+                        known_run = r.result.is_ok() && refused.is_none() && served.run_known;
+                        super::onrun::count_second(left.as_mut(), served.second);
                         onrun_known = units[k].isolation == TestIsolation::Disabled
                             && super::onrun::runs_twice(lowered, units[k].oi)
                             && served.onrun_known;

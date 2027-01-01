@@ -190,6 +190,12 @@ impl<'c> After<'c> {
         })
     }
 
+    /// Whether run `r` named isolated storage that an earlier codeunit changed. When it did not, its `Contains`, `Delete` and
+    /// SetEncrypted calls were on keys of its own, and both runs of its OnRun are known.
+    pub(super) fn named_changed(&self, r: &UnitResult) -> bool {
+        self.one_run.as_ref().is_some_and(|set| self.read_by(set, r))
+    }
+
     /// What of run `r` of a chain member is refused ([`After::refusal`], per test): a run that read what the carry left
     /// before its first test (its OnRun) is refused whole. Otherwise each test is judged by what it read itself
     /// (`Scratch::per_test`), and a test that comes after a refused one in the same run is refused with it: what the
