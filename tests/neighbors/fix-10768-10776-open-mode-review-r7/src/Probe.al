@@ -459,20 +459,29 @@ codeunit 50100 "POM Tests"
     begin
         Start('', false);
         asserterror XmlDocument.ReadFrom('<a', XD);
-        Finish();
+        Error('OBS code=%1;text=%2', GetLastErrorCode(), GetLastErrorText());
     end;
 
     [Test]
-    procedure EmptyDialog_NoBody_ValueAndSet()
+    procedure EmptyDialog_NoBody_Value()
     var
         P: TestPage "POM Bare";
     begin
         Start('', false);
         P.OpenEdit();
         State.S('v', P.NameF.Value());
-        P.NameF.SetValue('Typed');
-        State.S('v2', P.NameF.Value());
         P.Close();
-        Finish();
+        if State.Get() <> 'v=;' then
+            Error('OBS %1', State.Get());
+    end;
+
+    [Test]
+    procedure EmptyDialog_NoBody_Set()
+    var
+        P: TestPage "POM Bare";
+    begin
+        Start('', false);
+        P.OpenEdit();
+        P.NameF.SetValue('Typed');
     end;
 }

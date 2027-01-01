@@ -123,9 +123,68 @@ fn fate(e: &AlError, route: Option<DialogRoute>, repeater: bool) -> Fate {
     }
 }
 
+/// The page triggers an error was measured to leave when a dialog they open ends in it (local BC run for runner PR 10778, cells
+/// PT_Plain, PT_OnOpen, PT_Drill, PT_Lookup, PT_Assist, PT_AfterGet); `onvalidate`, cell PT_Validate, only on a page without a
+/// source table.
+const MEASURED_OPENERS: [&str; 6] = [
+    "onaction",
+    "onopenpage",
+    "ondrilldown",
+    "onlookup",
+    "onassistedit",
+    "onaftergetrecord",
+];
+
 impl Session {
-    /// The route `st` was opened by; `None`: a route no cell measures.
-    fn dialog_route(st: &St) -> Option<DialogRoute> {
+    /// Whether `test` holds for a trigger on the call stack; it gets the trigger's object and routine.
+    fn any_running_trigger(&self, test: impl Fn(&al_ir::Object, &ir::Routine) -> bool) -> bool {
+        let objects = &self.engine.program.objects;
+        (self.call_stack.iter().zip(&self.frames)).any(|(frame, &object)| {
+            !frame.event
+                && (objects.get(object))
+                    .and_then(|o| o.routines.get(frame.routine).map(|r| (o, r)))
+                    .is_some_and(|(o, r)| r.is_trigger && test(o, r))
+        })
+    }
+
+    /// Whether an error may leave the open of a dialog through the code that opened it, every trigger on the call stack being
+    /// a codeunit's OnRun (cells PT_RunSame, C_*) or one of `MEASURED_OPENERS`, and every subscriber one of an event that AL
+    /// code publishes (cells G0_*, G1_*). Else the landing is taken back, and the open is main's.
+    fn opener_is_measured(&self) -> bool {
+        let unmeasured_trigger = self.any_running_trigger(|object, routine| {
+            let named = |n: &str| routine.name.eq_ignore_ascii_case(n);
+            let measured = object.is_kind(al_ir::ObjKind::Codeunit) && named("OnRun")
+                || object.is_kind(al_ir::ObjKind::Page)
+                    && (MEASURED_OPENERS.iter().any(|n| named(n)) || object.rec_slot.is_none() && named("onvalidate"));
+            !measured
+        });
+        let platform_subscriber = (self.call_stack.iter().enumerate())
+            .any(|(i, f)| f.subscriber && (i == 0 || !self.call_stack[i - 1].event));
+        !unmeasured_trigger && !platform_subscriber
+    }
+
+    /// [`fate`] of an error of the landing of `st`; main's answer where the error would leave the open through code that was
+    /// not measured (`opener_is_measured`).
+    fn landing_fate(&self, st: &St, e: &AlError) -> Fate {
+        match fate(e, self.dialog_route(st), self.is_list(st)) {
+            held @ (Fate::Held | Fate::HeldTwice) => held,
+            _ if !self.opener_is_measured() => Fate::Unmeasured,
+            raised => raised,
+        }
+    }
+
+    /// The route `st` was opened by; `None`: a route no cell measures. A dialog that OnQueryClosePage or OnClosePage opens keeps
+    /// main's open: BC raises no error for one that aborts in OnQueryClosePage (cell PT_QueryClose), and nothing else of it was
+    /// measured.
+    fn dialog_route(&self, st: &St) -> Option<DialogRoute> {
+        let closes = |r: &ir::Routine| {
+            ["OnQueryClosePage", "OnClosePage"]
+                .iter()
+                .any(|n| r.name.eq_ignore_ascii_case(n))
+        };
+        if self.any_running_trigger(|_, routine| closes(routine)) {
+            return None;
+        }
         let s = st.borrow();
         let trapped = s.caught_by_trap && s.trapped_run.is_some();
         let modal_run = matches!(s.modal_run, ModalRun::Static | ModalRun::Variable);
@@ -163,13 +222,13 @@ impl Session {
             marked || st.borrow().set_record.is_some()
         };
         let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && self.view_opens_editable(st));
-        mode_lands && !unmeasured && Self::dialog_route(st).is_some() && self.is_source_dialog(st)
+        mode_lands && !unmeasured && self.dialog_route(st).is_some() && self.is_source_dialog(st)
     }
 
     /// Whether a dialog's open asks OnFindRecord `=` before its `=><`: `RunModal` does, an action does not (cells Find_*, `find=2`
     /// and `find=1`); `None`: not a dialog, or a route no cell measures.
     pub(super) fn dialog_asks_find_equals(&self, st: &St) -> Option<bool> {
-        let route = Self::dialog_route(st).filter(|_| self.is_source_dialog(st))?;
+        let route = self.dialog_route(st).filter(|_| self.is_source_dialog(st))?;
         Some(route == DialogRoute::RunModal)
     }
 
@@ -177,7 +236,7 @@ impl Session {
     /// (open), PageOpenModesR6DialogHeldFind.al, cells E_Rows_*, E_Blank_*, E_Empty_*).
     pub(super) fn action_dialog_asks_equals(&mut self, st: &St) -> Result<bool, Signal> {
         let asks = st.borrow().before_first_open_row
-            && Self::dialog_route(st) == Some(DialogRoute::Action)
+            && self.dialog_route(st) == Some(DialogRoute::Action)
             && self.is_source_dialog(st)
             && !self.is_list(st)
             && self.declares(st, "onfindrecord")
@@ -192,7 +251,7 @@ impl Session {
     /// at a dialog's create action; everywhere else the error is raised.
     pub(super) fn new_record_of_draft(&mut self, st: &St) -> Result<bool, Signal> {
         let create_open = st.borrow().before_first_open_row
-            && Self::dialog_route(st) == Some(DialogRoute::CreateAction)
+            && self.dialog_route(st) == Some(DialogRoute::CreateAction)
             && self.is_source_dialog(st);
         let fresh = self.page_rec(st).borrow().fields.clone();
         let mut landing = self.new_record_staged(st)?;
@@ -233,7 +292,7 @@ impl Session {
         };
         match error_class(e) {
             NO_ROW => Ok(second),
-            "TestField" => Err(self.abort_dialog(st, e.clone())),
+            "TestField" if self.opener_is_measured() => Err(self.abort_dialog(st, e.clone())),
             _ => Err(Signal::Error(first)),
         }
     }
@@ -246,7 +305,7 @@ impl Session {
         let e = match self.land_on_new_line_staged(st, StampXRec::OfPage) {
             Ok(Landing::Done) => return Ok(Some(false)),
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e))
-                if fate(&e, Self::dialog_route(st), self.is_list(st)) != Fate::Unmeasured =>
+                if self.landing_fate(st, &e) != Fate::Unmeasured =>
             {
                 return self.dialog_landing_error(st, e).map(Some);
             }
@@ -268,8 +327,8 @@ impl Session {
     /// What a dialog does with an error of its OnNewRecord; `true`: it is held. `FATES` decides, whoever raised the error: the
     /// page's OnNewRecord, a page extension's (cells `*E`) or a subscriber of OnNewRecordEvent (`*S`).
     fn dialog_landing_error(&mut self, st: &St, mut e: Box<AlError>) -> Result<bool, Signal> {
-        let route = Self::dialog_route(st);
-        let fate = fate(&e, route, self.is_list(st));
+        let route = self.dialog_route(st);
+        let fate = self.landing_fate(st, &e);
         if fate != Fate::Unmeasured {
             assume(Assumption::OpenNewDialogFirstRow);
         }

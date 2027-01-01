@@ -1175,11 +1175,12 @@ impl Session {
                     return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
-                // is, not as a validation error (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Activate).
-                if e.code == "ClientPageAbort:FormAbort"
+                // is, not as a validation error (corpus:"LT P105 RpMem Tests"/P105_RequestPage_Activate). So does the abort of a
+                // dialog the OnValidate opened (dialog_open.rs `opener_is_measured`; PT_Validate).
+                let request_page_abort = e.code == "ClientPageAbort:FormAbort"
                     && self.is_request_page(st)
-                    && e.message.starts_with("Unhandled UI: Page ")
-                {
+                    && e.message.starts_with("Unhandled UI: Page ");
+                if request_page_abort || e.page_abort.is_some() {
                     return Err(Signal::Error(e));
                 }
                 if e.message.is_empty() {
