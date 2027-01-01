@@ -19,7 +19,7 @@
 //! | "assigned" Variant | the same transfers | a new empty one; the target is "assigned" | A10, E01-E07, E13, E14, F03-F05, F08-F10 |
 //! | any Variant | `var` parameter and its hand-back ([`Session::handed_back`]) | the same content | E03, H04, M02 |
 //!
-//! [`Session::out_of_variant`] is a Variant taken by value, [`from_record_variable`] keeps a `var` Record parameter bound to an
+//! [`Session::out_of_variant`] is a Variant taken by value, [`Session::from_record_variable`] keeps a `var` Record parameter bound to an
 //! "assigned" Variant a record variable, `Interp::write_as` stores an assigned record ([`mark_assigned`]). "Assigned" is a mark
 //! at the record's handle of its table (`TempId::set_variant_content`), so it lives and moves with the Variant's content.
 //! Anything that is not a temporary record keeps the plain store.
