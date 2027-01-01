@@ -450,6 +450,20 @@ pub enum MainClose {
     Refused,
 }
 
+/// How the action ran whose effects a page settles, for the close a deleted row forces (`pages/forced_close_events.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ActionRoute {
+    /// No settling action, or one the close is not measured after.
+    #[default]
+    Other,
+    /// The page's OnAction.
+    OnAction,
+    /// The OnAction of a page over the database that left another row in Rec than the page showed.
+    OnActionOtherRow,
+    /// A RunObject codeunit with TableNo, which got the page's record and left it on the same row.
+    PassedRec,
+}
+
 /// The test client's state for one page (ADR-012). Fields grow with the
 /// behaviours the corpus pins. A new field starts at its type's default (`PageState::closed`).
 #[derive(Default)]
@@ -571,6 +585,13 @@ pub struct PageState {
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
+    /// A part without a source table or record triggers has been visible at the open or at an action start
+    /// (`provider_hidden.rs`), also when `seen_visible` was lowered since.
+    pub shown_since_open: bool,
+    /// This part read its rows at a host move that left its link as it was (`goto_record_same_link.rs`).
+    pub read_at_unchanged_link: bool,
+    /// The host's key when this part was last synced to its link.
+    pub host_key_read: Option<Vec<Value>>,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
     /// The body of the action running on the host turned this part of the journal shape visible: the database store's change
@@ -691,6 +712,8 @@ pub struct PageState {
     /// The static `Page.Run(Id, Rec)` or `Page.RunModal(Id, Rec)` of AL code runs this page with a record and no field number
     /// (`PageState::static_run`).
     pub static_run_record_only: bool,
+    /// AL code's static run named this page by number (`Page::X`), not by its qualified name.
+    pub static_run_by_id: bool,
     /// What page code assigned to `CurrPage.Editable` while this page opened (`OpenEditable`). Set again at each open.
     pub open_editable: OpenEditable,
     /// What OnInit and the opens before this one left for the OK of a lookup run (`lookup_ok_assigned.rs`).
@@ -1120,6 +1143,14 @@ pub struct PageState {
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
+    /// The close a deleted row forced on this page was refused, and the page then showed these values (and whether their row
+    /// was stored): a later close that is refused while the page still shows them is served, also after another action
+    /// (`pages/forced_close_events.rs`).
+    pub forced_close_vetoed: Option<(Vec<Value>, bool)>,
+    /// The action whose effects the page settles now (`settle_on_route`).
+    pub action_route: ActionRoute,
+    /// That veto came in the running action: the read of the page that follows an action is not made again.
+    pub forced_close_vetoed_in_action: bool,
     /// The blank line of a top-level list took key filter values (a journal filtered to one template and batch, open on no row or
     /// after its only row went): its first line is numbered 10000 by AutoSplitKey, not 20000 (misc/lt-probes-needed-7/
     /// corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow, corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.INSR(T1/B1/10000,typed)`).
@@ -1152,6 +1183,8 @@ pub struct PageState {
     pub opened_in_test_method: u32,
     /// Since the page opened, each `CurrPage.Update` its code asked (`part_find_again_at_open.rs`).
     pub updates_asked: u32,
+    /// A sourceless part's Update served beside row triggers (`no_source_part_row_triggers.rs`).
+    pub row_trigger_ask: bool,
     /// Each `CurrPage.SaveRecord` its code asked (`client_part_filters.rs`).
     pub saves_asked: u32,
     /// The header refill of the OnValidate running now, when the page stood in a measured shape before it (`header_refill.rs`).
@@ -1336,6 +1369,14 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A Provider part whose last read passed no row of its own (`provider_keeps_no_row`); every read of the part sets it again.
     pub provider_loaded_no_row: bool,
+    /// A Provider part was filled, and its first fill passed no row: a later fill that passes none is another shape
+    /// (`provider_update_reread.rs` `show_row_inserted_without_update`).
+    pub provider_filled: bool,
+    pub provider_empty_since_open: bool,
+    /// A Provider part whose read after its `CurrPage.Update` found no row (`provider_update_reread.rs`).
+    pub update_reread_no_row: bool,
+    /// A linked part that shows no row finds its first row with OnFindRecord(`-`) as it fills again.
+    pub find_first_after_no_row: bool,
     /// A linked part whose link was last built while its Provider passed no row (`link_without_provider_row`); every build of
     /// the link sets it again.
     pub link_names_no_row: bool,
@@ -1441,6 +1482,10 @@ pub struct PageState {
     pub set_record: Option<Rc<RefCell<RecordState>>>,
     /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
     pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
+    /// The trap caught the `Run()` of a Page variable in lookup mode (`catch_by_trap`).
+    pub trapped_lookup: bool,
+    /// The values of the record the page was given when it opened, by any route (`given_row_at_close.rs`).
+    pub given_record: Option<al_builtins::record_fields::Fields>,
     /// What ran on the Page variable before this run that the cells of a denied open do not cover. RunModal: the variable had
     /// an instance or ran before. A Run a Trap() takes: code of the page left values in its Rec.
     pub unmeasured_before_run: bool,

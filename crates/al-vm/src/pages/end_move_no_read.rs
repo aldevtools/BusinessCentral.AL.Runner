@@ -27,6 +27,9 @@ impl Session {
         if let Some(answer) = self.find_part_window_end_move(st, how)? {
             return Ok(Some(answer));
         }
+        if how == PageMethod::First && self.stays_without_row_after_update(st)? {
+            return Ok(Some(false));
+        }
         if how == PageMethod::First
             && (self.first_stays_after_no_provider_row(st)? || self.first_on_first_row_of_a_linked_list(st)?)
         {

@@ -63,7 +63,7 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
     };
     let publish = match app {
         Some(_) => Vec::new(),
-        None => main.publish_dirs(&[])?,
+        None => main.publish_dirs()?,
     };
     let mut apps = publish
         .iter()
