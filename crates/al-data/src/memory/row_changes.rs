@@ -47,15 +47,6 @@ impl MemStore {
             .filter(|((c, _), _)| &**c == company)
             .fold(0, |sum, (_, v)| sum.wrapping_add(*v))
     }
-
-    /// The table objects of `company` that hold a write, committed or not, a write whose rows are gone again included.
-    pub fn objects_written_in(&self, company: &str) -> Vec<u32> {
-        self.versions
-            .keys()
-            .filter(|(c, _)| &**c == company)
-            .map(|(_, object)| *object)
-            .collect()
-    }
 }
 
 impl MemStore {

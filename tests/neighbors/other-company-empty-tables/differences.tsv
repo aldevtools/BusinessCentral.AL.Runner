@@ -5,16 +5,8 @@ NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-table
 NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181)	29
 NB ET Tests::Swept_Empty_Table_After_The_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181, 3187)	28
 NB ET Tests::Swept_Empty_Table_After_The_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181, 3187)	29
-NB ET Tests::Table_With_Rows_In_A_Remade_Company	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3187)	28
-NB ET Tests::Table_With_Rows_In_A_Remade_Company	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3187)	29
 NB ET Tests::Rows_From_The_28_Series_On	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR 3181)	27
 NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR 3181)	27
 NB ET Tests::Rows_On_The_29_Series_Only	ASSUMED other-company-empty-tables,ran-after-refused-step (corpus PR 3181)	28
 NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
 NB ET Tests::Swept_Empty_Table_After_The_Session	ASSUMED ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
-NB ET Tests::Table_With_Rows_In_A_Remade_Company	ASSUMED other-company-empty-tables,ran-after-refused-step the 27 series has no test isolation property, StartSession fails on main and head alike	27
-NB ET Old Record With Rows::Old_Record_Table_With_Rows	ASSUMED other-company-empty-tables (corpus PR 3187)
-NB ET Old RecordRef With Rows::Old_RecordRef_Table_With_Rows	ASSUMED other-company-empty-tables (corpus PR 3187)
-NB ET Old Record Swept Empty::Old_Record_Read_Before_And_Inserted_Through	ASSUMED other-company-empty-tables (corpus PR 3187)
-NB ET Old Record Two Lives::Old_Record_Of_Two_Lives_Ago	ASSUMED other-company-empty-tables (corpus PR 3187)
-NB ET Written Before Delete::Row_Written_Before_The_Delete	ASSUMED other-company-empty-tables both sides refuse: BC keeps the row, the insert before the delete passes the assumption

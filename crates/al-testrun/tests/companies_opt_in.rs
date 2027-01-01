@@ -593,16 +593,21 @@ fn a_table_the_w1_sweep_did_not_see_stays_refused_in_my_company() {
     assert_eq!(o, Outcome::Pass);
 }
 
-// Deleted and inserted again, "My Company" is a new company: each swept table is empty there, also those that had rows
-// (corpus PR 3187; table 1222 has rows before). Outside W1 and for a table no sweep saw nothing is known.
+// The sweep speaks for the company of the database only: once AL code deleted it, a company that takes the name "My Company"
+// keeps the refusal, whatever the sweep found (402 no rows, 1222 rows). A rollback brings the company of the database back.
 #[test]
-fn a_remade_my_company_holds_no_row_in_a_swept_table() {
-    let (o, marks) = read_after(REMAKE, &base_table(1222, ""), "Some Table", Some("28.5"), true);
-    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
-    for (id, w1) in [(1222, false), (11000, true)] {
-        let (o, _) = read_after(REMAKE, &base_table(id, ""), "Some Table", Some("28.5"), w1);
-        assert!(refused_as_not_known(&o), "{id}: {o:?}");
+fn a_my_company_that_al_code_deleted_is_not_answered_by_the_sweep() {
+    let replaced =
+        "C.Name := 'New'; C.Insert(); C.Get('My Company'); C.Delete(); C.Get('New'); C.Rename('My Company');";
+    for first in [REMAKE, replaced] {
+        for id in [402, 1222] {
+            let (o, _) = read_after(first, &base_table(id, ""), "Some Table", Some("28.5"), true);
+            assert!(refused_as_not_known(&o), "{id} after {first}: {o:?}");
+        }
     }
+    let undone = format!("asserterror begin {REMAKE} Error('undone'); end;");
+    let (o, marks) = read_after(&undone, &base_table(402, ""), "Some Table", Some("28.5"), true);
+    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
 }
 
 /// A table of the app under the id of Base Application that has nothing but a key.
@@ -635,11 +640,9 @@ fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
 fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one_and_is_flagged() {
     let both = vec!["other-company-empty-tables", "version-inherits-nearest-measured"];
     for (bc, id) in [("27.4", 402), ("28.4", 244), ("29.1", 402), ("30.0", 402)] {
-        for first in ["", REMAKE] {
-            let (o, mut marks) = read_after(first, &base_table(id, ""), "Some Table", Some(bc), true);
-            marks.sort_unstable();
-            assert_eq!((o, marks), (Outcome::Pass, both.clone()), "{bc}, first {first:?}");
-        }
+        let (o, mut marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        marks.sort_unstable();
+        assert_eq!((o, marks), (Outcome::Pass, both.clone()), "{bc}");
     }
     for bc in ["29.1", "30.0"] {
         let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some(bc));

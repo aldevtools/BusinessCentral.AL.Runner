@@ -1,3 +1,0 @@
-# key	entry
-NB ER Committed::Swept_Empty_Table_Written_First	ASSUMED other-company-empty-tables (corpus PR 3181)
-NB ER Committed::Old_Record_Table_With_Rows_Commit_Between	ASSUMED other-company-empty-tables (corpus PR 3187)
