@@ -1349,6 +1349,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            start_views: Default::default(),
         }
     }
 
@@ -1402,6 +1403,7 @@ impl Session {
             wrote_row: Default::default(),
             items_done: Default::default(),
             past_pre_report: Default::default(),
+            start_views: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1606,12 +1608,7 @@ impl Session {
             self.run_without_output(schema, why)?;
         }
         // OnPreDataItem sees the view the item had before OnPreReport (`after_pre_report`).
-        let mut kept = Vec::new();
-        for r in run.all_items() {
-            let rec = self.report_item_record(run, r)?;
-            let view = crate::records::View::of(&rec.borrow());
-            kept.push((rec, view, matches!(r, ItemRef::Base(_))));
-        }
+        self.keep_item_views(run)?;
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
             if self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::Pre)? == Some(Flow::Quit) {
@@ -1633,9 +1630,7 @@ impl Session {
         }
         self.note_report_management_state(schema)?;
         run.past_pre_report.set(true);
-        for (rec, view, own) in kept {
-            self.after_pre_report(&run.base, &rec, view, own)?;
-        }
+        self.item_views_after_pre_report(run)?;
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
                 return Ok(false);
@@ -1686,6 +1681,7 @@ impl Session {
         let item = run.item(r);
         let (owner, object) = run.owner(r);
         let mut rec = self.report_item_record(run, r)?;
+        let taken = self.restart_item_view(run, r, &rec)?;
         let parent_rec = explicit_parent_link::linked_parent(item.link_item, parent_rec, enclosing);
         if let Some(parent) = parent_rec {
             // The link filter is hidden from GetFilters (corpus:report:"Probe Rep Order").
@@ -1762,6 +1758,7 @@ impl Session {
         // A `ClearAll` in `OnPreDataItem` gave the item a fresh record, with no filters; the rows are read into that one
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
+        self.left_view_showed(taken, &rec);
         let base_item = matches!(r, ItemRef::Base(_));
         let mut more = !no_rows && self.runtime_row_read(RecordOp::FindSet, &rec, base_item)?;
         // Where this item's rows start in the dataset, and whether it read any: a SaveAsXml data file writes a Result for an item
@@ -1890,6 +1887,8 @@ pub(crate) struct Run {
     /// The run got past OnPreReport to its render. One that ends before (no layout, OnInitReport, OnPreReport, the request
     /// page) renders nothing for ReportManagement's subscribers to read (`Session::report_after_page`).
     pub(crate) past_pre_report: std::cell::Cell<bool>,
+    /// The view each data item had before OnPreReport, which each of its starts gives back (`item_restart.rs`).
+    start_views: RefCell<Vec<item_restart::StartView>>,
 }
 
 impl Run {
@@ -3482,6 +3481,7 @@ mod property_gates;
 mod quit_in_init;
 pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
+mod item_restart;
 mod parameters_after_run;
 mod request_caption;
 mod request_flag;
