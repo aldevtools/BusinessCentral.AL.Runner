@@ -5,6 +5,7 @@
 use al_builtins::filter::{FieldFilter, key_cmp};
 use al_builtins::value::Value;
 use al_data::{Row, Scan, StoreError, TableDef, position, position_cmp};
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 /// One row of a listed table. A row that could not be worked out (the declaration says something
@@ -18,6 +19,8 @@ pub(crate) struct Entry {
     pub known: usize,
     /// Row positions (beyond the key) whose value in a poisoned row is real: a filter on them can rule the row out.
     pub known_cols: Vec<usize>,
+    /// A column of a poisoned row whose value is not known, and values it cannot have ([`Entry::with_none_of`]).
+    pub none_of: NoneOf,
     /// The row is seen only by a lookup by its value in this column (see [`Entry::by_name_only`]); with a reason, a
     /// lookup that finds it refuses.
     pub name_only: Option<(usize, Option<String>)>,
@@ -32,6 +35,14 @@ pub(crate) struct Entry {
     pub also_assumed: Vec<al_builtins::assumptions::Assumption>,
     /// The columns whose values rest on `assumed`: a scan that filters on one of them marks it too ([`Entry::assuming_in`]).
     pub assumed_cols: Vec<usize>,
+    /// Further columns that rest on an assumption ([`Entry::and_in`]).
+    pub also_in: Vec<(al_builtins::assumptions::Assumption, Vec<usize>)>,
+    /// What columns would hold if a long name were not cut ([`Entry::with_uncut`]).
+    pub uncut: Vec<(usize, Value)>,
+    /// The row is not listed, and a read that would have reached it marks ([`Entry::left_out`]).
+    pub left_out: Option<al_builtins::assumptions::Assumption>,
+    /// The row can sort anywhere among the keys with its known prefix ([`Entry::anywhere_in_prefix`]).
+    pub ranged: bool,
 }
 
 impl Entry {
@@ -41,12 +52,17 @@ impl Entry {
             poison: None,
             known: usize::MAX,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
+            also_in: Vec::new(),
+            uncut: Vec::new(),
+            left_out: None,
+            ranged: false,
         }
     }
     pub(crate) fn poisoned(key_only: Row, why: String) -> Entry {
@@ -55,13 +71,24 @@ impl Entry {
             poison: Some(why),
             known: usize::MAX,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
+            also_in: Vec::new(),
+            uncut: Vec::new(),
+            left_out: None,
+            ranged: false,
         }
+    }
+    /// A row the listing does not have, on the word of assumption `a`: no read returns or counts it, and a count, a `Get`
+    /// or a scan that would have reached it marks `a`.
+    pub(crate) fn left_out(mut self, a: al_builtins::assumptions::Assumption) -> Entry {
+        self.left_out = Some(a);
+        self
     }
     /// A poisoned row of which only the first `known` primary key columns are real: it stands for
     /// every row that starts with them.
@@ -71,17 +98,34 @@ impl Entry {
             poison: Some(why),
             known,
             known_cols: Vec::new(),
+            none_of: None,
             name_only: None,
             name_set: false,
             assumed: None,
             also_assumed: Vec::new(),
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
+            also_in: Vec::new(),
+            uncut: Vec::new(),
+            left_out: None,
+            ranged: false,
         }
+    }
+    /// A poisoned row that covers a range of keys: its known prefix with any value in the other columns. A scan is
+    /// answered by that range, not by the place of the placeholder key ([`Mat::refuse_passed_ranges`]).
+    pub(crate) fn anywhere_in_prefix(mut self) -> Entry {
+        self.ranged = true;
+        self
     }
     /// The positions of the columns of a poisoned row that hold real values.
     pub(crate) fn with_known_cols(mut self, cols: Vec<usize>) -> Entry {
         self.known_cols = cols;
+        self
+    }
+    /// A poisoned row whose value in column `col` is none of `values` (ascending): a filter that keeps exactly one of
+    /// them leaves the row out. It reads no unknown value, it only drops a row that cannot match.
+    pub(crate) fn with_none_of(mut self, col: usize, values: std::sync::Arc<[i32]>) -> Entry {
+        self.none_of = Some((col, values));
         self
     }
     /// A row only a lookup by its value in column `col` finds: a scan whose filters are an equality on `col` that the
@@ -118,6 +162,18 @@ impl Entry {
         self.assumed_cols = cols;
         self
     }
+    /// Columns `cols` rest on `a`, next to any other mark of the row: only a scan that filters or orders on one of them
+    /// marks `a` here. Whoever reads one of them from the returned row marks `a` itself.
+    pub(crate) fn and_in(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
+        self.also_in.push((a, cols));
+        self
+    }
+    /// The other values of assumed columns, those of a long name that is not cut: a filter or an order on such a column
+    /// marks `long-object-name` only when it answers differently with them (`object_names::tells_apart`).
+    pub(crate) fn with_uncut(mut self, values: Vec<(usize, Value)>) -> Entry {
+        self.uncut = values;
+        self
+    }
     /// [`Entry::assuming_in`] for a row that a read can return without its assumed columns being looked at: only a scan that
     /// filters or orders on one of `cols` marks `a` here. Whoever reads one of them from the returned row marks `a` itself.
     pub(crate) fn assuming_only_in(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
@@ -126,19 +182,36 @@ impl Entry {
     }
 }
 
-/// The columns the rows of `assumed_rows` rest on, each once, and the number of different assumptions of those rows.
-fn assumed_summary(
-    assumed: &[Option<al_builtins::assumptions::Assumption>],
-    assumed_rows: &[(u32, Box<[usize]>)],
-) -> (Box<[usize]>, usize) {
-    let mut cols: Vec<usize> = assumed_rows.iter().flat_map(|(_, c)| c.iter().copied()).collect();
+/// A column and the integers, ascending, its unknown value is not one of.
+type NoneOf = Option<(usize, std::sync::Arc<[i32]>)>;
+
+/// Whether a filter on the column of `none_of` keeps exactly one value and the row cannot have it.
+fn filtered_to_none_of(none_of: &NoneOf, filters: &[FieldFilter]) -> bool {
+    let Some((col, values)) = none_of else {
+        return false;
+    };
+    filters
+        .iter()
+        .filter(|f| f.field == *col && f.group != al_builtins::filter::OR_GROUP)
+        .any(|f| matches!(single_value_of(&f.expr), Some(Value::Integer(n)) if values.binary_search(&n).is_ok()))
+}
+
+/// The columns that rest on an assumption, each once, and the number of different assumptions of those columns.
+fn assumed_summary(assumed_rows: &[ColumnMark]) -> (Box<[usize]>, usize) {
+    let mut cols: Vec<usize> = assumed_rows.iter().flat_map(|(_, _, c)| c.iter().copied()).collect();
     cols.sort_unstable();
     cols.dedup();
-    let mut kinds: Vec<_> = assumed_rows.iter().filter_map(|(i, _)| assumed[*i as usize]).collect();
-    kinds.sort_unstable();
-    kinds.dedup();
+    let mut kinds = Vec::new();
+    for (_, a, _) in assumed_rows {
+        if !kinds.contains(a) {
+            kinds.push(*a);
+        }
+    }
     (cols.into_boxed_slice(), kinds.len())
 }
+
+/// Columns of one row that rest on an assumption: the row, the assumption, the columns.
+type ColumnMark = (u32, al_builtins::assumptions::Assumption, Box<[usize]>);
 
 /// Whether a filter keeps exactly one value: `SetRange(F, A)`, `SetRange(F, A, A)` or `SetFilter(F, 'A')`.
 pub(crate) fn single_value(e: &al_builtins::filter::FilterExpr) -> bool {
@@ -189,6 +262,7 @@ pub(crate) struct Mat {
     poison: Vec<Option<String>>,
     known: Vec<usize>,
     known_cols: Vec<Vec<usize>>,
+    none_of: Vec<NoneOf>,
     name_only: Vec<Option<(usize, Option<String>)>>,
     /// The columns some row of `name_only` is found by, each once: a filter on one of them keeps the scan off the memo
     /// (`passing`), decided without looking at the rows.
@@ -202,7 +276,13 @@ pub(crate) struct Mat {
     /// The rows whose assumption rests on their columns alone ([`Entry::assuming_only_in`]), in key order.
     unmarked_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
-    assumed_rows: Vec<(u32, Box<[usize]>)>,
+    assumed_rows: Vec<ColumnMark>,
+    /// The uncut values ([`Entry::with_uncut`]) by row and column, in key order.
+    uncut: Vec<(u32, usize, Value)>,
+    /// The rows left out on an assumption's word ([`Entry::left_out`]), each with it.
+    left_out: Vec<(Row, al_builtins::assumptions::Assumption)>,
+    /// The rows of [`Entry::anywhere_in_prefix`], ascending.
+    ranged: Vec<usize>,
     /// The columns of `assumed_rows`, each once, and how many different assumptions those rows rest on: a scan that reads
     /// none of the columns, or has marked every assumption, looks at no more of them (`seen_filtered`).
     assumed_cols: Box<[usize]>,
@@ -361,6 +441,11 @@ impl Mat {
     }
 
     pub(crate) fn new(t: &TableDef, mut entries: Vec<Entry>) -> Mat {
+        let mut left_out = Vec::new();
+        entries.retain(|e| {
+            left_out.extend(e.left_out.map(|a| (e.row.clone(), a)));
+            e.left_out.is_none()
+        });
         // Each row's key is built once: building it per comparison was most of the time of a
         // 37,000-row listing. The sort is stable and the first of equal keys stays, as before.
         let mut keyed: Vec<(Vec<Value>, Entry)> = entries.drain(..).map(|e| (t.primary_key(&e.row), e)).collect();
@@ -378,6 +463,7 @@ impl Mat {
         let mut poison = Vec::new();
         let mut known = Vec::new();
         let mut known_cols = Vec::new();
+        let mut none_of = Vec::new();
         let mut name_only = Vec::new();
         let mut name_only_cols = Vec::new();
         let mut name_set = Vec::new();
@@ -385,9 +471,18 @@ impl Mat {
         let mut assumed_rows = Vec::new();
         let mut unmarked_rows = Vec::new();
         let mut also_assumed = Vec::new();
+        let mut ranged = Vec::new();
+        let mut uncut = Vec::new();
         for (i, (_, e)) in keyed.into_iter().enumerate() {
-            if !e.assumed_cols.is_empty() {
-                assumed_rows.push((i as u32, e.assumed_cols.clone().into_boxed_slice()));
+            uncut.extend(e.uncut.into_iter().map(|(c, v)| (i as u32, c, v)));
+            if e.ranged {
+                ranged.push(i);
+            }
+            if let (false, Some(a)) = (e.assumed_cols.is_empty(), e.assumed) {
+                assumed_rows.push((i as u32, a, e.assumed_cols.clone().into_boxed_slice()));
+            }
+            for (a, cols) in &e.also_in {
+                assumed_rows.push((i as u32, *a, cols.clone().into_boxed_slice()));
             }
             if e.assumed_only_in_cols {
                 unmarked_rows.push(i as u32);
@@ -398,6 +493,7 @@ impl Mat {
             poison.push(e.poison);
             known.push(e.known);
             known_cols.push(e.known_cols);
+            none_of.push(e.none_of);
             #[cfg(test)]
             NAME_ONLY_ROWS_SCANNED.with(|n| n.set(n.get() + 1));
             if let Some((col, _)) = &e.name_only
@@ -413,7 +509,7 @@ impl Mat {
         }
         let clean = poison.iter().all(Option::is_none);
         let unknown_cols = unknown_cols(t, &rows, &poison, &name_only);
-        let (assumed_cols, assumed_kinds) = assumed_summary(&assumed, &assumed_rows);
+        let (assumed_cols, assumed_kinds) = assumed_summary(&assumed_rows);
         if assumed.iter().all(Option::is_none) {
             assumed = Vec::new();
         }
@@ -423,6 +519,7 @@ impl Mat {
             poison,
             known,
             known_cols,
+            none_of,
             name_only,
             name_only_cols: name_only_cols.into_boxed_slice(),
             name_set,
@@ -430,6 +527,9 @@ impl Mat {
             also_assumed,
             unmarked_rows,
             assumed_rows,
+            uncut,
+            left_out,
+            ranged,
             assumed_cols,
             assumed_kinds,
             clean,
@@ -437,6 +537,52 @@ impl Mat {
             key_refusal,
             memo: Default::default(),
         }
+    }
+
+    /// Whether poisoned row `i` could be one that `filters` keep.
+    fn poisoned_may_pass(&self, t: &TableDef, i: usize, filters: &[FieldFilter]) -> bool {
+        !filtered_to_none_of(&self.none_of[i], filters)
+            && may_pass(t, &self.rows[i], self.known[i], &self.known_cols[i], filters)
+    }
+
+    /// Whether row `i` covers a range of keys ([`Entry::anywhere_in_prefix`]).
+    fn is_ranged(&self, i: usize) -> bool {
+        self.ranged.binary_search(&i).is_ok()
+    }
+
+    /// Refuses a scan that passed a key a ranged row can have: one after the position it started from, and before the
+    /// row it found (with no position or no row, there is no such end). The one rule for ranged rows in a scan of any
+    /// direction, position and order; the walks skip their placeholders. A row that `filters` leave out hides nothing.
+    fn refuse_passed_ranges(&self, t: &TableDef, scan: &Scan, found: Option<&Row>) -> Result<(), StoreError> {
+        if self.ranged.is_empty() {
+            return Ok(());
+        }
+        let end = found.map(|r| position(t, scan.key, r));
+        for &i in &self.ranged {
+            if !self.poisoned_may_pass(t, i, scan.filters) {
+                continue;
+            }
+            // The leading columns of the scan's order that the row knows, compared with the same columns of `at`: a key
+            // that starts like the range has keys of the range on both sides.
+            let pk = &t.keys[0];
+            let known = &pk[..self.known[i].min(pk.len())];
+            let prefix: Vec<Value> = (t.keys[scan.key].iter().chain(pk))
+                .take_while(|c| known.contains(c))
+                .map(|&c| self.rows[i][c].clone())
+                .collect();
+            let side = |at: &[Value]| {
+                let n = prefix.len().min(at.len());
+                let side = key_cmp(&prefix[..n], &at[..n]);
+                if scan.ascending { side } else { side.reverse() }
+            };
+            if scan.after.is_none_or(|a| side(a) != Ordering::Less)
+                && end.as_ref().is_none_or(|e| side(e) != Ordering::Greater)
+                && let Some(why) = &self.poison[i]
+            {
+                return Err(refusal(t, why));
+            }
+        }
+        Ok(())
     }
 
     /// Refuses every read of a listing whose keys the key order cannot place ([`Mat::key_refusal`]).
@@ -451,6 +597,23 @@ impl Mat {
         filters
             .iter()
             .any(|f| self.unknown_cols.get(f.field).copied().unwrap_or(false))
+    }
+
+    /// The column marks of row `i`, in the list sorted by row.
+    fn marks_of(&self, i: usize) -> &[ColumnMark] {
+        let from = self.assumed_rows.partition_point(|m| (m.0 as usize) < i);
+        let len = self.assumed_rows[from..].partition_point(|m| m.0 as usize == i);
+        &self.assumed_rows[from..from + len]
+    }
+
+    /// Marks the rows left out on an assumption's word that `reached` says this read would have got to. A row whose
+    /// assumption the test already carries is not looked at again: a scan asks this on every step.
+    fn reach_left_out(&self, reached: impl Fn(&Row) -> bool) {
+        for (r, a) in &self.left_out {
+            if !al_builtins::assumptions::marked(*a) && reached(r) {
+                al_builtins::assumptions::assume(*a);
+            }
+        }
     }
 
     /// Row `i` is read: mark the assumption it rests on, if any.
@@ -501,12 +664,49 @@ impl Mat {
             return;
         }
         let mut marked: Vec<al_builtins::assumptions::Assumption> = Vec::new();
+        if self.cut_names_tell(t, band.clone(), filters, order) {
+            marked.push(al_builtins::assumptions::Assumption::LongObjectName);
+        }
         self.scan_assumed_rows(t, band, filters, order, &mut marked);
         marked.iter().copied().for_each(al_builtins::assumptions::assume);
         let mut memo = self.memo.lock().unwrap_or_else(|e| e.into_inner());
         if memo.marked.len() < MEMO_MAX_SETS {
             memo.marked.insert(key, marked);
         }
+    }
+
+    /// The uncut values of row `i`, in the list sorted by row.
+    fn uncut_of(&self, i: usize) -> &[(u32, usize, Value)] {
+        let from = self.uncut.partition_point(|u| (u.0 as usize) < i);
+        let len = self.uncut[from..].partition_point(|u| u.0 as usize == i);
+        &self.uncut[from..from + len]
+    }
+
+    /// Whether a scan of the rows in `band` answers differently with the uncut values (`object_names::tells_apart`).
+    fn cut_names_tell(
+        &self,
+        t: &TableDef,
+        band: std::ops::Range<usize>,
+        filters: &[FieldFilter],
+        order: &[usize],
+    ) -> bool {
+        let reads = |c: usize| filters.iter().any(|f| f.field == c) || order.contains(&c);
+        if !self.uncut.iter().any(|u| reads(u.1)) {
+            return false;
+        }
+        // Only a sort looks at rows without an uncut value: their place among the others is what may change.
+        let sorts = self.uncut.iter().any(|u| order.contains(&u.1));
+        let rows = band.filter(|&i| self.name_only[i].is_none() && self.poison[i].is_none());
+        let pairs = rows.filter_map(|i| {
+            let uncut = self.uncut_of(i);
+            if uncut.is_empty() {
+                return sorts.then(|| (&self.rows[i], Cow::Borrowed(&self.rows[i])));
+            }
+            let mut row = self.rows[i].clone();
+            uncut.iter().for_each(|(_, c, v)| row[*c] = v.clone());
+            Some((&self.rows[i], Cow::Owned(row)))
+        });
+        super::object_names::tells_apart(t, pairs, filters, order)
     }
 
     /// The assumptions `seen_filtered` marks, looked up row by row (each once, in `marked`).
@@ -518,22 +718,28 @@ impl Mat {
         order: &[usize],
         marked: &mut Vec<al_builtins::assumptions::Assumption>,
     ) {
-        let from = self.assumed_rows.partition_point(|(i, _)| (*i as usize) < band.start);
-        for (i, cols) in self.assumed_rows[from..]
+        let from = self.assumed_rows.partition_point(|m| (m.0 as usize) < band.start);
+        for (i, a, cols) in self.assumed_rows[from..]
             .iter()
-            .take_while(|(i, _)| (*i as usize) < band.end)
+            .take_while(|m| (m.0 as usize) < band.end)
         {
             #[cfg(test)]
             ASSUMED_ROWS_LOOKED_AT.with(|n| n.set(n.get() + 1));
             let i = *i as usize;
-            let reads_assumed =
-                filters.iter().any(|f| cols.contains(&f.field)) || order.iter().any(|c| cols.contains(c));
+            // A column with an uncut value is decided by `cut_names_tell`, not by being read.
+            let uncut = self.uncut_of(i);
+            let reads_assumed = filters
+                .iter()
+                .map(|f| f.field)
+                .chain(order.iter().copied())
+                .any(|c| cols.contains(&c) && !uncut.iter().any(|u| u.1 == c));
             if !reads_assumed {
                 continue;
             }
             let r = &self.rows[i];
+            let of_row = self.marks_of(i);
             let real = |c: usize| {
-                !cols.contains(&c)
+                !of_row.iter().any(|(_, _, cols)| cols.contains(&c))
                     && r[c].unknown().is_none()
                     && (self.poison[i].is_none()
                         || self.known_cols[i].contains(&c)
@@ -546,7 +752,7 @@ impl Mat {
                 .iter()
                 .filter(|f| f.group != al_builtins::filter::OR_GROUP && real(f.field))
                 .all(|f| f.expr.matches_checked(&r[f.field]));
-            if let (true, Some(Some(a))) = (kept, self.assumed.get(i)) {
+            if kept {
                 if !marked.contains(a) {
                     marked.push(*a);
                 }
@@ -566,6 +772,7 @@ impl Mat {
             poison: self.poison.clone(),
             known: self.known.clone(),
             known_cols: self.known_cols.clone(),
+            none_of: self.none_of.clone(),
             name_only: self.name_only.clone(),
             name_only_cols: self.name_only_cols.clone(),
             name_set: self.name_set.clone(),
@@ -573,6 +780,9 @@ impl Mat {
             also_assumed: self.also_assumed.clone(),
             unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
+            uncut: self.uncut.clone(),
+            left_out: self.left_out.clone(),
+            ranged: self.ranged.clone(),
             assumed_cols: self.assumed_cols.clone(),
             assumed_kinds: self.assumed_kinds,
             clean: self.clean,
@@ -586,22 +796,34 @@ impl Mat {
     /// keeps them. `None` when no row has that key.
     pub(crate) fn entry_of(&self, t: &TableDef, pk: &[Value]) -> Option<Entry> {
         let i = self.rows.binary_search_by(|r| key_cmp(&t.primary_key(r), pk)).ok()?;
+        let assumed = self.assumed.get(i).copied().flatten();
+        let assumed_cols = self
+            .marks_of(i)
+            .iter()
+            .find(|(_, a, _)| Some(*a) == assumed)
+            .map(|(_, _, c)| c.to_vec())
+            .unwrap_or_default();
         Some(Entry {
             row: self.rows[i].clone(),
             poison: self.poison[i].clone(),
             known: self.known[i],
             known_cols: self.known_cols[i].clone(),
+            none_of: self.none_of[i].clone(),
             name_only: self.name_only[i].clone(),
             name_set: self.name_set.get(i).copied().unwrap_or(false),
-            assumed: self.assumed.get(i).copied().flatten(),
+            assumed,
             also_assumed: self.also_of(i).iter().map(|&(_, a)| a).collect(),
             assumed_only_in_cols: self.unmarked_rows.binary_search(&(i as u32)).is_ok(),
-            assumed_cols: self
-                .assumed_rows
+            assumed_cols,
+            also_in: self
+                .marks_of(i)
                 .iter()
-                .find(|(j, _)| *j as usize == i)
-                .map(|(_, c)| c.to_vec())
-                .unwrap_or_default(),
+                .filter(|(_, a, _)| Some(*a) != assumed)
+                .map(|(_, a, c)| (*a, c.to_vec()))
+                .collect(),
+            uncut: self.uncut_of(i).iter().map(|(_, c, v)| (*c, v.clone())).collect(),
+            left_out: None,
+            ranged: self.is_ranged(i),
         })
     }
 
@@ -634,7 +856,10 @@ impl Mat {
                     Some(self.rows[i].clone())
                 }
             },
-            Err(_) => None,
+            Err(_) => {
+                self.reach_left_out(|r| key_cmp(&t.primary_key(r), pk) == Ordering::Equal);
+                None
+            }
         })
     }
 
@@ -731,7 +956,7 @@ impl Mat {
                 }));
             }
             match &self.poison[i] {
-                Some(why) if may_pass(t, r, self.known[i], &self.known_cols[i], filters) => Err(refusal(t, why)),
+                Some(why) if !self.is_ranged(i) && self.poisoned_may_pass(t, i, filters) => Err(refusal(t, why)),
                 Some(_) => Ok(None),
                 None => {
                     if let Some(why) = unknown_filtered_if(check_unknown, r, filters) {
@@ -761,6 +986,31 @@ impl Mat {
     }
 
     pub(crate) fn next(&self, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
+        let found = self.next_listed(t, scan)?;
+        self.refuse_passed_ranges(t, scan, found.as_ref())?;
+        // A scan reaches a left-out row that it would have answered before the row it found, or with no row found.
+        let before = if scan.ascending {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
+        let got = found
+            .as_ref()
+            .filter(|_| !self.left_out.is_empty())
+            .map(|row| position(t, scan.key, row));
+        self.reach_left_out(|r| {
+            passes(r, scan.filters)
+                && scan
+                    .after
+                    .is_none_or(|a| position_cmp(t, scan.key, r, a) == before.reverse())
+                && got
+                    .as_ref()
+                    .is_none_or(|got| position_cmp(t, scan.key, r, got) == before)
+        });
+        Ok(found)
+    }
+
+    fn next_listed(&self, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
         self.refuse_unordered()?;
         super::refuse_unpinned(scan.filters)?;
         let later = |r: &Row| match scan.after {
@@ -834,7 +1084,7 @@ impl Mat {
                 continue;
             }
             if let Some(why) = &self.poison[i] {
-                if may_pass(t, r, self.known[i], &self.known_cols[i], scan.filters) {
+                if !self.is_ranged(i) && self.poisoned_may_pass(t, i, scan.filters) {
                     return Err(refusal(t, why));
                 }
                 continue;
@@ -970,6 +1220,7 @@ impl Mat {
         let mut n = 0;
         let band = self.band(t, filters);
         self.seen_filtered(t, band.clone(), filters, &[]);
+        self.reach_left_out(|r| passes(r, filters));
         let check_unknown = self.filters_unknown(filters);
         for (i, r) in self.rows.iter().enumerate().skip(band.start).take(band.len()) {
             if self.name_only[i].is_some() {
@@ -981,7 +1232,7 @@ impl Mat {
                 continue;
             }
             match &self.poison[i] {
-                Some(why) if may_pass(t, r, self.known[i], &self.known_cols[i], filters) => {
+                Some(why) if self.poisoned_may_pass(t, i, filters) => {
                     return Err(refusal(t, why));
                 }
                 Some(_) => {}
@@ -1286,7 +1537,7 @@ mod tests {
         let (t, early, inside) = (
             table(),
             Assumption::FeatureKeyEnabledModify,
-            Assumption::TextKeyAeSortsAsAe,
+            Assumption::LatinAccentOrder,
         );
         take_hits();
         assume(early);
@@ -1350,6 +1601,54 @@ mod tests {
             .unwrap()
             .is_some()
         );
+        assert!(!take_hits().contains(&a));
+    }
+
+    /// A row with the uncut value of its column: a filter marks only when the two values answer it differently, a sort only
+    /// when they place the rows differently.
+    #[test]
+    fn a_filter_or_an_order_marks_a_cut_name_only_when_the_uncut_one_answers_differently() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let a = Assumption::LongObjectName;
+        let mut t = table();
+        t.keys.push(vec![1]);
+        let cut = |id, name: &str, uncut: &str| {
+            Entry::ok(row(id, name))
+                .and_in(a, vec![1])
+                .with_uncut(vec![(1, Value::Text(uncut.into()))])
+        };
+        let m = Mat::new(
+            &t,
+            vec![Entry::ok(row(1, "a")), cut(2, "bb", "bbz"), Entry::ok(row(3, "c"))],
+        );
+        let name = |v: &str| FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Eq(Value::Text(v.into())),
+            group: 0,
+        };
+        let by_name = |filters| Scan {
+            key: 1,
+            ..scan(filters, None, true)
+        };
+        take_hits();
+        assert_eq!(m.count(&t, &[name("a")]).unwrap(), 1);
+        assert!(m.next(&t, &scan(&[name("a")], None, true)).unwrap().is_some());
+        assert!(m.next(&t, &by_name(&[])).unwrap().is_some());
+        assert!(!take_hits().contains(&a));
+        assert_eq!(m.count(&t, &[name("bb")]).unwrap(), 1);
+        assert!(take_hits().contains(&a));
+        assert_eq!(m.count(&t, &[name("bbz")]).unwrap(), 0);
+        assert!(take_hits().contains(&a));
+        // "bb" sorts before "bbc", "bbz" after it: the order is another one.
+        let m = Mat::new(&t, vec![cut(2, "bb", "bbz"), Entry::ok(row(3, "bbc"))]);
+        assert!(m.next(&t, &by_name(&[])).unwrap().is_some());
+        assert!(take_hits().contains(&a));
+        // Without the other row in the answer the order is the same.
+        let third = [id_filter(2, 2)];
+        let m = Mat::new(&t, vec![cut(2, "bb", "bbz"), Entry::ok(row(3, "bbc"))]);
+        assert!(m.next(&t, &by_name(&third)).unwrap().is_some());
         assert!(!take_hits().contains(&a));
     }
 
@@ -1814,6 +2113,139 @@ mod tests {
             assert_eq!(back, want, "descending, {f:?}");
             assert!(matches!(m.count(t, f), Ok(n) if n == want.len()), "count, {f:?}");
         }
+    }
+}
+
+/// [`Entry::anywhere_in_prefix`] against every row it can stand for.
+#[cfg(test)]
+mod ranged_tests {
+    use super::*;
+    use al_builtins::filter::FilterExpr;
+    use al_builtins::value::RtType;
+    use al_data::FieldDef;
+
+    /// Rows (A, B) with the primary key A, B and the secondary keys B and A.
+    fn table() -> TableDef {
+        let f = |id, name: &str| FieldDef {
+            id,
+            name: name.into(),
+            ty: RtType::Integer,
+            stored: true,
+            code_storage: Default::default(),
+        };
+        TableDef {
+            object: 0,
+            name: "T".into(),
+            fields: vec![f(1, "A"), f(2, "B")],
+            keys: vec![vec![0, 1], vec![1], vec![0]],
+            per_company: false,
+        }
+    }
+
+    fn row(a: i32, b: i32) -> Row {
+        vec![Value::Integer(a), Value::Integer(b)]
+    }
+
+    const LISTED: [(i32, i32); 4] = [(1, 20), (1, 40), (3, 20), (3, 40)];
+
+    fn listing(extra: Entry) -> Mat {
+        let rows = LISTED.iter().map(|&(a, b)| Entry::ok(row(a, b)));
+        Mat::new(&table(), rows.chain([extra]).collect())
+    }
+
+    fn equal(field: usize, value: i32) -> Vec<FieldFilter> {
+        vec![FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr: FilterExpr::Eq(Value::Integer(value)),
+            group: 0,
+        }]
+    }
+
+    fn same(a: &Option<Row>, b: &Option<Row>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => key_cmp(a, b) == Ordering::Equal,
+            (a, b) => a.is_none() && b.is_none(),
+        }
+    }
+
+    /// Every order, direction, position (or none) and filter, with the known prefix before, at and after each listed
+    /// row, or no column known. An answer must be the one of every listing with a real row in the range. A refusal must
+    /// have such a listing that answers otherwise, where the range is one stretch of the order and the filter reads
+    /// a known column.
+    #[test]
+    fn a_read_is_answered_exactly_when_no_row_of_the_range_can_change_it() {
+        let t = table();
+        let filters = [
+            vec![],
+            equal(0, 1),
+            equal(0, 2),
+            equal(0, 3),
+            equal(1, 20),
+            equal(1, 30),
+        ];
+        let mut positions = vec![None];
+        for a in 0..=4 {
+            for b in [10, 20, 30, 40, 50] {
+                positions.push(Some(row(a, b)));
+            }
+        }
+        let (mut answered, mut refused) = (0, 0);
+        for known_a in [None, Some(0), Some(1), Some(2), Some(3), Some(4)] {
+            let placeholder = row(known_a.unwrap_or(0), 0);
+            let known = usize::from(known_a.is_some());
+            let ranged = listing(Entry::poisoned_prefix(placeholder, known, "not known".into()).anywhere_in_prefix());
+            let mut real = Vec::new();
+            for a in known_a.map_or(-1..=5, |a| a..=a) {
+                for b in [5, 15, 20, 25, 30, 35, 40, 45, 55] {
+                    if !LISTED.contains(&(a, b)) {
+                        real.push(listing(Entry::ok(row(a, b))));
+                    }
+                }
+            }
+            for f in &filters {
+                let on_known = f.iter().all(|f| f.field < known);
+                match ranged.count(&t, f) {
+                    Ok(n) => assert!(real.iter().all(|m| matches!(m.count(&t, f), Ok(r) if r == n))),
+                    Err(_) => {
+                        let listed = LISTED.iter().filter(|&&(a, b)| passes(&row(a, b), f)).count();
+                        let more = |m: &Mat| matches!(m.count(&t, f), Ok(r) if r != listed);
+                        assert!(!on_known || real.iter().any(more), "refused for nothing: count {f:?}");
+                    }
+                }
+                for (key, ascending, at) in (0..t.keys.len())
+                    .flat_map(|k| [true, false].map(|d| (k, d)))
+                    .flat_map(|(k, d)| positions.iter().map(move |p| (k, d, p)))
+                {
+                    let after = at.as_ref().map(|r| position(&t, key, r));
+                    let scan = Scan {
+                        key,
+                        filters: f,
+                        ascending,
+                        after: after.as_deref(),
+                    };
+                    let what = format!("A {known_a:?}, key {key}, ascending {ascending}, after {at:?}, {f:?}");
+                    let truths = || real.iter().map(|m| m.next(&t, &scan).expect("no unknown row"));
+                    match ranged.next(&t, &scan) {
+                        Ok(got) => {
+                            answered += 1;
+                            assert!(truths().all(|r| same(&r, &got)), "a wrong answer: {what}");
+                        }
+                        Err(_) => {
+                            refused += 1;
+                            let first = truths().next().expect("a real listing");
+                            let decided = truths().all(|r| same(&r, &first));
+                            assert!(!decided || key == 1 || !on_known, "refused for nothing: {what}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            answered > 100 && refused > 100,
+            "{answered} answered, {refused} refused"
+        );
     }
 }
 

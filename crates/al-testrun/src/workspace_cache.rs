@@ -393,32 +393,11 @@ pub fn roots_text(r: &al_sema::check::Roots) -> String {
     )
 }
 
-/// The digest of the dependency apps as the key of serve's kept compile holds them (`workspace_layer::warm_key`): each app's id,
-/// file count and identity (a lazily read package) or file names and lengths, and the summary lines.
-pub fn dependency_digest(apps: &[AppSource], lazy: &[Option<al_sema::LazySource>], summary: &[String]) -> [u8; 32] {
-    let mut h = Sha256::new();
-    for (i, app) in apps.iter().enumerate() {
-        put(&mut h, app.id.as_bytes());
-        put(&mut h, &(app.files.len() as u64).to_le_bytes());
-        match lazy.get(i).and_then(Option::as_ref) {
-            Some(l) => put(&mut h, &l.identity),
-            None => {
-                for (path, text) in &app.files {
-                    put(&mut h, path.as_bytes());
-                    put(&mut h, &(text.len() as u64).to_le_bytes());
-                }
-            }
-        }
-    }
-    put(&mut h, format!("{summary:?}").as_bytes());
-    h.finalize().into()
-}
-
 /// The key of serve's kept compile (`workspace_layer::warm_key`, ADR-028): the [`WorkspaceKey`] of the workspace apps without the
-/// texts of their files, over `dependencies` ([`dependency_digest`]) in place of the layer below, without the roots and
+/// texts of their files, over the digest `dependencies` the caller made of the dependency apps in place of the layer below, without the roots and
 /// the path (the kept compile is made without a selection). One owner of the field list for both keys. Each app comes
 /// with the [`manifest_digest`] of its manifest. The runs, which the layer key keeps in `path`, are not in this key:
-/// `Warm::run_with_resources` compares them with the runs of the kept compile (al-runner issue 10210).
+/// `Warm::compile_with_resources` compares them with the runs of the kept compile (al-runner issue 10210).
 pub fn warm_key(
     apps: &[(&AppSource, [u8; 32], &str)],
     dependencies: [u8; 32],

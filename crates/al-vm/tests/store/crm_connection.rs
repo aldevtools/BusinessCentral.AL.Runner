@@ -225,6 +225,36 @@ codeunit 50100 C {
         asserterror begin Ins(1, 'a', 1); Error('boom'); end;
         exit(Format(E.Count()));
     end;
+    procedure ClearNeverOpened(): Text
+    var E: Record \"ALT CRM Entity\"; A: array[2] of Record \"ALT CRM Entity\"; G: array[2, 2] of Record \"ALT CRM Entity\";
+    begin
+        Cleanup();
+        Clear(E); Clear(E); Clear(A); Clear(A[1]); Clear(G[1]); Clear(G[1, 1]); Clear(G);
+        RegisterTableConnection(TableConnectionType::CRM, 'TEST', '@@test@@');
+        Clear(E);
+        SetDefaultTableConnection(TableConnectionType::CRM, 'TEST'); Cleanup();
+        Clear(E);
+        exit('ran');
+    end;
+    [TryFunction] local procedure TryInit(var E: Record \"ALT CRM Entity\") begin E.Init(); end;
+    [TryFunction] local procedure TryRead(var E: Record \"ALT CRM Entity\") begin if E.Name = '' then; end;
+    procedure ClearThenUse(): Text
+    var E: Record \"ALT CRM Entity\"; R: Text;
+    begin
+        Cleanup();
+        Clear(E);
+        R := Err(TryInit(E));
+        Clear(E);
+        exit(R + '#' + Err(TryRead(E)));
+    end;
+    procedure ClearWithDefault(): Text
+    var E: Record \"ALT CRM Entity\";
+    begin
+        Cleanup(); Reg();
+        Clear(E);
+        Cleanup();
+        exit(Err(TryInit(E)));
+    end;
 }";
 
 fn text(routine: &str) -> String {
@@ -369,4 +399,20 @@ fn a_global_variant_and_a_variant_filled_before_the_unregister_raise() {
             "{cell}"
         );
     }
+}
+
+// Al-runner issue 12208: `Clear` of a record that was never opened needs no default connection, for a record and for each element of an
+// array, with no connection, with one registered that is not the default, and after the default one was unregistered.
+#[test]
+fn clear_of_a_record_never_opened_needs_no_connection() {
+    assert_eq!(text("ClearNeverOpened"), "ran");
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+}
+
+// The `Clear` does not open the record: the next use asks for the connection, also after a `Clear` made while connected (B16 of
+// corpus PR 2581, CrmRecordMoveOrder.al).
+#[test]
+fn clear_leaves_a_record_never_opened_unopened() {
+    assert_eq!(text("ClearThenUse"), format!("{MUST_REGISTER}#{MUST_REGISTER}"));
+    assert_eq!(text("ClearWithDefault"), MUST_REGISTER);
 }

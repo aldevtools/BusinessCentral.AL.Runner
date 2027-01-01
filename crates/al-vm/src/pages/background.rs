@@ -211,7 +211,7 @@ impl Session {
     /// caught nothing (BgTaskWorkerSessionShapes.al:191, :198, :205).
     fn bg_enter_child_session(&mut self) -> ChildParked {
         let id = self.next_background_session_id();
-        let last_error = std::mem::take(&mut self.last_error);
+        let last_error = self.park_last_error();
         let collecting = self.collect_error_if_collecting();
         if let Some(w) = self.pages.bg_worker.as_mut() {
             w.test_had_last_error = last_error != AlError::default();
@@ -239,7 +239,10 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
-        self.language_leave_worker(parked.language);
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::HttpMockedStatusRefused,
+        );
         self.error_scopes = parked.error_scopes;
         // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
@@ -247,9 +250,9 @@ impl Session {
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
-        let worker_error = std::mem::replace(&mut self.last_error, parked.last_error);
-        if worker_error != AlError::default() && worker_error != self.last_error {
-            *self.pages.bg_kept_last_error.borrow_mut() = Some(self.last_error.clone());
+        let worker_error = self.unpark_last_error(parked.last_error);
+        if worker_error != AlError::default() && worker_error != *self.last_error {
+            *self.pages.bg_kept_last_error.borrow_mut() = Some((*self.last_error).clone());
         }
     }
 
@@ -259,10 +262,10 @@ impl Session {
     /// error ends it). It runs through the assumption.
     pub(crate) fn bg_note_last_error_read(&self) {
         let in_worker = (self.pages.bg_worker.as_ref()).is_some_and(|w| w.test_had_last_error)
-            && self.last_error == AlError::default();
+            && *self.last_error == AlError::default();
         let kept = self.pages.bg_worker.is_none() && {
             let mut kept = self.pages.bg_kept_last_error.borrow_mut();
-            let same = kept.as_ref() == Some(&self.last_error);
+            let same = kept.as_ref() == Some(&*self.last_error);
             if !same {
                 *kept = None;
             }
@@ -277,7 +280,7 @@ impl Session {
     /// as after ClearLastError (BgTaskWorkerLastErrorObject.al:91, :103), where the test session's would refuse. It runs
     /// through the assumption.
     pub(crate) fn bg_worker_without_error(&self) -> bool {
-        let fresh = self.pages.bg_worker.is_some() && self.last_error == AlError::default();
+        let fresh = self.pages.bg_worker.is_some() && *self.last_error == AlError::default();
         if fresh {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }

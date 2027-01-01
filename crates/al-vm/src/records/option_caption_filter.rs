@@ -3,10 +3,13 @@
 //!
 //! Pinned: Record.SetFilter in the measured shape (`MeasuredSetFilter`), members and captions that are not blank, the caption
 //! as written, alone or in a `|` list, under GlobalLanguage 1033 and 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033,
-//! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Assumed (`option-caption-filter`, corpus PR 1861, format-evaluate/
-//! OptionEnumTextConversion.al:943-1021) under 1033: a blank first member, a caption in another case, a `..` range and a
-//! `<>` of captions, and FieldRef.SetFilter without placeholder arguments. Every other shape parses as main did (a caption is
-//! then no member). Entry point: `option_caption_parse`.
+//! corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030: `Small`, `Medium|L`). Under 1033 also on a field with a blank
+//! first member: Record.SetFilter in all three forms, one caption also in another case,
+//! no blank beside an operator or at an end
+//! (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember), and FieldRef.SetFilter without placeholder arguments of one
+//! caption (corpus:"LT OT Filter Tests"/FilterFieldRef_OptionAndEnum). Their other combinations under 1033 rest on assumption
+//! `option-caption-filter`. Every other shape parses as main did (a caption is then no member). Entry point:
+//! `option_caption_parse`.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -61,15 +64,40 @@ fn form(text: &str) -> Option<Form> {
     ok.then_some(form)
 }
 
+/// Where an Option field has a blank member.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlankMember {
+    None,
+    /// The first member and no other: the only place the corpus has one
+    /// (corpus:"LT OT Filter Tests"/FilterRecord_OptionBlankFirstMember, corpus:"LT OT Validate Tests"/ValidateText_OptionField).
+    First,
+    /// Another place, or more than one: no test pins it.
+    Elsewhere,
+}
+
+impl BlankMember {
+    pub(crate) fn of(members: &[String]) -> Self {
+        let blank = |m: &String| m.trim().is_empty();
+        match members.split_first() {
+            Some((first, rest)) if !rest.iter().any(blank) => match blank(first) {
+                true => Self::First,
+                false => Self::None,
+            },
+            Some(_) => Self::Elsewhere,
+            None => Self::None,
+        }
+    }
+}
+
 impl Session {
     /// The captions of the Option field `pos` when they are of a measured kind: an OptionCaption (no OptionCaptionML) that
     /// differs from the members, each caption naming no other member by its name or caption, and a blank member only where
-    /// both its name and its caption are blank; with whether such a blank member is there.
+    /// both its name and its caption are blank; with where such a blank member is.
     pub(crate) fn measured_option_captions(
         &self,
         t: &TableDef,
         pos: usize,
-    ) -> Option<(std::sync::Arc<[String]>, bool)> {
+    ) -> Option<(std::sync::Arc<[String]>, BlankMember)> {
         let RtType::Option(names) = &t.fields[pos].ty else {
             return None;
         };
@@ -85,11 +113,9 @@ impl Session {
         if captions[..] == names[..] {
             return None;
         }
-        let mut blank = false;
         for (i, (_, name, caption)) in members.iter().enumerate() {
             match (name.trim().is_empty(), caption.trim().is_empty()) {
-                (true, true) => blank = true,
-                (false, false) => {}
+                (true, true) | (false, false) => {}
                 _ => return None,
             }
             let clash = members.iter().enumerate().any(|(j, (_, n, c))| {
@@ -101,7 +127,7 @@ impl Session {
                 return None;
             }
         }
-        Some((captions.into(), blank))
+        Some((captions.into(), BlankMember::of(names)))
     }
 
     /// Takes who called the SetFilter that runs now, with `args` its argument count: (Record.SetFilter from AL code,
@@ -136,7 +162,20 @@ impl Session {
         if parsed.is_err() || matches == CaptionMatches::default() {
             return parse(text);
         }
-        let pinned = caller == Some(CaptionCaller::Record) && !blank && !matches.other_case && form == Form::Terms;
+        let one_term = form == Form::Terms && !text.contains('|');
+        // No pinned text has a blank beside an operator or at an end.
+        let no_edge_blank = text
+            .split(['|', '>'])
+            .flat_map(|t| t.split(".."))
+            .all(|t| t == t.trim());
+        let pinned = match (caller, blank) {
+            (Some(CaptionCaller::Record), BlankMember::None) => !matches.other_case && form == Form::Terms,
+            (Some(CaptionCaller::Record), BlankMember::First) => {
+                language == 1033 && no_edge_blank && (one_term || !matches.other_case)
+            }
+            (_, BlankMember::First) => language == 1033 && one_term && no_edge_blank && !matches.other_case,
+            _ => false,
+        };
         if pinned {
             return parsed;
         }

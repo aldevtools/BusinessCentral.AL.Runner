@@ -122,6 +122,7 @@ impl Session {
                 close: true,
                 ok: false,
                 walk: false,
+                set_filter: false,
                 part_steps: &[],
                 reopen: false,
                 steps_assumption: None,
@@ -139,11 +140,17 @@ impl Session {
         idx: usize,
         empty_view: bool,
         update_asked: bool,
+        new_line: Option<super::part_new_row_update::NewLineStart>,
     ) -> Result<(), Signal> {
         if empty_view && self.update_on_empty_list_view(st, EmptyViewMove::ControlValidate(idx))? {
             return Ok(());
         }
-        if !(update_asked && self.host_after_part_update(st)?) {
+        // A `CurrPage.Update` after every held row was replaced reads nothing of its own: the refill's reads follow
+        // (`header_refill.rs`; corpus-pr3044:"PGWR Gone BOTH Tests" G_Fld_Edit_BOTH_H2_S2_All4_First_UpdF_Shows101Of4Rows).
+        if update_asked && self.header_refill_reads_after_update(st)? {
+            return Ok(());
+        }
+        if !(update_asked && self.host_after_part_update(st, new_line)?) {
             self.run_refresh(st)?;
         }
         Ok(())
