@@ -2,13 +2,14 @@
 //! amendments 4 and 13, al-runner issue 12177): the one owner of which of their per-company tables a run without test data
 //! answers as empty there. A table corpus tests pin as empty is a clean answer ([`PINNED_EMPTY`]). On a run known to be of W1
 //! (`Engine::w1_database`) each other table that a sweep of that database looked at and found without rows, on the version
-//! of the run (`al_version::other_company_tables`), is empty too: assumption `other-company-empty-tables`. After AL code
+//! of the run, or else the nearest measured one (`al_version::other_company_tables`), is empty too: assumption
+//! `other-company-empty-tables`. After AL code
 //! deleted the company and inserted it again, so are the swept tables that held rows. The rest stays refused (decision 5).
 //!
 //! Entry point: `Session::empty_in_corpus_other_company`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_data::TableDef;
 use al_ir::{BASE_APPLICATION_APP_ID, TableType};
 
@@ -73,9 +74,11 @@ impl Session {
         if !of_the_sweep {
             return false;
         }
-        let Some(sweep) = al_version::other_company_tables(self.engine.target.as_ref()) else {
+        let target = self.engine.target.as_ref();
+        let Some(found) = al_version::other_company_tables(target) else {
             return false;
         };
+        let sweep = &found.value;
         // Deleted and inserted again, the company is a new one: each swept table is empty there, also those that held rows
         // (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession).
         let empty = match self.store.company_was_dropped(company) {
@@ -84,6 +87,8 @@ impl Session {
         };
         if empty {
             assume(Assumption::OtherCompanyEmptyTables);
+            // A version without a sweep of its own: the answer is also flagged as inherited.
+            inherited_in(target, found);
         }
         empty
     }

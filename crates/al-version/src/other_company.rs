@@ -1,7 +1,8 @@
 //! What a sweep of "My Company", the other company of the corpus CI database (W1), found per version (al-runner issue 12177,
 //! assumption `other-company-empty-tables`; al-vm `companies/corpus_other_company.rs` serves it): which per-company normal
 //! tables were there to be looked at, and which of them held rows. 27.5, 28.5 and 29.0 each have their own answer, out of
-//! 1,375, 1,392 and 1,404 tables. Another version, also another minor, has none (ADR-046 amendment 13).
+//! 1,375, 1,392 and 1,404 tables. Another version, also another minor, takes the sweep of the nearest measured one
+//! (ADR-046 amendment 13).
 //!
 //! Source of the lists: open corpus PR 3181, codeunit "LT OC Company Table Tests". The tables with rows are the list its
 //! sweep asserts. The tables looked at are the per-company normal tables that the five Microsoft apps of the measured builds
@@ -10,7 +11,7 @@
 //! Entry point: `other_company_tables`.
 
 use crate::Target;
-use crate::inherit::{Key, Span, resolve};
+use crate::inherit::{Key, Resolved, Span, resolve};
 
 /// What the sweep of one version found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,8 +35,9 @@ impl OtherCompanyTables {
     }
 }
 
-/// What the sweep of the target's version found; `None` for a version without a sweep of its own, and for no target.
-pub fn other_company_tables(target: Option<&Target>) -> Option<OtherCompanyTables> {
+/// What the sweep of the target's version found. A version without a sweep of its own takes the one of the nearest
+/// measured version, which the caller marks (`al_builtins::assumptions::inherited_in`). `None` for no target.
+pub fn other_company_tables(target: Option<&Target>) -> Option<Resolved<OtherCompanyTables>> {
     const TABLE: &[(Span, OtherCompanyTables)] = &[
         (
             Span::minor(27, 5),
@@ -72,8 +74,7 @@ pub fn other_company_tables(target: Option<&Target>) -> Option<OtherCompanyTable
             },
         ),
     ];
-    let found = resolve(TABLE, Key::of(target?, 0));
-    (!found.source.is_inherited()).then_some(found.value)
+    Some(resolve(TABLE, Key::of(target?, 0)))
 }
 
 /// The tables one of the three sweeps looked at whose neighbor ids none of them has. With [`RANGES`]: 1,406 tables.
@@ -127,7 +128,9 @@ mod tests {
     fn each_version_has_as_many_tables_as_its_sweep_looked_at() {
         for (bc, looked_at, with_rows) in [("27.5", 1_375, 17), ("28.5", 1_392, 22), ("29.0", 1_404, 25)] {
             let target = Target::for_bc(BcVersion::parse(bc).expect("a version"));
-            let found = other_company_tables(Some(&target)).expect("a measured version");
+            let found = other_company_tables(Some(&target)).expect("a version");
+            assert!(!found.source.is_inherited(), "{bc}");
+            let found = found.value;
             let last = *RANGES.last().expect("ranges");
             let empty = (1..=200_000)
                 .chain(99_000_000..=last + 100)

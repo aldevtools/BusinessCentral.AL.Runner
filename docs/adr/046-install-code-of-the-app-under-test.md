@@ -1447,8 +1447,10 @@ data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a 
    disk is kept apart for the two (`w1_database` in its key).
 2. **Per version.** 27.5, 28.5 and 29.0 each have their own sweep: 1,375, 1,392 and 1,404 tables looked at, 17, 22 and 25 of
    them with rows. A table with rows, and a table the sweep did not see, stay refused. A version without a sweep of its own,
-   also another minor of the same major, keeps the refusal; it does not inherit the nearest sweep. The lists are committed as
-   data (`crates/al-version/src/other_company.rs`, source: corpus PR 3181). They are swept again at every corpus bump.
+   for example 29.1 or 30.0, takes the sweep of the nearest measured version through the one version resolver of al-version
+   (at or below it, or the oldest when it is older than all; 28.4 takes that of 27.5). Such an answer also carries
+   `version-inherits-nearest-measured`. The lists are committed as data (`crates/al-version/src/other_company.rs`, source:
+   corpus PR 3181). Every corpus bump sweeps the versions it pins.
 3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
 4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
    tables corpus tests pin stay clean answers.

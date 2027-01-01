@@ -628,16 +628,26 @@ fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
     assert_eq!((o, marks), (Outcome::Pass, vec![]));
 }
 
-// A version without a sweep of its own keeps the refusal (ADR-046 amendment 13), also a minor between or after the
-// measured ones, and also after the company was made again.
+// A version without a sweep of its own takes the sweep of the nearest measured one at or below it, or of the oldest
+// (ADR-046 amendment 13, al-version `resolve`), and the pass is flagged for both. Table 244 has rows on the sweep of 29.0
+// only, so 29.1 refuses it and 28.4, which takes the sweep of the 27 series, finds it empty.
 #[test]
-fn a_version_without_a_sweep_of_my_company_keeps_the_refusal() {
-    for bc in ["27.4", "28.4", "29.1", "30.0"] {
+fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one_and_is_flagged() {
+    let both = vec!["other-company-empty-tables", "version-inherits-nearest-measured"];
+    for (bc, id) in [("27.4", 402), ("28.4", 244), ("29.1", 402), ("30.0", 402)] {
         for first in ["", REMAKE] {
-            let (o, _) = read_after(first, &base_table(402, ""), "Some Table", Some(bc), true);
-            assert!(refused_as_not_known(&o), "{bc}, first {first:?}: {o:?}");
+            let (o, mut marks) = read_after(first, &base_table(id, ""), "Some Table", Some(bc), true);
+            marks.sort_unstable();
+            assert_eq!((o, marks), (Outcome::Pass, both.clone()), "{bc}, first {first:?}");
         }
     }
+    for bc in ["29.1", "30.0"] {
+        let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{bc}: {o:?}");
+    }
+    // Another country stays refused on such a version too.
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("29.1"), false);
+    assert!(refused_as_not_known(&o), "{o:?}");
 }
 
 // What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
