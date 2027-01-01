@@ -187,11 +187,7 @@ fn open_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) 
 
 /// What the opens of the sessions a codeunit of reach `f` can start can have changed ([`open_changes`]): the tables, as a
 /// guard that names none, and the stores.
-pub(super) fn opens_of(
-    engine: &Arc<al_vm::Engine>,
-    lowered: &Lowered,
-    f: &ReachFacts,
-) -> (OpenGuard, StorageKinds) {
+pub(super) fn opens_of(engine: &Arc<al_vm::Engine>, lowered: &Lowered, f: &ReachFacts) -> (OpenGuard, StorageKinds) {
     let Some(open) = open_changes(engine, lowered, f) else {
         return Default::default();
     };

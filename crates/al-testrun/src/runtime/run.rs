@@ -1760,8 +1760,7 @@ fn carry_disabled(
     let missed_open = session.undid_started_open()
         || after_refused.is_some()
         || (out.iter()).any(|(_, o)| !matches!(o, Outcome::Pass | Outcome::Fail(_)));
-    let reach = (partial || missed_open)
-        .then(|| super::not_run_link::full_reach(engine, lowered, object));
+    let reach = (partial || missed_open).then(|| super::not_run_link::full_reach(engine, lowered, object));
     let (mut guard, opened) = (reach.as_ref().filter(|_| missed_open))
         .map(|reach| super::not_run_link::opens_of(engine, lowered, reach))
         .unwrap_or_default();
