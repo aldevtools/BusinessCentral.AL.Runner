@@ -22,6 +22,9 @@ const FILL: usize = 48;
 /// Entries are shared too, so copying a chunk on the first write after a fork bumps counters and copies no rows.
 type Chunk<K, V> = Vec<Arc<(K, V)>>;
 
+/// Entries of a map, borrowed (`PMap::changes_since`).
+type Entries<'a, K, V> = Vec<&'a (K, V)>;
+
 pub struct PMap<K, V> {
     spine: Arc<Vec<Arc<Chunk<K, V>>>>,
     len: usize,
@@ -113,7 +116,7 @@ impl<K, V> PMap<K, V> {
     /// The entries of `old` that this map does not share, and the entries of this map that `old` does not share. An entry
     /// that was written again with the same value is in both. It compares pointers only, and reads no part both maps
     /// share but the list of chunks: after a few writes to a clone it costs a few chunks, not the map.
-    pub fn changes_since<'a>(&'a self, old: &'a Self) -> (Vec<&'a (K, V)>, Vec<&'a (K, V)>) {
+    pub fn changes_since<'a>(&'a self, old: &'a Self) -> (Entries<'a, K, V>, Entries<'a, K, V>) {
         if self.ptr_eq(old) {
             return (Vec::new(), Vec::new());
         }
