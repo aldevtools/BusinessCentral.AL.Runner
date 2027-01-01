@@ -23,4 +23,4 @@ step before the action	cells	none|action that changes the link|action that chang
 rows counted above the blank line	rule	2|22|41
 way to the blank line	cells	Next|Last|Next, a second time
 lines counted above the line, second page downward	rule	1|2|3|4|5|6
-lines below the line with 2 or 3 counted	rule	21|22
+lines below the line with 2 or 3 counted	rule	20|21|22

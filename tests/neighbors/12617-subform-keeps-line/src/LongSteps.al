@@ -56,7 +56,8 @@ codeunit 80852 "NB SL Long Step Tests"
     [Test] procedure HX_1_0_50_20() begin Run('HX', 1, 0, 50, 20, 'r701..739 r701..661 r701 r661..621 r701 r739..741 r701 r701 c701 =701'); end;
     [Test] procedure HX_1_0_50_40() begin Run('HX', 1, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
     [Test] procedure HX_2_0_50_22() begin Run('HX', 2, 0, 50, 22, 'r701..739 r701..661 r701 r661..621 r701 r739..745 r701 r701 c701 =701'); end;
-    [Test] procedure HX_3_0_50_21() begin Run('HX', 3, 0, 50, 21, 'r701..739 r701..661 r701 r661..621 r701 r739..743 r701 r701 c701 =701'); end;
+    [Test] procedure HX_3_0_50_20() begin Run('HX', 3, 0, 50, 20, 'r701..739 r701..661 r701 r661..621 r701 r739..741 r701 r701 c701 =701'); end;
+    [Test] procedure HX_3_0_50_21()begin Run('HX', 3, 0, 50, 21, 'r701..739 r701..661 r701 r661..621 r701 r739..743 r701 r701 c701 =701'); end;
     [Test] procedure HX_4_0_50_40() begin Run('HX', 4, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
     [Test] procedure HX_5_0_50_60() begin Run('HX', 5, 0, 50, 60, 'r701..739 r701..661 r701 r661..621 r701 r739..779 r701 r701 c701 =701'); end;
     [Test] procedure HX_6_0_50_40() begin Run('HX', 6, 0, 50, 40, 'r701..739 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
