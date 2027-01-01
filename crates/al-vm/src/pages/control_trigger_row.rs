@@ -636,7 +636,7 @@ impl Session {
         // A move that finds no row that way asks for no save: the page stays and keeps the row, stored or only assigned, and
         // Close decides. Lists: cells LS_Edge_*, LX_Edge_*, LR_Edge_Prev, TS_Assign_*, TX_Assign_*, over a database table DS_*,
         // DR_*, DX_*. A card: Next and Previous where it records at Close (CX_Edge_Next, BX_Edge_Prev), and Last on the row that
-        // Last() reached (corpus-pr3177:"LT CRM Tests"/CS_Edge_Last_LL, CR_Edge_Last_LL, CX_Edge_Last_LL). Its other moves go on as
+        // Last() reached (corpus-pr3177:"LT CRM Tests"/CS_Edge_Last_LL, CX_Edge_Last_LL). Its other moves go on as
         // if they left the row.
         let list = self.is_list_page(st);
         let stays = !self.row_that_way(st, how)?;
