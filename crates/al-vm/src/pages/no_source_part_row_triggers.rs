@@ -215,7 +215,10 @@ impl Session {
             })
             .collect();
         let measured = match types[..] {
-            [Some(one)] => matches!(one, RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)),
+            [Some(one)] => matches!(
+                one,
+                RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Option(_)
+            ),
             [Some(RtType::Integer), Some(RtType::Text(_))] | [Some(RtType::Text(_)), Some(RtType::Integer)] => true,
             _ => false,
         };
@@ -243,7 +246,11 @@ impl Session {
     /// Refuses a `CurrPage.Update` or `SaveRecord` (`save_record`) of the host of a part served above or of its parts: no cell
     /// has one after the part's ask, but for the asking part's own `Update`. A hidden part's `CurrPage.Update` never gets here
     /// (`hidden_part_update.rs`).
-    pub(in crate::pages) fn refuse_update_after_row_trigger_ask(&self, st: &St, save_record: bool) -> Result<(), Signal> {
+    pub(in crate::pages) fn refuse_update_after_row_trigger_ask(
+        &self,
+        st: &St,
+        save_record: bool,
+    ) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let host = host.as_ref().unwrap_or(st);
         if parts_of(host)
