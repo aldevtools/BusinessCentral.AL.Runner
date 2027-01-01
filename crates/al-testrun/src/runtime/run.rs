@@ -258,6 +258,7 @@ fn open_company(
     if steps.execute {
         return Ok(Default::default());
     }
+    let earlier_areas = session.take_login_areas();
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
@@ -323,6 +324,7 @@ fn open_company(
         let day = session.work_date();
         session.set_work_date(shift.apply_day(day));
     }
+    session.keep_login_areas(earlier_areas);
     Ok((wrote, hits))
 }
 

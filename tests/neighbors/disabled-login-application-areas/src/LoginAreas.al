@@ -14,16 +14,43 @@ page 50100 "DLA Card"
             field(SuiteCtl; V) { ApplicationArea = Suite; Caption = 'SuiteCtl'; }
             field(AdvancedCtl; V) { ApplicationArea = Advanced; Caption = 'AdvancedCtl'; }
             field(OwnCtl; V) { ApplicationArea = DLAOwn; Caption = 'OwnCtl'; }
-            group(OwnGroup)
-            {
-                ApplicationArea = DLAOwn;
-                field(InGroupCtl; V) { ApplicationArea = All; Caption = 'InGroupCtl'; }
-            }
         }
     }
 
     var
         V: Text;
+}
+
+page 50101 "DLA No Area"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(NoneCtl; A) { Caption = 'NoneCtl'; }
+            field(AllCtl; B) { ApplicationArea = All; Caption = 'AllCtl'; }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(NoneAct) { Caption = 'NoneAct'; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        A := 'a';
+        B := 'b';
+    end;
+
+    var
+        A: Text;
+        B: Text;
 }
 
 codeunit 50100 "DLA Check"
@@ -112,12 +139,21 @@ codeunit 50101 "DLA Plain"
     end;
 
     [Test]
-    procedure Main_A6_Page_GroupOutsideTheList_ControlFound()
+    procedure A6_PageWithoutArea_ControlWithoutArea_NotFound()
     var
-        Card: TestPage "DLA Card";
+        Card: TestPage "DLA No Area";
     begin
         Card.OpenEdit();
-        if Card.InGroupCtl.Visible() then;
+        asserterror if Card.NoneCtl.Visible() then;
+        Check.Same('TestFieldNotFound', GetLastErrorCode(), 'Visible');
+        asserterror Check.Same('', Card.NoneCtl.Value(), 'the value was read');
+        Check.Same('TestFieldNotFound', GetLastErrorCode(), 'Value');
+        asserterror Card.NoneCtl.SetValue('new');
+        Check.Same('TestFieldNotFound', GetLastErrorCode(), 'SetValue');
+        asserterror Card.NoneAct.Invoke();
+        Check.Same('TestActionNotFound', GetLastErrorCode(), 'Invoke');
+        Card.AllCtl.SetValue('new');
+        Check.Same('new', Card.AllCtl.Value(), 'control with All');
         Card.Close();
     end;
 
@@ -166,6 +202,33 @@ codeunit 50102 "DLA OnRun Sets"
     procedure B2_SecondTest_LoginList()
     begin
         Check.Same(AtOnRun, ApplicationArea(), 'second test');
+    end;
+}
+
+codeunit 50104 "DLA OnRun Empties"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Check: Codeunit "DLA Check";
+
+    trigger OnRun()
+    begin
+        ApplicationArea('');
+    end;
+
+    [Test]
+    procedure D1_FirstTest_Empty()
+    begin
+        Check.Same('', ApplicationArea(), 'first test');
+    end;
+
+    [Test]
+    procedure D2_SecondTest_LoginList()
+    begin
+        Check.IsLoginList(ApplicationArea(), 'second test');
     end;
 }
 

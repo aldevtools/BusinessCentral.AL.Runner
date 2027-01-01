@@ -1737,20 +1737,27 @@ pub(crate) fn test_session_company_open(
     skipped: &[al_vm::SkippedInstall],
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
-    let opened: Result<CompanyOpenWrites, NotOpened> = match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
-        s.opening_company = true;
-        s.group1_part_begins(al_vm::group1_sessions::Part::Open);
-        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
-        s.opening_company = false;
-        // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
-        // closes on every exit.
-        let end = s.store_mut().watch_window_end();
-        let mut wrote = opened?;
-        match wrote.partner_login.after_open(s, end, lowered) {
-            Some(why) => Err(why.into()),
-            None => Ok(wrote),
-        }
-    }) {
+    let opened: Result<CompanyOpenWrites, NotOpened> = match crate::runtime::watching_skipped_installs(
+        lowered,
+        session,
+        skipped,
+        crate::runtime::Assumed::Marked,
+        |s| {
+            s.opening_company = true;
+            s.group1_part_begins(al_vm::group1_sessions::Part::Open);
+            let opened =
+                al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
+            s.opening_company = false;
+            // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
+            // closes on every exit.
+            let end = s.store_mut().watch_window_end();
+            let mut wrote = opened?;
+            match wrote.partner_login.after_open(s, end, lowered) {
+                Some(why) => Err(why.into()),
+                None => Ok(wrote),
+            }
+        },
+    ) {
         (Ok(_), Some(why)) => Err(format!(
             "the code that runs when the test session opens the company (Company Triggers subscribers, the login) {why}"
         )
@@ -1758,7 +1765,8 @@ pub(crate) fn test_session_company_open(
         (opened, _) => opened,
     };
     let opened = opened?;
-    // Last: the company-open subscribers read the areas as before the step existed (what they read is not measured).
+    // Last: the company-open subscribers still read the empty text. BC gives them the list, but what they do with it
+    // would put the assumption on every test of the codeunit (`disabled-login-application-areas`, "As before").
     crate::login_areas::set_up(lowered, session);
     Ok(opened)
 }

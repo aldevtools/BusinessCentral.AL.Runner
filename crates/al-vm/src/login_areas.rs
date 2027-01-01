@@ -4,6 +4,7 @@
 //! failed does not change the next one. In every other run the test runner empties the areas before each test
 //! (corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
 //! Entry points: [`Session::login_set_areas`] (al-testrun login_areas.rs, after the login code ran),
+//! [`Session::keep_login_areas`] (the next Disabled codeunit, which starts from the `Baseline` of the one before),
 //! [`Session::start_test_areas`] (the runner, once before each test), [`Session::served_areas`] (the readers).
 
 use crate::Session;
@@ -32,6 +33,25 @@ impl Session {
             before_first_test: true,
             started_with: true,
         });
+    }
+
+    /// What the login of an earlier Disabled codeunit left (`Baseline`), taken out before this session's own login runs.
+    pub fn take_login_areas(&mut self) -> Option<LoginAreas> {
+        self.login_areas.take()
+    }
+
+    /// After this session's login: the Disabled codeunits of a run share one login in BC, so the list of the first one
+    /// (`earlier`) stays in force, also when a codeunit changed the setup rows since. It replaces what this session's own
+    /// login made of the rows as they are now. A codeunit under another isolation takes nothing.
+    pub fn keep_login_areas(&mut self, earlier: Option<LoginAreas>) {
+        if let (true, Some(earlier)) = (self.hub_disabled && self.isolation_from_hub, earlier) {
+            self.application_areas.clone_from(&earlier.list);
+            self.login_areas = Some(LoginAreas {
+                before_first_test: true,
+                started_with: true,
+                ..earlier
+            });
+        }
     }
 
     /// The areas a test starts with. The runner calls it once before each test.

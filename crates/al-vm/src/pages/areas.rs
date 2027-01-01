@@ -94,11 +94,6 @@ impl Session {
         // `reopened` `a;b;ERR(...)`, _OtherTags_, _FromEmpty_, AreasSetInTest_FewerTags_; issue 7001). Pinned on master as well by
         // corpus:"W2 Area Tests"/ChangeAfterOpen_OpenedBasic_ThenSuite (and its siblings) and
         // corpus:"LT AN Area Tests"/An06_AreaRemovedAfterOpen_SetValue, corpus:"LT AN Area Tests"/An06_AreaAddedAfterOpen_SetValue.
-        // Under the login's list such a control is on the page, as in every run before the list was served
-        // (`disabled-login-application-areas`, still to measure).
-        if st.borrow().areas_served.is_some() {
-            return Ok(());
-        }
         let Some(areas) = enabled(&st.borrow().areas) else {
             return Ok(());
         };
