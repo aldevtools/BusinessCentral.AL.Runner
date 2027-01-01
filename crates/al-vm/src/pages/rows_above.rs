@@ -91,7 +91,7 @@ impl Session {
         Ok(())
     }
 
-    /// A List over a temporary table that a test opens on a row other than the first of the view, after the rows from it on
+    /// A List over a temporary table that a test opens on the row OnOpenPage left Rec on (without OnFindRecord also the first of the view), after the rows from it on
     /// are read (assumption `temp-list-opens-from-rec`, al-runner issue 12438). Only the measured page shape: `Editable =
     /// false`, no SourceTableView but a `sorting` alone (that and a by-value Rec hand-on only with OnFindRecord), no tree repeater, part, page extension or event subscriber, OpenView,
     /// OnAfterGetRecord that sets neither Rec (a by-value hand-on to a codeunit procedure that only reads fields is no set) nor a header value, neither OnNextRecord nor OnAfterGetCurrRecord, primary key order and no filter.

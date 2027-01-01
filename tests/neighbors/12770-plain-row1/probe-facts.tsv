@@ -13,3 +13,10 @@ rows	45	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_NextPa
 move after the open	Last then Previous	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_LastThenPrevious
 move after the open	Next past the held rows	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_NextPastTheHeldRows
 rows	30	corpus-pr3075:"LT GF GoTo After Filter Tests"/PlainOpen_30Rows_RecOnRow1
+call after the open	GoToKey held	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_GoToKeyHeld
+call after the open	GoToKey unread	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_GoToKeyUnread
+call after the open	action	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_ActionNext
+call after the open	property read	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_PropertyNext
+walk before the call	no	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_GoToKeyHeld
+walk before the call	20 Next	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Walked_GoToKeyHeld
+call after the open	none	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_NextPastTheHeldRows
