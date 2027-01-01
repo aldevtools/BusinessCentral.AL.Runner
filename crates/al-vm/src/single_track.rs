@@ -566,7 +566,8 @@ pub struct MovedSingles {
     /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
     /// single instances they bind replace the ones its own login made, so they are its login's bindings.
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// `bindings` are not exactly those the earlier session's login left: one more, or one of them is gone.
+    /// The manual bindings live before the move were not exactly those the earlier session's login left: one more, or one
+    /// of them gone ([`Session::login_bindings_unchanged`]).
     binds_unlike_login: bool,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
@@ -590,7 +591,7 @@ impl MovedSingles {
         !self.bindings.is_empty()
     }
 
-    /// Whether the manual bindings that move are others than the ones the login of every session makes.
+    /// Whether the session the single instances leave had other manual bindings than the ones its login made.
     pub fn binds_unlike_login(&self) -> bool {
         self.binds_unlike_login
     }
@@ -628,8 +629,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
-        let login = self.events.login_bindings.iter();
-        let binds_unlike_login = !(bindings.iter().map(|b| b.instance.as_ptr())).eq(login.map(|l| l.as_ptr()));
+        // Every live binding counts, also one that does not move (a login's that a single instance holds in an array).
+        let binds_unlike_login = !self.login_bindings_unchanged();
         let login_bindings = (bindings.iter())
             .map(|b| &b.instance)
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))

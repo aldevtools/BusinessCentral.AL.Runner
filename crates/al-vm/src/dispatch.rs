@@ -966,9 +966,13 @@ impl Session {
     /// Base Application's "API - Upd. Ref. Fields Binder" binds "API - Update Referenced Fields" while API services are on
     /// (TestServerSettingContracts.al:34); the runtime runs that code only when it raises the login (al-testrun `login.rs`).
     pub(crate) fn only_login_bindings(&self) -> bool {
-        let live: Vec<_> = self.live_binding_instances().collect();
-        let login = &self.events.login_bindings;
-        live.is_empty() || (live.len() == login.len() && live.iter().zip(login).all(|(b, l)| Weak::ptr_eq(b, l)))
+        self.live_binding_instances().next().is_none() || self.login_bindings_unchanged()
+    }
+
+    /// Whether the live manual bindings are exactly the ones the test session's login left: none more, none gone.
+    pub(crate) fn login_bindings_unchanged(&self) -> bool {
+        let login = self.events.login_bindings.iter();
+        (self.live_binding_instances().map(Weak::as_ptr)).eq(login.map(Weak::as_ptr))
     }
 
     /// `BindSubscription(Codeunit)` (`bind`) and `UnbindSubscription(Codeunit)`; `new_declared_local`: see
@@ -1372,5 +1376,22 @@ mod login_binding_tests {
         let own = Rc::new(RefCell::new(Instance::default()));
         bind(&mut second, &own);
         assert!(!second.only_login_bindings());
+    }
+
+    // A login binding that no single instance holds directly (one holds it in an array) does not move, and is still the
+    // login's; a binding a test made counts wherever it is held, and so does a login binding that is gone.
+    #[test]
+    fn the_logins_bindings_are_compared_before_the_move() {
+        let unlike = |change: fn(&mut Session, &Inst)| {
+            let mut s = crate::session_fields::tests::session();
+            let (in_array, own) = (Rc::default(), Rc::default());
+            bind(&mut s, &in_array);
+            s.note_login_end();
+            change(&mut s, &own);
+            s.take_single_instances().binds_unlike_login()
+        };
+        assert!(!unlike(|_, _| ()));
+        assert!(unlike(bind));
+        assert!(unlike(|s, _| s.events.bindings.clear()));
     }
 }
