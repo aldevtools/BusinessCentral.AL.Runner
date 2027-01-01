@@ -1122,6 +1122,13 @@ impl Session {
         // A report without data items has no `DataItems` element (reports/Y14ReportSubstitute.al:225, :276, corpus
         // master). Without options as well the text is not pinned by a test.
         let items = if items.is_empty() {
+            if vetoed {
+                // corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave
+                let name = xml_escape(&o.name);
+                return Ok(format!(
+                    "{PARAMETERS_DECLARATION}<ReportParameters name=\"{name}\" id=\"{id}\" />"
+                ));
+            }
             if options.is_empty() {
                 return unsupported("the parameters of a report with no option and no data item (not pinned)");
             }
