@@ -130,8 +130,8 @@ impl Session {
                 Value::Codeunit(self.copy_instance(rc, copies))
             }
             Value::Record(r) => {
-                // The clone has no instances of its own yet (`TableGlobals::clone`).
-                let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                // The copy has no instances of its own yet (`TableGlobals::clone`).
+                let copy = Rc::new(RefCell::new(r.borrow().working_copy()));
                 for (object, inst) in r.borrow().globals.instances() {
                     let inst = self.copy_instance(&inst, copies);
                     copy.borrow().globals.set_instance(object, inst);
