@@ -270,8 +270,10 @@ report 50920 "UC Report" { ProcessingOnly = true; }
 "#;
 
 // The runtime writes rows of other tables itself along with some writes and calls of AL (al-vm `also_written.rs`, one case per
-// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write of the same table that takes no other table along leaves the reader running, and so does one of
-// a temporary record.
+// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write
+// of the same table that takes no other table along leaves the reader running, and so does one of a temporary record.
+// Where the stopped codeunit does not name the table, its reader runs: main's answer, which is not measured and is BC's
+// only when BC stops there too.
 #[test]
 fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
     let cases = [

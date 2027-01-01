@@ -1,4 +1,2 @@
 # key	entry
-UR Reads Child::RelatedTableOfARename_NotKnown	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, UR Stops Before Rename
-UR Reads User Property::UserPropertyAfterUserInsert_NotKnown	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, UR Stops Before User
 UR Reads Isolated::KeyTheRestSets_NotKnown	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, UR Stops Before Isolated

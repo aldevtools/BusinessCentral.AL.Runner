@@ -1025,8 +1025,13 @@ codeunit 50904 "OS State"
     SingleInstance = true;
     var Seen: Text;
     procedure Add(T: Text) begin Seen += T; end;
+}
+codeunit 50905 "OS Notes"
+{
+    trigger OnRun() var S: Codeunit "OS State"; begin S.Add('W'); end;
 }"#;
-    let reads = reads(&expect("J", "second"));
+    // After the key: the test run hands the instance on only to a codeunit that can use it.
+    let reads = reads(&format!("{} Codeunit.Run(50905);", expect("J", "second")));
     let after_quiet = format!("[Test] procedure Quiet() begin end;\n    {reads}");
     let run = |members: &str| {
         Case {

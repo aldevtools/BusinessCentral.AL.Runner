@@ -1,5 +1,6 @@
 // What the rest of a codeunit under Disabled isolation can change after it stopped, one stopped codeunit and its readers
-// each. No stopped codeunit names the table that its reader reads.
+// each. No stopped codeunit names the table that its reader reads, so those readers keep main's answer; the isolated
+// storage key that the rest sets is not known.
 
 table 78651 "UR Parent"
 {
@@ -76,7 +77,7 @@ codeunit 78651 "UR Reads Child"
     TestPermissions = Disabled;
 
     [Test]
-    procedure RelatedTableOfARename_NotKnown()
+    procedure RelatedTableOfARename_MainAnswer()
     var
         Child: Record "UR Child";
     begin
@@ -143,7 +144,7 @@ codeunit 78655 "UR Reads User Property"
     TestPermissions = Disabled;
 
     [Test]
-    procedure UserPropertyAfterUserInsert_NotKnown()
+    procedure UserPropertyAfterUserInsert_MainAnswer()
     var
         UserProperty: Record "User Property";
     begin
