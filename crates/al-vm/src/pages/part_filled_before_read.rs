@@ -138,12 +138,13 @@ impl Session {
         // A page handler does not set the dialog scope's `in_handler`: it raises `page_handler_depth`.
         let pages = self.ui_state.page_handler_depth;
         let in_handler = pages > 0;
-        // Code the runtime started above the test method, other than the page handlers: a dialog handler, a report handler,
-        // a trigger. Measured among them is only a test `Close()` in a Confirm or Message handler (corpus PR 3234).
-        let scope = self.ui_state.scope.as_ref();
-        let nested = scope.map(|s| self.ui_state.run_depth.saturating_sub(s.base + 1 + pages));
-        let dialog = scope.filter(|s| s.in_handler).and_then(|s| s.handling);
-        let closes_in_dialog = nested == Some(1)
+        // Handler functions running other than the page handlers: a dialog handler, a report handler, any other kind.
+        // Measured among them is only a test `Close()` in a Confirm or Message handler (corpus PR 3234).
+        let other_handlers = self.ui_state.handler_depth.saturating_sub(pages);
+        let dialog = (self.ui_state.scope.as_ref())
+            .filter(|s| s.in_handler)
+            .and_then(|s| s.handling);
+        let closes_in_dialog = other_handlers == 1
             && pages == 0
             && test_close
             && !via_action
@@ -152,10 +153,10 @@ impl Session {
             action == "OK" && (modal || !in_handler)
         } else {
             handler_end || (test_close && !modal && !in_handler)
-        } && (nested == Some(0) || closes_in_dialog);
+        } && (other_handlers == 0 || closes_in_dialog);
         if !measured {
             return unsupported(
-                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal, from the test method or (Close() only) a Confirm or Message handler (not pinned)",
+                "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal, outside any handler function, or (Close() only) in a Confirm or Message handler (not pinned)",
             );
         }
         for (_, child) in parts.iter().rev() {
