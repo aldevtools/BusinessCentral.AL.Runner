@@ -78,6 +78,9 @@ pub struct RaisedBy {
     /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
     /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
     pub handler: bool,
+    /// Whether the use of an interface value that holds no implementation raised it: its read, its search in a List, a call
+    /// on it ([`unset_interface`]). A TryFunction traps it in its arguments (al-vm `exec/run.rs` `op_try_args`).
+    pub unset_interface: bool,
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
@@ -429,6 +432,17 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
         exception,
         ..Default::default()
     })))
+}
+
+/// Marks the error of `r` as raised by the use of an unset interface value ([`RaisedBy::unset_interface`]).
+pub fn unset_interface<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    r.map_err(|s| match s {
+        Signal::Error(mut e) => {
+            e.raised_by.unset_interface = true;
+            Signal::Error(e)
+        }
+        other => other,
+    })
 }
 
 /// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).

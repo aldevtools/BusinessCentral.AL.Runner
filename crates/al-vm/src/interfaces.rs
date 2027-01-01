@@ -27,6 +27,10 @@ fn not_initialized() -> Signal {
         code: "InvalidOperation".into(),
         call_stack: String::new(),
         origin: al_builtins::native::ErrorOrigin::SameText,
+        raised_by: al_builtins::native::RaisedBy {
+            unset_interface: true,
+            ..Default::default()
+        },
         ..Default::default()
     }))
 }
