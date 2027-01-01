@@ -134,6 +134,8 @@ fn baseline_diff(fx: &Fixture, report: &Path) -> (i32, String) {
             "--bc-version",
             "29",
             "--baseline-diff",
+            // The regression check does not fail the run: exit 1 comes from the pass-loss table alone.
+            "--no-ratchet",
             "--pass-loss-before",
         ])
         .arg(before.path().join("pass-rate.json"))
@@ -174,7 +176,10 @@ fn a_contradicted_case_never_counts_as_a_pass() {
     let fx = contradicted(&ALL);
     let dir = tempfile::tempdir().unwrap();
     let report = dir.path().join("report.json");
-    let (_, out) = baseline_diff(&fx, &report);
+    let (code, out) = baseline_diff(&fx, &report);
+    // Listed at the old pin, so it was no pass and nothing is lost.
+    std::assert_eq!(code, 1, "the other case, NeedsApp_One, is not listed: {out}");
+    assert!(out.contains("1 blocking (1 true pass(es), 0 flagged pass(es)"), "{out}");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     let count = |k: &str| v["overall"][k].as_u64();
     assert_eq!(
