@@ -110,7 +110,17 @@ codeunit 50104 "NB OC Ran"
                 Ok := StartSession(Id, Codeunit::"NB OC Nothing", 'CRONUS International Ltd.');
             'DELHOME':
                 DeleteTestCompany();
+            'DELOWN':
+                DeleteOwnCompanyThroughABlank();
         end;
+    end;
+
+    local procedure DeleteOwnCompanyThroughABlank()
+    var
+        Company: Record Company;
+    begin
+        Company.Name := 'NB Other Co ';
+        Company.Delete();
     end;
 
     local procedure DeleteTestCompany()
@@ -431,6 +441,44 @@ codeunit 50100 "NB OC Tests"
         DepArm.Insert();
         Commit();
         if StartSession(Id, Codeunit::"NB OC Nothing", Other()) then;
+    end;
+
+    [Test]
+    procedure Delete_Own_Company_Through_A_Blank()
+    var
+        Id: Integer;
+    begin
+        Prepare('DELOWN');
+        if StartSession(Id, Codeunit::"NB OC Ran", Other()) then;
+    end;
+
+    [Test]
+    procedure Delete_Through_A_Blank_Then_Start()
+    var
+        Company: Record Company;
+        Id: Integer;
+    begin
+        Prepare('PLAIN');
+        Company.Name := Other() + ' ';
+        Company.Delete();
+        Commit();
+        Clear(Company);
+        Company.Name := Other();
+        Company.Insert();
+        Commit();
+        Expect(StartSession(Id, Codeunit::"NB OC Ran", Other()),
+            'true||open NB Other Co 1|run NB Other Co NB Other Co 2 [] settings CRONUS International Ltd.|CRONUS International Ltd. [home;] session;');
+    end;
+
+    // The Microsoft platform tables with media rows hold the company name too, so this rename stops there as on main.
+    [Test]
+    procedure Rename_Through_A_Blank()
+    var
+        Company: Record Company;
+    begin
+        Prepare('PLAIN');
+        Company.Name := Other() + ' ';
+        Company.Rename('NB Renamed');
     end;
 
     [Test]

@@ -501,8 +501,21 @@ const REMAKE: &str = "C.Get('My Company'); C.Delete(); C.Init(); C.Name := 'My C
 /// [`read_in_my_company`] after the statements `first` (`C`: the Company table), on a run that knows its database for one
 /// of W1 (`w1`) or not.
 fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -> (Outcome, Vec<&'static str>) {
+    read_installed("", first, base, name, bc, w1)
+}
+
+/// [`read_after`] with further objects of the app under test, which run as it installs.
+fn read_installed(
+    objects: &str,
+    first: &str,
+    base: &str,
+    name: &str,
+    bc: Option<&str>,
+    w1: bool,
+) -> (Outcome, Vec<&'static str>) {
     let main = format!(
         "{COMPANY_TABLE}
+        {objects}
         codeunit 60102 T {{ Subtype = Test;
             [Test] procedure Read() var C: Record Company; R: Record \"{name}\"; begin
                 {first}
@@ -580,21 +593,27 @@ fn a_session_starts_in_a_remade_company_and_not_in_a_deleted_one() {
 }
 
 // A delete through a name with trailing blanks deletes the company's row, and its rows go with it: the company made again
-// starts empty (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession). A rename through such a
-// name takes the rows to the new name (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt).
+// starts empty. A rename through such a name takes the rows to the new name. Assumption
+// `company-row-name-trailing-blank` (corpus-pr3235:"Probe Chg Company Blank Name"): such a pass is marked.
 #[test]
 fn a_company_named_with_trailing_blanks_loses_or_moves_its_rows() {
+    let marked = |marks: &[&str]| marks.contains(&"company-row-name-trailing-blank");
     let written = "L.ChangeCompany('My Company'); L.Insert(); Commit(); C.Name := 'My Company ';";
     let again = "C.Init(); C.Name := 'My Company'; C.Insert(); Commit(); L.Reset();";
     let counted = "StartSession(Id, Codeunit::Counting, 'My Company'); S.Get('0');";
     let reference = "R.Open(Database::Company); R.Field(1).Value := 'My Company '; R.Delete();";
     for gone in ["C.Delete();", "C.Delete(true);", "C.Rename('Moved');", reference] {
-        let (o, _) = start_sessions(&format!("{written} {gone} {again} {counted}"));
+        let (o, marks) = start_sessions(&format!("{written} {gone} {again} {counted}"));
         assert_eq!(o, Outcome::Pass, "{gone}");
+        assert!(marked(&marks), "{gone}: {marks:?}");
     }
     let moved = "L.ChangeCompany('Moved'); if L.Count() <> 1 then Error('moved %1', L.Count());";
-    let (o, _) = start_sessions(&format!("{written} C.Rename('Moved'); {moved}"));
+    let (o, marks) = start_sessions(&format!("{written} C.Rename('Moved'); {moved}"));
     assert_eq!(o, Outcome::Pass);
+    assert!(marked(&marks), "{marks:?}");
+    let exact = "C.Name := 'My Company'; C.Delete();";
+    let (o, marks) = start_sessions(exact);
+    assert_eq!((o, marked(&marks)), (Outcome::Pass, false), "{marks:?}");
 }
 
 // The test session keeps what it did with its own company's row under a name with trailing blanks: the row goes, the rows
@@ -763,6 +782,22 @@ fn a_my_company_that_al_code_deleted_is_not_answered_by_the_sweep() {
     let undone = format!("asserterror begin {REMAKE} Error('undone'); end;");
     let (o, marks) = read_after(&undone, &base_table(402, ""), "Some Table", Some("28.5"), true);
     assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
+}
+
+// Install code that runs in "My Company" deletes or renames that company through a name with trailing blanks, and a row
+// takes the name again: a swept table there stays refused, as for the exact name.
+#[test]
+fn install_code_of_my_company_that_deletes_it_through_a_blank_leaves_the_sweep_unanswered() {
+    for gone in ["C.Delete();", "C.Rename('Old');"] {
+        let install = format!(
+            "codeunit 60130 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() var C: Record Company; begin
+                if CompanyName() <> 'My Company' then exit;
+                C.Name := 'My Company '; {gone} C.Init(); C.Name := 'My Company'; C.Insert(); end; }}"
+        );
+        let table = base_table(402, "");
+        let (o, _) = read_installed(&install, "", &table, "Some Table", Some("28.5"), true);
+        assert!(refused_as_not_known(&o), "{gone}: {o:?}");
+    }
 }
 
 /// A table of the app under the id of Base Application that has nothing but a key.

@@ -32,3 +32,9 @@ NB OC Tests::Area_In_Started_Session	ASSUMED company-open-pending-transaction,ra
 NB OC Tests::Area_In_Started_Session	ASSUMED company-open-pending-transaction,ran-after-refused-step,started-session-company-open,started-session-host-values,started-session-other-company (corpus PR 2924, 2935)	29
 NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test session in which a record error was built in English	28
 NB OC Tests::German_Record_Error_In_Started_Session	REFUSED StartSession under Disabled test isolation: a session in another company in a test session in which a record error was built in English	29
+NB OC Tests::Delete_Own_Company_Through_A_Blank	REFUSED Delete of the session company's row in the Company table	28
+NB OC Tests::Delete_Own_Company_Through_A_Blank	REFUSED Delete of the session company's row in the Company table	29
+NB OC Tests::Delete_Through_A_Blank_Then_Start	ASSUMED company-open-pending-transaction,company-row-name-trailing-blank,ran-after-refused-step,started-session-company-open,started-session-other-company (corpus PR 2924, 2935, 3235)	28
+NB OC Tests::Delete_Through_A_Blank_Then_Start	ASSUMED company-open-pending-transaction,company-row-name-trailing-blank,ran-after-refused-step,started-session-company-open,started-session-other-company (corpus PR 2924, 2935, 3235)	29
+NB OC Tests::Rename_Through_A_Blank	REFUSED Media: only a read of one ID is pinned	28
+NB OC Tests::Rename_Through_A_Blank	REFUSED Media: only a read of one ID is pinned	29

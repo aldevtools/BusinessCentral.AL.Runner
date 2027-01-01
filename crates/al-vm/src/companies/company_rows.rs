@@ -7,6 +7,7 @@
 //! `after_company_row_rename`.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation::without_trailing_blanks;
 use al_builtins::native::{Signal, text_of, unsupported};
 use al_builtins::value::Value;
@@ -44,11 +45,22 @@ impl Session {
         Ok(())
     }
 
+    /// The company whose data a Delete or Rename that went through takes along. A name with trailing blanks is assumption
+    /// `company-row-name-trailing-blank`.
+    fn company_acted_on<'a>(&self, spelled: &'a str) -> &'a str {
+        let name = self.company_of_row(spelled);
+        if name != spelled {
+            assume(Assumption::CompanyRowNameTrailingBlank);
+        }
+        name
+    }
+
     /// After a Company row went: the company's rows are gone.
     pub(crate) fn after_company_row_delete(&mut self, row: &[Value]) {
         let spelled = spelled(row);
-        let name = self.company_of_row(&spelled);
-        self.note_company_gone(name);
+        let name = self.company_acted_on(&spelled);
+        // The mark only keeps a refusal, so it also covers the row `company_of_row` leaves as spelled.
+        self.note_company_gone(without_trailing_blanks(&spelled));
         self.store.drop_company(name);
         self.forget_full_copy(name);
     }
@@ -83,8 +95,8 @@ impl Session {
     /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212).
     pub(crate) fn after_company_row_rename(&mut self, old: &[Value], new: &[Value]) {
         let (from, to) = (spelled(old), spelled(new));
-        let from = self.company_of_row(&from);
-        self.note_company_gone(from);
+        self.note_company_gone(without_trailing_blanks(&from));
+        let from = self.company_acted_on(&from);
         self.store.rename_company(from, &to);
         if self.forget_full_copy(from) {
             self.full_copies.insert(to);

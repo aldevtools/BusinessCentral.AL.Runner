@@ -17,3 +17,5 @@ new session ends	with an error	NOT MEASURED a standalone app only, no corpus tes
 read known to be wrong in the test session so far	none	corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_ORDER
 read known to be wrong in the test session so far	ApplicationArea() empty	NOT MEASURED the read is wrong on main (issue 12841): refused
 read known to be wrong in the test session so far	record error under another language	NOT MEASURED the text is wrong on main (issue 11772): refused
+Company row name in Delete or Rename	trailing blank	corpus-pr3235:"Probe Chg Company Blank Name"/DeleteAndRename_ThroughANameWithATrailingBlank_ActOnTheCompany
+Company row name in Delete or Rename	exact	corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt
