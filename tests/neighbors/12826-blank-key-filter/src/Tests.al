@@ -190,11 +190,35 @@ codeunit 50101 "NB Tests"
 
     [Test]
     [HandlerFunctions('NumH')]
-    procedure Unchanged_IntegerKeyWithOnValidate()
+    procedure Served_IntegerKeyWithOnValidate()
     var
         N: Record "NB Num";
     begin
         Init(0);
+        N.SetRange(No, 7);
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=7;');
+    end;
+
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Served_IntegerKeyNamedTwice()
+    var
+        N: Record "NB Num";
+    begin
+        Init(0);
+        N.SetFilter(No, '7|7');
+        Page.RunModal(Page::"NB Num List", N);
+        Expect('val=7;qc=7;');
+    end;
+
+    [Test]
+    [HandlerFunctions('NumH')]
+    procedure Served_IntegerKeyDateErrorIsHeld()
+    var
+        N: Record "NB Num";
+    begin
+        Init(6);
         N.SetRange(No, 7);
         Page.RunModal(Page::"NB Num List", N);
         Expect('val=7;qc=7;');
@@ -207,10 +231,46 @@ codeunit 50101 "NB Tests"
     var
         N: Record "NB Num";
     begin
-        Init(6);
+        Init(7);
         N.SetRange(No, 7);
         Page.RunModal(Page::"NB Num List", N);
         Expect('val=7;qc=0;');
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetH')]
+    procedure Served_WorksheetWithACodeFilter()
+    var
+        C: Record "NB Code";
+    begin
+        Init(0);
+        C.SetRange("Code", 'D');
+        Page.RunModal(Page::"NB Sheet", C);
+        Expect('val=D;qc=D;');
+    end;
+
+    // main does not run this: an unmeasured error of the Code key's OnValidate at the landing of a Worksheet.
+    [Test]
+    [HandlerFunctions('SheetH')]
+    procedure Unchanged_WorksheetUnmeasuredError()
+    var
+        C: Record "NB Code";
+    begin
+        Init(7);
+        C.SetRange("Code", 'D');
+        Page.RunModal(Page::"NB Sheet", C);
+        Expect('val=D;qc=;');
+    end;
+
+    [Test]
+    [HandlerFunctions('BareRowGoneH')]
+    procedure Unchanged_GoToKeyAfterTheRowIsGone()
+    begin
+        Init(0);
+        L."Doc No." := 'D';
+        L.Insert();
+        Page.RunModal(Page::"NB Bare", L);
+        Expect('Yes;');
     end;
 
     [Test]
@@ -233,10 +293,26 @@ codeunit 50101 "NB Tests"
         Expect('No;');
     end;
 
-    // GetRecord of the page variable hands back main's blank record, also where the page's Rec took the filter value.
+    // GetRecord of the page variable gives the filter value after OK only.
     [Test]
     [HandlerFunctions('ListH')]
-    procedure Unchanged_GetRecordOfPageWithCode()
+    procedure Served_GetRecordOfPageWithCode()
+    var
+        P: Page "NB List";
+        R: Record "NB Line";
+    begin
+        Init(0);
+        L.SetRange("Doc No.", 'D');
+        P.SetTableView(L);
+        P.RunModal();
+        P.GetRecord(R);
+        if R."Doc No." <> 'D' then
+            Error('read "%1"', R."Doc No.");
+    end;
+
+    [Test]
+    [HandlerFunctions('ListCloseH')]
+    procedure Unchanged_GetRecordAfterClose()
     var
         P: Page "NB List";
         R: Record "NB Line";
@@ -273,7 +349,7 @@ codeunit 50101 "NB Tests"
         Init(0);
         L.SetRange("Doc No.", 'D');
         Page.RunModal(Page::"NB With Part", L);
-        Expect('qc=;');
+        Expect('qc=D;');
     end;
 
     [Test]
@@ -352,6 +428,31 @@ codeunit 50101 "NB Tests"
     [ModalPageHandler]
     procedure NumH(var P: TestPage "NB Num List")
     begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure SheetH(var P: TestPage "NB Sheet")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure ListCloseH(var P: TestPage "NB List")
+    begin
+        P.CloseIt.Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure BareRowGoneH(var P: TestPage "NB Bare")
+    var
+        R: Record "NB Line";
+    begin
+        R.DeleteAll();
+        if P.First() then;
+        R."Doc No." := 'D';
+        R.Insert();
+        Log.Add(Format(P.GoToKey('D')));
         P.OK().Invoke();
     end;
 

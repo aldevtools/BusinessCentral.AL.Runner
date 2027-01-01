@@ -88,13 +88,18 @@ codeunit 50100 "NB Log"
         end;
     end;
 
-    // An error whose code no cell of the landing measures.
-    procedure FailUnmeasured()
+    // Mode 6: DateInvalid, held. Mode 7: InvalidFilterExpression, a code no cell of the landing measures.
+    procedure FailInValidate()
     var
+        Num: Record "NB Num";
         Span: Integer;
     begin
-        if Mode = 6 then
-            Span := Today() - 0D;
+        case Mode of
+            6:
+                Span := Today() - 0D;
+            7:
+                Num.SetFilter(No, 'abc');
+        end;
     end;
 
     local procedure InsertExisting()
@@ -177,7 +182,7 @@ table 50107 "NB Num"
                 Log: Codeunit "NB Log";
             begin
                 Log.Add('val=' + Format(No));
-                Log.FailUnmeasured();
+                Log.FailInValidate();
             end;
         }
     }
@@ -185,6 +190,42 @@ table 50107 "NB Num"
     {
         key(PK; No) { Clustered = true; }
     }
+}
+
+table 50108 "NB Code"
+{
+    fields
+    {
+        field(1; "Code"; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Log: Codeunit "NB Log";
+            begin
+                Log.Add('val=' + "Code");
+                Log.FailInValidate();
+            end;
+        }
+    }
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+page 50110 "NB Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB Code";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field("Code"; Rec."Code") { ApplicationArea = All; } } } }
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('qc=' + Rec."Code");
+        exit(true);
+    end;
 }
 
 page 50106 "NB Arm List"
@@ -246,6 +287,7 @@ page 50100 "NB List"
     SourceTable = "NB Line";
     InsertAllowed = false;
     layout { area(Content) { repeater(R) { field(Flag; Rec.Flag) { ApplicationArea = All; } } } }
+    actions { area(Processing) { action(CloseIt) { ApplicationArea = All; trigger OnAction() begin CurrPage.Close(); end; } } }
     trigger OnNewRecord(BelowxRec: Boolean)
     var
         Log: Codeunit "NB Log";

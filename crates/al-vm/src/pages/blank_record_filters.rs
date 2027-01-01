@@ -1,4 +1,4 @@
-//! The blank record of a List or ListPlus without the new-row line, opened over an empty view that has filters (al-runner issue
+//! The blank record of a List, Worksheet or ListPlus without the new-row line, opened for edit over an empty view (al-runner issue
 //! 12826, corpus PR 3217 and corpus PR 3239 tests/al-language/pages/blank-record-key-filter; assumption `blank-record-key-filter`).
 //! `blank_record.rs` owns the count of landings and calls in here through `lands_by_filters` and `land_filtered_record`.
 //!
