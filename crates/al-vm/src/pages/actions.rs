@@ -3241,7 +3241,9 @@ pub(super) fn action_error_code(e: &AlError) -> String {
         "DB:RecordNotFound" => "TestWrapped:CSideRecordNotFound".into(),
         "DB:RecordExists" if message.starts_with("The record in table ") => "TestWrapped:CSideDuplicateKey".into(),
         // Only the raise of that assumption (`Session::changed_since_free_read_error`): no other DB:RecordChanged has a cell.
-        "DB:RecordChanged" if e.code_read_hit == Some(Assumption::StaleWriteAfterFreeRead) => {
+        "DB:RecordChanged"
+            if e.code_read_hit == Some(al_builtins::assumptions::Assumption::StaleWriteAfterFreeRead) =>
+        {
             "TestWrapped:CSide".into()
         }
         c if c.starts_with("TestWrapped") || c == al_builtins::native::UNPINNED_ERROR => c.into(),

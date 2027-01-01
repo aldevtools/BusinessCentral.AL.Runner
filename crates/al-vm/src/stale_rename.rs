@@ -23,7 +23,6 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
 use crate::rename::References;
 use crate::state::TxWriteKind;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{DirtyBase, RowOrigin, RtType, Value};
 use al_data::{AccessContext, CodeStorage, Store, TableDef};
