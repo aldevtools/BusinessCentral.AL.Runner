@@ -422,7 +422,7 @@ impl Session {
 
     /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
     /// the cells have: no rollback, another LockTimeout or company. Never on the TestRunnerHub: BC accepts some of these writes
-    /// there and raises others (al-runner issue 12897), so every one keeps the answer of a buffer no Commit left behind. Each
+    /// there and raises others (al-runner issue 12942), so every one keeps the answer of a buffer no Commit left behind. Each
     /// raise of a write over a changed committed row asks this function.
     fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
         let r = rec.borrow();

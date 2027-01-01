@@ -1,6 +1,6 @@
 //! A write over a committed row that another variable changed since the read (al-vm `records/stale_rule.rs`): it raises
 //! through BC's page runner, also right after a `TransactionModel::None` test whose write was refused. In a codeunit that runs
-//! on the TestRunnerHub the runner writes, without the assumption's flag (al-runner issue 12897). No corpus case can show the
+//! on the TestRunnerHub the runner writes, without the assumption's flag (al-runner issue 12942). No corpus case can show the
 //! second half: BC raises some of those writes.
 
 use al_builtins::assumptions::Assumption;
