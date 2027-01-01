@@ -327,7 +327,7 @@ impl Session {
         let r = rec.borrow();
         super::value_read::column_read(&self.engine, r.table as usize, pos);
         assumed_value_read(&r.fields, pos);
-        r.fields[pos].clone()
+        self.value_out(r.table, &r.fields, pos)
     }
 
     /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on

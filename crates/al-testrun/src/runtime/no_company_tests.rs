@@ -481,3 +481,33 @@ fn a_flowfield_with_no_company_that_no_cell_measures_keeps_the_answer_of_field_r
         assert_eq!(o[0].1, Outcome::Pass, "{field} {o:?}");
     }
 }
+
+// GetLastErrorCode of the error a blank-company read raises is DB:Ok (assumption `no-company-read-error-code`); the error
+// of a CalcFields is not measured and refuses.
+#[test]
+fn the_error_code_of_a_read_with_no_company_is_answered() {
+    let o = outcomes(&format!(
+        "{TABLES}
+        codeunit 60907 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerDatabase() var D: Record Db; begin
+                D.K := 'CODE'; if TryCount() then D.Info := 'ok' else D.Info := CopyStr(GetLastErrorCode(), 1, 250); D.Insert(); end;
+            [TryFunction] local procedure TryCount() var P: Record Plain; begin if P.Count() = 0 then; end; }}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure Code() var D: Record Db; begin D.Get('CODE'); if D.Info <> 'DB:Ok' then Error('code: %1', D.Info); end; }}"
+    ));
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    let calc_fields = format!(
+        "{SORTED}
+        codeunit 60908 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerDatabase() var D: Record Db; begin
+                if TryCalc() then D.Info := 'ok' else D.Info := CopyStr(GetLastErrorCode(), 1, 250); D.Insert(); end;
+            [TryFunction] local procedure TryCalc() var H: Record Head; begin H.K := 'A'; H.CalcFields(SharedByOwn); end; }}
+        codeunit 60102 T {{ Subtype = Test; [Test] procedure Code() var D: Record Db; begin if D.Get('') then; end; }}"
+    );
+    let o = super::tests::after_refused_of(&calc_fields, "T");
+    let note = o[0].3.as_ref();
+    assert!(
+        note.is_some_and(|n| n.contains("could not run: GetLastErrorCode")),
+        "{o:?}"
+    );
+}

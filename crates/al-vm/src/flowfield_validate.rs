@@ -392,7 +392,7 @@ impl Session {
                 ir::CalcValue::Field(q) => {
                     let parent = &schema.fields[*q];
                     let v = if parent.stored {
-                        rec.borrow().fields[*q].clone()
+                        self.record_value_out(rec, *q)
                     } else if code(&parent.ty) && code(sty) {
                         self.check_calc_field(t.object as usize, *q)?;
                         self.calc_value(rec, *q)?

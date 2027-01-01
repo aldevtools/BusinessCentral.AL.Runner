@@ -58,17 +58,17 @@ fn session_unique_id(session_id: i32) -> [u8; 16] {
     g
 }
 
-pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn session_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     set!(r, t, 1, Value::Integer(i.session_id));
     set!(r, t, 2, Value::Text(i.user_id.clone().into()));
     set!(r, t, 3, Value::Boolean(true));
-    set!(r, t, 5, Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1));
+    set!(r, t, 5, Value::Time(login_millis.rem_euclid(MS_PER_DAY) + 1));
     set!(
         r,
         t,
         6,
-        Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false)
+        Value::Date((login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false)
     );
     set!(r, t, 16, Value::Text(DATABASE_NAME.into()));
     set!(r, t, 17, Value::Text(client_type_ordinal(i.client_type).1.into()));
@@ -87,7 +87,7 @@ pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     r
 }
 
-pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn active_session_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     set!(r, t, 1, Value::Guid(i.user_sid));
     set!(r, t, 2, Value::Integer(i.instance_id));
@@ -97,7 +97,7 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
     set!(r, t, 5, Value::Text(i.host_name.clone().into()));
     set!(r, t, 6, Value::Text(i.user_id.clone().into()));
     set!(r, t, 7, option(t, 7, client_type_ordinal(i.client_type).0));
-    set!(r, t, 9, crate::hostvalues::datetime_of_unix_millis(i.login_millis));
+    set!(r, t, 9, crate::hostvalues::datetime_of_unix_millis(login_millis));
     set!(r, t, 10, Value::Text(DATABASE_NAME.into()));
     set!(r, t, 11, Value::Guid(session_unique_id(i.session_id)));
     r
@@ -109,13 +109,13 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
 /// Active Session row, server port 7085, management port 7086, Status 0 (Started), "Last Tenant Config Version" 0 and
 /// a "Last Active" that is set and not after the current time. Its value is the session's start here: only that rule is
 /// pinned, so a test that compares it with another time can differ from BC (docs/probes-needed.md).
-pub(super) fn server_instance_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn server_instance_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     set!(r, t, 1, Value::Integer(i.instance_id));
     set!(r, t, 2, Value::Text("MicrosoftDynamicsNavServer".into()));
     // The texts of `active_session_row` columns 5 and 4.
     set!(r, t, 3, Value::Text(i.host_name.clone().into()));
-    set!(r, t, 4, crate::hostvalues::datetime_of_unix_millis(i.login_millis));
+    set!(r, t, 4, crate::hostvalues::datetime_of_unix_millis(login_millis));
     set!(r, t, 5, Value::Text(SERVER_INSTANCE_NAME.into()));
     set!(r, t, 6, Value::Integer(7085));
     set!(r, t, 7, Value::Integer(7086));

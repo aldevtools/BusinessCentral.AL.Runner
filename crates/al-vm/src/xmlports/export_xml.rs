@@ -927,7 +927,7 @@ impl Session {
             self.ret_used = false;
             self.record_op(RecordOp::CalcFields, &rec, &mut [Value::Integer(pos as i32)])?;
         }
-        let v = rec.borrow().fields[pos].clone();
+        let v = self.record_value_out(&rec, pos);
         {
             let r = rec.borrow();
             crate::platform::value_read::column_read(&self.engine, r.table as usize, pos);

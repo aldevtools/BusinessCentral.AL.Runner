@@ -408,3 +408,64 @@ fn a_per_company_table_from_the_per_database_part_is_refused() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A second table the install code inserts into after the load, and a test that reads both stamps.
+const STAMPS: &str = r#"
+table 50204 "LD Note"
+{
+    fields { field(1; No; Integer) { } }
+    keys { key(PK; No) { Clustered = true; } }
+}
+
+codeunit 50205 "LD Stamp Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure LoadedAndInsertedRowsAreOlderThanTheSession()
+    var Row: Record "LD Row"; Note: Record "LD Note"; Started: DateTime;
+    begin
+        Started := CurrentDateTime();
+        Row.FindFirst();
+        Note.FindFirst();
+        if Started - Row.SystemCreatedAt < 59 * 60000 then
+            Error('loaded %1 ms before', Started - Row.SystemCreatedAt);
+        if Note.SystemCreatedAt <= Row.SystemCreatedAt then
+            Error('inserted %1 ms after the loaded row', Note.SystemCreatedAt - Row.SystemCreatedAt);
+        if Started - Note.SystemCreatedAt < 59 * 60000 then
+            Error('inserted %1 ms before', Started - Note.SystemCreatedAt);
+    end;
+}
+"#;
+
+// ADR-045 amendment 2026-12-24: package data rows and the rows install code inserts after them are stamped on the clock
+// of the install code, which runs before the test session logs in (assumption `install-logs-in-before-tests`).
+#[test]
+fn loaded_and_inserted_install_rows_are_stamped_before_the_test_session() {
+    let load = "NavApp.LoadPackageData(Database::\"LD Row\");";
+    let src = DATA_SRC.replace(
+        &format!("var Row: Record \"LD Row\";\n    begin\n        if Row.IsEmpty() then\n            {load}"),
+        &format!(
+            "var Row: Record \"LD Row\"; Note: Record \"LD Note\";\n    begin\n        if Row.IsEmpty() then\n            {load}\n        Note.Insert();"
+        ),
+    );
+    assert!(src.contains("Note.Insert();"));
+    let apps = vec![AppSource {
+        id: "11111111-1111-1111-1111-111111111009".into(),
+        name: "LD".into(),
+        dependencies: Vec::new(),
+        files: vec![("f.al".into(), format!("{src}{STAMPS}"))],
+    }];
+    let manifest = al_testrun::runtime::Manifest {
+        package_data: true,
+        package_data_files: vec![("TAB50200.navxdata".into(), data_file(&[("A1", "alpha", 5, D2022, 1)]))],
+        ..Default::default()
+    };
+    let kinds = vec![al_sema::AppKind::Workspace];
+    let rt = CorpusRuntime::run_for_apps(apps, kinds, &[manifest], &Default::default(), None, Default::default());
+    let out = rt.first_outcome(&CaseId {
+        codeunit: 50205,
+        name: "LoadedAndInsertedRowsAreOlderThanTheSession".into(),
+    });
+    assert_eq!(out, Outcome::Pass);
+}

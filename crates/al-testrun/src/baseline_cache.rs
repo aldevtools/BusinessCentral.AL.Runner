@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 /// The first bytes of a file: what it is and which layout it has. Layout 8: a Text or Code with half of a surrogate
 /// pair has a form of its own (al-builtins `value_codec`, issue 9202). Layout 9: a login record's assumption marks
 /// take one word per 64 registry entries (`HitBits`), so a file from a binary with another registry size is not read.
-const MAGIC: &[u8; 8] = b"ALBRUN\0\x0a";
+/// Layout 11: the tables `DataTransfer.CopyRows` wrote (`BaselineRun::copied_into`).
+const MAGIC: &[u8; 8] = b"ALBRUN\0\x0b";
 
 /// The extension of the entry files (the layers have `alcc`, the source index `alci`).
 pub const EXTENSION: &str = "albr";
@@ -125,6 +126,8 @@ pub fn encode(run: &BaselineRun, started_at: i64) -> Option<Vec<u8>> {
             marks.iter().for_each(|&t| put_u32(&mut out, t));
         }
     }
+    put_u32(&mut out, run.copied_into.len() as u32);
+    run.copied_into.iter().for_each(|&t| put_u32(&mut out, t));
     put_u8(&mut out, u8::from(run.read_resources));
     put_u8(&mut out, 1);
     let baseline = run.baseline.to_bytes()?;
@@ -193,6 +196,7 @@ pub fn decode(bytes: &[u8]) -> Option<(BaselineRun, i64)> {
         1 => Some((0..r.u32()?).map(|_| r.u32()).collect::<Option<_>>()?),
         _ => return None,
     };
+    let copied_into = (0..r.u32()?).map(|_| r.u32()).collect::<Option<_>>()?;
     let read_resources = r.u8()? != 0;
     if r.u8()? != 1 {
         return None;
@@ -211,6 +215,7 @@ pub fn decode(bytes: &[u8]) -> Option<(BaselineRun, i64)> {
             entered: Vec::new(),
             login,
             company_triggers_marks,
+            copied_into,
             read_resources,
         },
         started_at,
@@ -416,6 +421,7 @@ mod tests {
                     ),
             }],
             company_triggers_marks: Some([4u32, 9].into_iter().collect()),
+            copied_into: [7u32].into_iter().collect(),
             read_resources: true,
         }
     }
@@ -429,6 +435,7 @@ mod tests {
             a.total,
             &a.login,
             &a.company_triggers_marks,
+            &a.copied_into,
             a.read_resources,
             a.baseline.to_bytes(),
         ) == (
@@ -439,6 +446,7 @@ mod tests {
             b.total,
             &b.login,
             &b.company_triggers_marks,
+            &b.copied_into,
             b.read_resources,
             b.baseline.to_bytes(),
         )

@@ -48,6 +48,7 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use hostvalues::INSTALL_LEAD_MS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
@@ -326,6 +327,9 @@ pub struct Engine {
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
     /// A session read the resource files of an app (`NavApp.GetResourceAsText` and the like).
     pub resources_read: std::sync::atomic::AtomicBool,
+    /// The most milliseconds a session of the run logged in later than it was made, because the install code it started from
+    /// ran longer than its lead (`Session::log_in_after_install`); the run says so. Set back to 0 for a kept engine's next run.
+    pub tests_start_late_ms: std::sync::atomic::AtomicI64,
     /// A session made a `DotNet` call that may answer from more than its arguments (`dotnet::pure`): files,
     /// environment variables, the machine's clock, the assemblies of `--dotnet-assembly-dir`. That is outside the
     /// program, so an install baseline whose code made one is not kept on disk (al-testrun `baseline_cache`).
@@ -616,6 +620,7 @@ impl Engine {
             unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -672,6 +677,7 @@ impl Engine {
             unsourced_objects: Default::default(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -744,6 +750,7 @@ impl Engine {
             unsourced_objects,
             resource_overrides,
             resources_read,
+            tests_start_late_ms,
             dotnet_called,
             test_data,
             license,
@@ -798,6 +805,7 @@ impl Engine {
             Err(e) => e.into_inner().clear(),
         }
         *resources_read.get_mut() = false;
+        *tests_start_late_ms.get_mut() = 0;
         *dotnet_called.get_mut() = false;
         *test_data = None;
         *license = None;
@@ -1178,6 +1186,8 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The last search for stamps of install code (install_facts.rs).
+    stamp_scan: Option<install_facts::StampScan>,
     /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
     /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
     pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
@@ -1521,7 +1531,7 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let event_stats = Rc::new(platform::EventStats::default());
+        let event_stats = hostvalues::new_event_stats(&host);
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = testdata::restored_sequences(&engine, &company);
@@ -1681,6 +1691,7 @@ impl Session {
             started_open: Default::default(),
             in_test_codeunit: false,
             opening_company: false,
+            stamp_scan: None,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),
@@ -1962,6 +1973,9 @@ impl Session {
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
+        if on != self.install_scope {
+            self.move_install_clock(on);
+        }
         self.install_scope = on;
         self.events.event_stats.install_scope.set(on);
         self.store.record_restored_changes(on);

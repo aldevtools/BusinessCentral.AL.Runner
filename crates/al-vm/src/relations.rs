@@ -548,7 +548,7 @@ impl Session {
                         let own_value = if *own == pos {
                             value.clone()
                         } else {
-                            rec.borrow().fields[*own].clone()
+                            self.record_value_out(rec, *own)
                         };
                         ops::convert(own_value, &related.fields[*p].ty)?
                     }),

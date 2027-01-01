@@ -1,0 +1,16 @@
+{
+  "id": "5e8d2c47-6a1f-4b93-8c70-3f9b1d6e2a85",
+  "name": "InstallClockNeighborsTwo",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50360,
+      "to": 50369
+    }
+  ]
+}

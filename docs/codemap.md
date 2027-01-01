@@ -311,6 +311,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_facts.rs`: unknowable install results (ADR-046). Entry: `InstallFacts`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
+- `install_facts.rs`: What install code leaves unknown, per table. Entry: `InstallFacts`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Login session image.
 - `login_image/json.rs`: JSON trees in the login image. Entry: `Walker::json`, `Maker::json`.

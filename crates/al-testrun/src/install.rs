@@ -287,7 +287,31 @@ enum Order {
 /// `order` is the run's install order (the stability dimension `order.installs`, ADR-082 decision 3): the facts read the
 /// order the run installs in, never another.
 pub fn facts(lowered: &Lowered, events: &al_vm::events::Registry, order: MethodOrder) -> InstallFacts {
-    facts_of(lowered, events, false, order)
+    let mut out = facts_of(lowered, events, false, order);
+    let of_dependencies = tables_of_several_routines(lowered, events, true, order);
+    out.several_routines = of_dependencies.chain(out.row_order.keys().copied()).collect();
+    out
+}
+
+/// The tables the apps `dependency` selects write in a part with two or more install routines of one app.
+fn tables_of_several_routines(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+    dependency: bool,
+    order: MethodOrder,
+) -> impl Iterator<Item = usize> {
+    let view = InstallView::new(lowered, order);
+    let mut out = BTreeSet::new();
+    for app in plan(lowered, events, dependency, &view) {
+        for part in [Part::Company, Part::Database] {
+            let routines = app.part(part);
+            if routines.len() > 1 {
+                let written = routines.iter().flat_map(|&(o, r)| closure(lowered, o, r).written);
+                out.extend(written.map(|t| t as usize));
+            }
+        }
+    }
+    out.into_iter()
 }
 
 /// [`facts`] of the dependency apps (`dependency`) or of the apps under test.
@@ -365,6 +389,16 @@ pub fn facts_of(
                                 map.unknown.entry(t as usize).or_insert(why);
                             }
                         };
+                        // The stamps of the rows follow the run order (amendment 11).
+                        for &t in &c.written {
+                            match known {
+                                Order::Pinned => {}
+                                Order::Assumed(assumption) => {
+                                    out.stamp_assumed.entry(t as usize).or_default().insert(assumption);
+                                }
+                                Order::Unknown => add(&mut out.stamp_order, t, order(i, j)),
+                            }
+                        }
                         // A2 a: two routines write one table.
                         for t in c.written.intersection(&d.written) {
                             hit(
@@ -614,8 +648,10 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     for (what, map) in [
         ("unknown", &f.unknown),
         ("row order", &f.row_order),
+        ("stamp order", &f.stamp_order),
         ("dependency apps, not applied: unknown", &d.unknown),
         ("dependency apps, not applied: row order", &d.row_order),
+        ("dependency apps, not applied: stamp order", &d.stamp_order),
     ] {
         let mut rows: Vec<(String, &String)> = map.iter().map(|(t, w)| (name(*t), w)).collect();
         rows.sort();

@@ -594,7 +594,7 @@ impl Session {
 
     /// The store of `rec`'s table, and whether the rows of a temporary table are watched (`TempId::rows_watched`, read with the
     /// table's id, so a record of no temporary table pays nothing for it).
-    fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
+    pub(crate) fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
         // A CRM table's rows are those of a table connection (crm.rs).
         if let Some(id) = self.crm_registration_of(rec) {
             let store = self.crm_stores.store_mut(id);
@@ -665,19 +665,20 @@ impl Session {
     /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
     /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
-        let facts = self.engine.install_facts.get().filter(|_| !self.install_scope);
+        if self.install_scope {
+            return;
+        }
+        let facts = self.engine.install_facts.get();
         for a in facts.into_iter().flat_map(|f| f.assumed_for(object)) {
-            match self.opening_company {
-                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
-                false => al_builtins::assumptions::assume(a),
-            }
+            self.assume_of_install(a);
         }
     }
 
     /// The refusal of a read of field `pos` of a row of table `table` (`fields`, the record's values) when that field is
-    /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and the order of
-    /// the install routines that write the table is not known (ADR-046 amendment 1, A2 item d; the row version orders
-    /// rows across tables: the file header of corpus:"LT BF Install Tests", corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder).
+    /// `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt`, the row was written by install code, and what the field
+    /// holds depends on an order that is not known (ADR-046 amendment 1, A2 item d): `InstallFacts::row_order` for the row
+    /// version, which orders rows across tables (the file header of corpus:"LT BF Install Tests",
+    /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder), `InstallFacts::stamp_order` for the other two.
     pub(crate) fn install_row_order(
         &self,
         table: u32,
@@ -688,26 +689,29 @@ impl Session {
         if temporary || self.install_scope {
             return None;
         }
-        let facts = self.engine.install_facts.get()?;
-        if facts.row_order.is_empty() {
+        if self.install_row_version <= self.restored_row_version {
             return None;
         }
-        let why = facts.row_order.get(&(table as usize))?;
         let def = self.engine.tables.get(table as usize)?.as_ref()?;
         let field = def.fields.get(pos)?;
-        let name = match field.id {
-            2_000_000_001 => "SystemCreatedAt",
-            2_000_000_003 => "SystemModifiedAt",
-            2_000_000_005 => "SystemRowVersion",
+        let (name, stamp) = match field.id {
+            2_000_000_001 => ("SystemCreatedAt", true),
+            2_000_000_003 => ("SystemModifiedAt", true),
+            2_000_000_005 => ("SystemRowVersion", false),
             _ => return None,
         };
         let version = def.fields.iter().position(|f| f.id == 2_000_000_005)?;
         match fields.get(version) {
-            Some(Value::BigInteger(v)) if *v > self.restored_row_version && *v <= self.install_row_version => Some(
-                format!("{name} of a row of {} that install code wrote: {why}", def.name),
-            ),
-            _ => None,
+            Some(Value::BigInteger(v)) if *v > self.restored_row_version && *v <= self.install_row_version => {}
+            _ => return None,
         }
+        let facts = self.engine.install_facts.get()?;
+        let order = if stamp { &facts.stamp_order } else { &facts.row_order };
+        let why = order.get(&(table as usize))?;
+        Some(format!(
+            "{name} of a row of {} that install code wrote: {why}",
+            def.name
+        ))
     }
 
     /// ADR-046 decision 4a: a default run refuses a Company-table read that could list a company it does not know

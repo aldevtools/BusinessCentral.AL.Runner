@@ -133,3 +133,40 @@ fn twelve_hours_before_a_codeunit_clock_is_the_same_day() {
         }
     }
 }
+
+// ADR-045 amendment 2026-12-24, point 4: install code runs on the day of the earliest codeunit start, before every start of that day whatever second
+// BC ran the suites at, and a codeunit the oracle does not name starts on the day of the install code: a row in which install code stored
+// `Today` holds that codeunit's `Today`, as it does in a run without an oracle.
+#[test]
+fn install_code_runs_on_the_earliest_start_and_a_codeunit_without_an_entry_starts_there() {
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    // 2026-12-10T00:00:00Z; the run itself began 14 days later.
+    let day = 1_796_860_800_000_i64;
+    let run = crate::host::RunClock::At(crate::host::run_clock_start(day + 14 * DAY));
+    let first = crate::host::RunClock::At(crate::host::run_clock_start(day));
+    let next = crate::host::RunClock::At(crate::host::run_clock_start(day + DAY));
+    for (what, late, other, other_starts) in [
+        ("both ran late on one day", day + 22 * HOUR, day + 23 * HOUR, first),
+        ("one ran shortly after midnight", day + 22 * HOUR, day + 300_000, first),
+        ("the run went over midnight", day + 22 * HOUR, day + DAY + 300_000, next),
+    ] {
+        let opts = RunOptions {
+            clock_starts: Some(std::sync::Arc::new([(60167, late), (60168, other)].into())),
+            ..Default::default()
+        };
+        let start = |clock: crate::host::RunClock| clock.start().expect("a set clock");
+        assert_eq!(start(opts.install_clock(run)), start(first), "install code: {what}");
+        assert_eq!(start(opts.codeunit_clock(60167, run)), start(first), "22:00: {what}");
+        assert_eq!(
+            start(opts.codeunit_clock(60168, run)),
+            start(other_starts),
+            "the other: {what}"
+        );
+        assert_eq!(start(opts.codeunit_clock(60169, run)), start(first), "no entry: {what}");
+    }
+    // Without an oracle all of them have the run's clock.
+    let plain = RunOptions::default();
+    assert_eq!(plain.install_clock(run).start(), run.start());
+    assert_eq!(plain.codeunit_clock(60169, run).start(), run.start());
+}

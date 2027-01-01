@@ -1,0 +1,31 @@
+{
+  "id": "7d0b6c12-3f5e-4a87-9b1c-5e2a8f7d4c36",
+  "name": "Install Clock Neighbors",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 50300,
+      "to": 50359
+    }
+  ],
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "dependencies": [
+    {
+      "id": "9a3c5e71-2b4d-4f86-a1c9-7d0e3b5f2a64",
+      "name": "Install Clock Neighbors Dep",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "5e8d2c47-6a1f-4b93-8c70-3f9b1d6e2a85",
+      "name": "InstallClockNeighborsTwo",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    }
+  ],
+  "features": []
+}
