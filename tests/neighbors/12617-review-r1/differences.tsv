@@ -53,7 +53,4 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-ke
 # Refused by main and head: ActionWithoutOnAction_HostWithRowTriggers_AsMain (BC: r20 A E CD1 r20 r30 r20 r10, line 20) and, for
 # CurrPage.Update, SaveKeepsLink_UpdateRefreshFails_AsMain, UpdateAddsLines_MoreThanOneLoad_AsMain
 # and RefreshFailsInCurrRecord_AsMain; these expect what BC gives (issue 12745).
-# After an action without an error whose save changed the link, main shows the first line of the new link.
-NB SR Round 16 Tests::SaveChangesLink_ActionWritesAndEnds_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 16 Tests::SaveChangesLink_LongPart_ActionEnds_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 # SaveChangesLink_Action_LandsFromHeldLine expects what BC gives; head and main both fail it, the save loads the part as on main (issue 12776).
