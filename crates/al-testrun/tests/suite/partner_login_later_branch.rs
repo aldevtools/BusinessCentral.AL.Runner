@@ -22,6 +22,17 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
 
 /// [`run_with`] with the further partner app objects `more`.
 fn run_apps(more: &str, objects: &str, login: &str, test: &str) -> CorpusRuntime {
+    run_opts(more, objects, login, test, &RunOptions::default())
+}
+
+/// [`run_apps`] with the run options `opts`.
+fn run_opts(
+    more: &str,
+    objects: &str,
+    login: &str,
+    test: &str,
+    opts: &RunOptions,
+) -> CorpusRuntime {
     let partner = format!(
         "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
@@ -64,7 +75,7 @@ fn run_apps(more: &str, objects: &str, login: &str, test: &str) -> CorpusRuntime
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions::default(),
+        opts,
     )
     .expect("the run starts")
 }
@@ -597,4 +608,79 @@ fn an_assumption_only_another_login_takes_is_the_codeunits() {
     assert_eq!(result.outcome, Outcome::Pass);
     let ids: Vec<&str> = result.assumptions.iter().map(|a| a.info().id).collect();
     assert!(ids.contains(&"power-whole-exponent-products"), "{ids:?}");
+}
+
+// The run keeps what the other logins left for the codeunits that start alike, so a codeunit gets the same result on any
+// test thread as on one.
+#[test]
+fn codeunits_on_several_test_threads_settle_as_on_one() {
+    let readers: String = (60962..60969)
+        .map(|id| {
+            format!(
+                "codeunit {id} A{id} {{ Subtype = Test; [Test] procedure A1() var Pub: Codeunit Pub; T: Text;
+                    begin if IsolatedStorage.Contains('Unused') then; T := Pub.Stage(); if T <> 'ready' then Error(T); end; }}\n"
+            )
+        })
+        .collect();
+    let late = "codeunit 60950 Inst { Subtype = Install;
+        trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'SETUP'; R.Insert(); end; }";
+    let objects = format!("{late}\n{readers}");
+    let stored =
+        "if R.Get('SETUP') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let outcomes = |login: &str, opts: &RunOptions| {
+        let rt = run_opts("", &objects, login, "", opts);
+        let mut got: Vec<(u32, String)> = rt
+            .results()
+            .iter()
+            .map(|r| (r.codeunit, format!("{:?}", r.outcome)))
+            .collect();
+        got.sort();
+        (got, rt.phases.memory.most)
+    };
+    let strict = RunOptions {
+        strict_order: true,
+        ..Default::default()
+    };
+    let threads = RunOptions {
+        memory: Some(al_testrun::runtime::memory::MemoryBudget {
+            limit: 64 << 30,
+            source: "--max-memory".into(),
+            rss: std::sync::Arc::new(|| Some(1 << 20)),
+            hard: false,
+        }),
+        ..Default::default()
+    };
+    // `At` makes the counting login change an entry, which a login has to for the codeunit to be judged here.
+    let counts = format!(
+        "IsolatedStorage.Set('At', Format(CurrentDateTime(), 0, 9)); {}",
+        counts_in_a_row("N")
+    );
+    for (login, passes) in [(stored.to_string(), 8), (counts, 0)] {
+        let (one, _) = outcomes(&login, &strict);
+        let (many, most) = outcomes(&login, &threads);
+        assert!(most >= 2, "{most}");
+        assert_eq!(many, one);
+        let passed = one.iter().filter(|(_, outcome)| outcome == "Pass").count();
+        assert_eq!((one.len(), passed), (8, passes), "{one:?}");
+    }
+}
+
+// Install code of a later app that the runner cannot run to its end: the test session's login meets the table the run
+// does not know, as the replay's does.
+#[test]
+fn a_login_beside_install_code_of_a_later_app_that_cannot_run() {
+    let late = "codeunit 60950 Inst { Subtype = Install;
+        trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'SETUP'; R.Insert(); GlobalLanguage(-5); end; }";
+    let login =
+        "if R.Get('SETUP') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+    let rt = run_with(late, login, "T := Pub.Stage(); Error(T);");
+    let [result] = rt.results() else {
+        panic!("one test");
+    };
+    assert!(
+        matches!(&result.outcome, Outcome::NotRun(_)),
+        "{:?} {:?}",
+        result.outcome,
+        result.assumptions.iter().map(|a| a.info().id).collect::<Vec<_>>()
+    );
 }
