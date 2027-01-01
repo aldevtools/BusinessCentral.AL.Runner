@@ -245,7 +245,7 @@ impl Session {
         if rec.borrow().filters.is_empty() {
             return Ok(());
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
@@ -366,10 +366,7 @@ impl Session {
         writes: (i64, u64),
     ) -> Result<Signal, Signal> {
         self.swallowed_trigger_error(st, "OnInsertRecord", "SetValue", e, writes)?;
-        Ok(error_code(
-            format!("Validation error for Field: ,  Message = '{}'", e.message),
-            "TestValidation",
-        ))
+        Ok(unnamed_validation_error(&e.message))
     }
 
     /// An AL error of OnNewRecord on `New()`, or of OnModifyRecord when `Next()` saves the row, raises nothing on a card
@@ -505,7 +502,7 @@ impl Session {
     /// The stored row with `rec`'s primary key, whatever the view says.
     pub(super) fn stored_row(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
         let table = self.table(rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         let mut pk = table.primary_key(&rec.borrow().fields);
         self.ret_used = true;
@@ -825,7 +822,8 @@ impl Session {
             let mut s = st.borrow_mut();
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
-            (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+            let inserted = std::mem::take(&mut s.inserted_row_unsaved);
+            inserted || (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
         };
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
@@ -1277,6 +1275,7 @@ impl Session {
                     s.dirty = false;
                     s.cursor = Cursor::Row;
                 }
+                self.pages.trigger_inserted_row = true;
                 self.set_xrec(st);
             }
             return Ok(());
@@ -1380,6 +1379,10 @@ impl Session {
         if prev == Some(idx) {
             return Ok(());
         }
+        // An expression control is outside the key as well, in the shapes measured for it (decided on the focus before this).
+        let inserts = setting_value
+            && self.expr_set_value_case(st, idx)? == Some(super::expr_set_value::ExprSetValue::InsertsNewRow);
+        let expression_inserts = inserts.then(|| self.refused_read(st, idx)).flatten();
         {
             let mut s = st.borrow_mut();
             s.focus = Some(idx);
@@ -1392,31 +1395,45 @@ impl Session {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("DelayedInsert") && v.trim().eq_ignore_ascii_case("true"));
         let page = page_of(&engine, st);
-        let non_key = match page.controls[idx].binding {
+        let leaves_for_non_key = match page.controls[idx].binding {
             ir::Binding::Field(pos) => {
                 let table = self.page_rec(st).borrow().table as usize;
-                !engine.program.objects[table]
-                    .table
-                    .as_ref()
-                    .is_some_and(|t| t.keys[0].contains(&pos))
+                in_row
+                    && prev.is_some()
+                    && !delayed
+                    && !engine.program.objects[table]
+                        .table
+                        .as_ref()
+                        .is_some_and(|t| t.keys[0].contains(&pos))
             }
-            _ => false,
+            _ => expression_inserts.is_some(),
         };
         if st.borrow().draft
-            && in_row
-            && prev.is_some()
-            && !delayed
-            && non_key
+            && leaves_for_non_key
             && self
                 .saves_nothing_at_close(st, super::close_save_failed::Route::TestClose)
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_draft(st)?;
+            let writes = self.write_mark();
+            match (self.insert_draft(st), expression_inserts) {
+                (Err(Signal::Error(e)), Some(refusal)) => {
+                    return self.keep_failed_insert(st, e, self.write_mark() != writes, refusal);
+                }
+                (inserted, _) => inserted?,
+            }
             self.inserted_outside_view(st, idx, setting_value)?;
         }
         Ok(())
     }
+}
+
+/// The TestValidation error a failed insert of the new row raises from SetValue: it names no field.
+pub(in crate::pages) fn unnamed_validation_error(message: &str) -> Signal {
+    error_code(
+        format!("Validation error for Field: ,  Message = '{message}'"),
+        "TestValidation",
+    )
 }
 
 /// The error of an insert whose row the page cannot find in its view (corpus testpage/AoTests.al:467-487,

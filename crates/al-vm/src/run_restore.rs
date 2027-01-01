@@ -12,7 +12,7 @@ impl CallerRecord {
     /// Takes the record's state (fields, keys, filters of every group, marks, position, calculated fields).
     pub(crate) fn take(rec: &Rc<RefCell<RecordState>>) -> CallerRecord {
         let b = rec.borrow();
-        let mut state = b.clone();
+        let mut state = b.working_copy();
         state.is_dirty_base = b.is_dirty_base.copy();
         CallerRecord(rec.clone(), state)
     }

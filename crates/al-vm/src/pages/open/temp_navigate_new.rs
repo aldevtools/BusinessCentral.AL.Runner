@@ -193,10 +193,7 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow);
         st.borrow_mut().close.insert_failed_at_set_value();
-        Ok(Some(error_code(
-            format!("Validation error for Field: ,  Message = '{}'", e.message),
-            "TestValidation",
-        )))
+        Ok(Some(crate::pages::draft::unnamed_validation_error(&e.message)))
     }
 }
 

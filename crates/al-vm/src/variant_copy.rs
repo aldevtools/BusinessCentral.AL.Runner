@@ -315,14 +315,18 @@ impl Session {
         let mut table = self.new_by_value_temp_id(rc);
         table.set_variant_content(content);
         self.flag_difference(rc, &mut table);
-        let mut taken = rc.borrow().copy_as_unmeasured_variable();
+        let mut taken = rc
+            .borrow()
+            .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
         taken.temp_id = Some(table);
         Value::Record(Rc::new(RefCell::new(taken)))
     }
 
     /// `V := Rec` of the object's own record `rc`: V shares its table.
     pub(crate) fn own_into_variant(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut taken = rc.borrow().copy_as_unmeasured_variable();
+        let mut taken = rc
+            .borrow()
+            .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
         if let Some(t) = &mut taken.temp_id {
             t.set_variant_content(VariantContent::Shared);
             t.share_own(self.store_changes(rc) > 0);
@@ -543,7 +547,7 @@ pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
 /// A record of its own over the table of `from`, a copy as a Variant parameter's is (`call_inner`). A write through either
 /// holder shows through the other (corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). `flag`: its rows rest on the assumption.
 pub(crate) fn moved(from: &RecordState, flag: bool) -> Value {
-    let mut taken = from.copy_as_unmeasured_variable();
+    let mut taken = from.copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
     if let (true, Some(t)) = (flag, &mut taken.temp_id) {
         t.flag_rows();
     }
