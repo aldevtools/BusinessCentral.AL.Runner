@@ -40,6 +40,29 @@ pub enum Reader<'a> {
     Operator,
 }
 
+/// `Variant.FromTextConstant#1`: the TextConstant a Variant holds. `args` are the text, whether the declaration is a
+/// TextConst, and then, for a TextConst with more than one language, its language codes and texts.
+pub(crate) fn held(args: &[Value]) -> Result<Value, Signal> {
+    let pairs: Vec<_> = args
+        .get(2..)
+        .unwrap_or_default()
+        .chunks(2)
+        .filter_map(|pair| match pair {
+            [Value::Text(code), Value::Text(text)] => Some((code.to_string(), text.clone())),
+            _ => None,
+        })
+        .collect();
+    let from = match args.get(1) {
+        Some(Value::Boolean(true)) if !pairs.is_empty() => TextConstFrom::Languages(std::sync::Arc::new(pairs)),
+        Some(Value::Boolean(true)) => TextConstFrom::TextConst,
+        _ => TextConstFrom::Label,
+    };
+    match args.first() {
+        Some(Value::Text(t) | Value::Code(t) | Value::TextConst(t, _)) => Ok(Value::TextConst(t.clone(), from)),
+        _ => unsupported("a TextConstant from a value that is no text"),
+    }
+}
+
 /// `v` as `reader` gets it: the value itself unless it is a TextConstant (see the module).
 pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     // Into another Variant it stays a TextConstant: the copy keeps the kind (`AllFlags(V)`, corpus:"LT VaM Is Matrix"/Simple_Kinds).
@@ -57,8 +80,8 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     };
     let pinned = matches!(reader, Reader::VariantInto(RtType::Text(_) | RtType::Code(_)));
     match (from, pinned) {
-        (TextConstFrom::Label, _) | (TextConstFrom::TextConst, true) => Ok(Value::Text(text)),
-        (TextConstFrom::TextConst, false) => {
+        (TextConstFrom::Label, _) | (_, true) => Ok(Value::Text(text)),
+        (_, false) => {
             let by = match reader {
                 Reader::VariantInto(t) | Reader::Slot(t) => format!("converted to {}", t.describe()),
                 Reader::Builtin(name) => format!("handed to {name}"),
@@ -94,6 +117,11 @@ pub fn read_arguments(
     let text_constant_read_itself = reads_itself(name, args.len());
     let reads_text = super::option_field_variant::reads_text(name);
     for (i, a) in args.iter_mut().enumerate() {
+        // A TextConst with more than one language reads in the language in force at this read
+        // (corpus-pr3238:"TextConst Variant Lang Tests").
+        if let Value::TextConst(text, TextConstFrom::Languages(texts)) = a {
+            *text = crate::native::textconst_in(ctx.language(), texts)?;
+        }
         let read_itself = match a {
             Value::TextConst(..) => text_constant_read_itself,
             Value::CaptionedOption(_) => super::option_field_variant::reads_itself(name, i),

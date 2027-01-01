@@ -665,6 +665,7 @@ mod ext_order;
 mod ext_request_page;
 mod ext_request_trace;
 mod extend;
+mod held_text;
 mod interface_read;
 mod isolation_level;
 mod mixed_relation;
