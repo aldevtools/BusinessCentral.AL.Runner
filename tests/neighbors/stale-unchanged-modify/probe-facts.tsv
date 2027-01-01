@@ -11,16 +11,16 @@ Commit	none	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Acc
 Commit	between the unchanged Modify and the other write	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySameCommit_Var_Modify_Refused
 other write	Modify by another variable	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
 other write	Modify by a RecordRef made from B	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Ref_Modify_Accepted
-other write	Rename away and back	local BC of the 28 series, test Same_RenameBack_Modify
-other write	Delete and Insert	local BC of the 28 series, test Same_DeleteInsert_Modify
-other write	a subscriber of the unchanged Modify	local BC of the 28 series, test AfterEvent_ChangesRow
-other write	ModifyAll	local BC of the 28 series, test Same_ModifyAll_Modify
+other write	Rename away and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/RenameBack_Modify_Accepted
+other write	Delete and Insert	corpus-pr3297:"LT UMM Unchanged Modify Tests"/DeleteInsert_Modify_Accepted
+other write	a subscriber of the unchanged Modify	corpus-pr3297:"LT UMM Unchanged Modify Tests"/SubscriberChangesRow_Modify_Accepted
+other write	ModifyAll	corpus-pr3297:"LT UMM Unchanged Modify Tests"/ModifyAll_Modify_Refused
 write of B	Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
 write of B	RecordRef.Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_RefModify_Accepted
 write of B	Delete	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Delete_Accepted
 write of B	Rename	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
 OnRename trigger	no	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
-temporary table between	assigned to a temporary record and back	local BC of the 28 series, test TempAssign_Modify
-temporary table between	inserted into a temporary table and back	local BC of the 28 series, test TempInsert_Modify
+temporary table between	assigned to a temporary record and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TempAssign_Modify_Accepted
+temporary table between	inserted into a temporary table and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TempInsert_Modify_Refused
 load fields	all	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
-load fields	N only, N changed, Modify	local BC of the 28 series, test Partial_Same_N_Modify
+load fields	N only, N changed, Modify	corpus-pr3297:"LT UMM Unchanged Modify Tests"/Partial_ModifyN_Accepted
