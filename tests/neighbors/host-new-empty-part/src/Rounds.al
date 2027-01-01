@@ -192,7 +192,7 @@ page 54721 "NHE Doc NewOnly"
 }
 
 // Every test ends with Error(<trace>), so a trace that the head changes, or gives where main refuses, shows as a difference.
-page 54730 "NHE Lines Find"
+page 54730 "NHE Lines GoKey"
 {
     PageType = ListPart;
     SourceTable = "NHE Line";
@@ -203,7 +203,7 @@ page 54730 "NHE Lines Find"
         {
             repeater(Rows)
             {
-                field(Descr; Rec.Descr) { ApplicationArea = All; }
+                field(Description; Rec.Description) { ApplicationArea = All; }
             }
         }
     }
@@ -223,7 +223,7 @@ page 54730 "NHE Lines Find"
     end;
 }
 
-page 54731 "NHE Doc Find"
+page 54731 "NHE Doc GoKey"
 {
     PageType = Document;
     SourceTable = "NHE Host";
@@ -233,7 +233,7 @@ page 54731 "NHE Doc Find"
         area(Content)
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
-            part(Lines; "NHE Lines Find") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
+            part(Lines; "NHE Lines GoKey") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
         }
     }
 }
@@ -265,7 +265,7 @@ codeunit 54703 "NHE Round Tests"
     [Test]
     procedure EditGoToKeyFindPartNew()
     var
-        P: TestPage "NHE Doc Find";
+        P: TestPage "NHE Doc GoKey";
     begin
         Init(true);
         P.OpenEdit();
