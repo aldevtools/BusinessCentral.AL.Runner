@@ -16,6 +16,7 @@
 
 use super::insert_delete_xrec::RowOf;
 use super::*;
+use crate::globaltriggers::GlobalOp;
 use crate::permission_trigger_setup::API_WEBHOOK_SUBSCRIPTION;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -187,9 +188,12 @@ impl Session {
         }
         // One fresh set of table globals for all rows (ADR-021 decision 6), as the other row-by-row DeleteAll.
         let shared = al_builtins::value::TableGlobals::new_shared();
-        for row in rows {
+        let mut bulk = self.bulk_rows(t, rec, GlobalOp::Delete, rows);
+        while let Some(row) = self.next_bulk_row(t, &mut bulk)? {
             let row = super::delete_all::row_record(t, rec, row, &shared);
-            self.delete_row_in_scan_order(t, rec, &row, run, None, set_rule)?;
+            self.in_bulk_row(&bulk, &row, |s| {
+                s.delete_row_in_scan_order(t, rec, &row, run, None, set_rule)
+            })?;
         }
         assume(Assumption::DeleteAllRowCodeScanOrder);
         Ok(Value::Null)

@@ -28,6 +28,7 @@
 
 use crate::Session;
 use crate::dispatch::EventCall;
+use crate::group1_sessions::HandedRef;
 use crate::records::Rec;
 use crate::records::delete_all_order::RowPlace;
 use al_builtins::describe::Describe;
@@ -308,10 +309,26 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether a write of table `t` asks no subscriber any more: none subscribes, or the setup was asked, also when the ask
+    /// still runs.
+    pub(crate) fn global_setup_noted(&self, t: &TableDef) -> bool {
+        !self.engine.events.has_global_triggers || self.events.global_setups.contains_key(&(t.object as usize))
+    }
+
     /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
     /// on neither side, is [`Self::global_known_off`]).
     pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {
         self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
+    }
+
+    /// Whether the setup was asked for table `t` and `GetGlobalTableTriggerMask` adds a global table trigger to the write
+    /// of `op`: the Rename bit, or the Delete mask.
+    pub(crate) fn global_table_trigger_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| match op {
+            GlobalOp::Rename => s.global_rename,
+            GlobalOp::Delete => s.delete_mask,
+            GlobalOp::Insert | GlobalOp::Modify => false,
+        })
     }
 
     /// Whether the setup was asked for table `t` and turned `op` on.
@@ -420,7 +437,7 @@ impl Session {
                 names(&["RecRef"]),
                 vec![crate::refs::record_ref_shared(rec)],
             )),
-            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![handle(rec)])),
+            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![self.delete_event_ref(rec)])),
             GlobalOp::Rename => {
                 let Some(x) = xrec else {
                     return unsupported("Global Triggers: a rename without its old row");
@@ -453,10 +470,14 @@ impl Session {
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
             match op {
-                GlobalOp::Delete => {
-                    self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
+                GlobalOp::Delete => self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| {
+                    s.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))
+                })?,
+                GlobalOp::Modify => self.in_bulk_view(rec, |s| s.raise_global(&call, &mut args))?,
+                GlobalOp::Rename => {
+                    self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| s.raise_global(&call, &mut args))?
                 }
-                _ => self.raise_global(&call, &mut args)?,
+                GlobalOp::Insert => self.raise_global(&call, &mut args)?,
             }
         }
         Ok(())
