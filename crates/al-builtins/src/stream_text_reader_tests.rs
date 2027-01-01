@@ -106,6 +106,28 @@ fn a_read_the_kept_decoder_refuses_keeps_the_answer_of_the_stream() {
 }
 
 #[test]
+fn a_raising_read_stops_at_the_same_place_also_after_a_drain() {
+    let mut s = on_blob(b"e\xD6xx", Encoding::Utf16, TextReader::Of(Encoding::Utf8));
+    let got = s.read_text_as(true, |s, _| {
+        s.drain();
+        crate::native::raise::<()>("raised".into(), "InvalidStreamData")
+    });
+    assert!(got.is_err());
+    assert_eq!(s.pos.get(), 3);
+}
+
+#[test]
+fn a_code_counts_the_value_it_takes() {
+    for (code, want) in [(true, 6), (false, 12)] {
+        let mut s = on_blob(b"abcd", Encoding::Utf16, TextReader::Of(Encoding::Utf8));
+        let read = |_: &mut InState| Ok((" ab  ".to_string(), 0));
+        let (_, count) = s.read_counted_as(true, code, read).expect("served");
+        // The stream's own encoding, UTF-16, counts.
+        assert_eq!(count, want, "{code}");
+    }
+}
+
+#[test]
 fn a_switch_is_lifted_where_both_decoders_answer_the_same() {
     let lifted = |bytes: &[u8], pos: usize, enc: Encoding, reader: TextReader| {
         let mut s = on_blob(bytes, enc, reader);

@@ -10,8 +10,9 @@ table 78620 "KD Blob"
 }
 
 // One InStream variable, two streams on a Blob. A step is an encoding (D default, 8 UTF-8, 6 UTF-16, M MS-DOS, W Windows)
-// and a read: T ReadText, L ReadText(Text, 1), 2 ReadText(Text, 2), R Read(Text), N Read(Text, 5), S Read(Text, 2),
-// E Read(Byte), G BigText.Read, C CopyStream, Z nothing. An answer is count:character codes, or ERR.
+// and a read: T ReadText, L ReadText(Text, 1), 2 ReadText(Text, 2), 9 ReadText(Text, 100), R Read(Text), N Read(Text, 5),
+// S Read(Text, 2), K Read(Code), J Read(Code, 100), E Read(Byte), G BigText.Read, C CopyStream, Z nothing. P is
+// ResetPosition and Q is Position := 3, without an answer. An answer is count:character codes, or ERR.
 codeunit 78621 "KD Tests"
 {
     Subtype = Test;
@@ -320,9 +321,105 @@ codeunit 78621 "KD Tests"
     end;
 
     [Test]
-    procedure Main_ReadTextLength2()
+    procedure Served_ReadTextLengths()
     begin
-        Same('4:97 98 99 100 |4:25185 25699 |', StoredChain('61626364', '8T62'));
+        Same('4:97 98 99 100 |4:97 98 |4:99 100 |0:|', StoredChain('61626364', '8T62TT'));
+        Same('4:25185 25699 |6:25185 25699 |0:|0:|', Chain('61626364', '6T82TT'));
+        Same('3:101 769 |6:101 769 120 |', Chain('65CC8178', '826T'));
+        Same('4:101 769 120 |6:101 769 120 |', Chain('65CC8178', '8T69'));
+    end;
+
+    [Test]
+    procedure Served_ReadTextLengthsWithTheSameAnswer()
+    begin
+        Same('0:|0:|0:|', Chain('41', '6T8T2'));
+        Same('0:|0:|0:|', Chain('41', '6T8T9'));
+        Same('1:97 |2:97 |0:|', Chain('6100', '8T62T'));
+    end;
+
+    [Test]
+    procedure Served_EveryMethodRaisesAtTheSamePlace()
+    begin
+        Same('ERR|ERR|2:120 |ERR|', Chain('65D67878', '8T6GTE'));
+        Same('ERR|ERR|120:|', Chain('65D67878', '8T6GE'));
+        Same('ERR|ERR|2:120 |ERR|', Chain('65D67878', '8T6RTE'));
+        Same('ERR|ERR|2:120 |ERR|', Chain('65D67878', '8T6NTE'));
+        Same('ERR|ERR|8:100 101 102 103 |ERR|', Chain('6162E96364656667', '8T6GTE'));
+    end;
+
+    [Test]
+    procedure Served_ReadIntoCode()
+    begin
+        Same('5:69 769 88 |6:101 769 120 |', Chain('65CC8178', '8K6T'));
+        Same('6:52325 30849 |6:52325 30849 |', Chain('65CC8178', '6K8T'));
+        Same('5:69 769 88 |6:101 769 120 |', Chain('65CC8178', '8J6T'));
+        Same('4:101 769 120 |8:69 769 88 |', Chain('65CC8178', '8T6K'));
+        Same('4:101 769 120 |8:69 769 88 |', Chain('65CC8178', '8T6J'));
+        Same('4:52325 30849 |7:52325 30849 |', Chain('65CC8178', '6T8K'));
+    end;
+
+    [Test]
+    procedure Served_ReadIntoCodeCountsTheCode()
+    begin
+        Same('5:32 97 98 32 32 |6:65 66 |', Chain('2061622020', '8T6K'));
+        Same('6:32 97 32 |2:65 |', Chain('200061002000', '6T8K'));
+    end;
+
+    [Test]
+    procedure Served_EarlierStreamMovedAfterItsRead()
+    begin
+        Same('4:101 769 120 |6:101 769 120 |', Chain('65CC8178', '8TP6T'));
+        Same('4:101 769 120 |6:101 769 120 |', Chain('65CC8178', '8TQ6T'));
+        Same('4:52325 30849 |6:52325 30849 |', Chain('65CC8178', '6TP8T'));
+    end;
+
+    [Test]
+    procedure Same_EarlierStreamMovedBeforeAnyRead()
+    begin
+        Same('4:52325 30849 |', Chain('65CC8178', '8P6T'));
+    end;
+
+    [Test]
+    procedure Served_FromTheMiddleOfACharacter()
+    begin
+        Same('4:101 769 120 |101:|4:769 120 |', Chain('65CC8178', '8T6ET'));
+        Same('4:101 769 120 |101:|204:|ERR|', Chain('65CC8178', '8T6EET'));
+        Same('4:101 769 120 |101:|204:|129:|2:120 |', Chain('65CC8178', '8T6EEET'));
+        Same('4:52325 30849 |101:|3:33228 |', Chain('65CC8178', '6T8ET'));
+        Same('4:52325 30849 |101:|204:|3:30849 |', Chain('65CC8178', '6T8EET'));
+    end;
+
+    [Test]
+    procedure Served_FirstReadFromTheMiddleOfACharacter()
+    begin
+        Same('101:|204:|ERR|6:101 769 120 |', Chain('65CC8178', '8EET6T'));
+        Same('101:|2:33228 |6:52325 30849 |', Chain('65CC8178', '6ET8T'));
+    end;
+
+    [Test]
+    procedure Served_FromTheMiddleOfASurrogatePair()
+    begin
+        Same('6:55357 56832 97 |61:|216:|ERR|', Chain('3DD800DE6100', '6T8EET'));
+        Same('6:55357 56832 97 |61:|5:216 25054 |', Chain('3DD800DE6100', '6T8ET'));
+    end;
+
+    [Test]
+    procedure Main_FreshVariableAfterAKeptRead()
+    var
+        First: Record "KD Blob";
+        Second: Record "KD Blob";
+        InS: InStream;
+        Fresh: InStream;
+    begin
+        Put(First, '65CC8178');
+        Put(Second, '65CC8178');
+        Make(First, InS, '8');
+        Same('4:101 769 120 ', One(InS, 'T'));
+        Make(Second, InS, '6');
+        Same('6:101 769 120 ', One(InS, 'T'));
+        // BC answers this; the runner refuses it as without a kept decoder.
+        Make(Second, Fresh, '8');
+        Same('4:101 769 120 ', One(Fresh, 'T'));
     end;
 
     [Test]
@@ -418,7 +515,13 @@ codeunit 78621 "KD Tests"
             if StrPos('D86MW', Step) > 0 then
                 Make(Blob, InS, Step)
             else
-                R += One(InS, Step) + '|';
+                if Step = 'P' then
+                    InS.ResetPosition()
+                else
+                    if Step = 'Q' then
+                        InS.Position := 3
+                    else
+                        R += One(InS, Step) + '|';
         end;
         exit(R);
     end;
@@ -441,6 +544,7 @@ codeunit 78621 "KD Tests"
         Big: BigText;
         OutS: OutStream;
         Back: Text;
+        Cd: Code[250];
         B: Byte;
         N: Integer;
     begin
@@ -451,6 +555,18 @@ codeunit 78621 "KD Tests"
                 N := InS.ReadText(Back, 1);
             '2':
                 N := InS.ReadText(Back, 2);
+            '9':
+                N := InS.ReadText(Back, 100);
+            'K':
+                begin
+                    N := InS.Read(Cd);
+                    Back := Cd;
+                end;
+            'J':
+                begin
+                    N := InS.Read(Cd, 100);
+                    Back := Cd;
+                end;
             'R':
                 N := InS.Read(Back);
             'N':

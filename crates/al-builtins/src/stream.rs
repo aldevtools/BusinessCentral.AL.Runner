@@ -2035,10 +2035,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     let mut call_stack = false;
     let mut enc_used = Encoding::Windows;
     crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
-    let read = |s: &mut InState, kept: bool| {
-        if !kept && let Err(refusal) = s.refuse_unicode_switch() {
-            s.lift_switch_refusal(refusal)?;
-        }
+    let mut read = |s: &mut InState| {
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
         // corpus:"Probe Report SaveAs Dataset"/DatasetLines); a stream with the default encoding reads it as the three
         // characters 239, 187, 191 (corpus:"Probe RP SaveAsXml"/FileText). A UTF-16 mark
@@ -2148,9 +2145,17 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         enc_used = enc;
         Ok(text)
     };
-    // A length of one character is measured, and none.
-    let length_measured = matches!(max_chars, 1 | usize::MAX);
-    let (text, own) = with_in_of(r, false, |s| s.read_text_as(length_measured, read))?;
+    let (text, own) = with_in_of(r, false, |s| {
+        // The Blob records the stream's own encoding whoever decodes it, so a later variable is judged as without a kept
+        // decoder. A read that a kept decoder serves does not take the refusal.
+        let mut switch = Some(s.refuse_unicode_switch());
+        s.read_text_as(true, |s, kept| {
+            if !kept && let Some(Err(refusal)) = switch.take() {
+                s.lift_switch_refusal(refusal)?;
+            }
+            read(s)
+        })
+    })?;
     let enc_used = own.unwrap_or(enc_used);
     if call_stack && ctx.ret_used() {
         crate::stream_call_stack::refuse_count("InStream.ReadText")?;
@@ -2246,10 +2251,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             };
             Ok((got.text, got.count))
         };
+        let code = matches!(a[0], Value::Code(_));
         let (text, count) = with_in(r.as_deref_mut(), |s| {
             // A length above the bytes that are left is measured.
             let length_measured = usize::try_from(n).is_ok_and(|n| n > s.len().saturating_sub(s.pos.get()));
-            s.read_counted_as(length_measured && s.no_zero_byte_left(), read)
+            s.read_counted_as(length_measured && s.no_zero_byte_left(), code, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&text) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;
@@ -2350,7 +2356,8 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             s.pos.advance(consumed);
             Ok((s.decode(body), counted))
         };
-        let (taken, count) = with_in(r.as_deref_mut(), |s| s.read_counted_as(s.no_zero_byte_left(), read))?;
+        let code = matches!(a[0], Value::Code(_));
+        let (taken, count) = with_in(r.as_deref_mut(), |s| s.read_counted_as(s.no_zero_byte_left(), code, read))?;
         if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;
         }

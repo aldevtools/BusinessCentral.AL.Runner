@@ -130,8 +130,12 @@ impl InState {
             // A read the kept decoder refuses keeps the stream's own answer.
             if !matches!(got, Err(Signal::Unsupported(_))) {
                 crate::assumptions::assume(crate::assumptions::Assumption::InstreamUnicodeReaderKept);
-                if got.is_err() && kept == Encoding::Utf8 && self.pos.get() == pos {
-                    self.pos.set(pos + past_invalid_utf8(&self.rest()));
+                // Every read method leaves the stream at the same place, also `BigText.Read`, which drains first.
+                if got.is_err() && kept == Encoding::Utf8 {
+                    let stop = self.with_data(|d| past_invalid_utf8(&d[pos.min(d.len())..]));
+                    if stop > 0 {
+                        self.pos.set(pos + stop);
+                    }
                 }
                 return got.map(|v| (v, Some(own)));
             }
@@ -148,18 +152,27 @@ impl InState {
         read(self, false).map(|v| (v, None))
     }
 
-    /// [`InState::read_text_as`] for `Read(Text)`, whose `read` answers the text and its count.
+    /// [`InState::read_text_as`] for `Read` into a Text or, with `code`, a Code, whose `read` answers the text and its count.
     pub(crate) fn read_counted_as(
         &mut self,
         call_measured: bool,
+        code: bool,
         mut read: impl FnMut(&mut InState) -> Result<(String, usize), Signal>,
     ) -> Result<(String, usize), Signal> {
         let ((text, count), own) = self.read_text_as(call_measured, |s, _| read(s))?;
+        let Some(own) = own else {
+            return Ok((text, count));
+        };
+        // A Code counts the value the variable takes, without the blanks around it.
+        let counted = if code {
+            crate::ops::upper_code_assigned(text.trim())
+        } else {
+            text.clone()
+        };
         // Two bytes per UTF-16 unit, or the UTF-8 bytes, plus the terminator's.
         let count = match own {
-            None => count,
-            Some(Encoding::Utf16) => text.encode_utf16().count() * 2 + 2,
-            Some(_) => text.len() + 1,
+            Encoding::Utf16 => counted.encode_utf16().count() * 2 + 2,
+            _ => counted.len() + 1,
         };
         Ok((text, count))
     }
