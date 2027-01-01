@@ -8,11 +8,8 @@ state	never used	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_Ne
 state	pushed scope	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_PushedScope_PrefixesOfBothScopesAreGone
 array element	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_AfterAddNamespace_PrefixIsGone
 array element	yes	NOT MEASURED the array cells are standalone only, BC gives the elements one manager and Clear keeps it (al-runner issue 10605)
-xmlns declarations	none	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_BuiltInPrefixes_StayKnown
-xmlns declarations	some	NOT MEASURED no cell asks for xmlns on a manager with a declaration
-xmlns scope	base	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_BuiltInPrefixes_StayKnown
-xmlns scope	pushed	NOT MEASURED no cell asks for xmlns in a pushed scope
-xmlns lost to a table	nothing	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_BuiltInPrefixes_StayKnown
-xmlns lost to a table	a declaration	NOT MEASURED no cell asks for xmlns after a lost declaration
-xmlns table given	yes	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_BuiltInPrefixes_StayKnown
-xmlns table given	no	corpus-pr2438:"LT UL Clear Xml Ref"/ClearXmlNamespaceManager_BuiltInPrefixes_StayKnown
+xmlns declaration	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
+xmlns declaration	declared	NOT MEASURED no cell declares the prefix xmlns itself
+xmlns manager state	used, scoped, popped, removed or declaring other prefixes	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
+xmlns table given	none	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterScopesAndRemovals_IsKnown
+xmlns table given	new, loaded, variable, another manager's or its own, with or without lost declarations	corpus-pr3211:"LT UL Xmlns Prefix"/XmlnsPrefix_AfterNameTable_IsKnown

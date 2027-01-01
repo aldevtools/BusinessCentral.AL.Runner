@@ -34,6 +34,8 @@ pub struct NsScopes {
     /// or of the array keeps it, which the elements here do not model, so `Clear` of such a manager is refused
     /// ([`is_clearable`]).
     element: bool,
+    /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).
+    cleared: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -61,6 +63,15 @@ impl NsScopes {
             collected: false,
             untouched: false,
             element: false,
+            cleared: false,
+        }
+    }
+
+    /// The manager is read or handed on after `Clear` made it: a later test that only does this depends on the same
+    /// assumption as the `Clear`.
+    fn assume_if_cleared(&self) {
+        if self.cleared {
+            assume(Assumption::ClearXmlNamespaceManager);
         }
     }
 
@@ -76,9 +87,11 @@ impl NsScopes {
         }
     }
 
-    /// No declaration, no removal, no open scope and nothing lost to a table: the state in which `xmlns` was measured.
+    /// No declaration of the prefix `xmlns` itself, live or removed. BC knows that prefix in every other state measured:
+    /// never used, given any table, after scopes, removals, other declarations and lost ones (corpus PR 3211,
+    /// "LT UL Xmlns Prefix"). After `AddNamespace` of it the answer is not measured.
     fn declares_nothing(&self) -> bool {
-        self.decls.is_empty() && self.scope == 0 && self.dropped == Dropped::Nothing
+        self.decls.iter().all(|d| d.prefix != "xmlns")
     }
 
     /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
@@ -98,6 +111,7 @@ impl NsScopes {
 
     /// The (prefix, namespace) pairs a select call reads.
     pub(super) fn select_pairs(&self, method: Method) -> Result<Vec<(String, String)>, Signal> {
+        self.assume_if_cleared();
         match method {
             Method::Nodes => self.assume_unless_pinned(),
             Method::Single => self.assume_if_dropped(),
@@ -189,7 +203,19 @@ fn handed(h: &Handle) -> std::cell::RefMut<'_, LibraryValue> {
             ..NsScopes::on(managers_own())
         });
     }
+    if let LibraryValue::XmlNamespaces(m) = &*b {
+        m.assume_if_cleared();
+    }
     b
+}
+
+/// What `Clear` leaves in the variable: a never-used manager, marked ([`NsScopes::cleared`]).
+pub fn cleared_manager() -> Handle {
+    std::rc::Rc::new(std::cell::RefCell::new(LibraryValue::XmlNamespaces(NsScopes {
+        untouched: true,
+        cleared: true,
+        ..NsScopes::on(managers_own())
+    })))
 }
 
 /// `v` is or goes into an element of an array; only a manager takes the mark ([`NsScopes::element`]).
@@ -224,6 +250,7 @@ pub(super) fn with_manager<R>(
     match &mut *b {
         LibraryValue::XmlNamespaces(m) => {
             m.untouched = false;
+            m.assume_if_cleared();
             f(m)
         }
         _ => unsupported("an XmlNamespaceManager method on something else"),
@@ -261,6 +288,7 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             copied: m.copied,
             collected: m.collected,
             element: m.element,
+            cleared: m.cleared,
             ..NsScopes::on(table)
         };
         if m.collected {

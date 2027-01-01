@@ -87,7 +87,7 @@ pub use dom::{XData, XMLNS_URI, XmlCell};
 pub use end_tag::EndTag;
 pub use format_node::{format_node, format_typed};
 pub use lists::node_list_items;
-pub(crate) use manager::is_clearable;
+pub(crate) use manager::{cleared_manager, is_clearable};
 pub use manager::{NsDecl, NsScopes};
 pub use name_table::{NameTable, note_handed, note_stored, share_array_elements};
 pub(crate) use name_table::{cleared as cleared_name_table, note_collected};

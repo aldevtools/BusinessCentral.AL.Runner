@@ -469,7 +469,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // ClearXmlNamespaceManager_*; the assumption says which holders). An array element's manager stays refused.
         Value::Library(name, h) if name.as_str() == "XmlNamespaceManager" && crate::xml::is_clearable(h) => {
             crate::assumptions::assume(crate::assumptions::Assumption::ClearXmlNamespaceManager);
-            Value::Library(name.clone(), Default::default())
+            Value::Library(name.clone(), crate::xml::cleared_manager())
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).

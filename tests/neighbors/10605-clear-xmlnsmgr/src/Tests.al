@@ -350,14 +350,14 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
-    // Not measured on BC: a manager that declares something, removed something or opened a scope keeps main's answer.
+    // Used managers: BC answers as for a never-used one.
     [Test]
     procedure DeclaredManagerXmlns()
     var
         M: XmlNamespaceManager;
     begin
         M.AddNamespace('a', 'urn:a');
-        Check(Ns(M, 'xmlns'), '0[]');
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
     [Test]
@@ -367,7 +367,7 @@ codeunit 61200 "CXM Tests"
     begin
         M.AddNamespace('a', 'urn:a');
         M.RemoveNamespace('a', 'urn:a');
-        Check(Ns(M, 'xmlns'), '0[]');
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
     [Test]
@@ -376,7 +376,20 @@ codeunit 61200 "CXM Tests"
         M: XmlNamespaceManager;
     begin
         M.PushScope();
-        Check(Ns(M, 'xmlns'), '0[]');
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
+    end;
+
+    [Test]
+    procedure PoppedScopeXmlns()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.PushScope();
+        M.AddNamespace('a', 'urn:a');
+        M.PopScope();
+        M.PopScope();
+        M.RemoveNamespace('q', 'urn:q');
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
     end;
 
     [Test]
@@ -388,6 +401,40 @@ codeunit 61200 "CXM Tests"
         Doc := XmlDocument.Create();
         M.AddNamespace('a', 'urn:a');
         M.NameTable(Doc.NameTable());
+        Check(Ns(M, 'xmlns'), '1[http://www.w3.org/2000/xmlns/]');
+    end;
+
+    // Not measured on BC: a manager that declared the prefix xmlns itself keeps main's answer.
+    [Test]
+    procedure DeclaredXmlnsPrefix()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('xmlns', 'urn:own');
+        M.RemoveNamespace('xmlns', 'urn:own');
         Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
+    // A global manager one test clears and the next one only reads: the reader carries the assumption of the Clear.
+    [Test]
+    procedure GlobalClearedByOneTest()
+    begin
+        G1.AddNamespace('a', 'urn:a');
+        Clear(G1);
+    end;
+
+    [Test]
+    procedure GlobalReadByTheNext()
+    begin
+        G1.AddNamespace('b', 'urn:b');
+        Check(Ns(G1, 'a') + Ns(G1, 'b'), '0[]1[urn:b]');
+    end;
+
+    [Test]
+    procedure GlobalAssignedByTheNext()
+    var
+        Other: XmlNamespaceManager;
+    begin
+        Other := G1;
     end;
 }
