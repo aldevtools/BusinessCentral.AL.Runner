@@ -584,6 +584,87 @@ codeunit 51807 "Stopped Starter"
     }
 }
 
+/// A partial codeunit that did not reach its Rename, of a parent of each kind of related row. `{objects}` holds the record
+/// that is renamed and `{renames}` leads to it; "Switcher" can have made that record name another company.
+const RENAMES: &str = r#"
+table 2000000068 "Record Link" { fields { field(1; "Link ID"; Integer) { } } keys { key(PK; "Link ID") { } } }
+table 51850 "Parent" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 51851 "Key Child" { fields { field(1; P; Code[20]) { TableRelation = Parent; } } keys { key(PK; P) { } } }
+table 51852 "Field Child" { fields { field(1; N; Integer) { } field(2; P; Code[20]) { TableRelation = Parent; } } keys { key(PK; N) { } } }
+table 51853 "Key Audit" { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
+table 51854 "Field Audit" { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
+table 51855 "No Audit" { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
+codeunit 51850 "Row Subscribers"
+{
+    [EventSubscriber(ObjectType::Table, Database::"Key Child", 'OnAfterRenameEvent', '', false, false)]
+    local procedure Key(var Rec: Record "Key Child") var A: Record "Key Audit"; begin if A.Insert() then; end;
+    [EventSubscriber(ObjectType::Table, Database::"Field Child", 'OnAfterModifyEvent', '', false, false)]
+    local procedure Field(var Rec: Record "Field Child") var A: Record "Field Audit"; begin if A.Insert() then; end;
+}
+{objects}
+codeunit 51806 "Partial Renamer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure StopsBeforeTheRename()
+    var KA: Record "Key Audit"; FA: Record "Field Audit"; NA: Record "No Audit"; Holder: Codeunit Holder;
+    begin if KA.IsEmpty() and FA.IsEmpty() and NA.IsEmpty() then; Error('stop'); Holder.Renames(); end;
+}
+codeunit 51846 "Audit Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+    [Test] procedure ReadsKeyAudit() var A: Record "Key Audit"; begin if A.IsEmpty() then; end;
+    [Test] procedure ReadsFieldAudit() var A: Record "Field Audit"; begin if A.IsEmpty() then; end;
+    [Test] procedure ReadsNoAudit() var A: Record "No Audit"; begin if A.IsEmpty() then; end;
+}
+"#;
+
+/// Which company the renamed record names is not asked: an earlier codeunit can have left another one in any object that
+/// outlives it. What only the related rows' subscribers write stays not known, and a table they do not write is known.
+#[test]
+fn a_rename_a_partial_codeunit_did_not_reach_leaves_what_the_related_rows_subscribers_write_unknown() {
+    let helper = r#"codeunit 51851 Helper { var P: Record Parent;
+        procedure Switch() begin P.ChangeCompany('OTHER'); end;
+        procedure Renames() begin P.Rename('B'); end; }"#;
+    let held_instance = r#"codeunit 51852 Holder { SingleInstance = true; var H: Codeunit Helper;
+        procedure Switch() begin H.Switch(); end;
+        procedure Renames() begin H.Renames(); end; }"#;
+    let bound = r#"codeunit 51853 Bound { EventSubscriberInstance = Manual; var P: Record Parent;
+        procedure Switch() begin P.ChangeCompany('OTHER'); end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::Holder, 'OnRenames', '', false, false)]
+        local procedure Renames() begin P.Rename('B'); end; }
+        codeunit 51852 Holder { SingleInstance = true; var B: Codeunit Bound;
+        procedure Switch() begin B.Switch(); BindSubscription(B); end;
+        procedure Renames() begin OnRenames(); end;
+        [IntegrationEvent(false, false)] local procedure OnRenames() begin end; }"#;
+    let table_global = r#"table 51856 Carrier { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } var P: Record Parent;
+        procedure Switch() begin P.ChangeCompany('OTHER'); end;
+        procedure Renames() begin P.Rename('B'); end; }
+        codeunit 51852 Holder { SingleInstance = true; var C: Record Carrier;
+        procedure Switch() begin C.Switch(); end;
+        procedure Renames() begin C.Renames(); end; }"#;
+    for (shape, objects) in [
+        ("helper", format!("{helper}\n{held_instance}")),
+        ("manual subscriber", bound.to_string()),
+        ("table global", table_global.to_string()),
+    ] {
+        let o = outcomes_of("Partial Row", "", "", &RENAMES.replace("{objects}", &objects));
+        assert_eq!(
+            outcome(&o, "StopsBeforeTheRename"),
+            &Outcome::Fail("stop".into()),
+            "{shape}: {o:?}"
+        );
+        for test in ["ReadsKeyAudit", "ReadsFieldAudit"] {
+            let read = outcome(&o, test);
+            assert!(matches!(read, Outcome::NotRun(_)), "{shape}, {test}: {read:?}");
+        }
+        assert_eq!(outcome(&o, "ReadsNoAudit"), &Outcome::Pass, "{shape}: {o:?}");
+    }
+}
+
 /// A store the partial codeunit only reads, once it changed the other one: not known when a company open can change it.
 #[test]
 fn a_sequence_a_partial_codeunit_only_reads_and_a_company_open_can_take_stays_unknown() {
