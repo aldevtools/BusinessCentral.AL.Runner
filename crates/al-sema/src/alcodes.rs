@@ -1159,6 +1159,8 @@ fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, ou
                         && !name.is_empty()
                         && name.chars().all(|c| c.is_alphanumeric() || c == '_')
                         && crate::base_access::declares_var(page, name)
+                        // A protected one is reached (the compilers of the 27, 28 and 29 series).
+                        && !page.protected_var_decls().any(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
                     {
                         push(
                             out,
