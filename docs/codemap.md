@@ -202,6 +202,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `flowfield_validate.rs`: `Validate`.
 - `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
+- `group1_sessions/bulk.rs`: Rows and event RecordRef of writes with database events. Entry: `Session::bulk_rows`.
+- `group1_sessions/bulk/flow_filters.rs`: `FieldRef.CalcField` after the set got another FlowFilter. Entry: `Session::calc_field_ref_in_set_of_now`.
 - `group1_sessions/forms.rs`: Group 1 forms of corpus PR 2446. Entry: `Session::forms_read`.
 - `group1_sessions/key_entry.rs`: Other record reads a group 1 Code key entry. Entry: `Session::key_entry_use`.
 - `group1_sessions/main_rows.rs`: Rows without group 1, beside a refusal. Entry: `Session::keep_main_rows`.
@@ -224,6 +226,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `lib.rs`: Engine and Session, construction…
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
+- `bulk_setup_ask.rs`: Setup ask of the first ModifyAll or DeleteAll. Entry: `Session::bulk_setup_asked`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_keys.rs`: table keys and numbers. Entry: `TableKeys::of`.
 - `tables.rs`: Table definitions, assumed-table mark. Entry: `Tables`.

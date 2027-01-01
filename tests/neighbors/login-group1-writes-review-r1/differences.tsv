@@ -1,0 +1,13 @@
+# key	entry
+LGR Set Replaced Tests::SetReplaced_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, SetReplaced_DeleteAll)
+LGR Set Replaced Tests::SetReplaced_ModifyAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, SetReplaced_ModifyAll)
+LGR Set Taken Back Tests::SetTakenBack_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, SetTakenBackByFreshVariable_DeleteAll)
+LGR Nested Delete Tests::NestedDelete_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, NestedDelete_DeleteAll)
+LGR Nested Delete Tests::NestedDelete_ModifyAll_PassesOverRow	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, NestedDelete_ModifyAll)
+LGR Holder Delete Tests::HolderGroup2_Delete	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Group2AddedOnHolder_ModifyDelete)
+LGR Holder Rename Tests::HolderGroup2_Rename	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Group2AddedOnHolder_Rename)
+LGR Renamed Mark Tests::RenamedMarkedRow	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Rename_MarkedRowKeepsItsMark)
+LGR Renamed Mark Tests::RenamedRow_MarkRead	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, Rename_MarkedRowKeepsItsMark)
+LGR Holder DeleteAll Tests::Holder_DeleteAll	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)
+LGR Holder DeleteAll Tests::Holder_DeleteAll_OwnFilter	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)
+LGR Holder DeleteAll Tests::Holder_DeleteAll_FurtherGroup	ASSUMED group-one-filter-forms-other-variable (corpus PR 2953, OwnGroupsKeyMarks_DeleteAll, cells ABC_DeleteAll_Rec_holder_*_nothing)
