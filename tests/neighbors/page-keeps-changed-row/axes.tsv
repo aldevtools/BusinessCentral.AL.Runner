@@ -15,7 +15,6 @@ CurrPage.SaveRecord in the trigger	cells	no
 how the trigger left the row	cells	Modify of Rec|assigned only
 primary key after the trigger	cells	kept
 ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
-InsertAllowed where ModifyAllowed is false	cells	false
 Blob field when Editable false and ModifyAllowed true	cells	yes
 page type when not a plain editable page	cells	List|Card
 step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close|Action|SetFilter|SetValue
