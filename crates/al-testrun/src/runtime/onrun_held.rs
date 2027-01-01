@@ -103,17 +103,27 @@ impl FirstRuns {
 
     /// Whether `r`, which ran from the single instances of the listing session, did what BC's first run does as far as anything
     /// outlives it. Its OnRun read no global that can differ from BC's. What its tests leave counts only under
-    /// RequiredTestIsolation = Disabled: they read no global an earlier codeunit wrote. And the tests before the first one
-    /// that needs the second run pass, so that they do not rest on it.
+    /// RequiredTestIsolation = Disabled: they read no global an earlier codeunit wrote. The one run from the walk's instances
+    /// needs the second run too: no global an earlier codeunit wrote was read before the call that asks for it. Else a single
+    /// instance that looks at isolated storage when it is first used asks for it here only, and the walk's answers. And the
+    /// tests before the first one that needs the second run pass, so that they do not rest on it.
     fn stands(&self, u: &Unit, member: &Member, after: &After, r: &UnitResult) -> bool {
         let Ok(done) = &r.result else { return false };
         let Some(out) = &done.5.singles_out else { return false };
         let first = after.one_run(r).map_or(0, |one| one.first());
-        !self.lost
+        let wrote = |g: &GlobalKey| member.written.contains_key(g);
+        let asks = out.looks.iter().find(|(calls, _)| after.look_at_change(calls));
+        // OnRun asks for it, or a test does: a global a test read first can come before that.
+        let walk_asks = match asks {
+            Some((_, before)) => !before.iter().any(wrote),
+            None => !out.observed.keys().any(wrote),
+        };
+        walk_asks
+            && !self.lost
             && !self.bound
             && out.observed.keys().all(|g| match out.read_in.get(g) {
                 Some(0) => !self.unlike.contains(g),
-                _ => u.isolation != TestIsolation::Disabled || !member.written.contains_key(g),
+                _ => u.isolation != TestIsolation::Disabled || !wrote(g),
             })
             && done.0.iter().take(first).all(|(_, o)| matches!(o, Outcome::Pass))
     }
@@ -161,7 +171,7 @@ impl<'a> Earlier<'a> {
 
     /// Whether an earlier codeunit can leave something BC's second run of OnRun finds and ours, with fresh instances, does
     /// not: a manual binding, or a single instance global that one of `runs` of the codeunit read. A reach that is not fully
-    /// known can write every global.
+    /// known can do both.
     pub(super) fn can_write_what(&self, engine: &Arc<Engine>, runs: [&UnitResult; 2]) -> bool {
         let Lane { lowered, units, .. } = *self.lane;
         let u = &units[self.k];
@@ -184,8 +194,9 @@ impl<'a> Earlier<'a> {
             .collect();
         let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
         let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &roots, &[]);
-        f.state_writes & super::written::state::BINDING != 0
-            || !read.is_empty() && (f.unknown.is_some() || read.into_iter().any(|g| f.globals_written.contains(g)))
+        f.unknown.is_some()
+            || f.state_writes & super::written::state::BINDING != 0
+            || read.into_iter().any(|g| f.globals_written.contains(g))
     }
 }
 

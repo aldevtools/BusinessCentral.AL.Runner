@@ -188,12 +188,16 @@ impl<'c> After<'c> {
     /// or their OnRun look at, and BC runs the OnRun of this codeunit twice. A `Contains` and a `Delete` look at every key
     /// here, as they did before a call counted for the key it names.
     pub(super) fn one_run(&self, r: &UnitResult) -> Option<Refused<'_>> {
-        let set = self.one_run.as_ref().filter(|set| !set.is_empty())?;
         self.refused_by(r, |calls, _| {
-            (calls.isolated_looked || calls.read(set))
+            (self.look_at_change(calls))
                 .then(|| self.storage_why.as_ref().or(self.unfinished.as_ref()))
                 .flatten()
         })
+    }
+
+    /// Whether `calls` look at isolated storage that an earlier codeunit changed, as [`After::one_run`] counts them.
+    pub(super) fn look_at_change(&self, calls: &al_vm::StorageCalls) -> bool {
+        (self.one_run.as_ref()).is_some_and(|set| !set.is_empty() && (calls.isolated_looked || calls.read(set)))
     }
 
     /// Whether run `r` named isolated storage that an earlier codeunit changed. When it did not, its `Contains`, `Delete` and

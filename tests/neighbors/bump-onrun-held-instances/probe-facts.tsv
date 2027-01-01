@@ -15,3 +15,7 @@ default order, instance global read by a run	not written by an earlier codeunit	
 default order, instance global read by a run	written by an earlier codeunit	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
 default order, manual binding	no earlier codeunit can make one	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
 default order, manual binding	an earlier codeunit can make one	corpus-pr2941:"LT IRR Held Writer E"/OnlyTheSecondRunHearsTheBinding
+earlier codeunit's instance global read before the asking call	none	corpus-pr2941:"LT IRR Held Writer B"/TheSecondRunFindsWhatTheTestBeforeAdded
+earlier codeunit's instance global read before the asking call	yes	NOT MEASURED in the corpus probe; a standalone app on the 28 series only, main's answer stays
+default order, earlier code	all known	corpus-pr2941:"LT IRR Held Writer A"/BothRunsOfTheFirstWriterFindNothing
+default order, earlier code	runs an id known only at run time	NOT MEASURED in the corpus probe; a standalone app on the 28 series only, main's answer stays

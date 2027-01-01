@@ -641,11 +641,20 @@ impl Session {
     pub(crate) fn note_isolated_named(&mut self, method: &str, scope: &str, key: &str) {
         if self.outside_uncounted_step() {
             let slot = crate::storage_kind::iso_named(method, scope, key);
+            let looked = matches!(method, "Contains" | "Delete");
             self.access_notes.isolated_calls.merge(&slot);
             if matches!(method, "Get" | "Contains") {
                 self.access_notes.isolated_read.merge(&slot);
             }
-            self.access_notes.isolated_looked |= matches!(method, "Contains" | "Delete");
+            self.access_notes.isolated_looked |= looked;
+            if let Some(track) = self.si_track.as_mut() {
+                track.note_look(&crate::StorageCalls {
+                    kinds: crate::StorageKinds::default().with(StorageKind::IsolatedStorage),
+                    isolated: slot,
+                    isolated_looked: looked,
+                    ..Default::default()
+                });
+            }
         }
     }
 

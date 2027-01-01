@@ -85,6 +85,9 @@ pub struct SingleOut {
     /// instance holds (ADR-058 amendment 1, decision 2: a carried value is a suspect only when it differs from this).
     /// An instance moved in from an earlier codeunit (`adopt_single_instances`) has no entry.
     pub fresh: BTreeMap<GlobalKey, Fp>,
+    /// The IsolatedStorage calls before the first test, in order, and the globals read before them: what could decide whether
+    /// they are made. Calls with the same globals before them are one entry.
+    pub looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -116,6 +119,22 @@ pub(crate) struct Track {
     read_in: BTreeMap<GlobalKey, u32>,
     /// `SingleOut::fresh`: taken when an instance is made in this session.
     fresh: BTreeMap<GlobalKey, Fp>,
+    /// `SingleOut::looks`.
+    looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
+}
+
+impl Track {
+    /// IsolatedStorage call `call` is made (`SingleOut::looks`).
+    pub(crate) fn note_look(&mut self, call: &crate::StorageCalls) {
+        if self.test != 0 {
+            return;
+        }
+        match self.looks.last_mut() {
+            // Globals are only added to `observed`.
+            Some((calls, before)) if before.len() == self.observed.len() => calls.merge(call),
+            _ => (self.looks).push((call.clone(), self.observed.keys().copied().collect())),
+        }
+    }
 }
 
 /// What a watched global held when the session made its instance. A handle whose holders `state_stamp.rs` or
@@ -482,6 +501,7 @@ impl Session {
             refill: t.refill.clone(),
             read_in: t.read_in.clone(),
             fresh: t.fresh.clone(),
+            looks: t.looks.clone(),
             ..Default::default()
         };
         for (&object, inst) in &self.singletons {

@@ -1029,6 +1029,73 @@ codeunit 50905 "OS Notes" {{ trigger OnRun() var S: Codeunit "OS State"; begin S
     }
 }
 
+/// An earlier test runs a codeunit by an id known only at run time, and that one binds a subscriber: BC's second run finds the
+/// binding (probe app `onrun-lazy-binding-cells`, 28.5, "PL After Binding": heard 1), the default order cannot. Main's answer.
+#[test]
+fn the_default_order_keeps_mains_answer_after_a_codeunit_run_by_a_run_time_id() {
+    let objects = r#"
+codeunit 50899 "OS Leaves"
+{
+    Subtype = Test;
+    [Test] procedure Leaves() var Id: Integer; begin Id := 50904; Codeunit.Run(Id); end;
+}
+codeunit 50904 "OS Binder"
+{
+    SingleInstance = true;
+    trigger OnRun() begin BindSubscription(Listener); end;
+    var Listener: Codeunit "OS Listener";
+}
+codeunit 50906 "OS Listener" { EventSubscriberInstance = Manual; }"#;
+    let o = Case {
+        properties: "",
+        on_run: TOGGLE,
+        members: "[Test] procedure WriterReads() begin if not IsolatedStorage.Contains('K', DataScope::Module) then Error('K'); end;",
+        objects,
+        strict_order: false,
+        ..Default::default()
+    }
+    .run();
+    assert!(not_run(&o), "{o:?}");
+}
+
+/// A single instance looks at isolated storage only when it is first used. With BC's first run, which finds it new, the test
+/// names a changed key; with the instance an earlier test left it names none, so one run answers for it as on main (probe
+/// app `onrun-lazy-binding-cells`, 28.5, "PL Test Uses Early": view T). No second run, also none that gives the same value.
+/// The same when OnRun uses the single instance.
+#[test]
+fn a_key_read_only_through_a_new_single_instance_needs_no_second_run() {
+    let objects = r#"
+codeunit 50899 "OS Leaves"
+{
+    Subtype = Test;
+    [Test] procedure Leaves() var S: Codeunit "OS Lazy"; begin S.Prime(); end;
+}
+codeunit 50904 "OS Lazy"
+{
+    SingleInstance = true;
+    var Told: Text;
+    procedure Prime() begin Told := 'T'; end;
+    procedure Name(): Text begin exit('lazy'); end;
+    procedure View(): Text begin
+        if Told = '' then
+            if IsolatedStorage.Contains('K', DataScope::Module) then Told := '+' else Told := '-';
+        exit(Told);
+    end;
+}"#;
+    for on_run in ["if Lazy.Name() = '' then;", "if Lazy.View() = '' then;"] {
+        let o = Case {
+            properties: "",
+            on_run,
+            members: "var Lazy: Codeunit \"OS Lazy\"; \
+                      [Test] procedure WriterReads() begin if Lazy.View() <> 'T' then Error('view %1', Lazy.View()); end;",
+            objects,
+            ..Default::default()
+        }
+        .run();
+        passes_by_one_run(&o, "WriterReads");
+    }
+}
+
 /// A change made in a session that `StartSession` started is no test's change and no OnRun change: the cells of
 /// `disabled-test-isolated-key-next-codeunit` start no session. Main's answer.
 #[test]
