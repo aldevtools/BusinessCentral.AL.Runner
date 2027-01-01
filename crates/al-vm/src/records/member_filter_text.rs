@@ -155,13 +155,47 @@ impl Session {
     /// A value beside `<>`, a comparison or in a range of two values: as `filter_value_with` writes it, except that a caption
     /// with a leading blank keeps its quotes there. BC's text of that shape is not measured, so it is the one from before.
     pub(crate) fn operand_text(&self, v: &Value, form: FilterForm) -> Result<String, Signal> {
-        if form != FilterForm::Plain && matches!(v, Value::Enum(..) | Value::Option(..)) {
-            let caption = self.message_value(v)?;
-            if caption.starts_with(' ') {
-                return Ok(blank_quoted(caption));
-            }
+        if form != FilterForm::Plain
+            && let Some(caption) = self.leading_blank_caption(v)?
+        {
+            return Ok(blank_quoted(caption));
         }
         self.filter_value_with(v, form)
+    }
+
+    /// The caption of the Enum or Option value `v` when it starts with a blank.
+    fn leading_blank_caption(&self, v: &Value) -> Result<Option<String>, Signal> {
+        if !matches!(v, Value::Enum(..) | Value::Option(..)) {
+            return Ok(None);
+        }
+        Ok(Some(self.message_value(v)?).filter(|c| c.starts_with(' ')))
+    }
+
+    /// Whether `filter_text_with` writes a value of `e` that has such a caption with `operand_text`.
+    fn has_leading_blank_operand(&self, e: &FilterExpr) -> Result<bool, Signal> {
+        Ok(match e {
+            FilterExpr::Ne(v)
+            | FilterExpr::Lt(v)
+            | FilterExpr::Le(v)
+            | FilterExpr::Gt(v)
+            | FilterExpr::Ge(v)
+            | FilterExpr::Range(Some(v), None)
+            | FilterExpr::Range(None, Some(v)) => self.leading_blank_caption(v)?.is_some(),
+            FilterExpr::Range(Some(a), Some(b))
+                if al_builtins::ops::compare(a, b).ok() != Some(std::cmp::Ordering::Equal) =>
+            {
+                self.leading_blank_caption(a)?.is_some() || self.leading_blank_caption(b)?.is_some()
+            }
+            FilterExpr::And(parts) | FilterExpr::Or(parts) => {
+                for part in parts {
+                    if self.has_leading_blank_operand(part)? {
+                        return Ok(true);
+                    }
+                }
+                false
+            }
+            _ => false,
+        })
     }
 
     /// The filter SetFilter takes for `text` on an Enum or Option field: what `option_caption_parse` reads with `parse`, which
@@ -249,8 +283,10 @@ impl Session {
 
     /// The text with captions of the Option filter `f`, `None` where the view keeps `names`.
     fn caption_view_text(&self, t: &TableDef, f: &FieldFilter, names: &str) -> Result<Option<String>, Signal> {
-        let shown = self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::View)?;
-        if shown == names {
+        let captioned = self.with_option_captions(t, f.field, &f.expr);
+        let shown = self.filter_text_with(&captioned, FilterForm::View)?;
+        // Beside an operator BC's text of a leading-blank caption is not measured, also where the quoted text reads back.
+        if shown == names || self.has_leading_blank_operand(&captioned)? {
             return Ok(None);
         }
         let Some(members) = self.read_written_member_filter(t, f.field, &shown, true) else {
