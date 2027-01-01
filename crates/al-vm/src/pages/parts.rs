@@ -644,8 +644,10 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (goto_record
+                        || matches!(how, Sync::Move { .. })
+                            && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
@@ -670,7 +672,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -1247,33 +1249,9 @@ impl Session {
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            let rec = self.page_rec(child);
-            let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            self.note_link_host_value(host, link, child);
+            if self.part_keeps_same_link(host, child, &fresh, &fields)? {
+                return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
         }
@@ -1721,7 +1699,8 @@ impl Session {
             return Ok(());
         }
         if !Rc::ptr_eq(&a, &b) {
-            a.borrow_mut().take_buffer(&b.borrow());
+            a.borrow_mut()
+                .take_buffer(&b.borrow(), al_builtins::marks::Transfer::PageRun);
         }
         let r = (|| {
             self.populate_current(&host)?;
@@ -2510,7 +2489,7 @@ impl Session {
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
                 let rec = self.page_rec(st);
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 !matches!(
                     self.record_op(RecordOp::FindFirst, &probe, &mut [])?,

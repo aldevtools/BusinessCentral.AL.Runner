@@ -33,8 +33,10 @@
 //! runs under al-vm's watch of the `Global Triggers` raises that changed a global of those codeunits); the own subscribers' changes are noted by `own_step` and
 //! refuse a codeunit a partner subscriber changed too), otherwise marked so that every read of one of
 //! its globals is refused, from any code (al-vm `single_unmeasured.rs`; al-runner issue 8239), the
-//! session language, WorkDate and the bindings refuse the codeunit, session-open code after them that
-//! reads a table they wrote or filtered refuses it (`watch_after`, `after_open`), number sequences,
+//! session language and WorkDate refuse the codeunit, and so do the manual bindings, except new ones of instances that a
+//! SingleInstance codeunit keeps (al-vm `partner_bindings.rs`), session-open code after them that
+//! reads a table they wrote or filtered refuses it (`watch_after`, `after_open`; a read of the holder itself is served
+//! only in the pinned shape of `binding_holder`), number sequences,
 //! isolated storage and Random (al-vm `LeftChange`) refuse a test codeunit whose reach can see them,
 //! `seen_by_test` through `login::ask_test_reach`). Entry points: `subscribers`, `steps`, `raise`,
 //! `PartnerLogin`.
@@ -79,6 +81,8 @@ pub(crate) struct PartnerLogin {
     window_hit: Option<u32>,
     /// SingleInstance codeunit -> the login subscribers that changed it so far, in the order they ran ([`kept`]).
     changed_by: BTreeMap<usize, Vec<Change>>,
+    /// The manual bindings they left, at the end of the session open (al-vm `partner_bindings.rs`).
+    bound: Vec<al_vm::PartnerBindingPlace>,
 }
 
 /// SingleInstance codeunit -> the globals (index) of it that a run of code changed (al-vm `LeftChange::singles`).
@@ -156,6 +160,11 @@ impl By<'_> {
 }
 
 impl PartnerLogin {
+    /// The manual bindings they left (al-vm `Session::note_login_end`).
+    pub fn bound(&self) -> &[al_vm::PartnerBindingPlace] {
+        &self.bound
+    }
+
     /// The tables a test is watched for.
     pub fn watched(&self) -> impl Iterator<Item = &u32> {
         self.tables.iter().chain(&self.group1)
@@ -189,8 +198,15 @@ impl PartnerLogin {
 
     /// At the end of the session open (`install::test_session_company_open`), with `end` what closing the store's window
     /// of [`PartnerLogin::watch_after`] gave: why the codeunit is not run when code after them read or wrote a table they
-    /// wrote or filtered (what it found there is not measured).
-    pub fn after_open(&self, end: Option<u32>, lowered: &Lowered) -> Option<String> {
+    /// wrote or filtered (what it found there is not measured). Notes the manual bindings they left.
+    pub fn after_open(&mut self, session: &Session, end: Option<u32>, lowered: &Lowered) -> Option<String> {
+        let pinned = |(o, changes): (&usize, &Vec<Change>)| {
+            let holder = matches!(&changes[..], [c] if c.app == Some(lowered.program.objects[*o].app)
+                && binding_holder(lowered, session, *o, &c.globals));
+            holder.then_some(*o)
+        };
+        let pinned: Vec<usize> = self.changed_by.iter().filter_map(pinned).collect();
+        self.bound = session.partner_bindings_left(&pinned);
         let why = self.window_hit.or(end).and_then(|t| self.touched(t, lowered))?;
         Some(format!("session open, code after the partner login subscribers: {why}"))
     }
@@ -330,6 +346,7 @@ pub(crate) fn raise(
     let since = session.store_mut().change_counter();
     let (po, pr) = step.publisher;
     // The SingleInstance codeunits each subscriber changed, with the globals it changed, in the order they ran.
+    session.watch_login_calls();
     // With the `Global Triggers` events whose raise changed each global (al-vm `RaiseChanges`).
     let mut singles_by: Vec<((usize, usize), Singles, al_vm::WatchNotes)> = Vec::new();
     let mut watched = crate::login_memo::raise_watched(lowered);
@@ -363,10 +380,12 @@ pub(crate) fn raise(
     let after = session.left_stamp();
     let change = before.changed(&after);
     if let Some(what) = change.session {
-        return Err(format!(
-            "{who} ran before the first test and changed {what}, which is not a row the run can watch: what BC leaves there is not pinned"
-        )
-        .into());
+        if !(change.bindings_only() && session.keep_partner_bindings(&before)) {
+            return Err(format!(
+                "{who} ran before the first test and changed {what}, which is not a row the run can watch: what BC leaves there is not pinned"
+            )
+            .into());
+        }
     }
     if let Some(what) = seen_by_test(lowered, session, &change) {
         return Err(format!(
@@ -471,6 +490,8 @@ enum Kept {
 /// - Pinned (corpus:"LT PL XA Singles", the subscriber at corpus:"LT PL XA Login Subs"; read at corpus:"LT PL Login Singles A"/PlA_T1_FirstRead_ThenCntPlusOne, corpus:"LT PL Login Singles A"/PlA_T2_AfterCntPlusOne): the step has one
 ///   subscriber, it changes one SingleInstance codeunit, of its own app, no subscriber changed it before, and that
 ///   codeunit's globals are two Integers, one List of [Text] and one Text.
+/// - Pinned ([`binding_holder`]; corpus:"LT LW Login Wrapper A"/ManualWrappers_AfterLogin): the holder of a manual binding
+///   the subscriber made, of the subscriber's own dependency app, that no subscriber changed before.
 /// - Assumed (`partner-login-memo-kept`, corpus PR 1490, P2LoginMemoTests.al P2A_02 to P2A_14 and P2B_01): the codeunit
 ///   is of a dependency app (P2XaLoginMemos.al: XApp A), the subscriber's own app (P2A_02) or an app the subscriber's
 ///   app depends on (P2A_03, P2A_04: XApp B's subscriber, P2XbLoginMemos.al); no subscriber changed it before, or one
@@ -520,6 +541,9 @@ fn kept(
     );
     if step.subscribers.len() == 1 && changed == 1 && earlier.is_empty() && memo_app == sub_app && shape == (4, 2, 1, 1)
     {
+        return Kept::Pinned;
+    }
+    if earlier.is_empty() && memo_app == sub_app && binding_holder(lowered, session, memo, by.globals) {
         return Kept::Pinned;
     }
     let events = &session.engine.events;
@@ -605,6 +629,29 @@ fn kept(
             other.name
         )),
     }
+}
+
+/// Whether SingleInstance codeunit `memo` of a dependency app is in the state of corpus:"LT LW XA Kept Holder" after its
+/// login: its globals are one manual subscriber codeunit of its own app, without globals and bound now, and one Boolean,
+/// now true, the only one of `changed`, the globals the login subscriber changed.
+fn binding_holder(lowered: &Lowered, session: &Session, memo: usize, changed: &BTreeSet<usize>) -> bool {
+    use al_builtins::value::RtType;
+    let objs = &session.engine.program.objects;
+    let globals = &objs[memo].globals;
+    let one = |is: &dyn Fn(&RtType) -> bool| match globals.iter().filter(|g| is(&g.ty)).count() {
+        1 => globals.iter().position(|g| is(&g.ty)),
+        _ => None,
+    };
+    let subscriber = one(&|ty| match ty {
+        RtType::Codeunit(c) => objs[*c as usize].globals.is_empty() && objs[*c as usize].app == objs[memo].app,
+        _ => false,
+    });
+    let bound = one(&|ty| *ty == RtType::Boolean);
+    lowered.dependency[memo]
+        && globals.len() == 2
+        && subscriber.is_some()
+        && bound.is_some_and(|g| changed.iter().eq([&g]))
+        && session.single_holds_binding(memo)
 }
 
 /// One kind of session state other than rows that the partner subscribers changed ([`seen_by_test`]).

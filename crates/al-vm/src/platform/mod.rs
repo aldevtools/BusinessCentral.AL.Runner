@@ -49,6 +49,7 @@ mod links;
 pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
+pub(crate) mod object_names;
 pub(crate) mod objects;
 mod page_action_promoted;
 mod page_temporary;
@@ -612,9 +613,9 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                // The icon of a logo: its Content, Mime Type, Height and Width (`MediaObject::logo_icon`).
                 match o.logo_icon {
-                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    Some(assumed) => mat::Entry::ok(row).assuming(assumed),
                     None => mat::Entry::ok(row),
                 }
             })

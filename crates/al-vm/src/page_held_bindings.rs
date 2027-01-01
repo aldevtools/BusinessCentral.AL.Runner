@@ -18,6 +18,17 @@
 //! A run ends its page's bindings when it returns, not at a `TestPage.Close()` in its handler, and a page whose close
 //! OnQueryClosePage refused never ends them (`Holder`; assumption `dialog-close-refused`, cells P7_*).
 //!
+//! Where only a `Trap()` leads to the page instance (`PageHeld::by_trap`), one rule is assumption
+//! `page-binding-trap-close`: the binding ends when that page ends. That is the TestPage's close, or the drop of the open
+//! page with its last variables (a helper returns, the test method ends). Measured: the eight root page types of
+//! `trap_end_measured`, a global of the page or of a page extension, bound by OnOpenPage, an action (no TestPage finds one
+//! on the two dialog types) or a procedure before the Run; a global of a part or of its page extension, the part a ListPart,
+//! CardPart or List, in either area, hidden or not (entry text has the cells), bound by the part's OnOpenPage, a host
+//! procedure before the Run or a host control's OnValidate. BC runs no OnOpenPage of a `Visible = false` part, nor of a
+//! FactBoxes part on NavigatePage and the two dialog types (al-runner issue 12458); the runner does. A `Visible = false`
+//! part bound before the Run keeps its binding (al-runner issue 12463). `Clear` of an open TestPage is refused. A refused
+//! close keeps the binding without any mark. An unknown holder does not move with the instance.
+//!
 //! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
 //! drops by itself: the binding is ended here, by one rule (`page_fate`). Refused when an event would reach the binding: a
 //! Page variable's non-modal `Run` of a page type no cell measured, while the variable is in scope. Entry points:
@@ -49,6 +60,8 @@ pub(crate) struct PageHeld {
     /// The root page of the page tree (a part maps to the page that hosts it).
     page: Weak<RefCell<PageState>>,
     holder: Holder,
+    /// Only a `Trap()`'s adoption of the page instance leads to the holder (`move_page_held`, `note_page_binding`).
+    by_trap: bool,
 }
 
 /// What a binding a page made lives as long as.
@@ -61,9 +74,18 @@ enum Holder {
     /// becomes of the variable (P7_*_r, P7_*_r_next; a RunObject action RO_*_r, a TestPage TP_*_r, a handler error ERR_*_r). Business Central ends it with the test codeunit, but for a
     /// Run the platform closed, whose binding the next test codeunit of the session still sees (P8B_SeesTheFirst).
     Session(#[expect(dead_code, reason = "keeps the bound instance, and with it the binding, alive")] Inst),
-    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a). Kept while the variable lives, for the mark of an
-    /// event that does not reach it.
+    /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a), or `by_trap` the page's close did. Kept for
+    /// the mark of an event that does not reach it: while the variable lives, or `by_trap` as long as the session
+    /// ([`PageHeld::trap_ended`]).
     Ended,
+}
+
+impl PageHeld {
+    /// The mark a trapped page's close leaves: it refers to no page and no instance, one per subscriber, and stays for the
+    /// test codeunit's session, so a later event of the subscriber is flagged.
+    fn trap_ended(&self) -> bool {
+        self.by_trap && matches!(self.holder, Holder::Ended)
+    }
 }
 
 /// No entry of `held` can be read: every reader matches an entry by its bound instance (`page_bindings_asked`,
@@ -71,6 +93,7 @@ enum Holder {
 /// an ended one is as none once its page is gone.
 pub(crate) fn no_live_page_held(held: &[PageHeld]) -> bool {
     held.iter().all(|h| match h.holder {
+        Holder::Ended if h.by_trap => false,
         Holder::Ended => h.page.strong_count() == 0,
         _ => h.instance.strong_count() == 0,
     })
@@ -142,6 +165,28 @@ enum Fate {
 }
 
 impl Session {
+    /// The page states that may have a page instance: those `page_instance` made (`EventState::pages_with_instance`) and the
+    /// TestPage variables a `Trap()` handed an instance to (`PageClients::trap_adopted`). One state can be in both. Ask here
+    /// "which page holds this instance", never one of the two lists.
+    pub(crate) fn page_states_with_instance(&self) -> impl Iterator<Item = St> + '_ {
+        (self.events.pages_with_instance.iter().chain(&self.pages.trap_adopted)).filter_map(Weak::upgrade)
+    }
+
+    /// The page instance of `from` moved to `to` (`adopt_instance`): so does every binding it holds. A `Page` variable whose
+    /// codeunit bound before the trapped `Run` ends it at the TestPage's close (assumption `page-binding-trap-close`). One
+    /// whose holder is unknown stays where it is, and so does its refusal.
+    pub(crate) fn move_page_held(&mut self, from: &St, to: &St) {
+        if !self.trap_end_measured(to) {
+            return;
+        }
+        for h in &mut self.events.page_held {
+            if matches!(h.holder, Holder::Page) && h.page.as_ptr() == Rc::as_ptr(from) {
+                h.page = Rc::downgrade(to);
+                h.by_trap = true;
+            }
+        }
+    }
+
     /// A page got its instance: a binding its code makes can be held by the page (`note_page_binding`).
     pub(crate) fn note_page_instance(&mut self, st: &St) {
         let n = self.events.pages_with_instance.len();
@@ -201,6 +246,8 @@ impl Session {
         self.raise_registered_form(st, modal)?;
         if modal {
             self.note_unpinned_next_use(st);
+            let used = st.borrow().ran || st.borrow().instance.is_some();
+            st.borrow_mut().unmeasured_before_run = used;
         }
         self.drop_what_the_trap_took(st);
         let record = st.borrow().set_record.clone();
@@ -234,23 +281,22 @@ impl Session {
     /// `BindSubscription` bound `inst`: notes the page whose globals reach it, if any.
     pub(crate) fn note_page_binding(&mut self, inst: &Inst) {
         let mut holder = None;
-        for p in &self.events.pages_with_instance {
-            let Some(st) = p.upgrade() else {
-                continue;
-            };
+        for st in self.page_states_with_instance() {
             let root = root_page(&st);
-            if Graph::from_page(&root).index(inst).is_some() {
-                holder = Some(Rc::downgrade(&root));
+            let made_here = (self.events.pages_with_instance.iter()).any(|p| p.as_ptr() == Rc::as_ptr(&st));
+            if (made_here || self.trap_end_measured(&root)) && Graph::from_page(&root).index(inst).is_some() {
+                holder = Some((Rc::downgrade(&root), !made_here));
                 break;
             }
         }
         self.drop_finished_pages();
-        if let Some(page) = holder {
+        if let Some((page, by_trap)) = holder {
             self.events.page_held.push(PageHeld {
                 instance: Rc::downgrade(inst),
                 page,
                 subscriber: inst.borrow().object as usize,
                 holder: Holder::Page,
+                by_trap,
             });
         }
     }
@@ -259,7 +305,7 @@ impl Session {
     pub(crate) fn forget_page_held(&mut self, inst: &Inst) {
         self.events
             .page_held
-            .retain(|h| h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst));
+            .retain(|h| h.trap_ended() || (h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst)));
     }
 
     /// Hands the page of AL code's Run or RunModal to its handler and closes it (`answer_page`). The run holds the page's
@@ -290,7 +336,7 @@ impl Session {
         let mut keep = Vec::new();
         let mut ended = Vec::new();
         for mut h in entries {
-            if let Holder::Session(_) = h.holder {
+            if matches!(h.holder, Holder::Session(_)) || h.trap_ended() {
                 keep.push(h);
                 continue;
             }
@@ -304,6 +350,11 @@ impl Session {
                 continue;
             }
             if h.instance.strong_count() == 0 {
+                continue;
+            }
+            // A refused close of a page only a `Trap()` gave the binding: it stays in the session like any unheld one,
+            // which passes no assumption.
+            if h.by_trap && st.borrow().close.refused() {
                 continue;
             }
             let fate = self.page_fate(&st);
@@ -327,7 +378,15 @@ impl Session {
                     drop(st);
                     if graph.held_only_by_page(&h.instance) {
                         ended.push(h.instance.as_ptr());
-                        if fate == Fate::Released {
+                        if h.by_trap {
+                            (h.holder, h.instance, h.page) = (Holder::Ended, Weak::new(), Weak::new());
+                            if !keep
+                                .iter()
+                                .any(|k: &PageHeld| k.trap_ended() && k.subscriber == h.subscriber)
+                            {
+                                keep.push(h);
+                            }
+                        } else if fate == Fate::Released {
                             h.holder = Holder::Ended;
                             keep.push(h);
                         }
@@ -351,6 +410,18 @@ impl Session {
             self.page_type(st),
             Some(Card | List | StandardDialog | ConfirmationDialog | Document | Worksheet | ListPlus)
         )
+    }
+
+    /// The root page types, and the page types of their parts, whose end at the TestPage's close is measured for a holder
+    /// only a `Trap()` leads to (assumption `page-binding-trap-close`). Of a part nothing else is read: BC ended the binding
+    /// in every area and with every part property measured. A host of another type, or with a part whose page is of another
+    /// type (AL0269 warns, the app compiles; BC raises on the Run of those measured), keeps the binding as before.
+    fn trap_end_measured(&self, st: &St) -> bool {
+        let host = self.binding_end_measured(st) || matches!(self.page_type(st), Some(al_ir::PageType::NavigatePage));
+        let part_type = |page: usize| self.engine.object_facts[page].page_type_lower();
+        host && (crate::pages::page_of(&self.engine, st).controls.iter())
+            .filter_map(|c| c.part_page)
+            .all(|page| matches!(part_type(page), "listpart" | "cardpart" | "list"))
     }
 
     /// What became of the root page `st` (see the module comment for the pins).
@@ -395,6 +466,10 @@ impl Session {
     pub(crate) fn page_bindings_asked(&self, subscriber: usize) -> Result<(), Signal> {
         let mut unknown = None;
         for h in self.events.page_held.iter().filter(|h| h.subscriber == subscriber) {
+            if h.trap_ended() {
+                assume(Assumption::PageBindingTrapClose);
+                continue;
+            }
             let assumed = match h.holder {
                 Holder::Session(_) | Holder::Ended => true,
                 Holder::Page => (h.page.upgrade()).is_some_and(|p| p.borrow().run_answering && !p.borrow().open),
@@ -541,7 +616,7 @@ impl Graph {
 }
 
 /// The codeunit instances `v` holds: a codeunit variable, or the cells of an array of them.
-fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
+pub(crate) fn codeunits_in(v: &Value, out: &mut Vec<Inst>) {
     match v {
         Value::Codeunit(c) => out.push(c.clone()),
         Value::Array(cells) => {

@@ -8,11 +8,12 @@
 //! Interface variables: dispatch through the implementing codeunit. Entry points: `interface_test`,
 //! `interface_target`, `enum_implementation`.
 
+use crate::records::EventPublisher;
 use crate::transactions::al_error_code;
 use crate::{Session, Signal};
 use al_builtins::describe::Describe;
 use al_builtins::native::AlError;
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -28,6 +29,20 @@ fn not_initialized() -> Signal {
         origin: al_builtins::native::ErrorOrigin::SameText,
         ..Default::default()
     }))
+}
+
+/// `CopyArray` of interfaces, after the native filled `into`: BC copies element by element and raises at the first unset
+/// one, so the elements from there on keep what they held, `own` (corpus-pr3163:"LT UNI CopyArray Tests"; assumption
+/// `unassigned-interface-read`).
+pub(crate) fn stop_at_unset_element(into: &RefCell<Vec<Value>>, own: Vec<Value>) -> Result<(), Signal> {
+    let Some(unset) = into.borrow().iter().position(|v| matches!(v, Value::Null)) else {
+        return Ok(());
+    };
+    for (cell, own) in into.borrow_mut().iter_mut().zip(own).skip(unset) {
+        *cell = own;
+    }
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+    Err(not_initialized())
 }
 
 impl Session {
@@ -137,5 +152,34 @@ impl Session {
             }
         };
         Ok(Value::Codeunit(self.instance(object)))
+    }
+
+    /// The by-value arguments of an event publisher are read per subscriber: one that takes an unset interface by value
+    /// from a by-value publisher parameter raises (corpus-pr3163:"LT UNI Uses Tests", cell `never.eventByValue`; assumption
+    /// `unassigned-interface-read`). A `var` publisher parameter is not measured.
+    pub(crate) fn subscriber_reads_interfaces(
+        &self,
+        publisher: Option<&EventPublisher>,
+        subscriber: (usize, usize),
+        map: &[Option<usize>],
+        args: &[Value],
+    ) -> Result<(), Signal> {
+        let Some(publisher) = publisher else {
+            return Ok(());
+        };
+        let (object, routine) = publisher.routine_ids();
+        let by_var = &self.engine.program.objects[object].routines[routine].by_var;
+        let r = &self.engine.program.objects[subscriber.0].routines[subscriber.1];
+        for (i, (m, value)) in map.iter().zip(args).enumerate() {
+            if matches!(value, Value::Null)
+                && matches!(r.locals[i].ty, RtType::Interface(_))
+                && !r.by_var[i]
+                && m.is_some_and(|j| by_var.get(j) == Some(&false))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+                return Err(not_initialized());
+            }
+        }
+        Ok(())
     }
 }

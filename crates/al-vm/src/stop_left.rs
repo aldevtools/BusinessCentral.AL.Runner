@@ -196,6 +196,8 @@ impl crate::Session {
                     recref_lock_tx,
                     isolation_lock,
                     isolation_lock_tables,
+                    // Who holds the locks of the line above.
+                    isolation_holders: _,
                     locking_reads,
                     // A read, as `db_reads` is: a plain FindSet(true) leaves nothing behind here.
                     find_for_updates: _,

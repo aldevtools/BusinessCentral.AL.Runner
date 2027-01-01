@@ -352,6 +352,12 @@ pub fn follow_for_read(s: &mut InState) -> Result<(), Signal> {
     refuse_read_past_end(s, false)
 }
 
+/// All bytes of the stream, for a reader that looks at the content before it reads: no use of the stream.
+pub fn look_at_whole(s: &mut InState) -> Vec<u8> {
+    settle(s);
+    s.with_data(<[u8]>::to_vec)
+}
+
 /// Before a write through an `OutStream` on `b`: moves it to the buffer that replaced `b`, at the position it stood at. The write
 /// goes over the new content from there, and where the position lies beyond the new content the bytes between are those of
 /// the old buffer (InStreamBeforeBlobWriteCells.al:495 `XYllo`, :534 `hellofXY`). A position beyond the old content is not
@@ -375,8 +381,10 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
             };
             new.bytes.extend_from_slice(stale);
         }
+        crate::stream_copy_cut::moved_in(&mut new, &old);
         new.write_pos = at;
         new.dotnet_ahead = old.dotnet_ahead;
+        new.xml_position = old.xml_position;
         new.live_view.copied_end = old.live_view.copied_end;
     }
     *b = next;

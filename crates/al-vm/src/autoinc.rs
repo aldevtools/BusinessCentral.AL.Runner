@@ -6,6 +6,8 @@
 //! AutoIncrement fields: taking the next value, explicit keys, the restart by Truncate. Entry points:
 //! `auto_increment_field`, `take_auto_increment`, `truncate`.
 
+pub(crate) mod refusal;
+
 use crate::Session;
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -167,8 +169,7 @@ impl Session {
     }
 
     /// `Truncate`: deletes the rows of the view without triggers and, with `reset` (no argument or `true`), restarts the
-    /// AutoIncrement counter after the highest value left (`restart_truncated`). Guards the
-    /// corpus pins raise their message; the rest of the guards BC runs are refused.
+    /// AutoIncrement counter after the highest value left (`restart_truncated`). BC's refusals are `refusal.rs`.
     pub(crate) fn truncate(
         &mut self,
         t: &TableDef,
@@ -176,87 +177,7 @@ impl Session {
         reset: bool,
         argument: bool,
     ) -> Result<Value, Signal> {
-        let error = |message: &str| -> Result<Value, Signal> {
-            Err(Signal::Error(Box::new(AlError {
-                message: message.into(),
-                code: String::new(),
-                call_stack: String::new(),
-                ..Default::default()
-            })))
-        };
-        // Texts and code: corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts.
-        if rec.borrow().temporary {
-            let e = AlError {
-                message: "Temporary tables does not support truncation.".into(),
-                code: "DB:Ok".into(),
-                call_stack: String::new(),
-                ..Default::default()
-            };
-            // With the result used it answers false, keeps the rows and leaves the text in GetLastErrorText
-            // (corpus:"LT P163 Truncate Guards"/P163_Truncate_Temporary_ReturnValueUsed_BQ).
-            if self.ret_used {
-                self.last_error = e;
-                return Ok(Value::Boolean(false));
-            }
-            return Err(Signal::Error(Box::new(e)));
-        }
-        let has_media = self.engine.program.objects[t.object as usize]
-            .table
-            .as_ref()
-            .is_some_and(|s| {
-                s.fields.iter().any(|f| {
-                    matches!(
-                        &f.ty,
-                        RtType::Library(
-                            al_builtins::library_kind::LibraryKind::Media
-                                | al_builtins::library_kind::LibraryKind::MediaSet
-                        )
-                    )
-                })
-            });
-        if has_media {
-            // Code DB:Ok (corpus:"LT PnC Truncate"/Truncate_MediaTable, Truncate_MediaTable_Empty;
-            // corpus:"LT P163 Truncate Guards"/P163_Truncate_MediaSetTable_AndFilters).
-            return Err(Signal::Error(Box::new(AlError {
-                message: "Truncate is not supported when the field has Media and/or MediaSet fields.".into(),
-                code: "DB:Ok".into(),
-                call_stack: String::new(),
-                ..Default::default()
-            })));
-        }
-        // corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused: the scope is inherited by called frames.
-        // The computed tables Integer and AllObj: with the result used it answers false, keeps the rows and leaves the text in
-        // GetLastErrorText (corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts; corpus:"LT P163 Truncate Guards":
-        // 222-237). Its code is DB:Ok (assumption truncate-virtual-table-code); another computed table is refused by the store.
-        if matches!(
-            self.engine.program.objects[t.object as usize]
-                .id
-                .and_then(al_builtins::platform::virtual_table),
-            Some(al_builtins::platform::Virtual::Integer | al_builtins::platform::Virtual::AllObj)
-        ) {
-            let e = AlError {
-                message: "The table does not support truncation.".into(),
-                code: "DB:Ok".into(),
-                code_read_hit: Some(Assumption::TruncateVirtualTableCode),
-                call_stack: String::new(),
-                ..Default::default()
-            };
-            if self.ret_used {
-                self.last_error = e;
-                return Ok(Value::Boolean(false));
-            }
-            return Err(Signal::Error(Box::new(e)));
-        }
-        self.gate_truncate_try_function()?;
-        // A subscriber that was not compiled is a subscriber to BC all the same.
-        let undeclared_delete_subscriber = ["onbeforedeleteevent", "onafterdeleteevent"]
-            .iter()
-            .any(|e| self.engine.events.missing_for(t.object as usize, e, None).is_some());
-        if undeclared_delete_subscriber || self.delete_event_subscribed(&t.name) {
-            return error(
-                "Truncate is not supported when the OnBeforeDelete and/or OnAfterDelete event is subscribed. Please remove the events subscriptions or use DeleteAll.",
-            );
-        }
+        // `truncate_refusal` ran before: here a FlowField filter is left only with the database delete event on.
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         // With OnDatabaseDelete enabled through GetDatabaseTableTriggerSetup, an unfiltered Truncate whose result is not used
         // deletes every row and raises no database or global delete event (corpus:"W4 GT Tests"/Truncate_WithDatabaseDeleteEnabled
@@ -273,9 +194,6 @@ impl Session {
             // A filter or a used result deletes the same rows and raises no event either
             // (corpus-pr3011:"LT Marks Trunc Global"/GlobalAssigned_OffFilter).
             al_builtins::assumptions::assume(Assumption::TruncateDatabaseDeleteEnabled);
-        }
-        if !flow_field_filters.is_empty() {
-            return error("Truncate does not support filters on FlowFields.");
         }
         let cx = self.cx_for(rec, t)?;
         // A filter on a normal field limits what Truncate deletes (corpus
@@ -327,31 +245,6 @@ impl Session {
         self.autoinc
             .insert(Self::counter_slot(t, &cx.company), Counter::new(next_from, unrestarted));
         Ok(())
-    }
-
-    /// `Truncate` inside a TryFunction whose result is used raises its own error (corpus:"Test Record Truncate Try"), also
-    /// before a permission denial (corpus PR 2487). A TryFunction whose result is not used is an ordinary call
-    /// (corpus:"LT CU Try Tests"/TryInsertThenError_StatementForm), so Truncate runs there.
-    pub(crate) fn gate_truncate_try_function(&self) -> Result<(), Signal> {
-        if !self.used_try_running() {
-            return Ok(());
-        }
-        Err(Signal::Error(Box::new(AlError {
-            message: "Truncate is not supported in try functions.".into(),
-            // Pinned after the runner's corpus pin (corpus-pr2487:"LT IX Truncate"/TryFunctionCode): marked where it is read.
-            code: "DB:Ok".into(),
-            code_read_hit: Some(Assumption::TruncateTryFunctionCode),
-            call_stack: String::new(),
-            ..Default::default()
-        })))
-    }
-
-    /// Whether a non-manual subscriber listens to the table's OnBeforeDelete or OnAfterDelete event.
-    fn delete_event_subscribed(&self, table: &str) -> bool {
-        self.engine
-            .delete_subscribed
-            .get_or_init(|| tables_with_delete_subscribers(&self.engine.program))
-            .contains(&table.to_ascii_lowercase())
     }
 
     /// A Modify may not change an AutoIncrement field outside the primary key (record/TestAutoIncrementEdges.al:552-566, and :583-600
@@ -423,34 +316,4 @@ impl Session {
         }
         Ok(())
     }
-}
-
-/// The lower-case names of the tables a non-manual subscriber listens to the OnBeforeDelete or
-/// OnAfterDelete event of. Reads every routine's attributes, so it is asked once per engine.
-pub(crate) fn tables_with_delete_subscribers(program: &al_ir::Program) -> std::collections::HashSet<String> {
-    let mut tables = std::collections::HashSet::new();
-    // The heads: every routine with an `EventSubscriber` attribute is among their event routines (ADR-054).
-    for o in program.objects.heads() {
-        let manual = al_ir::ObjectFacts::of_properties(&o.properties).manual_subscriber;
-        if manual {
-            continue;
-        }
-        for a in o.events.iter().flat_map(|r| &r.attributes) {
-            if !a.name.eq_ignore_ascii_case("EventSubscriber") {
-                continue;
-            }
-            let text = a.text.to_ascii_lowercase();
-            let parts: Vec<&str> = text.split(',').map(|p| p.trim().trim_matches('\'')).collect();
-            if text.contains("objecttype::table")
-                && parts
-                    .get(2)
-                    .is_some_and(|e| matches!(*e, "onbeforedeleteevent" | "onafterdeleteevent"))
-            {
-                if let Some(table) = parts.get(1) {
-                    tables.insert(table.trim_start_matches("database::").trim_matches('"').to_string());
-                }
-            }
-        }
-    }
-    tables
 }

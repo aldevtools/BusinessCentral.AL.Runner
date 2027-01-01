@@ -182,6 +182,23 @@ pub(super) fn measured(c: &dyn Ctx, datetime: bool, text: &str) -> bool {
     crate::format::en_us_session(c) && measured_cell(datetime, c.ret_used(), text).is_some()
 }
 
+/// Whether `evaluate_with_max` reads `text` here with the format number `number`: every [`measured`] text without a number
+/// or with 0. The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`); a Date text with no time stays on the
+/// default reader, which gives the same date and which the corpus pins for them (corpus:"LT DtT Evaluate"/Date_Other_Formats).
+pub(super) fn takes(c: &dyn Ctx, number: Option<&Value>, datetime: bool, text: &str) -> bool {
+    if !measured(c, datetime, text) {
+        return false;
+    }
+    match number {
+        None | Some(Value::Integer(0)) => true,
+        Some(Value::Integer(1 | 2)) if datetime || shape(text).is_some_and(|s| s.tail != Tail::None) => {
+            assume(Assumption::EvaluateFormatOneTwo);
+            true
+        }
+        _ => false,
+    }
+}
+
 /// The reading of a text [`measured`] took.
 pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed, Signal> {
     let ret_used = c.ret_used();

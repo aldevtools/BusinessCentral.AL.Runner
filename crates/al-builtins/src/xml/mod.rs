@@ -32,6 +32,7 @@ mod attrs;
 mod char_refs;
 mod create_names;
 mod cycles;
+mod declared_encoding;
 mod dom;
 mod edit;
 mod emptied;

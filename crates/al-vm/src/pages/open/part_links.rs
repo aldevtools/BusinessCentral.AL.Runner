@@ -221,7 +221,7 @@ impl Session {
             if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
                 continue;
             }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
+            match self.validate_relation(&rec, &table, pos, now.clone(), false, None) {
                 Err(Signal::Error(e)) => return Ok(Some(e)),
                 other => other?,
             }
@@ -383,7 +383,7 @@ impl Session {
                 // without its where() or not at all is not pinned.
                 if top_level
                     && matches!(
-                        self.validate_relation(&rec, &table, pos, v.clone(), None),
+                        self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
                     )
                 {
@@ -442,7 +442,7 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         st.borrow_mut().link_validate_failed = true;
         Ok(())
     }
@@ -545,7 +545,7 @@ impl Session {
                 self.split_view_upper(st, &rec, &key)?
             }
             Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 {
                     let fields = rec.borrow().fields.clone();
                     let mut p = probe.borrow_mut();

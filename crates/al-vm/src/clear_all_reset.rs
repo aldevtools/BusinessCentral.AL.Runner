@@ -50,6 +50,14 @@ impl Session {
         inst.borrow_mut().globals = globals;
         inst.borrow_mut().rerun = true;
         inst.borrow_mut().exts.clear();
+        // A cleared variable no longer rests on what a raised RunModal left.
+        self.report
+            .report_started
+            .retain(|(w, h)| *h != crate::reports::running::Started::Raised || w.as_ptr() != Rc::as_ptr(inst));
+        // A new instance has no Language and no FormatRegion.
+        self.report
+            .variable_culture
+            .retain(|c| c.inst.as_ptr() != Rc::as_ptr(inst));
         self.report
             .request_captions
             .retain(|(w, ..)| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));

@@ -321,6 +321,7 @@ impl<'a> Walker<'a> {
             filters,
             filter_replaced,
             filter_calls,
+            cleared,
             top,
             security_filtering,
             run,
@@ -330,6 +331,9 @@ impl<'a> Walker<'a> {
             closed,
             plain_variable,
         } = q;
+        if !cleared.is_empty() {
+            return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+        }
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
         }

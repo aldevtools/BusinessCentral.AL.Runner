@@ -103,7 +103,7 @@ const METHODS: &[(&str, &str)] = &[
         "EOS Length OwnerOutOfScope Position Read ReadText ResetPosition",
     ),
     ("Integer", "ToText"),
-    ("Interface", "AssertAssigned"),
+    ("Interface", "AssertAssigned Compare Read Removed Searched"),
     ("IsolatedStorage", "Contains Delete Get Set SetEncrypted"),
     (
         "JsonArray",
@@ -137,8 +137,8 @@ const METHODS: &[(&str, &str)] = &[
     ),
     (
         "List",
-        "Add AddRange Contains Count Get GetRange IndexOf Insert LastIndexOf Remove RemoveAt RemoveRange \
-         Reverse Set",
+        "Add AddRange AddRangeInterfaces Contains Count Get GetRange IndexOf Insert LastIndexOf Remove RemoveAt \
+         RemoveRange Reverse Set",
     ),
     ("MCPUtilities", "GetSystemToolsInDataQuery GetSystemToolsInDynamicMode"),
     (

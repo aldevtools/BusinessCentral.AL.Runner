@@ -346,6 +346,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        st.borrow_mut().close.row_read();
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -444,7 +445,7 @@ impl Session {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
+        st.borrow_mut().window.forget_eof();
         st.borrow_mut().window.whole = false;
         st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;
@@ -492,14 +493,19 @@ impl Session {
                 shown: rec.borrow().fields.to_vec(),
             });
             if i + 1 == load_size() {
-                self.note_end_at_full_open(st)?;
+                self.note_end_at_full_open(st, &keys[i].stored)?;
                 break;
             }
             if !self.nav_next(st, 1)? {
                 end_reached = true;
+                st.borrow_mut().window.note_short_fill();
                 break;
             }
             walked += 1;
+        }
+        if opening && self.temp_list_open_read(st, &start) {
+            st.borrow_mut().open_reads_above = false;
+            return self.fill_temp_list_from_rec(st, keys, end_reached);
         }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
@@ -802,7 +808,7 @@ impl Session {
         if rec.borrow().ascending {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
     }
@@ -1001,7 +1007,7 @@ impl Session {
     /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
     /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
     pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
@@ -1023,7 +1029,7 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
@@ -1150,6 +1156,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
+        st.borrow_mut().window.note_later_load(is_a_load(new_rows));
         Ok((is_a_load(new_rows), last_key))
     }
 
@@ -1157,7 +1164,6 @@ impl Session {
     /// does (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt).
     /// The cursor is on the last row of the view and stays there.
     pub(super) fn reread_last_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
         let n = st.borrow().window.len();
         if n >= 2 {
             if !self.nav_next(st, -1)? {
@@ -1167,7 +1173,6 @@ impl Session {
             self.nav_next(st, 1)?;
         }
         self.populate_current(st)?;
-        let _ = rec;
         st.borrow_mut().window.eof = true;
         Ok(())
     }
@@ -1329,7 +1334,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }
@@ -1947,6 +1952,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if let Some(answer) = self.filter_line_move(st, how)? {
+            return Ok(answer);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2031,6 +2039,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {
@@ -2466,7 +2477,7 @@ impl Session {
 
     /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
     pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut []),
@@ -2507,7 +2518,7 @@ impl Session {
             st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
-                super::page_run_close::PageRun::catch_by_trap(&trap, &st);
+                self.catch_by_trap(&trap, &st);
                 // A variable that still holds an open page closes it first, as Close() does: OnQueryClosePage(OK), then OnClosePage
                 // with the old record (ui-handlers/F3TrappedAndModal.al:Trap_02_SameVariableTrappedAgain line 36).
                 if trap.borrow().open {
@@ -2792,8 +2803,10 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
+        self.pages.pages_in_handler.push(Rc::downgrade(&st));
         let handled =
             self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
+        self.pages.pages_in_handler.pop();
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;

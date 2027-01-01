@@ -100,6 +100,44 @@ impl Session {
         host.is_some_and(|h| h.borrow().hidden_parts.iter().any(|(_, c)| Rc::ptr_eq(c, st)))
     }
 
+    /// The platform `CurrPage.Activate` on a page that is shown (corpus PR 3022), called from the page's own OnAction or
+    /// OnOpenPage; every other trigger refuses. In an action, a Card or List the test opened and a Card under Page.RunModal is
+    /// an unhandled page; a Card under Page.Run, and a ListPart on a Card the test opened or Page.Run ran, raise nothing and
+    /// run no row trigger again. In OnOpenPage (test open, and a Card under Page.Run) the page is not shown yet and nothing
+    /// happens. `Activate(true)` in an action was not measured on a Card AL code ran, and a Page.Run that a TestPage trapped
+    /// was not measured at all.
+    pub(in crate::pages) fn activate_shown(&self, st: &St, refresh: bool) -> Result<(), Signal> {
+        use al_builtins::assumptions::{Assumption, assume};
+        use al_ir::PageType::{Card, List, Other};
+        let s = st.borrow();
+        let page_type = |s: &PageState| self.engine.object_facts[s.object as usize].page_type.as_ref();
+        let card = page_type(&s) == Some(&Card);
+        let by_test = s.opened_by_test && s.host.is_none() && matches!(page_type(&s), Some(Card | List));
+        let run = s.page_run.is_some() && !s.modal && card;
+        let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
+        let part = matches!(page_type(&s), Some(Other(t)) if t == "listpart")
+            && host.is_some_and(|h| {
+                let h = h.borrow();
+                !h.modal && (h.opened_by_test || h.page_run.is_some()) && page_type(&h) == Some(&Card)
+            });
+        let (silent, unhandled) = if self.innermost_trigger_is(st, TriggerKind::OpenPage) {
+            (!s.modal && (by_test || run), false)
+        } else if self.innermost_trigger_is(st, TriggerKind::Action) {
+            (part || (run && !refresh), by_test || (s.modal && card && !refresh))
+        } else {
+            (false, false)
+        };
+        if !silent && !unhandled {
+            return unsupported("Page.Activate on a page the test client shows (not pinned)");
+        }
+        assume(Assumption::OwnProcedureBesidePageMethod);
+        if silent {
+            return Ok(());
+        }
+        let id = self.engine.program.objects[s.object as usize].id.unwrap_or_default();
+        Err(error_code(format!("Unhandled UI: Page {id}"), "MissingUIHandler"))
+    }
+
     /// A Page variable the test client does not show: it never ran, or its page closed. Not a part, not a typed handler's page.
     pub(in crate::pages) fn page_var_not_shown(&self, st: &St) -> bool {
         let s = st.borrow();
@@ -181,7 +219,7 @@ impl Session {
     }
 
     fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
@@ -234,7 +272,7 @@ impl Session {
     /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
     pub(in crate::pages) fn first_view_row_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             Value::Boolean(true) => Ok(Some(self.row_key(&probe)?)),
@@ -566,6 +604,7 @@ impl Session {
         st.borrow_mut().draft_from_open = false;
         st.borrow_mut().draft_from_new = false;
         st.borrow_mut().blank_after_empty_last = false;
+        self.end_filter_line(st)?;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         self.note_lower_key(st)?;

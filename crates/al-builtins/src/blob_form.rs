@@ -38,7 +38,8 @@ const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
 const CALL_STACK_TEXT: u32 = 1 << 18;
 const DOTNET_AHEAD: u32 = 1 << 19;
-const OWN_TEMP_READ: u32 = 1 << 20;
+const XML_POSITION: u32 = 1 << 20;
+const OWN_TEMP_READ: u32 = 1 << 21;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -63,6 +64,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         dotnet_view,
         dotnet_rewritten,
         dotnet_ahead,
+        xml_position,
         assigned_unsaved,
         assigned_write,
         unread_content,
@@ -110,6 +112,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
         (*dotnet_ahead, DOTNET_AHEAD),
+        (*xml_position, XML_POSITION),
     ];
     put_u32(out, flags.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum());
     match written_base {
@@ -196,6 +199,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         dotnet_view,
         dotnet_rewritten: on(DOTNET_REWRITTEN),
         dotnet_ahead: on(DOTNET_AHEAD),
+        xml_position: on(XML_POSITION),
         assigned_unsaved: on(ASSIGNED_UNSAVED),
         assigned_write,
         unread_content: on(UNREAD_CONTENT),
@@ -286,6 +290,7 @@ impl BlobBuf {
             dotnet_view,
             dotnet_rewritten,
             dotnet_ahead,
+            xml_position,
             assigned_unsaved,
             assigned_write,
             unread_content,
@@ -331,6 +336,7 @@ impl BlobBuf {
             ("dotnet_view", *dotnet_view == other.dotnet_view),
             ("dotnet_rewritten", *dotnet_rewritten == other.dotnet_rewritten),
             ("dotnet_ahead", *dotnet_ahead == other.dotnet_ahead),
+            ("xml_position", *xml_position == other.xml_position),
             ("assigned_unsaved", *assigned_unsaved == other.assigned_unsaved),
             ("assigned_write", *assigned_write == other.assigned_write),
             ("unread_content", *unread_content == other.unread_content),
@@ -392,6 +398,7 @@ mod tests {
             dotnet_view: 9,
             dotnet_rewritten: true,
             dotnet_ahead: true,
+            xml_position: true,
             assigned_unsaved: true,
             assigned_write: AssignedWrite::NeverInsertedEmpties,
             unread_content: true,
@@ -459,6 +466,7 @@ mod tests {
                 "dotnet_view",
                 "dotnet_rewritten",
                 "dotnet_ahead",
+                "xml_position",
                 "assigned_unsaved",
                 "assigned_write",
                 "unread_content",

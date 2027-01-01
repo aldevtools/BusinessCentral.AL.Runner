@@ -70,6 +70,9 @@ pub struct Baseline {
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
+    /// Install code whose rows these are read rows without the group 1 set of their table (fact B of
+    /// `group1_sessions/main_rows.rs`, not of a test codeunit): a session that starts from the baseline takes the fact over.
+    group1_kept_rows: bool,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -106,10 +109,12 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 15: the marks of the assumed tables on the tables they wrote, at the end.
+/// Layout 17: the rows of a table are in the key order that places `Ø`, `ß` and `Á` before `À` (al-runner issue 12244).
+/// Layout 16: whether rows were read without the group 1 set of their table (`Baseline::group1_kept_rows`), at the end.
+/// Layout 15: the marks of the assumed tables on the tables they wrote.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x11";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -265,6 +270,7 @@ impl Baseline {
                 put_str(&mut out, a.info().id);
             }
         }
+        out.push(u8::from(self.group1_kept_rows));
         Some(out)
     }
 
@@ -396,6 +402,7 @@ impl Baseline {
             }
             marked_tables.insert(table, marks);
         }
+        let group1_kept_rows = r.u8()? == 1;
         if !r.is_empty() {
             return None;
         }
@@ -420,6 +427,7 @@ impl Baseline {
             restamped_rows,
             followed: followed.into(),
             marked_tables,
+            group1_kept_rows,
             install_rows: None,
             origin: new_origin(),
         })
@@ -549,6 +557,7 @@ impl Session {
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
             marked_tables: self.marked_tables_now(),
+            group1_kept_rows: self.global_group1.stored_kept_rows(self.in_test_codeunit),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -626,7 +635,8 @@ impl Session {
     /// else): no table changed since that restore (the store is `start`'s), the counters, AutoIncrement values, isolated
     /// storage, number sequences, last stamp, unknown company tables, full copies and group 1 flagged tables are `start`'s, and `start` holds no
     /// built company (a capture does not keep that mark). The install rows a capture is given are those `start` gave
-    /// (`Session::install_rows`), and its workspace installs are the caller's to compare.
+    /// (`Session::install_rows`), and its workspace installs are the caller's to compare. `Baseline::group1_kept_rows` is
+    /// not asked: it says something of what the session stored, and here it stored nothing.
     pub fn holds_what_it_started_from(&self, start: &Baseline) -> bool {
         let unknown: std::collections::BTreeSet<(&str, u32, &str)> = self
             .company_unknown
@@ -800,6 +810,7 @@ impl Session {
         self.store = b.store.clone().attached(provider).as_database();
         self.next_guid = b.next_guid;
         self.next_row_version = b.next_row_version;
+        self.pages.spelling.forget_versions();
         self.full_get_rows.clear();
         self.tx.committed_row_version = b.committed_row_version;
         self.autoinc = b.autoinc.clone();
@@ -843,6 +854,7 @@ impl Session {
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
         self.store.mark_rows(b.marked_tables.clone());
+        self.global_group1.restored_rows(b.group1_kept_rows);
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -945,6 +957,7 @@ mod tests {
                 al_builtins::assumptions::HitBits::EMPTY
                     .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
             )]),
+            group1_kept_rows: true,
             install_rows: None,
             origin: new_origin(),
         }
@@ -954,7 +967,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?} {}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -968,7 +981,8 @@ mod tests {
             b.full_copies,
             b.restamped_rows,
             b.followed,
-            b.marked_tables
+            b.marked_tables,
+            b.group1_kept_rows
         )
     }
 
@@ -979,6 +993,34 @@ mod tests {
         let back = Baseline::from_bytes(&bytes).expect("what to_bytes wrote reads back");
         assert_eq!(summary(&back), summary(&b));
         assert_eq!(back.to_bytes().as_deref(), Some(&bytes[..]), "the bytes are stable");
+    }
+
+    // Fact B of `group1_sessions/main_rows.rs` goes with the rows on every path from one session to the next: the capture, its
+    // bytes (the disk cache, a thread's own copy), the frozen baseline, other rows put in it, and the restore. A session that
+    // holds the fact keeps it over a restore from a baseline without it (`Session::undo_login_writes`).
+    #[test]
+    fn rows_read_without_the_group_1_set_are_known_in_every_session_that_gets_them() {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        for kept in [true, false] {
+            let mut first = Session::new(engine.clone());
+            first.global_group1.restored_rows(kept);
+            let start = Session::new(engine.clone()).capture_baseline();
+            let b = first.capture_baseline();
+            let copies = [
+                b.clone(),
+                Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap(),
+                b.freeze().unwrap().thaw(None),
+                b.with_rows_of(&start),
+            ];
+            for copy in copies {
+                let mut next = Session::new(engine.clone());
+                next.restore_baseline(&copy);
+                assert_eq!(next.global_group1.kept_rows(), kept);
+                assert_eq!(next.thaw_target_why(), None, "the login may still be thawed over it");
+                next.restore_baseline(&start);
+                assert_eq!(next.capture_baseline().group1_kept_rows, kept);
+            }
+        }
     }
 
     // A company the DemoTool built stays known to the test sessions of other threads (their General Ledger Setup is BC's).
@@ -1088,12 +1130,19 @@ mod tests {
         }
     }
 
-    /// Whether the first row of `store` in the order of `Name` is refused.
-    fn ordered_read_refused(store: &al_data::memory::MemStore) -> bool {
+    /// Whether a read of `store` through the filter `@emile` on `Name` is refused.
+    fn at_read_refused(store: &al_data::memory::MemStore) -> bool {
         use al_data::Store;
+        let at = al_builtins::filter::FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: 0,
+            expr: al_builtins::filter::FilterExpr::Like("emile".into(), true),
+            group: 0,
+        };
         let scan = al_data::Scan {
             key: 0,
-            filters: &[],
+            filters: &[at],
             ascending: true,
             after: None,
         };
@@ -1103,14 +1152,14 @@ mod tests {
         )
     }
 
-    // al-data collation_read_tests.rs `an_ordered_read_of_a_text_key_holding_a_small_ae_refuses` (review of PR 8220, issue
-    // 8195): an ordered read of a text key holding `æ` refuses. A baseline read back from its bytes (a thread's own copy, the
-    // shared baseline, the baseline cache) holds the same rows, so it refuses the same read.
+    // al-data collation_read_tests.rs `an_at_filter_whose_answer_changes_with_the_accents_ignored_refuses` (review of PR 8220, issue
+    // 8196): `@emile` over a row `émile` refuses. A baseline read back from its bytes (a thread's own copy, the shared baseline,
+    // the baseline cache) holds the same rows, so it refuses the same read.
     #[test]
     fn a_baseline_read_back_from_bytes_refuses_what_the_captured_one_refuses() {
         use al_data::Store;
         let mut store = al_data::memory::MemStore::default().as_database();
-        for (n, c) in [("Alpha", "A"), ("ærø", "B"), ("Bravo", "C")] {
+        for (n, c) in [("Alpha", "A"), ("émile", "B"), ("Bravo", "C")] {
             let row = vec![
                 al_builtins::value::Value::Text(n.into()),
                 al_builtins::value::Value::Code(c.into()),
@@ -1120,14 +1169,11 @@ mod tests {
         store.commit();
         let mut b = sample();
         b.store = store;
-        assert!(ordered_read_refused(&b.store), "the captured baseline refuses");
+        assert!(at_read_refused(&b.store), "the captured baseline refuses");
         let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
-        assert!(
-            ordered_read_refused(&back.store.as_database()),
-            "read back from its bytes"
-        );
+        assert!(at_read_refused(&back.store.as_database()), "read back from its bytes");
         let shared = b.freeze().unwrap().thaw(None);
-        assert!(ordered_read_refused(&shared.store.as_database()), "the shared baseline");
+        assert!(at_read_refused(&shared.store.as_database()), "the shared baseline");
     }
 
     /// Table `Power BI Blob` (object 2000000144, a platform table of `al_builtins::platform::UNSEEDED_ROWS`), with only its key.
@@ -1219,7 +1265,7 @@ mod tests {
         assert_eq!(answer(&thawed), (false, 0), "the shared baseline");
     }
 
-    /// The rows `--test-data` backs table `Names` with in company `C`: `Alpha`, `ærø` and `Bravo`.
+    /// The rows `--test-data` backs table `Names` with in company `C`: `Alpha`, `émile` and `Bravo`.
     pub(super) struct NameRows;
 
     impl al_data::memory::Backing for NameRows {
@@ -1227,7 +1273,7 @@ mod tests {
             "C"
         }
         fn rows(&self, company: &str, object: u32) -> Option<al_data::memory::Rows> {
-            let rows = [("Alpha", "A"), ("ærø", "B"), ("Bravo", "C")].map(|(n, c)| {
+            let rows = [("Alpha", "A"), ("émile", "B"), ("Bravo", "C")].map(|(n, c)| {
                 vec![
                     al_builtins::value::Value::Text(n.into()),
                     al_builtins::value::Value::Code(c.into()),
@@ -1241,8 +1287,8 @@ mod tests {
 
     // Review of PR 8517 (issue 8516): install code that writes to a table test data backs copies the backing's rows into
     // the store (`table_mut`). The captured baseline, the one read back from its bytes and the thawed shared one hold the
-    // same rows, so they give the same answer to an ordered read of a text key holding `æ` (al-data collation_read_tests.rs
-    // `an_ordered_read_of_a_text_key_holding_a_small_ae_refuses`): all three refuse it.
+    // same rows, so they give the same answer to `@emile` over a row `émile` (al-data collation_read_tests.rs
+    // `an_at_filter_whose_answer_changes_with_the_accents_ignored_refuses`): all three refuse it.
     #[test]
     fn a_backed_baseline_refuses_alike_captured_read_back_and_thawed() {
         use al_data::Store;
@@ -1261,9 +1307,9 @@ mod tests {
         let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
         let read_back = back.store.as_database().with_backing(backing.clone());
         let thawed = b.freeze().unwrap().thaw(None).store.as_database().with_backing(backing);
-        assert!(ordered_read_refused(&b.store), "the captured baseline");
-        assert!(ordered_read_refused(&read_back), "read back from its bytes");
-        assert!(ordered_read_refused(&thawed), "the shared baseline");
+        assert!(at_read_refused(&b.store), "the captured baseline");
+        assert!(at_read_refused(&read_back), "read back from its bytes");
+        assert!(at_read_refused(&thawed), "the shared baseline");
     }
 
     // corpus:"Probe System Field Stamps"/Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert:
