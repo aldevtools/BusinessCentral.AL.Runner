@@ -25,3 +25,7 @@ run language	rule
 run quit	rule
 run view	rule
 run transaction	rule
+# gate: al-vm/src/reports/item_restart.rs, start_from_given_views and restart_item_view
+item view setter	rule
+item view part	rule
+item view start form	rule

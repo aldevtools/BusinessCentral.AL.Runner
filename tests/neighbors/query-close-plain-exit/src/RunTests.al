@@ -126,7 +126,7 @@ codeunit 61093 "QPR Tests"
         Text := Report.RunRequestPage(Report::"QPR Snapshot");
     end;
 
-    // No cell: refused, as on main.
+    // The parameters name the nested data item.
     [Test]
     [HandlerFunctions('LeaveNested')]
     procedure Nested_Items()
@@ -135,9 +135,11 @@ codeunit 61093 "QPR Tests"
     begin
         Start('');
         Text := Report.RunRequestPage(Report::"QPR Nested");
+        if StrPos(Text, '"Inner"') = 0 then
+            Error('parameters %1', Text);
     end;
 
-    // No cell: refused, as on main.
+    // The parameters name the data item the reportextension adds.
     [Test]
     [HandlerFunctions('LeaveAdded')]
     procedure Extension_AddsItem()
@@ -146,6 +148,8 @@ codeunit 61093 "QPR Tests"
     begin
         Start('');
         Text := Report.RunRequestPage(Report::"QPR Added");
+        if StrPos(Text, '"Second"') = 0 then
+            Error('parameters %1', Text);
     end;
 
     local procedure Ran(Form: Text; Expected: Text; View: Text)

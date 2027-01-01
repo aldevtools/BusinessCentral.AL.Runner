@@ -46,5 +46,9 @@ QPR Tests::Group2_InOnPreDataItem	ASSUMED request-page-query-close-false-handler
 QPR Tests::Key_InOnPreReport	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Key_InOnPreDataItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
 QPR Tests::Snapshot_ReportWrites	ASSUMED request-page-query-close-false-handler,transaction-type-read-only-writes (corpus PR 3194)
-QPR Tests::Nested_Items	REFUSED RunRequestPage of a report with a nested data item or one of a reportextension
-QPR Tests::Extension_AddsItem	REFUSED RunRequestPage of a report with a nested data item or one of a reportextension
+QPR Tests::Nested_Items	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPR Tests::Extension_AddsItem	ASSUMED request-page-query-close-false-handler (corpus PR 3194)
+QPI Tests::Item_RangeOnTheNext	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::Init_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::Caller_Key	ASSUMED report-item-view-each-start (corpus PR 3194)
+QPI Tests::View_ThenRange	ASSUMED report-item-view-each-start (corpus PR 3194)

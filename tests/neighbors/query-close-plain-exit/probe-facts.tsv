@@ -85,3 +85,21 @@ run view	key in OnPreReport	corpus-pr3194:"QCL Run Tests"/View_Key_PreReport
 run view	key in OnPreDataItem	corpus-pr3194:"QCL Run Tests"/View_Key_PreDataItem
 run transaction	Snapshot, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Snapshot_Params
 run transaction	Update, the report writes	corpus-pr3194:"QCL Run Tests"/Write_Update_Params
+item view setter	an earlier data item	corpus-pr3194:"QCL Item View Tests"/Plain_APre
+item view setter	the parent	corpus-pr3194:"QCL Item View Tests"/Plain_BRow
+item view setter	the item in an earlier start	corpus-pr3194:"QCL Item View Tests"/Plain_BNPre
+item view setter	a procedure of the report	corpus-pr3194:"QCL Item View Tests"/Plain_Caller
+item view setter	OnInitReport	corpus-pr3194:"QCL Start View Tests"/InitKey_Plain
+item view setter	a procedure after SetTableView	corpus-pr3194:"QCL Start View Tests"/ViewRange_Plain
+item view part	key	corpus-pr3194:"QCL Start View Tests"/InitKey_Plain
+item view part	filter	corpus-pr3194:"QCL Item View Tests"/A_Range
+item view part	direction	corpus-pr3194:"QCL Item View Tests"/A_Descending
+item view part	marks	corpus-pr3194:"QCL Item View Tests"/A_Mark
+item view part	filter group	corpus-pr3194:"QCL Item View Tests"/A_Group
+item view part	Reset	corpus-pr3194:"QCL Item View Tests"/A_Reset
+item view start form	RunModal without the page	corpus-pr3194:"QCL Start View Tests"/InitRange_Plain
+item view start form	RunModal with the page	corpus-pr3194:"QCL Start View Tests"/InitRange_Modal
+item view start form	Execute	corpus-pr3194:"QCL Start View Tests"/InitRange_Execute
+item view start form	SaveAs	corpus-pr3194:"QCL Start View Tests"/InitRange_Save
+item view start form	RunRequestPage, OK	corpus-pr3194:"QCL Start View Tests"/InitRange_Ok
+item view start form	RunRequestPage, refused close	corpus-pr3194:"QCL Start View Tests"/InitRange_Leave
