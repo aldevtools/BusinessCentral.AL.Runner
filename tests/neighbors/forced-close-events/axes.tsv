@@ -1,0 +1,60 @@
+# gate: al-vm/src/pages/forced_close_events.rs, gone_row_rule
+page type	cells	Card|Document
+own close triggers	rule
+open mode	rule
+row deleted	cells	true
+RowCount	rule	1|3|20
+deleted row	rule
+CurrPage.Update	rule
+AllowClose	rule
+subscriber	cells	listens
+source record	cells	database|temporary
+extension close triggers	cells	none|beside the page's own
+view change	rule
+row reached by	rule
+parts	cells	none|without close code|one with both close triggers
+action route	cells	OnAction|RunObject codeunit with TableNo
+passed key	cells	same
+repeater on the page	cells	none
+subscriber compiled	cells	yes
+find triggers	cells	none
+subscriber error	cells	none|Error|empty Error|TestField|Confirm|handler error
+r3 page	rule
+r3 open	rule
+r3 rows-left	rule
+r3 event	rule
+r3 subscriber-ui	rule
+r3 handler	rule
+r3 error	rule
+r3 binding	rule
+r3 part-trigger-raises	rule
+r3 part-extension	rule
+r3 kept-by	rule
+r3 after-raise	cells	OnClosePage-trigger
+r3 second-action	rule
+# gate: al-vm/src/pages/gone_new_line.rs, rec_after_forced_close
+view filter on one field	rule
+page type of the blank record	cells	Card|Document
+subscriber of the blank record	rule
+# gate: al-vm/src/pages/platform_close.rs, closed_in_modal_handler and forced_close_events.rs, relation_closes_kept_page
+later close in a handler of a kept page	cells	relation lookup|RunModal
+# gate: al-vm/src/pages/given_row_at_close.rs, given_row_rule and given_row_measured
+given page type	cells	Card|Document
+given run by	cells	RunModal of a Page variable after SetRecord|Page.RunModal with a record|Page.RunModal with a record as a statement|trapped Page.Run with a record|trapped Run of a Page variable after SetRecord|Page.Run answered by a PageHandler
+given lookup mode	rule
+given SetTableView	rule
+given record filters	rule
+given record temporary	rule
+given row stored	rule
+given row in the view	rule
+given table	rule
+given action route	cells	OnAction|RunObject codeunit with TableNo
+given calls on the page	rule
+given repeater	cells	none
+given close subscriber	rule
+given part	cells	none|ListPart|CardPart
+given row position	cells	apart from the deleted one|beside the deleted one
+given OnOpenPage moves Rec	rule
+# gate: al-vm/src/pages/modal_after_action.rs, hands_back_row_closed_on
+hands-back part	cells	ListPart|CardPart
+hands-back close subscriber	rule
