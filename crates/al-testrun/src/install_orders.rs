@@ -5,9 +5,9 @@
 //!
 //! 1. Microsoft's apps install before partner apps ([`split_microsoft`]): a container's database comes from the BC
 //!    artifact with Microsoft's apps installed, and a pipeline publishes and installs the partner apps into it afterwards.
-//! 2. The partner apps of one group install one after the other in the install order ([`install_partner_apps`]).
+//! 2. The apps of one group install one after the other in the install order ([`install_group`]).
 //!
-//! Entry points: [`split_microsoft`], [`dependency_groups`], [`install_partner_apps`].
+//! Entry points: [`split_microsoft`], [`dependency_groups`], [`install_group`].
 
 use crate::install::InstallView;
 use al_sema::lower::Lowered;
@@ -75,16 +75,16 @@ pub(crate) fn dependency_groups(
     (toolkit_group, app_group, partner_group)
 }
 
-/// One kind of install run, for [`install_partner_apps`]: the dependency apps' install baseline or the apps under test.
+/// One kind of install run, for [`install_group`]: the dependency apps' install baseline or the apps under test.
 pub(crate) trait AppInstalls {
     /// Runs the install code of `app`; the session's install view is set.
     fn install(&mut self, session: &mut Session, app: u32);
 }
 
-/// The partner apps of one install group.
-pub(crate) struct PartnerGroup<'a> {
+/// The apps of one install group.
+pub(crate) struct InstallGroup<'a> {
     pub view: &'a InstallView,
-    /// The partner apps that install one after the other.
+    /// The apps that install one after the other: each sees none of the later ones.
     pub group: BTreeSet<u32>,
     /// The apps that are not installed while they install.
     pub held: BTreeSet<u32>,
@@ -92,15 +92,15 @@ pub(crate) struct PartnerGroup<'a> {
     pub apps: Vec<u32>,
 }
 
-/// Called after each partner app of an install run that is replayed aside (`runtime/login_points.rs`), with what the
-/// session sees at that app's install. `None`: the run's own installs.
+/// Called in an install run that is replayed aside (`runtime/login_points.rs`), with what the session sees at that place:
+/// after each app of an [`InstallGroup`], and after each step that builds the company. `None`: the run's own installs.
 pub(crate) type AtPoint<'p> = Option<&'p mut dyn FnMut(&mut Session)>;
 
 /// Installs the apps of `g` with install code once each, in the install order (ADR-082 decisions 1 and 2). With `at_point`
 /// an app without install code is a point too: BC publishes it.
-pub(crate) fn install_partner_apps<I: AppInstalls>(
+pub(crate) fn install_group<I: AppInstalls>(
     session: &mut Session,
-    g: &PartnerGroup,
+    g: &InstallGroup,
     inst: &mut I,
     at_point: &mut AtPoint,
 ) {

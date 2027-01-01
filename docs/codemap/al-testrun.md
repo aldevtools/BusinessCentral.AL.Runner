@@ -25,7 +25,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
-- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
+- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_group`.
 - `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.

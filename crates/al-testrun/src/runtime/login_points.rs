@@ -2,11 +2,14 @@
 //! `partner-login-isolated-storage`): at the publish of an app, before the later apps are there. What such a login stores can
 //! differ from what the test session's login, which meets every app and all install rows, would store.
 //!
-//! So the partner apps are installed once more aside ([`run_others`]), in the run's order with what each install sees
-//! (`install_orders.rs`, ADR-082). After each app the logins of [`FIRST`] and [`SECOND`] run, and SECOND has to leave what it
-//! leaves without FIRST: then any number of logins there leaves that data. The next app's install code runs on it. At the end
-//! comes the test session's login; `login_settled.rs` serves only where the codeunit's own data is the same. What a later
-//! app's install code writes, by whatever route, is there at its place and not before.
+//! So the install run runs once more aside ([`run_others`]), in the run's order with what each install sees
+//! (`install_orders.rs`, ADR-082). After each app, with or without install code, from the first partner app on (the apps
+//! under test and the apps a company recipe installs late among them), and after Company-Initialize and each step of the
+//! recipe, the logins of [`FIRST`] and [`SECOND`] run, and SECOND has to leave what it leaves without FIRST: then any number
+//! of logins there leaves that data. The next step runs on it. On the final data they run once more, then comes the test
+//! session's login on what they left; `login_settled.rs` serves only where the codeunit's own data is the same. What a later
+//! app's install code writes, by whatever route, is there at its place and not before. A login subscriber of an app that
+//! installs among Microsoft's, before the partner apps, has no point there: the codeunit is not run.
 //!
 //! Nothing of it reaches the run: the sessions and their data are the replay's own, the assumptions its install code takes are
 //! dropped, those of the logins are returned. What a login meets of an app installed later, and would not find on BC, is
@@ -17,6 +20,7 @@ use crate::install::CompanyOpenWrites;
 use al_builtins::assumptions::{HitBits, add_hit_bits, hit_bits, take_hit_bits};
 use al_sema::lower::Lowered;
 use al_vm::{Baseline, Session, TextsRead, TimeAt};
+use std::collections::BTreeSet;
 
 /// The install run of the run once more, with a call after each partner app; what it left.
 pub(super) type Replay<'r> = dyn Fn(&mut dyn FnMut(&mut Session)) -> Option<Baseline> + 'r;
@@ -50,15 +54,13 @@ impl<L: Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>> Logins<
         Some(session)
     }
 
-    /// The logins at the point where the replay's `session` stands: what they left; `Some(None)`: SECOND leaves otherwise
-    /// after FIRST.
-    fn at_point(&mut self, session: &mut Session) -> Option<Option<Baseline>> {
-        let hidden = session.apps_not_installed().cloned();
-        let data = session.capture_baseline();
+    /// The logins of the other sessions on `data`, the apps `hidden` not installed: what they left; `Some(None)`: SECOND
+    /// leaves otherwise after FIRST.
+    fn others(&mut self, data: &Baseline, hidden: Option<BTreeSet<u32>>) -> Option<Option<Baseline>> {
         let other = |other| LoginAs::new(Some(other), self.at, hidden.clone());
         let (first, second, alone) = (other(&FIRST), other(&SECOND), other(&SECOND));
-        let alone = Data::of(&mut self.run(&data, alone)?)?;
-        let first = self.run(&data, first)?.capture_baseline();
+        let alone = Data::of(&mut self.run(data, alone)?)?;
+        let first = self.run(data, first)?.capture_baseline();
         let mut after = self.run(&first, second)?;
         let same = alone.same(&Data::of(&mut after)?, &[&FIRST]);
         Some(same.then(|| after.capture_baseline()))
@@ -87,7 +89,8 @@ pub(super) fn run_others(
             return;
         }
         let stands = session.time_stands_at();
-        match logins.at_point(session) {
+        let hidden = session.apps_not_installed().cloned();
+        match logins.others(&session.capture_baseline(), hidden) {
             Some(Some(left)) => {
                 session.restore_baseline(&left);
                 // The logins ran at the time of the test session; the install run goes on at its own.
@@ -100,9 +103,14 @@ pub(super) fn run_others(
     if !ended {
         return None;
     }
-    let last = match settled {
-        true => Some(Data::of(&mut logins.run(&left, LoginAs::new(None, at, None))?)?),
+    // On the final data too: data may have changed since the last point, and every later login meets it.
+    let left = match settled {
+        true => logins.others(&left, None)?,
         false => None,
+    };
+    let last = match left {
+        Some(left) => Some(Data::of(&mut logins.run(&left, LoginAs::new(None, at, None))?)?),
+        None => None,
     };
     let Logins { hits, read, shared, .. } = logins;
     Some((Others { last, hits, read }, shared))

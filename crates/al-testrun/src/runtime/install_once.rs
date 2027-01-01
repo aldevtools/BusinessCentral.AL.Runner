@@ -147,7 +147,8 @@ impl RunInstalls {
         }
     }
 
-    /// The install run of the run once more, aside, with `at_point` after each partner app (`login_points.rs`): what it left.
+    /// The install run of the run once more, aside, with `at_point` where BC logs in (`login_points.rs`): what it left;
+    /// `None`: nothing to replay, or the run stopped meanwhile.
     pub(super) fn replay(
         &self,
         (engine, lowered): (&std::sync::Arc<Engine>, &Lowered),
@@ -162,10 +163,10 @@ impl RunInstalls {
             company,
             perturb,
             scratch.clock,
-            None,
+            crate::events::halt_flag(),
             Some(at_point),
         )?;
-        Some(run.baseline)
+        crate::events::halted().is_none().then_some(run.baseline)
     }
 
     /// Keeps `why` when it is the first reason noted in the run.
@@ -408,8 +409,27 @@ fn install(lowered: &Lowered, engine: &Arc<Engine>, scratch: &Scratch, key: Key)
 
 #[cfg(test)]
 mod tests {
-    use super::resources_digest;
+    use super::{RunInstalls, resources_digest};
     use std::sync::Arc;
+
+    /// A run that stopped at its hard memory limit stops the install code of its replay too (ADR-066 amendment 10,
+    /// decision 6), and nothing is read of a replay that did not end. Without the stop this test never ends.
+    #[test]
+    fn a_stopped_run_stops_the_install_code_of_its_replay() {
+        let main =
+            "codeunit 60950 Inst { Subtype = Install; trigger OnInstallAppPerCompany() begin while true do; end; }";
+        let (engine, lowered) = super::super::app_outcomes_tests::compiled_apps(&[("main", &[], main)], &[]);
+        let scratch = super::super::Scratch::new(crate::host::RunClock::At(1_792_101_623_000));
+        let halt = Arc::new(super::super::memory::Halt::new("the memory limit".into()));
+        halt.set("stopped".into());
+        crate::events::install(crate::events::Hooks {
+            halt: Some(halt),
+            ..Default::default()
+        });
+        let left = RunInstalls::default().replay((&engine, &lowered), &scratch, &mut |_| ());
+        crate::events::install(Default::default());
+        assert!(left.is_none());
+    }
 
     fn hex(d: [u8; 32]) -> String {
         d.iter().map(|b| format!("{b:02x}")).collect()

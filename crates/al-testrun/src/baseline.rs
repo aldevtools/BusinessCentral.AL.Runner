@@ -364,6 +364,14 @@ pub(crate) fn run_with_points(
     if roots.is_empty() && company_missing.is_none() && at_point.is_none() {
         return None;
     }
+    // No point among the apps that install before the partner apps: a login of one of them (a partner app that one of
+    // Microsoft's needs, `split_microsoft`) is not replayed.
+    let among_first = |&(o, _): &(usize, usize)| app_group.contains(&objs[o].app);
+    if at_point.is_some()
+        && (crate::partner_login::subscribers(lowered, &engine.events, false, None).iter()).any(among_first)
+    {
+        return None;
+    }
 
     crate::install::ensure_facts(engine, lowered, perturb.install_order);
     crate::company_open_marks::OtherOpens::begin(engine);
@@ -439,10 +447,11 @@ pub(crate) fn run_with_points(
     let mut k = 0;
     // A replay has points at partner apps without install code too.
     let mut partner_due = partner_from < early_installs || (at_point.is_some() && !partner_group.is_empty());
-    while k < roots.len() || (partner_due && k == partner_from) {
+    let company_end = late_from.unwrap_or(roots.len());
+    while k < company_end || (partner_due && k == partner_from) {
         if k == partner_from && partner_due {
             partner_due = false;
-            let group = crate::install_orders::PartnerGroup {
+            let group = crate::install_orders::InstallGroup {
                 view: &view,
                 group: partner_group.clone(),
                 held: held.clone(),
@@ -452,22 +461,14 @@ pub(crate) fn run_with_points(
                 run: &mut st,
                 from: partner_from,
                 to: early_installs,
+                partner: true,
             };
-            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst, &mut at_point);
+            crate::install_orders::install_group(&mut session, &group, &mut inst, &mut at_point);
             k = early_installs;
             continue;
         }
-        let is_late_root = late_from.is_some_and(|f| k >= f);
-        if k < early_installs || is_late_root {
-            let group_end = if k < toolkit_from {
-                toolkit_from
-            } else if k < partner_from {
-                partner_from
-            } else if k < early_installs {
-                early_installs
-            } else {
-                roots.len()
-            };
+        if k < early_installs {
+            let group_end = if k < toolkit_from { toolkit_from } else { partner_from };
             let app = objs[roots[k].0].app;
             let mut end = k + 1;
             while end < group_end && objs[roots[end].0].app == app {
@@ -475,15 +476,10 @@ pub(crate) fn run_with_points(
             }
             if k < toolkit_from {
                 view.apply(&mut session, app, &app_group, &held_for_apps);
-            } else if k < early_installs {
-                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             } else {
-                view.apply(&mut session, app, &late_group, &under_test);
+                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             }
             st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
-            if let (Some(at_point), true) = (&mut at_point, is_late_root) {
-                at_point(&mut session);
-            }
             k = end;
             continue;
         }
@@ -491,7 +487,26 @@ pub(crate) fn run_with_points(
         session.set_apps_not_installed(Some(held.clone()));
         session.set_installing_app(None);
         st.run_root(&mut session, k);
+        if let Some(at_point) = &mut at_point {
+            at_point(&mut session);
+        }
         k += 1;
+    }
+    if let Some(from) = late_from {
+        let apps = roots[from..].iter().map(|r| objs[r.0].app).collect::<BTreeSet<_>>();
+        let group = crate::install_orders::InstallGroup {
+            view: &view,
+            group: late_group,
+            held: under_test,
+            apps: apps.into_iter().collect(),
+        };
+        let mut inst = crate::baseline_roots::DependencyInstalls {
+            run: &mut st,
+            from,
+            to: roots.len(),
+            partner: false,
+        };
+        crate::install_orders::install_group(&mut session, &group, &mut inst, &mut at_point);
     }
     let ran = st.roots_ran();
     let steps_built = st.steps_built;
