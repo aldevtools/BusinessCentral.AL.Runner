@@ -417,27 +417,14 @@ impl Writer {
                 system,
                 subset,
                 args,
-            } => {
-                let quote = [&public, &system]
-                    .iter()
-                    .any(|i| i.as_ref().is_some_and(|i| i.contains('"')));
-                if quote {
-                    // A quote cannot be written inside the quoted identifiers; measured with all three present
-                    // (corpus:"LT P83 DocType Setters"/WriteToVariants, af214).
-                    if public.is_some() && system.is_some() && subset.is_some() {
-                        Plan::Quote
-                    } else {
-                        Plan::Skip
-                    }
-                } else {
-                    // Two arguments with '' are pinned (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments).
-                    if *args == 3 && public.as_deref() == Some("") {
-                        crate::assumptions::assume(crate::assumptions::Assumption::XmlDocumentTypeOptionalParts);
-                    }
-                    node_types::doctype_markup(name, public.as_deref(), system.as_deref(), subset.as_deref())
-                        .map_or(Plan::Skip, Plan::Markup)
-                }
-            }
+            } => node_types::doctype_markup(
+                name,
+                public.as_deref(),
+                system.as_deref(),
+                subset.as_deref(),
+                *args,
+            )
+            .map_or(Plan::Quote, Plan::Markup),
             XData::Declaration {
                 version,
                 encoding,

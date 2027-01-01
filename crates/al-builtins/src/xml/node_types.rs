@@ -407,22 +407,34 @@ pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
     ))
 }
 
-/// The markup of a document type (corpus:"LT P104 Write DocType"/P104_Text_Detached, corpus:"LT P104 DocType Create";
-/// assumption `xml-document-type-optional-parts` for what those do not show). `None` for a pair no probe measured:
-/// an internal subset with exactly one of the two identifiers.
+/// The markup of a document type (corpus:"LT P104 Write DocType"/P104_Text_Detached, corpus:"LT P104 DocType Create",
+/// corpus:"LT P83 DocType Setters"/WriteToVariants). `None` for a public identifier with a quote, which raises; a quote
+/// in the system identifier is written as it is. Assumption `xml-document-type-optional-parts` for such a system
+/// identifier, and for a type of one to three arguments outside [`pinned_parts`] or with a quote.
 pub(super) fn doctype_markup(
     name: &str,
     public: Option<&str>,
     system: Option<&str>,
     subset: Option<&str>,
+    args: u8,
 ) -> Option<String> {
-    let id = match (public, system, subset) {
-        (Some(p), Some(s), _) => format!("PUBLIC \"{p}\" \"{s}\""),
-        (Some(p), None, None) => format!("PUBLIC \"{p}\" \"\""),
-        (None, Some(s), None) => format!("SYSTEM \"{s}\""),
-        (None, None, None) => String::new(),
-        (None, None, Some(i)) => return Some(format!("<!DOCTYPE {name} [{i}]>")),
-        _ => return None,
+    let quoted = |id: Option<&str>| id.is_some_and(|i| i.contains('"'));
+    let all = public.is_some() && system.is_some() && subset.is_some();
+    // Two arguments with '' are pinned (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments), three are not.
+    let pinned = args == 4
+        || (pinned_parts(args, public.is_some(), system.is_some(), subset.is_some())
+            && !(args == 3 && !all && public == Some(""))
+            && !quoted(public));
+    if !pinned || (quoted(system) && !quoted(public)) {
+        assume(Assumption::XmlDocumentTypeOptionalParts);
+    }
+    if quoted(public) {
+        return None;
+    }
+    let id = match (public, system) {
+        (Some(p), s) => format!("PUBLIC \"{p}\" \"{}\"", s.unwrap_or("")),
+        (None, Some(s)) => format!("SYSTEM \"{s}\""),
+        (None, None) => String::new(),
     };
     let subset = subset.map_or(String::new(), |i| format!("[{i}]"));
     Some(format!("<!DOCTYPE {name} {id}{subset}>"))
@@ -433,14 +445,46 @@ pub(super) fn doctype_recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     recv_or_uninit(r, "XmlDocumentType")
 }
 
-/// The getter of `property` of a document type made by `Create` with `args` arguments. A present property answers true;
-/// an absent one answers false where the result is used, and raises as a statement (corpus:"LT P83 DocType Create"/Create_NameOnly,
-/// Create_ThreeArguments). The statement form on one to three arguments is pinned, and so is every member of a type made
-/// with four (corpus:"LT P142 DocType Args"/P142_Getters_On_NewTypes_BeforeSetters, P142_Create_TwoArguments).
-/// A used result, and an empty value of three arguments, are assumption `xml-document-type-optional-parts`.
-fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Value) -> NResult {
-    let raises = property.is_none() && !c.ret_used();
-    if args != 4 && (c.ret_used() || (args == 3 && property.as_deref() == Some(""))) {
+/// Whether the pins show a type of one to three arguments with these parts present: all three, which the setters make
+/// (corpus:"LT P142 DocType Args"/P142_Setters_On_OneArgument, P142_Setters_On_TwoArguments, P142_Setters_On_ThreeArguments,
+/// P142_Setters_On_ThreeArguments_EmptyValues), or the ones `Create` made (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments,
+/// P142_Getters_On_NewTypes_BeforeSetters). The setters themselves are pinned; a getter or a write of any other state
+/// is assumption `xml-document-type-optional-parts`.
+pub(super) fn pinned_parts(args: u8, public: bool, system: bool, subset: bool) -> bool {
+    (public && system && subset) || (!subset && public == (args >= 2) && system == (args >= 3))
+}
+
+/// The getter of the name (`which` 0), public identifier (1), system identifier (2) or internal subset (3). A present
+/// property answers true; an absent one answers false where the result is used, and raises as a statement
+/// (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments). Every member of a type made with four
+/// arguments is pinned. Of one to three, the statement form on a [`pinned_parts`] state is, except an empty value of three
+/// arguments that no setter completed; the rest is assumption `xml-document-type-optional-parts`.
+fn doctype_get(
+    c: &mut dyn Ctx,
+    r: Option<&mut Value>,
+    out: &mut Value,
+    which: usize,
+) -> NResult {
+    let h = doctype_recv(r)?;
+    let (property, pinned) = with(&h, |d| match d {
+        XData::DocType {
+            name,
+            public,
+            system,
+            subset,
+            args,
+        } => {
+            let property = [Some(&*name), public.as_ref(), system.as_ref(), subset.as_ref()][which];
+            let all = public.is_some() && system.is_some() && subset.is_some();
+            let parts = pinned_parts(*args, public.is_some(), system.is_some(), subset.is_some());
+            let empty_of_three = *args == 3 && !all && property.is_some_and(String::is_empty);
+            let pinned = *args == 4 || (parts && !empty_of_three);
+            (property.cloned(), pinned)
+        }
+        _ => (None, true),
+    });
+    let four = with(&h, |d| matches!(d, XData::DocType { args: 4, .. }));
+    if !pinned || (!four && c.ret_used()) {
         assume(Assumption::XmlDocumentTypeOptionalParts);
     }
     match property {
@@ -448,7 +492,7 @@ fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Va
             *out = Value::Text(text.into());
             Ok(Value::Boolean(true))
         }
-        None if !raises => Ok(Value::Boolean(false)),
+        None if c.ret_used() => Ok(Value::Boolean(false)),
         None => Err(error(
             "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.",
             "MemberNotInitialized",
@@ -457,21 +501,16 @@ fn doctype_get(c: &mut dyn Ctx, args: u8, property: Option<String>, out: &mut Va
 }
 
 macro_rules! doctype_get {
-    ($fname:ident, $pattern:pat => $value:expr) => {
+    ($fname:ident, $which:literal) => {
         pub(super) fn $fname(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-            let h = doctype_recv(r)?;
-            let (args, property) = with(&h, |d| match d {
-                $pattern => $value,
-                _ => (4, None),
-            });
-            doctype_get(c, args, property, &mut a[0])
+            doctype_get(c, r, &mut a[0], $which)
         }
     };
 }
-doctype_get!(doctype_get_name, XData::DocType { name, args, .. } => (*args, Some(name.clone())));
-doctype_get!(doctype_get_public, XData::DocType { public, args, .. } => (*args, public.clone()));
-doctype_get!(doctype_get_system, XData::DocType { system, args, .. } => (*args, system.clone()));
-doctype_get!(doctype_get_subset, XData::DocType { subset, args, .. } => (*args, subset.clone()));
+doctype_get!(doctype_get_name, 0);
+doctype_get!(doctype_get_public, 1);
+doctype_get!(doctype_get_system, 2);
+doctype_get!(doctype_get_subset, 3);
 
 macro_rules! doctype_set {
     ($fname:ident, $field:ident, $check:expr, $value:expr) => {
@@ -489,10 +528,7 @@ macro_rules! doctype_set {
                 return Err(e);
             }
             with(&h, |d| {
-                if let XData::DocType { $field, args, .. } = d {
-                    if *args != 4 {
-                        assume(Assumption::XmlDocumentTypeOptionalParts);
-                    }
+                if let XData::DocType { $field, .. } = d {
                     *$field = $value(v);
                 }
             });
