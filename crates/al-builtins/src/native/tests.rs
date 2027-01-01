@@ -258,6 +258,7 @@ fn every_registered_id_is_in_the_catalog() {
         "List.AddRangeInterfaces#1",
         "Interface.Searched#1",
         "Interface.Removed#1",
+        "Codeunit.Searched#1",
         "Interface.Compare#2",
         "Variant.FromOptionField#1",
         "Variant.FromTextConstant#1",

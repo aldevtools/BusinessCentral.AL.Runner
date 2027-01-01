@@ -408,6 +408,7 @@ impl Session {
             }
             return self.finish_close(st, action, via_action, test_close);
         }
+        let kept = self.begin_later_close(st)?;
         let asked = CloseAsked {
             action,
             via_action,
@@ -458,10 +459,16 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        let allowed = self.later_query_close_event(st, kept);
         if matches!(allowed, Err(Signal::Error(_))) {
             refuse_raising_query(st)?;
         }
+        let allowed = match allowed {
+            Err(Signal::Error(e)) if !via_action && self.is_kept_page_error(st, &e) => {
+                return self.kept_page_query_error(st, e, page_run);
+            }
+            other => other,
+        };
         if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);

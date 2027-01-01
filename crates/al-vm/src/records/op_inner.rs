@@ -5,7 +5,9 @@
 
 use super::sql_range::ModifyCaller;
 use super::*;
+use crate::filter_order::BareFind;
 use crate::state::{UnpinnedLock, WriteOfAl};
+use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
@@ -1005,6 +1007,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
+                let bare = self.formula_less_find(rec, &t, method, &which)?;
                 let mut found = match which.as_str() {
                     "-" => self.as_find_first(method, rec, |s| s.scan(rec, &t, asc, None))?,
                     "+" => self.scan(rec, &t, !asc, None)?,
@@ -1092,29 +1095,26 @@ impl Session {
                     // corpus:"PA Event Contracts"/RecordErrors_GetMissing_TestField_Modify (FindFirst, FindLast, FindSet
                     // with a filter): the text lists the filters; without one it is not pinned.
                     None => {
-                        let filters = self.get_filters(rec, &t, crate::views::FiltersOf::FindError)?;
+                        let filters = self.get_filters(rec, &t, FiltersOf::find_error(method, &which, bare))?;
                         // Without a filter the table itself is empty, on every version: FindFirst and FindLast
                         // corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast ( passes on the BC 27 oracle
                         // too), FindSet corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError and corpus:"LT P68 Empty Finds"/Empty_Composite_Table_Unused_Result.
-                        // Find('-') and Find('+') of an empty, unfiltered table say so as well
-                        // (corpus:"LT FE Find"/Find_EmptyTable `unused_first`, `unused_last`).
+                        // Find('-') and Find('+') of an empty, unfiltered table too (corpus:"LT FE Find"/Find_EmptyTable `unused_first`,
+                        // `unused_last`). A lone MarkedOnly lists nothing either, on any rows (`filter-list-class-order`).
                         if filters.is_empty()
                             && (matches!(method, RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet)
                                 || (method == RecordOp::Find && matches!(which.as_str(), "-" | "+")))
                         {
-                            let origin = self.table_is_empty_origin(empty_find_origin::EmptyFind {
-                                via,
-                                method,
-                                which: &which,
-                                temporary: rec.borrow().temporary,
-                            });
-                            return Err(Signal::Error(Box::new(AlError {
-                                message: format!("The {} table is empty.", self.caption(&t)),
-                                code: "DB:TableIsEmpty".into(),
-                                call_stack: String::new(),
-                                origin,
-                                ..Default::default()
-                            })));
+                            let temporary = rec.borrow().temporary;
+                            return Err(self.table_is_empty_error(
+                                &t,
+                                empty_find_origin::EmptyFind {
+                                    via,
+                                    method,
+                                    which: &which,
+                                    temporary,
+                                },
+                            ));
                         }
                         // The search strings the corpus pins on an empty table: none or `=` (the key alone), `>`, `<` and `=><`
                         // (corpus:"LT FE Find"/Find_EmptyTable `unused_default` .. `unused_all_directions`). On a table that has rows
@@ -1131,10 +1131,16 @@ impl Session {
                         // A set filtered down to nothing says the same (corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Empty_Unused, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Empty_Used, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Unused, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Used, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Temporary_Empty, corpus:"LT Y81 Empty Set Finds"/Y81_Rec_Temporary_Empty, corpus:"LT Y81 Empty Set Finds"/Y81_Rec_Temporary_FilteredOut, corpus:"LT Y81 Empty Set Finds"/Y81_Next_PastLastRow, corpus:"LT Y81 Empty Set Finds"/Y81_Get_Missing, corpus:"LT Y81 Empty Set Finds"/TryGetRef, corpus:"LT Y81 Empty Set Finds"/GetUnusedRef
                         // Y81_RecRef_FilteredOut_Unused: `=`, `>` and `<` on a RecordRef and a temporary Record; needs corpus bump).
                         let filtered_miss = !filters.is_empty() && matches!(which.as_str(), "=" | ">" | "<");
-                        if (filters.is_empty() || filtered_miss)
-                            && method == RecordOp::Find
-                            && matches!(which.as_str(), "=" | ">" | "<" | "=><" | "=>" | "=<")
+                        // With a filter on a FlowField without a formula, `bare` names the forms that answer with the key.
+                        let bare_key = matches!(bare, Some(BareFind::KeyText | BareFind::DirectionText));
+                        if bare_key
+                            || (filters.is_empty() || filtered_miss)
+                                && method == RecordOp::Find
+                                && matches!(which.as_str(), "=" | ">" | "<" | "=><" | "=>" | "=<")
                         {
+                            if bare_key && !matches!(which.as_str(), "=" | ">" | "<") {
+                                crate::filter_order::mark();
+                            }
                             let fields = rec.borrow().fields.clone();
                             let pk = t.primary_key(&fields);
                             let default_key = pk.iter().all(|v| crate::recmeta::is_blank(v).unwrap_or(false));
@@ -1155,8 +1161,8 @@ impl Session {
                                 }
                                 // Pinned by corpus:"LT FE Find" TV_Find_TableWithRows_NoMatch, TV_Find_EmptyTable_KeyNotDefault (was assumption `find-miss-key-text`).
                             }
-                            let id = self.identification(&t, &fields)?;
-                            let message = if which == "=" {
+                            let id = self.find_miss_identification(rec, &t, &fields, bare)?;
+                            let message = if which == "=" || bare == Some(BareFind::KeyText) {
                                 format!(
                                     "The {} does not exist. Identification fields and values: {id}",
                                     self.caption(&t)
