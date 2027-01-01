@@ -114,7 +114,7 @@ impl TxSteps {
 pub(crate) enum AfterReport {
     #[default]
     Nothing,
-    /// It leaves UpdateNoLocks unless it used the database ([`Session::note_type_at_report`]).
+    /// It leaves UpdateNoLocks unless it used the database, committed or set the type ([`Session::note_type_at_report`]).
     ResetsType,
     /// [`TxSteps::UpdateReport`].
     UpdateReport,
@@ -465,12 +465,12 @@ impl Session {
         run: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let after = std::mem::take(&mut self.tx.after_report);
-        let ops = al_data::memory::store_ops();
+        let state = |s: &Self| (al_data::memory::store_ops(), s.commits, s.tx.transaction_type);
+        let before = state(self);
         let ran = run(self)?;
         match after {
             AfterReport::ResetsType
-                if ops == al_data::memory::store_ops()
-                    && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS =>
+                if before == state(self) && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS =>
             {
                 let one_type = self.tx.one_type;
                 let marks = al_builtins::assumptions::HitBits::default();
