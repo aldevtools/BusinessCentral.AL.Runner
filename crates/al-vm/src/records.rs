@@ -43,6 +43,7 @@ mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
+pub(crate) use filter_error::date_format_reason;
 mod flowfield_key;
 mod flowfield_place;
 mod followed_target;

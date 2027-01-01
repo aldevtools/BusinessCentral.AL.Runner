@@ -856,7 +856,7 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
         | CalcValue::UpperLimit(f)
         | CalcValue::FieldFilter(f)
         | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
-        CalcValue::Filter(_) => {}
+        CalcValue::Filter(_) | CalcValue::QuotedFilter(_) => {}
     }
 }
 
