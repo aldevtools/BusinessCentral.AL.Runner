@@ -1581,7 +1581,6 @@
 74513 QS_Labels_DataItemNamedLikeTable
 74517 P138_GlobalRecordColumn_Caption
 74526 P138_ColumnOptionCaption_Dataset
-74560 P142_Setters_On_ThreeArguments_EmptyValues
 74643 Integer_WriteWithLength
 74644 DateTime_BytesWritten
 74644 DateTime_RoundTrip_PastEnd
