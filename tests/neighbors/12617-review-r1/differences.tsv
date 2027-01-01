@@ -38,7 +38,6 @@ NB SR Round 10 Tests::Edited_SetFilter_Both	ASSUMED subform-keeps-shown-line (co
 NB SR Round 10 Tests::Edited_ActionAfterHostLeftRow_Read	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_Action_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 12 Tests::FindHost_FirstLine_LoadsPartAgain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-NB SR Round 13 Tests::SaveChangesLink_Action_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 14 Tests::SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 15 Tests::DirtyBareHost_SaveKeepsLink_UpdateThenEmptyError	ASSUMED subform-keeps-shown-line (corpus PR 3123)
@@ -57,4 +56,4 @@ NB SR Round 14 Tests::SaveKeepsLink_UpdateRefreshFails_AsMain	ASSUMED subform-ke
 # After an action without an error whose save changed the link, main shows the first line of the new link.
 NB SR Round 16 Tests::SaveChangesLink_ActionWritesAndEnds_LandsFromHeldLine	ASSUMED subform-keeps-shown-line (corpus PR 3123)
 NB SR Round 16 Tests::SaveChangesLink_LongPart_ActionEnds_AsMain	ASSUMED subform-keeps-shown-line (corpus PR 3123)
-# SaveChangesLink_Action_LandsFromHeldLine expects what BC gives: the head lands on the same line, and the part loads at the save too, as on main (issue 12776).
+# SaveChangesLink_Action_LandsFromHeldLine expects what BC gives; head and main both fail it, the save loads the part as on main (issue 12776).
