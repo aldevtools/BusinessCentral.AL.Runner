@@ -187,6 +187,13 @@ impl DotNetReply {
     }
 }
 
+/// Which formats of a region's culture .NET code read (`DotNetSession::set_region_culture`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RegionUse {
+    pub dates: bool,
+    pub numbers: bool,
+}
+
 /// A .NET exception, with its inner exceptions (outermost first).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DotNetException {
@@ -322,6 +329,11 @@ pub trait DotNetSession {
     fn is_in_process_utc_zone(&self, _handle: DotNetHandle) -> bool {
         false
     }
+    /// The id `FindSystemTimeZoneById` was asked for the `TimeZoneInfo` behind `handle`, which this session still holds;
+    /// `None` for any other object and for a zone got another way. The default: not known.
+    fn zone_id(&self, _handle: DotNetHandle) -> Option<String> {
+        None
+    }
     /// Whether the host's current culture is still the object it started with (en-US, ADR-014 section 9) and every
     /// property of its date and time formats still has its start value: no AL code of this session or of an earlier one
     /// changed them, or it set them back. The default, and any host that cannot tell: no.
@@ -334,6 +346,10 @@ pub trait DotNetSession {
         Err(DotNetFailure::Refused(
             "this host cannot switch the culture of a report".into(),
         ))
+    }
+    /// The formats of a region's culture that code read since the last call of this. The default: a host without regions.
+    fn take_region_use(&mut self) -> RegionUse {
+        RegionUse::default()
     }
     /// Drops host objects. Called before the next call and when the session closes.
     fn release(&mut self, handles: &[DotNetHandle]);
@@ -388,6 +404,10 @@ impl DotNetSession for NoDotNetSession {
     fn set_property(&mut self, _: DotNetTarget, _: &str, _: DotNetValue) -> Result<DotNetReply, DotNetFailure> {
         Self::refuse()
     }
+    /// Every call is refused, so none can answer in the wrong culture; the in-process stand-ins above this host depend on none.
+    fn set_region_culture(&mut self, _: Option<&str>) -> Result<(), DotNetFailure> {
+        Ok(())
+    }
     fn release(&mut self, _: &[DotNetHandle]) {}
     fn close(self: Box<Self>) {}
 }
@@ -416,6 +436,7 @@ mod tests {
         );
         assert_eq!(s.construct(&ty, vec![]), want);
         assert_eq!(s.get_property(DotNetTarget::Instance(1), "Length"), want);
+        assert_eq!(s.set_region_culture(Some("en-US")), Ok(()));
         s.release(&[1, 2]);
         s.close();
     }

@@ -1083,10 +1083,18 @@ fn clean_inputs() -> tempfile::TempDir {
 }
 
 fn report(dir: &Path) -> String {
+    report_in(dir, None)
+}
+
+/// `report` over a repository whose `metrics/measured-server.txt` holds `measured`.
+fn report_in(dir: &Path, measured: Option<&str>) -> String {
     // A repository with its own full history: the pending-removal count refuses a shallow checkout (CI's).
     let repo = tempfile::tempdir().unwrap();
     git(repo.path(), &["init", "-q", "-b", "main"]);
     put(repo.path(), "metrics/awaiting-pending.txt", "");
+    if let Some(line) = measured {
+        put(repo.path(), "metrics/measured-server.txt", line);
+    }
     git(repo.path(), &["add", "."]);
     git(repo.path(), &["commit", "-qm", "start"]);
     let o = run(|| {
@@ -1117,6 +1125,28 @@ fn report_with_nothing_left_says_so_and_that_the_bot_does_not_merge() {
         !body.contains("Codeunit 100 Old"),
         "a failure on the old pin too is not new: {body}"
     );
+}
+
+/// The bot does not write `metrics/measured-server.txt`: a moved pin leaves the al-test-cli test of that line red, and
+/// the body names the test, the file, the new pin and what to check.
+#[test]
+fn report_names_the_measured_server_line_a_moved_pin_left_behind() {
+    let d = clean_inputs();
+    let old = format!("# c\n{} NAV\n", "2".repeat(40));
+    let body = report_in(d.path(), Some(&old));
+    for want in [
+        "the_measured_identifier_belongs_to_the_corpus_pin",
+        "metrics/measured-server.txt",
+        &format!("`{} <identifier>`", "1".repeat(40)),
+        "27.5, 28.5, 29.0",
+    ] {
+        assert!(body.contains(want), "{want}: {body}");
+    }
+    assert!(!body.contains("Nothing is left"), "{body}");
+
+    let stated = format!("{} FIN\n", "1".repeat(40));
+    let body = report_in(d.path(), Some(&stated));
+    assert!(body.contains("Nothing is left for a person"), "{body}");
 }
 
 #[test]

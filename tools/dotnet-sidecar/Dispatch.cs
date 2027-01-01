@@ -354,7 +354,7 @@ public sealed class Server
             && ((m.Name == "Write" && m.GetParameters() is [{ ParameterType: var pt }] && pt == typeof(string))
                 || (m.Name == "Flush" && m.GetParameters().Length == 0)) ? wb : null;
         if (writer != null) writer.AlWriterCall = true;
-        try { return m.Invoke(m.IsStatic ? null : target, coerced); }
+        try { return regionCulture.Invoke(m, m.IsStatic ? null : target, coerced); }
         catch (TargetInvocationException) when (rewrite is { Replaced: true })
         {
             // A failed request hands back no bytes: a rewrite that then fails would reach the Blob late. The flag
@@ -383,6 +383,7 @@ public sealed class Server
             if (bound != null && marshal.BridgesUnwritten()) reply["bound"] = bound;
             if (foldedCase) reply["folded"] = true;
             if (walked != null) reply["walked"] = walked;
+            regionCulture.Note(reply);
         }
         return reply;
     }
@@ -418,6 +419,7 @@ public sealed class Server
         if (foldedCase) reply["folded"] = true;
         if (textAsGuid) reply["textAsGuid"] = true;
         if (walked != null) reply["walked"] = walked;
+        regionCulture.Note(reply);
         // New values of by-reference parameters, by argument position.
         if (method != null && coerced != null)
         {

@@ -53,24 +53,24 @@ public sealed class SessionGuard
         Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
             .ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? "");
 
-    /// Every public property of the date and time formats of `c`, as text (name=value): the patterns, names, designators
-    /// and separators .NET formats a DateTime with, and the calendar.
-    public static string[] Formats(CultureInfo c)
-    {
-        var f = c.DateTimeFormat;
-        return typeof(DateTimeFormatInfo).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+    /// Every public property of the date, time and number formats of `c`, as text (name=value): the patterns, names, designators
+    /// and separators .NET formats a DateTime and a number with, and the calendar.
+    static string[] Formats(CultureInfo c) => [.. Formats(c.DateTimeFormat), .. Formats(c.NumberFormat)];
+
+    static string[] Formats(object f) =>
+        f.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.GetIndexParameters().Length == 0)
             .OrderBy(p => p.Name, StringComparer.Ordinal)
             .Select(p => p.Name + "=" + p.GetValue(f) switch
             {
                 string[] a => string.Join("\u0001", a),
+                int[] a => string.Join(",", a),
                 Calendar cal => cal.GetType().FullName + "/" + cal.TwoDigitYearMax.ToString(CultureInfo.InvariantCulture),
                 var v => Convert.ToString(v, CultureInfo.InvariantCulture),
             })
             .ToArray();
-    }
 
-    /// The current culture is the object of a process that just answered `hello` and its date and time formats have their
+    /// The current culture is the object of a process that just answered `hello` and its formats have their
     /// values of then (the `formatting` request).
     public bool FormattingAtStart() => ReferenceEquals(CultureInfo.CurrentCulture, culture) && FormatsAtStart();
 

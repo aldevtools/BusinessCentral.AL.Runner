@@ -2,6 +2,7 @@
 //! `records/stale_rule.rs`.
 
 use crate::Session;
+use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
 use crate::records::StaleVerdict;
 use al_builtins::native::Signal;
 use al_builtins::value::{ReadBy, RowOrigin, Value};
@@ -61,7 +62,12 @@ impl Session {
             ReadBy::OtherRead
         };
         let read_at = Some(self.tx.write_log_mark());
-        match version {
+        let locked = if via_get {
+            self.lock_at_get(&rec.borrow())
+        } else {
+            Some(false)
+        };
+        let origin = match version {
             Some(Value::BigInteger(v)) if (via_get || via_sysid || via_find) && *v > self.tx.committed_row_version => {
                 Some(RowOrigin {
                     read_in_write_tx: true,
@@ -77,6 +83,23 @@ impl Session {
                 ..RowOrigin::new(false, *v, self.commits)
             }),
             _ => None,
+        };
+        origin.map(|o| RowOrigin { locked, ..o })
+    }
+
+    /// `RowOrigin::locked` for a Get into `rec`. Measured: LockTable, also through a RecordRef, and the variable's own
+    /// UpdLock. Any other locking ReadIsolation, of this variable or of another one, has no cell.
+    fn lock_at_get(&self, rec: &al_builtins::value::RecordState) -> Option<bool> {
+        let open = &self.tx.open;
+        if open.table_lock_is_contact(rec.table, &rec.company) {
+            return Some(true);
+        }
+        let isolated = (open.locks.isolation_lock_tables.iter()).any(|(o, c)| *o == rec.table && *c == rec.company);
+        match rec.read_isolation.assigned() {
+            ISOLATION_UPDLOCK if isolated => Some(true),
+            ISOLATION_UPDLOCK | ISOLATION_REPEATABLE_READ => None,
+            _ if isolated => None,
+            _ => Some(false),
         }
     }
 

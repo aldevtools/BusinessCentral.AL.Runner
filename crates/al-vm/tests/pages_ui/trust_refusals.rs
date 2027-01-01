@@ -49,7 +49,8 @@ codeunit 69992 C
 }
 
 /// corpus:"LT P119 HideValue Tests"/P119_HideValue: `HideValue = <variable>` hides the value, so HideValue is
-/// evaluated like Visible, Editable and Enabled. Another boolean property written as an expression is refused, not read as false.
+/// evaluated like Visible, Editable and Enabled. A ShowMandatory expression is evaluated too (corpus-pr2872:"PGC ShowMand Tests"
+/// `VarCtl`, assumption `computed-show-mandatory`).
 #[test]
 fn a_boolean_control_property_written_as_an_expression_is_evaluated_or_refused() {
     let src = r#"
@@ -88,7 +89,96 @@ codeunit 69995 C
 "#;
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "F")), "[]");
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "G")), "Yes");
-    refused(al_testkit::run_in(src, "C", "H"), "showmandatory");
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "H")), "Yes");
+}
+
+/// The shapes corpus-pr2872:"PGC ShowMand Tests" does not measure keep the refusal: a cell outside a repeater, `=` on
+/// Booleans, a field only a hidden control shows, and a Card with an expression the compiler keeps as text.
+#[test]
+fn an_unmeasured_computed_show_mandatory_is_refused() {
+    let src = r#"
+table 69980 "SM Row" { fields { field(1; Id; Integer) { } field(2; Needs; Boolean) { } field(3; Qty; Integer) { } } keys { key(PK; Id) { } } }
+page 69981 "SM Sheet"
+{
+    PageType = Worksheet; SourceTable = "SM Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(Header; HeaderText) { ShowMandatory = Rec.Qty <> 1; }
+        repeater(Lines) {
+            field(Needs; Rec.Needs) { }
+            field(Qty; Rec.Qty) { Visible = false; }
+            field(BoolEq; BoolText) { ShowMandatory = Rec.Needs = false; }
+            field(Hidden; HiddenText) { ShowMandatory = Rec.Qty <> 1; }
+        }
+    } }
+    var HeaderText: Text; BoolText: Text; HiddenText: Text;
+}
+page 69982 "SM Card"
+{
+    PageType = Card; SourceTable = "SM Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(Kept; KeptText) { ShowMandatory = Rec.Qty + 1 > 0; }
+        field(Needs; Rec.Needs) { ShowMandatory = Mand; }
+    } }
+    var KeptText: Text; Mand: Boolean;
+}
+codeunit 69983 C
+{
+    procedure Header() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.Header.ShowMandatory() then; end;
+    procedure BoolEq() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.BoolEq.ShowMandatory() then; end;
+    procedure Hidden() var P: TestPage "SM Sheet"; begin Row(); P.OpenView(); if P.Hidden.ShowMandatory() then; end;
+    procedure Kept() var P: TestPage "SM Card"; begin Row(); P.OpenView(); if P.Needs.ShowMandatory() then; end;
+    local procedure Row() var R: Record "SM Row"; begin R.Id := 1; R.Insert(); end;
+}
+"#;
+    for procedure in ["Header", "BoolEq", "Hidden", "Kept"] {
+        let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
+        assert!(message.contains("showmandatory"), "{procedure}: {message}");
+    }
+}
+
+/// The states and sibling shapes corpus-pr2872:"PGC ShowMand Tests" does not measure keep the refusal, and a
+/// `ShowMandatory` calling a procedure the runner cannot run leaves the page's other tests alone.
+#[test]
+fn an_unmeasured_show_mandatory_state_or_sibling_is_refused() {
+    let src = r#"
+table 69984 "SS Row" { fields { field(1; Id; Integer) { } field(2; Needs; Boolean) { } field(3; A; Text[30]) { } } keys { key(PK; Id) { } } }
+page 69985 "SS List"
+{
+    PageType = List; SourceTable = "SS Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { repeater(Lines) { field(Id; Rec.Id) { } field(Needs; Rec.Needs) { ShowMandatory = Mand; } } } }
+    var Mand: Boolean;
+}
+page 69986 "SS Card"
+{
+    PageType = Card; SourceTable = "SS Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) {
+        field(First; Rec.A) { ShowMandatory = Rec.A = ''; }
+        field(Second; Rec.A) { }
+        field(Called; Rec.Needs) { ShowMandatory = Required; }
+        field(Id; Rec.Id) { }
+    } }
+    local procedure Required(): Boolean
+    var H: HttpClient; R: HttpResponseMessage;
+    begin
+        H.Get('http://example.invalid', R);
+    end;
+}
+codeunit 69987 C
+{
+    procedure Empty() var P: TestPage "SS List"; begin P.OpenView(); if P.Needs.ShowMandatory() then; end;
+    procedure Sibling() var P: TestPage "SS Card"; begin Row(); P.OpenView(); if P.Second.ShowMandatory() then; end;
+    procedure Untouched(): Text var P: TestPage "SS Card"; begin Row(); P.OpenView(); exit(P.Id.Value()); end;
+    local procedure Row() var R: Record "SS Row"; begin R.Id := 1; R.Insert(); end;
+}
+"#;
+    for procedure in ["Empty", "Sibling"] {
+        let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
+        assert!(
+            message.contains("ShowMandatory") || message.contains("showmandatory"),
+            "{procedure}: {message}"
+        );
+    }
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "Untouched")), "1");
 }
 
 /// corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage: a page control shows the session language's entry of its table

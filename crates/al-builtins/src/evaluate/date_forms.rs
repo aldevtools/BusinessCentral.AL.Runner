@@ -112,7 +112,7 @@ fn letters_between(t: &str, today: Option<i32>) -> Option<Result<Parsed, Signal>
 /// ends with `T` is rejected (`01/01/26 12:00:00T`, `01/01/26 12:00:00 12:00:00`, corpus:"LT FM Eval DateTime"/Evaluate_DateTime_2, corpus:"LT FM Eval DateTime"/Evaluate_DateTime_5). A time alone of
 /// hours, minutes and seconds, or with AM or PM, is rejected with `The date is not valid.` (corpus:"LT FM Eval DateTime"/Evaluate_DateTime_3:
 /// `12:00:00`, `12:00 AM`, code DateInvalid); the compact ISO form `20260101T120000Z` is rejected (corpus:"LT FM Eval DateTime"/Evaluate_DateTime_4).
-pub(super) fn datetime_text(t: &str, today: Option<i32>) -> Option<Result<Parsed, Signal>> {
+pub(super) fn datetime_text(t: &str, today: Option<i32>, number: i64) -> Option<Result<Parsed, Signal>> {
     let b = t.as_bytes();
     let clock = |s: &[u8]| {
         s.len() == 8
@@ -161,13 +161,16 @@ pub(super) fn datetime_text(t: &str, today: Option<i32>) -> Option<Result<Parsed
     let Some(clock_text) = clock_text else {
         return Some(Ok(datetime_from(day, 1)));
     };
-    if clock_text.ends_with('T') || clock_text.matches(':').count() > 2 {
+    // Three colons reject, except as `12:34:56:789` (FMEvalTimeForms.al, corpus PR 2990).
+    let many_colons =
+        clock_text.matches(':').count() > 2 && !(number == 0 && super::separated_time::is_time(clock_text));
+    if clock_text.ends_with('T') || many_colons {
         return Some(Ok(Parsed::Rejected));
     }
-    Some(match super::time(clock_text, 0) {
+    Some(match super::separated_time::clock_after_date(clock_text, number) {
         Ok(Parsed::Value(Value::Time(t))) => Ok(datetime_from(day, t)),
         Ok(Parsed::Value(_)) => return None,
-        Ok(_) => Ok(Parsed::Rejected),
+        Ok(refused) => Ok(refused),
         Err(e) => Err(e),
     })
 }

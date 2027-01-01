@@ -7,7 +7,7 @@ use al_sema::workspace::AppSource;
 use al_testrun::Outcome;
 use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 
-const SYS: &str = "codeunit 150 \"System Initialization\" { procedure Raise() begin OnAfterLogin(); end;
+pub(super) const SYS:&str = "codeunit 150 \"System Initialization\" { procedure Raise() begin OnAfterLogin(); end;
         [IntegrationEvent(false, false, false)] procedure OnAfterLogin() begin end; }
     codeunit 151 \"System Initialization Impl.\" {
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
@@ -63,7 +63,7 @@ fn run_in(src: &str, strict_order: bool) -> CorpusRuntime {
     .expect("the run starts")
 }
 
-fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
+pub(super) fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     AppSource {
         id: id.into(),
         name: id.into(),
@@ -72,8 +72,9 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     }
 }
 
-fn manifest(p: &str) -> Manifest {
+pub(super) fn manifest(p: &str) -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

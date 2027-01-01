@@ -6,7 +6,8 @@
 //! Close; on another list the switch runs without a read, as on main, only where `switch_read_unseen` holds.
 //!
 //! View and Edit on a list without a card switch its own mode (`switch_list_without_card`; without a
-//! read, as on main, only where `switch_read_unseen` holds), and the calls refused after Edit
+//! read, as on main, only where `switch_read_unseen` holds; View on any other page of PageType List
+//! opened for edit reads its row, `testpage-row-reread`), and the calls refused after Edit
 //! switched it back or switched a list opened for view (`refuse_after_list_edit_back`,
 //! `refuse_after_list_edit_back_control`). On the list of corpus PR 1467 only (`reopen_probe_list`:
 //! page, table and log procedure line for line, `pinned_body`): the row read of the switch
@@ -14,6 +15,7 @@
 //! (assumption `list-reopen-after-mode-switch`, `reopen_after_switch_measured`).
 
 use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
+use super::read_page_again::PartsOfGoneRow;
 use super::state::ListViewSwitch;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -57,6 +59,16 @@ const PROBE_CALLEES: [&str; 1] = [
     "\"«L»\".Add: begin if (Entries <> '') then begin Entries := (Entries + ' '); end; Entries := (Entries + Line); end",
 ];
 
+/// The row a View or Edit of a list reads (`Session::list_switch_row`).
+enum ListSwitchRow {
+    /// The row the list stands on.
+    Current,
+    /// None: View of a list in LookupMode.
+    Unread,
+    /// That row is gone: this one beside it (`row_beside_gone_row`), and what the content parts showed.
+    Beside(Vec<Value>, PartsOfGoneRow),
+}
+
 impl Session {
     /// The enabled built-in Edit or View of a list without a card, invoked. View on the list opened for edit switches the page to
     /// view: a First/Next walk then visits only the rows, no blank new-row line (corpus:"TP R6977 Probe"/TP6977_PageRun_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_PageRun_InsertNotAllowed_View_FirstNextWalk, corpus:"TP R6977 Probe"/TP6977_OpenEditFiltered_View_FirstNextWalk
@@ -96,7 +108,17 @@ impl Session {
                  1467)"
             ));
         }
-        if !read && !self.switch_read_unseen(st)? {
+        // Any other page of PageType List reads the row it stands on too (`testpage-row-reread`, corpus PR 3047 "RV List View
+        // Tests": triggers, extension, subscriber, expression, FlowField, filter, changed row), and a modal or temporary list
+        // what `list_switch_row` says. Refused there: a Worksheet (BC raises a NullReferenceException, Worksheet_View).
+        let seen = !read && !self.switch_read_unseen(st)?;
+        if seen
+            && self.is_list_page(st)
+            && let Some(row) = self.list_switch_row(st, edit, state)?
+        {
+            return self.switch_list_and_read(st, edit, row);
+        }
+        if seen {
             return unsupported(format!(
                 "TestAction.Invoke of the built-in {name} of a list without a card where a page trigger, a page extension, a \
                  subscriber, a FlowField, an expression or part control or a changed row could see the row read again (BC \
@@ -128,6 +150,83 @@ impl Session {
             self.read_row_on_switch(st, stored)?;
         }
         Ok(switched)
+    }
+
+    /// What View on the list `st` opened for edit, or Edit after that View, reads when the read can be seen. `None`: not
+    /// measured, the switch is refused. Edit after View is measured on a list with parts (B1_ListPart_Rows to
+    /// B6_Both_Empty_Write), on a temporary source (B7_TempList) and on a modal list, a row that is gone on a modal list and one the test opened for edit.
+    fn list_switch_row(&mut self, st: &St, edit: bool, state: ListViewSwitch) -> Result<Option<ListSwitchRow>, Signal> {
+        let to_view = !edit && state == ListViewSwitch::None;
+        let back_to_edit = edit && state == ListViewSwitch::InView;
+        if !to_view && !back_to_edit {
+            return Ok(None);
+        }
+        let (modal, lookup) = {
+            let s = st.borrow();
+            (s.modal, s.modal && s.lookup)
+        };
+        let rec = self.page_rec(st);
+        let temporary = rec.borrow().temporary;
+        // C_ListLookup_View_Same, _Changed, _Deleted, _OutOfView.
+        if lookup && to_view {
+            return Ok(Some(ListSwitchRow::Unread));
+        }
+        // A content part without rows is measured on a Card only (C_List, C_ListPart).
+        let content = self.content_parts(st);
+        if content.iter().any(|p| p.borrow().cursor != Cursor::Row) {
+            return Ok(None);
+        }
+        let with_parts = !st.borrow().parts.is_empty();
+        if self.page_row_in_view(st)? {
+            let measured = to_view || modal || temporary || with_parts;
+            return Ok(measured.then_some(ListSwitchRow::Current));
+        }
+        // C_List_View_Deleted, _OutOfView, C_List_Edit_Deleted, _OutOfView; with parts A_Modal_Deleted, A_Lookup_Deleted,
+        // A_Open_Deleted; the last row G06LastDeleted0Parts, G09LastDeleted0PartsEdit, G11LastOutOfView0Parts.
+        let (measured_open, stored) = {
+            let s = st.borrow();
+            (modal || s.opened_by_test, !temporary)
+        };
+        if !measured_open || !stored || self.declares(st, "onfindrecord") {
+            return Ok(None);
+        }
+        let Some(parts) = self.parts_beside_gone_row(st)? else {
+            return Ok(None);
+        };
+        let Some(row) = self.row_beside_gone_row(st)? else {
+            return Ok(None);
+        };
+        // A followed row without part rows is measured on View only (V2MidTargetWithoutLines).
+        if !to_view && !self.parts_have_rows_at(st, &row)? {
+            return Ok(None);
+        }
+        Ok(Some(ListSwitchRow::Beside(row, parts)))
+    }
+
+    /// The View or Edit of a list whose read of the row can be seen.
+    fn switch_list_and_read(&mut self, st: &St, edit: bool, row: ListSwitchRow) -> Result<Value, Signal> {
+        {
+            let mut s = st.borrow_mut();
+            if edit {
+                s.list_view.edit_invoked();
+            } else {
+                s.new_line = false;
+                s.list_view.switched_to_view();
+            }
+        }
+        let mode = if edit { PageMode::Edit } else { PageMode::View };
+        match row {
+            ListSwitchRow::Current => self.switch_mode_and_read(st, mode),
+            ListSwitchRow::Unread => {
+                assume(Assumption::TestPageRowReread);
+                self.switch_mode(st, mode)
+            }
+            ListSwitchRow::Beside(row, parts) => {
+                let v = self.switch_mode(st, mode)?;
+                self.move_list_from_gone_row(st, row, parts, edit)?;
+                Ok(v)
+            }
+        }
     }
 
     /// Whether `st` is the list of corpus PR 1467 (merged; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC
@@ -261,6 +360,12 @@ impl Session {
     /// back is unmeasured.
     pub(super) fn refuse_after_list_edit_back(&self, st: &St, m: PageMethod) -> Result<(), Signal> {
         let state = st.borrow().list_view;
+        // The Page variable's GetRecord after its RunModal (C_List_Edit_Same, C_List_Edit_Deleted).
+        let ran_modal = st.borrow().modal || st.borrow().last_run_modal == Some(true);
+        if state == ListViewSwitch::EditBack && m == PageMethod::GetRecord && ran_modal {
+            assume(Assumption::TestPageRowReread);
+            return Ok(());
+        }
         let (allowed, after) = match state {
             ListViewSwitch::EditBack | ListViewSwitch::EditBackThenView => (
                 matches!(

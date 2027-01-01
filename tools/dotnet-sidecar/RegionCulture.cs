@@ -1,7 +1,9 @@
 // The culture of AL code in a report (request `culture`). The runtime decides which code has which (al-vm
 // reports/dotnet_culture.rs): the culture of the report's format region, or, where BC's space before AM and PM is not measured, the
-// time patterns of .NET's own en-US data with U+202F. After that code the start culture is back.
+// session's with the time patterns of .NET's own en-US data, with U+202F. After that code the session's culture is back.
 using System.Globalization;
+using System.Reflection;
+using System.Text.Json.Nodes;
 
 namespace AlDotNetSidecar;
 
@@ -9,62 +11,141 @@ public sealed class RegionCulture
 {
     /// The session's culture object, with BC's plain space (Program.cs).
     readonly CultureInfo start = CultureInfo.CurrentCulture;
-    CultureInfo? region;
+    readonly Dictionary<string, Region> regions = [];
+    Region? region;
     string? name;
-    string[] formats = [];
 
-    /// `region`: `de-DE`, `en-GB` or `en-US` (.NET's patterns). Null: the start culture. A culture that AL code set stays whatever
-    /// the runtime asks for, and so does a copy of the start culture whose formats AL code changed.
+    /// `next`: `de-DE`, `en-GB`, or `en-US` for .NET's time patterns in the session's culture. Null: the session's culture. A culture
+    /// that AL code set stays whatever the runtime asks for.
     public void Set(string? next)
     {
         if (next == name) return;
-        var ours = region ?? start;
-        var culture = next == null ? start : Culture(next);
-        var changed = name == "en-US" && !SessionGuard.Formats(ours).SequenceEqual(formats);
-        if (!changed && ReferenceEquals(CultureInfo.CurrentCulture, ours))
-        {
-            CultureInfo.CurrentCulture = culture;
-            if (ReferenceEquals(CultureInfo.DefaultThreadCurrentCulture, ours)) CultureInfo.DefaultThreadCurrentCulture = culture;
-            region = next == null ? null : culture;
-            formats = SessionGuard.Formats(culture);
-        }
-        else region = null;
+        if (name == "en-US") NetTimePatterns(false);
+        if (next == "en-US") NetTimePatterns(true);
         name = next;
+        CultureInfo from = region ?? start;
+        region = next is null or "en-US" ? null : Of(next);
+        CultureInfo to = region ?? start;
+        if (ReferenceEquals(CultureInfo.CurrentCulture, from)) CultureInfo.CurrentCulture = to;
+        if (ReferenceEquals(CultureInfo.DefaultThreadCurrentCulture, from)) CultureInfo.DefaultThreadCurrentCulture = to;
     }
 
-    CultureInfo Culture(string name) => name switch
+    /// Gives the session's culture .NET's own time patterns, or takes them back. BC too has one object in every place of a report
+    /// without a region, so what AL code writes to it stays (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Number_OnOpenPage). A
+    /// pattern that AL code changed is left alone.
+    void NetTimePatterns(bool give)
     {
-        "en-US" => WithNetPatterns(),
-        // The short date and the two times are pinned (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion). The long date and
-        // the separators are what a local BC 29.0 gave: .NET's data for them depend on the ICU version of the machine.
-        "de-DE" => Region(name, "dd.MM.yyyy", "dddd, d. MMMM yyyy", ".", ","),
-        "en-GB" => Region(name, "dd/MM/yyyy", "dd MMMM yyyy", ",", "."),
-        _ => throw new Refusal($"the culture of the format region '{name}' is not measured"),
-    };
-
-    static CultureInfo Region(string name, string shortDate, string longDate, string group, string point)
-    {
-        var c = new CultureInfo(name);
-        var (dates, numbers) = (c.DateTimeFormat, c.NumberFormat);
-        dates.ShortDatePattern = shortDate;
-        dates.LongDatePattern = longDate;
-        dates.ShortTimePattern = "HH:mm";
-        dates.LongTimePattern = "HH:mm:ss";
-        numbers.NumberGroupSeparator = group;
-        numbers.NumberDecimalSeparator = point;
-        numbers.NegativeSign = "-";
-        return c;
+        var (f, net) = (start.DateTimeFormat, new CultureInfo("en-US").DateTimeFormat);
+        var bc = (Long: Program.LongTime, Short: Program.ShortTime);
+        var own = (Long: net.LongTimePattern, Short: net.ShortTimePattern);
+        var (from, to) = give ? (bc, own) : (own, bc);
+        if (f.LongTimePattern == from.Long) f.LongTimePattern = to.Long;
+        if (f.ShortTimePattern == from.Short) f.ShortTimePattern = to.Short;
     }
 
-    CultureInfo WithNetPatterns()
+    Region Of(string name)
     {
-        var c = (CultureInfo)start.Clone();
-        var net = new CultureInfo("en-US").DateTimeFormat;
-        if (c.DateTimeFormat.LongTimePattern == Program.LongTime) c.DateTimeFormat.LongTimePattern = net.LongTimePattern;
-        if (c.DateTimeFormat.ShortTimePattern == Program.ShortTime) c.DateTimeFormat.ShortTimePattern = net.ShortTimePattern;
-        return c;
+        if (!regions.TryGetValue(name, out var r))
+            regions[name] = r = name switch
+            {
+                // The short date and the two times: corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion. The other settings are
+                // those of corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_RegionSettings, written here because .NET's
+                // data for them depend on the ICU version of the machine.
+                "de-DE" => new(name, "dd.MM.yyyy", "dddd, d. MMMM yyyy", ".", ","),
+                "en-GB" => new(name, "dd/MM/yyyy", "dd MMMM yyyy", ",", "."),
+                _ => throw new Refusal($"the culture of the format region '{name}' is not measured"),
+            };
+        return r;
     }
 
-    /// The end of a session: `SessionGuard.Reset` puts the culture back.
-    public void Forget() => (region, name) = (null, null);
+    /// Calls `m`. A call whose outcome the session's culture gives too rests on no region: `Parse('2023-04-03')`, `ToString('MMMM')`
+    /// in en-GB. Only a method of a plain value or text is asked twice, so the second call changes nothing.
+    public object? Invoke(MethodInfo m, object? target, object?[] args)
+    {
+        object? result = null;
+        Exception? failure = null;
+        try { return result = m.Invoke(target, args); }
+        catch (TargetInvocationException e) { failure = e.InnerException; throw; }
+        finally
+        {
+            if (region is { Used: true } && IsPlain(m.DeclaringType!) && args.Append(target).All(HoldsPlain)
+                && SameInSession(m, target, args, result, failure))
+                region.TakeUse();
+        }
+    }
+
+    bool SameInSession(MethodInfo m, object? target, object?[] args, object? result, Exception? failure)
+    {
+        var current = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = start;
+        try
+        {
+            // A copy: a `TryParse` writes its result into the arguments.
+            var again = (object?[])args.Clone();
+            var other = m.Invoke(target, again);
+            return failure == null && Equals(other, result) && again.SequenceEqual(args);
+        }
+        catch (TargetInvocationException e)
+        {
+            return failure?.GetType() == e.InnerException?.GetType() && failure?.Message == e.InnerException?.Message;
+        }
+        finally { CultureInfo.CurrentCulture = current; }
+    }
+
+    static bool IsPlain(Type t) => t.IsPrimitive || t == typeof(string) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(DateTimeOffset) || t == typeof(TimeSpan);
+
+    static bool HoldsPlain(object? v) => v is null or Enum || IsPlain(v.GetType()) || v is object?[] a && a.All(HoldsPlain);
+
+    /// Adds to the reply of a call which formats of a region it read: `d` the dates', `n` the numbers'.
+    public void Note(JsonObject reply)
+    {
+        if (region?.TakeUse() is { Length: > 0 } use) reply["regionUse"] = use;
+    }
+
+    /// The end of a session: the session's culture object is as it was; `SessionGuard.Reset` makes it the current one.
+    public void Forget() => Set(null);
+
+    /// The culture of a region: its formats are read-only, as on BC (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport), and
+    /// it notes that a call read them.
+    sealed class Region : CultureInfo
+    {
+        readonly DateTimeFormatInfo dates;
+        readonly NumberFormatInfo numbers;
+        bool datesRead, numbersRead;
+
+        public Region(string name, string shortDate, string longDate, string group, string point) : base(name)
+        {
+            var d = (DateTimeFormatInfo)base.DateTimeFormat.Clone();
+            d.ShortDatePattern = shortDate;
+            d.LongDatePattern = longDate;
+            d.ShortTimePattern = "HH:mm";
+            d.LongTimePattern = "HH:mm:ss";
+            var n = (NumberFormatInfo)base.NumberFormat.Clone();
+            n.NumberGroupSeparator = group;
+            n.NumberDecimalSeparator = point;
+            n.NegativeSign = "-";
+            (dates, numbers) = (DateTimeFormatInfo.ReadOnly(d), NumberFormatInfo.ReadOnly(n));
+        }
+
+        public override DateTimeFormatInfo DateTimeFormat
+        {
+            get { datesRead = true; return dates; }
+            set => throw new InvalidOperationException("Instance is read-only.");
+        }
+
+        public override NumberFormatInfo NumberFormat
+        {
+            get { numbersRead = true; return numbers; }
+            set => throw new InvalidOperationException("Instance is read-only.");
+        }
+
+        public bool Used => datesRead || numbersRead;
+
+        public string TakeUse()
+        {
+            var use = (datesRead ? "d" : "") + (numbersRead ? "n" : "");
+            datesRead = numbersRead = false;
+            return use;
+        }
+    }
 }

@@ -1,9 +1,10 @@
 //! An Option field with an OptionCaption that a Variant holds (`Value::CaptionedOption`, made by
 //! `Variant.FromOptionField#1` where the lowering says: al-sema `lower/option_field_variant.rs`, and by `FieldRef.Value` of
 //! an Option field without OptionCaptionML: al-vm `refs.rs`): what a reader of the Variant gets. The one owner of that
-//! rule (assumption `variant-of-option-field-caption`, corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:55-75,
-//! :147-205, :330-370; corpus:"LT DK Tests"/OptionFieldFormats; assumption `translated-option-fieldref-value-text`, corpus
-//! PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
+//! rule (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed, corpus:"LT OT Format Tests"/VariantOfOptionField_BlankFirstMember,
+//! corpus:"LT OT Format Tests"/Number_OptionField, corpus:"LT DK Tests"/OptionFieldFormats; assumption
+//! `variant-of-option-field-caption` for the cells [`field_pinned`] leaves out; assumption
+//! `translated-option-fieldref-value-text`, corpus PR 2594, localization/app-xliff/TranslatedOptionValueReadersDa.al).
 //!
 //! - The captions are those in force when the Variant is read, not when it was filled (`Ctx::option_captions_in_force`);
 //!   the text of a list entry that is missing or empty is the member name ([`member_texts`]).
@@ -25,22 +26,48 @@ use crate::assumptions::{Assumption, assume};
 use crate::native::{AlError, Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, OptionSource, RtType, Value};
 
+/// How a field named in the code came into the Variant (al-sema `lower/option_field_variant.rs` says it by [`Self::number`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldInto {
+    /// `V := Row.Opt`.
+    Assigned,
+    /// Handed to a by-value Variant parameter of another codeunit.
+    CodeunitParameter,
+    /// Handed to a by-value Variant parameter of a local procedure of the same object.
+    LocalParameter,
+}
+
+impl FieldInto {
+    const ALL: [Self; 3] = [Self::Assigned, Self::CodeunitParameter, Self::LocalParameter];
+
+    /// The argument of `Variant.FromOptionField#1` that names it.
+    pub fn number(self) -> i32 {
+        self as i32
+    }
+
+    pub fn from_number(n: i32) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.number() == n)
+    }
+}
+
 /// `Variant.FromOptionField#1`: the field's value with the member names, the numbers of the field's table and of the field,
-/// and whether an assignment put it into the Variant (`OptionSource::Field`).
+/// and how it came into the Variant (`FieldInto::number`).
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
             Value::Option(ordinal, members),
             Value::Integer(table),
             Value::Integer(field),
-            Value::Boolean(assigned),
-        ] => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
-            ordinal: *ordinal,
-            members: members.clone(),
-            table: *table,
-            field: *field,
-            source: OptionSource::Field { assigned: *assigned },
-        }))),
+            Value::Integer(place),
+        ] if let Some(place) = FieldInto::from_number(*place) => {
+            Ok(Value::CaptionedOption(Box::new(CaptionedOption {
+                ordinal: *ordinal,
+                members: members.clone(),
+                table: *table,
+                field: *field,
+                source: OptionSource::Field(place),
+            })))
+        }
         _ => {
             unsupported("Variant.FromOptionField without the field's Option value, its table, its field and its place")
         }
@@ -160,6 +187,32 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
     read(v, false)
 }
 
+/// [`into_field`] for the values of a measured `Record.SetRange` or `Record.SetFilter`, which also go into a Text or Code
+/// field as text where the caption is the member name (corpus PR 3166, `LT EFV Tests` `VariantOption_IntoText`), and as
+/// the number where the ordinal has no member, also where OptionCaption has an entry at that place (corpus PR 3184,
+/// `LT EFV Form Tests` `Ordinal_VariantEnum_IsTheNumber`, `OptionCaptionLongerThanMembers_Variant`). Assumption
+/// `held-value-record-filter-text`.
+pub fn into_record_filter(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
+    if let Value::CaptionedOption(c) = &v
+        && matches!(ty, RtType::Text(_) | RtType::Code(_))
+        && usize::try_from(c.ordinal).is_ok_and(|i| i >= c.members.len())
+    {
+        assume(Assumption::HeldValueRecordFilterText);
+        return Value::Text(c.ordinal.to_string().into());
+    }
+    if let Value::CaptionedOption(c) = &v
+        && matches!(ty, RtType::Text(_) | RtType::Code(_))
+        && let Some(captions) = captions_or_main(ctx, c.table, c.field)
+        && let Ok(i) = usize::try_from(c.ordinal)
+        && let Some(caption) = captions.texts.get(i)
+        && c.members.get(i) == Some(caption)
+    {
+        assume(Assumption::HeldValueRecordFilterText);
+        return Value::Text(caption.as_str().into());
+    }
+    into_field(ctx, ty, v)
+}
+
 /// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field,
 /// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`).
 pub(super) fn conversion_error(
@@ -176,27 +229,20 @@ pub(super) fn conversion_error(
     }
 }
 
-/// The TypeConversion of a Variant into a Text or Code (`code`) place that the lowering's guard found. A held Option field
-/// takes the text of the session language; any other content keeps the English text in every language.
-pub(super) fn guarded_conversion_error(language: i32, held: bool, code: bool) -> Signal {
-    if held && language != 1033 {
-        return translated_conversion_error(language, Some(code));
-    }
-    type_conversion(super::variant::text_conversion_text(1033, code))
-}
-
-/// The TypeConversion of a held Option field in a language other than the source's. BC translates the text (corpus PR 2594,
-/// localization/app-xliff/TranslatedOptionSwitchDa.al), so it is raised with the pinned text of the language, and without
-/// one only a read of its text refuses.
+/// The TypeConversion of a held Option field in a language other than the source's, at a place `variant_raises` does not
+/// serve. BC translates the text: Danish and, into a Text, German are assumption `translated-option-fieldref-value-text`
+/// (corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al); in another language only a read of the text refuses.
 fn translated_conversion_error(language: i32, text_target: Option<bool>) -> Signal {
-    let text = text_target.and_then(|code| super::variant::text_conversion_text(language, code));
+    let text = text_target
+        .filter(|&code| matches!((language, code), (1030, _) | (1031, false)))
+        .map(|code| super::variant_raises::text_conversion_text(language, code));
     if text.is_some() {
         assume(Assumption::TranslatedOptionFieldrefValueText);
     }
     type_conversion(text)
 }
 
-fn type_conversion(text: Option<String>) -> Signal {
+pub(super) fn type_conversion(text: Option<String>) -> Signal {
     Signal::Error(Box::new(match text {
         Some(message) => AlError {
             message,
@@ -205,7 +251,7 @@ fn type_conversion(text: Option<String>) -> Signal {
         },
         None => crate::native::unpinned_text_error(
             "TypeConversion",
-            "the text of a held Option field's TypeConversion in this language and place",
+            "the text of a Variant's TypeConversion in this language and place",
         ),
     }))
 }
@@ -227,7 +273,7 @@ pub(super) fn reads_text(name: &str) -> bool {
 }
 
 /// The `Format` arguments after the value (`args[1..]`) in the forms the probe measured on the Variant
-/// (OptionEnumTextConversion.al:57-60, :68-75, :357-365): no length or length 0 with no format, format number 0, 1, 2 or 9,
+/// (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed, corpus:"LT OT Format Tests"/Number_OptionField): no length or length 0 with no format, format number 0, 1, 2 or 9,
 /// or the format string `<Number>`, `<Number,5>`, `<Number,2>`, `<Text>` or `<Standard Format,2>`; length 5 or 1 with no
 /// format, format number 0, or the format string `<Number>`. `string`: the call is `System.Format#2` (a format string).
 fn measured_form(args: &[Value], string: bool) -> bool {
@@ -295,6 +341,19 @@ impl Translated {
     }
 }
 
+/// Whether the corpus pins `Format` with `args[1..]` (`string`: a format string) of a field named in the code that came into
+/// the Variant at `place`, in a form [`formatted`] measured. English: every [`measured_form`] of an assigned Variant, and no
+/// length with format number 0, 1, 2, 9 or none of a parameter of another codeunit
+/// (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed `param_f0`). Another language: the [`Translated::Pinned`] forms of an
+/// assigned Variant (corpus:"LT DK Tests"/OptionFieldFormats).
+fn field_pinned(place: FieldInto, english: bool, args: &[Value], string: bool) -> bool {
+    match place {
+        FieldInto::Assigned => english || Translated::of(args, string, false) == Some(Translated::Pinned),
+        FieldInto::CodeunitParameter => english && !string && matches!(args.get(1), None | Some(Value::Integer(0))),
+        FieldInto::LocalParameter => false,
+    }
+}
+
 /// What `Format` of a held field shows instead of the names it was read with.
 struct Formatted {
     value: Value,
@@ -307,14 +366,14 @@ struct Formatted {
 fn formatted(ctx: &dyn Ctx, c: &CaptionedOption, args: &[Value], string: bool) -> Option<Formatted> {
     let fieldref = matches!(c.source, OptionSource::FieldRef { .. });
     let form = match &c.source {
-        OptionSource::Field { assigned, .. } => {
-            if ctx.language() == 1033 {
+        OptionSource::Field(place) => {
+            let english = ctx.language() == 1033;
+            if english {
                 measured_form(args, string).then_some(())?;
             } else {
                 Translated::of(args, string, fieldref)?;
             }
-            let pinned = *assigned && Translated::of(args, string, fieldref) == Some(Translated::Pinned);
-            (!pinned).then_some(Assumption::VariantOfOptionFieldCaption)
+            (!field_pinned(*place, english, args, string)).then_some(Assumption::VariantOfOptionFieldCaption)
         }
         // The pinned case reads and formats in one language; a language set between the two is measured by the probe only
         // (TranslatedOptionValueReadersDa.al `LanguageSwitchAfterRead`).
@@ -387,7 +446,7 @@ mod tests {
             members: Arc::from(vec![" ".to_string(), "Open".into(), "Closed".into()]),
             table: 50100,
             field: 3,
-            source: OptionSource::Field { assigned: true },
+            source: OptionSource::Field(FieldInto::Assigned),
         }))
     }
 
@@ -396,41 +455,21 @@ mod tests {
     }
 
     #[test]
-    fn a_conversion_error_of_a_held_field_takes_the_text_of_the_session_language() {
+    fn only_a_held_field_loses_the_text_outside_the_language_of_the_source() {
         let text = |s: Signal| match s {
             Signal::Error(e) => (e.code.clone(), crate::native::text_unpinned(&e), e.message.clone()),
             other => panic!("not an error: {other:?}"),
         };
-        for code in [false, true] {
-            let (c, unpinned, message) = text(guarded_conversion_error(1030, true, code));
-            assert_eq!((c.as_str(), unpinned), ("TypeConversion", false));
-            assert!(
-                message.starts_with("Udtrykket ") && message.ends_with("-v\u{e6}rdi."),
-                "{message}"
-            );
-            assert_eq!(message.contains("NavCode"), code);
-        }
-        // A language without a pinned text, and German into a Code: raised, the text not readable.
-        for s in [
-            guarded_conversion_error(1036, true, false),
-            guarded_conversion_error(1031, true, true),
-        ] {
-            let (c, unpinned, _) = text(s);
-            assert_eq!((c.as_str(), unpinned), ("TypeConversion", true));
-        }
-        // English, and any content that is no held Option field.
-        for s in [
-            guarded_conversion_error(1033, true, false),
-            guarded_conversion_error(1030, false, false),
-        ] {
-            assert!(text(s).2.starts_with("The expression "));
-        }
         let raised = || crate::native::raise::<Value>("x", "TypeConversion");
-        for (language, held, message) in [(1033, true, "x"), (1030, false, "x")] {
-            let Err(s) = conversion_error(language, held, Some(false), raised()) else {
+        for (language, held, target) in [
+            (1033, true, Some(false)),
+            (1033, false, Some(false)),
+            (1030, false, None),
+        ] {
+            let Err(s) = conversion_error(language, held, target, raised()) else {
                 panic!("no error");
             };
-            assert_eq!(text(s).2, message);
+            assert_eq!(text(s).2, "x");
         }
         let Err(s) = conversion_error(1030, true, None, raised()) else {
             panic!("no error");
@@ -486,6 +525,39 @@ mod tests {
         assert!(!measured_form(&[v.clone(), i(0), text("<Text,3>")], true));
         assert!(!measured_form(&[v.clone(), i(5), text("<Text>")], true));
         assert!(!measured_form(&[v, i(0), text("<Standard Format,0>")], true));
+    }
+
+    #[test]
+    fn a_held_field_is_pinned_where_a_test_measured_its_place() {
+        let (v, i) = (held(), Value::Integer);
+        let number = [v.clone(), i(0), text("<Number>")];
+        let length = [v.clone(), i(5)];
+        for (place, english, args, string, pinned) in [
+            (FieldInto::Assigned, true, &number[..], true, true),
+            (FieldInto::Assigned, true, &length[..], false, true),
+            (FieldInto::Assigned, false, &[v.clone()][..], false, true),
+            (
+                FieldInto::CodeunitParameter,
+                true,
+                &[v.clone(), i(0), i(9)][..],
+                false,
+                true,
+            ),
+            (FieldInto::CodeunitParameter, true, &number[..], true, false),
+            (FieldInto::CodeunitParameter, true, &length[..], false, false),
+            (FieldInto::CodeunitParameter, false, &[v.clone()][..], false, false),
+            (FieldInto::LocalParameter, true, &[v.clone()][..], false, false),
+        ] {
+            assert_eq!(
+                field_pinned(place, english, args, string),
+                pinned,
+                "{place:?} {english} {args:?}"
+            );
+        }
+        for place in FieldInto::ALL {
+            assert_eq!(FieldInto::from_number(place.number()), Some(place));
+        }
+        assert_eq!(FieldInto::from_number(3), None);
     }
 
     #[test]

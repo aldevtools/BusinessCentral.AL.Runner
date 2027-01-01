@@ -13,7 +13,7 @@
 
 use al_host::dotnet::{
     Accessor, DotNetArg, DotNetFailure, DotNetHandle, DotNetHost, DotNetReply, DotNetSession, DotNetSessionConfig,
-    DotNetTarget, DotNetType, DotNetUnavailable, DotNetValue, StreamEffects,
+    DotNetTarget, DotNetType, DotNetUnavailable, DotNetValue, RegionUse, StreamEffects,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -109,6 +109,8 @@ pub(crate) struct Resolved {
     pub(crate) runtime: crate::dotnet_runtime::RuntimeChoice,
     /// The folders the sidecar probes (`dotnet_runtime::probe_folders`).
     pub(crate) assembly_dirs: Vec<PathBuf>,
+    /// What the runtime was chosen for, for its flag at each call (`dotnet_runtime::Need::mark`).
+    need: crate::dotnet_runtime::Need,
 }
 
 /// What the sidecars of one host cost, so start-up is reported apart from the calls
@@ -721,7 +723,7 @@ pub(crate) fn major(v: &str) -> Option<u32> {
 }
 
 pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
-    let need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
+    let mut need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
     let needed = need.major;
     if let Some(p) = &cfg.dotnet {
         if !p.is_file() {
@@ -753,7 +755,12 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         sidecar,
         versions,
         runtime,
-        assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
+        assembly_dirs: crate::dotnet_runtime::probe_folders(
+            &cfg.assembly_dirs,
+            cfg.other_build_dir.as_deref(),
+            &mut need,
+        ),
+        need,
     })
 }
 
@@ -1106,6 +1113,12 @@ struct SidecarSession {
     unacked: std::collections::VecDeque<u64>,
     /// The accessor the next request may walk (`DotNetSession::permit_walk`), sent as "walk" and cleared by that request.
     walk: Option<Accessor>,
+    /// The region of `DotNetSession::set_region_culture`, and the one the process was told. The next request sends a new one
+    /// first, so that no process starts for the culture alone.
+    region: Option<String>,
+    region_sent: Option<String>,
+    /// What the replies said .NET read of a region's formats (`regionUse`), until `take_region_use`.
+    region_use: RegionUse,
 }
 
 impl Proc {
@@ -1177,6 +1190,9 @@ impl SidecarSession {
             next_id: 1,
             unacked: std::collections::VecDeque::new(),
             walk: None,
+            region: None,
+            region_sent: None,
+            region_use: RegionUse::default(),
         }
     }
 
@@ -1297,6 +1313,10 @@ impl SidecarSession {
                         v["id"]
                     )));
                 }
+                if let Some(read) = v["regionUse"].as_str() {
+                    self.region_use.dates |= read.contains('d');
+                    self.region_use.numbers |= read.contains('n');
+                }
                 if v["ok"] == json!(true) {
                     return Ok(v);
                 }
@@ -1401,6 +1421,13 @@ impl SidecarSession {
                 self.dead = Some(why.clone());
                 return Err(DotNetFailure::Refused(why));
             }
+        }
+        if let Ok(r) = &self.resolved {
+            r.need.mark();
+        }
+        if self.region != self.region_sent {
+            self.raw_request(json!({"op":"culture","name":self.region}))?;
+            self.region_sent = self.region.clone();
         }
         let began = std::time::Instant::now();
         let reply = self.raw_request(req);
@@ -1555,7 +1582,11 @@ impl DotNetSession for SidecarSession {
             .is_ok_and(|v| v["value"] == json!(true))
     }
     fn set_region_culture(&mut self, region: Option<&str>) -> Result<(), DotNetFailure> {
-        self.request(json!({"op":"culture","name":region})).map(|_| ())
+        self.region = region.map(str::to_string);
+        Ok(())
+    }
+    fn take_region_use(&mut self) -> RegionUse {
+        std::mem::take(&mut self.region_use)
     }
     fn release(&mut self, handles: &[DotNetHandle]) {
         if self.dead.is_some() {
@@ -1806,6 +1837,7 @@ mod tests {
         std::fs::write(fx.join("System.Diagnostics.DiagnosticSource.dll"), b"").unwrap();
         std::fs::write(root.join("dotnet"), b"").unwrap();
         let resolved = Resolved {
+            need: crate::dotnet_runtime::need(None, Some(28)).unwrap(),
             dotnet: root.join("dotnet"),
             sidecar: PathBuf::new(),
             versions: vec!["8.0.32".into()],

@@ -23,7 +23,10 @@ use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::panic::Location;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
+
+/// `Inner::units` before the first count. A text of this many units or more is counted on each call.
+const UNITS_UNKNOWN: u32 = u32::MAX;
 
 struct Inner {
     s: String,
@@ -32,6 +35,9 @@ struct Inner {
     ascii: AtomicU8,
     /// 0 not known yet, 1 holds a marker (`native::TEXT_MARKS`), 2 does not.
     marked: AtomicU8,
+    /// The length in UTF-16 units of a text that is not ASCII, or `UNITS_UNKNOWN`. An append adds the units of the
+    /// appended part; every other rewrite forgets it.
+    units: AtomicU32,
     /// The real units at the lone positions (UTF-16 index, unit), sorted; `None` for every text without a lone half.
     lone: Option<Box<[(u32, u16)]>>,
 }
@@ -42,14 +48,16 @@ impl Clone for Inner {
             s: self.s.clone(),
             ascii: AtomicU8::new(self.ascii.load(Relaxed)),
             marked: AtomicU8::new(self.marked.load(Relaxed)),
+            units: AtomicU32::new(self.units.load(Relaxed)),
             lone: self.lone.clone(),
         }
     }
 }
 
-// How many times a text was scanned for a marker (the first `has_marker` of a text the flag is not known
-// of). A loop that builds a text must not scan the whole text each round; the test of the append counts this. Counted
-// per thread, so tests that run in parallel in one binary do not add to each other's count.
+// How many times a text was scanned for a marker (the first `has_marker` of a text the flag is not known of, and every
+// `rendered_text::holds`). A loop that builds a text must not scan the whole text each round; the test of the append and the
+// one of the rendered text guard count this. Counted per thread, so tests that run in parallel in one binary do not add to
+// each other's count.
 thread_local! {
     static MARKER_SCANS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
@@ -57,6 +65,27 @@ thread_local! {
 /// The number of scans so far on this thread (see `MARKER_SCANS`).
 pub fn marker_scans() -> u64 {
     MARKER_SCANS.with(|c| c.get())
+}
+
+/// Counts one scan of a text for a marker.
+pub(crate) fn count_marker_scan() {
+    MARKER_SCANS.with(|c| c.set(c.get() + 1));
+}
+
+// How many times the UTF-16 length of a text that is not ASCII was counted by walking it. A loop that builds a text must
+// not walk it each round (al-runner issue 12082); the TextBuilder test counts this. Per thread, as `MARKER_SCANS`.
+thread_local! {
+    static UNIT_COUNTS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The number of counts so far on this thread (see `UNIT_COUNTS`).
+pub fn unit_counts() -> u64 {
+    UNIT_COUNTS.with(|c| c.get())
+}
+
+/// Counts one walk of a text for its length.
+pub(crate) fn count_unit_count() {
+    UNIT_COUNTS.with(|c| c.set(c.get() + 1));
 }
 
 // The first read of a text with a lone half by a reader that is not audited (ADR-068 item 3), since the VM last took it.
@@ -72,6 +101,13 @@ fn note_unaudited(at: &'static Location<'static>) {
             c.set(Some(at));
         }
     });
+}
+
+/// Records that the caller does something with a text holding half of a surrogate pair that is not known to match BC, where it
+/// has no result to refuse with: the VM refuses the builtin that is running.
+#[track_caller]
+pub(crate) fn refuse_half() {
+    note_unaudited(Location::caller());
 }
 
 /// The place of the first unaudited read of a text with a lone half on this thread since the last call, and clears it.
@@ -128,6 +164,19 @@ impl Txt {
             s,
             ascii: AtomicU8::new(0),
             marked: AtomicU8::new(0),
+            units: AtomicU32::new(UNITS_UNKNOWN),
+            lone: None,
+        }))
+    }
+
+    /// The bytes `range` of a text the caller found to be ASCII: ASCII too, and so without a marker.
+    pub fn ascii_part(&self, range: std::ops::Range<usize>) -> Txt {
+        debug_assert!(self.is_ascii());
+        Txt(Arc::new(Inner {
+            s: self.0.s[range].to_string(),
+            ascii: AtomicU8::new(1),
+            marked: AtomicU8::new(2),
+            units: AtomicU32::new(UNITS_UNKNOWN),
             lone: None,
         }))
     }
@@ -161,6 +210,7 @@ impl Txt {
             s,
             ascii: AtomicU8::new(2),
             marked: AtomicU8::new(0),
+            units: AtomicU32::new(UNITS_UNKNOWN),
             lone: Some(lone.into_boxed_slice()),
         }))
     }
@@ -230,8 +280,9 @@ impl Txt {
             1 => true,
             2 => false,
             _ => {
-                MARKER_SCANS.with(|c| c.set(c.get() + 1));
-                let m = self.0.s.contains(crate::native::TEXT_MARKS);
+                count_marker_scan();
+                // No marker is ASCII (`marks_are_not_ascii`).
+                let m = !self.is_ascii() && self.0.s.contains(crate::native::TEXT_MARKS);
                 self.0.marked.store(if m { 1 } else { 2 }, Relaxed);
                 m
             }
@@ -241,13 +292,20 @@ impl Txt {
     /// The length in UTF-16 units (what AL counts).
     pub fn utf16_len(&self) -> usize {
         if self.is_ascii() {
-            self.0.s.len()
-        } else {
-            self.0.s.encode_utf16().count()
+            return self.0.s.len();
         }
+        let known = self.0.units.load(Relaxed);
+        if known != UNITS_UNKNOWN {
+            return known as usize;
+        }
+        count_unit_count();
+        // A lone half is U+FFFD in the string: one unit each.
+        let n = self.0.s.encode_utf16().count();
+        self.0.units.store(u32::try_from(n).unwrap_or(UNITS_UNKNOWN), Relaxed);
+        n
     }
 
-    /// The string for writing: copied first when another value shares it. The remembered ASCII flag is dropped. A writer
+    /// The string for writing: copied first when another value shares it. What is remembered of it is dropped. A writer
     /// of a text with a lone half is not audited: it is recorded (ADR-068 item 3) and the halves are dropped.
     #[track_caller]
     pub fn make_mut(&mut self) -> &mut String {
@@ -257,6 +315,7 @@ impl Txt {
         let inner = Arc::make_mut(&mut self.0);
         inner.ascii.store(0, Relaxed);
         inner.marked.store(0, Relaxed);
+        inner.units.store(UNITS_UNKNOWN, Relaxed);
         inner.lone = None;
         &mut inner.s
     }
@@ -265,7 +324,7 @@ impl Txt {
     /// one character (corpus:"LT Foreach Text", Foreach_Text_SurrogatePair).
     pub fn push_txt(&mut self, more: &Txt) {
         if self.0.lone.is_none() && more.0.lone.is_none() {
-            self.push_str(&more.0.s);
+            self.push_known(&more.0.s, more.is_ascii(), more.has_marker());
             return;
         }
         let mut u = self.units();
@@ -289,26 +348,33 @@ impl Txt {
     }
 
     pub fn push_str(&mut self, more: &str) {
-        let was_ascii = self.0.ascii.load(Relaxed);
-        let was_marked = self.0.marked.load(Relaxed);
-        let more_ascii = more.is_ascii();
-        let more_marked = more.contains(crate::native::TEXT_MARKS);
+        let ascii = more.is_ascii();
+        self.push_known(more, ascii, !ascii && more.contains(crate::native::TEXT_MARKS));
+    }
+
+    /// [`Self::push_str`] of a text whose two flags are known.
+    fn push_known(&mut self, more: &str, more_ascii: bool, more_marked: bool) {
         // Valid text after the lone halves leaves their positions as they are.
         let inner = Arc::make_mut(&mut self.0);
-        inner.ascii.store(0, Relaxed);
-        inner.marked.store(0, Relaxed);
         inner.s.push_str(more);
+        let units = inner.units.get_mut();
+        if *units != UNITS_UNKNOWN {
+            // A sum that reaches `UNITS_UNKNOWN` is counted again.
+            *units = units.saturating_add(u32::try_from(more.encode_utf16().count()).unwrap_or(UNITS_UNKNOWN));
+        }
         // What is known of the parts is known of the whole.
-        if was_ascii == 1 && more_ascii {
-            self.0.ascii.store(1, Relaxed);
-        } else if was_ascii == 2 || !more_ascii {
-            self.0.ascii.store(2, Relaxed);
-        }
-        if was_marked == 2 && !more_marked {
-            self.0.marked.store(2, Relaxed);
-        } else if was_marked == 1 || more_marked {
-            self.0.marked.store(1, Relaxed);
-        }
+        let ascii = inner.ascii.get_mut();
+        *ascii = match (*ascii, more_ascii) {
+            (1, true) => 1,
+            (2, _) | (_, false) => 2,
+            _ => 0,
+        };
+        let marked = inner.marked.get_mut();
+        *marked = match (*marked, more_marked) {
+            (2, false) => 2,
+            (1, _) | (_, true) => 1,
+            _ => 0,
+        };
     }
 
     /// An owned string: the buffer itself when this is the only holder, else a copy.
@@ -507,6 +573,46 @@ impl Hash for Txt {
 mod tests {
     use super::*;
 
+    #[test]
+    fn marks_are_not_ascii() {
+        assert!(crate::native::TEXT_MARKS.iter().all(|m| !m.is_ascii()));
+    }
+
+    /// Whatever is known of the two parts, the joined text and its remembered flags are those of the text made at once.
+    #[test]
+    fn an_appended_text_knows_what_a_new_text_finds() {
+        let mark = crate::native::CALL_STACK_MARK.to_string();
+        let high = Txt::from_units(&[0xD83D]);
+        let low = Txt::from_units(&[0xDE00, 0x61]);
+        let parts = [Txt::from(""), "a".into(), "é😀".into(), mark.as_str().into(), high, low];
+        for first in &parts {
+            for more in &parts {
+                for known in 0..4 {
+                    // Fresh buffers: a flag is known only where this round asks for it.
+                    let (mut a, b) = (Txt::from_units(&first.units()), Txt::from_units(&more.units()));
+                    if known & 1 != 0 {
+                        a.is_ascii();
+                        a.has_marker();
+                    }
+                    if known & 2 != 0 {
+                        b.is_ascii();
+                        b.has_marker();
+                    }
+                    let shared = a.clone();
+                    a.push_txt(&b);
+                    let mut units = first.units();
+                    units.extend(more.units());
+                    let whole = Txt::from_units(&units);
+                    assert_eq!(a.units(), units);
+                    assert_eq!(a.is_ascii(), a.audited_str().is_ascii());
+                    assert_eq!(a.has_marker(), a.audited_str().contains(crate::native::TEXT_MARKS));
+                    assert_eq!(a.lone_units(), whole.lone_units());
+                    assert_eq!(shared.units(), first.units(), "the other holder keeps its text");
+                }
+            }
+        }
+    }
+
     /// Rows of the test data hold texts and are read from several threads (`SharedMat`).
     #[test]
     fn a_text_can_be_shared_between_threads() {
@@ -540,6 +646,22 @@ mod tests {
         assert!(u.is_ascii());
         u.push_str("de");
         assert!(u.is_ascii());
+    }
+
+    /// Al-runner issue 12082: the kept length follows an append and is forgotten by a rewrite.
+    #[test]
+    fn the_utf16_length_is_kept_across_appends_and_dropped_on_a_rewrite() {
+        let mut t = Txt::from("ä");
+        assert_eq!(t.utf16_len(), 1);
+        let before = unit_counts();
+        t.push_str("\u{1f600}b");
+        assert_eq!((t.utf16_len(), unit_counts() - before), (4, 0));
+        let copy = t.clone();
+        t.make_mut().clear();
+        t.make_mut().push('ö');
+        assert_eq!((t.utf16_len(), copy.utf16_len()), (1, 4));
+        // The kept length fits in the padding: the shared block of a text did not grow.
+        assert_eq!(std::mem::size_of::<Inner>(), 48);
     }
 
     // ADR-068: a lone half keeps its unit and its position (corpus:"LT TextIdx Assign"/TextIndex_CharacterValues).

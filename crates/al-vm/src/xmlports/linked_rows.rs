@@ -120,7 +120,7 @@ impl Session {
             return;
         }
         let other = xport_view::without_rules(&rec.borrow());
-        let mut now = rec.borrow().clone();
+        let mut now = rec.borrow().working_copy();
         now.filters.xport = XportNote::default();
         // Only the two answers count here, not the paths they take.
         let hits = take_hit_bits();

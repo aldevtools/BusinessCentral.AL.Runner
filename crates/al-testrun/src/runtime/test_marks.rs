@@ -23,15 +23,21 @@ impl Scratch {
         (reached, answered)
     }
 
-    /// Keeps the call stack of the test `name` that failed with `e`: its text in `stacks`, and its frames placed in
-    /// `program` (`TestResult::frames`, issue 9985). Nothing for an error without a stack.
-    pub(super) fn keep_stack(
+    /// Keeps what the report shows of the test `name` that failed with `e`: the lines `errors` about the errors before it
+    /// (`TestResult::errors_before_failure`, taken before the runner's step after the method), the call stack's text in
+    /// `stacks`, and its frames placed in `program` (`TestResult::frames`, issue 9985; nothing for an error without a
+    /// stack).
+    pub(super) fn keep_failure(
         &mut self,
         name: &str,
         e: &al_builtins::native::AlError,
+        errors: Vec<String>,
         program: &al_ir::Program,
         stacks: &mut Vec<(String, String)>,
     ) {
+        if !errors.is_empty() {
+            self.errors_before.push((name.to_string(), errors));
+        }
         if !e.call_stack.is_empty() {
             stacks.push((name.to_string(), e.call_stack.clone()));
             let frames = crate::events::FrameAt::of_error(program, &self.order, e);
@@ -39,7 +45,15 @@ impl Scratch {
         }
     }
 
-    /// The frames kept last for the test `name` (`keep_stack`); empty when none were.
+    /// The lines kept last for the test `name` (`keep_failure`); empty when none were.
+    pub(super) fn errors_before_of(&self, name: &str) -> Vec<String> {
+        (self.errors_before.iter().rev())
+            .find(|(n, _)| n == name)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_default()
+    }
+
+    /// The frames kept last for the test `name` (`keep_failure`); empty when none were.
     pub(super) fn frames_of(&self, name: &str) -> Vec<crate::events::FrameAt> {
         (self.frames.iter().rev())
             .find(|(n, _)| n == name)
@@ -72,6 +86,9 @@ impl Scratch {
         }
         if let Some(i) = self.frames.iter().rposition(|(n, _)| n == name) {
             r.frames = std::mem::take(&mut self.frames[i].1);
+        }
+        if let Some(i) = self.errors_before.iter().rposition(|(n, _)| n == name) {
+            r.errors_before_failure = std::mem::take(&mut self.errors_before[i].1);
         }
         if let Some(i) = self.cells.iter().position(|(n, _)| n == name) {
             r.cells = Some(self.cells.swap_remove(i).1);

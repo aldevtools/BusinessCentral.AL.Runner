@@ -769,9 +769,13 @@ fn no_process_starts_until_the_first_call() {
         ..Default::default()
     });
     h.availability().unwrap();
-    let sess = h.open_session(&DotNetSessionConfig::default());
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    sess.set_region_culture(Some("en-US")).unwrap();
     sess.close();
-    assert!(!marker.exists(), "an unused session starts nothing");
+    assert!(
+        !marker.exists(),
+        "an unused session starts nothing, a culture alone neither"
+    );
     let mut sess = h.open_session(&DotNetSessionConfig::default());
     let _ = sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")]);
     assert!(marker.exists(), "the first call starts the process");
@@ -1371,29 +1375,86 @@ fn a_service_folder_without_its_runtime_config_refuses_every_dotnet_call() {
     sess.close();
 }
 
-/// A fetched service tier whose runtime configuration is neither cached nor fetchable (downloading off) refuses every
-/// DotNet call and names the build; the BC major's table is not used in its place.
+/// A fetched service tier whose runtime configuration is neither cached nor fetchable (downloading off) runs on the
+/// .NET version measured for that build, else on the nearest known build's (al-runner issue 12727); the BC major's table
+/// (8 for BC 27) is not used in its place.
+#[cfg(unix)]
 #[test]
-fn a_fetched_tier_without_its_runtime_config_refuses_every_dotnet_call() {
-    let cache = tempfile::tempdir().unwrap();
-    let build = al_deps::build::BuildId::parse("27.5.54899.58349").unwrap();
-    let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
-        al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
-        cache.path(),
-        build,
-        false,
-    ));
-    let h = SidecarHost::new(SidecarConfig {
-        bc_major: Some(27),
-        service_runtime: Some(ServiceRuntime::of_tier(tier)),
-        ..Default::default()
-    });
-    let e = h.availability().unwrap_err();
-    assert!(
-        e.0.starts_with("the .NET runtime of BC build 27.5.54899.58349's service tier is not known: ")
-            && e.0.contains("downloading is off"),
-        "{e}"
-    );
+fn a_fetched_tier_without_its_runtime_config_takes_the_nearest_known_build() {
+    for (build, version) in [("27.5.54899.58349", "10.0.13"), ("27.5.1.1", "8.0.33")] {
+        let cache = tempfile::tempdir().unwrap();
+        let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            al_deps::build::BuildId::parse(build).unwrap(),
+            false,
+        ));
+        let (got, dll) = started_with(|cfg| SidecarConfig {
+            bc_major: Some(27),
+            service_runtime: Some(ServiceRuntime::of_tier(tier, None)),
+            ..cfg
+        });
+        assert_eq!(got, format!("exec --fx-version {version} {}", dll.display()), "{build}");
+    }
+}
+
+/// Review round 1 of PR 12748: a DotNet call of a run whose own runtime configuration cannot be had flags the test
+/// when another build's folder is probed, also for a measured build; without that folder it does not.
+#[cfg(unix)]
+#[test]
+fn a_dotnet_call_beside_another_builds_folder_flags_the_test() {
+    use al_builtins::assumptions::{Assumption, clear_hits, marked};
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(
+        other.path().join("Microsoft.Dynamics.Nav.Server.runtimeconfig.json"),
+        r#"{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.0"}]}}"#,
+    )
+    .unwrap();
+    for other_build_dir in [None, Some(other.path().to_path_buf())] {
+        let (dir, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let dll = dir.path().join("AlDotNetSidecar.dll");
+        std::fs::write(&dll, b"").unwrap();
+        let frame = |reply: String| format!("printf '\\{:03o}\\000\\000\\000'\nprintf '%s' '{reply}'", reply.len());
+        let mut script = vec![
+            "if [ \"$1\" = \"--list-runtimes\" ]; then printf 'Microsoft.NETCore.App 10.0.13 [/x]\\n'; exit 0; fi"
+                .to_string(),
+            frame(format!(
+                r#"{{"id":1,"ok":true,"value":{{"protocol":{PROTOCOL},"compatible":true,"major":10}}}}"#
+            )),
+        ];
+        // With a folder to probe, the start asks for the probe before the first call.
+        let call = if other_build_dir.is_some() {
+            script.push(frame(r#"{"id":2,"ok":true,"value":null}"#.to_string()));
+            3
+        } else {
+            2
+        };
+        script.push(frame(format!(
+            r#"{{"id":{call},"ok":false,"kind":"refused","reason":"m"}}"#
+        )));
+        script.push("sleep 2".to_string());
+        let script = script.join("\n");
+        let tier = Arc::new(al_deps::service_tier::ServiceTier::new(
+            al_deps::artifact::HttpCdn::new("http://127.0.0.1:9"),
+            cache.path(),
+            al_deps::build::BuildId::parse("29.0.54011.58356").unwrap(),
+            false,
+        ));
+        let flagged = other_build_dir.is_some();
+        let h = SidecarHost::new(SidecarConfig {
+            dotnet: Some(fake_dotnet(dir.path(), &script)),
+            sidecar: Some(dll),
+            service_runtime: Some(ServiceRuntime::of_tier(tier, None)),
+            other_build_dir,
+            ..Default::default()
+        });
+        let mut sess = h.open_session(&DotNetSessionConfig::default());
+        clear_hits();
+        // The call reaches the sidecar: the fake's own reply comes back.
+        assert_eq!(refused(sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")])), "m");
+        assert_eq!(marked(Assumption::DotnetVersionInheritsNearestMeasured), flagged);
+        sess.close();
+    }
 }
 
 /// The arguments a fake `dotnet` with .NET 8.0.33, 10.0.8 and 10.0.13 installed is started with under the configuration
@@ -2343,49 +2404,6 @@ fn a_process_whose_session_changed_a_date_format_of_the_ui_culture_is_recycled()
     assert_eq!((st.started, st.reused, st.reset_dirty), (2, 0, 1), "{st:?}");
 }
 
-/// A region replaces the start culture and the region before it, not a culture that AL code set, and AL code can change its formats.
-#[test]
-fn a_region_culture_ends_with_its_code_and_leaves_the_culture_of_al_code() {
-    let Some(h) = reuse_host() else { return };
-    let short_date = |sess: &mut dyn DotNetSession| {
-        let format = current_format(sess);
-        sess.get_property(format, "ShortDatePattern").unwrap().value
-    };
-    let text = |s: &str| DotNetValue::Str(s.into());
-    let mut a = h.open_session(&DotNetSessionConfig::default());
-    a.set_region_culture(Some("de-DE")).unwrap();
-    assert_eq!(short_date(&mut *a), text("dd.MM.yyyy"));
-    let format = current_format(&mut *a);
-    a.set_property(format, "ShortDatePattern", text("yyyy")).unwrap();
-    assert_eq!(short_date(&mut *a), text("yyyy"));
-    a.set_region_culture(Some("en-GB")).unwrap();
-    assert_eq!(short_date(&mut *a), text("dd/MM/yyyy"));
-    a.set_region_culture(None).unwrap();
-    assert!(a.formatting_at_start(), "the start culture is back, unchanged");
-    a.set_region_culture(Some("de-DE")).unwrap();
-    let culture = st("System.Globalization.CultureInfo");
-    let japan = DotNetArg {
-        value: text("ja-JP"),
-        by_ref: false,
-    };
-    let japan = a.invoke(culture.clone(), "GetCultureInfo", vec![japan]).unwrap();
-    let japan = DotNetValue::Handle {
-        handle: handle_of(&japan),
-        ty: "System.Globalization.CultureInfo".into(),
-    };
-    a.set_property(culture, "CurrentCulture", japan).unwrap();
-    for region in [Some("en-GB"), None, Some("de-DE")] {
-        a.set_region_culture(region).unwrap();
-        assert_eq!(short_date(&mut *a), text("yyyy/MM/dd"), "set by AL code: {region:?}");
-    }
-    a.close();
-    let mut b = h.open_session(&DotNetSessionConfig::default());
-    assert!(b.formatting_at_start(), "the next session starts in en-US");
-    b.close();
-    let st = h.stats();
-    assert_eq!((st.started, st.reused, st.reset_dirty), (1, 1, 0), "{st:?}");
-}
-
 /// The places of a report that no corpus test measures keep .NET's U+202F, and the session's culture comes back after them. A
 /// session that ends there leaves a clean process.
 #[test]
@@ -2401,22 +2419,77 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
     assert_eq!(pattern(&mut *a), narrow);
     a.set_region_culture(None).unwrap();
     assert!(a.formatting_at_start(), "the start culture is back");
-    a.set_region_culture(Some("en-US")).unwrap();
-    let format = current_format(&mut *a);
-    a.set_property(format, "ShortDatePattern", DotNetValue::Str("yyyy".into()))
-        .unwrap();
-    a.set_region_culture(None).unwrap();
-    assert_eq!(pattern(&mut *a), narrow, "a format AL code changed there stays");
-    let refused = a.set_region_culture(Some("pl-PL")).unwrap_err().to_string();
-    assert!(refused.contains("'pl-PL' is not measured"), "{refused}");
     a.close();
     let mut b = h.open_session(&DotNetSessionConfig::default());
     assert!(b.formatting_at_start());
     b.set_region_culture(Some("en-US")).unwrap();
+    assert_eq!(pattern(&mut *b), narrow);
     b.close();
     let mut c = h.open_session(&DotNetSessionConfig::default());
     assert!(c.formatting_at_start());
     c.close();
     let st = h.stats();
     assert_eq!((st.started, st.reused, st.reset_dirty), (1, 2, 0), "{st:?}");
+}
+
+/// A report without a region has the session's culture object in every place, so what AL code writes to its formats there stays
+/// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnOpenPage, _Number_OnOpenPage). The process is not used again.
+#[test]
+fn a_format_written_in_an_unmeasured_place_stays_after_it() {
+    let Some(h) = reuse_host() else { return };
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let numbers = |sess: &mut dyn DotNetSession| {
+        let culture = sess
+            .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+            .unwrap();
+        let format = sess
+            .get_property(DotNetTarget::Instance(handle_of(&culture)), "NumberFormat")
+            .unwrap();
+        DotNetTarget::Instance(handle_of(&format))
+    };
+    a.set_region_culture(Some("en-US")).unwrap();
+    let format = numbers(&mut *a);
+    a.set_property(format, "NumberDecimalSeparator", DotNetValue::Str("#".into()))
+        .unwrap();
+    a.set_region_culture(None).unwrap();
+    let format = numbers(&mut *a);
+    let point = a.get_property(format, "NumberDecimalSeparator").unwrap();
+    assert_eq!(text_of(&point), "#");
+    let format = current_format(&mut *a);
+    let time = a.get_property(format, "LongTimePattern").unwrap();
+    assert_eq!(text_of(&time), LONG_TIME, "only the time patterns go back");
+    a.close();
+    h.open_session(&DotNetSessionConfig::default()).close();
+    let st = h.stats();
+    assert_eq!((st.reused, st.reset_dirty), (0, 1), "{st:?}");
+}
+
+/// The culture of a region has read-only formats (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport), and the host says
+/// when an answer is the region's and not one the session's culture gives too.
+#[test]
+fn a_region_gives_its_own_answers_and_says_which_they_are() {
+    let Some(h) = host() else { return };
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    sess.set_region_culture(Some("de-DE")).unwrap();
+    let format = current_format(&mut *sess);
+    let name = sess.get_property(format.clone(), "ShortDatePattern").unwrap();
+    assert_eq!(text_of(&name), "dd.MM.yyyy");
+    let e = exception(sess.set_property(format, "ShortDatePattern", DotNetValue::Str("yyyy".into())));
+    assert_eq!(e.message, "Instance is read-only.");
+    sess.take_region_use();
+    let mut read = |region: Option<&str>, text: &str| {
+        sess.set_region_culture(region).unwrap();
+        let _ = sess.invoke(st("System.DateTime"), "Parse", vec![s(text)]);
+        sess.take_region_use().dates
+    };
+    assert!(read(Some("de-DE"), "03/04/2023"), "April 3, March 4 in the session");
+    assert!(!read(Some("de-DE"), "2023-04-03"), "the same day in every culture");
+    assert!(!read(Some("de-DE"), ""), "the same exception in every culture");
+    assert!(!read(None, "03/04/2023"), "the session's own culture");
+    let why = refused(
+        sess.set_region_culture(Some("fr-FR"))
+            .and_then(|()| sess.get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")),
+    );
+    assert!(why.contains("'fr-FR' is not measured"), "{why}");
+    sess.close();
 }

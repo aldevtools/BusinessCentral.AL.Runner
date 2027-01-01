@@ -3,54 +3,105 @@
 //! Three kinds of code:
 //!
 //! - The session's culture, en-US with BC's space before AM and PM: outside a report
-//!   (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture) and in a report without a region.
-//! - The culture of the region (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion): a report whose code stands in measured
-//!   places only (`ir::Report::region_culture`), started by the static `Report.Run` outside another report ([`RegionRun`]).
-//! - Not measured: every other report with a `FormatRegion` or `Language`, from the property, the variable or a trigger, a report
-//!   that such a report starts, and a request page with its handler. .NET's own en-US texts stay there, with U+202F.
+//!   (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture) and in a report without a region. Report code outside a started run
+//!   has it too, on an assumption (`dotnet/time_text.rs`).
+//! - The triggers of a started run of a report without output, with the region de-DE from its property or with a region that a
+//!   trigger sets ([`RegionRun`]). corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion pins OnPreReport and OnAfterGetRecord in
+//!   a static `Report.Run`; the rest runs on the assumption `dotnet-report-region-culture` (`dotnet/region_text.rs`).
+//! - Not measured: every other report with a `FormatRegion` or `Language` (its OnInitReport too), a report that a trigger of it
+//!   starts, a request page, shown or not, and the handlers of both. .NET's own en-US texts stay there, with U+202F.
 
 use super::*;
+use al_builtins::builtin_id::{BuiltinId, ids};
 
-/// A run in the culture of its region: de-DE from the property, and what OnPreReport set, which ends with that trigger.
+/// A culture that the .NET host can switch to: a region, or [`UNMEASURED`]. `None` is the session's.
+type Culture = Option<&'static str>;
+
+/// .NET's own en-US texts.
+const UNMEASURED: Culture = Some("en-US");
+
+/// The cultures of a started run.
 pub(crate) struct RegionRun {
-    property: Option<&'static str>,
-    set: Option<&'static str>,
+    /// The region of the property: every trigger starts in it.
+    property: Culture,
+    /// The region AL's own texts have now: the property's, or the one a trigger set last.
+    texts: Culture,
+    /// The frames that changed the culture, by call depth. It counts in the frames they call, and ends with them
+    /// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_ScopeOfFormat).
+    frames: Vec<(usize, Culture)>,
+    /// Started by the static `Report.Run` without its request page.
+    static_run: bool,
+}
+
+impl RegionRun {
+    fn culture(&self) -> Culture {
+        self.frames.last().map_or(self.property, |f| f.1)
+    }
+
+    fn change(&mut self, depth: usize, to: Culture) {
+        self.left(depth - 1);
+        self.frames.push((depth, to));
+    }
+
+    /// The call at `depth + 1` ended.
+    #[inline]
+    pub(crate) fn left(&mut self, depth: usize) {
+        while self.frames.last().is_some_and(|f| f.0 > depth) {
+            self.frames.pop();
+        }
+    }
 }
 
 impl Session {
     /// The triggers and data items of a run (`report_triggers_and_items`), with .NET's own time texts when the report has a
-    /// region or a language: its own, its variable's, or one that OnInitReport or the request page set. A report that a trigger
-    /// starts takes them over from that trigger.
-    pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// region or a language that is not measured: its own, its variable's, or one that OnInitReport or the request page set. A
+    /// report that a trigger starts takes them over from that trigger.
+    pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema, at: Since) -> Result<bool, Signal> {
         let of_run = |w: &std::rc::Weak<_>| {
             let is = |i: &Inst| w.as_ptr() == Rc::as_ptr(i);
             is(&run.base) || run.exts.iter().any(|(i, _)| is(i))
         };
-        let unmeasured = schema.report().format_region.is_some()
-            || self.region_or_language_now()
-            || self.report.dotnet_culture_set_before_run.iter().any(of_run)
-            || self.report.dotnet_region_run.is_some();
-        let in_region = self.runs_in_its_region(run, schema).then(|| RegionRun {
-            property: schema.report().format_region.is_some().then_some("de-DE"),
-            set: None,
-        });
-        let unmeasured = unmeasured && in_region.is_none();
+        let set_before = self.report.dotnet_culture_set_before_run.iter().any(of_run);
+        let in_region = self.region_run(run, schema).filter(|_| !set_before);
+        let unmeasured = in_region.is_none()
+            && (schema.report().format_region.is_some()
+                || self.region_or_language_now()
+                || set_before
+                || self
+                    .report
+                    .dotnet_region_run
+                    .as_ref()
+                    .is_some_and(RegionRun::any_region));
         let outer = std::mem::replace(&mut self.report.dotnet_region_run, in_region);
-        let done = self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema));
+        let done = self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema, at));
         self.report.dotnet_region_run = outer;
         done
     }
 
-    /// The run is the measured one: the static `Report.Run` without a request page, outside any other report, of a report whose
-    /// code `region_culture_report` admits.
-    fn runs_in_its_region(&self, run: &Run, schema: &Schema) -> bool {
-        let r = &self.report;
-        schema.report().region_culture
-            && !run.dataset
+    /// The cultures of a run that is measured: a report without output and without an extension, outside any other report, whose
+    /// region is its property de-DE or none (corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_Starts, _Triggers).
+    fn region_run(&self, run: &Run, schema: &Schema) -> Option<RegionRun> {
+        let (r, report) = (&self.report, schema.report());
+        let property = match report.format_region.as_deref() {
+            None => None,
+            Some("de-DE") => Some("de-DE"),
+            Some(_) => return None,
+        };
+        let measured = !run.dataset
             && run.exts.is_empty()
-            && matches!(r.report_preview_pinned[..], [ReportStart::Run])
-            && !(r.run_modal || r.run_by_variable || r.dotnet_culture_unmeasured)
-            && !r.report_running.last().is_some_and(|x| x.shows_page)
+            && report.output.is_empty()
+            && r.report_preview_pinned.len() == 1
+            && !(r.dotnet_culture_unmeasured || r.variable_region)
+            && r.curr_report_language.is_none()
+            && r.run_language.is_none();
+        measured.then(|| RegionRun {
+            property,
+            texts: property,
+            frames: Vec::new(),
+            static_run: matches!(r.report_preview_pinned[..], [ReportStart::Run])
+                && !(r.run_modal || r.run_by_variable)
+                && !r.report_running.last().is_some_and(|x| x.shows_page),
+        })
     }
 
     /// `f`, with .NET's own time texts when `unmeasured`.
@@ -62,14 +113,36 @@ impl Session {
         done
     }
 
-    /// `CurrReport.FormatRegion :=` or `CurrReport.Language :=` ran in code of `running`: the rest of the run is not measured,
-    /// `en-US` included, which reads back as no region. OnInitReport and the request page end before the run and are noted for it.
+    /// `f`, OnInitReport of the report whose `FormatRegion` property is in `region_in_init`.
+    pub(super) fn init_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_unmeasured_culture(self.report.region_in_init.is_some(), f)
+    }
+
+    /// `f`, code of a report beside its triggers: the triggers of a request page that is not shown, or a [ReportHandler]. Outside a
+    /// started run the code is the session's (`report_code_outside_run`).
+    pub(crate) fn beside_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.in_unmeasured_culture(!self.report.report_preview_pinned.is_empty(), f)
+    }
+
+    /// Report code runs and no run has started: a procedure of a report variable, or what a call of a report builtin runs before a
+    /// run or without one (the request page's OnInit, a [ReportHandler] that answers `RunRequestPage`). It has the session's
+    /// culture, a time text there on an assumption (`dotnet/time_text.rs`).
+    pub(crate) fn report_code_outside_run(&self) -> bool {
+        self.report.report_preview_pinned.is_empty() && self.report_code_runs()
+    }
+
+    /// `CurrReport.FormatRegion := region` or, without a region, `CurrReport.Language :=` ran in code of `running`. A measured
+    /// region counts until the procedure or trigger ends. After any other one the rest of the run is not measured, `en-US`
+    /// included, which reads back as no region. OnInitReport and the request page end before the run and are noted for it.
     /// Outside a report no caller would end it.
     pub(super) fn report_culture_set(&mut self, running: &Inst, region: Option<&Value>) {
-        if self.runs_measured_code()
-            && let (Some(run), Some(Value::Text(t) | Value::Code(t))) = (&mut self.report.dotnet_region_run, region)
-        {
-            run.set = ["de-DE", "en-GB"].into_iter().find(|r| *r == t.as_str());
+        if let (Some(Value::Text(t) | Value::Code(t)), true) = (region, self.in_region_run()) {
+            let set = self.measured_setter(t.as_str());
+            let depth = self.depth;
+            if let Some(run) = &mut self.report.dotnet_region_run {
+                run.texts = set;
+                run.change(depth, set);
+            }
             return;
         }
         self.report.dotnet_culture_unmeasured |= !self.report.report_preview_pinned.is_empty();
@@ -78,29 +151,153 @@ impl Session {
         noted.push(Rc::downgrade(running));
     }
 
+    /// The region `t` set in the running trigger of a static `Report.Run`, or [`UNMEASURED`].
+    /// corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_SetterInOnPreReport (_SetterInOnPreDataItem,
+    /// _SetterInOnAfterGetRecord, _SetterInOnPostDataItem, _SetterInProcedure) set en-GB,
+    /// corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_SetterdeDE sets de-DE in OnPreReport.
+    fn measured_setter(&self, t: &str) -> Culture {
+        let by_run = matches!(self.report.report_preview_pinned[..], [ReportStart::Run])
+            && !(self.report.run_modal || self.report.run_by_variable);
+        match (t, self.report.report_trigger.map(|(_, kind)| kind)) {
+            ("de-DE", Some(TrigKind::Pre)) if by_run => Some("de-DE"),
+            ("en-GB", Some(TrigKind::Pre | TrigKind::PreItem | TrigKind::Row | TrigKind::PostItem)) if by_run => {
+                Some("en-GB")
+            }
+            _ => UNMEASURED,
+        }
+    }
+
+    /// A builtin runs in a trigger after one that set a region: `Format` puts .NET into that region for the rest of the
+    /// procedure, and the operations of [`keeps_culture`] leave it. Any other one may do either
+    /// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_RowAfterOperation_RegionSetInOnPreReport).
+    #[inline]
+    pub(crate) fn culture_after_builtin(&mut self, id: BuiltinId, values: &[Value]) {
+        if let Some(run) = &mut self.report.dotnet_region_run
+            && run.texts != run.culture()
+            && !keeps_culture(id, values)
+        {
+            let format = matches!(id.written_base(), ids::SYSTEM_FORMAT_1 | ids::SYSTEM_FORMAT_2);
+            let to = if format && id != ids::SYSTEM_FORMATXMLNODE_1 {
+                run.texts
+            } else {
+                UNMEASURED
+            };
+            run.change(self.depth, to);
+        }
+    }
+
     fn region_or_language_now(&self) -> bool {
         let r = &self.report;
         r.format_region.is_some() || r.curr_report_language.is_some() || r.run_language.is_some()
     }
 
-    /// The code running now belongs to the report of `dotnet_region_run`: not to OnInitReport or the request page of a report that
-    /// one starts, and not to a background session or page background task, which is a session of its own.
-    fn runs_measured_code(&self) -> bool {
+    /// The code running now belongs to the triggers of `dotnet_region_run`, in a session without another language: not to OnInitReport or the
+    /// request page of a report that one starts, and not to a background session or page background task, which is a session of its own.
+    fn in_region_run(&self) -> bool {
         self.report.dotnet_region_run.is_some()
             && self.report.report_preview_pinned.len() == 1
             && !self.report.dotnet_culture_unmeasured
+            && self.global_language() == 1033
             && !self.background_session
             && self.pages.bg_worker.is_none()
     }
 
     /// The region whose .NET culture counts in place of the session's; `en-US` stands for .NET's own en-US texts.
     pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
-        if let Some(run) = &self.report.dotnet_region_run
-            && self.runs_measured_code()
-        {
-            let in_pre = matches!(self.report.report_trigger, Some((_, TrigKind::Pre)));
-            return run.set.filter(|_| in_pre).or(run.property);
+        match &self.report.dotnet_region_run {
+            Some(run) if self.in_region_run() => run.culture(),
+            _ => (self.report.dotnet_culture_unmeasured || self.region_or_language_now()).then_some("en-US"),
         }
-        (self.report.dotnet_culture_unmeasured || self.region_or_language_now()).then_some("en-US")
+    }
+
+    /// The code runs in a measured run of a report with a region, and whether the merged corpus pins the culture there:
+    /// OnPreReport, and OnAfterGetRecord in the culture of the property, with de-DE as the property and en-GB set, and with de-DE
+    /// set alone (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion).
+    pub(crate) fn region_culture_pinned(&self) -> Option<bool> {
+        let run = self
+            .report
+            .dotnet_region_run
+            .as_ref()
+            .filter(|r| r.any_region() && self.in_region_run())?;
+        let here = run.culture();
+        Some(
+            run.static_run
+                && match self.report.report_trigger.map(|(_, kind)| kind) {
+                    Some(TrigKind::Pre) => here != Some("en-GB") || run.property.is_some(),
+                    Some(TrigKind::Row) => {
+                        let (set, property) = (run.texts, run.property);
+                        run.frames.is_empty()
+                            && (set == property
+                                || matches!((property, set), (None, Some("de-DE")) | (Some("de-DE"), Some("en-GB"))))
+                    }
+                    _ => false,
+                },
+        )
+    }
+}
+
+impl RegionRun {
+    fn any_region(&self) -> bool {
+        self.property.is_some() || self.texts.is_some()
+    }
+}
+
+/// Operations after which .NET has the culture it had before
+/// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_RowAfterOperation_PropertyAndOtherRegionSet). `Evaluate` with format 9 is measured into a Date, and into a
+/// DateTime by corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion.
+fn keeps_culture(id: BuiltinId, values: &[Value]) -> bool {
+    match id {
+        ids::SYSTEM_EVALUATEDATEVARIABLE_1 => matches!(values.last(), Some(Value::Integer(9))),
+        _ => matches!(
+            id,
+            ids::TEXT_STRLEN_1
+                | ids::TEXT_STRPOS_1
+                | ids::TEXT_COPYSTR_1
+                | ids::TEXT_UPPERCASE_1
+                | ids::TEXT_CONVERTSTR_1
+                | ids::TEXT_DELCHR_1
+                | ids::TEXT_PADSTR_1
+                | ids::TEXT_REPLACE_1
+                | ids::TEXT_CONTAINS_1
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_culture_ends_with_its_frame() {
+        let mut run = RegionRun {
+            property: None,
+            texts: Some("de-DE"),
+            frames: Vec::new(),
+            static_run: true,
+        };
+        run.change(5, Some("de-DE"));
+        run.change(5, UNMEASURED);
+        assert_eq!(run.frames, [(5, UNMEASURED)], "one entry for a frame");
+        run.left(4);
+        assert_eq!(run.culture(), None);
+        run.change(3, Some("de-DE"));
+        run.change(5, Some("en-GB"));
+        run.left(4);
+        assert_eq!(run.culture(), Some("de-DE"), "the caller keeps what it set");
+        run.left(2);
+        assert_eq!(run.culture(), None);
+    }
+
+    #[test]
+    fn evaluate_keeps_the_culture_only_with_format_9() {
+        assert!(keeps_culture(
+            ids::SYSTEM_EVALUATEDATEVARIABLE_1,
+            &[Value::Text("1".into()), Value::Integer(9)]
+        ));
+        assert!(!keeps_culture(
+            ids::SYSTEM_EVALUATEDATEVARIABLE_1,
+            &[Value::Text("1".into())]
+        ));
+        assert!(!keeps_culture(ids::SYSTEM_FORMAT_1, &[Value::Integer(9)]));
     }
 }

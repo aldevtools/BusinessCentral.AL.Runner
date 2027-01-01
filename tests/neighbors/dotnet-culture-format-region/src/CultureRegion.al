@@ -564,7 +564,10 @@ codeunit 77330 "Nb Rc Tests"
     [Test]
     procedure Property_ChangedDatePattern()
     begin
-        Runs(Report::"Nb Rc Pin De", 'change', 'de-DE 1234,5 2023|' + 'de-DE 1234,5 2023|');
+        L.Start('change');
+        asserterror Report.Run(Report::"Nb Rc Pin De", false);
+        F.Want(GetLastErrorText(), 'A call to System.Globalization.DateTimeFormatInfo.ShortDatePattern failed with this message: Instance is read-only.');
+        F.Want(F.Here(), EnUsTok);
     end;
 
     [Test]
@@ -577,7 +580,7 @@ codeunit 77330 "Nb Rc Tests"
     end;
 }
 
-// The same report with another start, or with a culture that AL code set: main's answer stays (the expected values are BC's).
+// The same report with another start, or with a culture that AL code set (there main's answer stays; the expected value is BC's).
 codeunit 77331 "Nb Rc Other Starts"
 {
     Subtype = Test;
@@ -617,8 +620,7 @@ codeunit 77331 "Nb Rc Other Starts"
     end;
 }
 
-// Reports that have code in places the corpus does not measure, or another start: main's answer stays in all of it. The tests of the
-// next three codeunits expect what a local BC 29.0 gave, so those whose text depends on the region fail on main and here alike.
+// Reports with code in other triggers, procedures and starts. The tests of the next three codeunits expect what a local BC 29.0 gave.
 codeunit 77324 "Nb Rc Other"
 {
     Subtype = Test;
@@ -840,6 +842,7 @@ codeunit 77325 "Nb Rc Other Places"
     end;
 }
 
+// Shapes that keep main's answer: another region than the measured ones, and a culture that AL code set. The expected values are BC's.
 codeunit 77326 "Nb Rc Kept"
 {
     Subtype = Test;
@@ -849,14 +852,14 @@ codeunit 77326 "Nb Rc Kept"
         F: Codeunit "Nb Rc Facts";
         L: Codeunit "Nb Rc Log";
         EnUsTok: Label 'en-US 1234.5 1/15/2023', Locked = true;
-        JaTok: Label 'ja-JP 1234.5 2023/01/15', Locked = true;
+        DeTok: Label 'de-DE 1234,5 15.01.2023', Locked = true;
 
     [Test]
     procedure SetterToAnUnmeasuredRegion()
     begin
         L.Start('pl-PL');
         Report.Run(Report::"Nb Rc None", false);
-        F.Want(L.Take(), EnUsTok + '|' + EnUsTok + '|' + EnUsTok + '|');
+        F.Want(L.Take(), 'pl-PL 1234,5 15.01.2023|' + EnUsTok + '|' + EnUsTok + '|');
     end;
 
     [Test]
@@ -864,9 +867,8 @@ codeunit 77326 "Nb Rc Kept"
     begin
         L.Start('alculture');
         Report.Run(Report::"Nb Rc De", false);
-        F.Want(L.Take(), JaTok + '|' + JaTok + '|' + JaTok + '|');
-        F.Want(F.Here(), JaTok);
         F.SetCulture('en-US');
+        F.Want(L.Take(), DeTok + '|' + DeTok + '|' + DeTok + '|');
     end;
 
     // Written and read in the same culture, on BC as in the runner.

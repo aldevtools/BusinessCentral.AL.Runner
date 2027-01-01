@@ -329,6 +329,50 @@ fn a_changed_source_is_compiled_again_and_an_unchanged_one_is_not() {
     assert_eq!(lines.last().unwrap()["passed"], 1, "{lines:?}");
 }
 
+/// Issue 10572: the next request runs the code a `--dep` folder has now. An edit below the folder counts, also one
+/// that keeps the file's length; unchanged files, and a file written again with its own text, keep the compile.
+#[test]
+fn a_changed_file_of_a_dependency_folder_is_seen_by_the_next_request() {
+    let d = tempfile::tempdir().unwrap();
+    let (dep, a) = (d.path().join("dep"), d.path().join("app"));
+    write(
+        &dep,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}"#,
+    );
+    let answers = |n: u32| {
+        let al = format!("codeunit 50400 DepLib {{ procedure V(): Integer begin exit({n}); end; }}");
+        write(&dep, "src/Dep.al", &al);
+    };
+    write(
+        &a,
+        "app.json",
+        r#"{"id":"44444444-0000-0000-0000-000000000002","name":"App","publisher":"Test","version":"1.0.0.0","dependencies":[{"id":"44444444-0000-0000-0000-000000000001","name":"Dep","publisher":"Test","version":"1.0.0.0"}]}"#,
+    );
+    write(
+        &a,
+        "src/T.al",
+        "codeunit 50301 T { Subtype = Test; [Test] procedure A() var L: Codeunit DepLib; begin Error('%1', L.V()); end; }",
+    );
+    let dep_arg = dep.to_string_lossy().into_owned();
+    let mut s = Server::start(&["--no-download", "--no-test-data", "--dep", &dep_arg]);
+    s.line();
+    let mut run = || {
+        s.send(json!({"command": "runTests", "sourcePaths": [a]}));
+        let lines = s.until_summary();
+        (lines[0]["message"].clone(), lines.last().unwrap()["cached"].clone())
+    };
+    answers(1);
+    assert_eq!(run(), (json!("1"), json!(false)));
+    assert_eq!(run(), (json!("1"), json!(true)));
+    answers(2);
+    assert_eq!(run(), (json!("2"), json!(false)), "an edit of the same length");
+    answers(333);
+    assert_eq!(run(), (json!("333"), json!(false)), "an edit of another length");
+    answers(333);
+    assert_eq!(run(), (json!("333"), json!(true)), "the same text written again");
+}
+
 /// The compile takes the runner codeunits as roots and decides from the runner whether the install baseline runs, so
 /// a request with another `testRunner` does not get the compile an earlier request kept (al-runner issue 7610).
 #[test]

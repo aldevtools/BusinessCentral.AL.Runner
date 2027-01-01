@@ -1,9 +1,52 @@
 # key	entry
-Nb Rc Tests::NoProperty_SetterDeDe	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion'
-Nb Rc Tests::Property_ChangedDatePattern	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' AL code changes the culture object of the region
-Nb Rc Tests::Property_CodeunitRun	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the same code in Codeunit.Run
-Nb Rc Tests::Property_Error	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the trigger ends with an error
-Nb Rc Tests::Property_NestedReport	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the outer report keeps its region while its code starts another report
-Nb Rc Tests::Property_Row	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE'
-Nb Rc Tests::Property_SetterEnGb	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE'
-Nb Rc Tests::Property_StringFormat	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' String.Format and a long date
+Nb Rc Kept::UnmeasuredRegionInAMeasuredReport	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al, MoreTexts: the number is written in the region; main writes and reads it in the session culture)
+Nb Rc Other Places::Execute	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::NoProperty_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::NoProperty_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::Property_OtherTriggers	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al, MoreTexts: the number is written in the region; main writes and reads it in the session culture)
+Nb Rc Other Places::Property_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::Property_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Places::Property_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Starts::RunModal	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other Starts::VariableRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::NoProperty_SetterEnGb	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::NoProperty_SetterEnUsAfterDeDe	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_CodeunitRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_Error	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_Nested	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_Quit	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_Rows	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_RunModal	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_SetterEnGb	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_StringBuilder	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_StringFormat	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Other::Property_UiCulture	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Other::Property_VariableRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Rules::Property_Pre_Grouped	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Long	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Month	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Number	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Parse	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Percent	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Pre_Slash	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::Property_Row_Format	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' with a Format before the read
+Nb Rc Rules::Property_WriteNumber	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::SessionNumber_RegionRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::SetterDe_PostItem_Time	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Rules::SetterDe_Row_Format	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
+Nb Rc Rules::SetterDe_Row_Time	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion'
+Nb Rc Rules::SetterEnGb_Pre_Long	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::SetterEnGb_Pre_Parse	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Rules::SetterEnGb_Property_Row_Format	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
+Nb Rc Rules::SetterEnGb_ThenDe	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' with another region set first
+Nb Rc Tests::NoProperty_SetterDeDe	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_ChangedDatePattern	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
+Nb Rc Tests::Property_CodeunitRun	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_Error	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al, MoreTexts: the number is written in the region; main writes and reads it in the session culture)
+Nb Rc Tests::Property_Row	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_SetterEnGb	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb Rc Tests::Property_StringFormat	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al)
