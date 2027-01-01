@@ -159,6 +159,14 @@ fn trivial(e: &ir::Expr) -> bool {
     )
 }
 
+/// An argument whose evaluation cannot fail: [`trivial`], or a plain variable passed by reference.
+fn trivial_arg(a: &ir::Arg) -> bool {
+    match a {
+        ir::Arg::Value(e) => trivial(e),
+        ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
+    }
+}
+
 /// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 fn pure(e: &ir::Expr) -> bool {
     use ir::Expr as E;
@@ -634,17 +642,14 @@ impl<'a> Compiler<'a> {
                 // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
                 let guard = (*try_call
                     && (instance.as_ref().is_some_and(|i| !trivial(i))
-                        || !args.iter().all(|a| match a {
-                            ir::Arg::Value(e) => trivial(e),
-                            ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
-                        })))
+                        || !args.iter().all(trivial_arg)))
                 .then(|| self.emit(Op::TryArgs { end: 0, d }));
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
                     None => None,
                 };
                 self.var_arg_writes(args);
-                let (arg_regs, site_args) = self.arg_regs(args)?;
+                let (arg_regs, site_args) = self.call_arg_regs((*object, *routine), args)?;
                 self.note_refs_into_var_variant(Some((*object, *routine)), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
@@ -2019,6 +2024,7 @@ fn plain_builtin(
 }
 
 mod discarded_operand;
+mod late_interface_args;
 #[cfg(test)]
 #[path = "in_place_local_tests.rs"]
 mod in_place_local_tests;

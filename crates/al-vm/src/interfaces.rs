@@ -49,6 +49,21 @@ pub(crate) fn stop_at_unset_element(into: &RefCell<Vec<Value>>, own: Vec<Value>)
     Err(not_initialized())
 }
 
+/// Notes the assumption where the late read of an interface argument (`exec/compile/late_interface_args.rs`) can give
+/// another result than a read at its place: `value` holds no implementation there (`early` is `None`), or after the later
+/// arguments the variable holds another `value` than the `early` one. Every other call stays clean.
+pub(crate) fn note_late_read(value: &Value, early: Option<&Value>) {
+    let same = match (value, early) {
+        (Value::Null, _) => false,
+        (_, None) => true,
+        (Value::Codeunit(now), Some(Value::Codeunit(then))) => Rc::ptr_eq(now, then),
+        _ => false,
+    };
+    if !same {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+    }
+}
+
 impl Session {
     /// `value is I` / `value as I`: the instance the interface variable holds is a codeunit
     /// from `objects`. `is` is false, not an error, for an instance that does not implement `I` and

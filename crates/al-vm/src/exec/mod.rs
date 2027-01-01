@@ -627,6 +627,11 @@ pub(crate) enum AuxSite {
         max: u32,
         why: String,
     },
+    /// The interface value in `a`, whose read for a parameter waits for the later arguments (`compile/late_interface_args.rs`):
+    /// at its place, or read after them with the register of the first value in `early` (`interfaces::note_late_read`).
+    InterfaceWaits {
+        early: Option<u16>,
+    },
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
     /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
     HeldBackCompare {

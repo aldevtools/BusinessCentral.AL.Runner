@@ -925,6 +925,10 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
+            AuxSite::InterfaceWaits { early } => {
+                crate::interfaces::note_late_read(&v, early.map(|r| take(f, r, nl)).as_ref());
+                v
+            }
             AuxSite::VarParam { i, store } => {
                 self.var_param_store(f, *i, *store, &v)?;
                 v

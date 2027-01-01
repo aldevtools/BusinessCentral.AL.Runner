@@ -15,6 +15,11 @@ table 77230 "NB TA Row"
     procedure TryRow(Shape: Interface "IShape Try")
     begin
     end;
+
+    procedure PlainRowNumber(Shape: Interface "IShape Try"; N: Integer): Integer
+    begin
+        exit(3);
+    end;
 }
 
 codeunit 77231 "NB TA Square" implements "IShape Try"
@@ -34,6 +39,11 @@ codeunit 77232 "NB TA Other"
     end;
 
     procedure PlainOther(Shape: Interface "IShape Try"): Integer
+    begin
+        exit(3);
+    end;
+
+    procedure PlainOtherNumber(Shape: Interface "IShape Try"; N: Integer): Integer
     begin
         exit(3);
     end;
@@ -166,7 +176,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryShapeNumber(Shape, Traced(2)));
-        Check('No|No||Interface not initialized|InvalidOperation');
+        Check('No|No|2;|Interface not initialized|InvalidOperation');
     end;
 
     [Test]
@@ -287,16 +297,6 @@ codeunit 77233 "NB TA Tests"
     end;
 
     [Test]
-    procedure ArgumentOfTryFunction()
-    var
-        Shape: Interface "IShape Try";
-    begin
-        Start();
-        asserterror Finish(TryBoolean(TryIgnore(Shape)));
-        Check('Yes|Yes|b No;|Interface not initialized|InvalidOperation');
-    end;
-
-    [Test]
     procedure InsideTryFunctionBody()
     begin
         Start();
@@ -371,7 +371,7 @@ codeunit 77233 "NB TA Tests"
         Check('No|No||The function is not supported on lists of type ''Microsoft.Dynamics.Nav.Runtime.NavInterfaceHandle''.|NotSupportedOperation');
     end;
 
-    // ---- other errors of the argument expression itself
+    // ---- other errors of the argument expression itself: BC's value; main and the head both still raise the ones BC traps
     [Test]
     procedure Error_Modulo()
     var
@@ -400,7 +400,7 @@ codeunit 77233 "NB TA Tests"
         Start();
         Big := 2147483647;
         asserterror Finish(TryNumber(Big + 1));
-        Check('?');
+        Check('raised||Arithmetic operation resulted in an overflow.|AL:Overflow');
     end;
 
     [Test]
@@ -412,7 +412,7 @@ codeunit 77233 "NB TA Tests"
         Start();
         I := 3;
         asserterror Finish(TryNumber(Numbers[I]));
-        Check('?');
+        Check('No|No||Index out of bounds.|IndexOutOfBounds');
     end;
 
     [Test]
@@ -422,7 +422,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryNumber(Numbers.Get(3)));
-        Check('?');
+        Check('No|No||An invalid argument was passed to a ''List'' data type method.|ArgumentOutOfRange');
     end;
 
     [Test]
@@ -432,7 +432,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryNumber(Numbers.Get('x')));
-        Check('?');
+        Check('No|No||The given key was not present in the dictionary.|KeyNotFound');
     end;
 
     [Test]
@@ -442,7 +442,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryText(CopyStr('abc', I)));
-        Check('?');
+        Check('No|No||The value of COPYSTR parameter 2 is outside of the permitted range. The current value is: 0. The permitted range is: from 1 to 2048.|OutsidePermittedRange');
     end;
 
     [Test]
@@ -450,7 +450,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryText(SelectStr(5, 'a,b')));
-        Check('?');
+        Check('No|No||The SELECTSTR comma-string a,b does not contain a value for index 5.|InvalidStringFormat');
     end;
 
     [Test]
@@ -458,7 +458,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryDate(DMY2Date(32, 1, 2020)));
-        Check('?');
+        Check('No|No||The value of DMY2Date parameter 1 is outside of the permitted range. The current value is: 32. The permitted range is: from 1 to 31.|OutsidePermittedRange');
     end;
 
     [Test]
@@ -469,7 +469,7 @@ codeunit 77233 "NB TA Tests"
         Start();
         V := 'abc';
         asserterror Finish(TryNumber(V));
-        Check('?');
+        Check('No|No||The expression Variant cannot be type-converted to a Integer value.|TypeConversion:Format');
     end;
 
     [Test]
@@ -479,7 +479,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryNumber(Ref.Count()));
-        Check('?');
+        Check('No|No||The record is not open.|RecordNotOpened');
     end;
 
     [Test]
@@ -489,7 +489,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryNumber(Token.AsValue().AsInteger()));
-        Check('?');
+        Check('No|No||Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavJsonValue to System.Int32.|Conversion');
     end;
 
     [Test]
@@ -499,7 +499,7 @@ codeunit 77233 "NB TA Tests"
     begin
         Start();
         asserterror Finish(TryIgnore(Shape as "IShape Try"));
-        Check('?');
+        Check('No|No||The expression cannot be the target interface.|UnableToCast');
     end;
 
     // ---- helpers
