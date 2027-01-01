@@ -644,12 +644,15 @@ impl Session {
             let code = text[1..text.len() - 1].replace("''", "'");
             // Types 4 and 5 with a code that is no currency take the places of an amount and a unit amount: `GBP` gives
             // `1,234.57` and `1,234.56789` (format-evaluate/AxFillerBuilderAutoFormat.al:193-260). A currency that
-            // exists is not pinned for them.
+            // exists gives type 4 its amount places (assumption `decimal-field-places-source`); for type 5 it is not pinned.
             if matches!(kind.as_str(), "4" | "5") && self.currency_row_exists(&code)? {
-                return unsupported(format!(
-                    "Format of field {} with AutoFormatType {kind} and the existing currency `{code}` (not pinned)",
-                    f.name
-                ));
+                if kind == "5" {
+                    return unsupported(format!(
+                        "Format of field {} with AutoFormatType {kind} and the existing currency `{code}` (not pinned)",
+                        f.name
+                    ));
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DecimalFieldPlacesSource);
             }
             let (min, max) = self.auto_format_places(&kind, &code)?;
             return Ok(format!("{min}:{max}"));

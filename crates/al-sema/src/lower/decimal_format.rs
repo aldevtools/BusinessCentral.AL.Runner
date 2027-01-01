@@ -25,7 +25,8 @@ pub(super) enum DecimalFieldFormat {
     Refused(String),
     /// `min:max` and the mode of `System.FormatDecimalField#1`.
     Places(String, i32),
-    /// The record, the field's number and the sixth argument of `System.FormatAutoFormatField#1`.
+    /// The record, the field's number and the sixth argument of `System.FormatAutoFormatField#1`: 1 for a constant code with
+    /// `DecimalPlaces` beside it, 2 for a procedure under a format string, else what `auto_format_*` gives.
     Expression(ir::Place, usize, i32),
 }
 
@@ -41,33 +42,27 @@ impl Lowerer<'_> {
         }
         if let Some((places, mode)) = self.decimal_field_places(arg) {
             let minimum_only = places.ends_with(':');
-            let mode = if minimum_only && form == FormatForm::Substitution { 5 } else { mode };
+            let mode = if minimum_only && form == FormatForm::Substitution {
+                5
+            } else {
+                mode
+            };
             return DecimalFieldFormat::Places(places, mode);
         }
-        if form == FormatForm::Text && !self.format_string_takes_the_expression(arg) {
+        let Some((record, pos, kind)) = self.auto_format_expression_field(arg) else {
             return DecimalFieldFormat::Value;
-        }
-        let beside_places = self.decimal_field_property(arg, "DecimalPlaces").is_some()
-            && self
-                .decimal_field_property(arg, "AutoFormatExpression")
-                .is_some_and(|e| e.starts_with('\''));
-        match self.auto_format_expression_field(arg) {
-            Some((record, pos, 0)) if beside_places => DecimalFieldFormat::Expression(record, pos, 1),
-            Some((record, pos, kind)) => DecimalFieldFormat::Expression(record, pos, kind),
-            None => DecimalFieldFormat::Value,
-        }
-    }
-
-    /// Whether a format string shows the places of the field's AutoFormatExpression: an amount or a unit amount whose expression
-    /// is a constant or a field of the row (assumption `decimal-field-places-source`). A procedure and the other types keep the
-    /// text of a plain Decimal.
-    fn format_string_takes_the_expression(&mut self, arg: &SyntaxNode) -> bool {
-        matches!(
-            self.decimal_field_property(arg, "AutoFormatType").as_deref(),
-            Some("1" | "2")
-        ) && self
+        };
+        let expression = self
             .decimal_field_property(arg, "AutoFormatExpression")
-            .is_some_and(|e| e.starts_with('\'') || e.ends_with('"') || !e.contains('('))
+            .unwrap_or_default();
+        let constant = expression.starts_with('\'');
+        let kind = match (kind, form) {
+            (11, FormatForm::Text) => return DecimalFieldFormat::Value,
+            (0, FormatForm::Text) if !constant && expression.ends_with(')') => 2,
+            (0, _) if constant && self.decimal_field_property(arg, "DecimalPlaces").is_some() => 1,
+            _ => kind,
+        };
+        DecimalFieldFormat::Expression(record, pos, kind)
     }
 
     /// The value of the property `name`, as written, of the Decimal table field `arg`.

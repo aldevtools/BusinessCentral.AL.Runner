@@ -2,8 +2,8 @@ use super::format_field_codes::{
     FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, error_of_the_variable_only,
     fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
-use super::*;
 use super::format_field_places::{field_over_plain, field_text_in_length};
+use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
 use crate::formatstr::sign_standard::sign_before_standard;
 
@@ -136,12 +136,10 @@ pub(super) fn decimal_field_by_places(
         }
         let mut text = crate::pagefmt::decimal_text(d, places);
         // A negative value that rounds to zero keeps its minus: -0.005 with `<Precision,1:1>` is `-0.0` in formats 0, 2 and 9
-        // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `b default`, `b S2`, `b number 2`, `b number 9`); format 1 is not pinned.
+        // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `b default`, `b S2`, `b number 2`, `b number 9`), and in format 1.
         if d.is_sign_negative() && !d.is_zero() && !text.starts_with('-') {
             if std == 1 {
-                return Err(Signal::unsupported(format!(
-                    "Format 1 of a Decimal field with places of {d}, a negative value that rounds to zero (not pinned)"
-                )));
+                assume(Assumption::DecimalFieldPlacesSource);
             }
             text.insert(0, '-');
         }
@@ -318,7 +316,10 @@ pub(super) fn format_auto_format_field(
     };
     let record = args.get(3).cloned().unwrap_or(Value::Null);
     if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
-        // A format string takes the field's places too, from BC 28. Without measured places the plain Decimal's text stays.
+        // A format string takes the field's places too, from BC 28. Without measured places the plain Decimal's text stays; a
+        // refusal in the procedure that gives them (sixth argument 2) stays a refusal.
+        let procedure = matches!(args.get(5), Some(Value::Integer(2)))
+            && ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
         let places = match ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
             true => ctx.auto_format_field_places(&record, pos as usize),
             false => Err(Signal::unsupported("the places under a format string before BC 28")),
@@ -329,7 +330,7 @@ pub(super) fn format_auto_format_field(
                 args[4] = Value::Integer(3);
                 field_over_plain(ctx, args)
             }
-            Err(Signal::Unsupported(_)) => format_2(ctx, r, &mut args[..3]),
+            Err(Signal::Unsupported(_)) if !procedure => format_2(ctx, r, &mut args[..3]),
             Err(error) => Err(error),
         };
     }

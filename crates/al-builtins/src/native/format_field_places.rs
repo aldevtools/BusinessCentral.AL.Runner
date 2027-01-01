@@ -7,12 +7,15 @@ use super::format_fns::{decimal_field_by_places, format_2};
 use super::*;
 use crate::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
 use crate::pagefmt::{NO_MAXIMUM, parse_format_places};
+use std::cmp::Ordering;
 
 /// The mode of an AutoFormatExpression with DecimalPlaces beside it: as an expression (mode 3), always under the assumption.
 const EXPRESSION_BESIDE_PLACES: i64 = 4;
 /// The mode of a `DecimalPlaces = a :` field that StrSubstNo, Message or Error substitutes: as mode 0, always under the
 /// assumption.
 const SUBSTITUTED_MINIMUM: i64 = 5;
+/// The mode of a unit amount without an expression beside `DecimalPlaces = a : b`, which it hands over.
+const UNIT_AMOUNT_BESIDE_PLACES: i64 = 6;
 
 /// `Format(Rec.Field, Length, FormatOrNumber)` of a Decimal field whose places lowering knows (arguments: the value, the
 /// length, the format, `min:max`, the mode).
@@ -32,34 +35,50 @@ pub(super) fn format_decimal_field(
     if no_maximum && FieldKind::of_mode(mode) == FieldKind::DecimalPlaces {
         return field_over_plain(ctx, args);
     }
-    // A unit amount without an expression shows its two fewest places under a format number too, measured from BC 28 and for
-    // a value of fewer places. Any other value keeps every digit.
-    let fewer = matches!(args.first(), Some(Value::Decimal(d)) if d.normalize().scale() < 2);
-    let by_string = matches!(args.get(2), Some(Value::Text(_) | Value::Code(_)));
-    if FieldKind::of_mode(mode) == FieldKind::UnitAmount
-        && !by_string
-        && fewer
-        && ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28)
-    {
+    // A unit amount without an expression has 2:5 places under a format number too, and wins over DecimalPlaces beside it.
+    // Measured from BC 28.
+    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
+    if mode == UNIT_AMOUNT_BESIDE_PLACES {
+        args[4] = Value::Integer(0);
+        if !from28 {
+            return decimal_field_by_places(ctx, r, args);
+        }
+        let mut declared = args.to_vec();
+        args[3] = Value::Text("2:5".into());
+        args[4] = Value::Integer(3);
+        return field_over(ctx, |ctx| decimal_field_by_places(ctx, None, &mut declared), args);
+    }
+    if FieldKind::of_mode(mode) == FieldKind::UnitAmount && !by_string(args) && from28 {
         args[4] = Value::Integer(3);
         return field_over_plain(ctx, args);
     }
     decimal_field_by_places(ctx, r, args)
 }
 
-/// The text by the field's places under the assumption. The answer of a plain Decimal, unmarked, stays where both are the
-/// same and where the field's rule has no measured answer (a length, a format region, a string without a code).
+/// Whether the third argument is a format string, not a format number.
+fn by_string(args: &[Value]) -> bool {
+    matches!(args.get(2), Some(Value::Text(_) | Value::Code(_)))
+}
+
+/// [`field_over`] where the field had the text of a plain Decimal before.
 pub(super) fn field_over_plain(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<Value, Signal> {
     let mut plain = args[..3].to_vec();
-    let by_string = matches!(plain[2], Value::Text(_) | Value::Code(_));
-    let (former, former_marks) = with_marks_apart(|| {
-        if by_string {
-            format_2(ctx, None, &mut plain)
-        } else {
-            format_1(ctx, None, &mut plain)
-        }
-    });
-    if !by_string && crate::format::region_in_force(ctx).is_some() {
+    let format_plain = |ctx: &mut dyn Ctx| match by_string(&plain) {
+        true => format_2(ctx, None, &mut plain),
+        false => format_1(ctx, None, &mut plain),
+    };
+    field_over(ctx, format_plain, args)
+}
+
+/// The text by the field's places under the assumption. The answer of `former`, without this mark, stays where both are the
+/// same and where the field's rule has no measured answer (a length, a format region, a string without a code).
+fn field_over(
+    ctx: &mut dyn Ctx,
+    former: impl FnOnce(&mut dyn Ctx) -> Result<Value, Signal>,
+    args: &mut [Value],
+) -> Result<Value, Signal> {
+    let (former, former_marks) = with_marks_apart(|| former(ctx));
+    if !by_string(args) && crate::format::region_in_force(ctx).is_some() {
         add_hit_bits(former_marks);
         return former;
     }
@@ -79,14 +98,16 @@ pub(super) fn field_over_plain(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<
 }
 
 /// `text`, the value with the field's places, in a Length: a positive one longer than the text fills it with blanks on the left.
-/// Measured for standard format 0; every other length refuses.
+/// Measured for the standard formats 0, 2 and 9. In format 0 a shorter positive one cuts the text to its first characters, and a
+/// negative one that the text does not pass leaves it as it is. Every other length refuses.
 pub(super) fn field_text_in_length(text: String, len: i32, std: i32) -> Result<Value, Signal> {
-    let missing = usize::try_from(len).ok().and_then(|n| n.checked_sub(text.len()));
-    match missing {
-        Some(blanks @ 1..) if std == 0 => {
-            assume(Assumption::DecimalFieldPlacesSource);
-            Ok(Value::Text(format!("{}{text}", " ".repeat(blanks)).into()))
-        }
-        _ => unmeasured_length("a Decimal field with places", text, len),
-    }
+    let length = len.unsigned_abs() as usize;
+    let answer = match (std, len > 0, text.len().cmp(&length)) {
+        (0 | 2 | 9, true, Ordering::Less) => format!("{text:>length$}"),
+        (0, true, Ordering::Greater) => text[..length].to_string(),
+        (0, false, Ordering::Less | Ordering::Equal) if len != 0 => text,
+        _ => return unmeasured_length("a Decimal field with places", text, len),
+    };
+    assume(Assumption::DecimalFieldPlacesSource);
+    Ok(Value::Text(answer.into()))
 }
