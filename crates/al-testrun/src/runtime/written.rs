@@ -176,6 +176,13 @@ impl ReachFacts {
         }
     }
 
+    /// Whether the reach is known to change something a roll back of rows does not set back: a global of a
+    /// SingleInstance codeunit or the session state. A global of another codeunit ends with its instance.
+    pub fn writes_outside_rows(&self, lowered: &Lowered) -> bool {
+        let lasts = |&(o, _): &(usize, usize)| crate::login::single_instance(lowered, o);
+        self.state_writes != 0 || self.globals_written.iter().any(lasts)
+    }
+
     /// Whether the reach can draw from or reseed the session's `Random` sequence.
     pub fn random(&self) -> bool {
         self.state_writes & state::RANDOM != 0 || self.unknown.is_some()

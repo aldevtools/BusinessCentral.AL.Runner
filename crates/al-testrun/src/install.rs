@@ -2534,17 +2534,12 @@ fn watching_skipped(
 
 /// Why install code `roots`, rolled back after the watch hit, left something besides rows that the roll back does not set
 /// back: the reach of one of them is known and writes a global of a SingleInstance codeunit or the session state
-/// (`runtime::written::reach_facts`; probe n1b of the review of al-runner PR 8119). A global of another codeunit ends with
-/// its instance. A reach that is not known keeps main's result: only its rows are rolled back.
+/// (`ReachFacts::writes_outside_rows`; probe n1b of the review of al-runner PR 8119). A reach that is not known keeps main's result: only its rows are rolled back.
 fn leaves_outside_rows(engine: &Engine, lowered: &Lowered, roots: &[(usize, usize)]) -> Option<String> {
     let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
     roots.iter().find_map(|&(o, r)| {
         let facts = crate::runtime::written::reach_facts(&engine.events, lowered, &index, o, r);
-        let single_instance_global = facts
-            .globals_written
-            .iter()
-            .any(|&(g, _)| crate::login::single_instance(lowered, g));
-        let leaves = facts.unknown.is_none() && (single_instance_global || facts.state_writes != 0);
+        let leaves = facts.unknown.is_none() && facts.writes_outside_rows(lowered);
         leaves.then(|| {
             format!(
                 "install code {} read or wrote a table whose rows are not known, and it can change a SingleInstance \

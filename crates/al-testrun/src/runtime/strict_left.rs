@@ -1,7 +1,7 @@
 //! What the order probes of a corpus run changed in BC's order, for its default run (ADR-070 amendment 1).
 //!
 //! `CorpusRuntime::run_then_strict` runs the listed codeunits (`RunOptions::strict_after`) with `strict_order` first, each
-//! after the unlisted codeunits that leave rows before it ([`hold_probes`]). The walk records in
+//! after the unlisted codeunits that can leave something before it ([`hold_probes`]). The walk records in
 //! `ChainReport::strict_left` which tables each codeunit changed ([`StrictLeft::record`]). The default run gets the record
 //! of the listed ones (`RunOptions::strict_left`), and its walk asks it when one of them fails there
 //! ([`StrictLeft::bound`]). Only a corpus run lists codeunits, so every other run has an empty record.
@@ -19,14 +19,28 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub struct StrictLeft(BTreeMap<(usize, u32), (BTreeSet<u32>, HitBits)>);
 
+/// Whether unit `u` can leave something the codeunits after it see. It cannot only when runner 130450 rolls its rows
+/// back (not Disabled isolation, no [`Unit::carry`]) and all the code of its OnRun and tests is known, writes no global of
+/// a SingleInstance codeunit and changes no session state.
+fn can_leave_something(engine: &al_vm::Engine, lowered: &al_sema::lower::Lowered, u: &Unit) -> bool {
+    use super::written::{ReachIndex, union_reach_has};
+    u.isolation == TestIsolation::Disabled || u.carry.is_some() || {
+        let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+        let roots = super::handlers::unit_roots(lowered, u.oi, true);
+        union_reach_has(&engine.events, lowered, &index, &roots, &|f| {
+            f.unknown.is_some() || f.writes_outside_rows(lowered)
+        })
+    }
+}
+
 /// Keeps of a run in BC's order the `probes` (`RunOptions::strict_probes`: app, codeunit id) and the codeunits that run
-/// before one of them and leave rows: those under Disabled isolation, also a `refused` one (suite, id, object, why), and
-/// those whose OnRun writes a table under runner 130450. One that leaves only isolated storage or numbers is not kept (the
-/// Limit of ADR-070 amendment 1). `None`: the run keeps every codeunit.
+/// before one of them and can leave something ([`can_leave_something`]), also a `refused` one (suite, id, object, why),
+/// which says nothing about what it would have left. `None`: the run keeps every codeunit.
 /// `in_program_order` turns the app numbers of `opts` into those of `lowered`.
 pub(super) fn hold_probes(
     units: &mut Vec<Unit>,
     refused: &mut Vec<(usize, u32, usize, String)>,
+    engine: &al_vm::Engine,
     lowered: &al_sema::lower::Lowered,
     opts: &RunOptions,
     in_program_order: impl Fn(&[(usize, u32)]) -> Vec<(usize, u32)>,
@@ -47,9 +61,9 @@ pub(super) fn hold_probes(
     let before_a_probe = |si: usize, hub_leg: bool, id: u32| {
         last.get(&(si, hub_leg)).is_some_and(|highest| id < *highest) || (hub_leg && last.contains_key(&(si, false)))
     };
-    let leaves_rows =
-        |u: &Unit| u.isolation == TestIsolation::Disabled || u.carry == Some(super::ChainWhy::OnRunWritesTable);
-    units.retain(|u| is_probe(u.oi, u.id) || (leaves_rows(u) && before_a_probe(u.si, u.hub_leg, u.id)));
+    units.retain(|u| {
+        is_probe(u.oi, u.id) || (before_a_probe(u.si, u.hub_leg, u.id) && can_leave_something(engine, lowered, u))
+    });
     refused.retain(|(si, id, oi, _)| is_probe(*oi, *id) || before_a_probe(*si, true, *id));
 }
 

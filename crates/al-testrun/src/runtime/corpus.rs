@@ -1528,7 +1528,14 @@ impl CorpusRuntime {
             // (QuCommitIsolation.al:695-718 QU_D11_NextCodeunitSees; codeunits run in ascending id order, :18-20).
             use super::chain_walk::Link;
             super::order_hint::numbers_unchained(&mut units, opts.strict_order);
-            super::strict_left::hold_probes(&mut units, &mut refused_disabled, lowered, opts, in_program_order);
+            super::strict_left::hold_probes(
+                &mut units,
+                &mut refused_disabled,
+                &engine,
+                lowered,
+                opts,
+                in_program_order,
+            );
             // Codeunits runner 130450 runs whose OnRun can write (`Unit::carry`) join the chain after them: the hub runs
             // its codeunits first (the file header of corpus:"LT RQ Codeunit A"), and each carries what its OnRun left (leg 1).
             let discovery: Vec<(usize, u8, u32, Link)> = plans.iter().filter_map(|p| p.link(&units)).collect();
