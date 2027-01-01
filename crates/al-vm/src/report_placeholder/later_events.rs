@@ -50,7 +50,7 @@ fn library(kind: &str, value: LibraryValue) -> Value {
 }
 
 /// A database record of any company was measured, a temporary one only without ChangeCompany.
-fn measured_company(rec: &crate::records::RecordState) -> bool {
+fn measured_company(rec: &al_builtins::value::RecordState) -> bool {
     !(rec.temporary && rec.change_company_called)
 }
 

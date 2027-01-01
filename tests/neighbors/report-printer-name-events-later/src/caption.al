@@ -308,20 +308,20 @@ codeunit 50480 "PL Caption Tests"
     end;
 
     [Test]
-    procedure RecordAfterChangeCompany_NotCalled()
+    procedure RecordAfterChangeCompanyToOwn_TheRecord()
     var
         Row: Record "PN Row";
-        FileName: Codeunit "PL File Name Args";
+        Reader: Codeunit "PL Record Reader";
     begin
         Seed(Row);
         Row.ChangeCompany(CompanyName());
-        BindSubscription(FileName);
+        BindSubscription(Reader);
         Report.Run(50403, false, false, Row);
-        MustNotBeCalled();
+        Same('50400,1,<>,<>,No;', RecordPart());
     end;
 
     [Test]
-    procedure RecordAfterChangeCompany_ReaderBoundDuringTheName_NotCalled()
+    procedure RecordAfterChangeCompanyToOwn_ReaderBoundDuringTheName_Called()
     var
         Row: Record "PN Row";
         Binder: Codeunit "PL Reader Binder";
@@ -330,8 +330,8 @@ codeunit 50480 "PL Caption Tests"
         Row.ChangeCompany(CompanyName());
         BindSubscription(Binder);
         Report.Run(50403, false, false, Row);
-        if StrPos(Log.Take(), 'REC') <> 0 then
-            Error('the reader was called');
+        if StrPos(Log.Take(), 'REC') = 0 then
+            Error('the reader was not called');
     end;
 
     [Test]

@@ -332,5 +332,15 @@ layout.word	Word	NOT MEASURED with these cells
 requestpage	shown	NOT MEASURED
 caption.translationfile	translation	NOT MEASURED
 report.processingonly	true	NOT MEASURED
-record.changecompany	called	NOT MEASURED
+record.company	ChgRun	corpus-pr3196:"Test PNC Cells"::R_ChgRun
+record.company	ChgModal	corpus-pr3196:"Test PNC Cells"::R_ChgModal
+record.company	ChgRec	corpus-pr3196:"Test PNC Cells"::E_ChgRec
+record.company	OpenOwnName	corpus-pr3196:"Test PNC Cells"::E_OpenOwnName
+record.company	OpenOther	corpus-pr3196:"Test PNC Cells"::E_OpenOther
+record.company	DupOther	corpus-pr3196:"Test PNC Cells"::E_DupOther
+record.company	VarOther	corpus-pr3196:"Test PNC Cells"::E_VarOther
+record.company	GetTableChg	corpus-pr3196:"Test PNC Cells"::E_GetTableChg
+record.company	GetTableChgOwn	corpus-pr3196:"Test PNC Cells"::E_GetTableChgOwn
+record.company	SetTableOther	corpus-pr3196:"Test PNC Cells"::R_SetTableOther
+record.temporaryaftercompany	called	NOT MEASURED
 caption.language	other than 1033 1031 1036	NOT MEASURED

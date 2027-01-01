@@ -29,6 +29,7 @@ report.processingonly	no-shape	main's answer: not measured, no gate reads it as 
 route.saveas	no-shape	main's answer: not measured, no gate reads it as served
 caption.translationfile	no-shape	main's answer: not measured, no gate reads it as served
 layout.word	no-shape	the gate reads no layout: args.word measures GetFilename of a Word layout
-record.changecompany	no-shape	main's answer: not measured, no gate reads it as served
+record.company	cells	ChgRun|ChgModal|ChgRec|OpenOwnName|OpenOther|DupOther|VarOther|GetTableChg|GetTableChgOwn|SetTableOther
+record.temporaryaftercompany	no-shape	main's answer: not measured, measured_company refuses it
 requestpage	no-shape	main's answer: not measured, no gate reads it as served
 caption.backslash	no-shape	main's answer: not measured, no gate reads it as served
