@@ -385,7 +385,7 @@ before a request is sent. Every refusal names the type or member and the rule.
   configuration cannot be had (downloading off, the build withdrawn from the
   feed, or the download failing after its retries) takes the major of the
   nearest known build (`al_version::nearest_service_runtime`), as a flagged
-  pass (`version-inherits-nearest-measured`); so does a run that may load
+  pass (`dotnet-version-inherits-nearest-measured`); so does a run that may load
   another build's assemblies in this state. A configuration that is read and
   is wrong, a damaged cached index, and an extracted service folder still
   refuse.
