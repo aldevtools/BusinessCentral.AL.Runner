@@ -35,6 +35,11 @@ impl Session {
                 self.note_cleared_read(st);
             }
         }
+        // GetRecord alone, or after SetTableView, builds the page and hands back what its OnInit left in Rec.
+        let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
+        if built_here {
+            self.construct_page(st)?;
+        }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
@@ -70,9 +75,8 @@ impl Session {
             // A page that never ran hands back the record SetRecord gave it (corpus:"LT NeverRan SetRecord":
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
-            // A Page variable that never ran and was given SetTableView then SetRecord hands back its Rec, with what page code
-            // wrote there since (al-runner issue 12825).
-            if self.holds_row_after_view(st) {
+            // A Page variable that never ran hands back its Rec, with what page code wrote there (al-runner issue 12825).
+            if built_here || self.holds_assumed_rec(st) {
                 assume(Assumption::PageVarSetRecordAfterTableview);
                 self.replace_page_record(dst, &src);
                 return Ok(Value::Null);
@@ -110,6 +114,11 @@ impl Session {
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
+                    if self.hands_back_unopened_rec(st) {
+                        assume(Assumption::PageVarSetRecordAfterTableview);
+                        self.replace_page_record(dst, &src);
+                        return Ok(Value::Null);
+                    }
                     return unsupported(
                         "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
                     );

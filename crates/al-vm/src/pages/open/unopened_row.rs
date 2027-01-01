@@ -22,14 +22,54 @@ impl Session {
         let Some((rec, given)) = self.unopened_rec_and_given(st) else {
             return;
         };
+        let same_table = rec.borrow().table == given.borrow().table;
+        let view = st.borrow().set_view;
+        if !same_table {
+            if !view && self.unopened_row_measured(st) {
+                self.seed_from_other_table(st, &rec, &given);
+            }
+            return;
+        }
         let given = given.borrow();
         let mut rec = rec.borrow_mut();
-        if st.borrow().set_view {
+        if view {
             rec.filters = given.filters.clone();
         } else {
             rec.take_buffer(&given, Transfer::PageRun);
-            st.borrow_mut().row_after_view = false;
+            st.borrow_mut().rec_row_assumed = false;
         }
+    }
+
+    /// `SetRecord` with a record of another table: Rec takes its values by position in the table, whatever the field numbers and
+    /// the length of a text, a position the other table lacks is blank, and Rec keeps its filters (al-runner issue 12825).
+    /// Where a position has another type, or the other table has more fields, Rec is the blank row, as before.
+    fn seed_from_other_table(&mut self, st: &St, rec: &Rec, given: &Rec) {
+        let (table, other) = (rec.borrow().table as usize, given.borrow().table as usize);
+        let mut fields = self.initial_fields(table);
+        let engine = self.engine.clone();
+        let (Some(to), Some(from)) = (&engine.tables[table], &engine.tables[other]) else {
+            return;
+        };
+        let own = |t: &al_data::TableDef| t.fields.iter().filter(|f| f.id < 2_000_000_000).count();
+        let n = own(from);
+        let same_type = |i: usize| {
+            std::mem::discriminant(&from.fields[i].ty) == std::mem::discriminant(&to.fields[i].ty)
+                && from.fields[i].stored
+                && to.fields[i].stored
+        };
+        let served = n <= own(to) && (0..n).all(same_type);
+        let mut rec = rec.borrow_mut();
+        if served {
+            let given = given.borrow();
+            for i in 0..n {
+                fields[i] = given.fields[i].clone();
+            }
+        }
+        rec.fields = fields;
+        rec.holds_own_insert = false;
+        rec.row_id = None;
+        rec.value_marks = Default::default();
+        st.borrow_mut().rec_row_assumed = served;
     }
 
     /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record's values and keeps its filters,
@@ -40,9 +80,19 @@ impl Session {
             return;
         }
         if let Some((rec, given)) = self.unopened_rec_and_given(st) {
+            // The view was of another table too.
+            if rec.borrow().table != given.borrow().table {
+                return self.seed_from_other_table(st, &rec, &given);
+            }
             rec.borrow_mut().take_buffer(&given.borrow(), Transfer::PageRun);
-            st.borrow_mut().row_after_view = true;
+            st.borrow_mut().rec_row_assumed = true;
         }
+    }
+
+    /// `GetRecord` of a Page variable that never ran hands back Rec as it stands, also without `SetRecord` or `SetTableView`
+    /// before it (al-runner issue 12825). Not where an error cleared the variable, which no cell measures.
+    pub(in crate::pages) fn hands_back_unopened_rec(&self, st: &St) -> bool {
+        self.never_ran_page_var(st) && !st.borrow().cleared_by_error && self.unopened_row_measured(st)
     }
 
     /// The page types the probe measured; a page of any other type keeps the blank row.
@@ -64,15 +114,15 @@ impl Session {
         }
     }
 
-    /// Before the run Rec still holds what a `SetRecord` after `SetTableView` gave it, or what page code made of that.
-    pub(in crate::pages) fn holds_row_after_view(&self, st: &St) -> bool {
-        st.borrow().row_after_view && self.never_ran_page_var(st)
+    /// Before the run Rec still holds values it took on the assumption, or what page code made of them.
+    pub(in crate::pages) fn holds_assumed_rec(&self, st: &St) -> bool {
+        st.borrow().rec_row_assumed && self.never_ran_page_var(st)
     }
 
     /// Flags a call of routine `routine` of `object` (the page or one of its extensions) that can read that Rec.
     #[inline(never)]
-    pub(crate) fn note_row_after_view_call(&self, st: &St, object: usize, routine: usize) {
-        if self.holds_row_after_view(st) && self.can_read_rec(st, object, routine, &mut Vec::new()) {
+    pub(crate) fn note_assumed_rec_call(&self, st: &St, object: usize, routine: usize) {
+        if self.holds_assumed_rec(st) && self.can_read_rec(st, object, routine, &mut Vec::new()) {
             assume(Assumption::PageVarSetRecordAfterTableview);
         }
     }
@@ -114,7 +164,7 @@ impl Session {
         reads || calls.into_iter().any(|(o, r)| self.can_read_rec(st, o, r, seen))
     }
 
-    /// The Rec of a Page variable that never ran and the record it holds for the run, where both are of one table.
+    /// The Rec of a Page variable that never ran and the record it holds for the run, of any table.
     fn unopened_rec_and_given(&mut self, st: &St) -> Option<(Rec, Rec)> {
         if !self.never_ran_page_var(st) {
             return None;
@@ -127,7 +177,6 @@ impl Session {
         let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
             return None;
         };
-        let same = rec.borrow().table == given.borrow().table;
-        same.then_some((rec, given))
+        Some((rec, given))
     }
 }
