@@ -1,5 +1,6 @@
 //! Parsing XML text into a node tree.
 
+use super::declaration::{Check, Fault, SYNTAX, Source};
 use super::*;
 use crate::xmlport::BreakKind;
 
@@ -65,6 +66,10 @@ pub(super) struct Parser<'a> {
     /// Whether a character XML 1.0 does not allow, met in the text itself, raises: `XmlDocument.ReadFrom` of a text or of a
     /// UTF-8 stream (the forms corpus PR 1856 measured). Otherwise it is read as main read it.
     raw_chars: bool,
+    /// The parse is `XmlDocument.ReadFrom`'s, from this source: its declaration is checked (`declaration.rs`).
+    source: Option<Source>,
+    /// The failure is in the XML declaration.
+    declaration_failed: bool,
     /// Where the root element starts.
     root_at: usize,
     /// What stopped the parse, when it is one of the ways `parse_broken` tells apart.
@@ -85,6 +90,8 @@ impl<'a> Parser<'a> {
             depth: 0,
             dom,
             raw_chars: dom && raw_chars,
+            source: None,
+            declaration_failed: false,
             root_at: 0,
             stop: None,
             partial: None,
@@ -302,28 +309,67 @@ impl<'a> Parser<'a> {
         self.decode(&raw, true, base)
     }
 
+    /// [`Self::fail_at`] for a declaration `ReadFrom` does not read (assumed `xml-read-declaration`).
+    fn fail_declaration<T>(&mut self, what: &str, at: usize) -> PResult<T> {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadDeclaration);
+        self.declaration_failed = true;
+        self.fail_at(what, at)
+    }
+
+    /// The error of `name`'s value, which starts at byte offset `value_at` behind its quote.
+    fn checked_value(&mut self, check: &mut Check, name: &str, value_at: usize) -> PResult<()> {
+        let raw = &self.s[value_at..self.i - 1];
+        match check.value(name, raw) {
+            None => Ok(()),
+            Some(Fault::SyntaxAtQuote) => self.fail_declaration(SYNTAX, value_at - 1),
+            Some(Fault::SyntaxAtValue) => self.fail_declaration(SYNTAX, value_at),
+            Some(Fault::UnsupportedEncoding) => {
+                self.fail_declaration(&format!("System does not support '{raw}' encoding."), value_at)
+            }
+        }
+    }
+
     fn declaration(&mut self) -> PResult<Handle> {
         self.expect("<?xml")?;
+        let mut check = self.source.map(Check::new);
         let (mut version, mut encoding, mut standalone) = (String::new(), String::new(), String::new());
         loop {
             let had_ws = self.skip_ws();
             if self.starts("?>") {
+                if check.as_ref().is_some_and(|c| !c.complete()) {
+                    return self.fail_declaration(SYNTAX, self.i);
+                }
                 self.bump(2);
                 break;
             }
+            let name_at = self.i;
             if !had_ws {
+                if check.is_some() && self.peek().is_some_and(is_name_start) {
+                    let n = self.name()?;
+                    return self.fail_declaration(
+                        &format!("'{n}' is an unexpected token. The expected token is '?>'."),
+                        name_at,
+                    );
+                }
                 return Err(ParseError::Invalid);
             }
             let n = self.name()?;
+            if check.as_mut().is_some_and(|c| !c.name(&n)) {
+                return self.fail_declaration(SYNTAX, name_at);
+            }
             self.skip_ws();
             self.expect("=")?;
             self.skip_ws();
             let value_at = self.i + 1;
             let v = self.quoted()?;
+            if let Some(c) = &mut check {
+                self.checked_value(c, &n, value_at)?;
+            }
             match n.as_str() {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
                     if v != "1.0" {
+                        self.declaration_failed = true;
                         return self.fail_at(&format!("Version number '{v}' is invalid."), value_at);
                     }
                     version = v;
@@ -762,6 +808,8 @@ pub(super) struct Failure {
     pub(super) dom: bool,
     /// The error is a character XML does not allow, met in the text itself.
     pub(super) invalid_char: bool,
+    /// The error is in the XML declaration.
+    pub(super) declaration: bool,
 }
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
@@ -771,7 +819,22 @@ pub(super) fn parse_document_detail(
     dom: bool,
     raw_chars: bool,
 ) -> Result<Result<Handle, Option<Failure>>, Signal> {
-    match Parser::new(text, dom, raw_chars).document() {
+    detail(Parser::new(text, dom, raw_chars))
+}
+
+/// [`parse_document_detail`] for `XmlDocument.ReadFrom`.
+pub(super) fn parse_read_from(
+    text: &str,
+    raw_chars: bool,
+    source: Source,
+) -> Result<Result<Handle, Option<Failure>>, Signal> {
+    let mut parser = Parser::new(text, true, raw_chars);
+    parser.source = Some(source);
+    detail(parser)
+}
+
+fn detail(mut parser: Parser) -> Result<Result<Handle, Option<Failure>>, Signal> {
+    match parser.document() {
         Ok(d) => Ok(Ok(d)),
         Err(ParseError::Invalid) => Ok(Err(None)),
         Err(ParseError::Failed {
@@ -786,6 +849,7 @@ pub(super) fn parse_document_detail(
             pos,
             dom,
             invalid_char,
+            declaration: parser.declaration_failed,
         }))),
         Err(ParseError::Unsupported(w)) => unsupported(w),
     }
