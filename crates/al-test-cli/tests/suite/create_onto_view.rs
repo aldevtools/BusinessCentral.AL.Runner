@@ -267,8 +267,33 @@ page 61212 "COP Host"
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
             action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
+            action(Retyped) { RunObject = page "COP Retyped"; RunPageMode = Create; }
         }
     }
+}
+codeunit 61211 "COP Log"
+{
+    SingleInstance = true;
+    var T: Text;
+    procedure Add(Entry: Text) begin T += Entry + ';'; end;
+    procedure Get(): Text begin exit(T); end;
+}
+page 61221 "COP Retyped"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Sell; Rec."Sell-to No.") { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+    }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin Log.Add('act'); end; } } }
+    trigger OnAfterGetCurrRecord() begin Log.Add('cur'); end;
+    var Log: Codeunit "COP Log";
 }
 page 61218 "COP Keyed"
 {
@@ -364,7 +389,7 @@ codeunit 61210 T
 {{
     Subtype = Test;
     [Test] procedure P()
-    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\"; N: Record \"COP Row\";
+    var H: TestPage \"COP Host\"; C: TestPage \"{page}\"; D: Record \"COP Doc\"; N: Record \"COP Row\"; L: Codeunit \"COP Log\";
     begin
         {before}
         H.OpenEdit();
@@ -441,6 +466,25 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
         "Unlinked",
         "C.New(); C.Memo.SetValue('M1');"
     ));
+}
+
+#[test]
+fn last_on_the_new_document_over_rows_of_the_blank_key_answers_no_and_stays() {
+    // `K_*` of standalone app Obs12807R14 on a local BC: a stored row comes after the new one.
+    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert(); D.\"No.\" := 'D1'; D.Insert();";
+    let step = "if C.Last() then Error('moved'); C.\"No.\".AssertEquals('');";
+    let (outcome, _) = plain_create("COP Content", "Both", rows, step);
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+}
+
+#[test]
+fn a_retyped_value_on_a_caught_create_document_saves_before_the_action() {
+    // Neighbor cells `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`: BC runs no OnAfterGetCurrRecord between
+    // the value the stored row already holds and the action.
+    let typed = "C.Sell.SetValue('S1'); C.Act.Invoke();";
+    let step = format!("{typed} L.Add('again'); {typed} if StrPos(L.Get(), 'again;act;') = 0 then Error(L.Get());");
+    let (outcome, _) = plain_create("COP Retyped", "Retyped", "", &step);
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
 }
 
 #[test]

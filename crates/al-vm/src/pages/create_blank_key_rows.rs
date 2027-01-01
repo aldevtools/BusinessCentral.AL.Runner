@@ -92,10 +92,9 @@ impl Session {
     }
 
     /// Whether the table of `child` holds rows for the link of part `control` with the values the new row of `host` holds
-    /// (`started`), or with the blank ones. The values the row holds are narrowed by a `const` (or `filter`) entry of one
-    /// value; the blank probe is not (`C_*` of standalone app Obs12807R14 on a local BC: rows the const leaves out count
-    /// as none, blank rows it leaves out count). Any other entry answers false for the values the row holds, which keeps
-    /// the answer of any other new host.
+    /// (`started`), or with the blank ones. A link that also has a `const`, `filter` or `field(filter())` entry answers false
+    /// for the values the row holds, which keeps the answer of any other new host: BC shows the row of the started values
+    /// there too (`C_*` of standalone app Obs12807R14 on a local BC), which the runner does not serve.
     fn part_table_has_rows(&mut self, host: &St, control: usize, child: &St, started: bool) -> Result<bool, Signal> {
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
@@ -106,19 +105,9 @@ impl Session {
         let table = self.table(&rec)?;
         for entry in &link.entries {
             let ir::LinkEntry::Field(field, host_field) = entry else {
-                if !started {
-                    continue;
-                }
-                let ir::LinkEntry::Filter(field, text) = entry else {
-                    return Ok(false);
-                };
-                let filter = self.link_term_filter(*field, text, &table.fields[*field].ty)?;
-                if !matches!(&filter.expr, FilterExpr::Range(Some(from), Some(to))
-                    if Self::same_values(std::slice::from_ref(from), std::slice::from_ref(to)))
-                {
+                if started {
                     return Ok(false);
                 }
-                probe.filters.push(filter);
                 continue;
             };
             let ty = &table.fields[*field].ty;
