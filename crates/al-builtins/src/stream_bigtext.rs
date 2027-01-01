@@ -1,7 +1,7 @@
 //! `BigText.Read(InStream)` and `BigText.Write(OutStream)`: the whole text in the encoding of the stream.
 
 use crate::native::{Signal, unsupported};
-use crate::stream::{Encoding, out_buf, with_in, write_best_fit, write_text_bytes};
+use crate::stream::{Encoding, InState, out_buf, with_in, write_best_fit, write_text_bytes};
 use crate::value::Value;
 
 /// `BigText.Read(InStream)`: the rest of the stream as text, in the stream's encoding, and the stream
@@ -10,7 +10,7 @@ use crate::value::Value;
 /// a stream created without an encoding (MS-DOS, code page 437) keep a mark as characters.
 /// A stream read part way, invalid UTF-8 and an odd UTF-16 length are not pinned.
 pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
-    with_in(Some(stream), |s| {
+    let read = |s: &mut InState, _| {
         let (enc, pos, len) = (s.enc, s.pos.get(), s.len());
         if pos != 0 && pos < len {
             return unsupported("BigText.Read of a stream that was read part way (not pinned)");
@@ -41,6 +41,10 @@ pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
             // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch al-runtime-rs-staging-r6963).
             _ => Ok(s.decode(body)),
         }
+    };
+    with_in(Some(stream), |s| {
+        let (text, _) = s.read_text_as(s.no_zero_byte_left(), read)?;
+        Ok(text)
     })
 }
 
