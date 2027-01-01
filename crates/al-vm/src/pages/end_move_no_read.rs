@@ -8,7 +8,7 @@
 //! a list opened through `RunPageLink`. Entry points: `end_move_without_read` (by `page_move`).
 
 use super::part_filter_find::FindPartAt;
-use super::pinned_shape::{PartStep, TestCall};
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -43,7 +43,7 @@ impl Session {
         Ok(None)
     }
 
-    /// `First()` as the next call after a `Filter.SetFilter` that read the part of `card_find_part` from the start of its
+    /// `First()` as the next call after a `Filter.SetFilter` that read the page from the start of its
     /// view (`card_part_filter_lands_at_start`), standing on the first row read: it answers Yes and runs nothing (assumption
     /// testfilter-card-part-lands-at-start, corpus PR 3216 `TP PCF Part Clear Filter Tests`, each `first` and `move`
     /// observation `[]`). Reads of the part may stand between. After any other call it reads as before.
@@ -52,17 +52,18 @@ impl Session {
             let s = st.borrow();
             s.card_filter_landing && s.cursor == Cursor::Row && !s.draft && !s.dirty
         };
-        let filtered_last = Self::part_steps_past_reads(st).is_some_and(|steps| {
+        // `card_filter_landing` says the last filter change was served, so the page was checked there.
+        let filtered_last = Self::card_filter_calls(st).is_some_and(|calls| {
             matches!(
-                &steps[..],
+                &calls[..],
                 [
                     ..,
-                    PartStep::Own(TestCall::Other(PageMethod::SetFilter)),
-                    PartStep::Own(TestCall::Page(PageMethod::First))
+                    TestCall::Other(PageMethod::SetFilter),
+                    TestCall::Page(PageMethod::First)
                 ]
             )
         });
-        if !(stands && filtered_last && self.card_find_part(st)?) {
+        if !(stands && filtered_last) {
             return Ok(false);
         }
         let key = self.row_key(&self.page_rec(st))?;

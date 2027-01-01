@@ -435,6 +435,40 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    procedure ViewPageItself()
+    var
+        Host: TestPage "NB View Part";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Filter.SetFilter("Component No.", 'WASHER');
+        Seen := 'filtered ' + Host."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.First();
+        Log.Take();
+        Host.Filter.SetFilter("Component No.", '');
+        Seen += ' cleared ' + Host."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure FindOnlyFirstBetween()
+    var
+        Host: TestPage "NB FindOnly Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen := 'filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.First();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' cleared ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
     procedure Anchor()
     begin
     end;

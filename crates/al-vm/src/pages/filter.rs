@@ -500,7 +500,8 @@ impl Session {
             let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
-            // Calls after this landing were not measured but First() next: they read the window as main leaves it.
+            // First() next is answered in `end_move_no_read.rs`; Last(), Next() and Previous() read the window as on any page
+            // (corpus PR 3216 Find_ClearedFilter_LastIsLastRow, _NextMovesFromFirstRow, _PreviousAnswersNoOnFirstRow).
             if card_part {
                 s.find_window_at_view_start = false;
             }
