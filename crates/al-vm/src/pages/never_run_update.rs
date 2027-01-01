@@ -115,6 +115,12 @@ impl Session {
     /// Nothing written, or a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into
     /// the page's table. Anything else is refused.
     fn saves_line_page_code_wrote(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
+        if st.borrow().unopened_fill == UnopenedFill::SavedNew {
+            return unsupported(
+                "CurrPage.Update(true) or Update() of a page variable that never ran, after an Update that inserted its record \
+                 (not pinned)",
+            );
+        }
         let saved_before = !Self::same_values(&self.page_xrec_fields(st), fresh);
         if saved_before && self.row_exists(rec)? {
             return Ok(false);
@@ -222,6 +228,9 @@ impl Session {
         self.ret_used = false;
         self.record_op(RecordOp::Insert, rec, &mut [Value::Boolean(true)])?;
         self.set_xrec(st);
+        if !pinned {
+            st.borrow_mut().unopened_fill = UnopenedFill::SavedNew;
+        }
         Ok(())
     }
 

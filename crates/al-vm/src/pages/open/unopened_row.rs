@@ -22,6 +22,8 @@ pub(in crate::pages) enum UnopenedFill {
     /// A record of another table, which Rec did not take (`slots_measured`, or two fields at one place differ in type): Rec is
     /// not BC's.
     NotTaken,
+    /// `CurrPage.Update` inserted Rec under the assumption. No cell measures a second `Update`.
+    SavedNew,
 }
 
 impl Session {
