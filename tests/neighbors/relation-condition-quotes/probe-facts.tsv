@@ -1,0 +1,33 @@
+# axis	value	cell
+own field type	Code	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own condition kind	filter	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own conditions in arm	1	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own relation mixed by table extensions	no	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own route	Validate	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own route	TestPage SetValue	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_PageSetValueTestsTheNewValue
+own held value	blank	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own held value	ordinary code	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own held value	two quote characters	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own filter expression	<> quoted value	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualTwoQuotes_ValidateTestsTheNewValue
+own filter expression	= quoted value	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_EqualTwoQuotes_ValidateTestsTheNewValue
+own filter expression	<> code	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own filter expression	A|B	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue
+own else arm	absent	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own else arm	present	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue
+quote field type	Code	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote operator	<>	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote literal content	quote characters only, a quoted value	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote characters read	0	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualBlank_ValidateChecksEveryNonBlankValue
+quote characters read	1	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualOneQuote_ValidateAcceptsOneQuote
+quote characters read	2	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote characters read	3	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualThreeQuotes_ValidateAcceptsThreeQuotes
+quote route	Validate	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote route	TestPage SetValue	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_PageSetValueSavesTwoQuotes
+quote route	FieldRef.Relation	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_RelationIsZeroOnlyForTwoQuotes
+quote route	Rename of the target	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqual_RenameTwoQuotesTargetFollowsWhereConditionHolds
+quote condition field	itself	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote arms	one arm with one condition	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+own field class	Normal	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+own value	an argument	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_NotEqualCode_ValidateTestsTheNewValue
+quote field class	Normal	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
+quote value	an argument	corpus-pr3009:"LT Table Relation Quotes"/QC_NotEqualTwoQuotes_ValidateAcceptsTwoQuotes
