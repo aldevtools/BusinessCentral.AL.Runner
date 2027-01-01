@@ -3,12 +3,18 @@
 //! `Update()` of a page that never ran save a Rec that holds values: a record read from the database is modified, any other is
 //! inserted.
 
-use super::open::unopened_row::UnopenedFill;
+use super::open::unopened_row::{Unopened, UnopenedFill, UnopenedSave};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageOp;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::RecordState;
+
+/// What a saving Update does to Rec.
+enum Save {
+    /// The record was read from the database; its stored row.
+    Modify(Vec<Value>),
+    Insert,
+}
 
 impl Session {
     /// Never ran, `Update(true)` or `Update()` after the page's code set fields of a new record of its source table: BC inserts
@@ -27,30 +33,115 @@ impl Session {
             if Self::same_values(&rec.borrow().fields, &fresh) {
                 return Ok(Value::Null);
             }
-            let other_table = st.borrow().unopened_fill != UnopenedFill::OwnTable;
-            let measured = !other_table
-                && self.saving_update_measured(st, &rec)
-                && Self::same_values(&self.page_xrec_fields(st), &fresh)
-                && !self.first_number_taken(st, &rec)?;
-            if !measured {
-                if self.saves_line_page_code_wrote(st, &rec, &fresh)? {
-                    if other_table {
-                        assume(Assumption::PageVarSetRecordAfterTableview);
-                    }
-                    self.never_run_insert(st, &rec, &fresh, false)?;
+            match self.unopened_update_save(st, &rec, &fresh)? {
+                Some(Save::Modify(stored)) => {
+                    st.borrow_mut().unopened.saved = UnopenedSave::Modified;
+                    self.never_run_modify(st, &rec, &stored)?;
                 }
-                return Ok(Value::Null);
-            }
-            // Whether the record was read from the database decides, not whether its row exists: a record that only has the key of
-            // a stored row is inserted, and the insert raises (al-runner issue 12825).
-            let definition = self.table(&rec)?;
-            let read = crate::version_entry::held_row(&definition, &rec.borrow().fields).is_some();
-            match self.stored_row(&rec)?.filter(|_| read) {
-                Some(stored) => self.never_run_modify(st, &rec, &stored, &fresh)?,
-                None => self.never_run_insert(st, &rec, &fresh, true)?,
+                Some(Save::Insert) => self.never_run_insert(st, &rec, &fresh, true)?,
+                None => {
+                    if self.saves_line_page_code_wrote(st, &rec, &fresh)? {
+                        if st.borrow().unopened.fill == UnopenedFill::OtherTable {
+                            assume(Assumption::PageVarSetRecordAfterTableview);
+                        }
+                        self.never_run_insert(st, &rec, &fresh, false)?;
+                    }
+                }
             }
         }
         Ok(Value::Null)
+    }
+
+    /// The save the cells measured for Rec, `None` where none did. Whether the record was read from the database decides, not
+    /// whether its row exists: a record that only has the key of a stored row is inserted, and the insert raises (al-runner
+    /// issue 12825).
+    fn unopened_update_save(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<Option<Save>, Signal> {
+        let Unopened { fill, saved } = st.borrow().unopened;
+        let measured = fill == UnopenedFill::OwnTable
+            && saved != UnopenedSave::Inserted
+            && self.saving_update_measured(st, rec)
+            && Self::same_values(&self.page_xrec_fields(st), fresh)
+            && !self.first_number_taken(st, rec)?;
+        if !measured {
+            return Ok(None);
+        }
+        let save = match self.held_id(rec)? {
+            None => Some(Save::Insert),
+            Some(id) => match self.stored_row_of(rec, id)? {
+                Some(stored) => Some(Save::Modify(stored)),
+                // The page's table is temporary and the record came from the database, where its row still is
+                // (corpus-pr3256:"LT NVU Tests"/TempPage_StoredRow). Any other record without its row is unmeasured.
+                None => self.given_row_still_stored(st, rec, id)?.then_some(Save::Insert),
+            },
+        };
+        let trigger = match save {
+            Some(Save::Modify(_)) => "onmodifyrecord",
+            // No cell inserts after an Update that modified.
+            Some(Save::Insert) if saved == UnopenedSave::None => "oninsertrecord",
+            _ => return Ok(None),
+        };
+        Ok(save.filter(|_| self.save_trigger_answers_true(st, trigger)))
+    }
+
+    /// The SystemId of the row `rec` was read from or written to, `None` for a record that never held one.
+    fn held_id(&self, rec: &Rec) -> Result<Option<[u8; 16]>, Signal> {
+        let held = crate::version_entry::held_row(&*self.table(rec)?, &rec.borrow().fields);
+        Ok(held.map(|(_, id)| id))
+    }
+
+    /// The stored row with `rec`'s primary key, when it is the row `id`: not after the row was deleted or the key changed.
+    fn stored_row_of(&mut self, rec: &Rec, id: [u8; 16]) -> Result<Option<Vec<Value>>, Signal> {
+        let table = self.table(rec)?;
+        let stored = self.stored_row(rec)?;
+        Ok(stored.filter(|row| crate::version_entry::system_id_of(&table, row) == Some(id)))
+    }
+
+    /// Whether Rec is temporary, SetRecord gave it a record of the database, and the row `id` still has Rec's key there.
+    fn given_row_still_stored(&mut self, st: &St, rec: &Rec, id: [u8; 16]) -> Result<bool, Signal> {
+        let Some(given) = st.borrow().set_record.clone() else {
+            return Ok(false);
+        };
+        if !rec.borrow().temporary || given.borrow().temporary || given.borrow().table != rec.borrow().table {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(given.borrow().working_copy()));
+        probe.borrow_mut().fields = rec.borrow().fields.clone();
+        Ok(self.stored_row_of(&probe, id)?.is_some())
+    }
+
+    /// Whether nothing can answer false to the save: the page's own trigger `name` is absent, has no `exit` with a value, or has
+    /// `exit(true)` as its last statement and no other exit; no page extension declares it and nothing subscribes to its event.
+    /// The cells end both triggers with `exit(true)`, and none answers false.
+    fn save_trigger_answers_true(&self, st: &St, name: &str) -> bool {
+        use al_ir::{Const, Expr, Stmt};
+        let object = st.borrow().object as usize;
+        let page = page_of(&self.engine, st);
+        if page.ext_triggers.iter().any(|(n, _, _)| n == name)
+            || self.engine.events.is_subscribed(object, &format!("{name}event"))
+        {
+            return false;
+        }
+        let Some(&(_, routine)) = page.triggers.iter().find(|(n, _)| n == name) else {
+            return true;
+        };
+        if self.engine.program.objects[object].routines[routine]
+            .ret_local
+            .is_some()
+        {
+            return false;
+        }
+        let mut body = super::pinned_shape::code_stmts(&self.engine.program, object, routine);
+        // The lowering ends a trigger with a return value by an `exit` of its default, unreachable after an `exit`.
+        if let [.., Stmt::Exit(Some(_)), Stmt::Exit(Some(_))] = body.as_slice() {
+            body.pop();
+        }
+        if let Some(Stmt::Exit(Some(answer))) = body.last() {
+            if !matches!(answer.unconverted(), Expr::Const(Const::Boolean(true))) {
+                return false;
+            }
+            body.pop();
+        }
+        !body.into_iter().any(|s| super::has_exit(std::slice::from_ref(s)))
     }
 
     /// Whether the cells measured what a saving Update does to a record of the page's own table: a Card or List page with no
@@ -75,38 +166,22 @@ impl Session {
     }
 
     /// Whether a line without a number on a page with AutoSplitKey has a row at or after number 10000 beside it, which no cell
-    /// measures. The cell has a row before it (corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero).
+    /// measures, and neither a last key field of another type than Integer. The cell has a row before it
+    /// (corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero).
     fn first_number_taken(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let Some((&last, lead)) = t.keys[0].split_last() else {
             return Ok(false);
         };
-        let numbers_it = self.declares_auto_split_key(st) && matches!(rec.borrow().fields[last], Value::Integer(0));
-        Ok(numbers_it && self.line_follows(rec, lead, last, 9999)?)
-    }
-
-    /// A page trigger answered false to the save, which no cell measures: Rec is as before the trigger, and what the page's own
-    /// code wrote decides, as without the assumption. Where that inserts, its trigger's false is refused.
-    fn save_answered_false(&mut self, st: &St, rec: &Rec, fresh: &[Value], before: RecordState) -> Result<(), Signal> {
-        {
-            let mut rec = rec.borrow_mut();
-            rec.fields = before.fields;
-            rec.buffer_assumption = before.buffer_assumption;
+        if !self.declares_auto_split_key(st) {
+            return Ok(false);
         }
-        if self.saves_line_page_code_wrote(st, rec, fresh)? {
-            return unsupported(
-                "OnInsertRecord answered false for the insert of CurrPage.Update of a page variable that never ran (not pinned)",
-            );
+        let number = rec.borrow().fields[last].clone();
+        match number {
+            Value::Integer(0) => self.line_follows(rec, lead, last, 9999),
+            Value::Integer(_) => Ok(false),
+            _ => Ok(true),
         }
-        Ok(())
-    }
-
-    /// The state of Rec before a page trigger that may answer false, with its mark.
-    fn before_trigger(rec: &Rec) -> RecordState {
-        let rec = rec.borrow();
-        let mut before = rec.working_copy();
-        before.buffer_assumption = rec.buffer_assumption.clone();
-        before
     }
 
     /// Whether `never_run_update` inserts Rec where what the page's own code wrote decides, as if SetRecord had left Rec alone: on
@@ -115,7 +190,7 @@ impl Session {
     /// Nothing written, or a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into
     /// the page's table. Anything else is refused.
     fn saves_line_page_code_wrote(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
-        if st.borrow().unopened_fill == UnopenedFill::SavedNew {
+        if st.borrow().unopened.saved == UnopenedSave::Inserted {
             return unsupported(
                 "CurrPage.Update(true) or Update() of a page variable that never ran, after an Update that inserted its record \
                  (not pinned)",
@@ -138,7 +213,7 @@ impl Session {
             return Ok(false);
         }
         if !(numbers_it && self.declares_auto_split_key(st)) {
-            return unsupported(if st.borrow().unopened_fill == UnopenedFill::OwnTable {
+            return unsupported(if st.borrow().unopened.fill == UnopenedFill::OwnTable {
                 "CurrPage.Update(true) or Update() of a page variable that never ran, over a new record its code filled, in a shape \
                  the corpus does not pin (no AutoSplitKey or a numbered line, on a page no cell measures)"
             } else {
@@ -161,17 +236,14 @@ impl Session {
     /// The modify of `never_run_update`, of a record read from the database: OnModifyRecord, then the table's OnModify, also with
     /// nothing changed (al-runner issue 12825). Without a change and without either trigger nothing shows that it ran, as in
     /// corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerReads (`update-true` = `start end`).
-    fn never_run_modify(&mut self, st: &St, rec: &Rec, stored: &[Value], fresh: &[Value]) -> Result<(), Signal> {
+    fn never_run_modify(&mut self, st: &St, rec: &Rec, stored: &[Value]) -> Result<(), Signal> {
         let silent =
             !self.declares_or_ext_declares(st, "onmodifyrecord") && !self.declares_record_trigger(st, &["onmodify"]);
         if silent && Self::same_values(&rec.borrow().fields, stored) {
             return Ok(());
         }
         assume(Assumption::PageVarSetRecordAfterTableview);
-        let before = Self::before_trigger(rec);
-        if self.page_trigger_answer(st, "onmodifyrecord", vec![])? == Some(false) {
-            return self.save_answered_false(st, rec, fresh, before);
-        }
+        self.page_trigger_answer(st, "onmodifyrecord", vec![])?;
         self.ret_used = false;
         self.record_op(RecordOp::Modify, rec, &mut [Value::Boolean(true)])?;
         Ok(())
@@ -218,18 +290,21 @@ impl Session {
         if !pinned {
             assume(Assumption::PageVarSetRecordAfterTableview);
         }
-        let before = Self::before_trigger(rec);
         if numbered_here {
             rec.borrow_mut().fields[last] = Value::Integer(after + 10000);
         }
         if self.page_trigger_answer(st, "oninsertrecord", vec![Value::Boolean(below)])? == Some(false) {
-            return self.save_answered_false(st, rec, fresh, before);
+            return unsupported(
+                "OnInsertRecord answered false for the insert of CurrPage.Update of a page variable that never ran (not pinned)",
+            );
         }
         self.ret_used = false;
         self.record_op(RecordOp::Insert, rec, &mut [Value::Boolean(true)])?;
-        self.set_xrec(st);
-        if !pinned {
-            st.borrow_mut().unopened_fill = UnopenedFill::SavedNew;
+        // Only the pin's later line shows xRec after the insert (its BelowxRec).
+        if pinned {
+            self.set_xrec(st);
+        } else {
+            st.borrow_mut().unopened.saved = UnopenedSave::Inserted;
         }
         Ok(())
     }

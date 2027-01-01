@@ -1338,6 +1338,224 @@ codeunit 79708 "NB PVS Narrow Tests"
     end;
 }
 
+table 79709 "NB PVS Big"
+{
+    fields
+    {
+        field(1; "Doc"; Code[20]) { }
+        field(2; "Line"; BigInteger) { }
+        field(3; Note; Text[30]) { }
+    }
+    keys { key(PK; "Doc", "Line") { Clustered = true; } }
+}
+
+page 79716 "NB PVS Big Split"
+{
+    PageType = List;
+    SourceTable = "NB PVS Big";
+    AutoSplitKey = true;
+
+    procedure Fill()
+    begin
+        Rec.Doc := 'D';
+        Rec.Note := 'page';
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update(true);
+    end;
+}
+
+page 79717 "NB PVS Raise Proc List"
+{
+    PageType = List;
+    SourceTable = "NB PVS Row";
+
+    trigger OnInit()
+    begin
+        Error('raised in OnInit');
+    end;
+
+    procedure Ping(): Text
+    begin
+        exit('pong');
+    end;
+}
+
+page 79718 "NB PVS Raise Proc Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+
+    trigger OnInit()
+    begin
+        Error('raised in OnInit');
+    end;
+
+    procedure Ping(): Text
+    begin
+        exit('pong');
+    end;
+}
+
+page 79719 "NB PVS Maybe Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        if Rec.Name = 'no' then
+            exit(false);
+        Rec.Name := 'trigger';
+        exit(true);
+    end;
+}
+
+page 79720 "NB PVS Key Card"
+{
+    PageType = Card;
+    SourceTable = "NB PVS Row";
+
+    procedure Rename(K: Code[20])
+    begin
+        Rec."No." := K;
+    end;
+
+    procedure Save()
+    begin
+        CurrPage.Update();
+    end;
+}
+
+// The shapes the third review named: the head answers them as main does.
+codeunit 79709 "NB PVS Left Out Tests"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "NB PVS Row";
+
+    local procedure Add(K: Code[20])
+    begin
+        Row.Init();
+        Row."No." := K;
+        Row.Name := 'stored ' + K;
+        Row.Insert();
+    end;
+
+    local procedure Rows(): Text
+    var
+        T: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                T += Row."No." + '=' + Row.Name + ';';
+            until Row.Next() = 0;
+        exit(T);
+    end;
+
+    [Test]
+    procedure ListProcedureAfterARaisingOnInit()
+    var
+        List: Page "NB PVS Raise Proc List";
+    begin
+        asserterror List.Ping();
+        Error('CELL %1', List.Ping());
+    end;
+
+    [Test]
+    procedure CardProcedureAfterARaisingOnInit()
+    var
+        Card: Page "NB PVS Raise Proc Card";
+    begin
+        asserterror Card.Ping();
+        Error('CELL %1', Card.Ping());
+    end;
+
+    [Test]
+    procedure NeverWrittenOtherRecordAfterAPageWrite()
+    var
+        Blank: Record "NB PVS Other";
+        Card: Page "NB PVS Card";
+    begin
+        Card.SetName('page');
+        Card.SetRecord(Blank);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure NeverWrittenOtherRecordAfterOwnRecord()
+    var
+        Blank: Record "NB PVS Other";
+        Card: Page "NB PVS Card";
+    begin
+        Row.DeleteAll();
+        Add('A');
+        Card.SetRecord(Row);
+        Card.SetRecord(Blank);
+        Error('CELL %1', Card.Describe());
+    end;
+
+    [Test]
+    procedure KeyChangedToAnotherStoredRowThenUpdate()
+    var
+        Card: Page "NB PVS Key Card";
+    begin
+        Row.DeleteAll();
+        Add('B');
+        Add('A');
+        Card.SetRecord(Row);
+        Card.Rename('B');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure ModifyTriggerThatCanAnswerFalse()
+    var
+        Card: Page "NB PVS Maybe Card";
+    begin
+        Row.DeleteAll();
+        Add('A');
+        Card.SetRecord(Row);
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    // Main refuses the tests below. They stay the last ones.
+    [Test]
+    procedure DeletedRowThenUpdate()
+    var
+        Card: Page "NB PVS Key Card";
+    begin
+        Row.DeleteAll();
+        Add('A');
+        Card.SetRecord(Row);
+        Row.Delete();
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure BigIntegerLineThenUpdate()
+    var
+        Big: Record "NB PVS Big";
+        Split: Page "NB PVS Big Split";
+    begin
+        Split.Fill();
+        Split.Save();
+        Big.FindFirst();
+        Error('CELL %1', Big.Line);
+    end;
+}
+
 // Main refuses each test of this codeunit. It stays the last one, so that no other test runs after a refused one.
 codeunit 79704 "NB PVS Unrun Get Tests"
 {

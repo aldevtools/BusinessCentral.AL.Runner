@@ -39,7 +39,7 @@ impl Session {
         let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
         if built_here {
             // An OnInit that raises fails the test here, so the error is the assumption's too.
-            if let Err(raised) = self.construct_page(st) {
+            if let Err(raised) = self.construct_unopened(st) {
                 if !self.is_unopened_card(st) && matches!(raised, Signal::Error(_)) {
                     return unsupported("Page.GetRecord of a page that never ran (not pinned)");
                 }

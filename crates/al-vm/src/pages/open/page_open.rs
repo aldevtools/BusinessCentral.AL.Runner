@@ -190,15 +190,7 @@ impl Session {
                 s.editable_preset = preset;
             }
             drop(s);
-            if let Err(e) = r {
-                // The page stays unbuilt: the next SetTableView or GetRecord runs OnInit again (al-runner issue 12825).
-                if self.never_ran_page_var(st) {
-                    let mut s = st.borrow_mut();
-                    (s.instance, s.inited) = (None, false);
-                    s.ext_instances.clear();
-                }
-                return Err(e);
-            }
+            r?;
         }
         Ok(inst)
     }

@@ -89,7 +89,7 @@ impl Session {
         if self.is_unopened_card(st)
             && (self.declares_or_ext_declares(st, "oninit") || self.unopened_view_raises(st, r))
         {
-            self.construct_page(st)
+            self.construct_unopened(st)
                 .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
         }
         self.view_of_another_table(st, r)?;

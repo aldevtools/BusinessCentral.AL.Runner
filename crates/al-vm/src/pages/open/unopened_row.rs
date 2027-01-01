@@ -23,8 +23,23 @@ pub(in crate::pages) enum UnopenedFill {
     /// A record of another table, which Rec did not take (`slots_measured`, or two fields at one place differ in type): Rec is
     /// not BC's.
     NotTaken,
-    /// `CurrPage.Update` inserted Rec under the assumption. No cell measures a second `Update`.
-    SavedNew,
+}
+
+/// What `CurrPage.Update` saved under the assumption before the first run. No later SetRecord ends it: no cell measures a save
+/// after an insert, or an insert after a modify.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum UnopenedSave {
+    #[default]
+    None,
+    Modified,
+    Inserted,
+}
+
+/// What the calls before the first run did to the page's Rec.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) struct Unopened {
+    pub(in crate::pages) fill: UnopenedFill,
+    pub(in crate::pages) saved: UnopenedSave,
 }
 
 impl Session {
@@ -48,7 +63,7 @@ impl Session {
         if view {
             rec.filters = given.filters.clone();
         } else {
-            st.borrow_mut().unopened_fill = UnopenedFill::OwnTable;
+            st.borrow_mut().unopened.fill = UnopenedFill::OwnTable;
             rec.take_buffer(&given, Transfer::PageRun);
             Self::end_mark(&mut rec);
         }
@@ -75,8 +90,15 @@ impl Session {
         let one_type = copied
             .iter()
             .all(|&(t, f)| self.slots_of_one_type((table, t), (other, f)));
-        if !(one_type && self.slots_measured(table, given)) {
-            st.borrow_mut().unopened_fill = UnopenedFill::NotTaken;
+        let declared = self.engine.program.objects[table].table.as_ref().expect("table");
+        let past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
+            .filter(|&t| strict && !stored(table, t) && !declared.fields[t].flow_filter)
+            .collect();
+        // A record nobody wrote is measured only over a blank Rec whose slots all exist there.
+        let blank_over_blank =
+            past_end.is_empty() && Self::same_values(&rec.borrow().fields, &self.initial_fields(table));
+        if !(one_type && self.slots_measured(table, given) && (written || blank_over_blank)) {
+            st.borrow_mut().unopened.fill = UnopenedFill::NotTaken;
             // An earlier record that Rec took on the assumption leaves too: Rec is as if SetRecord had never filled it.
             if Self::holds_assumed_rec(rec) {
                 let mut rec = rec.borrow_mut();
@@ -89,15 +111,11 @@ impl Session {
         // A record nobody wrote hands over no value: Rec stays a blank record of its own table, which `CurrPage.Update` saves
         // once the page writes a field (al-runner issue 12825).
         let copied = if written { copied } else { Vec::new() };
-        st.borrow_mut().unopened_fill = if written {
+        st.borrow_mut().unopened.fill = if written {
             UnopenedFill::OtherTable
         } else {
             UnopenedFill::OwnTable
         };
-        let declared = self.engine.program.objects[table].table.as_ref().expect("table");
-        let past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
-            .filter(|&t| strict && !stored(table, t) && !declared.fields[t].flow_filter)
-            .collect();
         let mut fields = self.initial_fields(table);
         for (to, from) in copied {
             fields[to] = given.borrow().fields[from].clone();
@@ -257,7 +275,7 @@ impl Session {
             if rec.borrow().table != given.borrow().table {
                 return self.seed_from_other_table(st, &rec, &given);
             }
-            st.borrow_mut().unopened_fill = UnopenedFill::OwnTable;
+            st.borrow_mut().unopened.fill = UnopenedFill::OwnTable;
             let (mut rec, given) = (rec.borrow_mut(), given.borrow());
             Self::keep_own_values(st, &rec);
             Self::mark_changed(&mut rec, &given.fields);
@@ -290,7 +308,22 @@ impl Session {
         self.never_ran_page_var(st)
             && self.unopened_row_measured(st)
             && !st.borrow().cleared_by_error
-            && st.borrow().unopened_fill != UnopenedFill::NotTaken
+            && st.borrow().unopened.fill != UnopenedFill::NotTaken
+    }
+
+    /// Builds the page for the first SetTableView or GetRecord on a Page variable that never ran. On a Card an OnInit that
+    /// raises leaves the page unbuilt, so the next of these two calls runs it again
+    /// (corpus-pr3256:"LT NVV Tests"/OnInitRaises_GetRecordTwice, corpus-pr3256:"LT NVV Tests"/OnInitRaises_SetTableViewThenGetRecord).
+    /// After any other call, and on any other page type, the page stays as the raise left it.
+    pub(in crate::pages) fn construct_unopened(&mut self, st: &St) -> Result<(), Signal> {
+        let card = self.is_unopened_card(st);
+        let built = self.construct_page(st).map(|_| ());
+        if card && built.is_err() {
+            let mut s = st.borrow_mut();
+            (s.instance, s.inited) = (None, false);
+            s.ext_instances.clear();
+        }
+        built
     }
 
     /// A Page variable that never ran, of a Card: the only page type of the cells for an OnInit that `SetTableView` runs, an
