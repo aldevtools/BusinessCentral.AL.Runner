@@ -1641,6 +1641,9 @@ impl Session {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
+                    if self.clear_shared_elements(p, v, f)? {
+                        return Ok(Value::Null);
+                    }
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1732,6 +1735,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
             if let (Some(ir::Arg::Ref(p)), Some(Value::Array(a))) = (site.args.first(), values.first()) {
+                self.note_replacing(a, p, f);
                 // The type of a row is the one of its elements (`place_type`).
                 let element = match self.place_type(p, f) {
                     al_builtins::value::RtType::Array(_, element) => *element,
