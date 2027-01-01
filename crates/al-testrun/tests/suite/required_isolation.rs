@@ -66,6 +66,14 @@ fn run_with(src: &str, opts: RunOptions) -> Vec<(u32, String, Outcome)> {
 }
 
 fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
+    let opts = RunOptions {
+        strict_order: true,
+        ..Default::default()
+    };
+    assumptions_with(src, test, &opts)
+}
+
+fn assumptions_with(src: &str, test: &str, opts: &RunOptions) -> Vec<al_builtins::assumptions::Assumption> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -79,10 +87,7 @@ fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assump
         None,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions {
-            strict_order: true,
-            ..Default::default()
-        },
+        opts,
     );
     let r = rt.results().iter().find(|r| r.test == test);
     r.unwrap_or_else(|| panic!("no {test}")).assumptions.clone()
@@ -1136,4 +1141,72 @@ codeunit 50694 "D Starts"
         assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{reads}: {o:?}");
         assert_eq!(outcome(&o, "S2"), &Outcome::Pass, "{reads}: {o:?}");
     }
+}
+
+// The corpus CI script's two source-text rules (a test method that names a test runner, a `TestPermissions` attribute
+// on a test method) choose the leg on its route only: `--isolation required` keeps such a codeunit on the hub. The leg
+// shows in the place in the run: the hub runs its codeunits first, so a codeunit on the hub does not see what the later
+// hub codeunit `Writer` commits, and one runner 130450 runs does (the file header of corpus:"LT RQ Codeunit A",
+// lines 10-16).
+#[test]
+fn the_ci_script_text_rules_leave_the_property_route_alone() {
+    let reader = |id: u32, test: &str, attribute: &str, comment: &str| {
+        format!(
+            r#"
+codeunit {id} "Leg {test}"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    var Rows: Codeunit "Rows";
+    [Test] {attribute}
+    procedure {test}() begin
+        {comment}
+        if Rows.Count() <> 0 then Error('rows %1', Rows.Count());
+    end;
+}}
+"#
+        )
+    };
+    let src = [
+        reader(50700, "Named", "", "// Test Runner - Mgt.\n"),
+        reader(50701, "Attributed", "[TestPermissions(TestPermissions::Disabled)]", ""),
+        r#"
+codeunit 50702 "Leg Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    var Rows: Codeunit "Rows";
+    [Test] procedure Writer() begin Rows.Put('W'); end;
+}
+"#
+        .to_string(),
+    ]
+    .concat();
+    let property = run(&src, true);
+    for test in ["Named", "Attributed", "Writer"] {
+        assert_eq!(outcome(&property, test), &Outcome::Pass, "{property:?}");
+    }
+    let script = run_ci_script(&src);
+    for moved in ["Named", "Attributed"] {
+        assert_ne!(outcome(&script, moved), &Outcome::Pass, "{script:?}");
+    }
+    // Only the attribute rule has no pinned case: its tests are flagged, on the script's route alone.
+    let leg_marked = |test: &str, by_ci_script: bool| {
+        assumption_ids(&src, test, by_ci_script).contains(&"hub-method-permissions-leg")
+    };
+    assert!(leg_marked("Attributed", true));
+    assert!(!leg_marked("Named", true));
+    assert!(!leg_marked("Writer", true));
+    assert!(!leg_marked("Attributed", false));
+}
+
+fn assumption_ids(src: &str, test: &str, by_ci_script: bool) -> Vec<&'static str> {
+    let opts = RunOptions {
+        required_isolation: true,
+        hub_by_ci_script: by_ci_script,
+        strict_order: true,
+        ..Default::default()
+    };
+    assumptions_with(src, test, &opts).iter().map(|a| a.info().id).collect()
 }
