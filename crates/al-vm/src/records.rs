@@ -1273,13 +1273,10 @@ impl Session {
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
         let pk = Self::sql_key(rec, t, &row);
-        let company = if self.is_company_table(t) && !rec.borrow().temporary {
-            let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
-            self.before_company_row_delete(&name, run)?;
-            Some(name)
-        } else {
-            None
-        };
+        let of_a_company = self.is_company_row(t, rec.borrow().temporary);
+        if of_a_company {
+            self.before_company_row_delete(&row)?;
+        }
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
         // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
         // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
@@ -1299,8 +1296,8 @@ impl Session {
                     (None, Vec::new()),
                 );
                 self.media_after_delete(&cx, t, held, set_rule)?;
-                if let Some(name) = company {
-                    self.after_company_row_delete(&name);
+                if of_a_company {
+                    self.after_company_row_delete(&row);
                 }
                 // The platform deletes the user's User Property row with the User, after the
                 // OnBeforeDelete subscribers and before the OnAfterDelete ones
