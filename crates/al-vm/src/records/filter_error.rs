@@ -9,6 +9,13 @@
 
 use super::*;
 
+/// The reason of a date no Date filter reads, `bad` the failing value (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts).
+pub(crate) fn date_format_reason(bad: &str) -> String {
+    format!(
+        "The format of the Date '{bad}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+    )
+}
+
 impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).

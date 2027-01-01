@@ -519,8 +519,9 @@ fn option_non_member_neighbors() {
     src += "}\n";
     let o = run(&src);
     // The `|` and `<>` forms are pinned (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033); a caption names its member
-    // (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033), so `First` raises no error; the blank-first field and FieldRef.SetFilter rest on `option-caption-filter`
-    // (corpus PR 1861, format-evaluate/OptionEnumTextConversion.al:991, :1016).
+    // (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033), so `First` raises no error; the blank-first field is pinned
+    // (corpus:"LT OT Filter Tests"/FilterRecord_OptionNoOptionCaptionAndEnum), FieldRef.SetFilter on a field without OptionCaption rests on
+    // `option-caption-filter`.
     let outcome = |name: &str| get(&o, name);
     assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));
     assert_eq!(outcome("NotEqual"), ("Pass", &[][..]));
@@ -533,13 +534,8 @@ fn option_non_member_neighbors() {
             &[][..]
         )
     );
-    for name in ["BlankMember", "FieldRef"] {
-        assert_eq!(
-            outcome(name),
-            ("Pass", &[Assumption::OptionCaptionFilter][..]),
-            "{name}"
-        );
-    }
+    assert_eq!(outcome("BlankMember"), ("Pass", &[][..]));
+    assert_eq!(outcome("FieldRef"), ("Pass", &[Assumption::OptionCaptionFilter][..]));
     for name in ["LeadingBlank", "TrailingBlank", "Placeholder"] {
         refused(&o, name);
     }

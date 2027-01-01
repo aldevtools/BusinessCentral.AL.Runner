@@ -30,11 +30,12 @@ impl Session {
     }
 
     /// The tables a table NUMBER names, for `Evaluate` into a RecordId variable when no table has that text as its name or a
-    /// name that starts with it (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:98-262, assumption
-    /// `evaluate-record-id-table-number`): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
-    /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414 (:194). A decimal point, a
-    /// minus sign and zero name no table (:98, :144); a number no table has is `record_id_of_no_table`. It does not flag:
-    /// `evaluate_record_id_text` flags only the RecordId it makes from these tables (a key it rejects keeps main's clean No).
+    /// name that starts with it (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey): `97411`, `097411`, `+97411`, ` 97411 ` and `"97411"` name table 97411 (the
+    /// blanks and the quotes are gone before this); a table named `97414` wins over table 97414
+    /// (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Quoting). A decimal point, a minus sign and zero name no table
+    /// (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey `number decimal`,
+    /// corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Unknown `negative`, `zero`); a number no table has is
+    /// `record_id_of_no_table`.
     pub(crate) fn table_by_number(&self, name: &str) -> Vec<usize> {
         let digits = name.strip_prefix('+').unwrap_or(name);
         let Some(id) = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
@@ -70,14 +71,14 @@ impl Session {
         Some(LibraryValue::RecordIdNoTable(table_no))
     }
 
-    /// The tables whose name starts with `name` (any case), for a text that names no table exactly. One such table is that
-    /// table (N582EvalFieldRefUnused.al:147-148 `LT WA RecId R` with and without a key, :152-157). Several: BC took 97240
-    /// "LT WA RecId Row" for `LT WA RecId` over 97241 "LT WA RecId Two" (:149, :158-160), the table with the lowest id and the
-    /// first name alike; which rule it follows when the two differ is not pinned, and that case is refused. A text that is
-    /// longer than every table name it starts with names no table (:150 `name followed by text`, :161-164).
-    pub(crate) fn record_id_tables_by_prefix(&self, name: &str) -> Result<Vec<usize>, Signal> {
+    /// The table a text that names no table exactly reads: of the tables whose name starts with `name` (any case), the
+    /// one with the lowest id (N582EvalFieldRefUnused.al:147-148 `LT WA RecId R` with and without a key, :152-157;
+    /// :149, :158-160). Where that is not also the first by name, the pick rests on `evaluate-format-one-two` (corpus PR
+    /// 3064). A text that is longer than every table name it starts with names no table (:150 `name followed by text`,
+    /// :161-164).
+    pub(crate) fn record_id_tables_by_prefix(&self, name: &str) -> Vec<usize> {
         if name.is_empty() {
-            return Ok(Vec::new());
+            return Vec::new();
         }
         let heads = self.engine.program.objects.heads();
         let found: Vec<usize> = heads
@@ -90,20 +91,15 @@ impl Session {
             })
             .map(|(i, _)| i)
             .collect();
-        if found.len() < 2 {
-            return Ok(found);
-        }
         let by_id = found.iter().min_by_key(|i| heads[**i].id.unwrap_or(u32::MAX)).copied();
         let by_name = found
             .iter()
             .min_by_key(|i| heads[**i].name.to_ascii_lowercase())
             .copied();
-        match (by_id, by_name) {
-            (Some(a), Some(b)) if a == b => Ok(vec![a]),
-            _ => Err(Signal::unsupported(format!(
-                "Evaluate into a RecordId of `{name}`, a prefix of several table names whose lowest id is not the first name (not pinned)"
-            ))),
+        if by_id != by_name {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EvaluateFormatOneTwo);
         }
+        by_id.into_iter().collect()
     }
 }
 

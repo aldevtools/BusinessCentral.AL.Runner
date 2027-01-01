@@ -12,7 +12,9 @@
 //! Entry points: `read_blank_before_parts_turning_visible`, `before_action_body`,
 //! `read_hidden_parts_the_action_showed`, `note_hidden_part_found_visible`.
 
+use super::parts::LINK_GROUP;
 use super::*;
+use al_builtins::filter::{FieldFilter, FilterExpr};
 
 /// The page before an action's body ran, for the turn of a hidden part to visible (`Session::before_action_body`).
 #[derive(Default)]
@@ -335,13 +337,14 @@ impl Session {
     /// one in FactBoxes has no new line on BC (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`;
     /// the other shapes: assumption provider-empty-shows-no-row).
     pub(super) fn provider_passes(&self, host: &St, control: usize, st: &St) -> ProviderPass {
-        let (cursor, mode, started_or_typed) = {
+        let (cursor, mode, started_or_typed, reread_no_row) = {
             let s = st.borrow();
-            (s.cursor, s.mode, s.dirty || !s.placeholder_line)
+            (s.cursor, s.mode, s.dirty || !s.placeholder_line, s.update_reread_no_row)
         };
         if cursor == Cursor::Row || (cursor == Cursor::NewLine && started_or_typed) {
             ProviderPass::Row
-        } else if !page_of(&self.engine(), host).controls[control].factbox
+        } else if !reread_no_row
+            && !page_of(&self.engine(), host).controls[control].factbox
             && mode != PageMode::View
             && !self.says_editable_false(st)
             && self.has_repeater(st)
@@ -355,8 +358,14 @@ impl Session {
     /// A test call on a Provider part that stands on a row now (it saved or typed a line of its own) ends what its last
     /// read found.
     pub(super) fn forget_provider_loaded_no_row(&mut self, st: &St) {
-        if st.borrow().provider_loaded_no_row && self.standing_pass(st) == Some(ProviderPass::Row) {
-            st.borrow_mut().provider_loaded_no_row = false;
+        let remembers = {
+            let s = st.borrow();
+            s.provider_loaded_no_row || s.update_reread_no_row
+        };
+        if remembers && self.standing_pass(st) == Some(ProviderPass::Row) {
+            let mut s = st.borrow_mut();
+            s.provider_loaded_no_row = false;
+            s.update_reread_no_row = false;
         }
     }
 
@@ -611,15 +620,115 @@ impl Session {
     /// How often the blank line of part `st` reads, of the `runs` a part without a Provider reads: once in `area(FactBoxes)`,
     /// once for a part linked through a Provider without a row (corpus:"LT PV Provider Matrix" Provider_PageRun_OnRowWithoutLines,
     /// one `detail-row()`), but all `runs` for an editable part of the Content area whose Provider passes no row (assumption
-    /// provider-empty-shows-no-row).
+    /// provider-empty-shows-no-row). Once also for a part that follows a list off its gone row (assumption `testpage-row-reread`,
+    /// V2MidTargetWithoutLines).
     pub(super) fn blank_line_runs(&self, st: &St, runs: usize) -> usize {
-        if self.chain_part_in_factbox(st) {
+        if self.pages.leaving_gone_row || self.chain_part_in_factbox(st) {
             return runs.min(1);
         }
         match self.linked_provider_passes(st) {
             Some((_, _, ProviderPass::NoRow)) if !self.says_editable_false(st) => runs,
             Some((_, _, ProviderPass::NoRow | ProviderPass::OwnNewLine)) => runs.min(1),
             _ => runs,
+        }
+    }
+
+    /// The fields of part `st`'s link while the link stands for "the Provider passes no row" (`link_filters`): the filter that
+    /// matches nothing is the runner's own, BC sets no link filter then. `None` for every other part, and while the part still
+    /// holds the link of the Provider row before. The part keeps "no row" until its link is built again, also when the
+    /// Provider stands on a row already. Measured on a top-level Document or Card host that declares the chain itself.
+    pub(super) fn link_without_provider_row(&self, st: &St) -> Option<Vec<usize>> {
+        if !st.borrow().link_names_no_row {
+            return None;
+        }
+        let matches_nothing = self
+            .page_rec(st)
+            .borrow()
+            .filters
+            .iter()
+            .any(|f| f.group == LINK_GROUP && matches!(&f.expr, FilterExpr::Or(terms) if terms.is_empty()));
+        let (host, idx, _) = self.linked_provider_passes(st)?;
+        let object = host.borrow().object as usize;
+        let measured_host = host.borrow().host.is_none()
+            && matches!(
+                self.engine.object_facts[object].page_type,
+                Some(ir::PageType::Document | ir::PageType::Card)
+            )
+            && !self.any_chain_part(&host, |_, extension, _| extension);
+        if !(matches_nothing && measured_host && self.measured_part_without_provider_row(st, &host, idx)) {
+            return None;
+        }
+        st.borrow().ran_without_provider_row.set(true);
+        let engine = self.engine();
+        let link = page_of(&engine, &host).controls[idx].part_link.as_ref()?;
+        Some(
+            link.entries
+                .iter()
+                .map(|e| match e {
+                    ir::LinkEntry::Field(f, _) | ir::LinkEntry::FieldFilter(f, _) | ir::LinkEntry::Filter(f, _) => *f,
+                })
+                .collect(),
+        )
+    }
+
+    /// The linked parts `link_without_provider_row` covers: a ListPart with `Editable = false` or with any of
+    /// `InsertAllowed`, `ModifyAllowed`, `DeleteAllowed` false (BC answers the same for one, two and all three, as
+    /// Microsoft's page "Workflow Response FactBox" says all three) or a CardPart, without an action and without
+    /// a control trigger. BC runs OnAfterGetRecord before an action's body there and OnNewRecord and
+    /// OnAfterGetCurrRecord after it, which the runner does not. In the Content area only under a host that is not new: the
+    /// part's first read there runs OnAfterGetCurrRecord once more than BC does.
+    fn measured_part_without_provider_row(&self, st: &St, host: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let part_type = match self.engine.object_facts[st.borrow().object as usize].page_type_lower() {
+            "listpart" => {
+                self.says_editable_false(st)
+                    || ["InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
+                        .iter()
+                        .any(|p| self.page_property_is(st, p, "false"))
+            }
+            "cardpart" => true,
+            _ => false,
+        };
+        let runs_only_page_triggers = page_of(&engine, st)
+            .controls
+            .iter()
+            .all(|c| c.kind != ir::ControlKind::Action && c.triggers.is_empty() && c.ext_triggers.is_empty());
+        part_type && runs_only_page_triggers && (page_of(&engine, host).controls[idx].factbox || !host.borrow().draft)
+    }
+
+    /// The AL code of a part whose Provider passes no row sees no link filter: `GetFilter`, `GetRangeMax`, `Count` and every
+    /// other reader answer as without a link. The link goes off Rec while the code runs (`page_call`), as a tree page's cut
+    /// does, and comes back with `restore_link_without_provider_row`.
+    /// `runs_al` says whether AL code runs while the link is off; only then does the test pass through the assumption.
+    pub(super) fn hide_link_without_provider_row(
+        &self,
+        st: &St,
+        runs_al: bool,
+    ) -> Option<(Vec<usize>, Vec<FieldFilter>)> {
+        if !self.has_source(st) {
+            return None;
+        }
+        let fields = self.link_without_provider_row(st)?;
+        if runs_al {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderNoRowPartRunsNoFind);
+        }
+        let rec = self.page_rec(st);
+        let link = rec
+            .borrow()
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .cloned()
+            .collect();
+        self.replace_link_filters(st, &fields, Vec::new());
+        Some((fields, link))
+    }
+
+    pub(super) fn restore_link_without_provider_row(&self, st: &St, link: Option<(Vec<usize>, Vec<FieldFilter>)>) {
+        if let Some((fields, link)) = link
+            && st.borrow().instance.is_some()
+        {
+            self.replace_link_filters(st, &fields, link);
         }
     }
 
@@ -644,6 +753,14 @@ impl Session {
             return Ok(before);
         }
         for (i, c) in Self::open_parts_with_hidden(st) {
+            // A sourceless part hidden at the open: whether it has shown from the open to this action, and whether it has
+            // shown at all (`no_source_part_row_triggers.rs`).
+            if !self.has_source(&c) && !self.runs_record_triggers(&c) {
+                let visible = matches!(self.control_visible(st, i), Ok(true));
+                let mut part = c.borrow_mut();
+                part.shown_since_open |= visible || part.seen_visible;
+                part.seen_visible &= visible;
+            }
             if !self.part_eliminated(st, i) && self.runs_record_triggers(&c) {
                 let visible = self.control_visible(st, i)?;
                 c.borrow_mut().seen_visible |= visible;
@@ -820,6 +937,10 @@ impl Session {
         }
         for (i, c) in parts {
             let hidden = st.borrow().hidden_parts.iter().any(|(_, h)| Rc::ptr_eq(h, c));
+            if opening && hidden && !self.has_source(c) && !self.runs_record_triggers(c) {
+                let visible = matches!(self.control_visible(st, *i), Ok(true));
+                c.borrow_mut().seen_visible = visible;
+            }
             if !hidden || !(opening || c.borrow().open) || !self.runs_record_triggers(c) {
                 continue;
             }

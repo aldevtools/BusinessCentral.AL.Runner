@@ -67,11 +67,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0537",
-        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page of the same app from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page, of any app, from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009 and 6400-6401 of corpus pull request 3250, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
         "AL0577",
-        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+        "a view, of a page or added by a page extension or page customization of a page of any app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009 and 6400-6401 of corpus pull request 3250, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
         "AL0404",
@@ -168,7 +168,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0305",
-        "an object name over 30 characters (codeunit, table, page, report, query, xmlport, table/page/report extension, profile) or over 20 (permission set)",
+        "an object name over 30 characters (codeunit, table, page, report, query, xmlport, table/page/report extension, profile) or over 20 (permission set); a CDS table is exempt up to 118",
     ),
     (
         "AL0135",
@@ -303,7 +303,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0185",
-        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: corpus pull request 1786 (IxMultiExtends*.al)); any other missing object is not decided.",
+        "reported only for the platform table Integer named bare by a Record variable or a report data item of a file in a namespace without `using System.Utilities;` (`platform_integer_without_using`: cases 2081, 2082), for a variable of a codeunit type nobody declares (`unknown_codeunit_variables`: case 0213), for a TestRequestPage parameter typed on a name no report has (`test_request_pages_of_no_report`: case 2513), and for a procedure variable of an enum type named by a name no app declares or declared once, in a sibling namespace of the file's own app (`enum_variables`: case 0214; al-runner issue 7921, assumption `enum-plain-name-outside-namespace`); a base of an interface's `extends` list that no app declares or that is no interface (`interface_extends`: corpus pull request 1786 (IxMultiExtends*.al)); for a codeunit publisher named by a `Report::` constant when no codeunit has the report's id (`subscriber_constant`: case 6331, corpus pull request 3116); any other missing object is not decided.",
     ),
     (
         "AL0240",
@@ -663,6 +663,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         }
         subscriber_publishers(ws, oi, &obj, &mut out);
         subscriber_publisher_id::check(ws, oi, &obj, &mut out);
+        subscriber_constant::check(ws, oi, &obj, &mut out);
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
@@ -1138,6 +1139,7 @@ fn xmlport_elements(
 /// AL0161. A page customization names a variable of the page it customizes in the `Editable` expression of a
 /// `modify` (corpus 0865); it has no access to the page's variables. Other properties are not judged.
 fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    let _rests_on = Assumption::PageMemberRules;
     let Some(page) = ws.base_page(oi) else { return };
     let page_ast = ws.object_ast(page);
     fn walk(
@@ -1158,6 +1160,8 @@ fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, ou
                         && !name.is_empty()
                         && name.chars().all(|c| c.is_alphanumeric() || c == '_')
                         && crate::base_access::declares_var(page, name)
+                        // A protected one is reached (corpus pull request 3250, assumption `page-member-rules`).
+                        && !page.protected_var_decls().any(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
                     {
                         push(
                             out,
@@ -1406,6 +1410,11 @@ const AL0305_LIMIT: usize = 30;
 /// corpus:"LT Y12 PermSet Name Length": 21 to 30 compile; al-runner issue 6445).
 const AL0305_PERMISSION_SET_LIMIT: usize = 20;
 
+/// A `TableType = CDS` table has no AL0305: alc (16.2, 17.0, 18.1, 30.0) compiles a quoted name of up to 118
+/// characters, no other TableType and no table extension (al-runner issue 12597). From 119 alc answers AL0304, which
+/// this list does not judge, so such a name keeps AL0305.
+const AL0305_CDS_TABLE_LIMIT: usize = 118;
+
 /// The name limit AL0305 applies to an object type, where a case pins it: codeunits (0055, 2115, 2120, 2121), tables
 /// (2122), pages (2123), reports (2124), queries (2125), xmlports (2126), table, page and report extensions
 /// (2127-2129), profiles (2130) and permission sets (2131). Enums have no such limit (2132's comment, and
@@ -1435,16 +1444,21 @@ fn long_object_names(ws: &Workspace, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let Some(mut limit) = name_limit(o.kind) else { continue };
+        let property_is = |name: &str, value: &str| {
+            ws.object_ast(oi)
+                .properties()
+                .any(|p| p.name().eq_ignore_ascii_case(name) && p.value_text().trim().eq_ignore_ascii_case(value))
+        };
         // The 20-character limit holds only with an explicit `Assignable = true` (case 2131); without it the limit is 30
         // (cases 2333, 2334; issue 6445).
-        if o.kind == ObjKind::PermissionSet
-            && !ws.object_ast(oi).properties().any(|p| {
-                p.name().eq_ignore_ascii_case("Assignable") && p.value_text().trim().eq_ignore_ascii_case("true")
-            })
-        {
+        if o.kind == ObjKind::PermissionSet && !property_is("Assignable", "true") {
             limit = AL0305_LIMIT;
         }
-        if o.name.chars().count() <= limit {
+        let length = o.name.chars().count();
+        if o.kind == ObjKind::Table && length <= AL0305_CDS_TABLE_LIMIT && property_is("TableType", "CDS") {
+            continue;
+        }
+        if length <= limit {
             continue;
         }
         push(
@@ -2788,6 +2802,7 @@ mod page_layout_properties;
 mod page_views;
 mod permissions_property;
 mod scope_verbatim;
+mod subscriber_constant;
 mod subscriber_publisher_id;
 mod subscriber_var_param;
 mod table_extension_properties;

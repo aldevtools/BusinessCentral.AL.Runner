@@ -35,7 +35,8 @@ Rules, in this order:
      texts and assumption ids that the change removes, edits or whose condition it edits. A test names it when one of its strings holds a part of it between two {} holes,
      or is held by it. The map ranks these tests low, because most tests of a program run the function that refuses.
   7. It builds the al-test-cli programs (OWN) and, when the diff touches a crate of CRATE_PROGRAMS, the programs listed
-     there: all of al-vm's and the runner's suite for al-vm, al-testrun's unit tests and suite for al-testrun. Only these
+     there: all of al-vm's and the runner's suite for al-vm, al-testrun's unit tests and suite for al-testrun, al-builtins'
+     unit tests for al-builtins (all of them run, IF_BUILT: the map does not measure them yet). Only these
      are ranked. A test of another program (IF_BUILT, a changed test file) runs only when the diff touches its crate and
      the program is already built from these sources.
   8. A file that is not Rust, or a Rust fixture, executes in no function. Its readers are searched in the Rust sources
@@ -63,9 +64,10 @@ FILE_WEIGHT = 0.3
 # Every entry here costs its seconds on every run: add one only for a test that failed without executing changed code.
 OWN = [("al-test-cli", t) for t in ("lib", "suite", "outside_session_state")]
 # Rule 7: the programs of a crate whose tests see a change there first. al-testrun's suite runs AL through the VM.
-VM = [("al-vm", t) for t in ("lib", "base_access_refused", "dotnet", "host", "language", "pages_ui", "reporting",
-                             "session_born_restricted", "store")]
-CRATE_PROGRAMS = {"al-vm": VM + [("al-testrun", "suite")], "al-testrun": [("al-testrun", "lib"), ("al-testrun", "suite")]}
+VM = [("al-vm", t) for t in ("lib", "base_access_refused", "dotnet", "host", "language", "left_stamp_globals", "pages_ui",
+                             "reporting", "session_born_restricted", "store")]
+CRATE_PROGRAMS = {"al-vm": VM + [("al-testrun", "suite")], "al-testrun": [("al-testrun", "lib"), ("al-testrun", "suite")],
+                  "al-builtins": [("al-builtins", "lib")]}
 CRATE_BUDGET = 60  # seconds, a budget of their own, so that the al-test-cli selection keeps its whole budget
 TEXT_MIN, TEXT_MAX = 20, 300  # a shorter string names no refusal; a longer one in a test is AL source
 NEAR = 10  # lines around a changed line that can hold the refusal whose condition it is
@@ -87,6 +89,7 @@ IF_BUILT = [
     # Tests of memory use and of the build's identity: any change can move them, no function names them.
     ("alrunner-cli", "cli", "memory::"),
     ("al-testrun", "lib", "compile_cache::build_identity_tests::"),
+    ("al-builtins", "lib", ""),
 ]
 # Rule 8, the suite modules that read a kind of file without naming the file: they walk a folder, or join its parts.
 # A row with no module means: only the readers that the search finds. So a text file or script that no source names is

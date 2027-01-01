@@ -25,8 +25,12 @@ pub fn markdown(r: &Report) -> String {
         String::new()
     };
     let inherited = al_builtins::assumptions::inherited_summary().map_or_else(String::new, |l| format!("  - {l}\n"));
+    let measured = r
+        .measured_server
+        .as_ref()
+        .map_or_else(String::new, |l| format!("  - {l}\n"));
     format!(
-        "- {version}{} passed{flagged}, {} failed, {} not run of {} ({:.1}%){time}\n{inherited}",
+        "- {version}{} passed{flagged}, {} failed, {} not run of {} ({:.1}%){time}\n{inherited}{measured}",
         c.pass,
         c.fail,
         c.not_run,
@@ -172,6 +176,17 @@ mod tests {
         assert_eq!(
             markdown(&r),
             "- BC 29.0: 1 passed, 1 failed, 1 not run of 3 (33.3%), 18.75 s\n"
+        );
+    }
+
+    #[test]
+    fn markdown_names_a_measured_value_that_al_runner_does_not_answer() {
+        let mut r = build(&oracle(), &areas, &outcome);
+        r.measured_server = crate::measured_server::report_line("FIN");
+        assert_eq!(
+            markdown(&r),
+            "- 1 passed, 1 failed, 1 not run of 3 (33.3%)\n  \
+             - measured server value FIN, al-runner answers NAV (issue 12168)\n"
         );
     }
 

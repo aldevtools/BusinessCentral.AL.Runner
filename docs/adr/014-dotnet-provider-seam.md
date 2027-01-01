@@ -164,6 +164,8 @@ block names an assembly and a type. At run time `NavAutomationHelper` calls
   extracted artifact is on disk, the assembly a type names and the service-tier
   assemblies it references are fetched by range from the platform artifact
   into `<cache>/artifacts/<build>/service` on first use (`al_deps::service_tier`).
+  The build of the run is decided in one place (`alrunner-cli/src/run_build.rs`), also
+  when every package is on disk (al-runner issue 10235).
 - **Compile time.** Compilation never starts the sidecar. AL0296 (Cloud target
   uses `DotNet`) is checked from `app.json`, for apps we compile that are not
   Microsoft's. AL0185 (type missing) is **not** reproduced statically. BC would
@@ -378,6 +380,15 @@ before a request is sent. Every refusal names the type or member and the rule.
   `Microsoft.Dynamics.Nav.Server.runtimeconfig.json`, and refuses every DotNet
   call when it cannot be read (`al-deps/src/service_runtime.rs`). The table by
   BC major stays for runs without a service tier, such as corpus runs.
+
+  Note (2026-12-31, al-runner issue 12727): a fetched tier whose runtime
+  configuration cannot be had (downloading off, the build withdrawn from the
+  feed, or the download failing after its retries) takes the major of the
+  nearest known build (`al_version::nearest_service_runtime`), as a flagged
+  pass (`dotnet-version-inherits-nearest-measured`); so does a run that may load
+  another build's assemblies in this state. A configuration that is read and
+  is wrong, a damaged cached index, and an extracted service folder still
+  refuse.
 - BCL behaviour that depends on the host OS (`System.Drawing`, file paths,
   certificates) can differ from Windows. Known cases are refused by name.
 - The same sidecar and the same inputs give the same outputs, except where

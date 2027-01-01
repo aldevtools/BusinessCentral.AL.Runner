@@ -471,7 +471,7 @@ impl Session {
                 return Err(e);
             }
         };
-        let result = self.call(object, routine, instance, args);
+        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }
@@ -573,12 +573,12 @@ impl Session {
             ));
         }
         if !scope.handlers.iter().any(|h| h.kind == UiKind::FilterPage) {
-            self.last_error = AlError {
+            self.replace_last_error(AlError {
                 message: "Unhandled UI: FilterPage 9598".into(),
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            };
+            });
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);

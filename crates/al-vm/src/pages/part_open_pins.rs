@@ -3,24 +3,25 @@
 //! part, their tables, every procedure their code calls at any depth, the routes the tests opened the host on, the part's
 //! `CurrPage.Update` asks of the open read and the host's stored rows. Review of runner PR 10509 (round 2, H2 and H3): a gate on
 //! trigger names served parts whose OnOpenPage set another key or filter, procedures that replaced the rows before the ask,
-//! three host rows, a SubPageView without a link and combinations of a route and asks no cell made.
+//! three host rows, a SubPageView without a link and combinations of a route and asks no cell made. The one line left out
+//! of the comparison is the OnOpenPage of a cell with `own_open_page`: there, where it left Rec decides, not its body
+//! (probe PRs 2747 and 2838).
 //!
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, pinned) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, pinned) and probe PR 2071
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, merged, not yet in the pin), each the same on every supported major. Name slots: `«T»` the host's
-//! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
-//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`), after
-//! an earlier open of the host or with none (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, merged, not yet in the pin,
-//! codeunit 69904 "PAG CF Cold Open Tests"). The calls after it are those of probe PR 2747
+//! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. A find part
+//! whose OnOpenPage left Rec on a row asks `=>` at its open read too (`open_cell_first_read_forward`; probe PRs 2071, 2694 and
+//! 2747, merged, not yet in the pin). The calls after it are those of probe PR 2747
 //! (pages/parts/PartOpenReadsTwiceAfterMoves.al, merged, not yet in the pin), probe PR 2768
 //! (pages/parts/PartOpenReadsTwiceAfterHostCalls.al, merged, not yet in the pin) and probe PR 2790
-//! (pages/parts/PartOpenReadsTwiceAfterMisses.al, open).
+//! (pages/parts/PartOpenReadsTwiceAfterMisses.al, merged, not yet in the pin).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).
 
-use super::pinned_body::{Callees, Names, callees_deep_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_deep_are, page_is, page_lines, table_is};
 use super::*;
 
 /// How a measured cell's part reads at the open, after its open read.
@@ -33,10 +34,14 @@ pub(super) enum OpenRead {
     SecondHostMoves,
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
-    /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`).
-    /// The calls measured after it, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
+    /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`),
+    /// on the three opens whose calls after it were measured. Those, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); a close after any other call is refused.
     ForwardSecond,
+    /// As `ForwardSecond`, on the cells whose calls after it are the part's moves and the host's OK (probe PRs 2747 and
+    /// 2838 `OpenEdit_Card_FindFirst_{PartNext,PartPrevious}_Close`, `OpenEdit_Card_FindFirst_HostOK`): after any other
+    /// call the close reads nothing, as with one read.
+    ForwardPartMoves,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
@@ -54,13 +59,16 @@ enum Route {
 struct Open {
     route: Route,
     asks: &'static [bool],
-    rows: i32,
+    /// The host's stored rows; `None`: any count.
+    rows: Option<i32>,
 }
 
 /// One measured host with its part.
 struct Cell {
     host: &'static [&'static str],
     part: &'static [&'static str],
+    /// The part also declares an OnOpenPage, of any body; its other lines are `part`'s.
+    own_open_page: bool,
     callees: &'static [&'static str],
     opens: &'static [Open],
     read: OpenRead,
@@ -69,12 +77,12 @@ struct Cell {
 const OPEN_EDIT: Open = Open {
     route: Route::OpenEdit,
     asks: &[false],
-    rows: 1,
+    rows: Some(1),
 };
 const OPEN_VIEW: Open = Open {
     route: Route::OpenView,
     asks: &[false],
-    rows: 1,
+    rows: Some(1),
 };
 
 /// The cells. Corpus PR 2007 `OpenEdit_Open_PartReadsTwice` (:789). Probe PR 2050: `OpenEdit_Open_PartReadsTwice` and
@@ -90,6 +98,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: RH_HOST,
         part: RH_PART,
+        own_open_page: false,
         callees: RH_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
@@ -97,18 +106,19 @@ const CELLS: &[Cell] = &[
     Cell {
         host: LIST_PLUS_HOST,
         part: FIND_PART,
+        own_open_page: false,
         callees: FIND_CALLEES,
         opens: &[
             OPEN_EDIT,
             Open {
                 route: Route::OpenEdit,
                 asks: &[false],
-                rows: 2,
+                rows: Some(2),
             },
             Open {
                 route: Route::OpenEdit,
                 asks: &[false],
-                rows: 3,
+                rows: Some(3),
             },
         ],
         read: OpenRead::SecondHostMoves,
@@ -116,18 +126,19 @@ const CELLS: &[Cell] = &[
     Cell {
         host: LIST_PLUS_HOST,
         part: FIND_PART,
+        own_open_page: false,
         callees: FIND_CALLEES,
         opens: &[
             OPEN_VIEW,
             Open {
                 route: Route::OpenEdit,
                 asks: &[true],
-                rows: 1,
+                rows: Some(1),
             },
             Open {
                 route: Route::OpenEdit,
                 asks: &[false, false],
-                rows: 1,
+                rows: Some(1),
             },
         ],
         read: OpenRead::Second,
@@ -135,6 +146,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: CARD_HOST,
         part: FIND_PART,
+        own_open_page: false,
         callees: FIND_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Second,
@@ -142,6 +154,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: PLAIN_HOST,
         part: PLAIN_PART,
+        own_open_page: false,
         callees: PLAIN_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Plain,
@@ -149,6 +162,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: LIST_PLUS_HOST,
         part: EMPTY_PART,
+        own_open_page: false,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
@@ -156,6 +170,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: OWN_AFTER_HOST,
         part: FIND_PART,
+        own_open_page: false,
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
@@ -163,15 +178,17 @@ const CELLS: &[Cell] = &[
     Cell {
         host: OWN_BEFORE_HOST,
         part: FIND_PART,
+        own_open_page: false,
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
     },
-    // Probe PR 2747 measured each call after the second read on these three opens; the other routes and row counts it
-    // measured for the open and Close alone, so they are not here.
+    // Probe PR 2747 measured each call after the second read on these three opens, the host's moves among them; the other
+    // routes and row counts are the `ForwardPartMoves` cells below.
     Cell {
         host: CARD_HOST,
         part: FIRST_PART,
+        own_open_page: false,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
         read: OpenRead::ForwardSecond,
@@ -179,6 +196,7 @@ const CELLS: &[Cell] = &[
     Cell {
         host: LIST_PLUS_HOST,
         part: FIRST_PART,
+        own_open_page: false,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::ForwardSecond,
@@ -186,11 +204,95 @@ const CELLS: &[Cell] = &[
     Cell {
         host: CARD_HOST,
         part: GET_PART,
+        own_open_page: false,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
         read: OpenRead::ForwardSecond,
     },
+    // Any host row count, either host and route, however the OnOpenPage left Rec on its row without naming `Pos` (probe PR
+    // 2747, and 2838 `OpenEdit_{Card,Plus}_FindFirst_{Two,Ten}HostRows`, `OpenView_Card_{Assigned,Changed,Marked}Rec_Close`);
+    // after the part's own ask only as `Cell::measured_own_update` says.
+    Cell {
+        host: CARD_HOST,
+        part: FIND_PART,
+        own_open_page: true,
+        callees: EMPTY_CALLEES,
+        opens: &[any_rows(Route::OpenEdit), any_rows(Route::OpenView)],
+        read: OpenRead::ForwardPartMoves,
+    },
+    Cell {
+        host: LIST_PLUS_HOST,
+        part: FIND_PART,
+        own_open_page: true,
+        callees: EMPTY_CALLEES,
+        opens: &[any_rows(Route::OpenEdit), any_rows(Route::OpenView)],
+        read: OpenRead::ForwardPartMoves,
+    },
+    // A part with no rows (`OpenView_Card_NoRowsPart_Close`): the `=><` open read, then the second read.
+    Cell {
+        host: CARD_HOST,
+        part: NO_ROWS_PART,
+        own_open_page: false,
+        callees: EMPTY_CALLEES,
+        opens: &[OPEN_VIEW],
+        read: OpenRead::ForwardPartMoves,
+    },
+    // The part's procedure that asks what the test set, on either host and route (probe PRs 2747
+    // `OpenView_Card_FindFirstKeepRows_*_Close` and 2838 `{OpenEdit_Card,OpenView_Plus,OpenEdit_Plus}_AskPart_Close`; its
+    // `Update(true)` and two Updates with the rows deleted are corpus:"PAG OR Open Read Tests"/OpenEdit_UpdateTrue_PartReadsTwice
+    // and OpenEdit_TwoUpdates_PartReadsTwice).
+    Cell {
+        host: CARD_HOST,
+        part: FIND_PART,
+        own_open_page: true,
+        callees: FIND_CALLEES,
+        opens: ASKS_THE_TEST_SET,
+        read: OpenRead::ForwardPartMoves,
+    },
+    Cell {
+        host: LIST_PLUS_HOST,
+        part: FIND_PART,
+        own_open_page: true,
+        callees: FIND_CALLEES,
+        opens: ASKS_THE_TEST_SET,
+        read: OpenRead::ForwardPartMoves,
+    },
 ];
+
+impl Cell {
+    /// The one cell that measured a part whose OnOpenPage asked its own `Update(false)`, by OpenView with one host row
+    /// alone (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
+    fn measured_own_update(&self) -> bool {
+        self.host == CARD_HOST && self.part == FIND_PART && self.callees == EMPTY_CALLEES
+    }
+}
+
+const fn any_rows(route: Route) -> Open {
+    Open {
+        route,
+        asks: &[false],
+        rows: None,
+    }
+}
+
+/// The asks of the procedure the test sets. `Update(true)` and two `Update(false)` were measured on a Card by OpenView and a
+/// ListPlus by OpenEdit, one `Update(false)` on both hosts by both routes: a chain serves every pair.
+const ASKS_THE_TEST_SET: &[Open] = &[
+    any_rows(Route::OpenEdit),
+    any_rows(Route::OpenView),
+    asking(Route::OpenEdit, &[true]),
+    asking(Route::OpenView, &[true]),
+    asking(Route::OpenEdit, &[false, false]),
+    asking(Route::OpenView, &[false, false]),
+];
+
+const fn asking(route: Route, asks: &'static [bool]) -> Open {
+    Open {
+        route,
+        asks,
+        rows: None,
+    }
+}
 
 impl Session {
     /// The cell top-level host `host` and its part `part` are, opened on the route and asked `asks` at the open read, with
@@ -210,46 +312,83 @@ impl Session {
         Ok(self.cell_opened(host, part, asks, host_own)?.map(|c| c.read))
     }
 
-    /// Whether the part's open read of `part`, about to start, asks `OnFindRecord('=>')` as its cell measured: the part is
-    /// at its first fill, its host's only part, and the host's first OnAfterGetRecord asked its Update as in the cell, the
-    /// host asking none of its own (`cell_opened`). The part's OnOpenPage left Rec on a row and the ask's procedure then
-    /// deleted the rows (probe PR 2071 `OpenView_CardHost_PartFindFirst`, `OpenEdit_ListPlus_PartFindFirst`
-    /// `O28;U(G);F(=>)=Y:30;...`, `OpenView_CardHost_PartGetDay29` `O29;...`). It is gated on the cell's source text, as this
-    /// assumption's other cells are. What seems to decide in BC is that OnOpenPage left Rec on a row: an OnOpenPage with
-    /// FindLast or only Insert, and a procedure that keeps the rows, ask `=>` too, and a part with no rows asks `=><` (probe
-    /// PR 2747); those keep main's answer until a follow-up gates on that state. Under `openedit-part-second-read` until the
-    /// probes are pinned. No earlier open of the host is a fact of this: probe PR 2694
-    /// `OpenView_CardHost_PartFindFirst_Cold`, `OpenView_CardHost_PartGetDay29_Cold`,
-    /// `OpenEdit_ListPlus_PartFindFirst_Cold` log the same.
+    /// Whether the part's open read of `part`, about to start, asks `OnFindRecord('=>')`: its OnOpenPage left Rec on a row,
+    /// on the host and part of a measured cell opened on a measured route. How it got there does not matter (probe PRs 2071,
+    /// 2694 and 2747, FindFirst, Get, FindLast and Insert alike, `O28;U(G);F(=>)=Y:30;...`), nor the host's kind or rows,
+    /// what the host asks or whether the rows are still there (`OpenView_Card_FindFirstKeepRows_NoUpdate_Close`). A part
+    /// that asked an Update of its own asks `=>` only as `Cell::measured_own_update` says. A part with no rows asks `=><`
+    /// (`OpenView_Card_NoRowsPart_Close`).
     pub(super) fn open_cell_first_read_forward(&mut self, part: &St) -> Result<bool, Signal> {
         let Some((host, idx)) = (part.borrow().host.as_ref()).and_then(|(h, i)| h.upgrade().map(|h| (h, *i))) else {
             return Ok(false);
         };
-        if part.borrow().part_first_fill.is_none() {
+        if part.borrow().part_first_fill.is_none()
+            || !part.borrow().onopenpage_left_a_row
+            || Self::only_part_asked(&host.borrow(), &[(idx, false)]).is_none()
+            || !self.rec_view_is(part, 0)
+        {
             return Ok(false);
         }
-        let asks: Vec<bool> = {
-            let h = host.borrow();
-            let Some((asks, false)) = h.open_read_asks.host_read_asks() else {
-                return Ok(false);
-            };
-            if Self::only_part_asked(&h, asks).is_none_or(|(i, _)| i != idx) {
+        let Some(route) = Self::cell_route(&host, part) else {
+            return Ok(false);
+        };
+        let own = part.borrow().onopenpage_asked_one_update;
+        if own {
+            let host_rec = self.page_rec(&host);
+            if route != Route::OpenView || self.stored_rows_passing(&host_rec, Vec::new())? != 1 {
                 return Ok(false);
             }
-            asks.iter().map(|(_, save)| *save).collect()
-        };
-        let forward = self
-            .cell_opened(&host, part, &asks, false)?
-            .is_some_and(|c| c.read == OpenRead::ForwardSecond);
+        }
+        let forward = (CELLS.iter()).any(|c| {
+            (!own || c.measured_own_update())
+                && c.opens.iter().any(|o| o.route == route)
+                && self.cell_objects_are(&host, part, c)
+        });
         if forward {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
         }
         Ok(forward)
     }
 
+    /// At the open of part `child`, right after its OnOpenPage: whether it left Rec on a stored row
+    /// (`PageState::onopenpage_left_a_row`), before the host's read can delete the rows.
+    pub(super) fn note_part_left_a_row(&mut self, child: &St) -> Result<(), Signal> {
+        if !child.borrow().open
+            || !self.has_source(child)
+            || !self.declares(child, "onopenpage")
+            || !self.declares(child, "onfindrecord")
+            || !self.page_rec(child).borrow().temporary
+            || !self.rec_view_is(child, 0)
+        {
+            return Ok(());
+        }
+        let left = self.rec_on_a_stored_row(child)?;
+        let mut c = child.borrow_mut();
+        // Of the part's own asks, one Update(false) alone was measured (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
+        let one_update = c.updates_asked == 1 && c.refresh.asked_by_update_false();
+        c.onopenpage_left_a_row = left && (c.updates_asked == 0 || one_update);
+        c.onopenpage_asked_one_update = left && one_update;
+        Ok(())
+    }
+
+    /// The route the test opened `host` on, when the host is still as opened, on a stored row, and neither it nor `part`
+    /// holds an edit.
+    fn cell_route(host: &St, part: &St) -> Option<Route> {
+        let h = host.borrow();
+        let p = part.borrow();
+        let state =
+            h.still_as_opened() && h.cursor == Cursor::Row && !h.draft && !h.dirty && p.open && !p.draft && !p.dirty;
+        match (state, h.test_open_edit(), h.test_open_view()) {
+            (true, true, _) => Some(Route::OpenEdit),
+            (true, _, true) => Some(Route::OpenView),
+            _ => None,
+        }
+    }
+
     /// The cell of `host` and `part` whatever the part has read. The host is unextended and unsubscribed, still as the test
     /// opened it, on a stored row in its plain view it holds no edit of; the part is open and holds no edit. Names are free
-    /// through the slots; every line of the pages, the tables and the procedures is compared with equality.
+    /// through the slots; every line of the pages (but the OnOpenPage of an `own_open_page` cell, `part_is`), the tables and the procedures is
+    /// compared with equality.
     fn cell_opened(
         &mut self,
         host: &St,
@@ -257,30 +396,23 @@ impl Session {
         asks: &[bool],
         host_own: bool,
     ) -> Result<Option<&'static Cell>, Signal> {
-        let route = {
-            let h = host.borrow();
-            let p = part.borrow();
-            let state = h.still_as_opened()
-                && h.cursor == Cursor::Row
-                && !h.draft
-                && !h.dirty
-                && p.open
-                && !p.draft
-                && !p.dirty;
-            match (state, h.test_open_edit(), h.test_open_view()) {
-                (true, true, _) => Route::OpenEdit,
-                (true, _, true) => Route::OpenView,
-                _ => return Ok(None),
-            }
+        let Some(route) = Self::cell_route(host, part) else {
+            return Ok(None);
         };
         if !self.rec_view_is(host, 0) {
             return Ok(None);
         }
         let shaped = |o: &&Open| o.route == route && o.asks == asks;
+        let own = part.borrow().onopenpage_asked_one_update;
+        if own && (route != Route::OpenView || asks != [false]) {
+            return Ok(None);
+        }
         let possible: Vec<&'static Cell> = (CELLS.iter())
             .filter(|c| {
-                (c.read == OpenRead::HostOwn) == host_own
+                (!own || c.measured_own_update())
+                    && (c.read == OpenRead::HostOwn) == host_own
                     && c.opens.iter().any(|o| shaped(&o))
+                    && (!c.own_open_page || (part.borrow().onopenpage_left_a_row && self.rec_view_is(part, 0)))
                     && self.cell_objects_are(host, part, c)
             })
             .collect();
@@ -289,7 +421,10 @@ impl Session {
         }
         let host_rec = self.page_rec(host);
         let rows = self.stored_rows_passing(&host_rec, Vec::new())?;
-        Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows == rows)))
+        if own && rows != 1 {
+            return Ok(None);
+        }
+        Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows.is_none_or(|r| r == rows))))
     }
 
     /// Whether the host's and the part's pages, their tables and the procedures they call read as `cell`'s.
@@ -304,16 +439,27 @@ impl Session {
             cell.host,
             &mut callees,
             &mut names,
-        ) && page_is(
-            &engine,
-            part.borrow().object as usize,
-            cell.part,
-            &mut callees,
-            &mut names,
-        ) && table_is(&engine, table(host), HOST_TABLE, &mut Vec::new(), &mut names)
+        ) && part_is(&engine, part.borrow().object as usize, cell, &mut callees, &mut names)
+            && table_is(&engine, table(host), HOST_TABLE, &mut Vec::new(), &mut names)
             && table_is(&engine, table(part), ROW_TABLE, &mut Vec::new(), &mut names)
             && callees_deep_are(&engine, &callees, cell.callees, &mut names)
     }
+}
+
+/// Whether part page `object` reads as `cell`'s: with `own_open_page`, it declares an OnOpenPage whose line is left out of
+/// the comparison (the procedures it calls are still among `callees`).
+fn part_is(engine: &crate::Engine, object: usize, cell: &Cell, callees: &mut Callees, names: &mut Names) -> bool {
+    if !cell.own_open_page {
+        return page_is(engine, object, cell.part, callees, names);
+    }
+    let Some(mut lines) = page_lines(&engine.program, object, callees) else {
+        return false;
+    };
+    let all = lines.len();
+    // No cell's OnOpenPage names the page's position variable, which OnFindRecord reads: assigned or passed `var`.
+    let names_pos = |l: &str| l.split(|c: char| !c.is_alphanumeric()).any(|w| w == "Pos");
+    lines.retain(|l| !l.starts_with("trigger onopenpage:") || names_pos(l));
+    lines.len() < all && !engine.events.any_subscriber_of(object) && names.lines_are(&lines, cell.part)
 }
 
 /// Corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al) page 69432 "PAG RH Period Host".
@@ -472,6 +618,23 @@ const FIRST_PART: &[&str] = &[
     "trigger onopenpage: var No: Integer; begin for No := 28 to 32 do begin Rec.Init(); Rec.\"Day\" := \
      Walker.DayOf(No); Rec.\"Day No.\" := No; Rec.Insert(); end; Rec.FindFirst(); \
      Walker.Add(('O' + Format(Walker.DayNo(Rec.\"Day\")))); end",
+    "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end",
+    "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end",
+    "trigger onaftergetrecord: begin Pos := Rec.\"Day\"; Walker.Add(('R' + Format(Walker.DayNo(Rec.\"Day\")))); \
+     end",
+];
+
+/// Probe PR 2747 page 67774 "PAG AM No Rows Part": the find part whose OnOpenPage only logs.
+const NO_ROWS_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    "trigger onopenpage: begin Walker.Add('O'); end",
     "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end",
     "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end",
     "trigger onaftergetrecord: begin Pos := Rec.\"Day\"; Walker.Add(('R' + Format(Walker.DayNo(Rec.\"Day\")))); \
