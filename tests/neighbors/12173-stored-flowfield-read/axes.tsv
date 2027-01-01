@@ -8,3 +8,6 @@ filter source table	cells	app Normal
 calc method	cells	CalcFields
 calc holder	cells	Access Control
 calc caller	cells	codeunit
+filter negated formula	cells	no
+filter sum value type	cells	Integer
+declaring object of the FlowField	no-shape	a permission check does not read which object declared the field (CLAUDE.md rule 3)

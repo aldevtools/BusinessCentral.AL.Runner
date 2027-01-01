@@ -12,3 +12,5 @@ filter source table	app Normal	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptA
 calc method	CalcFields	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
 calc holder	Access Control	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
 calc caller	codeunit	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+filter negated formula	no	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter sum value type	Integer	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter

@@ -19,6 +19,7 @@
 //! `FieldRef` and filter routes in table and page code and the system-table holders (corpus-pr2856:"LT TFF Route Tests"). A page control keeps its own rule (BC leaves it off).
 
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::RtType;
 use al_builtins::value::Value;
 use al_ir as ir;
 
@@ -71,19 +72,22 @@ impl Session {
     }
 
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a
-    /// filter of a stored record: a `sum` or `exist` FlowField of an app table over an app table of TableType Normal, the
+    /// filter of a stored record: an Integer `sum` or an `exist` FlowField, not negated, of an app table over an app table of TableType Normal, the
     /// read made by codeunit or table code (the page cells of corpus PR 2940 answered on BC 27.5 only). A FlowField in a
     /// condition of the source rows is not measured.
     pub(crate) fn stored_filter_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let heads = self.engine.program.objects.heads();
         let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table];
         matches!(stack, [only] if only.asked == Asked::StoredFilter
-            && self.engine.program.objects[only.table]
-                .table
-                .as_ref()
-                .and_then(|t| t.fields.get(only.field))
-                .and_then(|f| f.calc.as_ref())
-                .is_some_and(|c| matches!(c.method, ir::CalcMethod::Sum | ir::CalcMethod::Exist)))
+        && self.engine.program.objects[only.table]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(only.field))
+            .is_some_and(|f| f.calc.as_ref().is_some_and(|c| !c.negate && match c.method {
+                ir::CalcMethod::Exist => true,
+                ir::CalcMethod::Sum => f.ty == RtType::Integer,
+                _ => false,
+            })))
             && source < SYSTEM_TABLES
             && self.normal_table(table)
             && self
