@@ -47,3 +47,74 @@ record state	not stored	corpus-pr3207:"LT PVS Tests"/UnsavedRecordAfterView
 record state	FlowField and Blob calculated or loaded in part	corpus-pr3207:"LT PVK Tests"/Card_CalculatedPartialAndBlobRecord_ValuesTaken
 version series	28	corpus-pr3207:"LT PVQ Tests"/FewerFields_FlowFieldBeyondThem_ByVersion
 version series	29	corpus-pr3207:"LT PVQ Tests"/FewerFields_FlowFieldBeyondThem_ByVersion
+slots: source field class	stored	corpus-pr3256:"LT NVS Tests"/StoredSourceLandsInFlowFields
+slots: source field class	FlowField	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoFlowField
+slots: source field class	FlowFilter	corpus-pr3256:"LT NVS Tests"/FlowFilterSource_NotCopied
+slots: target field class	stored	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+slots: target field class	FlowField	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoFlowField
+slots: target field class	FlowFilter	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoFlowFilter
+slots: slot order	stored fields before not stored ones	corpus-pr3256:"LT NVS Tests"/SlotOrder_StoredFieldsFirst
+slots: target slot has a source slot	yes	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+slots: target slot has a source slot	no	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_OwnInitValue
+slots: source field value	assigned	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+slots: source field value	never assigned, other table	corpus-pr3256:"LT NVS Tests"/SourceNeverAssigned_OtherTable
+slots: source field value	never assigned, own table	corpus-pr3256:"LT NVS Tests"/SourceNeverAssigned_OwnTable
+slots: read route	Rec	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_OwnInitValue
+slots: read route	GetRecord	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField_GetRecord
+slots: read route	copy of Rec	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_CopyOfRec
+slots: read route	Rec by reference	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_RecByVar
+slots: read count	one field	corpus-pr3256:"LT NVS Tests"/StoredSourceInFlowField_OneRead
+slots: write before the read	other field	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_WriteOtherField
+slots: write before the read	FlowField	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_WriteFlowField
+slots: write before the read	stored field without source slot	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_WriteStoredField
+slots: write after GetRecord	stored field	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_GetRecordThenWrite
+slots: write after GetRecord	FlowField	corpus-pr3256:"LT NVS Tests"/NoSourceSlot_GetRecordWriteFlow
+slots: slot types	equal	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+slots: slot types	different	NOT MEASURED BC raises CLR, format or overflow errors
+slots: source FlowFilter value	set	NOT MEASURED not in the probe
+slots: FlowField and FlowFilter in one table	yes	NOT MEASURED not in the probe
+slots: FlowFilter past the last source slot on the 29 series	yes	NOT MEASURED not in the probe
+update: Update argument	none	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: Update argument	false	corpus-pr3256:"LT NVU Tests"/StoredRow_UpdateFalse
+update: Update argument	true	corpus-pr3256:"LT NVU Tests"/StoredRow_UpdateTrue
+update: Rec origin	read from the database	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: Rec origin	stored key, never read	corpus-pr3256:"LT NVU Tests"/SameKeyNeverRead_Update
+update: Rec origin	new key	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: Rec origin	temporary record	corpus-pr3256:"LT NVU Tests"/TemporaryRecord_Update
+update: Rec origin	blank	corpus-pr3256:"LT NVU Tests"/View_BlankRec_NothingSaved
+update: page writes a field first	yes	corpus-pr3256:"LT NVU Tests"/StoredRow_PageWrite_Stored
+update: page writes a field first	no	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: page type of Update	List	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: page type of Update	Card	corpus-pr3256:"LT NVU Tests"/View_UnsavedRow_Card
+update: AutoSplitKey	true	corpus-pr3256:"LT NVU Tests"/AutoSplitKey_LineZero
+update: AutoSplitKey	false	corpus-pr3256:"LT NVU Tests"/NoAutoSplitKey_LineZero
+update: SourceTableTemporary	false	corpus-pr3256:"LT NVU Tests"/StoredRow_Update0
+update: SourceTableTemporary	true	corpus-pr3256:"LT NVU Tests"/TempPage_StoredRow
+update: SetTableView before SetRecord	no	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: SetTableView before SetRecord	yes	corpus-pr3256:"LT NVU Tests"/View_UnsavedRow_SplitList
+update: Update after SetRecord of another table	yes	NOT MEASURED not in this file
+update: second Update in a row	yes	NOT MEASURED not in the probe
+update: OnInsertRecord or OnModifyRecord result	true	corpus-pr3256:"LT NVU Tests"/UnsavedRow_Update0
+update: OnInsertRecord or OnModifyRecord result	false	NOT MEASURED not in the probe
+update: row after the new line with AutoSplitKey	yes	NOT MEASURED not in the probe
+view: SetRecord order	own then other table	corpus-pr3256:"LT NVV Tests"/OwnThenOtherTable_GetRecord
+view: SetRecord order	other then own table	corpus-pr3256:"LT NVV Tests"/OtherThenOwnTable_GetRecord
+view: SetTableView after another table's record	yes	corpus-pr3256:"LT NVV Tests"/OtherTableThenView_GetRecord
+view: SetTableView with another table's record	alone	corpus-pr3256:"LT NVV Tests"/OtherTableView_TheCall
+view: SetTableView with another table's record	after SetRecord	corpus-pr3256:"LT NVV Tests"/OtherTableView_AfterSetRecord
+view: SetTableView with another table's record	before SetRecord	corpus-pr3256:"LT NVV Tests"/OtherTableView_ThenSetRecord
+init: OnInit	absent	corpus-pr3256:"LT NVV Tests"/NoOnInit_GetRecord
+init: OnInit	writes Rec	corpus-pr3256:"LT NVV Tests"/OnInit_GetRecordTwice
+init: OnInit	raises	corpus-pr3256:"LT NVV Tests"/OnInitRaises_GetRecord
+init: first call on the page	GetRecord	corpus-pr3256:"LT NVV Tests"/OnInit_GetRecordTwice
+init: first call on the page	SetTableView	corpus-pr3256:"LT NVV Tests"/OnInit_AtSetTableView
+init: GetRecord target	own table	corpus-pr3256:"LT NVV Tests"/OnInit_GetRecordTwice
+init: GetRecord target	other table	corpus-pr3256:"LT NVV Tests"/OnInit_GetRecordOtherTable
+init: call after a raising OnInit	GetRecord after GetRecord	corpus-pr3256:"LT NVV Tests"/OnInitRaises_GetRecordTwice
+init: call after a raising OnInit	GetRecord after SetTableView	corpus-pr3256:"LT NVV Tests"/OnInitRaises_SetTableViewThenGetRecord
+init: call after a raising OnInit	GetRecord into another table	corpus-pr3256:"LT NVV Tests"/OnInitRaises_OtherTableRecordTwice
+view: table Caption in the SetTableView error	yes	NOT MEASURED not in the probe
+init: page type of the view and OnInit tests	Card	corpus-pr3256:"LT NVV Tests"/OnInit_GetRecordTwice
+init: page type of the view and OnInit tests	other	NOT MEASURED not in the probe
+init: app of the page	the test app	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
+init: page state	never ran	corpus-pr3256:"LT NVS Tests"/FlowSourceIntoStoredField
