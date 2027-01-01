@@ -35,3 +35,5 @@ language	en-US	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
 language	other	NOT MEASURED other languages
 General Ledger Setup	W1	corpus-pr3244:"FFD Field Format Tests"/U1_FormatNumbers
 General Ledger Setup	other	NOT MEASURED GL setup other than W1
+format region	none	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+format region	de-DE	NOT MEASURED in corpus PR 3244; the field keeps main's answer there (issue 13001)

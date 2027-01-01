@@ -36,6 +36,12 @@ codeunit 78920 "FFN Setup"
         R.Four := 1.5;
         R.Five := 1.5;
         R.ProcPlaces := 1.5;
+        R.ProcNone := 1.5;
+        R.ProcZero := 1.5;
+        R.ProcFour := 1.5;
+        R.ProcFive := 1.5;
+        R.BlankCode := 1.5;
+        R.Wide := 1234.5;
         R.Insert();
     end;
 }
@@ -274,6 +280,136 @@ codeunit 78929 "FFN Currency Tests"
     begin
         Data.Setup(R);
         Error('%1|%2', Format(R.Four), StrSubstNo('%1', R.Four));
+    end;
+}
+
+codeunit 78931 "FFN Proc None Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_NoType()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.ProcNone, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78932 "FFN Proc Zero Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_TypeZero()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.ProcZero, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78933 "FFN Proc Four Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_TypeFour()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.ProcFour, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78934 "FFN Proc Five Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_TypeFive()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.ProcFive, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78935 "FFN Blank Code Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BlankCode_OtherSetupPlaces()
+    var
+        R: Record "FFN Row";
+        G: Record "General Ledger Setup";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        G.Get();
+        G."Amount Decimal Places" := '3:4';
+        G.Modify();
+        Error('%1|%2|%3', Format(R.BlankCode), Format(R.BlankCode, 0, '<Standard Format,0>'), Format(R.Amount));
+    end;
+}
+
+codeunit 78936 "FFN Region Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Region_MinimumOnly()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+        Rep: Report "FFN Region Report";
+    begin
+        Data.Setup(R);
+        Rep.SetCase(1);
+        Rep.RunModal();
+    end;
+}
+
+codeunit 78937 "FFN Region Zero Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Region_TypeZeroConstant()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+        Rep: Report "FFN Region Report";
+    begin
+        Data.Setup(R);
+        Rep.SetCase(2);
+        Rep.RunModal();
+    end;
+}
+
+codeunit 78938 "FFN Region Code Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Region_ConstantCodeBesidePlaces()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+        Rep: Report "FFN Region Report";
+    begin
+        Data.Setup(R);
+        Rep.SetCase(3);
+        Rep.RunModal();
     end;
 }
 

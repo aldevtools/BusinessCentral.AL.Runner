@@ -12,6 +12,12 @@ table 78920 "FFN Row"
         field(8; Four; Decimal) { AutoFormatType = 4; AutoFormatExpression = 'FFN'; }
         field(9; Five; Decimal) { AutoFormatType = 5; AutoFormatExpression = 'FFN'; }
         field(10; ProcPlaces; Decimal) { AutoFormatType = 1; AutoFormatExpression = Cur(); }
+        field(11; ProcNone; Decimal) { AutoFormatExpression = Cur(); }
+        field(12; ProcZero; Decimal) { AutoFormatType = 0; AutoFormatExpression = Cur(); }
+        field(13; ProcFour; Decimal) { AutoFormatType = 4; AutoFormatExpression = Cur(); }
+        field(14; ProcFive; Decimal) { AutoFormatType = 5; AutoFormatExpression = Cur(); }
+        field(15; BlankCode; Decimal) { AutoFormatType = 1; AutoFormatExpression = ''; }
+        field(16; Wide; Decimal) { DecimalPlaces = 3 : 28; }
     }
     keys { key(PK; PK) { Clustered = true; } }
 
@@ -36,4 +42,34 @@ page 78920 "FFN Rows"
             }
         }
     }
+}
+
+report 78920 "FFN Region Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    var
+        Case_: Integer;
+
+    procedure SetCase(NewCase: Integer)
+    begin
+        Case_ := NewCase;
+    end;
+
+    trigger OnPreReport()
+    var
+        R: Record "FFN Row";
+    begin
+        CurrReport.FormatRegion('de-DE');
+        R.Get(1);
+        case Case_ of
+            1:
+                Error('%1|%2|%3|%4', Format(R.MinOnly), Format(R.MinOnly, 14), StrSubstNo('%1', R.MinOnly), Format(R.Wide));
+            2:
+                Error('%1|%2', Format(R.ZeroConst), StrSubstNo('%1', R.ZeroConst));
+            3:
+                Error('%1|%2', Format(R.CodeBeside), StrSubstNo('%1', R.CodeBeside));
+        end;
+    end;
 }

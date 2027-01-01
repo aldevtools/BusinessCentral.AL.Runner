@@ -8,3 +8,4 @@ field object	cells	table|tableextension
 value	rule
 language	no-shape	the gate does not read the language
 General Ledger Setup	cells	W1
+format region	cells	none
