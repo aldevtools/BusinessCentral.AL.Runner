@@ -187,13 +187,7 @@ impl Session {
             (r.row_origin.filter(|o| o.version == mine), r.company.clone())
         };
         let trigger = self.table_trigger(t, "OnModify");
-        let mut hooks = false;
-        for n in ["OnBeforeModify", "OnModify", "OnAfterModify"] {
-            hooks |= !self.ext_triggers(t, n).is_empty();
-        }
-        // An OnAfterModify subscriber does not matter: the refused write never reaches it (Y27StaleOwnInsertMore.al:754
-        // Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused, `log` 1 from the helper's own Modify only).
-        hooks = hooks || self.listened(t, "onbeforemodifyevent", None)? || self.global_enabled(t, GlobalOp::Modify)?;
+        let hooks = self.modify_hooks(t)?;
         let runs_first = match origin {
             // The rule refused it, so the open transaction has a measured shape.
             Some(o) if o.own_write && !o.lock_only => true,
@@ -218,11 +212,23 @@ impl Session {
             // A TransferFields buffer or one of no origin: not pinned, the error first, as before.
             _ => false,
         };
-        if run && runs_first && !hooks {
-            if let Some(tr) = trigger {
-                let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
-                self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
-            }
+        self.modify_refused_after_trigger(t, rec, run && runs_first && !hooks)
+    }
+
+    /// Whether code but the table's own OnModify runs before a Modify of `t` writes: a table extension's trigger, an
+    /// OnBeforeModify subscriber or the database trigger. An OnAfterModify subscriber does not matter: the refused write never
+    /// reaches it (Y27StaleOwnInsertMore.al:754 Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused, `log` 1 from the helper's own
+    /// Modify only).
+    fn modify_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let ext = (["OnBeforeModify", "OnModify", "OnAfterModify"].iter()).any(|n| !self.ext_triggers(t, n).is_empty());
+        Ok(ext || self.listened(t, "onbeforemodifyevent", None)? || self.global_enabled(t, GlobalOp::Modify)?)
+    }
+
+    /// DB:RecordChanged for a Modify, after the table's OnModify trigger when `trigger_first`.
+    fn modify_refused_after_trigger(&mut self, t: &TableDef, rec: &Rec, trigger_first: bool) -> Result<Signal, Signal> {
+        if trigger_first && let Some(tr) = self.table_trigger(t, "OnModify") {
+            let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+            self.run_trigger(t.object as usize, tr, rec, Some(&x))?;
         }
         self.record_changed(t, rec)
     }
@@ -455,6 +461,7 @@ impl Session {
             self.user_before_modify(t, rec)?;
         }
         self.check_code_storage(t, rec, true)?;
+        self.refuse_changed_modify(t, rec, entry.0, stored)?;
         self.check_failed_insert_stale(t, rec, stored, ret_used, modify_hook)
     }
 
@@ -504,7 +511,8 @@ impl Session {
             .row_origin
             .is_some_and(|o| o.version == versions.0 && !o.own_write && o.from_find);
         let write = crate::records::StaleWrite::Modify { run_trigger: run };
-        let refused = self.stale_verdict(t, rec, cx, pk, versions.1, write)? == crate::records::StaleVerdict::Refused;
+        let verdict = self.stale_verdict(t, rec, cx, pk, versions.1, write)?;
+        let refused = verdict == crate::records::StaleVerdict::Refused;
         if refused && run && find_buffer {
             let served = match &failed {
                 Some(failed) => self.serves_committed_find(t, rec, failed, versions.1)?,
