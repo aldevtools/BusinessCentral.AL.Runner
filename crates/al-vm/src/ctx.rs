@@ -839,6 +839,9 @@ impl al_builtins::native::Ctx for Session {
             .unwrap_or(al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER)
             .to_string()
     }
+    fn reserved_prefix_end_served(&mut self) -> bool {
+        self.bg_reserved_prefix_end_served()
+    }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
     }

@@ -311,10 +311,11 @@ fn reserved_prefix_xmlns() -> Signal {
 /// `q`, `redefined_new` `p`; P104_RemoveNamespace_InScope `p_redefined_remove_old`); otherwise it is a new declaration of the
 /// current scope.
 ///
-/// The prefix `xmlns` is reserved ([`reserved_prefix_xmlns`]).
-pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+/// The prefix `xmlns` is reserved ([`reserved_prefix_xmlns`]). Where BC's end of the running code is not served
+/// ([`Ctx::reserved_prefix_end_served`]) it is declared as any other prefix.
+pub(super) fn manager_add_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
-    if prefix == "xmlns" {
+    if prefix == "xmlns" && c.reserved_prefix_end_served() {
         return Err(reserved_prefix_xmlns());
     }
     with_manager(r, |m| {
@@ -345,8 +346,9 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     let found = with_manager(r, |m| {
-        // Every manager knows `xmlns`: none can have declared it ([`manager_add_namespace`]).
-        let found = if prefix == "xmlns" {
+        // Every manager knows `xmlns`. One that declared it did so where BC's error is not served
+        // ([`manager_add_namespace`]), and answers with its declaration.
+        let found = if prefix == "xmlns" && !m.decls.iter().any(|d| d.prefix == prefix) {
             assume(Assumption::XmlNamespaceManagerKnowsXmlns);
             Some(XMLNS_URI.to_string())
         } else {

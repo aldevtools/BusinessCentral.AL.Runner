@@ -631,6 +631,11 @@ pub trait Ctx: FormatCtx {
     fn load_package_data(&mut self, table: i32) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("NavApp.LoadPackageData of table {table}")))
     }
+    /// Whether BC's end of the running code is served when a builtin raises [`super::UncatchableSite::ReservedPrefixXmlns`]
+    /// here (al-vm `bgsession.rs`): not in code around the tests, and not in a started session of a shape no cell measured.
+    fn reserved_prefix_end_served(&mut self) -> bool {
+        true
+    }
     /// Whether an install codeunit is running (DataTransfer works there and only there).
     fn install_scope(&self) -> bool {
         false

@@ -86,6 +86,16 @@ codeunit 50787 "SR Read"
         if Info.Name() = '' then;
     end;
 }
+codeunit 50792 "SR Restart Then Xmlns"
+{
+    trigger OnRun()
+    var
+        Names: XmlNamespaceManager;
+    begin
+        NumberSequence.Restart('SR-NUMBERS', 5);
+        Names.AddNamespace('xmlns', 'urn:own');
+    end;
+}
 codeunit 50790 "SR Number Then Error"
 {
     TableNo = "SR Row";
@@ -232,6 +242,13 @@ codeunit 50785 "SR Tests"
         Row.Get(10);
         if not StartSession(Sid, Codeunit::"SR Number Then Error", CompanyName(), Row) then Error('not started');
     end;
+    [Test] procedure RestartThenXmlns()
+    var
+        Sid: Integer;
+    begin
+        Sequence();
+        if not StartSession(Sid, Codeunit::"SR Restart Then Xmlns") then Error('not started');
+    end;
     [Test] procedure NumberThenRead()
     var
         Row: Record "SR Row";
@@ -355,6 +372,13 @@ fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
     let same_text = of(&r, "ErrorWithTheReadsText");
     assert_eq!(same_text.1, Outcome::Pass, "{r:?}");
     assert!(same_text.2.contains(&"failed-session-rolls-back"), "{same_text:?}");
+}
+
+/// A session whose failed end is not served still goes on over `AddNamespace('xmlns', ...)`: the test is not refused.
+#[test]
+fn a_session_of_an_unmeasured_shape_goes_on_over_the_reserved_prefix() {
+    let r = results();
+    assert_eq!(of(&r, "RestartThenXmlns").1, Outcome::Pass, "{r:?}");
 }
 
 /// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error

@@ -158,6 +158,10 @@ pub(crate) struct Parked {
 pub(crate) struct BgNotes {
     /// The session called something whose end in a failed session no cell measured.
     pub(crate) unmeasured: bool,
+    /// The test started the session with no Timeout, and with no Record or a plain one, while it held no write.
+    call_measured: bool,
+    /// The media objects as they were at the session's start.
+    media_at_start: std::collections::HashSet<[u8; 16]>,
     /// The starting session had inserted, restarted or deleted a sequence and not committed.
     starter_step_open: bool,
     /// The sequences (company, name).
@@ -305,7 +309,12 @@ impl Session {
         self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         self.background_notes = BgNotes {
-            media_committed: media_before.clone(),
+            call_measured: timeout_ms.is_none()
+                && (plain_record || no_record)
+                && !starter_in_background
+                && held.is_none(),
+            media_at_start: media_before.clone(),
+            media_committed: media_before,
             sets_committed: self.media.sets.borrow().clone(),
             starter_step_open,
             ..Default::default()
@@ -328,7 +337,7 @@ impl Session {
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
         let session_error = self.park_last_error();
         if failed {
-            self.bg_drop_uncommitted_media(&media_before);
+            self.bg_drop_uncommitted_media();
         }
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
@@ -557,6 +566,27 @@ impl Session {
         served
     }
 
+    /// Whether the end BC gives the running code is served when `AddNamespace` meets the prefix `xmlns` here. The error goes
+    /// straight to the end of the session, so what [`Self::failed_session_served`] asks there is known here. Main let the
+    /// code go on, so where the end is not served it still does: nothing is refused that ran before.
+    pub(crate) fn bg_reserved_prefix_end_served(&mut self) -> bool {
+        if self.runs_in_an_install() || self.runs_around_the_tests() {
+            return false;
+        }
+        if !self.background_session {
+            return true;
+        }
+        self.bg_write_check();
+        let notes = &self.background_notes;
+        let now = (self.commits, self.rollbacks_made());
+        let target = self.engine.target.as_ref();
+        notes.call_measured
+            && !notes.unmeasured
+            && notes.taken_at.is_none_or(|t| t == now)
+            && self.bg_media_rollback_measured()
+            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target))
+    }
+
     /// `NumberSequence.Next` took a number from the sequence `key`. In the shape of [`BgNotes`] the call leaves the session
     /// as measured as it was before it (`unmeasured_before`).
     pub(crate) fn bg_next_taken(&mut self, key: &(String, String), unmeasured_before: bool) {
@@ -672,30 +702,39 @@ impl Session {
     /// method and whether the record they went into was written, never written or temporary (cells MS?? and MF??, PS??
     /// and PF?? of BgSessionMedia.al, corpus PR 2734). Not in a cell: an import it committed, an import into a Media
     /// Resources row, and a set that changed by anything but the imports (`MediaSet.Insert`, `Remove`).
-    fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
+    /// ([`Self::bg_media_rollback_measured`]).
+    fn bg_drop_uncommitted_media(&mut self) {
+        let measured = self.bg_media_rollback_measured();
         let notes = &mut self.background_notes;
+        notes.unmeasured |= !measured;
         let committed = std::mem::take(&mut notes.media_committed);
         let sets_committed = std::mem::take(&mut notes.sets_committed);
-        let mut imported = sets_committed.clone();
-        for (set, member) in std::mem::take(&mut notes.set_imports) {
-            imported.entry(set).or_default().push(member);
-        }
         let mut objects = self.media.objects.borrow_mut();
-        if committed.iter().any(|id| !before.contains(id)) {
-            notes.unmeasured = true;
-        }
-        let outside = self.media.outside_tenant.borrow();
-        let new: Vec<_> = objects.keys().filter(|id| !committed.contains(*id)).copied().collect();
         // With no import, the sets stay as the session left them.
-        if new.is_empty() {
+        if objects.keys().all(|id| committed.contains(id)) {
             return;
         }
-        let mut sets = self.media.sets.borrow_mut();
-        if new.iter().any(|id| outside.contains(id)) || *sets != imported {
-            notes.unmeasured = true;
-        }
-        *sets = sets_committed;
+        *self.media.sets.borrow_mut() = sets_committed;
         objects.retain(|id, _| committed.contains(id));
+    }
+
+    /// Whether the media the session imported so far are ones a cell of [`Self::bg_drop_uncommitted_media`] rolls back.
+    fn bg_media_rollback_measured(&self) -> bool {
+        let notes = &self.background_notes;
+        if notes.media_committed.iter().any(|id| !notes.media_at_start.contains(id)) {
+            return false;
+        }
+        let objects = self.media.objects.borrow();
+        let new: Vec<_> = objects.keys().filter(|id| !notes.media_committed.contains(*id)).collect();
+        if new.is_empty() {
+            return true;
+        }
+        let mut imported = notes.sets_committed.clone();
+        for (set, member) in &notes.set_imports {
+            imported.entry(*set).or_default().push(*member);
+        }
+        let outside = self.media.outside_tenant.borrow();
+        !new.iter().any(|id| outside.contains(*id)) && *self.media.sets.borrow() == imported
     }
 
     /// The session `StartSession` started called NumberSequence: what a failed session leaves of it is not served.
