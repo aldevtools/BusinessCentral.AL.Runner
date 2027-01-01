@@ -297,7 +297,7 @@ pub struct MediaStore {
 }
 
 /// The answer for a media without the release rule.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeforeRule {
     /// It is in Tenant Media.
     pub there: bool,
