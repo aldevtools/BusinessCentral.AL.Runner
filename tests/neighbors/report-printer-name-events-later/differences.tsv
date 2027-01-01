@@ -21,4 +21,6 @@ PL File Tests::Word_Execute_WithoutARow_Error	ASSUMED report-run-without-output
 PL File Tests::SetupTarget_BoundDuringTheForward	ASSUMED report-run-without-output
 PL File Tests::BoundDuringTheFileName	ASSUMED report-run-without-output
 PL File Tests::FileNameBeforeAQuit	ASSUMED report-run-without-output
-PL Refused Tests::FileNamePayloadRead_Refused	REFUSED the ObjectPayload of OnDocumentReady is not pinned
+PL Refused Tests::FileNamePayloadRead_Refused	REFUSED the ObjectPayload of GetFilename is not pinned
+PL Caption Tests::RunWithARecord_Called	ASSUMED report-run-without-output
+PL Main Tests::FileNameArgumentsOfACaptionedReport	ASSUMED report-run-without-output
