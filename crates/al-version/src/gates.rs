@@ -234,7 +234,8 @@ pub enum Gate {
     ReportSaveAsInherentPermissionsFrom29,
     /// Attributes on procedures and variables including the Obsolete state RequiredPending exist from BC 29 (corpus:"LT AC Attributes", corpus bump 26). Not consumed yet.
     ObsoleteRequiredPendingAttributeFrom29,
-    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (corpus:"LT AC ModuleInfo Help", corpus:"LT AC NavApp Resources", corpus bump 26). Not consumed yet.
+    /// ModuleInfo.ContextSensitiveHelpUrl, EULA, Help, PrivacyStatement and the NavApp resource overloads with an AppId exist from BC 29 (corpus:"LT AC ModuleInfo Help", corpus:"LT AC NavApp Resources", corpus bump 26). The
+    /// catalog tags the ModuleInfo members with runtime 18.0 (al-builtins catalog/overrides.txt); the overloads are not consumed yet.
     ModuleInfoAndNavAppResourceMethodsFrom29,
     /// DataSourceContext and TestHandlerContext exist from BC 29 (permissions/ACContexts.al, corpus bump 26). Not consumed yet.
     DataSourceAndTestHandlerContextFrom29,

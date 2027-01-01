@@ -152,7 +152,7 @@ const METHODS: &[(&str, &str)] = &[
     ("ModuleDependencyInfo", "Id Name Publisher"),
     (
         "ModuleInfo",
-        "AppVersion DataVersion Dependencies Id Name PackageId Publisher",
+        "AppVersion ContextSensitiveHelpUrl DataVersion Dependencies EULA Help Id Name PackageId PrivacyStatement Publisher",
     ),
     (
         "Notification",

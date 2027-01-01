@@ -61,6 +61,7 @@ codeunit 60300 "Cycle Tests"
 
 fn manifest() -> Manifest {
     Manifest {
+        links: Default::default(),
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,

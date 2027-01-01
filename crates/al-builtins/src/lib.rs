@@ -108,6 +108,7 @@ mod media_nothing_left;
 pub mod media_orphans;
 pub mod media_picture;
 mod media_word_package;
+pub mod module_links;
 pub mod moduleinfo;
 pub mod native;
 pub mod ops;

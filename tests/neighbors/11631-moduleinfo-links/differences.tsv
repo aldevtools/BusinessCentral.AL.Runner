@@ -1,0 +1,84 @@
+# key	entry
+# On main no test of "MIL Served" runs: the checker does not know the four members.
+MIL Served::SysApp_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::SysApp_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::SysApp_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::SysApp_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::BaseApp_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp
+MIL Served::BaseApp_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp
+MIL Served::BaseApp_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp
+MIL Served::BaseApp_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_BaseApp
+MIL Served::Own_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp
+MIL Served::Own_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Own_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp
+MIL Served::Own_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_CurrentApp
+MIL Served::Dep_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Dep_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Dep_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::NeverAssigned_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp
+MIL Served::Cleared_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp
+MIL Served::ReturnedUnassigned_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp
+MIL Served::CopiedUnassigned_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp
+MIL Served::ByVarUnassigned_ContextSensitiveHelpUrl	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp
+MIL Served::NeverAssigned_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula
+MIL Served::Cleared_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula
+MIL Served::ReturnedUnassigned_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula
+MIL Served::CopiedUnassigned_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula
+MIL Served::ByVarUnassigned_EULA	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula
+MIL Served::NeverAssigned_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help
+MIL Served::Cleared_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help
+MIL Served::ReturnedUnassigned_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help
+MIL Served::CopiedUnassigned_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help
+MIL Served::ByVarUnassigned_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help
+MIL Served::NeverAssigned_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy
+MIL Served::Cleared_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy
+MIL Served::ReturnedUnassigned_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy
+MIL Served::CopiedUnassigned_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy
+MIL Served::ByVarUnassigned_PrivacyStatement	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy
+MIL Served::CopiedFound_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::ByValueFound_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::ArrayElement_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::ListElement_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::CurrentInDependency	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::CallerFromDependency	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::CallerCallstack_Eula	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::NoParentheses_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::IntoVariant_Help	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::InTryFunction	PINNED corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_HelpTexts_SysApp
+MIL Served::Dep_ContextUrlStated	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::BusinessFoundation_ContextUrlStated	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Application_ContextUrlStated	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Odd_ContextUrlStated	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Odd_HttpEula	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Odd_NonAsciiHelp	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Odd_251Privacy	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https249_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper251_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Mixed2048_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https1001_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https250_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Http249_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Blank250_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https2048_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https251_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Http250_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_NonAscii250_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper249_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https1001_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Http251_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Blank251_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper250_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Https2048_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpUpper249_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_NonAscii251_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper251_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper249_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpUpper250_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Tab_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Http249_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpsUpper250_EULA	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_HttpUpper251_Help	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Supplementary_PrivacyStatement	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+MIL Served::Form_Http250_ContextSensitiveHelpUrl	ASSUMED module-info-stated-links (corpus PR 2874, 2902)
+# The failed lookup ends the test as it does for every other member.
+MIL Refused 9::FailedLookup_Help	ASSUMED module-info-read-after-failed-lookup (corpus PR 1945)

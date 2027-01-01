@@ -73,6 +73,7 @@ fn run_full(
     dotnet: al_vm::dotnet::DotNetConfig,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
@@ -390,6 +391,7 @@ codeunit 60103 ResourceTests
 "#
         .to_string();
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
+            links: Default::default(),
             unsourced: Default::default(),
             implied_dependencies: Vec::new(),
             propagate_dependencies: None,
@@ -481,6 +483,7 @@ codeunit 60111 LoginTests
 
 fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
@@ -587,6 +590,7 @@ fn run_apps(
     opts: RunOptions,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
@@ -977,6 +981,7 @@ codeunit 60101 DataTests { Subtype = Test;
     end; }
 "#;
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,

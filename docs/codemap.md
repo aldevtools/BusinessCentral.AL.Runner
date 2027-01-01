@@ -93,6 +93,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `media_picture.rs`: App logos that are no PNG. Entry: `picture`.
 - `media_nothing_left.rs`: ImportStream at the end. Entry: `check`.
 - `media_word_package.rs`: Import of Word files into Media. Entry: `media_import_file`.
+- `module_links.rs`: The manifest links `ModuleInfo` answers from BC 29. Entry: `native_for`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
 - `ops.rs`: Value conversion, arithmetic, comparison. Entry: `convert`.

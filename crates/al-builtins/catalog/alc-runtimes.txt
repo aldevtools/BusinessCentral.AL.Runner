@@ -807,11 +807,15 @@ ModuleDependencyInfo.Id inst () -> Guid	0	1.0..
 ModuleDependencyInfo.Name inst () -> Text	0	1.0..	
 ModuleDependencyInfo.Publisher inst () -> Text	0	1.0..	
 ModuleInfo.AppVersion inst () -> Version	0	1.0..	
+ModuleInfo.ContextSensitiveHelpUrl inst () -> Text @18.0	0	18.0..	1.0..18.0 AL0666 '18.0' or greater
 ModuleInfo.DataVersion inst () -> Version	0	1.0..	
 ModuleInfo.Dependencies inst () -> List of [ModuleDependencyInfo]	0	1.0..	
+ModuleInfo.EULA inst () -> Text @18.0	0	18.0..	1.0..18.0 AL0666 '18.0' or greater
+ModuleInfo.Help inst () -> Text @18.0	0	18.0..	1.0..18.0 AL0666 '18.0' or greater
 ModuleInfo.Id inst () -> Guid	0	1.0..	
 ModuleInfo.Name inst () -> Text	0	1.0..	
 ModuleInfo.PackageId inst () -> Guid	0	7.1..	1.0..7.1 AL0666 '7.1' or greater
+ModuleInfo.PrivacyStatement inst () -> Text @18.0	0	18.0..	1.0..18.0 AL0666 '18.0' or greater
 ModuleInfo.Publisher inst () -> Text	0	1.0..	
 NavApp.DeleteArchiveData static (TableNo: Integer)	1	1.0..	
 NavApp.GetArchiveRecordRef static (TableNo: Integer, var RecordRef: RecordRef) -> Boolean?	2	1.0..	

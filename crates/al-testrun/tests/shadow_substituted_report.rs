@@ -248,6 +248,7 @@ fn run(main: &str, name: &str) -> Outcome {
     let manifest = |p: &str| Manifest {
         unsourced: Default::default(),
         implied_dependencies: Vec::new(),
+        links: Default::default(),
         propagate_dependencies: None,
         listed_dependencies: None,
         publisher: p.into(),
