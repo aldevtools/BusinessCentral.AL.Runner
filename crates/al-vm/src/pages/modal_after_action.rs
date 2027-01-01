@@ -273,7 +273,12 @@ impl Session {
                 Some(error)
             }
         };
-        if measured || self.hands_back_row_closed_on(st, rule) {
+        let by_part = !measured && self.hands_back_row_closed_on(st, rule);
+        // A page without a subscriber raises no event, so the hand-back carries the id itself.
+        if by_part {
+            assume(Assumption::ForcedCloseEvents);
+        }
+        if measured || by_part {
             let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
             let action = self.close_action(st, "Close");
