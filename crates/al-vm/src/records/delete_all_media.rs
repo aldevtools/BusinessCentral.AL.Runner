@@ -197,7 +197,13 @@ impl Session {
         // corpus-pr3212:"LT MRM Tests"/D_TwoMedia_DeleteAll, corpus-pr3212:"LT MRM Tests"/D_TwoSets_DeleteAll).
         let without_code = !facts.events && media.len() == 1 && sets.len() == 1 && own_extensions_only && body_measured;
         let row_code = facts.events || facts.run && (on_delete.is_some() || !own_extensions_only);
-        let after_code = !without_code && row_code && !(media.is_empty() && sets.is_empty());
+        // DeleteAll(false) is measured for one Media field and at most one MediaSet field
+        // (corpus-pr3212:"LT MDD Tests"/C04_DeleteAllFalse, corpus-pr3212:"LT MDD Tests"/R1_MediaOnlyFalse).
+        let measured_fields = match facts.run {
+            true => !(media.is_empty() && sets.is_empty()),
+            false => media.len() == 1 && sets.len() <= 1,
+        };
+        let after_code = !without_code && row_code && measured_fields;
         let measured = facts.rows_of_al
             && VIEW_GROUPS.contains(&r.filter_group)
             && !r.temporary

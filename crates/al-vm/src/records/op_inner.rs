@@ -851,7 +851,10 @@ impl Session {
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
                         let let_go = match stored_row.as_deref() {
-                            Some(old) => self.media_let_go_by_modify(&cx, &t, rec, old, &row)?,
+                            Some(old) => {
+                                let statement = caller == ModifyCaller::Statement;
+                                self.media_let_go_by_modify(&cx, &t, rec, old, &row, statement)?
+                            }
                             None => Default::default(),
                         };
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename

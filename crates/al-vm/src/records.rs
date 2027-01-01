@@ -1288,7 +1288,7 @@ impl Session {
                     before,
                     (None, Vec::new()),
                 );
-                let pending = self.media_at_store_delete(&cx, t, held, set_rule, own_delete)?;
+                let pending = self.media_at_store_delete(&cx, t, held, set_rule, (own_delete, run))?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
                 }
