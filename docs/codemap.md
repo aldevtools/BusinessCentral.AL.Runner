@@ -314,9 +314,13 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_facts.rs`: unknowable install results (ADR-046). Entry: `InstallFacts`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
+- `install_session.rs`: Install sessions. Entry: `set_dependency_install_session`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Login session image.
 - `login_image/json.rs`: JSON trees in the login image. Entry: `Walker::json`, `Maker::json`.
+- `login_left_storage.rs`: Login storage; flagged reads. Entry: `note_login_storage_read`.
+- `login_routines.rs`: Apps, tables and fields a login met. Entry: `note_login_routine`, `login_apps`.
+- `login_touched.rs`: Allowlist of what a settled login may touch. Entry: `login_touched_other`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.

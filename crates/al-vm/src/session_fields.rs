@@ -127,6 +127,7 @@ macro_rules! session_fields {
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,
                 isolated_committed: HashMap<(String, String), (String, bool, bool)>,
                 isolated_written_in_codeunit: HashSet<(String, String)>,
+                login_storage: crate::login_left_storage::LoginStorage,
                 // The session's baseline bookkeeping (`restore_baseline`).
                 company_built: bool,
                 // What the session's own code wrote or resolved (lib.rs).
