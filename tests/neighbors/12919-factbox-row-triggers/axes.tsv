@@ -4,3 +4,4 @@ rows in the view	cells	1
 Update argument	cells	false
 host page type	cells	Card
 part source	cells	temporary with OnFindRecord
+part already without a row	cells	asks again

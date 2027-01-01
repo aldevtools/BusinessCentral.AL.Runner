@@ -319,8 +319,9 @@ impl Session {
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
             part.borrow_mut().cursor = Cursor::None;
-            // Twice on the blank record
-            // (corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice).
+            // Twice on the blank record, also when it already stood on no row (
+            // corpus-pr3275:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersAlreadyWithoutRow_RunsAfterGetCurrRecordTwiceAgain,
+            // corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice).
             if self.has_row_triggers(part) {
                 self.part_current_record_triggers(part)?;
                 self.part_current_record_triggers(part)?;

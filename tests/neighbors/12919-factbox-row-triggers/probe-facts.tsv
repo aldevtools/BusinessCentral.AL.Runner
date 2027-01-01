@@ -9,3 +9,4 @@ host page type	Card	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_Provide
 host page type	Document	NOT MEASURED no cell
 part source	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
 part source	stored or without OnFindRecord	NOT MEASURED no cell
+part already without a row	asks again	corpus-pr3275:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersAlreadyWithoutRow_RunsAfterGetCurrRecordTwiceAgain
