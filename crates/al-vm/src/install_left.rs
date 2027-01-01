@@ -234,6 +234,7 @@ impl Session {
             tx_model: _,
             in_test_codeunit: _,
             isolation_from_hub: _,
+            on_test_runner_hub: _,
             hub_disabled: _,
             started_open: _,
             blob_saves: _,

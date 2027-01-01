@@ -231,7 +231,7 @@ impl Session {
         st: &Rc<RefCell<PageState>>,
         idx: usize,
         e: &AlError,
-        fallback: fn(&str, &str) -> String,
+        fallback: fn(&AlError) -> String,
     ) -> String {
         let object = st.borrow().object as usize;
         let own_action = page_of(&self.engine, st).controls[idx].owner.is_none();
@@ -239,7 +239,7 @@ impl Session {
         if raised && own_action && self.page_view_page(object) {
             return ACTION_CODE.into();
         }
-        fallback(&e.code, &e.message)
+        fallback(e)
     }
 }
 
