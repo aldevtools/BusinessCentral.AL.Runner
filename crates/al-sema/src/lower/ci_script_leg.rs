@@ -61,7 +61,8 @@ fn moves(text: &str) -> bool {
             }
             let end = |l: &&str| l.trim().eq_ignore_ascii_case("end;") && indent(l) <= indent(line);
             // The `procedure` line itself is not part of the body.
-            let mut body = lines.by_ref().take_while(|l| !end(l));
+            // `fold`, not `any`: every body line is consumed, also after a hit.
+            let body = lines.by_ref().take_while(|l| !end(l));
             let named = body.fold(false, |named, l| named | names_runner(l));
             if own || named {
                 return true;
