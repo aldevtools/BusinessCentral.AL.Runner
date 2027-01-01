@@ -97,6 +97,7 @@ codeunit 50110 "NB GM Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
 
     var
         Lib: Codeunit "NB GM Lib";
@@ -199,6 +200,22 @@ codeunit 50110 "NB GM Tests"
         Row.PK := 'NOPE';
         asserterror Row.Modify();
         Lib.Expect('The NB GM Row does not exist. Identification fields and values: PK=''NOPE''');
+    end;
+}
+
+codeunit 50112 "NB GM Codeunit Isolation Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Main_OtherIsolation()
+    var
+        Lib: Codeunit "NB GM Lib";
+    begin
+        GlobalLanguage(1031);
+        Lib.ExpectText(Lib.Miss(), 'The NB GM Row does not exist. Identification fields and values: PK=''NOPE''');
     end;
 }
 

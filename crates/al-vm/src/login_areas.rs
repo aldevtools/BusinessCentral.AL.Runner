@@ -35,6 +35,12 @@ impl Session {
         });
     }
 
+    /// A company-open subscriber set areas. What its value becomes at the login is not measured, so no list replaces it: the
+    /// runner empties it before the first test, as in every other run.
+    pub fn areas_set_before_login(&self) -> bool {
+        self.login_areas.is_none() && !self.application_areas.is_empty()
+    }
+
     /// What the login of an earlier Disabled codeunit left (`Baseline`), taken out before this session's own login runs.
     pub fn take_login_areas(&mut self) -> Option<LoginAreas> {
         self.login_areas.take()
@@ -44,7 +50,8 @@ impl Session {
     /// (`earlier`) stays in force, also when a codeunit changed the setup rows since. It replaces what this session's own
     /// login made of the rows as they are now. A codeunit under another isolation takes nothing.
     pub fn keep_login_areas(&mut self, earlier: Option<LoginAreas>) {
-        if let (true, Some(earlier)) = (self.hub_disabled && self.isolation_from_hub, earlier) {
+        let takes = self.hub_disabled && self.isolation_from_hub && !self.areas_set_before_login();
+        if let (true, Some(earlier)) = (takes, earlier) {
             self.application_areas.clone_from(&earlier.list);
             self.login_areas = Some(LoginAreas {
                 before_first_test: true,

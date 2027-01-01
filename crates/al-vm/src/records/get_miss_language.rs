@@ -5,7 +5,7 @@
 
 use al_builtins::assumptions::Assumption;
 use al_builtins::native::{AlError, Signal};
-use al_builtins::value::{RtType, Value};
+use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 
 use crate::Session;
@@ -19,9 +19,9 @@ impl Session {
         t: &TableDef,
         by_key: Option<&[Value]>,
         row: &[Value],
-        temporary: bool,
+        rec: &RecordState,
     ) -> Signal {
-        if let Some(message) = self.get_miss_text(t, by_key, row, temporary) {
+        if let Some(message) = self.get_miss_text(t, by_key, row, rec) {
             e.message = message;
             // Only a reader of the text relies on it: the raise and the code are main's.
             e.text_hits = e.text_hits.with(Assumption::RecordGetMissLanguage);
@@ -31,13 +31,20 @@ impl Session {
         Signal::Error(e)
     }
 
-    /// The sentence in the language of the session: for a stored table whose key is one Code field, neither with a caption
-    /// of its own, by a key value, outside a report and a page background task.
-    fn get_miss_text(&self, t: &TableDef, by_key: Option<&[Value]>, row: &[Value], temporary: bool) -> Option<String> {
+    /// The sentence in the language of the session: for a stored table of the session's company whose key is one Code field,
+    /// neither with a caption of its own, by a key value, outside a report and a page background task.
+    fn get_miss_text(
+        &self,
+        t: &TableDef,
+        by_key: Option<&[Value]>,
+        row: &[Value],
+        rec: &RecordState,
+    ) -> Option<String> {
         let [key] = t.keys[0][..] else {
             return None;
         };
-        let measured = !temporary
+        let measured = !rec.temporary
+            && rec.company.is_none()
             && matches!(by_key, Some([Value::Text(_) | Value::Code(_)]))
             && matches!(t.fields[key].ty, RtType::Code(_))
             && self.caption(t) == t.name

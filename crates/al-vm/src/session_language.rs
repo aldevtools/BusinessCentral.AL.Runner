@@ -229,10 +229,14 @@ impl Session {
     }
 
     /// The language of the error of a `Get` without a row ([`Session::word_get_miss`]): the rule of
-    /// [`Session::platform_text_language`], also in a session started from one with a client. `None` in any other started
-    /// session, which is not measured.
+    /// [`Session::platform_text_language`], in a test codeunit under Disabled isolation on BC's TestRunnerHub and in a
+    /// session started from one with a client. `None` in any other session, which is not measured.
     pub(crate) fn get_miss_language(&self) -> Option<i32> {
-        (!self.background_session || self.started_with_client()).then(|| self.language_of_running_calls())
+        let measured = match self.background_session {
+            true => self.started_with_client(),
+            false => self.in_test_codeunit && self.hub_disabled && self.isolation_from_hub,
+        };
+        measured.then(|| self.language_of_running_calls())
     }
 
     /// The codeunit of a session StartSession started begins in the language the company open left: a subscriber's

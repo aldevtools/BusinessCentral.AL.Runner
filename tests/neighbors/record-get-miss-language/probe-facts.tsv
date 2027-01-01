@@ -6,6 +6,8 @@ session	started	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN
 key	one Code field	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 caption of table and key field	none	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 record	stored	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+company of the record	the session's	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+isolation of the test	Disabled	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 argument	key value	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 place of GlobalLanguage(n)	running call	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
 place of GlobalLanguage(n)	session start	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN

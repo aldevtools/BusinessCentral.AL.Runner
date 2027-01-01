@@ -3,6 +3,7 @@
 codeunit isolation	Disabled	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 codeunit isolation	Codeunit	corpus-pr3225:"LT LAA Values CU Isol"/T1_OnRunAndFirstTestReadTheList
 session	with a client	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+areas a company-open subscriber set	none	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 place	OnRun	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 place	first test	corpus-pr3225:"LT LAA Values"/T2_FirstReadsTheListThenSetsSuite
 place	later test	corpus-pr3225:"LT LAA Values"/T3_AfterASetReadsTheListThenEmpties
