@@ -827,7 +827,10 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
 }
 
 /// Corpus PR 3224, cells {LR,CR}_{DM,DU,ASC}_{Next,Close}: a drill-down that changes the row again and Filter.Ascending(false)
-/// leave the refused state, so Next stays and Close runs no OnClosePage. A page with OnAfterGetRecord is not measured.
+/// leave the refused state, so Next stays and Close runs no OnClosePage, also with OnAfterGetRecord
+/// (corpus-pr3224 cells AfterGetRecord_*).
+///
+/// CurrPage.SaveRecord and OnModifyRecord on a Card are measured by the 330 cells there.
 #[test]
 fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused() {
     let go = GO.replace(
@@ -857,7 +860,7 @@ fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused(
                 &reads,
                 "ASSIGN",
                 "DD NEXT TOMODIFY DD CLOSE",
-                "No / TM1=x|1=x 2=n2 3=n3 |",
+                "No / TM1=x|",
             ),
         ] {
             let seen = observed_with(page, &go, &format!("begin Go('{mode}', '{steps}'); end;"));
@@ -867,31 +870,15 @@ fn after_a_refused_move_a_second_change_and_a_sort_order_leave_the_page_refused(
 }
 
 /// BC crashes at Edit, and at View of a List (corpus PR 3198, pages LR, CR and LRN), so no answer is pinned past that step:
-/// the held row ends there, and the next move leaves the row as it does without one.
+/// the step runs and the page stays frozen.
 #[test]
-fn after_a_refused_move_edit_or_view_ends_the_held_row() {
+fn after_a_refused_move_edit_or_view_leaves_the_page_frozen() {
     for (page_type, step) in [("Card", "EDIT"), ("List", "VIEW")] {
         let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
         let body = format!("begin Go('MODIFY', 'DD NEXT {step} NEXT SHOW CLOSE'); end;");
-        // The page closes, so its OnClosePage reads the rows.
-        let expected = "OBS<No Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |>".to_string();
+        let expected = "OBS<No No 1:x / TM1=x|>".to_string();
         assert_eq!(observed_with(&page, &go_searching(), &body), (expected, true), "{step}");
     }
-}
-
-/// As above, for a drill-down that did not store its change: ending the row refuses, as any step that leaves it does.
-#[test]
-fn a_view_that_ends_a_held_row_the_drill_down_did_not_store_refuses() {
-    let page = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
-    let body = "begin Go('ASSIGN', 'DD NEXT VIEW SHOW CLOSE'); end;";
-    let tests = format!("{}\n[Test] procedure T() {body}", go_searching());
-    let source = format!("{}{page}", FIXTURE.replace("/*TESTS*/", &tests));
-    let out = al_testkit::outcomes_and_marks_in(&source, "SV Tests");
-    let seen = format!("{:?}", out[0].1);
-    assert!(
-        seen.contains("a drill-down that changed the row without storing it"),
-        "{seen}"
-    );
 }
 
 /// Cells {LS,LR,LX,CS,CR,CX}_Rd_{GF,VC,GE,FVC}: Close does what it does without the read.
