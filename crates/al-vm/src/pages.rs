@@ -318,6 +318,7 @@ mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
 mod client_xor;
+mod computed_hide_value;
 mod controls;
 mod cue_part_visible;
 mod cue_value;

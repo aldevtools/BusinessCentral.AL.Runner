@@ -1,0 +1,203 @@
+codeunit 79810 "NB HV Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ListServed()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue() and not P.NotCtl.HideValue() and P.CmpCtl.HideValue() and P.VarCtl.HideValue(), 'row A');
+        P.Next();
+        Check(not P.Quantity.HideValue() and P.NotCtl.HideValue() and not P.CmpCtl.HideValue() and not P.VarCtl.HideValue(), 'row B');
+        P.GoToKey('A');
+        Check(P.Quantity.HideValue(), 'GoToKey');
+        P.Last();
+        Check(not P.Quantity.HideValue(), 'Last');
+        P.Previous();
+        Check(P.Quantity.HideValue(), 'Previous');
+    end;
+
+    [Test]
+    procedure ListServedAfterFlagWrite()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.FlagCtl.SetValue(false);
+        Check(not P.Quantity.HideValue() and P.VarCtl.HideValue(), 'field live, variable kept');
+    end;
+
+    [Test]
+    procedure ListNewFieldServed()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.New();
+        Check(not P.Quantity.HideValue() and P.NotCtl.HideValue(), 'new line');
+    end;
+
+    [Test]
+    procedure CardServed()
+    var
+        P: TestPage "NB HV Card";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue(), 'card row A');
+    end;
+
+    [Test]
+    procedure ListNotVariable()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(not P.NotVarCtl.HideValue(), 'not variable');
+    end;
+
+    [Test]
+    procedure ListGreater()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(not P.GreaterCtl.HideValue(), 'greater');
+    end;
+
+    [Test]
+    procedure ListTextEquals()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        Check(not P.TextCtl.HideValue(), 'text equals');
+    end;
+
+    [Test]
+    procedure ListWriteOtherField()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.NameCtl.SetValue('x');
+        Check(P.Quantity.HideValue(), 'after text write');
+    end;
+
+    [Test]
+    procedure ListNewVariable()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.New();
+        Check(not P.VarCtl.HideValue(), 'variable on new line');
+    end;
+
+    [Test]
+    procedure ListSetFilter()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        P.Filter.SetFilter("No.", 'A');
+        Check(P.Quantity.HideValue(), 'after filter');
+    end;
+
+    [Test]
+    procedure ListMoveAnsweredNo()
+    var
+        P: TestPage "NB HV List";
+    begin
+        Seed();
+        P.OpenView();
+        P.Last();
+        if P.Next() then;
+        Check(not P.Quantity.HideValue(), 'after Next answered No');
+    end;
+
+    [Test]
+    procedure CardGrouped()
+    var
+        P: TestPage "NB HV Card";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Grouped.HideValue(), 'grouped');
+    end;
+
+    [Test]
+    procedure CardAfterAction()
+    var
+        P: TestPage "NB HV Card";
+    begin
+        Seed();
+        P.OpenView();
+        P.Act.Invoke();
+        Check(P.Quantity.HideValue(), 'after action');
+    end;
+
+    [Test]
+    procedure Document()
+    var
+        P: TestPage "NB HV Document";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue(), 'document');
+    end;
+
+    [Test]
+    procedure TemporarySource()
+    var
+        P: TestPage "NB HV Temp List";
+    begin
+        P.OpenView();
+        Check(not P.Quantity.HideValue(), 'temporary');
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure OpenedByAl()
+    begin
+        Seed();
+        Page.RunModal(Page::"NB HV Card");
+    end;
+
+    [ModalPageHandler]
+    procedure CardHandler(var P: TestPage "NB HV Card")
+    begin
+        Check(P.Quantity.HideValue(), 'handler');
+    end;
+
+    local procedure Check(Condition: Boolean; Step: Text)
+    begin
+        if not Condition then
+            Error(Step);
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB HV Row";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Flag := true;
+        Row.Insert();
+        Row."No." := 'B';
+        Row.Flag := false;
+        Row.Quantity := 5;
+        Row.Insert();
+    end;
+}
