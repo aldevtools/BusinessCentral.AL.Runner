@@ -167,8 +167,8 @@ impl Session {
 
 /// Whether BC serves call `m` on the rows of the values the new row started with, on a part of a host of type `host`
 /// (`factbox`: the part is in its `area(FactBoxes)`). Every other call links the blank key again (`link_blank_key`).
-/// - All parts: a field read, AssertEquals, Caption, Previous, Visible, Enabled, Editable (corpus-pr3192:"RPM Create Part First
-///   Call", the D, F and L cells).
+/// - All parts: a field read, AssertEquals, Caption, Previous, Visible, Enabled, Editable
+///   (corpus-pr3192:"RPM Create Part First Call", the D, F and L cells).
 /// - Parts of a Document or a Card: First, Next, New, DrillDown, Lookup, AssistEdit and an action
 ///   (corpus-pr3192:"RPM Create Part Other Calls"/DDDB, DACB, FACB).
 /// - Content parts of a Document or a Card: Last, SetValue and a filter too (same codeunit, DLAB, DSVB). Not GoToKey, which reads
