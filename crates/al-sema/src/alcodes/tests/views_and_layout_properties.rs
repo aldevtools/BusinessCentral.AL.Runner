@@ -232,7 +232,8 @@ fn a_page_of_another_app_that_is_not_a_list_gets_al0537_and_al0577() {
     let ext = "pageextension 50002 E extends P { views { addfirst { view(E1) { layout { } } \
                view(E2) { SharedLayout = false; layout { } } } } }";
     let cust = "pagecustomization C customizes P { views { addlast { } } }";
-    let e1 = "AL0577 The view 'E1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
+    let e1 =
+        "AL0577 The view 'E1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
     for (base_app, kind) in OTHER_APPS {
         for page_type in ["Card", "Document", "RoleCenter"] {
             let found = views_on_a_page_of_another_app(base_app, kind, page_type, &[ext, cust]);
@@ -246,7 +247,8 @@ fn a_page_of_another_app_that_is_not_a_list_gets_al0537_and_al0577() {
 #[test]
 fn the_page_of_a_customization_is_resolved_like_the_target_of_an_extension() {
     let cust = "pagecustomization C customizes N.P { views { addlast { view(C1) { layout { } } } } }";
-    let c1 = "AL0577 The view 'C1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
+    let c1 =
+        "AL0577 The view 'C1' cannot define layout changes because its property 'SharedLayout' is not set to false.";
     let ws = |page_type| another_app("dep", Dependency, "namespace N;\n", page_type, &[cust]);
     assert_eq!(view_codes(&ws("Card")), [AL0537, c1]);
     assert_eq!(view_codes(&ws("List")), [c1]);

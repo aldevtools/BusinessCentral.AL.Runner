@@ -9,7 +9,8 @@
 //!   `PageType`, 4762, 4763, 4766, 4768 and 4769 on each other type; addafter and addbefore also give AL0533 at the
 //!   anchor, and the four types that cannot be extended AL0454 or AL0564, which are not ours). `PageType = list` compiles
 //!   (tests/al-language/pages/view-layout/ViewsThatCompile.al). Nor is an extension's `views` that only modifies.
-//!   A page the workspace does not hold has no `PageType` to read and gets no AL0537.
+//!   A page of another app and a namespace-qualified name: corpus pull request 3250, cases 6400 and 6401. A page the
+//!   workspace does not hold has no `PageType` to read and gets no AL0537.
 //! - AL0577 at the `layout` keyword of a view, of a page of any type or added by an extension or customization of a page
 //!   of any type of any app, with any `add` block, whose `SharedLayout` is absent or `true` in any letter case (4717,
 //!   4718, 4720 to 4729, 4750, 4767 to 4771, 4773, 4774; an empty `layout` counts; the message names the view without

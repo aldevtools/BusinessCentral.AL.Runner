@@ -1,0 +1,23 @@
+{
+  "id": "7a3c1e52-1290-4b1d-9c0e-129070000004",
+  "name": "Neighbors page views other app refused",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "dependencies": [
+    {
+      "id": "7a3c1e52-1290-4b1d-9c0e-129070000003",
+      "name": "Neighbors views base",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ],
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50149
+    }
+  ]
+}

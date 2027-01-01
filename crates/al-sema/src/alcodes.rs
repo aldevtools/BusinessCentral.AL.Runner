@@ -67,11 +67,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0537",
-        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page of the same app from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+        "a `views` section that declares a view on a page whose PageType is absent or not List, or that adds to the views of such a page, of any app, from a page extension or page customization (alcodes/page_views.rs; cases 4719, 4730-4759 and 4762-4769 of corpus pull request 2009 and 6400-6401 of corpus pull request 3250, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
         "AL0577",
-        "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
+        "a view, of a page or added by a page extension or page customization of a page of any app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009 and 6400-6401 of corpus pull request 3250, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
         "AL0404",
@@ -1139,6 +1139,7 @@ fn xmlport_elements(
 /// AL0161. A page customization names a variable of the page it customizes in the `Editable` expression of a
 /// `modify` (corpus 0865); it has no access to the page's variables. Other properties are not judged.
 fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    let _rests_on = Assumption::PageMemberRules;
     let Some(page) = ws.base_page(oi) else { return };
     let page_ast = ws.object_ast(page);
     fn walk(
@@ -1159,7 +1160,7 @@ fn page_customization_variables(ws: &Workspace, oi: usize, obj: &ast::Object, ou
                         && !name.is_empty()
                         && name.chars().all(|c| c.is_alphanumeric() || c == '_')
                         && crate::base_access::declares_var(page, name)
-                        // A protected one is reached (the compilers of the 27, 28 and 29 series).
+                        // A protected one is reached (corpus pull request 3250, assumption `page-member-rules`).
                         && !page.protected_var_decls().any(|v| v.names().iter().any(|n| n.eq_ignore_ascii_case(name)))
                     {
                         push(
