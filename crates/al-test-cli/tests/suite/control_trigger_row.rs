@@ -775,11 +775,75 @@ fn after_a_refused_move_ok_new_and_a_sort_key_do_nothing() {
                 "No 1:x No 1:x / TM1=x|",
             );
         }
-        // BC itself crashes at Edit there: no result to give.
-        let edit = std::panic::catch_unwind(|| {
-            observed_with(&page, GO, "begin Go('MODIFY', 'DD NEXT EDIT SHOW CLOSE'); end;")
-        });
-        assert!(edit.is_err(), "{page_type}: {edit:?}");
+    }
+}
+
+/// [`GO`] with the steps that look for a row, an action and FindPreviousField.
+fn go_searching() -> String {
+    let steps = r#"
+                'VIEW': P.View().Invoke();
+                'ROW': begin Rw."No." := 3; Out += Format(P.GoToRecord(Rw)) + ' '; end;
+                'FIND2': Out += Format(P.FindFirstField(P.No, 2)) + ' ';
+                'FINDX': Out += Format(P.FindFirstField(P.Status, 'x')) + ' ';
+                'AGAIN3': Out += Format(P.FindNextField(P.No, 3)) + ' ';
+                'BACK1': Out += Format(P.FindPreviousField(P.No, 1)) + ' ';
+                'OK': P"#;
+    GO.replace("K: Integer;", "K: Integer; Rw: Record \"SV Row\";")
+        .replace("\n                'OK': P", steps)
+}
+
+/// Every step after the refusal answers from the held row and leaves it (corpus PR 3198: cells GR3, GK1, GK3, FF2, FFC, FN3, FL23,
+/// VIEW, and `Last_NextEnd`, of the pages LRN and CRN).
+#[test]
+fn after_a_refused_move_every_search_stays_on_the_changed_row() {
+    let go = go_searching();
+    for page_type in ["List", "Card"] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        for (step, answer) in [
+            ("ROW", "No "),
+            ("K1", "Yes "),
+            ("K3", "No "),
+            ("FIND2", "No "),
+            ("FINDX", "Yes "),
+            ("AGAIN3", "No "),
+            ("VIEW", ""),
+        ] {
+            if step == "VIEW" && page_type == "List" {
+                continue;
+            }
+            let body = format!("begin Go('MODIFY', 'DD NEXT {step} SHOW NEXT SHOW CLOSE'); end;");
+            let expected = format!("OBS<No {answer}1:x No 1:x / TM1=x|>");
+            assert_eq!(observed_with(&page, &go, &body), (expected, true), "{page_type} {step}");
+        }
+    }
+    let card = temporary_page("Card", "SV Row", "ModifyAllowed = false;", "");
+    steps_end_with(
+        &card,
+        "MODIFY",
+        "LAST DD NEXT LAST SHOW CLOSE",
+        "Yes No No 3:x / TM3=x|",
+    );
+}
+
+/// No cell has FindPreviousField there, and BC crashes at Edit: both start where the page is without the held row.
+#[test]
+fn after_a_refused_move_a_step_without_a_cell_runs_from_the_row_the_moves_lead_to() {
+    let go = go_searching();
+    let rows = "1=x 2=n2 3=n3 ";
+    for (page_type, steps, answers) in [
+        ("Card", "DD NEXT EDIT", "No 2:n2"),
+        ("Card", "DD NEXT NEXT EDIT", "No No 3:n3"),
+        ("Card", "DD NEXT NEXT BACK1", "No No Yes 1:x"),
+        ("List", "DD NEXT NEXT BACK1", "No No Yes 1:x"),
+    ] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        let body = format!("begin Go('MODIFY', '{steps} ERR SHOW CLOSE'); end;");
+        let answers = answers.rsplit_once(' ').map(|(a, row)| format!("{a}  {row}")).unwrap();
+        assert_eq!(
+            observed_with(&page, &go, &body).0,
+            format!("OBS<{answers} / TM1=x|{rows}|>"),
+            "{page_type} {steps}"
+        );
     }
 }
 

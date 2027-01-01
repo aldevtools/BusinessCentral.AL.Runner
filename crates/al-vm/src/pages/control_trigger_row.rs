@@ -466,13 +466,14 @@ impl Session {
             }
             _ => return Ok(None),
         };
-        // Last asks how the page came to its row; a move that finds one notes it after it ran, a Next that finds none leaves it
+        // Last asks how the page came to its row; a move that finds one notes it after it ran, a Next from the changed row that finds none leaves it
         // (corpus-pr3198:"LT CRN Tests"/CRN_Last_NextEnd, CSN_OpenLast_Next).
+        let next_from_held = op.method() == PageMethod::Next && st.borrow().changed_row.is_some();
         if !reads_row(op.method())
+            && !next_from_held
             && !matches!(
                 op.method(),
                 PageMethod::Last
-                    | PageMethod::Next
                     | PageMethod::Filter
                     | PageMethod::DrillDown
                     | PageMethod::AssistEdit
