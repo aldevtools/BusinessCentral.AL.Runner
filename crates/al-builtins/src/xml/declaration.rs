@@ -114,3 +114,20 @@ impl Check {
         self.off || self.last != 0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Source;
+    use crate::xml::parse::parse_read_from;
+
+    /// The whole word is not what main quotes, so the failure carries the assumption however it was reached.
+    #[test]
+    fn a_whole_word_at_a_missing_quote_is_assumed() {
+        let text = "<?xml version=1.0?><r />";
+        let Ok(Err(Some(failure))) = parse_read_from(text, false, Source::Bytes { utf16: true }) else {
+            panic!("the declaration reads");
+        };
+        assert!(failure.message.starts_with("'1.0' is an unexpected token."), "{}", failure.message);
+        assert!(failure.assumed);
+    }
+}

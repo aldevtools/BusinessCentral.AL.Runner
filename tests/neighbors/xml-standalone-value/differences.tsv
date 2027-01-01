@@ -40,3 +40,6 @@ NB XDM Declaration::Version_Tab	ASSUMED xml-read-declaration
 NB XDM Declaration::NameNotQuoted_Utf16	ASSUMED xml-read-declaration
 NB XDM Declaration::OtherVersion_NameWithoutBlank	ASSUMED xml-read-declaration
 NB XDM Declaration::OtherVersion_Utf16	ASSUMED xml-read-declaration
+NB XDM Declaration::BigEndian_Faults	ASSUMED xml-read-declaration
+NB XDM Declaration::Utf16_NotQuoted_NoForeignEncoding	ASSUMED xml-read-declaration
+NB XDM Declaration::Utf8Mark_Faults	ASSUMED xml-read-declaration
