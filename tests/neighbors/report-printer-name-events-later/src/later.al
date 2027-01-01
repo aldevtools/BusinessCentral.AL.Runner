@@ -301,16 +301,20 @@ codeunit 50471 "PL Refused Tests"
         Report.Run(Report::"PL Trigger Binder");
     end;
 
-    // As on main: a run that gets a record (cell All_D_record_1).
+    // Cell All_D_record_1: a run that gets a record calls the listener before OnPreReport.
     [Test]
-    procedure StrategyInARunWithARecord_Refused()
+    procedure StrategyInARunWithARecord()
     var
         Row: Record "PN Row";
         Strategy: Codeunit "PL Strategy Sub";
+        Log: Codeunit "PN Log";
     begin
         Seed();
+        Log.Take();
         BindSubscription(Strategy);
         Report.Run(Report::"PD Post", false, false, Row);
+        if Log.Take() <> 'Strategy;PRE;POST;' then
+            Error('the strategy listener was not called');
     end;
 
     // The values of the payload are not measured.
