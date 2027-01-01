@@ -189,6 +189,10 @@ impl Session {
             return None;
         }
         let t = self.engine.tables.get(r.table as usize)?.as_deref()?;
+        // Every answer below but `None` is for a field that shows the row version, so any other read ends here.
+        if !self.shows_row_version(t, pos) {
+            return None;
+        }
         let version = t.fields.iter().position(|f| f.id == ROW_VERSION)?;
         let Some(&Value::BigInteger(v)) = r.fields.get(version) else {
             return None;
@@ -198,7 +202,7 @@ impl Session {
             assume(Assumption::RestampedRowVersionInsertValue);
             return None;
         }
-        (self.restamped(t.object, v, false) && self.shows_row_version(t, pos)).then(|| {
+        self.restamped(t.object, v, false).then(|| {
             format!(
                 "{} of a row of {} that the open transaction inserted before a row version sent ahead of it: BC gives the row its row version when it sends it, this runtime the Insert's",
                 t.fields[pos].name, t.name
