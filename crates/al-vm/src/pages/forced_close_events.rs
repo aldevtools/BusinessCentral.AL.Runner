@@ -119,7 +119,8 @@ impl Session {
     /// Whether the close without events of a Card over the database, its row deleted by its OnAction, answers OK although it
     /// hands no record back: a plain `RunModal` of a Card without a repeater, whose action changed the view, which has a
     /// measured part or which runs code when it reads a row (cells B2_{lp,cp}_C*, B4_{Reset,Key,Desc,RangeIn,RangeOut}_C*;
-    /// corpus PR 3193 for the record triggers). A card with none of these answers by the rule for the row an action left.
+    /// standalone probe R7 of the entry for the record triggers). A card with none of these answers by the rule for the row
+    /// an action left.
     pub(super) fn answers_after_moving_on(&self, st: &St, rule: GoneRowRule) -> bool {
         let plain_card = {
             let s = st.borrow();

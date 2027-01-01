@@ -1,4 +1,8 @@
 # key	entry
+GP Cells::Cnav_none_3_3	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)
+GP Cells::Read_3_3	ASSUMED forced-close-events (corpus PR 3193)
+GP Cells::Rnav_none_3_3	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)
+GP Cells::Tpnav_none_3_3	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)
 GP Cells::C_none_3_3	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)
 GP Cells::R_moth_20_20	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)
 GP Cells::R_none_3_3	ASSUMED forced-close-events,modal-builtin-ok-cancel-shapes (corpus PR 3193)

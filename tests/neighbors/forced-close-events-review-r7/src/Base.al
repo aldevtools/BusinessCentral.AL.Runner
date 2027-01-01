@@ -187,6 +187,21 @@ page 93552 "GP Temp Part"
         T: Codeunit "GP Trace";
 }
 
+page 93554 "GP Read"
+{
+    PageType = Card;
+    SourceTable = "GP Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { ApplicationArea = All; } } }
+    actions { area(Processing) { action(DelA) { ApplicationArea = All; trigger OnAction() begin T.Delete(Rec); end; } } }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        T: Codeunit "GP Trace";
+}
+
 page 93553 "GP Db"
 {
     PageType = Card;
