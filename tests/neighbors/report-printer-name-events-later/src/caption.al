@@ -267,7 +267,7 @@ codeunit 50480 "PL Caption Tests"
     end;
 
     [Test]
-    procedure VariableExecuteWithARecordRef_NotCalled()
+    procedure VariableExecuteWithARecordRef_Refused()
     var
         Row: Record "PN Row";
         Ref: RecordRef;
