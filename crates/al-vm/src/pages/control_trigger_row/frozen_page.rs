@@ -9,9 +9,58 @@ use super::*;
 use crate::pages::filter::field_arg;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::record_op::RecordOp;
-use std::collections::HashSet;
 
 const SAVES: [BuiltinId; 2] = [ids::PAGE_SAVERECORD_1, ids::PAGE_UPDATE_1];
+
+/// A routine and the place that is the page's Rec in it: (object, routine, place).
+type RecIn = (usize, usize, ir::Place);
+
+/// Whether `body`, the routine `at`, sets an order on Rec, or hands Rec to code that this does not follow (`Run`,
+/// `RecordRef.SetTable`). The routines that get Rec by `var` or run on it are added to `next`.
+fn sets_order_or_hands_on(objects: &ir::Objects, body: &[ir::Stmt], at: &RecIn, next: &mut Vec<RecIn>) -> bool {
+    const ORDERS: [BuiltinId; 4] = [
+        ids::RECORD_SETCURRENTKEY_1,
+        ids::RECORD_ASCENDING_1,
+        ids::RECORD_SETVIEW_1,
+        ids::RECORD_COPY_1,
+    ];
+    let place = &at.2;
+    let is_rec = |a: &ir::Arg| matches!(a, ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p)) if p == place);
+    let hand_on = |o: usize, r: usize, args: &[ir::Arg], next: &mut Vec<RecIn>| {
+        let by_var = (0..args.len()).filter(|&i| matches!(&args[i], ir::Arg::Ref(p) if p == place));
+        next.extend(by_var.map(|i| (o, r, ir::Place::Local(i))));
+    };
+    let mut found = false;
+    al_ir::types::for_each_expr_post(body, &mut |e| match e {
+        ir::Expr::Builtin { id, receiver, args, .. } => {
+            found |= ORDERS.contains(id) && receiver.as_deref().is_some_and(is_rec);
+            found |= matches!(id.method(), "Run" | "RunModal" | "SetTable") && args.iter().any(is_rec);
+        }
+        ir::Expr::Call {
+            object,
+            routine,
+            instance,
+            args,
+            ..
+        } => {
+            // A procedure of the table: on Rec, or on the running record in code of the table.
+            let on_rec = match instance.as_deref() {
+                Some(ir::Expr::Load(p)) => p == place,
+                None => objects[at.0].kind != ir::ObjKind::Page && matches!(place, ir::Place::Global(_)),
+                _ => false,
+            };
+            if let Some(slot) = objects[*object].rec_slot.filter(|_| on_rec) {
+                next.push((*object, *routine, ir::Place::Global(slot)));
+            }
+            hand_on(*object, *routine, args, next);
+        }
+        ir::Expr::InterfaceCall { targets, args, .. } => {
+            targets.iter().for_each(|&(o, r)| hand_on(o, r, args, next));
+        }
+        _ => {}
+    });
+    found
+}
 
 impl Session {
     /// `CurrPage.SaveRecord` and `CurrPage.Update` in the code of a frozen page; `None`: no frozen page.
@@ -63,38 +112,50 @@ impl Session {
             .any(|o| (0..engine.program.objects[o].routines.len()).any(|r| Self::routine_calls(&engine, o, r, wanted)))
     }
 
-    /// Whether code that runs after the page opened can set an order: a routine of the page or of an extension, or a procedure
-    /// that one of them calls, at any depth. Not followed: event subscribers and Codeunit.Run.
+    /// Whether code that runs after the page opened can set an order on Rec: a routine of the page or of an extension, a trigger
+    /// of the table or of an extension of it, or a procedure that gets Rec from one of them by `var` or runs on it, at any
+    /// depth. An order on another record does not count. Not followed: subscribers of the database and page events.
     fn code_sets_order(&self, st: &St) -> bool {
-        const ORDERS: [BuiltinId; 4] = [
-            ids::RECORD_SETCURRENTKEY_1,
-            ids::RECORD_ASCENDING_1,
-            ids::RECORD_SETVIEW_1,
-            ids::RECORD_COPY_1,
-        ];
         let engine = self.engine();
         let objects = &engine.program.objects;
-        let extensions = page_of(&engine, st).extensions.iter().copied();
+        let page = st.borrow().object as usize;
+        let Some(rec) = objects[page].rec_slot else {
+            return false;
+        };
+        let mut next: Vec<RecIn> = Vec::new();
+        let mut start = |o: usize, place: ir::Place, runs: &dyn Fn(&ir::Routine) -> bool| {
+            let routines = objects[o].routines.iter().enumerate().filter(|(_, r)| runs(r));
+            next.extend(routines.map(|(r, _)| (o, r, place.clone())));
+        };
         // The order that OnOpenPage leaves is on Rec when this is asked.
-        let mut next: Vec<(usize, usize)> = std::iter::once(st.borrow().object as usize)
-            .chain(extensions)
-            .flat_map(|o| (0..objects[o].routines.len()).map(move |r| (o, r)))
-            .filter(|&(o, r)| !objects[o].routines[r].name.eq_ignore_ascii_case("OnOpenPage"))
-            .collect();
-        let mut seen = HashSet::new();
-        while let Some((o, r)) = next.pop() {
-            // An interface default body (`walk::DEFAULT_BODY`) has no routine of its own: not followed.
-            if !seen.insert((o, r)) || r >= objects[o].routines.len() {
-                continue;
+        let after_open = |r: &ir::Routine| !r.name.eq_ignore_ascii_case("OnOpenPage");
+        start(page, ir::Place::Global(rec), &after_open);
+        for &o in &page_of(&engine, st).extensions {
+            start(o, ir::Place::BaseGlobal(rec), &after_open);
+        }
+        let table = self.page_rec(st).borrow().table as usize;
+        if let Some(table) = &engine.tables[table] {
+            let table = table.object as usize;
+            let extensions = objects[table].table.iter().flat_map(|t| t.extensions.iter().copied());
+            for o in std::iter::once(table).chain(extensions) {
+                if let Some(slot) = objects[o].rec_slot {
+                    start(o, ir::Place::Global(slot), &|r| r.is_trigger);
+                }
             }
-            if Self::routine_calls(&engine, o, r, &ORDERS) {
+        }
+        let mut seen = Vec::new();
+        while let Some(at) = next.pop() {
+            // An interface default body (`walk::DEFAULT_BODY`) has no routine of its own: not followed.
+            let Some(routine) = objects[at.0].routines.get(at.1).filter(|_| !seen.contains(&at)) else {
+                continue;
+            };
+            // An event that gets Rec: its subscribers are not followed, so it counts as an order.
+            let event = matches!(at.2, ir::Place::Local(_))
+                && routine.attributes.iter().any(|a| ir::is_event_attribute(&a.name));
+            if event || sets_order_or_hands_on(objects, routine.body.stmts(), &at, &mut next) {
                 return true;
             }
-            al_ir::types::for_each_expr_post(objects[o].routines[r].body.stmts(), &mut |e| match e {
-                ir::Expr::Call { object, routine, .. } => next.push((*object, *routine)),
-                ir::Expr::InterfaceCall { targets, .. } => next.extend(targets),
-                _ => {}
-            });
+            seen.push(at);
         }
         false
     }
