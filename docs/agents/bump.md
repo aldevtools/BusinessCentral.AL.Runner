@@ -68,7 +68,12 @@ A contradicted assumption (`contradicted-by-pin <id>` in the check's output) is 
 the not-passing lists. Open an issue with the label `wrong-result`, whose body has the line that
 `al-test-cli --passes-through <id> --pass-loss-before FILE` prints, and put its number in the row
 `<id> contradicted <issue>` of `metrics/awaiting-pending.txt`. PR CI (`tools/contradicted_assumptions.py`) fails
-without an open, labelled issue with that line.
+without an open, labelled issue with that line. `--update-awaiting-pending` writes one
+`<id> contradicted-case ...` row per wrong case, and only at a new pin. PR CI runs the check of the base branch on the
+bump's tree and fails on an added case row that it does not print: the bump introduced that value.
+
+A case that passed and that real BC skips or fails in the new oracle stops the bump (`--list-changes` exit 4). A passing
+case the corpus deleted does not (ADR-065 section 3): the report lists those cases with their number.
 
 An awaited assumption whose tests all pass is
 removed by the tool when its removal is automatic (`awaited_cover_gates`, marks and tokens only); else the

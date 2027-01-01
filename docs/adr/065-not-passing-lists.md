@@ -312,6 +312,9 @@ files):
 This tightens section 3 for mapped cases and leaves it as it is for cases removed without a map line. It never adds a
 line for a case that passed.
 
+ADR-081 amendment 2 adds: a base case that passed and that real BC skips or fails in the new oracle is red like item 2,
+renamed or not. A removed case stays information: both commands list the removed passing cases with their number.
+
 ## Amendment 2 (Accepted, owner 2026-11-28): the citation token and its check
 
 Status: Accepted (owner, 2026-11-28). Step 2 of the corpus-detach plan. It changes how code comments, assumption

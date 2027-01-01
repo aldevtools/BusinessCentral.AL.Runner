@@ -34,7 +34,7 @@ from corpus_bump_area_issues import gh_and_repo  # noqa: E402
 LABEL = "wrong-result"
 ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
 CASE_ROW = re.compile(r"^\S+ contradicted-case \d+ \S+ \d+ \S")
-BY_PIN =re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
+BY_PIN = re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
 ATTEMPTS = 3
 
 
