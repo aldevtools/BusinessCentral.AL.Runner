@@ -214,7 +214,7 @@ arguments of SetupPrinters and GetFilename	RDLC, UseRequestPage false; Report.Ru
 arguments of SetupPrinters and GetFilename	Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_W_run
 arguments of SetupPrinters and GetFilename	Word, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_X_run
 arguments of SetupPrinters and GetFilename	RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Args_D_run_0
-arguments of SetupPrinters and GetFilename	a report with a Caption property	NOT MEASURED which Caption BC passes
+arguments of SetupPrinters and GetFilename	a report with a Caption property	corpus-pr3196:"Test PNT Forward"/Name_Cap_R
 arguments of SetupPrinters and GetFilename	the payload values	NOT MEASURED only the 19 keys are
 args.word	route.runmodal,exec,var,varmodal	corpus-pr3196:"Test PNT Forward"::Args_W_exec
 args.word	rows.0	corpus-pr3196:"Test PNT Forward"::Args_W_exec_0

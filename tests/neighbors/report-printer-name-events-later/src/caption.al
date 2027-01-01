@@ -102,6 +102,20 @@ codeunit 50481 "PL Record Reader"
     end;
 }
 
+codeunit 50482 "PL Reader Binder"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        Reader: Codeunit "PL Record Reader";
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnGetFilename', '', false, false)]
+    local procedure OnFileName()
+    begin
+        BindSubscription(Reader);
+    end;
+}
+
 codeunit 50480 "PL Caption Tests"
 {
     Subtype = Test;
@@ -304,6 +318,20 @@ codeunit 50480 "PL Caption Tests"
         BindSubscription(FileName);
         Report.Run(50403, false, false, Row);
         MustNotBeCalled();
+    end;
+
+    [Test]
+    procedure RecordAfterChangeCompany_ReaderBoundDuringTheName_NotCalled()
+    var
+        Row: Record "PN Row";
+        Binder: Codeunit "PL Reader Binder";
+    begin
+        Seed(Row);
+        Row.ChangeCompany(CompanyName());
+        BindSubscription(Binder);
+        Report.Run(50403, false, false, Row);
+        if StrPos(Log.Take(), 'REC') <> 0 then
+            Error('the reader was called');
     end;
 
     [Test]
