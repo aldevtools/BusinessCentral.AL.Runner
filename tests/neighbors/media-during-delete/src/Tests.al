@@ -453,6 +453,27 @@ codeunit 97105 "NB MDD Tests"
         Done(Format(Old.Content.HasValue()));
     end;
 
+    // A Get of one Tenant Media row rests on the release rule only when that media does: the DeleteAll leaves the
+    // second row's picture, and the Get asks for the third, which is untouched.
+    [Test]
+    procedure GetOfAnotherMediaAfterDeleteAll()
+    var
+        Row: Record "NB MDD Plain";
+        Temp: Record "NB MDD Blob";
+        TenantMedia: Record "Tenant Media";
+        InS: InStream;
+        Other: Guid;
+    begin
+        Plain(Row, 2);
+        Row.DeleteAll();
+        Row."No." := 3;
+        Stream(InS, Temp, 'other');
+        Row.Content.ImportStream(InS, 'a.txt');
+        Row.Insert();
+        Other := Row.Content.MediaId();
+        Done(Format(TenantMedia.Get(Other)));
+    end;
+
     // Last: it was refused on an earlier head, and a refusal marks every test after it.
     [Test]
     procedure SharedSetDeleteWithEvent()

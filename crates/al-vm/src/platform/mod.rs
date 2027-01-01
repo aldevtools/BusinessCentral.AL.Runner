@@ -539,7 +539,6 @@ impl Providers {
     /// Type, Height, Width and File Name, as the importing methods leave them (corpus
     /// corpus:"PX Media Probe", corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Content_RoundTripsThroughTenantMedia; `tenant_media_row::columns`).
     fn tenant_media_rows(&self, t: &TableDef) -> Vec<mat::Entry> {
-        self.media.note_table_read();
         let objects = self.media.objects.borrow();
         let mut ids: Vec<_> = objects.keys().copied().collect();
         ids.sort();
@@ -626,12 +625,8 @@ impl Providers {
     /// The Tenant Media rows a read by key finds: the media store's, with the rows an AL Insert stored
     /// (corpus:"LT Y48 Tenant Media Rows"/Record_Insert_TenantMediaDescriptionOnly_ReadsBack, a Get of the stored row).
     fn tenant_media_listing(&self, store: &MemStore, cx: &AccessContext, t: &TableDef) -> Result<Listed, StoreError> {
-        let stored = store.stored_rows(cx, t);
-        if stored.is_empty() {
-            return self.listed(t, Virtual::TenantMedia);
-        }
         let mut entries = self.tenant_media_rows(t);
-        entries.extend(stored.into_iter().map(mat::Entry::ok));
+        entries.extend(store.stored_rows(cx, t).into_iter().map(mat::Entry::ok));
         Ok(Listed::Own(Rc::new(self.mat(t, entries))))
     }
 
@@ -835,7 +830,10 @@ impl Providers {
                 ));
             }
             // The media the session imported, read fresh each time (they change between reads).
-            Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(self.mat(t, self.tenant_media_rows(t))))),
+            Virtual::TenantMedia => {
+                self.media.note_table_read();
+                return Ok(Listed::Own(Rc::new(self.mat(t, self.tenant_media_rows(t)))));
+            }
             _ => {}
         }
         let build = || mat::Mat::listed(|| self.mat(t, self.list_rows(t, kind)));
@@ -1188,7 +1186,13 @@ impl VirtualTables for Providers {
                 feature_key::get_ignoring_case(&listing, t, pk)
             }
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.get(t, pk),
-            Virtual::TenantMedia => self.tenant_media_listing(store, cx, t)?.get(t, pk),
+            Virtual::TenantMedia => {
+                // A Get answers for one id, so only that media's mark counts.
+                if let Some(Value::Guid(id)) = pk.first() {
+                    self.media.note_read(*id);
+                }
+                self.tenant_media_listing(store, cx, t)?.get(t, pk)
+            }
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.get(t, pk),
             Virtual::Field => Ok(self
                 .field_get_by_key(t, pk)?
