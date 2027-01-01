@@ -1,4 +1,10 @@
 # key	entry
+NB TA Search Tests::Codeunits_Contains_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_IndexOf_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_LastIndexOf_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Remove_Argument	ASSUMED unassigned-interface-read
+NB TA Search Tests::Codeunits_Remove_Statement	ASSUMED unassigned-interface-read
+NB TA Search Tests::TableExtension_Unset	ASSUMED unassigned-interface-read
 NB TA Later Tests::Later_Plain	ASSUMED unassigned-interface-read
 NB TA Later Tests::Later_PlainClearsTheVariable	ASSUMED unassigned-interface-read
 NB TA Later Tests::Later_PlainOtherCodeunit	ASSUMED unassigned-interface-read

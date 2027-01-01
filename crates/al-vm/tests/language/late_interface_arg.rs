@@ -75,10 +75,7 @@ fn run(proc: &str) -> (String, bool) {
 #[test]
 fn a_list_of_codeunits_supports_no_search() {
     let error = "The function is not supported on lists of type 'Microsoft.Dynamics.Nav.Runtime.NavCodeunitHandle'.";
-    assert_eq!(
-        run("SearchesAListOfCodeunits"),
-        (format!("No|{error}|{error}"), true)
-    );
+    assert_eq!(run("SearchesAListOfCodeunits"), (format!("No|{error}|{error}"), true));
 }
 
 #[test]
