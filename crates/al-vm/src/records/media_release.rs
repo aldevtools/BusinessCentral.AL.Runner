@@ -182,9 +182,9 @@ impl Session {
     }
 
     /// What a Modify that stored `row` over `old` stopped holding, which `release_pending` lets go of after the code behind
-    /// the Modify: a Media it replaced (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField), a Media it cleared
-    /// (corpus-pr3212:"LT MRM Tests"/K_ClearMedia), a MediaSet it cleared (corpus-pr3212:"LT MRM Tests"/K_ClearSet) or
-    /// replaced. Not measured, so the value stays as before: a cleared Media or a MediaSet of a platform table or of a
+    /// the Modify: a Media it replaced (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField), a Media or MediaSet
+    /// it cleared (Y48FindOrphans.al:412 `FO_ClearedField`, corpus-pr3212:"LT MRM Tests"/K_ClearMedia,
+    /// corpus-pr3212:"LT MRM Tests"/K_ClearSet), a MediaSet it replaced. Not measured, so the value stays as before: a cleared Media or a MediaSet of a platform table or of a
     /// record of another company, a cleared Media whose Tenant Media row an AL Insert stored, two MediaSets let go of by
     /// one Modify, and a set that shares an item with another set (`release_pending`).
     pub(super) fn media_let_go_by_modify(
