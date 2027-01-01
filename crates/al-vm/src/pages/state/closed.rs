@@ -72,6 +72,12 @@ closed_check! {
     moved_since_open: !*moved_since_open,
     client_arrival: *client_arrival == Default::default(),
     seen_visible: !*seen_visible,
+    shown_since_open: !*shown_since_open,
+    read_at_unchanged_link: !*read_at_unchanged_link,
+    host_key_read: {
+        let _ = host_key_read; // bookkeeping, not state a test can observe
+        true
+    },
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
     journal_stayed: !*journal_stayed,
@@ -448,6 +454,7 @@ closed_check! {
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
     updates_asked: *updates_asked == 0,
+    row_trigger_ask: !*row_trigger_ask,
     saves_asked: *saves_asked == 0,
     header_refill: header_refill.is_none(),
     client_place: client_place.is_none(),
