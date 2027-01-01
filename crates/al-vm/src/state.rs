@@ -1199,7 +1199,7 @@ impl ReportState {
         self.set_start(outer);
     }
 
-    /// Sets `run_modal`, `run_bare` and `run_by_variable` from `start` and answers their values before.
+    /// Sets `run_modal`, `run_bare`, `run_by_variable` and `run_id_and_window` from `start` and answers their values before.
     fn set_start(&mut self, start: RunStart) -> RunStart {
         let before = RunStart {
             modal: self.run_modal,
