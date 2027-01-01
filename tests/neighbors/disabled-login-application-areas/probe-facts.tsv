@@ -26,3 +26,7 @@ areas while the page opens	#Basic set by the test	corpus-pr3225:"LT LAA Page Tes
 areas a company-open subscriber set	none	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
 areas a company-open subscriber set	#Suite in OnAfterLogin	NOT MEASURED in the corpus, standalone app only (issue 12938); BC gave #Suite in OnRun and in every test
 areas a company-open subscriber set	#Suite in OnCompanyOpenCompleted	NOT MEASURED in the corpus, standalone app only (issue 12938); BC gave #Suite in OnRun and in every test
+list the login made	not empty	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+list the login made	empty, no setup rows	NOT MEASURED main keeps the empty text in every codeunit (app disabled-login-application-areas-no-rows)
+app that subscribes to OnBeforeGetApplicationAreas	none	corpus-pr3225:"LT LAA Values"/T1_OnRunReadsTheList
+app that subscribes to OnBeforeGetApplicationAreas	one that adds an area	NOT MEASURED in the corpus, standalone app only; BC runs it once per run and serves its list (app disabled-login-application-areas-list-event)

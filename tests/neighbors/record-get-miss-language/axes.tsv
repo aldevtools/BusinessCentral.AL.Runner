@@ -9,3 +9,5 @@ isolation of the test	cells	Disabled
 argument	cells	key value
 place of GlobalLanguage(n)	cells	running call|session start|company open
 language while a subscriber opens the company	cells	1033
+reader of the text	cells	GetLastErrorText()
+event whose subscriber reads English	cells	OnAfterLogin|OnCompanyOpenCompleted
