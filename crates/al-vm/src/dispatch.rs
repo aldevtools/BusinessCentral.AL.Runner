@@ -420,7 +420,7 @@ impl Session {
         let mut waiting = std::collections::VecDeque::from(targets);
         loop {
             if let Some(live) = &mut live {
-                self.live_targets(live, &mut waiting, (object, event, element), &self_unbound)?;
+                self.live_targets(live, &mut waiting, (object, event, element))?;
             }
             let Some((s, inst)) = waiting.pop_front() else {
                 break;

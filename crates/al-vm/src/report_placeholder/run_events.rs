@@ -136,28 +136,20 @@ impl Session {
         run.facts
             .forward_only
             .set(run.facts.seen.borrow().is_none() && forward(self));
-        let left = self.events.late_targets_left;
         self.raise_printer_name(schema)?;
-        self.refuse_bound_during(run, schema, since, left)?;
         self.raise_paper_tray(schema)?;
-        self.refuse_bound_during(run, schema, since, left)?;
+        self.refuse_bound_during(run, schema, since)?;
         run.facts.raised_at.set(Some(self.bound_at()));
         Ok(())
     }
 
-    /// After a printer event the test saw raised: BC calls a subscriber bound during it for every later event, which this
-    /// path does not raise, so it refuses the run, as main's refusal of the event did. SelectReportLayoutCode, HasCustomLayout
-    /// and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not called for them. `since`: before the events;
-    /// `left`: `late_targets_left` then. A run whose raise the test does not see goes on, and the later event stays silent.
-    fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since, left: u64) -> Result<(), Signal> {
-        let Some(who) = run.facts.seen.borrow().clone() else {
+    /// After the printer events the test saw raised, or saw a forward of: BC calls a subscriber bound during them for every
+    /// later event (corpus-pr3196:"Test PNT Forward"), and one this path does not raise refuses the run. SelectReportLayoutCode, HasCustomLayout
+    /// and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not called for them. `since`: before the events.
+    /// A run whose raise the test does not see goes on, and the later event stays silent.
+    fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+        if self.bound_at() == since.at || run.facts.seen.borrow().is_none() && !run.facts.forward_only.get() {
             return Ok(());
-        };
-        if self.bound_at() == since.at {
-            return Ok(());
-        }
-        if self.events.late_targets_left != left {
-            return self.refuse_run_with(schema, &who);
         }
         let now = Since {
             at: self.bound_at(),
@@ -168,26 +160,28 @@ impl Session {
     }
 
     /// The error BC gives a run without a dataset row, after the data items and in place of OnPostReport: "The report
-    /// couldn't be generated, because it was empty." Measured for `Report.Run` and `RunModal` by number of a report with one
-    /// data item, while only ReportManagement's forwards listen. Beside a subscriber to GetFilename, which BC calls and this
-    /// path does not, the run keeps ending without the error.
-    pub(crate) fn empty_run_error(&self, run: &Run) -> Option<Signal> {
-        let by_number = !self.report.run_by_variable && self.report.report_running.last().is_some_and(|r| r.by_run);
-        if run.dataset || run.wrote_row.get() || !run.facts.forward_only.get() || !by_number || run.item_count() != 1 {
-            return None;
+    /// couldn't be generated, because it was empty." Measured for Run, RunModal and Execute by number and for Run and RunModal
+    /// of a variable, with an RDLC and a Word layout, one and several data items, with and without subscribers, and for a
+    /// PrintOnlyIfDetail item without a child row (corpus-pr3196:"Test PNT Forward"). Beside a subscriber to GetFilename,
+    /// which BC calls and this path does not, the run keeps ending without the error; so does a report without data items.
+    pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Result<Option<Signal>, Signal> {
+        if run.dataset
+            || run.wrote_row.get()
+            || run.item_count() == 0
+            || schema.report().output.is_empty()
+            || !self.printer_events_measured(run, schema)?
+        {
+            return Ok(None);
         }
         let (at, own) = (self.bound_at(), self.report_management_object());
         let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
         let named = self.unraised_subscriber_since(&reporting, Some(FILE_NAME.platform), own, at);
-        // A subscriber to the document event has its own answer (`Session::run_without_a_row`).
-        if named.is_some()
-            || self.document_ready_is_seen(at)
-            || (self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at)).is_some()
-        {
-            return None;
+        let forward = self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at);
+        if named.is_some() || forward.is_some() {
+            return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
-        Some(crate::report_save::document_ready::empty_run())
+        Ok(Some(crate::report_save::document_ready::empty_run()))
     }
 
     /// `GetPrinterName(ReportID, var PrinterName)`. ReportManagement's own subscriber reads the Printer Selection rows, so
