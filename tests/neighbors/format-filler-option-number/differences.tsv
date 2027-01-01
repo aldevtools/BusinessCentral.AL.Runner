@@ -11,3 +11,5 @@ NF Filler Tests::Time_Elements	ASSUMED format-filler-element
 NF Option Tests::PlatformColumnInVariant_Shows	PINNED corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable
 NF Option Tests::UserField_IsTheNumber	PINNED corpus:"LT ForOpt Option"/For_OptionField_AtoC
 NF Option Tests::UserLocalVariantFieldRef_IsTheNumber	PINNED corpus:"LT ForOpt Option"/For_OptionVariable_AtoC
+NF Filler Tests::CommaString_Integer_IsInvalid	ASSUMED format-filler-element
+NF Filler Tests::CommaString_Decimal	ASSUMED format-filler-element

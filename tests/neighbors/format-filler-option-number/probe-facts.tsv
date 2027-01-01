@@ -99,5 +99,5 @@ OptionSource	FieldTableClassInVariant	corpus-pr3231:"FormatOptionFieldClass Test
 OptionSource	FieldTableClassAsParameter	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassAsParameter
 OptionSource	FieldTableClassFieldRef	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassFieldRef
 OptionSource	FieldTableClassFieldRefInVar	corpus-pr3231:"FormatOptionFieldClass Tests"/FieldTableClassFieldRefInVar
-FormatString	<Integer,6><Comma,,><Filler Character,*><Decimals,4>| with Integer -123, 0, BigInteger 123	NOT MEASURED
+FormatString	<Integer,6><Comma,,><Filler Character,*><Decimals,4>| with Integer -123, 0, BigInteger 123	corpus-pr3231:"FormatFillerElement IntNeg"/IntegerCommaStarDecimals
 OptionElementErrorText	a raising <Text> or <Number>	NOT MEASURED

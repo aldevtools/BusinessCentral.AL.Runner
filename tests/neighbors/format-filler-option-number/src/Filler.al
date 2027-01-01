@@ -182,4 +182,27 @@ codeunit 50001 "NF Filler Tests"
         Check(T, '<Hours24,2>:<Minutes,4><Filler Character,*>|', ' 9:***5|');
         Done();
     end;
+
+    [Test]
+    procedure CommaString_Integer_IsInvalid()
+    var
+        I: Integer;
+    begin
+        I := -123;
+        asserterror Check(I, '<Integer,6><Comma,,><Filler Character,*><Decimals,4>|', '');
+        if GetLastErrorText().IndexOf('An invalid field or attribute has been specified for the ''Format'' property.') <> 1 then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure CommaString_Decimal()
+    var
+        D: Decimal;
+    begin
+        D := 123.01;
+        Check(D, '<Integer,6><Comma,,><Filler Character,*><Decimals,4>|', '***123.010|');
+        D := 0;
+        Check(D, '<Integer,6><Comma,,><Filler Character,*><Decimals,4>|', '*****0.000|');
+        Done();
+    end;
 }
