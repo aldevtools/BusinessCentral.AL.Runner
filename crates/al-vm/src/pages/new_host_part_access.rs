@@ -112,7 +112,7 @@ impl Session {
         let factbox =
             idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
         // An action of a FactBox part that shows the rows of the started values inserts the host, as one of a content part does
-        // (corpus-pr3192:"RPM Create Part First Call Action"/FACB, FACE).
+        // (corpus-pr3192:"RPM Create Part Other Calls"/FACB, FACE).
         let action = m == PageMethod::Invoke && idx.is_some_and(|i| self.links_started_values(host, i));
         if factbox && pinned_call && !action && !reached_before && !host.borrow().dirty {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
