@@ -10,16 +10,20 @@ NFL Served::FieldErrorRaised	ASSUMED part-link-error-swallowed (corpus PR 2798 S
 NFL Served::RelationMissing	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_RelationMissing)
 NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkField_RefusedAgainTwice)
 NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_LinkedPartAfter_TypeNextOnLastRow)
-NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Card_HostTyped_PartLast)
+NFL Served::HostTypedThenCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed (corpus PR 2886 Card_HostTyped_PartLast)
 NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a part whose link value failed its validation as the host opened, after the test typed into the host
-NFL Served::HostTypedWithCodeOnModify	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
+NFL Served::HostTypedWithCodeOnModify	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
 NFL Served::HostActionNeverRuns	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostCode_Failed_ActionSaves)
 NFL Refused On Main::HostTypesLinkValueInLowerCase	REFUSED a link value that has another text in the part's field
-NFL Host Save Errors::DocumentErrorAtCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Fail_LinesLast)
+NFL Host Save Errors::DocumentErrorAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed,unlinked-part-call-save-failure-swallowed (corpus PR 2886 Document_TypedHost_Coded_Fail_LinesLast)
 NFL Host Save Errors::DocumentErrorAtClose	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Fail_NoCall)
 NFL Host Save Errors::CardErrorAtClose	ASSUMED part-link-error-swallowed (corpus PR 2886 Card_TypedHost_Coded_Fail_NoCall)
-NFL Host Save Errors::DocumentVetoAtCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Veto_LinesLast)
-NFL Host Save Errors::DocumentTypedAgainThenSecondPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostTyped_OtherPartLast, the first call stores the host; that the second edit waits for Close is the rule of main, first-part-call-stores-pending-row)
+NFL Host Save Errors::DocumentVetoAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Veto_LinesLast)
+NFL Host Save Errors::DocumentTypedAgainThenSecondPart	ASSUMED first-part-call-stores-pending-row,part-link-error-swallowed (corpus PR 2886 Document_HostTyped_OtherPartLast, the first call stores the host; that the second edit waits for Close is the rule of main and measured on a local BC 29.0)
 NFL Host Save Errors::CardTestFieldAtClose	REFUSED an error other than Error(...), or after a write, in the save of a host with a failed link value
 NFL Host Save Errors::CardTestFieldAtCallOnPart	REFUSED an error other than Error(...), or after a write, or at a write to a row of a part
 NFL Host Save Errors::CardActionOfAnotherPart	REFUSED TestField.Invoke beside a link value that failed its validation as the host opened
+NFL Host Save Errors::DocumentErrorAfterWriteAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed,unlinked-part-call-save-failure-swallowed (BC 29.0, local: the save runs at the call and no error reaches the test; no corpus test, so Close raises it as on main)
+NFL Host Save Errors::DocumentFieldErrorAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed,unlinked-part-call-save-failure-swallowed (BC 29.0, local: the save runs at the call and no error reaches the test; no corpus test, so Close raises it as on main)
+NFL Host Save Errors::DocumentGetErrorAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed,unlinked-part-call-save-failure-swallowed (BC 29.0, local: the save runs at the call and no error reaches the test; no corpus test, so Close raises it as on main)
+NFL Host Save Errors::DocumentTestFieldAtCallOnPart	ASSUMED linked-part-call-saves-host-edit,part-link-error-swallowed,unlinked-part-call-save-failure-swallowed (BC 29.0, local: the save runs at the call and no error reaches the test; no corpus test, so Close raises it as on main)
