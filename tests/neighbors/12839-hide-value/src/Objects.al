@@ -27,6 +27,57 @@ page 79805 "NB HV Plain List"
     }
 }
 
+page 79806 "NB HV Literal Sibling"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Quantity; Rec.Quantity) { HideValue = Rec.Flag; }
+                field(Other; Rec.Name) { HideValue = true; }
+            }
+        }
+    }
+}
+
+page 79807 "NB HV Arithmetic Sibling"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Quantity; Rec.Quantity) { HideValue = Rec.Flag; }
+                field(Other; Rec.Name) { HideValue = (10 div Rec.Quantity) > 1; }
+            }
+        }
+    }
+}
+
+page 79808 "NB HV Xor Sibling"
+{
+    PageType = List;
+    SourceTable = "NB HV Row";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Quantity; Rec.Quantity) { HideValue = Rec.Flag; }
+                field(Other; Rec.Name) { HideValue = Rec.Flag xor Rec.Flag; }
+            }
+        }
+    }
+}
+
 page 79801 "NB HV List"
 {
     PageType = List;

@@ -53,6 +53,47 @@ codeunit 79811 "NB HV Unmeasured"
     Subtype = Test;
 
     [Test]
+    procedure OpenNewThenFirst()
+    var
+        P: TestPage "NB HV Plain List";
+    begin
+        Seed();
+        P.OpenNew();
+        P.First();
+        Check(P.Quantity.HideValue(), 'OpenNewThenFirst');
+    end;
+
+    [Test]
+    procedure LiteralSibling()
+    var
+        P: TestPage "NB HV Literal Sibling";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue(), 'LiteralSibling');
+    end;
+
+    [Test]
+    procedure ArithmeticSibling()
+    var
+        P: TestPage "NB HV Arithmetic Sibling";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue(), 'ArithmeticSibling');
+    end;
+
+    [Test]
+    procedure XorSibling()
+    var
+        P: TestPage "NB HV Xor Sibling";
+    begin
+        Seed();
+        P.OpenView();
+        Check(P.Quantity.HideValue(), 'XorSibling');
+    end;
+
+    [Test]
     procedure ListServedAfterFlagWrite()
     var
         P: TestPage "NB HV List";

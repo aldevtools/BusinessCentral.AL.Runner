@@ -26,7 +26,8 @@ impl Session {
         let c = &page.controls[idx];
         let stored_row = {
             let s = st.borrow();
-            s.opened_by_test && s.cursor == Cursor::Row && !s.draft
+            // The open is not in the call set (the open resets it), so the mode it used is read here.
+            s.opened_by_test && s.opened_in() != PageMode::New && s.cursor == Cursor::Row && !s.draft
         };
         stored_row
             && Rc::ptr_eq(&Self::tree_root(st).0, st)
@@ -50,8 +51,14 @@ impl Session {
             o.routines.get(r).is_some_and(|r| {
                 r.body.stmts().iter().all(|s| match s {
                     ir::Stmt::Pos(_) => true,
-                    ir::Stmt::Assign(ir::Place::Global(g), ir::Expr::Const(_) | ir::Expr::Load(_)) => {
-                        Some(*g) != o.rec_slot && Some(*g) != o.xrec_slot
+                    ir::Stmt::Assign(ir::Place::Global(g), value) => {
+                        Some(*g) != o.rec_slot
+                            && Some(*g) != o.xrec_slot
+                            && match value {
+                                ir::Expr::Const(_) => true,
+                                ir::Expr::Load(place) => plain_place(place),
+                                _ => false,
+                            }
                     }
                     _ => false,
                 })
@@ -74,16 +81,18 @@ impl Session {
     }
 
     /// The page holds one repeater and field controls in it, each bound to a table field, with no trigger and no property
-    /// but `ApplicationArea` and a `HideValue` that calls nothing: code of another control could change the row.
+    /// but `ApplicationArea` and a `HideValue` of a form a cell has: code of another control could change the row.
     fn hide_value_siblings_measured(o: &ir::Object, page: &ir::Page) -> bool {
-        fn calls_nothing(e: &ir::Expr) -> bool {
-            match e {
-                ir::Expr::Load(_) | ir::Expr::Const(_) => true,
-                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => calls_nothing(a),
-                ir::Expr::Binary(_, a, b) => calls_nothing(a) && calls_nothing(b),
-                _ => false,
+        // The expression forms of the cells' controls: a field of Rec, a page variable, `not` a field, a field `= 0`.
+        let rec_field = |e: &ir::Expr| matches!(e, ir::Expr::Load(ir::Place::Field(r, _)) if is_rec(o, r));
+        let cell_form = |e: &ir::Expr| match e {
+            ir::Expr::Load(ir::Place::Global(g)) => Some(*g) != o.rec_slot,
+            ir::Expr::Unary(ir::UnOp::Not, a) => rec_field(a),
+            ir::Expr::Binary(ir::BinOp::Eq, a, b) => {
+                rec_field(a) && matches!(**b, ir::Expr::Const(ir::Const::Integer(0)))
             }
-        }
+            e => rec_field(e),
+        };
         let plain = |c: &ir::Control| {
             c.kind == ir::ControlKind::Field
                 && c.parent == Some(0)
@@ -94,9 +103,8 @@ impl Session {
                 && c.props.iter().all(|(n, v)| match v {
                     _ if n == "applicationarea" => true,
                     ir::PropVal::Routine(r) if n == "hidevalue" => o.routines.get(*r).is_some_and(
-                        |r| matches!(r.body.stmts().as_slice(), [ir::Stmt::Exit(Some(e))] if calls_nothing(e)),
+                        |r| matches!(r.body.stmts().as_slice(), [ir::Stmt::Exit(Some(e))] if cell_form(e)),
                     ),
-                    ir::PropVal::Lit(_) => n == "hidevalue",
                     _ => false,
                 })
         };
@@ -140,11 +148,24 @@ impl Session {
         else {
             return false;
         };
-        matches!(**record, ir::Place::Global(g) if Some(g) == o.rec_slot)
+        is_rec(o, record)
             && self
                 .page_source_table(st)
                 .and_then(|t| engine.program.objects[t].table.as_ref())
                 .and_then(|t| t.fields.get(*field))
                 .is_some_and(|f| f.stored && f.ty == RtType::Boolean)
+    }
+}
+
+fn is_rec(o: &ir::Object, record: &ir::Place) -> bool {
+    matches!(record, ir::Place::Global(g) if Some(*g) == o.rec_slot)
+}
+
+/// A variable, or a field of a record variable: a load that runs no code (an array index holds an expression).
+fn plain_place(place: &ir::Place) -> bool {
+    match place {
+        ir::Place::Global(_) => true,
+        ir::Place::Field(record, _) => matches!(**record, ir::Place::Global(_)),
+        _ => false,
     }
 }

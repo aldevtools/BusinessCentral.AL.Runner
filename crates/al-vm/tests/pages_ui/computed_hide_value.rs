@@ -51,8 +51,48 @@ page 69957 "HC Variable List"
     trigger OnOpenPage() begin Shade := true; end;
     trigger OnAfterGetCurrRecord() begin Shade := Rec.Flag; end;
 }
+page 69958 "HC Index Trigger List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(Served; Rec.Qty) { HideValue = Rec.Flag; }
+    } } }
+    var Shade: Boolean; Flags: array[2] of Boolean;
+    trigger OnAfterGetRecord() begin Shade := Flags[One()]; end;
+    local procedure One(): Integer begin exit(1); end;
+}
+page 69959 "HC Index Sibling List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(Served; Rec.Qty) { HideValue = Rec.Flag; }
+        field(Other; Rec.Id) { HideValue = Flags[1]; }
+    } } }
+    var Flags: array[2] of Boolean;
+}
+page 69960 "HC Arithmetic Sibling List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(Served; Rec.Qty) { HideValue = Rec.Flag; }
+        field(Other; Rec.Id) { HideValue = (10 div Rec.Id) > 1; }
+    } } }
+}
+page 69961 "HC Literal Sibling List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(Served; Rec.Qty) { HideValue = Rec.Flag; }
+        field(Other; Rec.Id) { HideValue = true; }
+    } } }
+}
 codeunit 69953 C
 {
+    procedure IndexTrigger() var P: TestPage "HC Index Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure IndexSibling() var P: TestPage "HC Index Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure Arithmetic() var P: TestPage "HC Arithmetic Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure Literal() var P: TestPage "HC Literal Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure OpenNewFirst() var P: TestPage "HC List"; begin Row(); P.OpenNew(); P.First(); if P.Served.HideValue() then; end;
     procedure Sibling() var P: TestPage "HC Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure WithAction() var P: TestPage "HC Action List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure Keyed(): Boolean var P: TestPage "HC Variable List"; begin Row(); P.OpenEdit(); P.GoToKey(1); exit(P.Served.HideValue()); end;
@@ -79,6 +119,11 @@ codeunit 69953 C
         "WritingTrigger",
         "Sibling",
         "WithAction",
+        "IndexTrigger",
+        "IndexSibling",
+        "Arithmetic",
+        "Literal",
+        "OpenNewFirst",
     ] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(message.contains("HideValue"), "{procedure}: {message}");
