@@ -1,8 +1,8 @@
 # Code map
 
-Read this before a source file. One line per module: path, what it owns, entry point.
-The `//!` header of a file describes it in full. Read it before you change the file.
-Main call chains: `docs/flows.md`. Test layout, ratchets:
+Read before a source file. Per module: path, what it owns, entry point.
+Full description: the file's `//!` header; read it before a change.
+Main flows: `docs/flows.md`. Tests and ratchets:
 `docs/agents/workflow.md`.
 
 Other crates: `docs/codemap/<crate>.md` for
@@ -185,6 +185,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/action_save.rs`: Client saves around a page action. Entry: `client_saves_after_action`.
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
+- `pages/forced_close_events.rs`: Forced close events. Entry: `run_forced_close_code`.
+- `pages/given_row_at_close.rs`: The given record a forced close returns to. Entry: `given_row_rule`.
 - `pages/expr_set_value.rs`: expression control after `New`. Entry: `control_set_value_or_refuse`.
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
