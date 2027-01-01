@@ -32,7 +32,7 @@ impl Session {
         };
         let company = match receiver {
             Some(ir::Arg::Ref(ir::Place::Field(rec, _))) => match self.read(rec, f)? {
-                Value::Record(r) => Some(self.current_company_of(&r)),
+                Value::Record(r) if self.is_per_company(&r) => Some(self.current_company_of(&r)),
                 _ => None,
             },
             _ => None,
@@ -54,7 +54,7 @@ impl Session {
     /// Whether `MediaSet.Count()` on a field of the record `rec` that holds `set` finds none of its items, since
     /// they belong to another company.
     pub(super) fn set_of_other_company(&self, rec: &Rec, set: SetId) -> bool {
-        if self.set_items(set).is_empty() {
+        if self.set_items(set).is_empty() || !self.is_per_company(rec) {
             return false;
         }
         let here = self.current_company_of(rec);
@@ -68,5 +68,11 @@ impl Session {
             assume(Assumption::MediaReleasedAfterDeleteEvents);
         }
         other
+    }
+
+    /// The rule is measured on tables with `DataPerCompany` only.
+    fn is_per_company(&self, rec: &Rec) -> bool {
+        let table = rec.borrow().table as usize;
+        self.engine.tables[table].as_ref().is_some_and(|t| t.per_company)
     }
 }
