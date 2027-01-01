@@ -202,12 +202,13 @@ impl Session {
         let stored = self.stored_row(&rec)?;
         let still_stored = stored.is_some();
         let rule = self.gone_row_rule(st, still_stored);
+        let (rule, given) = self.given_row_rule(st, rule)?;
         let keeps_row = rule == GoneRowRule::KeepsRow;
         // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same. A modal
         // page that keeps the deleted row hands it back, also one over a temporary table (cells M_BT_*, G_NT_*, L_CT_*).
         let measured = (one_record || keeps_row && st.borrow().modal) && !st.borrow().statement_run;
         if keeps_row {
-            left = measured.then(|| rec.borrow().fields.clone());
+            left = measured.then(|| given.as_ref().unwrap_or(&rec).borrow().fields.clone());
         } else if one_record && !self.page_view_has_rows(st) {
             let own_record = std::mem::take(&mut st.borrow_mut().own_set_record);
             let typable = self.line_to_type_in(st, page_type)?;
@@ -230,6 +231,9 @@ impl Session {
             // The close triggers see the record the caller gets (matrix `record-after-close`, codeunits CQ).
             Some(fields) => rec.borrow_mut().fields = fields,
             None => self.rec_after_forced_close(st, rule)?,
+        }
+        if let Some(given) = &given {
+            self.read_given_row(st, given)?;
         }
         // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
         if (still_stored || not_blank) && self.runs_close_code(st) {

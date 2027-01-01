@@ -458,6 +458,8 @@ pub enum ActionRoute {
     Other,
     /// The page's OnAction.
     OnAction,
+    /// The OnAction of a page over the database that left another row in Rec than the page showed.
+    OnActionOtherRow,
     /// A RunObject codeunit with TableNo, which got the page's record and left it on the same row.
     PassedRec,
 }

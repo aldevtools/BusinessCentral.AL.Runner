@@ -86,7 +86,7 @@ impl Session {
         }
         let temporary = self.page_rec(st).borrow().temporary;
         match (route, temporary) {
-            (ActionRoute::OnAction, false) => GoneRowRule::MovesOn,
+            (ActionRoute::OnAction | ActionRoute::OnActionOtherRow, false) => GoneRowRule::MovesOn,
             // Whichever row of the view was deleted: corpus-pr3193:"LT GPO Tests", 1, 2, 3 and 20 rows.
             (ActionRoute::OnAction, true) | (ActionRoute::PassedRec, _)
                 if !self.has_own_repeater(st) && self.kept_row_parts(st) =>
@@ -99,7 +99,7 @@ impl Session {
 
     /// The parts a kept row, and the OK of a close without events, are measured with: none, or on a Card one shown ListPart or
     /// CardPart without close code, linked by SubPageLink and on a row (cells B2_lp_*, B2_cp_*).
-    fn kept_row_parts(&self, st: &St) -> bool {
+    pub(super) fn kept_row_parts(&self, st: &St) -> bool {
         let engine = self.engine();
         let s = st.borrow();
         match (&s.parts[..], &s.hidden_parts[..]) {
@@ -161,7 +161,7 @@ impl Session {
     }
 
     /// Whether a subscriber of the close events of page `st` runs.
-    fn close_events_heard(&self, st: &St) -> bool {
+    pub(super) fn close_events_heard(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         CLOSE_EVENTS
             .iter()
@@ -214,10 +214,10 @@ impl Session {
     /// Settles page `st` after its `OnAction`. `settle`: the action left something to settle. `moved_other`: it left another row
     /// in Rec, which no cell measures for a temporary source.
     pub(super) fn settle_on_action(&mut self, st: &St, settle: bool, moved_other: bool) -> Result<(), Signal> {
-        let route = if moved_other && self.page_rec(st).borrow().temporary {
-            ActionRoute::Other
-        } else {
-            ActionRoute::OnAction
+        let route = match moved_other {
+            false => ActionRoute::OnAction,
+            true if self.page_rec(st).borrow().temporary => ActionRoute::Other,
+            true => ActionRoute::OnActionOtherRow,
         };
         self.settle_on_route(st, route, |session| {
             if settle && (moved_other || !session.modal_page_left_its_row(st)?) {

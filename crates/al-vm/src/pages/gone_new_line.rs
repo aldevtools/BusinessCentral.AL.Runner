@@ -139,7 +139,7 @@ impl Session {
     }
 
     /// The row after `rec` in its view, else the one before it.
-    fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
+    pub(super) fn neighbor_of_gone_row(&mut self, rec: &Rec) -> Result<Option<Rec>, Signal> {
         for which in [">", "<"] {
             let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
