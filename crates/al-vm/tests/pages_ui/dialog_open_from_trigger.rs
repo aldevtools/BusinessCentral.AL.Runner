@@ -86,6 +86,6 @@ codeunit 69977 T
 #[test]
 fn a_close_or_unmeasured_trigger_keeps_the_open_and_onvalidate_lets_the_abort_through() {
     for (name, outcome) in al_testkit::outcomes_in(SRC, "T") {
-        assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
+        assert_eq!(format!("{outcome:?}"), "Pass", "{name}");
     }
 }
