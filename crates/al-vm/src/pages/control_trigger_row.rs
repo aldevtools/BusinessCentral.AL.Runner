@@ -220,6 +220,16 @@ impl Session {
             return Ok(None);
         };
         let denied = matches!(rule, Rule::RecordsAtClose | Rule::Refuses);
+        // BC runs OnAfterGetRecord of such a list later than the page does here (corpus-pr3253:"LT FZU Tests"/X_cA_N): main's
+        // refusal stays.
+        if rule == Rule::RecordsAtClose
+            && m == PageMethod::DrillDown
+            && !is_stored
+            && self.is_list(st)
+            && self.list_read_runs_get_record(st)
+        {
+            return Ok(None);
+        }
         Ok(Some(ChangedRow {
             blob_edits: blob_edits(&fields),
             fields,

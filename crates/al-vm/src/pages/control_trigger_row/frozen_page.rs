@@ -20,7 +20,7 @@ impl Session {
         if !Self::holds_refused_row(st) {
             return Ok(None);
         }
-        if op != PageOp::PageSaveRecord && !self.order_measured(st) {
+        if op != PageOp::PageSaveRecord && !self.order_measured(st) && !self.turned_order_measured(st) {
             let mut s = st.borrow_mut();
             s.changed_row = None;
             s.save_aborted = true;
@@ -45,6 +45,20 @@ impl Session {
         let r = rec.borrow();
         Self::in_primary_key_ascending(&r)
             || r.temporary && r.ascending && !r.marked_only && self.is_list_with_get_record_alone(st)
+    }
+
+    /// Whether the cells have an `Update` after the test turned the order of a frozen page: the primary key, descending, over
+    /// temporary rows, on a Card or on a List whose row trigger is OnAfterGetRecord
+    /// (corpus-pr3253:"LT FZU Tests"/A_Z_U_N, G_Z_U_N).
+    fn turned_order_measured(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let mut turned = rec.borrow().working_copy();
+        let descending = !turned.ascending;
+        turned.ascending = true;
+        descending
+            && turned.temporary
+            && Self::in_primary_key_ascending(&turned)
+            && (!self.is_list_page(st) || self.is_list_with_get_record_alone(st))
     }
 
     /// Stores the row and runs OnModifyRecord of the page and its extensions, although ModifyAllowed is false. A temporary row
@@ -110,8 +124,13 @@ impl Session {
                 h.stored = stored;
             }
         }
-        if m == PageMethod::AssistEdit && saved || m == PageMethod::Lookup && asked {
+        // corpus-pr3253:"LT FZU Tests"/G_LK_U; G_LK_S and G_AE_F read nothing here.
+        if m == PageMethod::Lookup && asked {
             self.read_frozen_row(st)?;
+        }
+        // Only the row itself, not the other rows of a list: corpus-pr3253:"LT FZU Tests"/G_AE_S, A_AE_S.
+        if m == PageMethod::AssistEdit && saved {
+            self.read_frozen_row_alone(st)?;
         }
         Ok(Self::holds_refused_row(st))
     }
@@ -323,15 +342,33 @@ impl Session {
             && !self.declares(st, "onaftergetcurrrecord")
     }
 
+    /// The read at the end of an OnAssistEdit that saved: the stored row alone. The page is a normal page after it.
+    fn read_frozen_row_alone(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        if !self.is_list_page(st) || self.stored_row(&rec)?.is_none() {
+            return self.read_frozen_row(st);
+        }
+        let list_read = self.is_list_with_get_record_alone(st);
+        assume(Assumption::PageKeepsRowOfControlTrigger);
+        {
+            let mut s = st.borrow_mut();
+            s.save_aborted = s.changed_row.take().is_some_and(|h| h.moves_unmeasured);
+            s.dirty = false;
+            s.client_arrival.frozen_list_read = list_read;
+        }
+        self.populate_current(st)
+    }
+
     /// The read that `CurrPage.Update` asked for: the page is a normal page after it. A database row that the trigger deleted is
-    /// not read, and the page stays frozen. A Card over temporary rows does not see what another variable stored.
+    /// not read on a Card, and the page stays frozen (corpus-pr3253:"LT FZU Tests"/B_cD_F); a List goes to the row after it
+    /// (D_cD_F). A Card over temporary rows does not see what another variable stored.
     fn read_frozen_row(&mut self, st: &St) -> Result<(), Signal> {
         assume(Assumption::PageKeepsRowOfControlTrigger);
         let rec = self.page_rec(st);
         let now = self.stored_row(&rec)?;
         let temporary = rec.borrow().temporary;
         let then = (st.borrow().changed_row.as_ref()).and_then(|h| h.stored.clone());
-        if !temporary && now.is_none() && then.is_some() {
+        if !temporary && now.is_none() && then.is_some() && !self.is_list_page(st) {
             return Ok(());
         }
         // The row is gone: the page goes to the row after it.
