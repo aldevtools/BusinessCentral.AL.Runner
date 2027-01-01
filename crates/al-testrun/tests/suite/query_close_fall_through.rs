@@ -194,7 +194,11 @@ fn a_page_extension_that_ends_with_its_assigned_answer_false_is_refused() {
             name: name.into(),
         })
     };
-    for name in ["ClearedAfterAssignment", "ExtensionAssignsFalse", "ReportExtensionAssignsFalse"] {
+    for name in [
+        "ClearedAfterAssignment",
+        "ExtensionAssignsFalse",
+        "ReportExtensionAssignsFalse",
+    ] {
         let got = outcome(name);
         assert!(
             matches!(&got, Outcome::NotRun(why) if why.contains("named return value set to false")),
