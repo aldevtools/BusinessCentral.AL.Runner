@@ -113,15 +113,13 @@ impl Session {
         let main = main_runs(&f, cause);
         let measured = self.blank_row_measured(st);
         let bc = bc_runs(&f);
-        // A list without the new-row line lands once on BC; main landed it only when `measured`. The filtered shapes beside
-        // that gate are `blank-record-key-filter` (the open only: BC leaves the record blank after a test filter).
-        let filtered = !measured
-            && cause == Cause::Open
+        // A list without the new-row line lands once on BC, its filters read by `blank_record_filters.rs` (the open only: BC leaves
+        // the record blank after a test filter).
+        let filtered = cause == Cause::Open
             && matches!(f.kind, Kind::List | Kind::ListPlus)
             && (bc, main) == (Some(1), 0)
-            && self.blank_row_filters_measured(st)?;
+            && self.lands_by_filters(st, measured)?;
         let served = bc.filter(|bc| *bc == main || measured || filtered);
-        let before = filtered.then(|| self.page_rec(st).borrow().fields.clone());
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
         if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
@@ -130,16 +128,11 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = match before {
-            Some(_) => self.land_key_filtered_record(st)?,
-            None => self.land_blank_record(st, cause, served.is_some() && measured)?,
+        let held = if filtered {
+            self.land_filtered_record(st, measured)?
+        } else {
+            self.land_blank_record(st, cause, served.is_some() && measured)?
         };
-        // Flagged only where main's answer differs: a body ran, or Rec holds other values than it did.
-        if before.is_some_and(|b| {
-            !Self::same_values(&b, &self.page_rec(st).borrow().fields) || self.landing_dispatches_a_body(st)
-        }) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
-        }
         if runs == 1 || held {
             st.borrow_mut()
                 .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
@@ -236,31 +229,8 @@ impl Session {
         self.blank_row_shape(st, |f| f.ty == RtType::Integer)
     }
 
-    /// The gate of `blank-record-key-filter`: `blank_row_measured`'s page facts, filters on Code, Integer, Boolean or Date
-    /// FlowFilter fields, and every value the landing would stamp found by its table relation (a missing related row would
-    /// refuse the open, which main runs).
-    fn blank_row_filters_measured(&mut self, st: &St) -> Result<bool, Signal> {
-        let shape = self.blank_row_shape(st, |f| {
-            matches!(f.ty, RtType::Code(_) | RtType::Integer | RtType::Boolean)
-                || (f.flow_filter && f.ty == RtType::Date)
-        });
-        if !shape || !self.has_source(st) {
-            return Ok(false);
-        }
-        let (_, stamps) = self.filter_stamps(st)?;
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
-        for (pos, v) in &stamps {
-            probe.borrow_mut().fields[*pos] = v.clone();
-        }
-        Ok(stamps
-            .into_iter()
-            .all(|(pos, v)| self.validate_relation(&probe, &table, pos, v, None).is_ok()))
-    }
-
     /// The page facts of the blank-record gates, with `ty` deciding which filtered fields they hold.
-    fn blank_row_shape(&self, st: &St, ty: impl Fn(&ir::Field) -> bool) -> bool {
+    pub(super) fn blank_row_shape(&self, st: &St, ty: impl Fn(&ir::Field) -> bool) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
             && !page_of(&engine, st)
@@ -292,18 +262,6 @@ impl Session {
             }
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }
-    }
-
-    /// The landing of `blank-record-key-filter`: an error ends the landing where it was raised and `hold_key_filter_error`
-    /// answers it. Never `true`: the page keeps the quiet blank record, so every later call of the test runs as without an error.
-    fn land_key_filtered_record(&mut self, st: &St) -> Result<bool, Signal> {
-        let e = match self.land_on_new_line_staged(st, StampXRec::OfPage) {
-            Ok(Landing::Done) => return Ok(false),
-            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e))
-            | Err(Signal::Error(e)) => e,
-            Err(other) => return Err(other),
-        };
-        self.hold_key_filter_error(st, e).map(|()| false)
     }
 
     /// The second run of a list's landing: xRec is blank again at the second OnNewRecord
@@ -356,7 +314,7 @@ impl Session {
     }
 
     /// The landing runs code a test can see: a trigger of the page or of an extension, or a subscriber of its events.
-    fn landing_dispatches_a_body(&self, st: &St) -> bool {
+    pub(super) fn landing_dispatches_a_body(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page = page_of(&engine, st);

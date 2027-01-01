@@ -337,6 +337,7 @@ mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
+mod blank_record_filters;
 mod blank_record_held;
 mod close_in_action;
 mod control_as;

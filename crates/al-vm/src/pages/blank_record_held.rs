@@ -61,42 +61,6 @@ impl Session {
         }
     }
 
-    /// What an error `e` raised anywhere in the landing of `blank-record-key-filter` does: a key field's OnValidate, OnNewRecord,
-    /// OnAfterGetCurrRecord or a subscriber of theirs. Main ran none of them, so a code or route no cell measures keeps main's
-    /// answer: the page opens and no error is seen.
-    /// - `Dialog` and `DB:RecordNotFound`, every route: held. The open succeeds and the error is the last error.
-    /// - `TestField`, a division by zero, `FieldError`: under RunModal the open raises it. The first two leave as
-    ///   `ClientPageAbort:FormAbort` and no close trigger runs.
-    pub(super) fn hold_key_filter_error(
-        &mut self,
-        st: &St,
-        e: Box<al_builtins::native::AlError>,
-    ) -> Result<(), Signal> {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
-        let run_modal = {
-            let s = st.borrow();
-            s.modal && s.page_run.is_none()
-        };
-        let mut e = *e;
-        match e.code.as_str() {
-            "Dialog" => {
-                e.code = "Dialog:TargetInvocation".into();
-                self.hold_error(e)
-            }
-            "DB:RecordNotFound" => self.hold_error(e),
-            "TestField" | "AL:DivideByZero" if run_modal => {
-                e.code = "ClientPageAbort:FormAbort".into();
-                self.mark_closed(st);
-                Err(Signal::Error(Box::new(e)))
-            }
-            "NCLCSRTS:TableErrorStr" if run_modal => {
-                self.mark_closed(st);
-                Err(Signal::Error(Box::new(e)))
-            }
-            _ => Ok(()),
-        }
-    }
-
     /// The page is gone: no close trigger runs.
     pub(super) fn abort_landing(&mut self, st: &St, abort: Signal) -> Signal {
         self.mark_closed(st);
