@@ -468,15 +468,13 @@ impl Session {
                     return Ok((RequestClosed::Ok, None));
                 }
                 // On a RunRequestPage only `left_open_veto` closes the page as the platform with the result OK.
-                let vetoed = st.borrow().closed_by == Some(ClosedBy::Platform);
+                // The report then runs first, and its parameters are read after it (`report_run_vetoed`).
+                if st.borrow().closed_by == Some(ClosedBy::Platform) {
+                    return Ok((RequestClosed::Vetoed, None));
+                }
                 let seeded = seed.is_some_and(|x| !x.is_empty());
-                let parameters = self.request_parameters(inst, &exts, object, seeded, vetoed)?;
-                let closed = if vetoed {
-                    RequestClosed::Vetoed
-                } else {
-                    RequestClosed::Ok
-                };
-                Ok((closed, Some(parameters)))
+                let parameters = self.request_parameters(inst, &exts, object, seeded, false)?;
+                Ok((RequestClosed::Ok, Some(parameters)))
             }
             Some("Cancel") => Ok((RequestClosed::Cancel, None)),
             Some("Preview") => Ok((RequestClosed::Preview, None)),
@@ -1083,7 +1081,7 @@ impl Session {
                             ));
                         }
                     };
-                    let view = self.parameter_view(&rec)?;
+                    let view = self.parameter_view(&rec, vetoed)?;
                     items.push_str(&format!(
                         "<DataItem name=\"{}\">{}</DataItem>",
                         xml_escape(&c.name),
@@ -1355,7 +1353,7 @@ impl Session {
             let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
                 continue;
             };
-            if self.parameter_view(&rec)?.trim() != view.trim() {
+            if self.parameter_view(&rec, false)?.trim() != view.trim() {
                 return unsupported(format!(
                     "a view for the data item {name} in the parameters of RunRequestPage, on a report with OnInit or OnInitReport (whether it replaces the view those triggers set is not pinned)"
                 ));
@@ -1450,8 +1448,9 @@ impl Session {
     /// filter on Yes is `1` (corpus:"W3 Params Probe"/RunRequestPage_Defaults_OptionsAndDataItems, corpus:"W3 Params Probe"/RunRequestPage_FilterForms_DataItems). Only the filters the page holds
     /// in filter group 0 are written: those of the item's DataItemTableView are not
     /// (corpus:"W3 SaveRun Probe"/SaveAs_ParametersFromRequestPage_AgainstTheTableView). The leading `VERSION(1)` and the key clause are docs/probes-needed.md.
-    /// Not pinned, and refused: a filter in another group, a Boolean filter on No, a direction per key field.
-    pub(crate) fn parameter_view(&mut self, rec: &Rec) -> Result<String, Signal> {
+    /// Not pinned, and refused: a filter in another group, a Boolean filter on No, a direction per key field. `after_run`: the
+    /// report ran first, and a filter its triggers left in group 2 is not written (corpus-pr3194:"QCL Run Tests").
+    pub(crate) fn parameter_view(&mut self, rec: &Rec, after_run: bool) -> Result<String, Signal> {
         let t = self.table(rec)?;
         let (key, ascending, field_descending, mut filters) = {
             let r = rec.borrow();
@@ -1462,7 +1461,7 @@ impl Session {
                 "a data item view with a direction per key field in the request page parameters (not pinned)",
             );
         }
-        filters.retain(|f| f.group != crate::reports::ITEM_VIEW_GROUP);
+        filters.retain(|f| f.group != crate::reports::ITEM_VIEW_GROUP && !(after_run && f.group == 2));
         if filters.iter().any(|f| f.group != 0) {
             return unsupported(
                 "a data item filter in a filter group other than 0 in the request page parameters (not pinned)",

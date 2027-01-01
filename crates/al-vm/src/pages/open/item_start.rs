@@ -280,6 +280,10 @@ impl Session {
         before: View,
         whole: bool,
     ) -> Result<(), Signal> {
+        if self.runs_after_veto() {
+            before.put(&mut rec.borrow_mut());
+            return Ok(());
+        }
         rec.borrow_mut().filters = before.filters.clone();
         let t = self.table(rec)?;
         if whole && !View::of(&rec.borrow()).runs_as(&before, &t) {

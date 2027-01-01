@@ -81,7 +81,7 @@ impl Session {
             printers_error,
         };
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
-        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
+        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call, enters))
             .map(|s| Value::Text(s.into()))
     }
 
@@ -108,7 +108,13 @@ impl Session {
     /// (corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
     /// confirming it is not a run, so a `SaveValues` page does not remember what was confirmed
     /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
-    fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
+    fn report_request_only(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        mut call: PageCall,
+        enters: bool,
+    ) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
         // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
@@ -136,13 +142,7 @@ impl Session {
         match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
-            // The report runs inside RunRequestPage, as a Run does after that close
-            // (corpus-pr3194:"QCL Ext Tests"/Params_Leave).
-            (RequestClosed::Vetoed, parameters) => {
-                self.commit_snapshot_page()?;
-                self.report_after_page(&run, schema)?;
-                Ok(parameters.expect("parameters were asked for"))
-            }
+            (RequestClosed::Vetoed, _) => self.report_run_vetoed(&run, schema, enters),
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
@@ -151,6 +151,22 @@ impl Session {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }
         }
+    }
+}
+
+impl Session {
+    /// The request page refused to close: the report runs inside RunRequestPage as one Run of the instance
+    /// (corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Run Tests"). The parameters are the views its data items
+    /// have after that run; CurrReport.Quit leaves none. Unlike after a Run, a report variable is not cleared.
+    fn report_run_vetoed(&mut self, run: &Run, schema: &Schema, enters: bool) -> Result<String, Signal> {
+        let ran = self.report_in_setup(&run.base, schema, Entry::Vetoed, true, enters, |s, _| {
+            s.report_after_page(run, schema)
+        })?;
+        if !ran {
+            return Ok(String::new());
+        }
+        let exts: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        self.request_parameters(&run.base, &exts, run.object, false, true)
     }
 }
 
