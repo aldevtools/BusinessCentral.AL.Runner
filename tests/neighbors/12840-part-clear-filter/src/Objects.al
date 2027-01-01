@@ -306,3 +306,204 @@ page 50118 "NB Validate Card"
         }
     }
 }
+
+page 50103 "NB View Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+    SourceTableView = where(Head = const('H'));
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Component No."; Rec."Component No.") { }
+                field(Selected; Rec.Selected) {  }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB Log";
+
+    trigger OnOpenPage()
+    begin
+        AddRow(1, 'BIKE');
+        AddRow(2, 'WHEEL');
+        AddRow(3, 'WASHER');
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        Log.Add('N' + Format(Steps));
+        exit(Rec.Next(Steps));
+    end;
+
+    local procedure AddRow(LineNo: Integer; ComponentNo: Code[20])
+    begin
+        Rec.Init();
+        Rec."Line No." := LineNo;
+        Rec."Component No." := ComponentNo;
+        Rec.Head := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50104 "NB Code Filter Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Component No."; Rec."Component No.") { }
+                field(Selected; Rec.Selected) {  }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB Log";
+
+    trigger OnOpenPage()
+    begin
+        AddRow(1, 'BIKE');
+        AddRow(2, 'WHEEL');
+        AddRow(3, 'WASHER');
+        Rec.SetRange(Head, 'H');
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        Log.Add('N' + Format(Steps));
+        exit(Rec.Next(Steps));
+    end;
+
+    local procedure AddRow(LineNo: Integer; ComponentNo: Code[20])
+    begin
+        Rec.Init();
+        Rec."Line No." := LineNo;
+        Rec."Component No." := ComponentNo;
+        Rec.Head := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50105 "NB FindOnly Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field("Component No."; Rec."Component No.") { }
+                field(Selected; Rec.Selected) {  }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB Log";
+
+    trigger OnOpenPage()
+    begin
+        AddRow(1, 'BIKE');
+        AddRow(2, 'WHEEL');
+        AddRow(3, 'WASHER');
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    local procedure AddRow(LineNo: Integer; ComponentNo: Code[20])
+    begin
+        Rec.Init();
+        Rec."Line No." := LineNo;
+        Rec."Component No." := ComponentNo;
+        Rec.Head := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50119 "NB View Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB View Part") { }
+        }
+    }
+}
+
+page 50120 "NB Code Filter Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB Code Filter Part") { }
+        }
+    }
+}
+
+page 50121 "NB FindOnly Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FindOnly Part") { }
+        }
+    }
+}
+
+page 50122 "NB ReadOnly Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB Part") { Editable = false; }
+        }
+    }
+}

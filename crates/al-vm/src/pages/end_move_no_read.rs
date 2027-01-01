@@ -47,7 +47,7 @@ impl Session {
     fn first_after_card_part_filter(&mut self, st: &St) -> Result<bool, Signal> {
         let stands = {
             let s = st.borrow();
-            s.find_window_at_view_start && s.cursor == Cursor::Row && !s.draft && !s.dirty
+            s.card_filter_landing && s.cursor == Cursor::Row && !s.draft && !s.dirty
         };
         let filtered_last = Self::part_steps_past_reads(st).is_some_and(|steps| {
             matches!(

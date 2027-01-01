@@ -285,6 +285,115 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    procedure ViewFirstFilterKeepsRow()
+    var
+        Host: TestPage "NB View Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Log.Take();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ViewNextBeforeFilter()
+    var
+        Host: TestPage "NB View Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Next();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' first ' + Format(Host.Lines.First());
+        Seen += ' row ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ViewSecondFieldFilter()
+    var
+        Host: TestPage "NB View Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Host.Lines.Filter.SetFilter(Selected, 'No');
+        Seen += ' second ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure CodeFilterPart()
+    var
+        Host: TestPage "NB Code Filter Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' first ' + Format(Host.Lines.First());
+        Seen += ' row ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure FindOnlyPart()
+    var
+        Host: TestPage "NB FindOnly Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' first ' + Format(Host.Lines.First());
+        Seen += ' row ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure PartControlNotEditable()
+    var
+        Host: TestPage "NB ReadOnly Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Seen += ' first ' + Format(Host.Lines.First());
+        Seen += ' row ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
+    procedure ChangedFilterOnPartWithoutView()
+    var
+        Host: TestPage "NB Card";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Seen += ' filtered ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL|WASHER');
+        Seen += ' changed ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
     procedure Anchor()
     begin
     end;

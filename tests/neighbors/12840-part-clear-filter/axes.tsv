@@ -1,20 +1,22 @@
-# gate: al-vm/src/pages/part_filter_find.rs, card_find_part
+# gate: al-vm/src/pages/part_filter_find.rs, card_part_filter_lands_at_start and card_find_part
 host page type	cells	Card|Document
 host source table	cells	none
 open mode	cells	OpenEdit
 part link	cells	none
 parts on the host	cells	1
-find triggers	cells	find+next|find|next
+part control properties	cells	ApplicationArea
+find triggers	cells	find+next
 row triggers	cells	none|AGR+AGCR
 part SourceTableView	cells	where|none
 table storage	cells	temporary|stored
 key order	cells	primary ascending
-filter change	cells	cleared|changed dropping row
+calls before the clear	cells	filter|filter+First|filter+SetValue
+first filter	cells	drops the row
 new view	cells	holds a row
-call after the change	cells	First|read|Last|Next|Previous
-# gate: al-vm/src/pages/part_filter_find.rs, card_keeping_row_part (a filter that stays set and keeps the row)
-keeping row: host page type	cells	Card
-keeping row: find triggers	cells	find+next
-keeping row: row triggers	cells	none
-keeping row: part SourceTableView	cells	where
-keeping row: table storage	cells	temporary
+# gate: al-vm/src/pages/part_filter_find.rs, card_keeping_row_part (a filter that changes)
+changed: host page type	cells	Card
+changed: row triggers	cells	none
+changed: part SourceTableView	cells	where
+changed: table storage	cells	temporary
+changed: changed filter	cells	keeps the row|drops the row
+changed: first filter	cells	keeps the row as the first row
