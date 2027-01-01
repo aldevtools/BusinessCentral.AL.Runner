@@ -155,7 +155,8 @@ codeunit 50904 "UC Quiet Reader"
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
     assert!(held_back(&o, "OnlyReadReader"), "{o:?}");
-    // No test names the log that the runner's trigger writes: main's answer.
+    // No test names the log that the runner's trigger writes: main's answer. Not BC's: there "Stops" passes, the trigger
+    // writes the row, and "LogReader" finds it.
     for t in ["LogReader", "QuietReader"] {
         assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
     }
@@ -242,7 +243,8 @@ codeunit 50916 "UC Store Reader"
     for t in ["ReadsListed", "ReadsGot", "ReadsStore"] {
         assert!(held_back(&o, t), "{t}: {o:?}");
     }
-    // No test names the table of "ReadsSourceOnly": main's answer.
+    // No test names the table of "ReadsSourceOnly": main's answer. Not BC's, where the rest of the codeunit ran and its data
+    // source wrote the row.
     for t in ["ReadsQuiet", "ReadsSourceOnly"] {
         assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
     }

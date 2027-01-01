@@ -1036,7 +1036,9 @@ codeunit 50905 "OS Notes"
     let run = |members: &str| {
         Case {
             properties: "",
-            on_run: BY_ROW,
+            // The first run names no key, so only the test that reads `J` needs the second.
+            on_run: "if Row.Get('R') then IsolatedStorage.Set('J', 'second', DataScope::Module) \
+                     else begin Row.K := 'R'; Row.Insert(); end;",
             members,
             objects,
             ..Default::default()
