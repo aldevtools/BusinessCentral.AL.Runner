@@ -111,7 +111,8 @@ impl Session {
             called.is_empty() && text.is_some_and(|t| Names::default().line_is(&t, EXPRESSION))
         };
         let shown_or_hidden = |p: &(String, PropVal)| {
-            application_area(p) || (p.0 == "visible" && matches!(&p.1, PropVal::Lit(v) if v.eq_ignore_ascii_case("false")))
+            application_area(p)
+                || (p.0 == "visible" && matches!(&p.1, PropVal::Lit(v) if v.eq_ignore_ascii_case("false")))
         };
         page.dropped_parts == 0
             && page.controls.iter().all(|c| {
