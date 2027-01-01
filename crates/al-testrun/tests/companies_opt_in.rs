@@ -714,6 +714,63 @@ fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_anoth
     }
 }
 
+// A later codeunit reads the rows an earlier Disabled one committed, which can hold the wrong value, so the fact goes
+// with those rows: in the default order mode, where each codeunit has fresh single instances, and under `--strict-order`.
+// It also passes through a Disabled codeunit between the two that gets no wrong value itself.
+#[test]
+fn a_known_wrong_read_of_an_earlier_codeunit_lets_no_later_one_start_in_another_company() {
+    al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
+    let run = |read: &str, strict_order: bool| {
+        let src = format!(
+            "{COMPANY_TABLE}
+            table 60130 Kept {{ DataPerCompany = false; fields {{ field(1; K; Integer) {{ }} field(2; Stored; Text[50]) {{ }} }} }}
+            codeunit 60131 Worker {{ trigger OnRun() begin end; }}
+            codeunit 60132 First {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Reads() var K: Record Kept; begin K.K := 1; {read} K.Insert(); Commit(); end; }}
+            codeunit 60133 Between {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Writes() var K: Record Kept; begin K.K := 2; K.Insert(); Commit(); end; }}
+            codeunit 60134 Later {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Starts() var K: Record Kept; Id: Integer;
+                begin K.Get(1); K.Get(2); Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); end; }}"
+        );
+        let app = AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), src)],
+        };
+        let rt = al_testrun::runtime::CorpusRuntime::run_suites_with(
+            vec![app],
+            vec![al_sema::AppKind::Workspace],
+            &[],
+            &Default::default(),
+            None,
+            Default::default(),
+            &[al_testrun::runtime::SuiteRun::everything()],
+            &al_testrun::runtime::RunOptions {
+                required_isolation: true,
+                strict_order,
+                ..Default::default()
+            },
+        );
+        let outcome = |test: &str| rt.results().iter().find(|r| r.test == test).unwrap().outcome.clone();
+        assert_eq!(
+            (outcome("Reads"), outcome("Writes")),
+            (Outcome::Pass, Outcome::Pass),
+            "{read}, strict {strict_order}"
+        );
+        outcome("Starts")
+    };
+    for strict_order in [false, true] {
+        assert_eq!(run("", strict_order), Outcome::Pass, "strict {strict_order}");
+        let o = run("K.Stored := ApplicationArea();", strict_order);
+        assert!(
+            matches!(&o, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text")),
+            "strict {strict_order}: {o:?}"
+        );
+    }
+}
+
 // The same text inside the session in another company: main does not run that session.
 #[test]
 fn a_record_error_under_another_language_in_a_session_in_another_company_is_refused() {

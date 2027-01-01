@@ -56,6 +56,9 @@ pub struct Baseline {
     /// The data is what a test codeunit left: captured in a session that entered one (`Session::in_test_codeunit`) or
     /// that started from such data. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub codeunit_left: bool,
+    /// A known wrong value a test codeunit got, which the rows may hold (`Session::known_wrong_read`): a session that starts
+    /// from them remembers it. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
+    pub wrong_read: Option<&'static str>,
     /// The number sequences whose state the later codeunits get from an assumption, with that assumption: a later
     /// codeunit's call on one passes `assume` ([`Session::carry_numbers_taken`] for `later-codeunit-sequences`, a Delete
     /// an asserterror kept under Disabled isolation for `disabled-delete-outlives-asserterror`). Not part of the bytes; a
@@ -420,6 +423,7 @@ impl Baseline {
             // Not part of the bytes (see the field).
             held_logins: Default::default(),
             codeunit_left: false,
+            wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
             company_unknown,
@@ -542,6 +546,7 @@ impl Session {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
+            wrong_read: self.started_open.wrong_read.get(),
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
             company_unknown: {
@@ -840,6 +845,10 @@ impl Session {
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
         self.codeunit_left = b.codeunit_left;
+        // Rows put back take no value away from the session: what it read itself stands.
+        if b.wrong_read.is_some() {
+            self.started_open.wrong_read.set(b.wrong_read);
+        }
         self.later_codeunit_sequences = b.later_codeunit_sequences.clone();
         self.mark_later_codeunit_sequences();
         self.access_notes.from_tests = (b.sequences_from_tests.iter())
@@ -932,6 +941,7 @@ mod tests {
             company_built: true,
             held_logins: Default::default(),
             codeunit_left: false,
+            wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
             company_unknown: vec![("My Company".into(), 311, "why".into())],
@@ -1066,7 +1076,10 @@ mod tests {
                 .is_none()
         );
         b.codeunit_left = true;
-        assert!(b.freeze().unwrap().thaw(None).codeunit_left);
+        b.wrong_read = Some("a wrong value was read");
+        let thawed = b.freeze().unwrap().thaw(None);
+        assert!(thawed.codeunit_left);
+        assert_eq!(thawed.wrong_read, b.wrong_read);
     }
 
     #[test]

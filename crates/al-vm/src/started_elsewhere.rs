@@ -76,8 +76,8 @@ impl Session {
 
     /// The running code gets a value (`what`) of which a cell shows that BC answers another one. A test keeps it, whether the test
     /// itself or a session it started gets it, unless the test also starts a session in another company. A later test method
-    /// can keep using the value, so the test session remembers the read to its end, across the codeunits of the serial lane
-    /// (`single_track.rs`).
+    /// can keep using the value, so the test session remembers the read to its end, and so does each later codeunit that
+    /// starts from what this one left (`Baseline::wrong_read`).
     pub(crate) fn known_wrong_read(&self, what: &'static str) -> Result<(), Signal> {
         if self.background_session || (self.in_test_codeunit && self.hub_disabled) {
             self.started_open.wrong_read.set(Some(what));
