@@ -1166,20 +1166,6 @@ codeunit 79708 "NB PVS Narrow Tests"
     end;
 
     [Test]
-    procedure SecondUpdateAfterInsert()
-    var
-        Card: Page "NB PVS Save Card";
-    begin
-        Init();
-        Card.SetRecord(Row);
-        Card.Write('one');
-        Card.Save();
-        Card.Write('two');
-        Card.Save();
-        Error('CELL %1', Rows());
-    end;
-
-    [Test]
     procedure SecondUpdateAfterModify()
     var
         Card: Page "NB PVS Save Card";
@@ -1190,40 +1176,6 @@ codeunit 79708 "NB PVS Narrow Tests"
         Card.Write('one');
         Card.Save();
         Card.Write('two');
-        Card.Save();
-        Error('CELL %1', Rows());
-    end;
-
-    [Test]
-    procedure FirstLineBesideAStoredLine()
-    var
-        Given: Record "NB PVS Line";
-        Split: Page "NB PVS Split";
-        T: Text;
-    begin
-        Init();
-        Line.Doc := 'D';
-        Line.Line := 10000;
-        Line.Insert();
-        Given.Doc := 'D';
-        Split.SetRecord(Given);
-        Split.Write('page');
-        Split.Save();
-        if Line.FindSet() then
-            repeat
-                T += Format(Line.Line) + '=' + Line.Note + ';';
-            until Line.Next() = 0;
-        Error('CELL %1', T);
-    end;
-
-    [Test]
-    procedure InsertTriggerAnswersFalse()
-    var
-        Card: Page "NB PVS False Card";
-    begin
-        Init();
-        Card.SetRecord(Row);
-        Card.Write('page');
         Card.Save();
         Error('CELL %1', Rows());
     end;
@@ -1282,6 +1234,55 @@ codeunit 79708 "NB PVS Narrow Tests"
         Init();
         List.SetTableView(Row);
         Error('CELL no error');
+    end;
+
+    // Main refuses the tests below. They stay the last ones, so that no test of this codeunit runs after them.
+    [Test]
+    procedure SecondUpdateAfterInsert()
+    var
+        Card: Page "NB PVS Save Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.Write('one');
+        Card.Save();
+        Card.Write('two');
+        Card.Save();
+        Error('CELL %1', Rows());
+    end;
+
+    [Test]
+    procedure FirstLineBesideAStoredLine()
+    var
+        Given: Record "NB PVS Line";
+        Split: Page "NB PVS Split";
+        T: Text;
+    begin
+        Init();
+        Line.Doc := 'D';
+        Line.Line := 10000;
+        Line.Insert();
+        Given.Doc := 'D';
+        Split.SetRecord(Given);
+        Split.Write('page');
+        Split.Save();
+        if Line.FindSet() then
+            repeat
+                T += Format(Line.Line) + '=' + Line.Note + ';';
+            until Line.Next() = 0;
+        Error('CELL %1', T);
+    end;
+
+    [Test]
+    procedure InsertTriggerAnswersFalse()
+    var
+        Card: Page "NB PVS False Card";
+    begin
+        Init();
+        Card.SetRecord(Row);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
     end;
 }
 
