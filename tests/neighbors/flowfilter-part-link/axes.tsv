@@ -5,7 +5,8 @@ class of F and of the part field	cells	both FlowFilter
 type of F	cells	Code|Integer|Date|Enum
 part field type	cells	same as F
 filters on F	cells	0|1
-filter group of the one filter	rule
+filter group of the one filter	cells	default|group two
+host filter removed while the page is open	cells	no
 Date filter form	cells	single date|range of dates
 Code, Integer and Enum filter form	rule
 how the host filter was set	rule

@@ -1,4 +1,10 @@
 # key	entry
+NFF Tests::HostFilterRemovedByAction	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)
+NFF Tests::HostGroupMinusOne	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)
+NFF Tests::FindList_HostMovesEq	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)
+NFF Tests::FindList_HostMovesOr	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)
+NFF Tests::FindList_HostMovesRange	ASSUMED subpagelink-host-flowfilter (corpus PR 2919)
+NFF Tests::EmptyPart_NoHostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)
 NFF Tests::CardPart_HostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)
 NFF Tests::CardPart_NoHostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)
 NFF Tests::ListPart_HostFilter	ASSUMED subpagelink-host-flowfilter (corpus PR 2983)

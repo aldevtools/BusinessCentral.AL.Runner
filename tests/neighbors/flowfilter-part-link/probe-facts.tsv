@@ -1,4 +1,8 @@
 # axis	value	cell
+host filter removed while the page is open	no	corpus-pr2983:"XA FFL Tests"/Code_One
+host filter removed while the page is open	yes	NOT MEASURED the probe removes no filter
+filter group of the one filter	group minus one	NOT MEASURED the probe has no such filter
+host row	unsaved new row of a host that is a part	NOT MEASURED the probe has no nested part
 # Written by the implementer from the probe's test file (corpus PR 2983, "XA FFL Tests"); the probe writer handed over no table.
 link through a Provider	no	corpus-pr2983:"XA FFL Tests"/Code_One
 link through a Provider	yes	corpus-pr2983:"XA FFL Tests"/Provider_HostFiltered

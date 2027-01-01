@@ -372,3 +372,65 @@ page 50912 "NFF Action Card"
     }
 }
 
+table 50902 "NFF Other"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; "Dim Filter"; Code[10]) { FieldClass = FlowFilter; }
+    }
+    keys { key(PK; Id) { } }
+}
+
+page 50913 "NFF Empty Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFF Other";
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(ReadRec)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Error('{%1}', Rec.Id);
+                end;
+            }
+        }
+    }
+}
+
+page 50914 "NFF Empty Card"
+{
+    PageType = Card;
+    SourceTable = "NFF Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Part; "NFF Empty Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = Id = field(Id), "Dim Filter" = field("Dim Filter");
+            }
+        }
+    }
+}
+

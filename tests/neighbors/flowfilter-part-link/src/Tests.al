@@ -236,6 +236,21 @@ codeunit 50900 "NFF Tests"
         HostMoves('D1..D2');
     end;
 
+    // An action of a part without rows reads the key field of its link. The host has no filter on "Dim Filter": Rec
+    // holds the same value as on main.
+    [Test]
+    procedure EmptyPart_NoHostFilter()
+    var
+        H: Record "NFF Host";
+        P: TestPage "NFF Empty Card";
+    begin
+        Seed(H);
+        P.Trap();
+        Page.Run(Page::"NFF Empty Card", H);
+        asserterror P.Part.ReadRec.Invoke();
+        Check(GetLastErrorText(), '{H}');
+    end;
+
     local procedure HostMoves(Filter: Text)
     var
         H: Record "NFF Host";
