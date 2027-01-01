@@ -107,7 +107,6 @@ impl Session {
     /// Whether a TestPage Next, GoToKey or a SetFilter that leaves the row moves `host` (corpus PR 3230, the Lnk_Next*, Lnk_Key* and
     /// Lnk_Filter* cells). Previous, First and Last are not measured.
     fn moves_by_next_key_or_filter(&self, host: &St) -> bool {
-        return false; // RED
         host.borrow().filter_moving
             || self
                 .host_move_running
