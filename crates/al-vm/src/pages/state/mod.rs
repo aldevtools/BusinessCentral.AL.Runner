@@ -1250,6 +1250,8 @@ pub struct PageState {
     pub created_row_key: Option<Vec<Value>>,
     /// Whether a part table of such a page held rows of the blank key as the row started (`create_blank_key_rows.rs`).
     pub blank_key_rows: crate::pages::create_blank_key_rows::BlankKeyRows,
+    /// `blank_key_rows` left `None` since the open: it stays set after the host is stored.
+    pub blank_rows_noted: bool,
     /// A part: a test write reached it while its key link was blank, and its new host was stored for it (`new_row_links.rs`).
     pub write_into_blank_link: bool,
     /// A page extension's OnInsertRecord answered false for the new row: the page goes on as if the row were stored, and the

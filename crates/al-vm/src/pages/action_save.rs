@@ -96,7 +96,8 @@ impl Session {
     /// and so does a page or an extension with OnModifyRecord, which runs before the store and, where it answers false, stops
     /// it (corpus-pr3214:"RPM Create Part Typed Later"/R_Mod, T_Mod, C_Mod, R_ModF, T_ModF, C_ModF, R_Ext, R_ExtF, T_TModF).
     /// A row that left the filters of the Create action goes the earlier way (`create_blank_key_rows.rs`), and so does a typed
-    /// value the stored row already holds (neighbor cell `sell_then_ship_twice`).
+    /// value the stored row already holds (neighbor cell `sell_then_ship_twice`), which is refused on a host that had rows of
+    /// the blank key.
     fn caught_document_saves_first(&mut self, st: &St) -> Result<bool, Signal> {
         let caught = {
             let s = st.borrow();
@@ -109,12 +110,19 @@ impl Session {
                 && (s.create_action_filters.is_some()
                     || s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord))
         };
-        Ok(caught
+        if !(caught
             && self.page_type(st) == Some(&PageType::Document)
             && self.row_triggers(st) == [false, true, false, false]
             && !self.modify_record_subscribed(st)
-            && !self.left_create_filters(st)?
-            && !self.action_start_on(&self.page_rec(st), true)?.in_store)
+            && !self.left_create_filters(st)?)
+        {
+            return Ok(false);
+        }
+        if !self.action_start_on(&self.page_rec(st), true)?.in_store {
+            return Ok(true);
+        }
+        self.refuse_blank_key_host_retyped(st)?;
+        Ok(false)
     }
 
     /// Whether the client saves the row after the action. `stored`: the row with Rec's key after the action. `deleted`: the

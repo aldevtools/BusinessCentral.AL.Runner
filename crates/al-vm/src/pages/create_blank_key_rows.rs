@@ -46,7 +46,18 @@ impl Session {
             return Ok(());
         }
         if self.part_table_has_rows(&host, control, child, false)? {
-            host.borrow_mut().blank_key_rows = BlankKeyRows::Unreached;
+            let mut s = host.borrow_mut();
+            s.blank_key_rows = BlankKeyRows::Unreached;
+            s.blank_rows_noted = true;
+        }
+        Ok(())
+    }
+
+    /// An action after the test typed the value the stored row already holds. BC runs no OnAfterGetCurrRecord before the
+    /// action's trigger, the runner would (al-runner issue 12785), so a host that had rows of the blank key refuses.
+    pub(super) fn refuse_blank_key_host_retyped(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().blank_rows_noted {
+            return blank_part_host_refusal(PageMethod::Invoke);
         }
         Ok(())
     }
