@@ -1087,9 +1087,6 @@ impl Session {
     /// OnQueryClosePage_PageAndExtension_BothRun_AndBothMustAgreeToClose). `Some(false)` vetoes; `None` when
     /// none states an answer.
     fn query_close_answer(&mut self, st: &St, args: Vec<Value>) -> Result<Option<bool>, Signal> {
-        if Self::holds_refused_row(st) {
-            return Ok(None);
-        }
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);

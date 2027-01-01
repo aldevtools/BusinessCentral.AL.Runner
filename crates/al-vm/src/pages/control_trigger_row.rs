@@ -10,8 +10,6 @@ use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, HitBits, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
-mod frozen_page;
-
 /// The page trigger that a save of the row runs.
 const MODIFY: &str = "onmodifyrecord";
 
@@ -50,8 +48,6 @@ enum Rule {
     Saves,
     /// ModifyAllowed and InsertAllowed = false: a move drops the change, Close on the row records SaveAbort (Q09_Modify_Close).
     RecordsAtClose,
-    /// ModifyAllowed = false alone: a move is refused, Close raises (Q06_Modify_Next_Close, Q06_Modify_Close).
-    Refuses,
     /// The trigger left nothing to save (CurrPage.SaveRecord, Rec.Delete): First on the first row of a list still shows the
     /// row, every other step is main's (I_L01_SR_First, I_L01_MR_First, I_L01_AssignDelete_First).
     Shows,
@@ -65,8 +61,6 @@ enum Phase {
     Saving,
     /// The page moved off the row of a [`Rule::RecordsAtClose`] page.
     Left,
-    /// A move off the row was refused.
-    MoveRefused,
     /// The test typed over the row of a [`Rule::RecordsAtClose`] page: Close drops the typed value and records SaveAbort
     /// (cells LX_Held_SV, CX_Held_SV, TX_Assign_SV, CX_Assign_SV).
     TypedOver,
@@ -85,10 +79,6 @@ pub struct ChangedRow {
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
     is_stored: bool,
-    /// On the frozen page (`frozen_page.rs`): the running trigger saved the row through CurrPage.
-    page_saved: bool,
-    /// On the frozen page: a CurrPage.Update waits for its read of the row.
-    update_asked: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -166,10 +156,6 @@ impl Session {
     /// (corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First, P01_AE_Modify_First, P01_LU_Modify_First).
     pub(super) fn hold_changed_row(&mut self, st: &St, before: &mut RowBefore, m: PageMethod) -> Result<bool, Signal> {
         let watch = std::mem::replace(&mut self.pages.trigger_row, std::mem::take(&mut before.outer));
-        if Self::holds_refused_row(st) {
-            let changed = self.trigger_changed_row(st, before);
-            return self.trigger_ended_on_frozen_page(st, watch.modified, changed, m);
-        }
         let page_saved = st.borrow().saves_asked != before.saves_asked;
         let changed = self.trigger_changed_row(st, before);
         if !page_saved && !changed {
@@ -218,7 +204,7 @@ impl Session {
         } else {
             return Ok(None);
         };
-        let denied = matches!(rule, Rule::RecordsAtClose | Rule::Refuses);
+        let denied = rule == Rule::RecordsAtClose;
         // A List that records at Close and whose OnAfterGetRecord has code: the cells have a stored row of a temporary table
         // (corpus-pr3253:"LT FZU Tests"/X_cM_N). Of an assigned row and of a database row BC runs the trigger at another time
         // than the page does here (X_cA_N, Y_cM_N): main's path.
@@ -237,8 +223,6 @@ impl Session {
             phase: Phase::Shown,
             refuses_other_steps: m == PageMethod::DrillDown && denied && !is_stored && self.is_list(st),
             is_stored,
-            page_saved: false,
-            update_asked: false,
         }))
     }
 
@@ -318,38 +302,32 @@ impl Session {
             Some(_) => return Ok(None),
         };
         // A page without modify asks InsertAllowed alone what to do, whatever Editable and DeleteAllowed say: lists LEmXD and NmXD,
-        // cards CEmXD and CNmXD record; lists LEmIX and NmIX, cards CEmIX and CNmIX refuse.
+        // cards CEmXD and CNmXD record. With InsertAllowed = true BC refuses the save at a move; that page keeps main's answer.
         let rule = if !flag_denied(&engine, object, "ModifyAllowed")? {
             Rule::Saves
         } else if !flag_denied(&engine, object, "InsertAllowed")? {
-            Rule::Refuses
+            return Ok(None);
         } else {
             Rule::RecordsAtClose
         };
-        // Opened for edit (B0E, B2E) and a List with a part (B6): cells of pages that refuse the save only. A Card with a part:
-        // corpus-pr3198:"LT CRN Tests"/PSN_Edge_Prev, PXN_Edge_Next.
-        let plain = st.borrow().mode == PageMode::View
+        // A Card with a part: corpus-pr3198:"LT CRN Tests"/PSN_Edge_Prev, PXN_Edge_Next.
+        let placed = st.borrow().mode == PageMode::View
             && (st.borrow().parts.is_empty() && st.borrow().hidden_parts.is_empty()
                 || !list && self.has_one_unlinked_list_part(st));
-        let placed = if rule == Rule::Refuses {
-            self.freeze_measured(st)
-        } else {
-            plain
-        };
         let measured = placed && self.triggers_measured(st, rule, list, editable);
         Ok(measured.then_some(rule))
     }
 
-    /// The page as the test opened it, with nothing pending of its own; a refused move drops what is typed after it.
+    /// The page as the test opened it, with nothing pending of its own.
     fn settled_on_test_page(st: &St) -> bool {
-        let refused = Self::holds_refused_row(st);
         let s = st.borrow();
         s.opened_by_test
             && !s.modal
             && !s.caught_by_trap
             && matches!(s.mode, PageMode::View | PageMode::Edit)
             && s.host.is_none()
-            && (refused || !s.dirty && !s.save_aborted)
+            && !s.dirty
+            && !s.save_aborted
             && !s.stale
             && !s.refresh.asked()
             && matches!(s.open_editable, state::OpenEditable::Unset)
@@ -384,13 +362,9 @@ impl Session {
         if WALKS.iter().any(|t| self.declares(st, t)) || self.ext_declares(st, &WALKS) {
             return false;
         }
-        // OnQueryClosePage changes no answer of a Card, nor of a List that refuses the save
-        // (corpus-pr3198:"LT CRN Tests"/CS_Last_NextEnd, CX_Last_NextEnd, LR_GR3_Close).
+        // OnQueryClosePage changes no answer of a Card (corpus-pr3198:"LT CRN Tests"/CS_Last_NextEnd, CX_Last_NextEnd).
         // OnAfterGetCurrRecord: cards GSN, GRN and GXN.
-        if list
-            && (self.declares(st, "onaftergetcurrrecord")
-                || rule != Rule::Refuses && self.declares(st, "onqueryclosepage"))
-        {
+        if list && (self.declares(st, "onaftergetcurrrecord") || self.declares(st, "onqueryclosepage")) {
             return false;
         }
         let read_only_list = list && !editable;
@@ -404,22 +378,8 @@ impl Session {
         {
             return false;
         }
-        // OnModifyRecord of the page: Q15 records, H7_B5 refuses. Of an extension: H2_L10 refuses. Either one on a Card that
-        // refuses, without parts, over temporary rows, with OpenView: corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next.
-        let card = || {
-            !list
-                && rule == Rule::Refuses
-                && st.borrow().mode == PageMode::View
-                && st.borrow().parts.is_empty()
-                && st.borrow().hidden_parts.is_empty()
-                && self.page_rec(st).borrow().temporary
-        };
-        match (self.declares(st, MODIFY), self.ext_declares(st, &[MODIFY])) {
-            (false, false) => true,
-            (true, false) => read_only_list || card(),
-            (false, true) => rule == Rule::Refuses && (read_only_list || card()),
-            (true, true) => false,
-        }
+        // OnModifyRecord of the page: Q15 records. One of an extension has no cell on a page that records.
+        !self.ext_declares(st, &[MODIFY]) && (read_only_list || !self.declares(st, MODIFY))
     }
 
     /// Whether the control trigger of `m` runs on the row a GoToKey just read: a page of the cells whose OnAfterGetRecord is
@@ -491,12 +451,11 @@ impl Session {
     }
 
     /// Every method of a TestPage or its controls passes here: only moves, GoToKey, Close, a control trigger and reads leave the
-    /// changed row held. `Some`: the page refused the step, which does not run.
+    /// changed row held. `Some`: the page skips the step, which does not run.
     pub(super) fn changed_row_step(
         &mut self,
         recv: Option<&Value>,
         op: PageOp,
-        args: &[Value],
     ) -> Result<Option<Value>, Signal> {
         let (st, declared) = match recv {
             Some(Value::TestPage(st)) if op.recv() == PageRecv::TestPage => (st_of(st).clone(), false),
@@ -522,12 +481,7 @@ impl Session {
         {
             st.borrow_mut().client_arrival.last_row = LastRow::Other;
         }
-        self.step_after_frozen_list_read(&st, op, declared)?;
-        if Self::holds_refused_row(&st) {
-            return self.step_on_frozen_page(&st, op, recv, args);
-        }
-        // An action of the page (its code does not run) and SetFilter (the filter is not set): cells H6_L09_Held_Action, CR_Held_X,
-        // CR_Held_FILX.
+        // An action of a page that records at Close does not run: cells LX_Held_X, CX_Held_NOP.
         let action = op == PageOp::TestActionInvoke && declared;
         if (action || op == PageOp::TestFilterSetFilter) && self.skips_on_changed_row(&st, action)? {
             assume(Assumption::PageKeepsRowOfControlTrigger);
@@ -558,88 +512,6 @@ impl Session {
             _ => {}
         }
         Ok(None)
-    }
-
-    /// The frozen page: it refused a move off its changed row. A second change of the row, a filter, a sort or a
-    /// CurrPage.SaveRecord does not end this (corpus-pr3224:"LT CRN Tests"/LR_DM_Close, LR_DU_Close, CR_AU_Close,
-    /// LR_ASC_Next); the read an Update asks for (`frozen_page.rs`) and the next open of the page do
-    /// ([`Self::forget_changed_row`]).
-    pub(super) fn holds_refused_row(st: &St) -> bool {
-        matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::MoveRefused)
-    }
-
-    /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
-    /// (corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next, CRN_GK1_Next, CRN_FF2_Next, CRN_FN3_Next, CRN_VIEW_Next, CRN_ACT_Next,
-    /// CRN_FL23_Next, GRN_Ref_Ok, GRN_Ref_New, GRN_Ref_Key). `None`: the step runs on the held row (reads, SetValue, Expand,
-    /// Cancel, the control triggers, Close; Edit, and View of a List, where BC crashes).
-    fn step_on_refused_row(
-        &mut self,
-        st: &St,
-        op: PageOp,
-        recv: Option<&Value>,
-        args: &[Value],
-    ) -> Result<Option<Value>, Signal> {
-        use PageMethod::{
-            Ascending, FindFirstField, FindNextField, FindPreviousField, First, GoToKey, GoToRecord, Invoke, Last, New,
-            Next, Previous, SetCurrentKey, SetFilter,
-        };
-        use state::ControlTarget;
-        let target = match recv {
-            Some(Value::TestControl(c)) => Some(control_of(c).target.clone()),
-            _ => None,
-        };
-        let answer = match (target, op.method()) {
-            (None, m @ (First | Last | Next | Previous)) => self.refused_move_answer(st, m)?,
-            (None, GoToKey) => self.held_row_found(self.is_held_key(st, args)?)?,
-            (None, GoToRecord) => {
-                let Some(Value::Record(r)) = args.first() else {
-                    return Ok(None);
-                };
-                let key = self.table(r)?.primary_key(&r.borrow().fields);
-                crate::records::handed_back::note_read(r);
-                self.held_row_found(self.is_held_key(st, &key)?)?
-            }
-            (None, FindFirstField) => match self.shown_row_matches(st, args)? {
-                Some(found) => self.held_row_found(found)?,
-                None => return Ok(None),
-            },
-            // Without an error when the result is not used (CRN_FN3U_Mid_Close, CRN_FP1U_Mid_Close).
-            (None, FindNextField | FindPreviousField) => Value::Boolean(false),
-            (None, New)
-            | (Some(ControlTarget::Filter), SetFilter | SetCurrentKey)
-            | (Some(ControlTarget::Control(_)), Invoke) => Value::Null,
-            // Only the property changes, and it is what the call answers: nothing is read and the page does not move.
-            (Some(ControlTarget::Filter), Ascending) if args.len() == 1 => {
-                let up = ops::truthy(&args[0])?;
-                self.page_rec(st).borrow_mut().ascending = up;
-                Value::Boolean(up)
-            }
-            (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {
-                "OK" => Value::Null,
-                "View" if !self.is_list_page(st) => Value::Null,
-                // BC crashes here; main refuses the step after a change that the drill-down did not store.
-                "Edit" | "View" if (st.borrow().changed_row.as_ref()).is_some_and(|h| h.refuses_other_steps) => {
-                    return unsupported(modify_denied::DRILL_DOWN_UNSAVED);
-                }
-                _ => return Ok(None),
-            },
-            _ => return Ok(None),
-        };
-        assume(Assumption::PageKeepsRowOfControlTrigger);
-        Ok(Some(answer))
-    }
-
-    fn is_held_key(&self, st: &St, key: &[Value]) -> Result<bool, Signal> {
-        Ok(Self::same_key(&self.row_key(&self.page_rec(st))?, key))
-    }
-
-    /// The answer of a search that looks at the held row alone; a miss whose answer is not used raises, as
-    /// `save_abort_swallowed` has it (H6_L09_Refused_KeyOther, LR_Mid_K2, CR_Mid_K2, CR_Mid_K3).
-    fn held_row_found(&self, found: bool) -> Result<Value, Signal> {
-        match found || self.pages.result_used {
-            true => Ok(Value::Boolean(found)),
-            false => Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound")),
-        }
     }
 
     /// Whether First or Last finds no other row on a Card that holds a changed row: its one ListPart without a link then reads
@@ -687,10 +559,6 @@ impl Session {
             return Ok(false);
         };
         match held.rule {
-            Rule::Refuses => {
-                self.refuse_move(st)?;
-                return Ok(true);
-            }
             Rule::RecordsAtClose if action => {
                 self.hold_error(save_abort())?;
                 st.borrow_mut().changed_row = None;
@@ -708,17 +576,6 @@ impl Session {
             Rule::Saves | Rule::RecordsAtClose | Rule::Shows => {}
         }
         Ok(false)
-    }
-
-    /// What a move answers on a page that refuses to save its changed row, at the refusal and after it: Last Yes, but No on a card
-    /// that Last() brought to the row (corpus-pr3198:"LT CRN Tests"/CRN_Last_NextEnd, BRN_Last_NextEnd); First Yes on a card
-    /// (CR_Mid_First) and on the first row of a list, else No (LR_Mid_First, LNmID_M_MidRefused_First); Next and Previous No.
-    fn refused_move_answer(&self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        Ok(Value::Boolean(match how {
-            PageMethod::Last => self.is_list_page(st) || st.borrow().client_arrival.last_row != LastRow::ByLast,
-            PageMethod::First => !self.is_list_page(st) || self.on_first_list_row(st)?,
-            _ => false,
-        }))
     }
 
     /// Whether a read of a row runs no AL code of the page or of an extension.
@@ -827,10 +684,6 @@ impl Session {
             Rule::Saves => Self::save_changed_row_now(st),
             Rule::RecordsAtClose => Self::set_changed_row_phase(st, Phase::Left),
             Rule::Shows => {}
-            Rule::Refuses => {
-                self.refuse_move(st)?;
-                return self.refused_move_answer(st, how).map(Some);
-            }
         }
         Ok(None)
     }
@@ -852,12 +705,6 @@ impl Session {
         if own && first && !shows {
             assume(Assumption::PageKeepsRowOfControlTrigger);
             return Ok(Value::Boolean(true));
-        }
-        // H6_L09_Held_KeyOther.
-        if held.rule == Rule::Refuses {
-            assume(Assumption::PageKeepsRowOfControlTrigger);
-            self.refuse_move(st)?;
-            return self.held_row_found(own);
         }
         if !list && held.is_stored && self.second_save_runs_no_code(st)? {
             st.borrow_mut().changed_row = None;
@@ -893,30 +740,13 @@ impl Session {
         }
     }
 
-    /// The page refuses the save a move asks for: SaveAbort is the last error and the page stays.
-    fn refuse_move(&mut self, st: &St) -> Result<(), Signal> {
-        self.hold_error(save_abort())?;
-        Self::set_changed_row_phase(st, Phase::MoveRefused);
-        st.borrow_mut().save_aborted = true;
-        Ok(())
-    }
-
-    /// The page closed: nothing of the changed row carries over to its next open (H1_B2_Refused_Next, NmXX_M_Reopen).
+    /// The page closed: nothing of the changed row carries over to its next open (NmXX_M_Reopen).
     pub(super) fn forget_changed_row(st: &St) {
-        let mut s = st.borrow_mut();
-        if s.changed_row.take().is_some_and(|h| h.phase == Phase::MoveRefused) {
-            s.save_aborted = false;
-            s.dirty = false;
-        }
+        st.borrow_mut().changed_row = None;
     }
 
     /// TestPage.Close while the page holds a changed row (see [`Rule`]).
     pub(super) fn close_on_changed_row(&mut self, st: &St) -> Result<Value, Signal> {
-        if Self::holds_refused_row(st) {
-            // A value typed after the refusal is dropped without an error (H6_L09_Refused_SetValue, CR_Refused_SV).
-            assume(Assumption::PageKeepsRowOfControlTrigger);
-            st.borrow_mut().dirty = false;
-        }
         let typed_over = matches!(&st.borrow().changed_row, Some(h) if h.phase == Phase::TypedOver);
         if typed_over {
             assume(Assumption::PageKeepsRowOfControlTrigger);
@@ -936,11 +766,8 @@ impl Session {
             }
             // The page closes as it does without the held row; only the recorded error differs, and it carries the assumption.
             Some(held) if held.rule == Rule::RecordsAtClose => true,
-            Some(held) => {
+            Some(_) => {
                 assume(Assumption::PageKeepsRowOfControlTrigger);
-                if held.rule == Rule::Refuses {
-                    return Err(error_code("Page cannot be saved.", "TestWrapped"));
-                }
                 Self::save_changed_row_now(st);
                 false
             }
@@ -970,15 +797,6 @@ impl Session {
             return Ok(false);
         }
         Ok(self.is_list_page(st) && same_beside_blobs(&now, &left.fields))
-    }
-
-    /// The page's own OnClosePage at a close; after a refused move off a changed row it does not run, nor does OnQueryClosePage
-    /// (corpus-pr3164:"LT CR Control Row Tests"/Q06_Modify_Next_Close, corpus-pr3198:"LT CRN Tests"/CR_NONE_Close).
-    pub(super) fn own_close_trigger(&mut self, st: &St) -> Result<Option<Value>, Signal> {
-        if Self::holds_refused_row(st) {
-            return Ok(None);
-        }
-        self.page_trigger(st, "onclosepage", vec![])
     }
 }
 

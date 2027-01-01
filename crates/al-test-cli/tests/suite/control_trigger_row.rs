@@ -1191,3 +1191,18 @@ page 50120 "SV A"
         );
     }
 }
+
+/// A page with ModifyAllowed = false and InsertAllowed = true refuses the save: the rule has nothing for it, and the
+/// expected texts are what main answers.
+#[test]
+fn a_page_that_refuses_the_save_keeps_mains_answer_unflagged() {
+    for page_type in ["List", "Card"] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        let seen = observed_with(&page, GO, "begin Go('MODIFY', 'DD NEXT SHOW CLOSE'); end;");
+        assert_eq!(
+            seen,
+            ("OBS<Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |>".into(), false),
+            "{page_type}"
+        );
+    }
+}

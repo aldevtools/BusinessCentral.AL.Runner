@@ -440,9 +440,6 @@ impl Session {
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
         self.client_view_follows_test(st, set_filter);
         st.borrow_mut().update_reread_no_row = false;
-        if set_filter && self.frozen_page_took_filter(st)? {
-            return Ok(());
-        }
         let quiet_from = match set_filter {
             true => self.host_row_before_filter(st)?,
             false => None,

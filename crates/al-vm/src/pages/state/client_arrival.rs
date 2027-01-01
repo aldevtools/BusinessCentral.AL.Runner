@@ -54,9 +54,6 @@ pub enum LastRow {
 pub struct ClientArrival {
     pub step: Step,
     pub last_row: LastRow,
-    /// A frozen list read its rows again: an action and Close read the current row once more first
-    /// (`step_after_frozen_list_read` in `control_trigger_row/frozen_page.rs`).
-    pub frozen_list_read: bool,
     /// The test called `First` since the open (a header field's refill is not measured then, `header_refill.rs`).
     pub first_called: bool,
     /// The open ended on no row and the source had none, with no filter on it.
