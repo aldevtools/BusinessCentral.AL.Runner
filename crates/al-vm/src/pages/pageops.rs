@@ -287,6 +287,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().static_run_by_id = by_id;
                 st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
@@ -726,19 +727,8 @@ impl Session {
                         false
                     }
                     _ => {
-                        // A GoToKey forward that passed no host row with a part read (`goto_record_same_link.rs`).
-                        let forward = match &before {
-                            Some(b) if name == PageMethod::GoToKey && !st.borrow().walk_synced_parts => {
-                                self.moved_forward(st, &b.key)?
-                            }
-                            _ => false,
-                        };
-                        st.borrow_mut().key_moved_forward = forward;
-                        let synced = self.during_host_move(HostMove::moved(name), |s| {
-                            s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
-                        });
-                        st.borrow_mut().key_moved_forward = false;
-                        synced?;
+                        let key = before.as_ref().map(|b| b.key.as_slice());
+                        self.sync_parts_after_unstayed_move(st, name, key, stayed.is_some())?;
                         false
                     }
                 };
@@ -754,6 +744,7 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.refuse_update_after_row_trigger_ask(st, false)?;
         self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
@@ -764,7 +755,7 @@ impl Session {
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.drop_shown_vars(st, save);
-        self.keep_part_view(st)?;
+        self.keep_part_view(st, save)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
@@ -1398,6 +1389,7 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
+                    self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

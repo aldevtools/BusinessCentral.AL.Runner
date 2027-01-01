@@ -28,33 +28,31 @@ impl Session {
         fields: &[usize],
     ) -> Result<bool, Signal> {
         let asked = self.part_sync_keeps_same_link.take();
-        if asked.is_none() || child.borrow().dirty {
+        // Whether the host stands on another row than at the part's last read, however it got there (a move, a walk, a
+        // filter, an action that moved `Rec`).
+        let moved = if self.has_source(host) {
+            let rec = self.page_rec(host);
+            let table = self.table(&rec)?;
+            let host_key = table.primary_key(&rec.borrow().fields);
+            child
+                .borrow_mut()
+                .host_key_read
+                .replace(host_key.clone())
+                .is_some_and(|read| !Self::same_values(&read, &host_key))
+        } else {
+            false
+        };
+        if (asked.is_none() && !moved) || child.borrow().dirty {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        let same = {
-            let rec = self.page_rec(child);
-            let r = rec.borrow();
-            let old: Vec<&FieldFilter> = r
-                .filters
-                .iter()
-                .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                .collect();
-            old.len() == fresh.len()
-                && old.iter().zip(fresh).all(|(a, b)| {
-                    a.field == b.field
-                        && match (&a.expr, &b.expr) {
-                            (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                    && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                            }
-                            // Both name no row: the Provider still passes none.
-                            (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                            _ => false,
-                        }
-                })
-        };
-        let keeps = same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        let same = self.same_link_filters(child, fresh, fields);
+        let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
+        // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
+        // (`no_source_part_row_triggers.rs`).
+        if !keeps && same && moved {
+            child.borrow_mut().read_at_unchanged_link = true;
+        }
         // `Some(false)` during a measured host move is `goto_record_link_shape`'s or the find-records callers' (First, Last,
         // Next and Previous; Provider asks with `Some(true)`).
         // A find-records part is the other caller's even when another page's move runs.
@@ -73,6 +71,51 @@ impl Session {
             self.note_link_read(child)?;
         }
         Ok(keeps)
+    }
+
+    /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
+    fn same_link_filters(&mut self, child: &St, fresh: &[FieldFilter], fields: &[usize]) -> bool {
+        let rec = self.page_rec(child);
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = r
+            .filters
+            .iter()
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
+    }
+
+    /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
+    /// has, outside the shape that leaves it alone: it would then run triggers BC may not.
+    pub(super) fn will_reread_unchanged_link(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
+        let read = child.borrow().host_key_read.clone();
+        let Some(read) = read else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let host_key = table.primary_key(&rec.borrow().fields);
+        if Self::same_values(&read, &host_key) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
+            return Ok(false);
+        };
+        let (fresh, fields) = self.link_filters(host, control, child, link)?;
+        Ok(self.same_link_filters(child, &fresh, &fields) && !self.goto_record_link_shape(host, control, child)?)
     }
 
     /// Notes the state of `child`'s table: its link is about to make the part read its rows.
@@ -120,6 +163,27 @@ impl Session {
         let after = table.primary_key(&rec.borrow().fields);
         // Keys that do not compare are no measured move: the parts read as before.
         Ok(before.len() == 1 && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
+    }
+
+    /// The parts of `st` after a TestPage move that none of the other arms takes, with the host marked when it is a GoToKey
+    /// that went forward from the row `before` and passed no host row with a part read.
+    pub(super) fn sync_parts_after_unstayed_move(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        before: Option<&[Value]>,
+        stayed: bool,
+    ) -> Result<(), Signal> {
+        let forward = match before {
+            Some(b) if name == PageMethod::GoToKey && !st.borrow().walk_synced_parts => self.moved_forward(st, b)?,
+            _ => false,
+        };
+        st.borrow_mut().key_moved_forward = forward;
+        let synced = self.during_host_move(HostMove::moved(name), |s| {
+            s.sync_parts_after_other_move(st, name, before.is_some() && !stayed)
+        });
+        st.borrow_mut().key_moved_forward = false;
+        synced
     }
 
     /// Whether `host` is as the Next, GoToKey and filter cells have it: rows in ascending order of a one-field primary key,
@@ -222,6 +286,7 @@ impl Session {
         if !goto_record
             && !(matches!(pair, (RtType::Code(_), RtType::Code(_)))
                 && self.plain_part_control(host, control)
+                && self.only_measured_parts(host)
                 && (!next || self.host_as_move_cells(host, false)?))
         {
             return Ok(false);
@@ -266,6 +331,23 @@ impl Session {
         // A virtual table's stamp never moves, so it shows no write. A rollback puts an earlier stamp back under rows the
         // part read in between, so it keeps the old read too.
         Ok(!store.is_virtual(&table) && noted == Some((store.table_stamp(&cx, &table), rollbacks)))
+    }
+
+    /// Whether every part control of the page of `host`, also one not built yet, holds a measured linked part, as on the
+    /// cells' host: a move also reads the others.
+    fn only_measured_parts(&self, host: &St) -> bool {
+        let parts = host.borrow().parts.clone();
+        let engine = self.engine();
+        page_of(&engine, host)
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind == ir::ControlKind::Part)
+            .all(|(i, _)| {
+                parts
+                    .iter()
+                    .any(|(at, c)| *at == i && self.measured_part_and_link(host, i, c).is_some())
+            })
     }
 
     /// Whether the part control at `control` stands directly in the page's areas and has no `Caption`.
