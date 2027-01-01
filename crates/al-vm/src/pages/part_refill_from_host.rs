@@ -1011,7 +1011,8 @@ impl Session {
             .iter()
             .filter(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::Previous))
             .count();
-        super::pinned_shape::tree_calls_all_kept(&h)
+        super::pinned_shape::tree_calls_known_past_deletes(&h)
+            && super::pinned_shape::tree_calls_all_kept(&h)
             && moves == 2
             && h.tree_calls.iter().all(|c| {
                 !c.no

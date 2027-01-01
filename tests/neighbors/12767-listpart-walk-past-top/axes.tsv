@@ -10,3 +10,6 @@ firstrow: refill	cells	control OnValidate
 second read: open route	cells	RunModal|OpenEdit
 second read: part moves before close under RunModal	cells	two Previous
 second read: host	cells	XA RFW Host
+walk: rows above past the load	no-shape	the read stops at a load of rows, so BC cannot see whether more lie above
+firstrow: refilled rows	cells	4
+walk: host moves and host extensions	cells	none

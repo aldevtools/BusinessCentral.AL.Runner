@@ -21,6 +21,7 @@
 //! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
 //! again first.
 
+use super::pinned_shape::TestCall;
 use super::*;
 use crate::pages::part_refill_from_host::{HostRefill, RefillFrom};
 use crate::pages::state::PreviousOnTopRow;
@@ -136,9 +137,28 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let s = st.borrow();
-        let route = s.host.as_ref().and_then(|(h, _)| h.upgrade()).is_some_and(|h| {
-            let h = h.borrow();
-            h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit())
+        let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
+        let route = host.is_some_and(|host| {
+            let extended = !page_of(&engine, &host).extensions.is_empty();
+            let h = host.borrow();
+            let opened = h.static_run_modal_with_record() || (open_edit_too && h.test_open_edit());
+            // A host move or GoTo refills the part by another path than the control's OnValidate, which no cell walks after.
+            opened
+                && !extended
+                && !h.tree_calls.iter().any(|c| {
+                    c.part.is_none()
+                        && matches!(
+                            c.call,
+                            TestCall::Page(
+                                PageMethod::First
+                                    | PageMethod::Last
+                                    | PageMethod::Next
+                                    | PageMethod::Previous
+                                    | PageMethod::GoToRecord
+                                    | PageMethod::GoToKey
+                            )
+                        )
+                })
         });
         route
             && page.extensions.is_empty()
@@ -149,7 +169,7 @@ impl Session {
     /// Previous on the top row a refilled part holds, with a window of rows above it: the part reads that window
     /// (OnNextRecord(-1) and each row), holds it above the rows it held, answers true and stands on the row just above the one
     /// it stood on; the rows of the window read after that row are held, so the moves back over them read nothing
-    /// (assumption part-refill-walk-and-first-row, corpus PR 2926: corpus:"PAG RFW Moves Tests"
+    /// (assumption part-refill-walk-and-first-row, corpus PR 2926: corpus-pr2926:"PAG RFW Moves Tests"
     /// /Plain_RunModal_UpdateOnly_WalkPastTopRow `P1:81 P1:80 P1:79 ... P1:61` over `N(-1)=-1:79;R79;...;N(-1)=-1:60;R60;`, then
     /// Next `Yes|62` reads nothing; Plain_RunModal_Refill_WalkPastTopRow the same over every second day). A window that reaches
     /// the first row of the view is the step-up of `previous_on_top_row_held`, as on a list (measured for 9 rows above, corpus
@@ -182,11 +202,14 @@ impl Session {
 
     /// Previous on the first row a part holds after a host control's refill that filled no window and stepped back to the first
     /// row of the view: it answers false and asks the part nothing (assumption part-refill-walk-and-first-row, corpus PR 2926:
-    /// corpus:"PAG RFW Moves Tests"/Plain_RunModal_RefillFewerRows_ThenPrevious `05_P = No|1|10|3|`, and its OpenEdit cell).
+    /// corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_RefillFewerRows_ThenPrevious `05_P = No|1|10|3|`, and its OpenEdit cell).
     pub(super) fn previous_on_the_first_refilled_row(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let top = {
             let s = st.borrow();
-            let refilled = how == PageMethod::Previous && s.refill_read_back_to_first == Some(s.window.len());
+            let refilled = how == PageMethod::Previous
+                && s.refill_read_back_to_first.as_ref().is_some_and(|(len, top)| {
+                    *len == s.window.len() && s.window.first().is_some_and(|w| Self::same_key(&w.key, top))
+                });
             refilled.then(|| s.window.first().map(|w| w.key.clone())).flatten()
         };
         let Some(top) = top else {

@@ -184,6 +184,14 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            // The second read only: the close and the host's moves after it stay as on main, which no cell of these objects
+            // measures (corpus PR 2926 `Plain_OpenEdit_UpdateOnly_ThenPrevious`: the close read there follows the update).
+            OpenRead::SecondOnly => {
+                let before = part.borrow().host_refill;
+                self.refill_part(&part, RefillFrom::Open)?;
+                part.borrow_mut().host_refill = before;
+                Ok(())
+            }
             // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
             // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
             OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),

@@ -50,6 +50,8 @@ pub(super) enum OpenRead {
     HostOwn,
     /// `Page.RunModal(Id, Rec)`: the part reads once, and its host's close then reads the row it stands on after the part's
     /// moves (corpus PR 2926 `Plain_RunModal_NoUpdate_ThenPrevious` `04_closed` `R98;`).
+    /// The part reads a second time, and nothing after the open changes for it.
+    SecondOnly,
     ReadsOnce,
 }
 
@@ -108,7 +110,7 @@ const CELLS: &[Cell] = &[
         own_open_page: false,
         callees: moves::CALLEES,
         opens: &[OPEN_EDIT],
-        read: OpenRead::Second,
+        read: OpenRead::SecondOnly,
     },
     Cell {
         host: moves::HOST,
