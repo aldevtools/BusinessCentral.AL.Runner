@@ -281,7 +281,7 @@ fn a_write_of_an_earlier_key_without_a_read_is_the_second_one_on_130450() {
         let test = reads(&expect("J", "second"));
         let o = run_later(true, RUN, on_run, &test, &expect("J", "first"));
         passes_by_second_run(&o, "WriterReads");
-        passes_by_one_run(&o, "LaterReads");
+        passes_by_second_run(&o, "LaterReads");
     }
     let o = run(false, "", BY_ROW, &expect("J", "first"));
     passes_by_one_run(&o, "WriterReads");
@@ -767,6 +767,27 @@ fn a_key_get_test_case_sets_on_the_hub_is_not_followed() {
         assert_eq!(outcome(&o, "Rows[one]"), &Outcome::Pass, "{o:?}");
         assert!(later_not_run(&o), "{on_run}: {o:?}");
     }
+}
+
+/// An OnRun without Disabled that takes its branch by an earlier codeunit's key: the next codeunit finds the key of the branch
+/// it took, and neither the key of the other branch nor a key nobody named (local BC, the 28 series, minor 5: the same
+/// app, cell "PW Branches Reader"). What a later codeunit finds rests on the assumption; a test without a call does not.
+#[test]
+fn what_a_later_codeunit_finds_after_such_an_on_run_is_flagged() {
+    let on_run = r#"if IsolatedStorage.Contains('K', DataScope::Module) then
+            IsolatedStorage.Set('L', 'x', DataScope::Module)
+        else
+            IsolatedStorage.Set('M', 'x', DataScope::Module);"#;
+    for (key, want) in [("L", "x"), ("M", "absent"), ("N", "absent")] {
+        let o = run_later(true, "", on_run, &reads(""), &expect(key, want));
+        passes_by_second_run(&o, "LaterReads");
+    }
+    let o = run_later(true, "", on_run, &reads(""), "");
+    passes_by_one_run(&o, "LaterReads");
+    // An OnRun that names no key an earlier codeunit changed leaves its reader as it was.
+    let own = "IsolatedStorage.Set('L', 'x', DataScope::Module);";
+    let o = run_later(true, "", own, &reads(""), &expect("N", "absent"));
+    passes_by_one_run(&o, "LaterReads");
 }
 
 /// BC runs OnRun twice whatever isolation the codeunit declares: the toggle of a key that an earlier codeunit set leaves
