@@ -3,6 +3,7 @@ use super::format_field_codes::{
     fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
 use super::format_field_places::{field_over_plain, field_text_in_length};
+use crate::format::region_set;
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
 use crate::formatstr::sign_standard::sign_before_standard;
@@ -132,6 +133,11 @@ pub(super) fn decimal_field_by_places(
         // 663-723: 1234.5678, -0.005), and for format 0 on any value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
         // `Amt1NoExpr`: 70, 0, 1234.5 give `70.00`, `0.00`, `1,234.50` from BC 28).
         if gated && (std == 1 || (std != 0 && d.normalize().scale() < 2)) {
+            if region_set(ctx) {
+                return unsupported(format!(
+                    "Format of an amount field (AutoFormatType 1 without AutoFormatExpression) of {d} in format {std} (not pinned)"
+                ));
+            }
             assume(Assumption::DecimalFieldPlacesSource);
         }
         let mut text = crate::pagefmt::decimal_text(d, places);
@@ -139,12 +145,20 @@ pub(super) fn decimal_field_by_places(
         // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `b default`, `b S2`, `b number 2`, `b number 9`), and in format 1.
         if d.is_sign_negative() && !d.is_zero() && !text.starts_with('-') {
             if std == 1 {
+                if region_set(ctx) {
+                    return unsupported(format!(
+                        "Format 1 of a Decimal field with places of {d}, a negative value that rounds to zero (not pinned)"
+                    ));
+                }
                 assume(Assumption::DecimalFieldPlacesSource);
             }
             text.insert(0, '-');
         }
         if std != 0 {
             text.retain(|c| c != ',');
+        }
+        if region_set(ctx) {
+            return unmeasured_length("a Decimal field with places", text, len);
         }
         return field_text_in_length(text, len, std);
     }
@@ -315,34 +329,41 @@ pub(super) fn format_auto_format_field(
         ));
     };
     let record = args.get(3).cloned().unwrap_or(Value::Null);
+    // 1: DecimalPlaces beside a constant currency code (al-sema `lower/decimal_format.rs`). Without the field's places the
+    // call has no answer.
+    let beside = matches!(args.get(5), Some(Value::Integer(1)));
+    if beside {
+        if region_set(ctx) {
+            return unsupported(
+                "Format of a Decimal field with DecimalPlaces and an AutoFormat beside it under a format region (not pinned)",
+            );
+        }
+        assume(Assumption::DecimalFieldPlacesSource);
+    }
     if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
-        // A format string takes the field's places too, from BC 28. Without measured places the plain Decimal's text stays; a
-        // refusal in the procedure that gives them (sixth argument 2) stays a refusal.
-        let procedure = matches!(args.get(5), Some(Value::Integer(2)))
-            && ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
-        let places = match ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
-            true => ctx.auto_format_field_places(&record, pos as usize),
-            false => Err(Signal::unsupported(
-                "the places under a format string before the 28 series",
-            )),
-        };
+        // A format string takes the field's places too (corpus PR 3244, "FFE Field Format Tests" P1_FormatStrings). Without
+        // them the plain Decimal's text stays, with no mark of the attempt; an error the procedure raises (sixth argument 2)
+        // is the error of the Format.
+        let procedure = matches!(args.get(5), Some(Value::Integer(2)));
+        let (places, marks) = with_marks_apart(|| ctx.auto_format_field_places(&record, pos as usize));
         return match places {
             Ok(places) => {
+                add_hit_bits(marks);
                 args[3] = Value::Text(places.into());
                 args[4] = Value::Integer(3);
                 field_over_plain(ctx, args)
             }
-            Err(Signal::Unsupported(_)) if !procedure => format_2(ctx, r, &mut args[..3]),
+            Err(error @ Signal::Error(_)) if procedure => {
+                add_hit_bits(marks);
+                Err(error)
+            }
+            Err(Signal::Unsupported(_) | Signal::Error(_)) if !beside => format_2(ctx, r, &mut args[..3]),
             Err(error) => Err(error),
         };
     }
     let places = ctx.auto_format_field_places(&record, pos as usize)?;
     if matches!(args.get(5), Some(Value::Integer(11))) {
         return crate::autoformat11::format(ctx, args, &places);
-    }
-    // 1: DecimalPlaces beside a constant currency code (al-sema `lower/decimal_format.rs`).
-    if matches!(args.get(5), Some(Value::Integer(1))) {
-        assume(Assumption::DecimalFieldPlacesSource);
     }
     // A sixth argument 4 or 5: an amount or unit amount without an expression, which BC 27 formats as a plain Decimal
     // (corpus:"LT SA UA Tests" `A4No`, `A5No`, the `#else` side of BC28PLUS): mode 1 of

@@ -561,6 +561,12 @@ fn guid_text(g: &[u8; 16], standard: i32) -> Result<String, FormatFail> {
     })
 }
 
+/// Whether a report's format region is in force, or may be. The shapes of a Decimal field's places that are served only
+/// without one (`native/format_field_places.rs`, al-vm `pages/format.rs`) are refused or keep their former answer there.
+pub fn region_set(ctx: &dyn FormatCtx) -> bool {
+    region_in_force(ctx).is_some() || ctx.region_unpinned().is_some()
+}
+
 /// The format region `CurrReport.FormatRegion` set, None where none is in force (an empty one included).
 pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())

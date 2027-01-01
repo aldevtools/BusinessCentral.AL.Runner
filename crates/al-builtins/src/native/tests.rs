@@ -47,6 +47,8 @@ pub(crate) struct TestCtx {
     pub(crate) composite: Option<String>,
     /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
     pub(crate) language: Option<i32>,
+    /// What `region` answers: `None` as outside a report that set `CurrReport.FormatRegion`.
+    pub(crate) region: Option<String>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
@@ -54,6 +56,9 @@ impl FormatCtx for TestCtx {
     }
     fn language(&self) -> i32 {
         self.language.unwrap_or(1033)
+    }
+    fn region(&self) -> Option<String> {
+        self.region.clone()
     }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         al_version::gate_on(self.target.as_ref(), gate)

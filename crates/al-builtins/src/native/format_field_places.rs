@@ -6,7 +6,7 @@ use super::format_field_codes::FieldKind;
 use super::format_fns::{decimal_field_by_places, format_2};
 use super::*;
 use crate::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
-use crate::pagefmt::{NO_MAXIMUM, parse_format_places};
+use crate::format::region_set;
 use std::cmp::Ordering;
 
 /// The mode of an AutoFormatExpression with DecimalPlaces beside it: as an expression (mode 3), always under the assumption.
@@ -25,41 +25,30 @@ pub(super) fn format_decimal_field(
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let mode = int_arg(args, 4).unwrap_or(0);
-    let from28 = ctx.format_gate(al_version::Gate::AutoFormatAmountFieldRoundsFrom28);
-    // `DecimalPlaces = a :` is measured from the 28 series; before it main's answer stays: the plain Decimal, and a refusal
-    // under StrSubstNo, Message or Error.
-    if mode == SUBSTITUTED_MINIMUM && !from28 {
-        return Err(Signal::unsupported(
-            "StrSubstNo, Message or Error %n of a Decimal field with this DecimalPlaces or AutoFormat: its places are not pinned (docs/probes-needed.md)",
-        ));
-    }
     if let EXPRESSION_BESIDE_PLACES | SUBSTITUTED_MINIMUM = mode {
+        if region_set(ctx) {
+            return Err(Signal::unsupported(
+                "Format or StrSubstNo of a Decimal field with DecimalPlaces or an AutoFormat under a format region (not pinned)",
+            ));
+        }
         assume(Assumption::DecimalFieldPlacesSource);
         args[4] = Value::Integer(if mode == EXPRESSION_BESIDE_PLACES { 3 } else { 0 });
         return decimal_field_by_places(ctx, r, args);
     }
-    let places = args.get(3).and_then(text_of).and_then(|t| parse_format_places(&t));
-    let no_maximum = matches!(places, Some((_, NO_MAXIMUM)));
+    // `a :` by its text: a maximum of 28 that the field writes (`3 : 28` compiles) is a maximum.
+    let no_maximum = args.get(3).and_then(text_of).is_some_and(|t| t.ends_with(':'));
     if no_maximum && FieldKind::of_mode(mode) == FieldKind::DecimalPlaces {
-        return match (from28, by_string(args)) {
-            (true, _) => field_over_plain(ctx, args),
-            (false, true) => format_2(ctx, None, &mut args[..3]),
-            (false, false) => format_1(ctx, None, &mut args[..3]),
-        };
+        return field_over_plain(ctx, args);
     }
     // A unit amount without an expression has 2:5 places under a format number too, and wins over DecimalPlaces beside it.
-    // Measured from BC 28.
     if mode == UNIT_AMOUNT_BESIDE_PLACES {
         args[4] = Value::Integer(0);
-        if !from28 {
-            return decimal_field_by_places(ctx, r, args);
-        }
         let mut declared = args.to_vec();
         args[3] = Value::Text("2:5".into());
         args[4] = Value::Integer(3);
         return field_over(ctx, |ctx| decimal_field_by_places(ctx, None, &mut declared), args);
     }
-    if FieldKind::of_mode(mode) == FieldKind::UnitAmount && !by_string(args) && from28 {
+    if FieldKind::of_mode(mode) == FieldKind::UnitAmount && !by_string(args) {
         args[4] = Value::Integer(3);
         return field_over_plain(ctx, args);
     }
@@ -82,14 +71,14 @@ pub(super) fn field_over_plain(ctx: &mut dyn Ctx, args: &mut [Value]) -> Result<
 }
 
 /// The text by the field's places under the assumption. The answer of `former`, without this mark, stays where both are the
-/// same and where the field's rule has no measured answer (a length, a format region, a string without a code).
+/// same and where the field's rule is not served (a length, a format region, a string without a code).
 fn field_over(
     ctx: &mut dyn Ctx,
     former: impl FnOnce(&mut dyn Ctx) -> Result<Value, Signal>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let (former, former_marks) = with_marks_apart(|| former(ctx));
-    if !by_string(args) && crate::format::region_in_force(ctx).is_some() {
+    if region_set(ctx) {
         add_hit_bits(former_marks);
         return former;
     }
@@ -129,30 +118,46 @@ mod tests {
     use crate::value::Value;
     use rust_decimal::Decimal;
 
-    /// `DecimalPlaces = a :` is measured from the 28 series; on the 27 series main's answer stays, and a StrSubstNo of it
-    /// stays refused.
+    /// `Format(F, len, 0)` of a field of `places` on `bc`, with `region` as the report's format region.
+    fn format(bc: &str, region: Option<&str>, places: &str, len: i32, mode: i64) -> Result<String, String> {
+        let mut ctx = TestCtx::default();
+        ctx.region = region.map(String::from);
+        let version = al_version::BcVersion::parse(bc).unwrap();
+        ctx.target = Some(al_version::Target::for_bc(version));
+        let mut args = vec![
+            Value::Decimal(Decimal::new(12345, 1)),
+            Value::Integer(len),
+            Value::Integer(0),
+            t(places),
+            Value::Integer(i32::try_from(mode).expect("a mode")),
+        ];
+        match crate::native::lookup("System.FormatDecimalField#1").expect("registered")(&mut ctx, None, &mut args) {
+            Ok(Value::Text(s)) => Ok(s.to_string()),
+            other => Err(format!("{other:?}")),
+        }
+    }
+
+    /// `DecimalPlaces = a :` is the same on the 27 series as on the 28 series, StrSubstNo included (corpus PR 3244
+    /// "FFD Open Max Places Tests" passes on both).
     #[test]
-    fn a_minimum_only_field_keeps_the_plain_decimal_before_the_28_series() {
-        let format = |bc: &str, mode: i64| {
-            let mut ctx = TestCtx::default();
-            let version = al_version::BcVersion::parse(bc).unwrap();
-            ctx.target = Some(al_version::Target::for_bc(version));
-            let mut args = vec![
-                Value::Decimal(Decimal::new(12345, 1)),
-                Value::Integer(0),
-                Value::Integer(0),
-                t("3:"),
-                Value::Integer(i32::try_from(mode).expect("a mode")),
-            ];
-            crate::native::lookup("System.FormatDecimalField#1").expect("registered")(&mut ctx, None, &mut args)
-        };
-        let text = |r| match r {
-            Ok(Value::Text(s)) => s.to_string(),
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(text(format("27.5", 0)), "1,234.5");
-        assert_eq!(text(format("28.0", 0)), "1,234.500");
-        assert!(format("27.5", super::SUBSTITUTED_MINIMUM).is_err());
-        assert_eq!(text(format("28.0", super::SUBSTITUTED_MINIMUM)), "1,234.500");
+    fn a_minimum_only_field_has_its_places_on_both_series() {
+        for bc in ["27.5", "28.0"] {
+            assert_eq!(format(bc, None, "3:", 0, 0), Ok("1,234.500".into()), "{bc}");
+            assert_eq!(
+                format(bc, None, "3:", 0, super::SUBSTITUTED_MINIMUM),
+                Ok("1,234.500".into())
+            );
+        }
+    }
+
+    /// Under a format region the shapes this module adds keep main's refusal: none is measured to be served there.
+    #[test]
+    fn a_region_keeps_the_refusal_of_the_added_shapes() {
+        let region = Some("de-DE");
+        for mode in [super::EXPRESSION_BESIDE_PLACES, super::SUBSTITUTED_MINIMUM] {
+            assert!(format("28.0", region, "2:2", 0, mode).is_err(), "mode {mode}");
+        }
+        assert!(format("28.0", region, "2:2", 14, 0).is_err(), "a Length");
+        assert_eq!(format("28.0", None, "2:2", 14, 0), Ok("      1,234.50".into()));
     }
 }
