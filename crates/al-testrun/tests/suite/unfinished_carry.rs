@@ -468,9 +468,7 @@ codeunit 50944 "UC Number Reader"
 // before the stop names. BC ran the rest and left the row.
 #[test]
 fn a_recordref_write_in_the_stopped_test_holds_every_named_table() {
-    named_table_is_held_after(
-        "[Test] procedure Stops() var Ref: RecordRef; begin GlobalLanguage(-5); WRITE end;",
-    );
+    named_table_is_held_after("[Test] procedure Stops() var Ref: RecordRef; begin GlobalLanguage(-5); WRITE end;");
 }
 
 #[test]
