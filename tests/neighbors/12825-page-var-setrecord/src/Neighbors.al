@@ -998,19 +998,6 @@ codeunit 79706 "NB PVS Update Tests"
     end;
 
     [Test]
-    procedure OtherTableNeverWrittenThenUpdate()
-    var
-        Card: Page "NB PVS Save Card";
-        Blank: Record "NB PVS Other";
-    begin
-        Init();
-        Card.SetRecord(Blank);
-        Card.Write('page');
-        Card.Save();
-        Error('CELL %1', Rows());
-    end;
-
-    [Test]
     procedure FieldRefWriteAfterRecord()
     var
         Card: Page "NB PVS Save Card";
@@ -1034,6 +1021,19 @@ codeunit 79706 "NB PVS Update Tests"
         Given.Insert();
         Card.SetRecord(Given);
         Error('CELL %1', Card.CaughtInsert());
+    end;
+
+    [Test]
+    procedure OtherTableNeverWrittenThenUpdate()
+    var
+        Card: Page "NB PVS Save Card";
+        Blank: Record "NB PVS Other";
+    begin
+        Init();
+        Card.SetRecord(Blank);
+        Card.Write('page');
+        Card.Save();
+        Error('CELL %1', Rows());
     end;
 
     [Test]
