@@ -43,3 +43,7 @@ later argument	raises	corpus-pr3226:"TAE Later Argument Tests"/Later_TryRaises
 later argument	divides by zero	corpus-pr3226:"TAE Later Argument Tests"/Later_TryDividesByZero
 later argument	sets the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TrySetsTheVariable
 later argument	clears the variable	corpus-pr3226:"TAE Later Argument Tests"/Later_TryClearsTheVariable
+object that holds the TryFunction	table extension	corpus-pr3226:"TAE Extension Kind Tests"/TableExtension_Called
+object that holds the TryFunction	page extension	corpus-pr3226:"TAE Extension Kind Tests"/PageExtension_Called
+object that holds the TryFunction	report extension	corpus-pr3226:"TAE Extension Kind Tests"/ReportExtension_Called
+use of the interface	search of a codeunit in a List of codeunits	corpus-pr3226:"TAE Codeunit Search Tests"/Remove_Empty_Argument
