@@ -1653,22 +1653,9 @@ impl Session {
 
     /// Sets the table globals of `rec` back to their initial values, in place: the instances
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
-    /// not touched (ADR-021 decision 4 and 5).
+    /// not touched (ADR-021 decision 4 and 5). For a page; `Clear` and `Reset` of the variable pass `ResetBy::Variable`.
     pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let instances = rec.borrow().globals.instances();
-        let engine = self.engine.clone();
-        for (object, inst) in instances {
-            self.reset_unwatched(&inst)?;
-            let o = &engine.program.objects[object as usize];
-            for (i, slot) in o.globals.iter().enumerate() {
-                if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
-                    continue;
-                }
-                let v = self.slot_default(slot);
-                inst.borrow_mut().globals[i] = v;
-            }
-        }
-        Ok(())
+        self.reset_record_instances(rec, crate::shared_elements::held::ResetBy::Page, &mut Vec::new())
     }
 
     pub(crate) fn run_trigger(

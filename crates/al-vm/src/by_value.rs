@@ -205,7 +205,11 @@ impl Session {
                 other => crate::returned_array::alive(other.clone()),
             })
             .collect::<Result<Vec<Value>, Signal>>()?;
-        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        let copy = Rc::new(RefCell::new(items));
+        if al_builtins::shared_elements::is_shared_array(ty) {
+            al_builtins::shared_elements::note_copy(a, &copy);
+        }
+        let copy = Value::Array(copy);
         al_builtins::xml::note_handed(&copy);
         Ok(copy)
     }

@@ -1980,7 +1980,7 @@ impl Session {
     /// instead (Transfer_From_Another_Apps_Table_Type_Mismatch_BQ; `transfer_fields`).
     /// The app that declares field `pos` of `t`: the app of the table or table extension that declares it, or the table's own
     /// app for a field without one (a system field).
-    fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
+    pub(crate) fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
         let objects = &self.engine.program.objects;
         let declared = objects[t.object as usize]
             .table
