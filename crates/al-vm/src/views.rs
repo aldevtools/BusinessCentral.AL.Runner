@@ -101,7 +101,7 @@ impl Session {
     }
 
     /// `filter_value`; in a view a Date reads `yyyy-mm-dd` (record/crud/RcAMisc.al: GetView_Field_Types `date`).
-    fn filter_value_with(&self, v: &Value, form: FilterForm) -> Result<String, Signal> {
+    pub(crate) fn filter_value_with(&self, v: &Value, form: FilterForm) -> Result<String, Signal> {
         let iso = form == FilterForm::View;
         // An enum value with a `CaptionML` shows its caption in the session language, as Format does
         // (corpus:"LT ECR Enum Readers" ECR_FilterTexts_1033, _2067), when the filter was set under that language
