@@ -2108,7 +2108,7 @@ impl Session {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = match how {
                     Store::Move { .. } => self.out_of_variant(rc, true),
-                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::MoveBack => self.moved_record(&rc.borrow(), true),
                     Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
                     _ => {
                         let copy = self.record_into_variant(rc);
