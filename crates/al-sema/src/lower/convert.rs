@@ -367,6 +367,12 @@ impl<'a> Lowerer<'a> {
         } else {
             value
         };
+        // A FieldClass value keeps its name in a Variant too (format-evaluate/SoEvaluateSystemOptions.al:3769).
+        let value = if super::isolation_level::is_field_class(src) && matches!(self.rt(target), Ok(RtType::Variant)) {
+            super::isolation_level::from_field_class(value)?
+        } else {
+            value
+        };
         // The literal of an option member (`O::B`) is an Integer in a Variant; a platform enum's member keeps its type
         // (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger `option_literal`, corpus:"LT P89 Is Enums A" `literal`).
         if matches!(self.rt(target), Ok(RtType::Variant)) {

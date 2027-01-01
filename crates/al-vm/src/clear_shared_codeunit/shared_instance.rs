@@ -10,6 +10,7 @@
 //! assumption serves the global: those keep their own mark.
 
 use super::*;
+use crate::shared_elements::held::Seen;
 use al_builtins::library_kind::LibraryKind as L;
 
 /// What a reset of a value reaches ([`Session::reach`]). Each instance is read once, so instances that reach themselves end
@@ -25,11 +26,13 @@ struct Reach {
     unmeasured: bool,
     /// Whether an instance of `reset` holds an assigned interface, scalar or array element.
     interface: bool,
+    /// The instances another reset has taken: the walk does not enter them.
+    taken: Seen,
 }
 
 impl Reach {
     fn has(&self, rc: &Rc<RefCell<Instance>>) -> bool {
-        self.reset.iter().chain(&self.left).any(|i| Rc::ptr_eq(i, rc))
+        self.taken.contains(&Rc::as_ptr(rc)) || self.reset.iter().chain(&self.left).any(|i| Rc::ptr_eq(i, rc))
     }
 }
 
@@ -131,7 +134,7 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::ClearAllSharedInstance);
-        self.reset(&reach)?;
+        self.reset(&reach, &mut Vec::new())?;
         Ok(true)
     }
 
@@ -161,8 +164,18 @@ impl Session {
     /// (ClearSharedCodeunitNestedSingleInstance.al D1_Written_OwnerClearAll :2025, D3_Written_OwnerClearAll :2209,
     /// Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance). The caller marks its assumption.
     pub(super) fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
-        let reach = self.reach(&Value::Codeunit(rc.clone()));
-        self.reset(&reach)
+        self.reset_once(rc, &mut Vec::new())
+    }
+
+    /// [`Session::reset_keeping_rows`], past the instances in `seen`, which gets the ones this resets
+    /// (`shared_elements/held.rs`).
+    pub(crate) fn reset_once(&mut self, rc: &Rc<RefCell<Instance>>, seen: &mut Seen) -> Result<(), Signal> {
+        let mut reach = Reach {
+            taken: seen.clone(),
+            ..Default::default()
+        };
+        self.reach_into(&Value::Codeunit(rc.clone()), &mut reach);
+        self.reset(&reach, seen)
     }
 
     /// Resets each instance of `reach` once. A codeunit or Interface global, or an array of them, keeps the instances it
@@ -170,17 +183,26 @@ impl Session {
     /// 'cyc=0/1': the nested Integer reset, the caller reads the register through the link; assumption
     /// clear-all-tableno-register) and the variable that shares an array element sees the reset
     /// (ClearSharedCodeunitGlobalKinds.al ClearAll_SetterVar_Codeunits :801-802 'arr1' 'arr2' 0, :809 'ha' 0).
-    fn reset(&mut self, reach: &Reach) -> Result<(), Signal> {
+    fn reset(&mut self, reach: &Reach, seen: &mut Seen) -> Result<(), Signal> {
         let engine = self.engine.clone();
+        seen.extend(reach.reset.iter().map(Rc::as_ptr));
         for rc in &reach.reset {
             self.reset_unwatched(rc)?;
             let object = rc.borrow().object as usize;
-            let slots = &engine.program.objects[object].globals;
-            let mut fresh = self.slot_defaults(slots);
-            for ((old, new), slot) in rc.borrow().globals.iter().zip(fresh.iter_mut()).zip(slots) {
-                if holds_instances(&slot.ty) && matches!(old, Value::Codeunit(_) | Value::Array(_)) {
+            let o = &engine.program.objects[object];
+            let mut fresh = self.slot_defaults(&o.globals);
+            let old = rc.borrow().globals.clone();
+            for (i, ((old, new), slot)) in old.iter().zip(fresh.iter_mut()).zip(&o.globals).enumerate() {
+                if crate::shared_elements::reset_keeps(o, i, old)
+                    || holds_instances(&slot.ty) && matches!(old, Value::Codeunit(_) | Value::Array(_))
+                {
                     *new = old.clone();
                 } else {
+                    // The record a codeunit ran on is the caller's: it is let go, not reset
+                    // (corpus-pr2811:"COL ASO Twice Tests"/ClearAllInCodeunit_HoldsCodeunitThatRanOnARecord).
+                    if Some(i) != o.rec_slot {
+                        self.reset_held(&slot.ty, old, new, seen)?;
+                    }
                     crate::interp::keep_temp_table(old, new);
                 }
             }

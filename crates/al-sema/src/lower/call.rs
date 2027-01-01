@@ -1148,7 +1148,7 @@ impl Lowerer<'_> {
                             other => other,
                         }
                     } else {
-                        ir::Arg::Value(self.expr(a)?)
+                        ir::Arg::Value(self.builtin_value_arg(a)?)
                     });
                 }
                 self.evaluate_option_field_args(&id, &emit_id, args, option_captions, &mut out)?;
