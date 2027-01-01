@@ -58,11 +58,17 @@ impl SaveOutput {
 /// The `documenttype` of an Xml save (corpus-pr3091:"Test Report Document Ready").
 const XML_CONTENT_TYPE: &str = "text/xml";
 
-/// The ObjectPayload of `OnDocumentReady`, which `ReportManagement` passes on: of a document this module serves, its
-/// `documenttype` (corpus-pr3091:"Test Report Document Ready"); every other key is refused.
-pub(crate) fn object_payload(documenttype: Option<&str>) -> Value {
+/// The ObjectPayload of the report event `event`: of a document this module serves (`OnDocumentReady`, which
+/// `ReportManagement` passes on), its `documenttype` (corpus-pr3091:"Test Report Document Ready"); every other key is
+/// refused.
+pub(crate) fn object_payload(event: &'static str, documenttype: Option<&str>) -> Value {
     let known = documenttype.map(|t| ("documenttype", t, Assumption::ReportDocumentReadyEvent));
-    al_builtins::json::partial_object("the ObjectPayload of OnDocumentReady is not pinned", known.as_slice())
+    let why = match event {
+        "GetFilename" => "the ObjectPayload of GetFilename is not pinned",
+        "OnDocumentDownload" => "the ObjectPayload of OnDocumentDownload is not pinned",
+        _ => "the ObjectPayload of OnDocumentReady is not pinned",
+    };
+    al_builtins::json::partial_object(why, known.as_slice())
 }
 
 /// The save to a stream of the dataset that holds it, for the event before OnPostReport.
@@ -380,7 +386,7 @@ impl Session {
         let target = LibraryValue::report_event_stream(output.clone());
         let mut args = vec![
             Value::Integer(self.object_id_of(schema.object as u32)? as i32),
-            object_payload(made.and_then(|d| d.documenttype)),
+            object_payload("OnDocumentReady", made.and_then(|d| d.documenttype)),
             stream("InStream", source),
             stream("OutStream", target),
             Value::Boolean(false),

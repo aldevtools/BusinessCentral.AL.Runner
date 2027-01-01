@@ -68,6 +68,7 @@ const BEFORE_THE_NAME: &[&str] = &[
 #[derive(Default)]
 pub(crate) struct RunFacts {
     pub(crate) page_shown: bool,
+    pub(crate) record: super::later_events::RunRecord,
     /// Started by Execute.
     pub(crate) executed: bool,
     /// The bindings after the measured events; `None` while the run raised none.
@@ -172,7 +173,7 @@ impl Session {
             || run.item_count() == 0
             || schema.report().output.is_empty()
             || !self.printer_events_measured(run, schema)?
-            || self.leaves_out_file_name(schema)
+            || self.leaves_out_file_name(run, schema)
         {
             return Ok(None);
         }
@@ -299,8 +300,8 @@ impl Session {
         }
         let at_end = matches!(ran, Ok(true)) || ran.is_err() && run.items_done.get();
         let ended_early = ran.is_err() && !run.past_pre_report.get();
-        let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events(schema);
-        if !(at_end && !run.wrote_row.get() || quit || self.leaves_out_file_name(schema)) {
+        let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events(run, schema);
+        if !(at_end && !run.wrote_row.get() || quit || self.leaves_out_file_name(run, schema)) {
             return Ok(());
         }
         if let Some(who) = run.facts.seen.borrow().as_ref() {

@@ -458,6 +458,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         page_save_raised: _,
         report_started,
         execute_parameters,
+        run_record,
         report_quit_deferred,
         excel_sheets,
         report_running,
@@ -501,6 +502,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && request_handler.is_none()
         && weaks.none(report_started, |(w, _)| reads::lives(w))
         && execute_parameters.is_none()
+        && weaks.none(run_record.as_slice(), |(w, _)| reads::lives(w))
         && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()

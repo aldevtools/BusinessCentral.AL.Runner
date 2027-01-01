@@ -547,7 +547,7 @@ impl Session {
                     None => Self::report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
-                    self.report_set_view(&inst, &schema, Some(rec))?;
+                    self.report_set_run_view(id, args, &inst, &schema, rec)?;
                 }
                 if quit {
                     return Ok(Value::Null);
@@ -1117,7 +1117,7 @@ impl Session {
 
     // ------------------------------------------------------------------ table views
 
-    fn base_item_record(&self, inst: &Inst, item: &ir::ReportItem) -> Result<Rec, Signal> {
+    pub(crate) fn base_item_record(&self, inst: &Inst, item: &ir::ReportItem) -> Result<Rec, Signal> {
         match item.slot.map(|s| inst.borrow().globals[s].clone()) {
             Some(Value::Record(rc)) => Ok(rc),
             other => unsupported(format!(
@@ -1149,7 +1149,7 @@ impl Session {
 
     /// `SetTableView` and the static `Run`'s record: its filters go to the data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
-    fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
         // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
         // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
         let view = match view {
@@ -1510,6 +1510,7 @@ impl Session {
         record_ref: Option<Value>,
         start: UnshownStart,
     ) -> Result<bool, Signal> {
+        let record = self.take_run_record(inst);
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
@@ -1521,6 +1522,7 @@ impl Session {
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         run.facts.page_shown = shows_page;
+        run.facts.record = record;
         run.facts.executed = matches!(
             self.report.report_preview_pinned.last(),
             Some(crate::state::ReportStart::Execute)

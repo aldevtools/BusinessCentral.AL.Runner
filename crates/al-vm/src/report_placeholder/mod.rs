@@ -31,6 +31,7 @@ mod later_events;
 mod run;
 mod run_events;
 
+pub(crate) use later_events::RunRecord;
 pub(crate) use run_events::RunFacts;
 
 pub use files::{Format, outside_format, placeholder_pdf};
