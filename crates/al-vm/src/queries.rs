@@ -133,7 +133,7 @@ fn same_group(a: &[Value], b: &[Value]) -> Result<bool, Signal> {
 
 /// Compares two sort keys: the first `dirs.len()` entries in the given directions, the rest
 /// ascending. Two values that do not compare refuse (al-runner issue 7644: they counted as equal).
-fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool]) -> Result<Ordering, Signal> {
+pub(crate) fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool]) -> Result<Ordering, Signal> {
     for (i, (x, y)) in a.iter().zip(b).enumerate() {
         // Text sorts and groups by the database collation (case sensitive), not by code point
         // (corpus:"Probe Query Contracts"/Query_OrderByText_UsesTheDatabaseCollation_NotOrdinalOrder).

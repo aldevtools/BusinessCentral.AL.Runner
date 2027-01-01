@@ -13,7 +13,7 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/fix-11649-goto-rec
 #[test]
 fn a_part_with_an_unchanged_link_is_left_alone_by_goto_record() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NGL Tests");
-    assert_eq!(outcomes.len(), 67, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 70, "{outcomes:?}");
     for (name, outcome, marks) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         let moved = ["Served_Next_", "Served_GoToKey_", "Served_Filter_"]
@@ -24,8 +24,15 @@ fn a_part_with_an_unchanged_link_is_left_alone_by_goto_record() {
             name.starts_with("Served_") && !moved,
             "{name}: {marks:?}"
         );
-        // Previous_SameCode gets to its row with a served Next; the FactBox of Next_CaptionedPart is served beside the subform.
-        let beside = name == "Previous_SameCode" || name == "Next_CaptionedPart";
+        // Previous_SameCode and the moves back get to their row with a served Next; the FactBox of Next_CaptionedPart is
+        // served beside the subform.
+        let beside = [
+            "Previous_SameCode",
+            "GoToKey_Backward",
+            "Filter_Backward",
+            "Next_CaptionedPart",
+        ]
+        .contains(&name.as_str());
         assert_eq!(marks.contains(&B), moved || beside, "{name}: {marks:?}");
     }
 }

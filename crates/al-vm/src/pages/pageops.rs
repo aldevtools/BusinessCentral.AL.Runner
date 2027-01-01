@@ -726,9 +726,19 @@ impl Session {
                         false
                     }
                     _ => {
-                        self.during_host_move(HostMove::moved(name), |s| {
+                        // A GoToKey forward that passed no host row with a part read (`goto_record_same_link.rs`).
+                        let forward = match &before {
+                            Some(b) if name == PageMethod::GoToKey && !st.borrow().walk_synced_parts => {
+                                self.moved_forward(st, &b.key)?
+                            }
+                            _ => false,
+                        };
+                        st.borrow_mut().key_moved_forward = forward;
+                        let synced = self.during_host_move(HostMove::moved(name), |s| {
                             s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
-                        })?;
+                        });
+                        st.borrow_mut().key_moved_forward = false;
+                        synced?;
                         false
                     }
                 };

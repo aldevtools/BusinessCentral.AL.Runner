@@ -104,13 +104,26 @@ impl Session {
         }
     }
 
-    /// Whether a TestPage Next, GoToKey or a SetFilter that leaves the row moves `host` (corpus PR 3230, the Lnk_Next*, Lnk_Key* and
-    /// Lnk_Filter* cells). Previous, First and Last are not measured.
+    /// Whether a TestPage Next, or a GoToKey or SetFilter that goes forward to another row, moves `host` (corpus PR 3230, the
+    /// Lnk_Next*, Lnk_Key* and Lnk_Filter* cells). Previous, First, Last and moves back are not measured.
     fn moves_by_next_key_or_filter(&self, host: &St) -> bool {
-        host.borrow().filter_moving
-            || self
-                .host_move_running
-                .is_some_and(|m| m == HostMove::moved(PageMethod::Next) || m == HostMove::moved(PageMethod::GoToKey))
+        host.borrow().key_moved_forward || self.host_move_running == Some(HostMove::moved(PageMethod::Next))
+    }
+
+    /// Whether `host` stands on a row after the one with the primary key `before`: a one-field primary key, rows in
+    /// ascending order of it, as the cells have them.
+    pub(super) fn moved_forward(&mut self, host: &St, before: &[Value]) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let r = rec.borrow();
+        let after = table.primary_key(&r.fields);
+        Ok(host.borrow().cursor == Cursor::Row
+            && r.key == 0
+            && r.ascending
+            && before.len() == 1
+            && after.len() == 1
+            // Keys that do not compare are no measured move: the parts read as before.
+            && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
     }
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with

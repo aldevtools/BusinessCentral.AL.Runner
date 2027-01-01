@@ -912,7 +912,24 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
-    procedure Previous_SameCode()
+    procedure GoToKey_PassedRows()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(3);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_Backward()
     var
         Host: TestPage "NGL Doc Code";
         Runs: Text;
@@ -921,6 +938,39 @@ codeunit 79890 "NGL Tests"
         Host.OpenEdit();
         Host.Next();
         Log.Take();
+        Host.GoToKey(1);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Filter_Backward()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.Filter.SetFilter("No.", '1');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Previous_SameCode()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Next();
         Log.Take();
         Host.Previous();
         Runs := Log.Take();
@@ -1348,6 +1398,15 @@ codeunit 79890 "NGL Tests"
         Line: Record "NGL Line";
     begin
         Line.ModifyAll(Name, Value);
+    end;
+
+    local procedure AddHost(No: Integer)
+    var
+        Row: Record "NGL Host";
+    begin
+        Row.Get(1);
+        Row."No." := No;
+        Row.Insert();
     end;
 
     local procedure AddLine(No: Integer; Value: Code[20])
