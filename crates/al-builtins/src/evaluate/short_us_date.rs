@@ -102,7 +102,7 @@ fn shape(text: &str) -> Option<Shape<'_>> {
 
 /// Whether `mm/dd/yy` names no day: the Date reader of `evaluate.rs` (which owns the two-digit year and the month lengths)
 /// rejects it. Measured: month 00, 13, 14 and 99, day 00, 32, 33 and 99, 02/30 and 04/31, and a month with a day of these
-/// (corpus PR 2879, corpus PR NEWPR). The other digit forms are not measured with such a day.
+/// (corpus PR 2879, corpus PR 3292). The other digit forms are not measured with such a day.
 fn not_a_day(date: &str) -> bool {
     matches!(super::date(date, 0, None, None, true), Ok(Parsed::Rejected))
 }
@@ -128,7 +128,7 @@ enum LastError {
     Tail,
 }
 
-/// The cells of the `EveryTimeTail` tests (EvalShortUsDate.al, corpus PR 2879, corpus PR NEWPR) `evaluate.rs` does not answer.
+/// The cells of the `EveryTimeTail` tests (EvalShortUsDate.al, corpus PR 2879, corpus PR 3292) `evaluate.rs` does not answer.
 fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
     // A day that does not exist in another digit form and a year outside the measured ones keep the readers of `evaluate.rs`.
     // A Date with these two tails was measured first, in any year: a day that does not exist is refused there ([`read`]).
@@ -159,7 +159,7 @@ fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
     }
 }
 
-/// Whether the year is a measured one: 1899, 1900, 1999, 2000, 2025, 2099 and 2100 read alike (corpus PR 2879, corpus PR NEWPR),
+/// Whether the year is a measured one: 1899, 1900, 1999, 2000, 2025, 2099 and 2100 read alike (corpus PR 2879, corpus PR 3292),
 /// and a year of two digits is one of 1950 to 2049 (`two_digit_year`).
 fn measured_year(s: &Shape) -> bool {
     s.form != DateForm::FourDigitYear || s.date.get(6..).is_some_and(|year| ("1899"..="2100").contains(&year))
@@ -236,7 +236,7 @@ pub(super) fn takes(c: &dyn Ctx, number: Option<&Value>, datetime: bool, text: &
 
 /// The reading of a text [`measured`] took. The text of a last error left by a used result is the assumption's in every cell:
 /// the pinned tests read its code alone. Where only the last error of a cell is the assumption's, every reader of it marks the entry.
-/// The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`; corpus PR NEWPR compares them over these texts). A Date
+/// The numbers 1 and 2 read as 0 (assumption `evaluate-format-one-two`; corpus PR 3292 compares them over these texts). A Date
 /// text the readers of `evaluate.rs` reject by themselves keeps their result unmarked with them, and its last error is the
 /// assumption's.
 pub(super) fn read(c: &mut dyn Ctx, number: Option<&Value>, datetime: bool, text: &str) -> Result<Parsed, Signal> {

@@ -11,7 +11,7 @@ NBR Date Open::DateTime_Used_Month13_T1200_Code	ASSUMED evaluate-date-variable-t
 NBR Date Open::DateTime_Used_OneDigit_H2500_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
 NBR Date Open::Date_Statement_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
 NBR Date Open::Date_Used_Month13_Noon_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
-# corpus PR NEWPR: years 1899 to 2100, more dates that do not exist, format numbers 1 and 2
+# corpus PR 3292: years 1899 to 2100, more dates that do not exist, format numbers 1 and 2
 NBR Date Open::DateTime_Used_Day00_Pm1300_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
 NBR Date Open::DateTime_Used_Month13Day32_H2500_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
 NBR Date Open::DateTime_Used_Month99_T1200	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
