@@ -36,6 +36,9 @@ pub struct NsScopes {
     element: bool,
     /// Whether `Clear` made it. It behaves as a never-used one; every later read and hand-on is assumed ([`cleared_manager`]).
     cleared: bool,
+    /// Whether `AddNamespace` ever declared the prefix `xmlns` on it. PopScope, RemoveNamespace and a new table keep it;
+    /// only `Clear` gives a manager without it.
+    declared_xmlns: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -64,6 +67,7 @@ impl NsScopes {
             untouched: false,
             element: false,
             cleared: false,
+            declared_xmlns: false,
         }
     }
 
@@ -87,11 +91,11 @@ impl NsScopes {
         }
     }
 
-    /// No declaration of the prefix `xmlns` itself, live or removed. BC knows that prefix in every other state measured:
-    /// never used, given any table, after scopes, removals, other declarations and lost ones (corpus PR 3211,
-    /// "LT UL Xmlns Prefix"). After `AddNamespace` of it the answer is not measured.
+    /// It never declared the prefix `xmlns` itself. BC knows that prefix in every other state measured: never used,
+    /// given any table, after scopes, removals, other declarations and lost ones (corpus PR 3211, "LT UL Xmlns Prefix").
+    /// After `AddNamespace` of it the answer is not measured, also once the declaration is gone.
     fn declares_nothing(&self) -> bool {
-        self.decls.iter().all(|d| d.prefix != "xmlns")
+        !self.declared_xmlns
     }
 
     /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
@@ -289,6 +293,7 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             collected: m.collected,
             element: m.element,
             cleared: m.cleared,
+            declared_xmlns: m.declared_xmlns,
             ..NsScopes::on(table)
         };
         if m.collected {
@@ -308,6 +313,7 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
         let scope = m.scope;
         m.change();
         add_declared(&m.table, &prefix, &uri)?;
+        m.declared_xmlns |= prefix == "xmlns";
         match m
             .decls
             .iter_mut()

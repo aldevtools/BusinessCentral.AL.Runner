@@ -415,6 +415,31 @@ codeunit 61200 "CXM Tests"
         Check(Ns(M, 'xmlns'), '0[]');
     end;
 
+    // Main's answer, not measured on BC: the declaration of xmlns went away with its scope.
+    [Test]
+    procedure PoppedXmlnsPrefix()
+    var
+        M: XmlNamespaceManager;
+    begin
+        M.PushScope();
+        M.AddNamespace('xmlns', 'urn:own');
+        M.PopScope();
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
+    // Main's answer, not measured on BC: the declaration of xmlns went away with a new table.
+    [Test]
+    procedure XmlnsPrefixLostToTable()
+    var
+        M: XmlNamespaceManager;
+        Doc: XmlDocument;
+    begin
+        Doc := XmlDocument.Create();
+        M.AddNamespace('xmlns', 'urn:own');
+        M.NameTable(Doc.NameTable());
+        Check(Ns(M, 'xmlns'), '0[]');
+    end;
+
     // A global manager one test clears and the next one only reads: the reader carries the assumption of the Clear.
     [Test]
     procedure GlobalClearedByOneTest()

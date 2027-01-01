@@ -56,8 +56,68 @@ codeunit 69799 C
         T += Has(M, 'p') + Lk(M, 'urn:outer');
         exit(T);
     end;
+
+    local procedure Xmlns(var M: XmlNamespaceManager): Text
+    var U: Text; F: Boolean;
+    begin
+        F := M.LookupNamespace('xmlns', U);
+        exit(Format(F) + ':[' + U + '];');
+    end;
+
+    procedure OwnXmlnsPopped(): Text
+    var M: XmlNamespaceManager;
+    begin
+        M.PushScope();
+        M.AddNamespace('xmlns', 'urn:own');
+        M.PopScope();
+        exit(Xmlns(M));
+    end;
+
+    procedure OwnXmlnsLostToTable(): Text
+    var M: XmlNamespaceManager; Doc: XmlDocument;
+    begin
+        Doc := XmlDocument.Create();
+        M.AddNamespace('xmlns', 'urn:own');
+        M.NameTable(Doc.NameTable());
+        exit(Xmlns(M));
+    end;
+
+    procedure OwnXmlnsCopied(): Text
+    var M: XmlNamespaceManager; Other: XmlNamespaceManager;
+    begin
+        M.PushScope();
+        M.AddNamespace('xmlns', 'urn:own');
+        Other := M;
+        M.PopScope();
+        exit(Xmlns(Other));
+    end;
+
+    procedure OwnXmlnsCleared(): Text
+    var M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('xmlns', 'urn:own');
+        Clear(M);
+        exit(Xmlns(M));
+    end;
 }
 "#;
+
+// A manager that declared `xmlns` itself and lost the declaration is not measured: it keeps answering false, until
+// `Clear` makes it a never-used one.
+#[test]
+fn a_manager_that_declared_xmlns_does_not_know_it_again_before_clear() {
+    let got = [
+        "OwnXmlnsPopped",
+        "OwnXmlnsLostToTable",
+        "OwnXmlnsCopied",
+        "OwnXmlnsCleared",
+    ]
+    .map(|routine| text(al_testkit::run_in(SRC, "C", routine)));
+    assert_eq!(
+        got,
+        ["No:[];", "No:[];", "No:[];", "Yes:[http://www.w3.org/2000/xmlns/];"]
+    );
+}
 
 #[test]
 fn lookup_prefix_gives_the_newest_prefix_still_standing_for_the_namespace() {
