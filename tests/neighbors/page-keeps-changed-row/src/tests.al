@@ -485,11 +485,13 @@ codeunit 50130 "NB Tests"
     [Test]
     procedure Served_CardRefused_View() begin CardAfter('VIEW'); end;
 
+    // Over a database table no cell has these two steps: Ascending runs as without the held row, and the second drill-down
+    // assigns the value the row already has.
     [Test]
-    procedure Served_CardRefused_Ascending() begin CardAfter('ASCENDING'); end;
+    procedure CardRefused_Database_Ascending() begin CardAfter('ASCENDING'); end;
 
     [Test]
-    procedure Served_CardRefused_SecondChange() begin CardAfter('SECONDCHANGE'); end;
+    procedure CardRefused_Database_SameChange() begin CardAfter('SECONDCHANGE'); end;
 
     [Test]
     procedure Served_CardRefused_Action() begin CardAfter('ACTION'); end;
