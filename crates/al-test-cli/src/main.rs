@@ -18,9 +18,9 @@ use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
-    awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
-    insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select,
-    target, work,
+    awaiting_contradicted, awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus,
+    deps, drift, explain, insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report,
+    runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -468,6 +468,12 @@ fn awaiting_assumptions(
                 continue;
             }
             _ => println!("{m}"),
+        }
+        if matches!(v, awaiting::Verdict::Contradicted { .. }) {
+            found.contradicted.insert(e.id.to_string());
+            let why = awaiting_contradicted::problem(awaiting_pending::PATH, &lists.file.contradicted, e.id);
+            failed |= why.is_some();
+            why.iter().for_each(|w| println!("{w}"));
         }
         failed |= v.blocks();
     }
@@ -1497,10 +1503,11 @@ fn without_readings_only(
 }
 
 /// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
-/// run gave each (`--awaiting-assumptions`).
+/// run gave each, and whether the not-passing list `listed` of that suite names it (`--awaiting-assumptions`).
 fn awaited_cases(
     bc_version: &str,
     cases: &[oracle::OracleCase],
+    listed: &BTreeSet<oracle::CaseId>,
     ix: &corpus::CorpusIndex,
     outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
     marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
@@ -1517,6 +1524,7 @@ fn awaited_cases(
                 outcome: outcome(&c.id),
                 bc_failed: c.bc_failed,
                 bc_skipped: c.bc_skipped,
+                listed: listed.contains(&c.id),
                 marks: marks(&c.id),
                 area: al_test_cli::awaiting::area_label(&cu.area),
             })
