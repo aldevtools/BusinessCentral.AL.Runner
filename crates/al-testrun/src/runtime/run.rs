@@ -2110,6 +2110,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
 /// lane uses no notes: 0. Notes the numbers OnRun and the runner steps before this test took (ADR-070 decision 3).
 fn test_begins(scratch: &mut Scratch, session: &mut Session) -> u32 {
     let n = session.single_test_begins();
+    session.test_method_begins();
     super::order_hint::note_taken(scratch, session, "");
     if scratch.watch { n } else { 0 }
 }

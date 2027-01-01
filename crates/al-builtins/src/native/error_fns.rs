@@ -24,6 +24,7 @@ pub(super) fn get_last_error_text_without_customer_content(
     let e = ctx.last_error().for_unmeasured_reader();
     e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
+    ctx.redacted_text_read(&e)?;
     if e.stackless {
         // RecordRef.Get of a RecordId of no table or of a blank RecordId: the text (`ErrorOrigin::SameText`), where main
         // refused (corpus PR 1877, RecordRefGetNoTableForms.al:92-1010).

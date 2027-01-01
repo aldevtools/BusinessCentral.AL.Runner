@@ -1767,7 +1767,7 @@ pub(crate) fn test_session_company_open(
     let opened = opened?;
     // Last: the company-open subscribers still read the empty text. BC gives them the list, but what they do with it
     // would put the assumption on every test of the codeunit (`disabled-login-application-areas`, "As before").
-    crate::login_areas::set_up(lowered, session);
+    crate::login_areas::set_up(lowered, session, skipped);
     Ok(opened)
 }
 

@@ -5,13 +5,19 @@
 //! in every other run the step is left out. Entry point: [`set_up`], called by `install::test_session_company_open`
 //! after the company-open subscribers.
 
+use crate::runtime::{Assumed, watching_skipped_installs};
 use al_sema::check::demand::{AREA_FACADE, LOGIN_AREAS};
 use al_sema::lower::Lowered;
 use al_vm::Session;
 
-/// Runs the step in `session`, which opens the company. Code that does not end leaves the areas empty, as before the step
-/// existed: the login refuses nothing for it (CLAUDE.md, hard rule 4, shared setup code).
-pub(crate) fn set_up(lowered: &Lowered, session: &mut Session) {
+/// The one event the step raises: `Application Area Mgmt.`.GetApplicationAreas asks it for the list.
+const LIST_EVENT: (u32, &str, &str) = (9178, "Application Area Mgmt.", "onbeforegetapplicationareas");
+
+/// Runs the step in `session`, which opens the company. The login refuses nothing for it (CLAUDE.md, hard rule 4, shared
+/// setup code): the areas stay empty, as before the step existed, when its code does not end, when it reads a table that a
+/// `skipped` install leaves unknown, and when an app subscribes to [`LIST_EVENT`]. BC runs such a subscriber once per run and
+/// serves the list it gives (measured on a standalone app); here it would run again in each codeunit with a login of its own.
+pub(crate) fn set_up(lowered: &Lowered, session: &mut Session, skipped: &[al_vm::SkippedInstall]) {
     if !(session.hub_disabled && session.isolation_from_hub && session.has_interactive_client())
         || session.areas_set_at_open()
     {
@@ -27,14 +33,23 @@ pub(crate) fn set_up(lowered: &Lowered, session: &mut Session) {
     }) else {
         return;
     };
+    let engine = session.engine.clone();
+    if crate::login::automatic_subscribers(lowered, &engine.events, LIST_EVENT)
+        .next()
+        .is_some()
+    {
+        return session.login_left_no_areas();
+    }
     let before = al_builtins::assumptions::take_hit_bits();
-    let instance = session.codeunit_instance(object);
-    let called = session.call(object, routine, instance, Vec::new());
+    let (called, unknown) = watching_skipped_installs(lowered, session, skipped, Assumed::Refused, |s| {
+        let instance = s.codeunit_instance(object);
+        s.call(object, routine, instance, Vec::new())
+    });
     // Only a reader of the areas relies on what this code relied on.
     let marks = al_builtins::assumptions::take_hit_bits();
     al_builtins::assumptions::add_hit_bits(before);
-    match called {
-        Ok(_) => session.login_set_areas(marks),
-        Err(_) => session.application_areas.clear(),
+    match (called, unknown) {
+        (Ok(_), None) => session.login_set_areas(marks),
+        _ => session.login_left_no_areas(),
     }
 }

@@ -621,6 +621,9 @@ impl al_builtins::native::Ctx for Session {
             self.host.identity.time_zone(),
         ))
     }
+    fn redacted_text_read(&self, e: &al_builtins::native::AlError) -> Result<(), Signal> {
+        self.note_redacted_get_miss(e)
+    }
     fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
         Session::session_settings_locale(self)
     }

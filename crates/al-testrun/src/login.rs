@@ -286,7 +286,7 @@ pub(crate) fn dependency_login_subscribers(lowered: &Lowered, events: &Registry)
 }
 
 /// The automatic subscribers of any app to event `(id, name, event)` of a dependency app's codeunit.
-fn automatic_subscribers<'a>(
+pub(crate) fn automatic_subscribers<'a>(
     lowered: &'a Lowered,
     events: &'a Registry,
     (id, name, event): (u32, &'a str, &'a str),

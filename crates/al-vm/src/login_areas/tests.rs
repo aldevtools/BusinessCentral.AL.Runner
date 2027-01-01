@@ -108,6 +108,46 @@ fn a_value_a_company_open_subscriber_set_keeps_the_login_list_out() {
     }
 }
 
+/// The first login found no setup rows; a test wrote some, and the next codeunit's own login makes a list of them.
+#[test]
+fn a_later_codeunit_gets_no_list_when_the_first_login_left_none() {
+    let engine = engine();
+    let mut first = session(&engine, true);
+    first.login_set_areas(Default::default());
+    let mut later = logged_in(&engine);
+    later.keep_login_areas(first.take_login_areas());
+    assert_eq!(later.application_areas, "");
+    later.set_areas("#OnRun".into());
+    later.test_method_begins();
+    later.start_test_areas();
+    assert_eq!(later.application_areas, "");
+    later.in_test_codeunit = true;
+    later.application_area(None).unwrap();
+    assert!(later.started_open.wrong_read.get().is_some());
+}
+
+#[test]
+fn what_onrun_left_reaches_no_second_test_when_the_first_is_not_run() {
+    let engine = engine();
+    let mut s = logged_in(&engine);
+    s.set_areas("#OnRun".into());
+    s.test_method_begins();
+    s.test_method_begins();
+    s.start_test_areas();
+    assert_eq!(s.application_areas, "#Basic,#Suite");
+}
+
+#[test]
+fn what_a_refused_onrun_set_reaches_no_test() {
+    let engine = engine();
+    let mut s = logged_in(&engine);
+    s.set_areas("#OnRun".into());
+    s.refused_on_run_areas();
+    s.test_method_begins();
+    s.start_test_areas();
+    assert_eq!(s.application_areas, "#Basic,#Suite");
+}
+
 /// The codeunit after it, whose own login raised no such subscriber: no list either.
 #[test]
 fn a_later_codeunit_gets_no_list_after_a_subscriber_set_the_areas() {

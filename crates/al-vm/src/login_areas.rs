@@ -4,8 +4,10 @@
 //! failed does not change the next one. In every other run the test runner empties the areas before each test
 //! (corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
 //! Entry points: [`Session::login_set_areas`] (al-testrun login_areas.rs, after the login code ran),
+//! [`Session::login_left_no_areas`] (there too: the first login made no list, and that stays so for the run),
 //! [`Session::keep_login_areas`] (the next Disabled codeunit, which starts from the `Baseline` of the one before),
-//! [`Session::start_test_areas`] (the runner, once before each test), [`Session::served_areas`] (the readers).
+//! [`Session::test_method_begins`] and [`Session::start_test_areas`] (the runner, for each test method and once before each
+//! test that runs), [`Session::served_areas`] (the readers).
 
 use crate::Session;
 use al_builtins::assumptions::{self, Assumption, HitBits};
@@ -13,33 +15,78 @@ use al_builtins::assumptions::{self, Assumption, HitBits};
 /// What the login left in `ApplicationArea()`, and where the value in force comes from.
 #[derive(Clone, Debug)]
 pub struct LoginAreas {
-    /// The login's list, kept as it was: later changes of the setup tables do not reach it. Empty: a company-open subscriber
-    /// set the areas ([`Session::areas_set_at_open`]).
+    from: From,
+    /// The login's list, kept as it was: later changes of the setup tables do not reach it. Empty unless `from` is
+    /// [`From::Login`].
     list: String,
     /// The assumption marks of the login code that made it.
     marks: HitBits,
-    /// No test of the codeunit has started: the first one keeps what OnRun left.
-    before_first_test: bool,
+    first_test: FirstTest,
     /// The value in force is the one the codeunit or the test started with, not one it set itself.
     started_with: bool,
 }
 
+/// Who decided the areas of the run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum From {
+    /// The login made a list.
+    Login,
+    /// The login made none: every test starts with no area, as in every other run.
+    NoList,
+    /// A company-open subscriber set the areas: every test starts with no area.
+    Subscriber,
+}
+
+/// Whether what OnRun left still reaches a test: it reaches the codeunit's first test method only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FirstTest {
+    NotBegun,
+    Begun,
+    Over,
+}
+
+impl LoginAreas {
+    fn without_list(from: From) -> LoginAreas {
+        LoginAreas {
+            from,
+            list: String::new(),
+            marks: HitBits::default(),
+            first_test: FirstTest::Over,
+            started_with: false,
+        }
+    }
+}
+
 impl Session {
-    /// The login code has set the session's areas, relying on `marks`. Without a list nothing is kept: the runner empties
-    /// the areas as in every other run.
+    /// The login code has set the session's areas, relying on `marks`. An empty text is no list.
     pub fn login_set_areas(&mut self, marks: HitBits) {
-        self.login_areas = (!self.application_areas.is_empty()).then(|| LoginAreas {
+        if self.application_areas.is_empty() {
+            return self.login_left_no_areas();
+        }
+        self.login_areas = Some(LoginAreas {
+            from: From::Login,
             list: self.application_areas.clone(),
             marks,
-            before_first_test: true,
+            first_test: FirstTest::NotBegun,
             started_with: true,
         });
+    }
+
+    /// The login left no list, or the runner knows none: the areas are empty, in the later Disabled codeunits of the run too.
+    pub fn login_left_no_areas(&mut self) {
+        self.application_areas.clear();
+        self.login_areas = Some(LoginAreas::without_list(From::NoList));
     }
 
     /// A company-open subscriber of this session set the areas ([`Session::set_areas`]). BC gives its value to the tests too
     /// (issue 12938); until that is served the login's list stays out, and OnRun and the tests read what every other run gives.
     pub fn areas_set_at_open(&self) -> bool {
-        self.login_areas.as_ref().is_some_and(|l| l.list.is_empty())
+        self.login_areas.as_ref().is_some_and(|l| l.from == From::Subscriber)
+    }
+
+    /// The tests start with a list the login made.
+    pub(crate) fn has_login_list(&self) -> bool {
+        self.login_areas.as_ref().is_some_and(|l| l.from == From::Login)
     }
 
     /// What the login of an earlier Disabled codeunit left (`Baseline`), taken out before this session's own login runs.
@@ -47,15 +94,16 @@ impl Session {
         self.login_areas.take()
     }
 
-    /// After this session's login: the Disabled codeunits of a run share one login in BC, so the list of the first one
-    /// (`earlier`) stays in force, also when a codeunit changed the setup rows since. It replaces what this session's own
-    /// login made of the rows as they are now. A codeunit under another isolation takes nothing.
+    /// After this session's login: the Disabled codeunits of a run share one login in BC, so what the first one left
+    /// (`earlier`: its list, or that it made none) stays in force, also when a codeunit changed the setup rows since. It
+    /// replaces what this session's own login made of the rows as they are now. A codeunit under another isolation takes
+    /// nothing.
     pub fn keep_login_areas(&mut self, earlier: Option<LoginAreas>) {
         let takes = self.hub_disabled && self.isolation_from_hub && !self.areas_set_at_open();
         if let (true, Some(earlier)) = (takes, earlier) {
             self.application_areas.clone_from(&earlier.list);
             self.login_areas = Some(LoginAreas {
-                before_first_test: !earlier.list.is_empty(),
+                first_test: FirstTest::NotBegun,
                 started_with: true,
                 ..earlier
             });
@@ -69,19 +117,39 @@ impl Session {
         if self.hub_disabled && self.isolation_from_hub {
             return;
         }
-        if self.login_areas.take().is_some_and(|l| !l.list.is_empty()) {
+        if self.login_areas.take().is_some_and(|l| l.from == From::Login) {
             self.application_areas.clear();
         }
     }
 
-    /// The areas a test starts with. The runner calls it once before each test.
+    /// A test method of the codeunit has its turn, also one that is then not run: what OnRun left reaches the first one only
+    /// (corpus-pr3225:"LT LAA Values Next"/T2_SecondReadsTheList).
+    pub fn test_method_begins(&mut self) {
+        if let Some(login) = &mut self.login_areas {
+            login.first_test = match login.first_test {
+                FirstTest::NotBegun => FirstTest::Begun,
+                FirstTest::Begun | FirstTest::Over => FirstTest::Over,
+            };
+        }
+    }
+
+    /// OnRun was refused: what it set does not reach the tests, like the language and the WorkDate it set.
+    pub fn refused_on_run_areas(&mut self) {
+        if let Some(login) = &mut self.login_areas {
+            login.first_test = FirstTest::Over;
+        }
+        self.start_test_areas();
+    }
+
+    /// The areas a test starts with. The runner calls it once before each test that runs.
     pub fn start_test_areas(&mut self) {
         let Some(login) = &mut self.login_areas else {
             self.application_areas.clear();
             return;
         };
         login.started_with = true;
-        if !std::mem::replace(&mut login.before_first_test, false) {
+        let first = std::mem::replace(&mut login.first_test, FirstTest::Over) != FirstTest::Over;
+        if !(first && login.from == From::Login) {
             self.application_areas.clone_from(&login.list);
         }
     }
@@ -89,15 +157,11 @@ impl Session {
     /// `ApplicationArea(areas)`: from here on the value in force is the code's own.
     pub(crate) fn set_areas(&mut self, areas: String) {
         self.application_areas = areas;
-        if let Some(login) = &mut self.login_areas {
+        let at_open = self.opening_company && !self.background_session && self.hub_disabled && self.isolation_from_hub;
+        if at_open && !self.has_login_list() {
+            self.login_areas = Some(LoginAreas::without_list(From::Subscriber));
+        } else if let Some(login) = &mut self.login_areas {
             login.started_with = false;
-        } else if self.opening_company && !self.background_session && self.hub_disabled && self.isolation_from_hub {
-            self.login_areas = Some(LoginAreas {
-                list: String::new(),
-                marks: HitBits::default(),
-                before_first_test: false,
-                started_with: false,
-            });
         }
     }
 
