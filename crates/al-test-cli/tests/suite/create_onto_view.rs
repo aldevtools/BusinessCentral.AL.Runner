@@ -351,11 +351,17 @@ fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
     // lookup is not, and the write it follows was refused before this rule, so the test keeps that answer.
     let row = "N.\"No.\" := 'H2'; N.Insert();";
     let (saved, flagged) = plain_create("COP Saved", "Saved", row, "C.Info.Saves.SetValue('N1'); C.Close();");
-    assert!(flagged && matches!(saved, Outcome::Pass), "flagged {flagged}, {saved:?}");
+    assert!(
+        flagged && matches!(saved, Outcome::Pass),
+        "flagged {flagged}, {saved:?}"
+    );
     let step = "C.Info.Saves.SetValue('N1'); C.Info.Looks.SetValue('N2'); C.Info.Looks.Lookup();";
     let (looked, _) = plain_create("COP Saved", "Saved", row, step);
     let why = format!("{looked:?}");
-    assert!(why.contains("a part line inserted while its host is a new record"), "{why}");
+    assert!(
+        why.contains("a part line inserted while its host is a new record"),
+        "{why}"
+    );
 }
 
 #[test]

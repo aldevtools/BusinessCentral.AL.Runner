@@ -24,7 +24,7 @@ pub(super) struct PageModify {
 }
 
 pub(super) const BLANK_LINK_PART_LINE: &str = "a part line inserted while its host is a new record whose link key is still blank (BC saves the host first; the order is not pinned)";
-const ROW_CHANGED_UNDER_PAGE:&str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
+const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
 
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
