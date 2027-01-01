@@ -1,0 +1,23 @@
+# axis	value	cell
+write	Delete	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+write	DeleteAll	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+write	Modify	corpus-pr3212:"LT MDD Tests"/C17_ModifyReplaces
+RunTrigger	true	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+RunTrigger	false	corpus-pr3212:"LT MDD Tests"/C02_DeleteFalse
+receiver of a Delete	Record	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+receiver of a Delete	RecordRef	corpus-pr3212:"LT MDD Tests"/C05_RecordRef
+receiver of a Delete	page action	corpus-pr3212:"LT MDD Tests"/C06_PageAction
+media fields of a DeleteAll	one Media and one MediaSet	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+media fields of a DeleteAll	one Media	corpus-pr3212:"LT MDD Tests"/R1_MediaOnlyTrue
+media fields of a DeleteAll	one MediaSet	corpus-pr3212:"LT MDD Tests"/R2_SetOnly
+code behind a DeleteAll	delete events	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+code behind a DeleteAll	extension OnAfterDelete	corpus-pr3212:"LT MDD Tests"/R3_ExtOnlyNoEvents
+holder at the release	none	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+holder at the release	copy or re-insert by the event	corpus-pr3212:"LT MDD Tests"/C10_AfterInsertsCopy
+holder at the release	another row with the Media	corpus-pr3212:"LT MDD Tests"/C07_SharedMedia
+holder at the release	another row with the MediaSet	corpus-pr3212:"LT MDD Tests"/C08_SharedSet
+end of the write	succeeds	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+end of the write	error after the event	corpus-pr3212:"LT MDD Tests"/C12_ErrorAfter
+end of the write	Commit then error	corpus-pr3212:"LT MDD Tests"/C14_CommitThenError
+temporary record	true	corpus-pr3212:"LT MDD Tests"/C15_Temporary
+temporary record	false	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
