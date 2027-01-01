@@ -1,0 +1,12 @@
+# axis	value	cell
+language	1031	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+language	1030	corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_RUN
+session	test	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+session	started	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN
+key	one Code field	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+caption of table and key field	none	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+record	stored	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+argument	key value	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+place of GlobalLanguage(n)	running call	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST
+place of GlobalLanguage(n)	session start	corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN
+place of GlobalLanguage(n)	company open	corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_RUN

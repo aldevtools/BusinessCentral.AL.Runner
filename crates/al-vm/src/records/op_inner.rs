@@ -967,7 +967,8 @@ impl Session {
                         self.fail(&t, &ident, false).map_err(|s| match s {
                             Signal::Error(mut e) if e.code == "DB:RecordNotFound" => {
                                 e.exception = al_builtins::native::ExceptionKind::RecordNotFound;
-                                self.word_get_miss(&mut e, &t, args, &ident, rec.borrow().temporary);
+                                let by_key = from_id.is_none().then_some(args);
+                                self.word_get_miss(&mut e, &t, by_key, &ident, rec.borrow().temporary);
                                 Signal::Error(e)
                             }
                             other => other,

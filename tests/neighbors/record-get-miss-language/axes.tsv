@@ -1,0 +1,8 @@
+# gate: al-vm/src/records/get_miss_language.rs, word_get_miss
+language	cells	1031|1030
+session	cells	test|started
+key	cells	one Code field
+caption of table and key field	cells	none
+record	cells	stored
+argument	cells	key value
+place of GlobalLanguage(n)	cells	running call|session start|company open
