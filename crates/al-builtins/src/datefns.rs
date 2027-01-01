@@ -18,6 +18,7 @@ use crate::value::Value;
 mod brackets;
 mod numbers;
 mod range;
+pub(crate) mod sign_only;
 
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.DMY2Date#1", dmy2date),
@@ -1225,6 +1226,13 @@ fn apply(terms: &[Term], from: i32) -> Result<Applied, Signal> {
 fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range::Overload, text_value: bool) -> Out {
     // BC raises the time-unit error in the session language (al-runner issue 8200: Danish and German texts measured); only the
     // English text is pinned, and the line breaks of the others are not, so it refuses under another language.
+    if matches!(overload, range::Overload::Text)
+        && text_value
+        && base.is_some()
+        && let Some(answer) = sign_only::calcdate(formula, ctx.language())
+    {
+        return answer;
+    }
     let parsed = parse_formula(formula);
     let unit_error = matches!(&parsed, Err(Signal::Error(e)) if e.message.contains("should include a time unit"));
     if matches!(overload, range::Overload::Text)
