@@ -216,7 +216,8 @@ impl Session {
 
     /// Whether the renamed row, now `new`, passes the constants and filters of the arm's where() on the related table (the
     /// `field()` links are per referencing row: `rows_that_follow`). With `old`, a condition that has a literal reading
-    /// (`where_literal`) is read so, against the row before the rename.
+    /// (`where_literal`) is read so: a primary key field against the row before the rename, another field only where the
+    /// rename leaves it unchanged.
     pub(crate) fn arm_takes_renamed_row(
         &self,
         t: &TableDef,
@@ -230,10 +231,13 @@ impl Session {
                 related, text, literal, ..
             } = w
             {
-                let literal = old.and_then(|old| {
-                    let expr = self.where_literal(t, *related, text, literal.as_deref())?;
-                    Some((expr, old))
-                });
+                let literal = match old {
+                    // A key field is read as it was; another field only where the rename leaves it as it was.
+                    Some(old) if t.keys[0].contains(related) || rename_equal(&old[*related], &new[*related])? => self
+                        .where_literal(t, *related, text, literal.as_deref())
+                        .map(|expr| (expr, if t.keys[0].contains(related) { old } else { new })),
+                    _ => None,
+                };
                 let (expr, row) = match literal {
                     Some(read) => read,
                     None => {
