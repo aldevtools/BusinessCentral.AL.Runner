@@ -9,11 +9,14 @@
 //! and places named here. Everything else can be seen: Rec, xRec, CurrPage, a variable of the page, a record parameter, a
 //! database call, a dialog, a procedure that is not followed. A followed procedure is one of the running object itself or
 //! of a SingleInstance codeunit, without an attribute (an event publisher, a TryFunction) and without recursion.
+//! A SingleInstance codeunit may also append to a log: add a plain value to a global `List`, and insert a row without its
+//! trigger through a local record (corpus "SH Trace", codeunit 53001, `Add`). The values come from the same code in each
+//! instance, so the log is the same in every order. The insert passes only on a table without subscribers of its insert events.
 //! The answer depends on the program alone, so it is worked out once per page (`Engine::derived`).
 
 use super::super::{St, page_of};
 use crate::{Engine, Session};
-use al_builtins::builtin_id::ids;
+use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::value::RtType;
 use al_ir::{Arg, BinOp, Expr, ObjKind, Place, Routine, Stmt, UnOp};
 use std::collections::HashMap;
@@ -117,11 +120,17 @@ impl<'a> Code<'a> {
                 self.expr(a) && self.expr(b)
             }
             Expr::Builtin {
-                id: ids::SYSTEM_FORMAT_1,
+                id: ids::SYSTEM_FORMAT_1 | ids::TEXT_COPYSTR_1 | ids::TEXT_MAXSTRLEN_1 | ids::TEXT_MAXSTRLEN_2,
                 receiver: None,
                 args,
                 ..
             } => self.args(args),
+            Expr::Builtin {
+                id,
+                receiver: Some(receiver),
+                args,
+                ret_used: false,
+            } => self.appends(*id, receiver, args),
             Expr::Call {
                 object,
                 routine,
@@ -130,6 +139,43 @@ impl<'a> Code<'a> {
                 try_call: false,
             } => self.args(args) && self.followed(*object, *routine, instance.as_deref()),
             _ => false,
+        }
+    }
+
+    /// An append to a log of the running SingleInstance codeunit: `List.Add` of a plain value to a global list of such
+    /// values, or `Insert()` of a local record.
+    fn appends(&self, id: BuiltinId, receiver: &Arg, args: &[Arg]) -> bool {
+        let (Arg::Ref(place) | Arg::Value(Expr::Load(place))) = receiver else {
+            return false;
+        };
+        match (id, place) {
+            (ids::LIST_ADD_1, Place::Global(g)) => {
+                let globals = &self.engine.program.objects[self.object].globals;
+                let list = |ty: &RtType| matches!(ty, RtType::List(item) if plain(item));
+                self.single_instance(self.object)
+                    && globals.get(*g).is_some_and(|slot| list(&slot.ty))
+                    && self.args(args)
+            }
+            (ids::RECORD_INSERT_1, Place::Local(_)) => self.log_row(place).is_some_and(|table| {
+                let heard = |event: &str| {
+                    let key = (table, event.to_string());
+                    let events = &self.engine.events;
+                    events.subscribers.contains_key(&key) || events.missing.contains_key(&key)
+                };
+                !heard("onbeforeinsertevent") && !heard("onafterinsertevent")
+            }),
+            _ => false,
+        }
+    }
+
+    /// The table (object index) of the local record in `place`, in a SingleInstance codeunit.
+    fn log_row(&self, place: &Place) -> Option<usize> {
+        let Place::Local(l) = place else {
+            return None;
+        };
+        match self.routine.locals.get(*l)?.ty {
+            RtType::Record(table, _) if self.single_instance(self.object) => Some(table as usize),
+            _ => None,
         }
     }
 
@@ -153,8 +199,8 @@ impl<'a> Code<'a> {
         }
     }
 
-    /// A plain value in a variable that no instance of the page owns: a local or a parameter, or a global of a
-    /// SingleInstance codeunit.
+    /// A plain value in a variable that no instance of the page owns: a local or a parameter, or a global or a field of a
+    /// local record of a SingleInstance codeunit.
     fn place(&self, place: &Place) -> bool {
         match place {
             Place::Local(l) => self.routine.locals.get(*l).is_some_and(|slot| plain(&slot.ty)),
@@ -162,6 +208,10 @@ impl<'a> Code<'a> {
                 let globals = &self.engine.program.objects[self.object].globals;
                 self.single_instance(self.object) && globals.get(*g).is_some_and(|slot| plain(&slot.ty))
             }
+            Place::Field(row, f) => self.log_row(row).is_some_and(|table| {
+                let def = self.engine.program.objects[table].table.as_ref();
+                def.and_then(|t| t.fields.get(*f)).is_some_and(|field| plain(&field.ty))
+            }),
             _ => false,
         }
     }
