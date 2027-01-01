@@ -328,4 +328,93 @@ codeunit 50199 "N 12635"
         Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
         Error('%1 %2', Shown, Log.Take());
     end;
+
+    [Test]
+    procedure MoveToEmpty_Insert_Find()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "N Move Find";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Host."No." := 'H2';
+        Host.Insert();
+        Page.OpenEdit();
+        Page.GoToKey('H1');
+        Page.GoToKey('H2');
+        Log.Take();
+        Log.Take();
+        Page.RefillOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
+
+    [Test]
+    procedure MoveToEmpty_Insert_Plain()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "N Move Plain";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Host."No." := 'H2';
+        Host.Insert();
+        Page.OpenEdit();
+        Page.GoToKey('H1');
+        Page.GoToKey('H2');
+        Log.Take();
+        Log.Take();
+        Page.RefillOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
+
+    [Test]
+    procedure Served_TwoRows_RecOnSecond()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "FPE Plain Card";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Page.OpenEdit();
+        Page.GoToKey('H1');
+        Log.Take();
+        Page.DeleteUpdFalse.SetValue(true);
+        Page.RefillTwoStayOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
+
+    [Test]
+    procedure Served_Insert_FindHides()
+    var
+        Host: Record "FPE Host";
+        Page: TestPage "N Empty";
+        Shown: Text;
+    begin
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host.Insert();
+        Page.OpenEdit();
+        Page.GoToKey('H1');
+        Log.Take();
+        Page.HideRefillOnly.SetValue(true);
+        Shown := Format(Page.Details.Shown.Visible(), 0, 9);
+        Shown += ' ' + Format(Page.Lines.First(), 0, 9);
+        Shown += ' ' + Format(Page.Details.Shown.Visible(), 0, 9);
+        Error('%1 %2', Shown, Log.Take());
+    end;
 }

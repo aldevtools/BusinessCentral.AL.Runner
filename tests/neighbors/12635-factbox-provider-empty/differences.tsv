@@ -2,3 +2,5 @@
 N 12635::Served_Card	ASSUMED provider-no-row-part-runs-no-find,provider-update-rereads-part (corpus PR 3129)
 N 12635::Served_Keeps_Row	ASSUMED provider-update-rereads-part (corpus PR 3129)
 N 12635::Served_EmptyAtOpen	ASSUMED provider-update-rereads-part (corpus PR 3219)
+N 12635::Served_TwoRows_RecOnSecond	ASSUMED provider-update-rereads-part (corpus PR 3245)
+N 12635::Served_Insert_FindHides	ASSUMED provider-update-rereads-part (corpus PR 3245)
