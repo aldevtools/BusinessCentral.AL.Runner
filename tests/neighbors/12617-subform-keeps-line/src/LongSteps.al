@@ -1,0 +1,108 @@
+// What a load of the long subform of LongParts.al reads upward depends on the steps before it: how many lines the part had
+// loaded above its line, and whether a read had shown the end of a view. Each test checks the trace of its last step.
+// Expected traces: the cell of the same name, measured on a standalone app for corpus PR 3222.
+// A name is the steps, then the lines above and below line 700 of D1, then those of line 701 of D2.
+codeunit 80852 "NB SL Long Step Tests"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "NB SL Long Log";
+
+    // Lines loaded above the line the action finds.
+    [Test] procedure HX_0_4_200_4() begin Run('HX', 0, 4, 200, 4, 'r701..709 r701..661 r701 r701 c701 =701'); end;
+    [Test] procedure HX_1_0_200_4() begin Run('HX', 1, 0, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HX_19_0_200_4() begin Run('HX', 19, 0, 200, 4, 'r701..709 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure HX_20_0_200_4() begin Run('HX', 20, 0, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HX_21_0_200_4() begin Run('HX', 21, 0, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HX_150_0_200_4() begin Run('HX', 150, 0, 200, 4, 'r701..709 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+
+    // The last page finds no line, one page, and the view ends with the first page.
+    [Test] procedure HX_37_0_40_0() begin Run('HX', 37, 0, 40, 0, 'r701..661 r701 r661..621 r701 r621 r701 c701 =701'); end;
+    [Test] procedure HX_57_0_60_0() begin Run('HX', 57, 0, 60, 0, 'r701..661 r701 r661..621 r701 r621..581 r701 r701 c701 =701'); end;
+    [Test] procedure HX_20_0_20_4() begin Run('HX', 20, 0, 20, 4, 'r701..709 r701..661 r701 r701 c701 =701'); end;
+
+    // An earlier short view has shown an end: by the link, and by a move of the host. Without one, each load reads one page.
+    [Test] procedure HXS_9_0_200_50() begin Run('HXS', 9, 0, 200, 50, 'r701..739 r701..661 r701 r661..621 r701 r701 c701 =701'); end;
+    [Test] procedure H2S_9_0_200_50() begin Run('H2S', 9, 0, 200, 50, 'r701..739 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HXS_50_50_200_50() begin Run('HXS', 50, 50, 200, 50, 'r701..739 r701..661 r701 r701 c701 =701'); end;
+    [Test] procedure H2_50_50_200_0() begin Run('H2', 50, 50, 200, 0, 'r701..661 r701 r701 c701 =701'); end;
+    [Test] procedure H2S_50_50_200_0() begin Run('H2S', 50, 50, 200, 0, 'r701..661 r701 r661..621 r701 r621..581 r701 r701 c701 =701'); end;
+    [Test] procedure H21S_50_50_200_4() begin Run('H21S', 50, 50, 200, 4, 'r702..740 r702..662 r702 r662..600 r702 r702 c702 =702'); end;
+    [Test] procedure HXKS_50_50_200_4() begin Run('HXKS', 50, 50, 200, 4, 'r702..740 r702..662 r702 r662..600 r702 r702 c702 =702'); end;
+    [Test] procedure HXKX_50_50_200_50() begin Run('HXKX', 50, 50, 200, 50, 'r703..741 r703..663 r703 r703 c703 =703'); end;
+
+    // An action after an action goes on from the lines counted before the first one, moved with the test's own moves.
+    [Test] procedure HXS_20_0_200_50() begin Run('HXS', 20, 0, 200, 50, 'r701..739 r701..661 r701 r661..581 r701 r701 c701 =701'); end;
+    [Test] procedure HXNS_19_0_200_14() begin Run('HXNS', 19, 0, 200, 14, 'r703..729 r703..663 r703 r663..583 r703 r703 c703 =703'); end;
+    [Test] procedure HXNS_0_4_200_14() begin Run('HXNS', 0, 4, 200, 14, 'r703..729 r703..663 r703 r663..583 r703 r703 c703 =703'); end;
+    [Test] procedure HXPS_1_0_200_14() begin Run('HXPS', 1, 0, 200, 14, 'r699..729 r699..659 r699 r699 c699 =699'); end;
+    [Test] procedure HXPS_20_0_200_14() begin Run('HXPS', 20, 0, 200, 14, 'r699..729 r699..659 r699 r659..619 r699 r699 c699 =699'); end;
+    [Test] procedure HXLS_9_0_200_14() begin Run('HXLS', 9, 0, 200, 14, 'r729..689 r729 r689..649 r729 r649..609 r729 r729 c729 =729'); end;
+
+    // One letter is one step. H: GoToKey(700) of the part; L, N, P: Last, Next, Previous of the part. X, K: an action sets the
+    // link to D2, to D1; S: an action that changes nothing. 1, 2: the host goes to D1, to D2.
+    local procedure Run(Steps: Text; Above1: Integer; Below1: Integer; Above2: Integer; Below2: Integer; Want: Text)
+    var
+        Host: TestPage "NB SL Long Card";
+        Got: Text;
+        i: Integer;
+    begin
+        MakeLines(Above1, Below1, Above2, Below2);
+        Host.OpenEdit();
+        for i := 1 to StrLen(Steps) do begin
+            Log.Take();
+            case Steps[i] of
+                'H':
+                    Host.Lines.GoToKey(700);
+                'L':
+                    Host.Lines.Last();
+                'N':
+                    Host.Lines.Next();
+                'P':
+                    Host.Lines.Previous();
+                'X':
+                    Host.ChangeLink.Invoke();
+                'K':
+                    Host.ChangeLinkBack.Invoke();
+                'S':
+                    Host.KeepLink.Invoke();
+                '1':
+                    Host.GoToKey('D1');
+                '2':
+                    Host.GoToKey('D2');
+            end;
+        end;
+        Got := Log.Take() + '=' + Host.Lines."Line No.".Value();
+        if Got <> Want then
+            Error('want %1, got %2', Want, Got);
+    end;
+
+    local procedure MakeLines(Above1: Integer; Below1: Integer; Above2: Integer; Below2: Integer)
+    var
+        Doc: Record "NB SL Long Doc";
+        Line: Record "NB SL Long Line";
+    begin
+        Doc.DeleteAll();
+        Line.DeleteAll();
+        MakeDoc('D1', 700, Above1, Below1);
+        MakeDoc('D2', 701, Above2, Below2);
+        Commit();
+    end;
+
+    local procedure MakeDoc(DocNo: Code[10]; LineNo: Integer; Above: Integer; Below: Integer)
+    var
+        Doc: Record "NB SL Long Doc";
+        Line: Record "NB SL Long Line";
+        i: Integer;
+    begin
+        Doc."No." := DocNo;
+        Doc."Link Code" := DocNo;
+        Doc.Insert();
+        for i := -Above to Below do begin
+            Line."Line No." := LineNo + 2 * i;
+            Line."Doc No." := DocNo;
+            Line.Insert();
+        end;
+    end;
+}

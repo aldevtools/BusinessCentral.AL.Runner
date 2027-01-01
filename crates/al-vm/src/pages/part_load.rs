@@ -1,8 +1,8 @@
 //! The one load of a linked ListPart its host reads again: which rows of the view it reads around the line it lands on. Entry
 //! points: [`Session::land_part`] (the line) and [`Session::load_part`] (the rows). `part_reload_landing.rs` says when a part lands.
 //!
-//! A load reads the landed line and the rows below it, [`load_size`] in all, then the rows above it, nearest first. A load with
-//! few rows downward reads further upward in more pages ([`pages_up`]); each page after the first begins with the landed line and
+//! A load reads the landed line and the rows below it, [`load_size`] in all, then the rows above it, nearest first. Some loads
+//! read further upward in more pages ([`PagesUp`]); each page after the first begins with the landed line and
 //! the top row read so far, read again (`r200 r160` in `r200..208 r200..160 r200 r160..100 r200 r200 c200`, cell S_Below4_Above50
 //! of corpus PR 3222). `refill.rs` runs the reads.
 
@@ -12,8 +12,8 @@ use al_builtins::record_op::RecordOp;
 /// What made the part load: the two read differently far upward.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LoadAfter {
-    /// An action of the host that ended well.
-    Action,
+    /// An action of the host that ended well. `above`: the rows the client counted above the line the part stood on.
+    Action { above: usize },
     /// A move of the host to another record.
     HostMove,
 }
@@ -23,43 +23,67 @@ pub(super) struct PartLoad {
     pub(super) rows: Vec<Vec<Value>>,
     /// The landed line among them.
     pub(super) at: usize,
-    /// How many rows each page above the landed line holds at most.
-    pub(super) pages_up: &'static [usize],
+    pub(super) pages_up: PagesUp,
     /// The view has rows above the ones the load reads.
     pub(super) more_above: bool,
+    /// The rows the client goes on counting above the landed line. `None`: those the load reads.
+    pub(super) counted_above: Option<usize>,
     /// The view goes on past one page above the landed line, or from that line downward.
     pub(super) long: bool,
 }
 
 const PAGE: usize = load_size();
 
-/// A load goes on upward until it holds this many rows.
-const ENOUGH: usize = PAGE + 5;
+/// The rows from the landed line downward that a load wants: with fewer it reads further upward.
+const WANTED_DOWN: usize = 5;
 
-/// The pages a load reads above the landed line, `down` rows read from that line downward (corpus PR 3222).
-///
-/// Every load reads one page, and a second one when it holds fewer than [`ENOUGH`] rows by then. That is all after a move of the
-/// host (cells `H_D*`, `H_Old*`). An action reads on to three pages above the line when the reads of the part before it had
-/// shown the end of its view (`end_shown`), and one page when they had not (cells `S_*`, `X_*`, `W_*`). Not served: BC reads
-/// fewer pages when the part had loaded at most one page before the action, or stood on its first row (`W_9_0_D5_A50`,
-/// `W_0_9_D5_A50`, issue 12904).
-fn pages_up(after: LoadAfter, end_shown: bool, down: usize) -> &'static [usize] {
-    match (after, down + PAGE < ENOUGH) {
-        (LoadAfter::HostMove, true) => &[PAGE, PAGE],
-        (LoadAfter::HostMove, false) => &[PAGE],
-        (LoadAfter::Action, _) if !end_shown => &[PAGE],
-        (LoadAfter::Action, true) => &[PAGE, PAGE, PAGE],
-        (LoadAfter::Action, false) => &[PAGE, 2 * PAGE],
+/// No load reads more rows above the landed line.
+const MOST_UP: usize = 3 * PAGE;
+
+/// How many rows each page above the landed line holds at most; 0: no such page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct PagesUp([usize; 3]);
+
+impl PagesUp {
+    /// The pages a load reads above the landed line, `down` rows read from that line downward (corpus PR 3222).
+    ///
+    /// Every load reads one page. That is all until some read of the part has shown the end of a view (`end_shown`, also an
+    /// earlier view: cells `H2S_9_0_200_50`, `H2S_50_50_200_0`). Then it reads a second page when it has fewer than
+    /// [`WANTED_DOWN`] rows downward. An action wants as many rows above those of the first page as the client counted above the
+    /// line, one more, and the ones missing downward, in one page of whole loads; it wants none when the part stood on its first
+    /// row (cells `W_9_0_D5_A50`, `W_0_9_D5_A50`, `HX_19_0_200_4`, `HX_150_0_200_4`).
+    fn of(after: LoadAfter, end_shown: bool, down: usize) -> Self {
+        if !end_shown {
+            return Self([PAGE, 0, 0]);
+        }
+        let second = if down < WANTED_DOWN { PAGE } else { 0 };
+        let third = match after {
+            LoadAfter::Action { above } if above > 0 => {
+                let wanted = above + WANTED_DOWN.saturating_sub(down).max(1);
+                let page = wanted.saturating_sub(second).next_multiple_of(PAGE);
+                page.min(MOST_UP - PAGE - second)
+            }
+            _ => 0,
+        };
+        Self([PAGE, second, third])
     }
-}
 
-/// Whether a page after the first begins once `read` rows above the landed line were read.
-pub(super) fn page_begins(pages_up: &[usize], read: usize) -> bool {
-    let mut end = 0;
-    pages_up.iter().any(|page| {
-        end += page;
-        end == read
-    })
+    fn rows(self) -> usize {
+        self.0.iter().sum()
+    }
+
+    /// Whether a page after the first begins once `read` rows above the landed line were read.
+    pub(super) fn begins_at(self, read: usize) -> bool {
+        let [first, second, _] = self.0;
+        read == first || read == first + second
+    }
+
+    /// Whether the third page finds no row in a view with `above` rows above the landed line. It then reads that line and the
+    /// top row all the same (cell `X_D1_A40`). A second page that finds none reads nothing (cell `H_D1_A20`).
+    pub(super) fn third_finds_nothing(self, above: usize) -> bool {
+        let [first, second, third] = self.0;
+        second > 0 && third > 0 && above == first + second
+    }
 }
 
 impl Session {
@@ -89,8 +113,14 @@ impl Session {
         let more_below = exceeds_a_load(below.len());
         below.truncate(PAGE);
         let end_shown = child.borrow().window.end_was_shown();
-        let pages = pages_up(after, end_shown, below.len());
-        let reach: usize = pages.iter().sum();
+        let pages_up = PagesUp::of(after, end_shown, below.len());
+        // Such an action reads rows the client does not count: it goes on from the count it had (cells `HXS_20_0_200_50`,
+        // `HXNS_19_0_200_14`).
+        let counted_above = match after {
+            LoadAfter::Action { above } if end_shown && above > 0 => Some(above),
+            _ => None,
+        };
+        let reach = pages_up.rows();
         // The landed line comes first here; one row more than the load reads tells whether the view goes on.
         let mut rows = self.rows_from(probe, -1, reach + 2)?;
         let more_above = rows.len() > reach + 1;
@@ -105,8 +135,9 @@ impl Session {
         Ok(Some(PartLoad {
             rows,
             at,
-            pages_up: pages,
+            pages_up,
             more_above,
+            counted_above,
             long,
         }))
     }

@@ -136,6 +136,24 @@ page 80851 "NB SL Long Card"
                     Rec.Modify();
                 end;
             }
+            action(ChangeLinkBack)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec."Link Code" := 'D1';
+                    Rec.Modify();
+                end;
+            }
+            action(KeepLink)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
         }
     }
 }

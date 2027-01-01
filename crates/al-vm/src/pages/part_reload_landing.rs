@@ -80,6 +80,8 @@ pub(super) struct HeldLine {
     blank: bool,
     /// The row it read last (`PageState::last_row_read`).
     last_read: LastRowRead,
+    /// The rows the client counts above it (`RowBlock::counted_above`).
+    above: usize,
 }
 
 /// What became of the line a part held.
@@ -160,10 +162,15 @@ impl Session {
         {
             return Ok(None);
         }
+        let rec = self.page_rec(child);
+        let key = self.row_key(&rec)?;
+        let c = child.borrow();
+        let fields = rec.borrow().fields.to_vec();
         Ok(Some(HeldLine {
-            fields: self.page_rec(child).borrow().fields.to_vec(),
-            blank: child.borrow().cursor != Cursor::Row,
-            last_read: child.borrow().last_row_read.clone(),
+            fields,
+            blank: c.cursor != Cursor::Row,
+            last_read: c.last_row_read.clone(),
+            above: c.window.at(&key).map_or(0, |at| c.window.counted_above(at)),
         }))
     }
 
@@ -507,7 +514,7 @@ impl Session {
         // A link the save before an action changed lands as after a move, and reads as after the action it is.
         let after = match self.host_move_running {
             Some(_) => LoadAfter::HostMove,
-            None => LoadAfter::Action,
+            None => LoadAfter::Action { above: held.above },
         };
         let Some(load) = self.load_part(host, control, child, &probe, after)? else {
             if child.borrow().line_before_action == LineBeforeAction::UpdateAsked {

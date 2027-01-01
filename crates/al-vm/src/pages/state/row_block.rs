@@ -89,6 +89,9 @@ pub struct RowBlock {
     /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
     /// also when that row is the last of it.
     end_left_open: bool,
+    /// How many more rows are held above each row than the client counts there (`keep_count_above`). Every new set of rows
+    /// clears it.
+    uncounted_above: isize,
 }
 
 impl Deref for RowBlock {
@@ -111,12 +114,24 @@ impl RowBlock {
         self.by_last = false;
         self.dropped = 0;
         self.above_unread = false;
+        self.uncounted_above = 0;
     }
 
     /// Drops every row. What the reads showed about the view stays as it is.
     pub fn clear(&mut self) {
         self.rows.clear();
         self.above_unread = false;
+        self.uncounted_above = 0;
+    }
+
+    /// The rows held came with a load after which the client goes on counting `counted` rows above row `at`, as before it.
+    pub fn keep_count_above(&mut self, at: usize, counted: usize) {
+        self.uncounted_above = at as isize - counted as isize;
+    }
+
+    /// The rows the client counts above row `at`.
+    pub fn counted_above(&self, at: usize) -> usize {
+        at.saturating_add_signed(-self.uncounted_above)
     }
 
     /// Whether no row is held and no read showed anything about the view.

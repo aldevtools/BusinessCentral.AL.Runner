@@ -3,7 +3,7 @@
 //! and 5780): what the client reads afterwards and which row it shows.
 
 use super::page_run_close::PageRunCall;
-use super::part_load::{PartLoad, page_begins};
+use super::part_load::{PagesUp, PartLoad};
 use super::state::client_arrival::RowRoute;
 use super::*;
 use crate::pages::WindowRow;
@@ -563,8 +563,12 @@ impl Session {
     ) -> Result<(), Signal> {
         let pages_up = load.pages_up;
         self.read_refilled_rows_as(st, &load.rows, load.at, Walk::Reload { kept, pages_up })?;
+        let window = &mut st.borrow_mut().window;
         if load.more_above {
-            st.borrow_mut().window.from_start = false;
+            window.from_start = false;
+        }
+        if let Some(counted) = load.counted_above {
+            window.keep_count_above(load.at, counted);
         }
         Ok(())
     }
@@ -621,7 +625,7 @@ impl Session {
                 if steps {
                     self.nav_next(st, -1)?;
                 }
-                if matches!(walk, Walk::Reload { pages_up, .. } if page_begins(pages_up, n)) {
+                if matches!(walk, Walk::Reload { pages_up, .. } if pages_up.begins_at(n)) {
                     self.read_refilled_row(st, &rec, &rows[at])?;
                     self.read_refilled_row(st, &rec, &rows[at - n])?;
                 }
@@ -634,8 +638,16 @@ impl Session {
             above.extend(held);
             held = above;
         }
+        // A page that finds no row reads the line and the top row, and the line once less after it (corpus PR 3222, cell
+        // X_D1_A40: `r200 r120 r200 c200`).
+        let empty_page = matches!(walk, Walk::Reload { pages_up, .. } if pages_up.third_finds_nothing(at));
+        if empty_page {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+            self.read_refilled_row(st, &rec, &rows[0])?;
+        }
         // On its first row such a reload has one read less (corpus PR 3123: `r60 r20 r40 r10 r50 r30 r60 r60 r60 c60`).
-        if !(part && at == 0 && (window_end == 1 || reload && by_order_key)) && !ends_unread {
+        let one_less = part && at == 0 && (window_end == 1 || reload && by_order_key);
+        if !one_less && !empty_page && !ends_unread {
             self.read_refilled_row(st, &rec, &rows[at])?;
         }
         if by_order_key {
@@ -737,7 +749,7 @@ enum Walk {
     /// A part whose host reads again (`read_other_part_rows_around`).
     OtherPart,
     /// A linked part that lands from the key it held (`read_reloaded_part_rows_around`); `kept`: on that key.
-    Reload { kept: bool, pages_up: &'static [usize] },
+    Reload { kept: bool, pages_up: PagesUp },
 }
 
 /// The client holds `held`, read from the start of the view; `whole`: these are all its rows.
