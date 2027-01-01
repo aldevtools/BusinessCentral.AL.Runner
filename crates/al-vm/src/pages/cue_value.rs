@@ -184,12 +184,12 @@ impl Session {
             assume(Assumption::CuegroupTypedReads);
         }
         // The label on a page without a source table is not measured.
-        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
-        let label_shows_caption = label && self.has_source(st);
-        // A Text that is no label, on a List or wide on a Card, was served here before the probe, whatever the control shows
+        let label_shows_caption =
+            self.has_source(st) && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        // A Text, on a List or wide on a Card, but for a label that shows its caption, was served here before the probe, whatever the control shows
         // (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead).
         let served_before =
-            matches!(v, Value::Text(_)) && !label && (kind == "list" && !wide || kind == "card" && wide);
+            matches!(v, Value::Text(_)) && !label_shows_caption && (kind == "list" && !wide || kind == "card" && wide);
         if !(served_before || wide_pinned && self.cue_source_pinned(st, idx, v)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
