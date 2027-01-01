@@ -263,7 +263,7 @@ impl Session {
         let events = rule != GoneRowRule::Before && self.close_events_heard(st);
         let (events, part) = self.forced_close_part(st, events)?;
         if !events {
-            self.card_query_close_before_forced_close(st, false)?;
+            self.card_query_close_before_forced_close(st, rule)?;
             self.page_trigger(st, "onclosepage", vec![])?;
             return Ok(ForcedClose::Closes);
         }
@@ -297,15 +297,7 @@ impl Session {
                         other => other.map(|_| true),
                     }
                 }
-                (Step::Page, _) => {
-                    // A trap's page is asked as the variable's own run is (corpus-pr3199:"EVT GoneOpen Tests"
-                    // PageVarLookupModeRun_*).
-                    let lookup = {
-                        let s = st.borrow();
-                        s.caught_by_trap && s.trapped_run.is_some() && s.trapped_lookup
-                    };
-                    self.card_query_close_before_forced_close(st, lookup).map(|()| true)
-                }
+                (Step::Page, _) => self.card_query_close_before_forced_close(st, rule).map(|()| true),
                 (Step::Event, _) => self.page_event(st, "onqueryclosepageevent", Some(true), None),
             };
             match answer {

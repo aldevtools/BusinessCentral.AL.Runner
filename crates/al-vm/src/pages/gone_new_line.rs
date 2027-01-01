@@ -79,17 +79,25 @@ impl Session {
     /// sees Rec on it, or blank when no row is left (corpus:"LT Y89 Gone Single Move"
     /// Y89_NQ_{OpenEdit,OpenView}_On20_delcur `D:20/R:20;R:30;X:30`, _On30_delcur `D:30/R:30;R:20;X:20`, _On20_delall
     /// `R:20;X:0`, _Only_delcur `R:10;X:0`, Y89_NQ_Modal_* the same with `result` LookupCancel).
-    /// `lookup`: a trap caught the page of a Page variable in lookup mode, whose close is asked as LookupCancel.
-    pub(super) fn card_query_close_before_forced_close(&mut self, st: &St, lookup: bool) -> Result<(), Signal> {
+    /// By a rule other than `GoneRowRule::Before`, the page of a Page variable in lookup mode that a trap caught is asked with
+    /// LookupCancel, as the variable's own run is, whether a subscriber is heard (corpus-pr3199:"EVT GoneOpen Tests"
+    /// PageVarLookupModeRun_*) or not (corpus-pr3220:"GVR_Given Row Close"/AsksWithoutSubscriberTrappedRun).
+    pub(super) fn card_query_close_before_forced_close(&mut self, st: &St, rule: GoneRowRule) -> Result<(), Signal> {
         // The card asks OnQueryClosePage first, then runs OnClosePage (corpus master corpus:"LT Y80 Gone Row Tests"
         // Y80_Gone_Card_OpenEdit_DeleteAllUpdate, _DeleteCurrent, _OpenView_* `action log R:10;D:10;Q;X`). It receives the action
         // of a close by the page itself: OK, LookupCancel when run modally in lookup mode (pages/deleted-rows-navigation/
         // corpus:"LT Y89 Gone Single Move" Y89_CA_True_{OpenEdit,OpenView}_* `Q:OK:..`, Y89_CA_Modal_True_* `Q:LookupCancel:..`). A veto is
         // not pinned to the end (the page stays open and asks again in shapes that are not modelled): refused.
         if self.declares(st, "onqueryclosepage") {
-            let action = match lookup {
-                true => "LookupCancel".into(),
-                false => self.close_action(st, "Close"),
+            let trapped_lookup = {
+                let s = st.borrow();
+                rule != GoneRowRule::Before && s.caught_by_trap && s.trapped_run.is_some() && s.trapped_lookup
+            };
+            let action = if trapped_lookup {
+                assume(Assumption::ForcedCloseEvents);
+                "LookupCancel".into()
+            } else {
+                self.close_action(st, "Close")
             };
             if self.query_close_answer(st, vec![crate::pages::platform_close::action_value(&action)])? == Some(false) {
                 return unsupported(

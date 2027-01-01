@@ -5,6 +5,7 @@
 
 use super::empty_after_action::SettledRow;
 use super::forced_close_events::{ForcedClose, GoneRowRule};
+use super::state::ActionRoute;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -39,6 +40,29 @@ impl Session {
     fn left_row_rule(&self, st: &St) -> bool {
         self.left_row_page(st)
             && self.modal_record_rule(st)
+            && !Self::shows_marked_view(st)
+            && !self.view_changed_by_action(st)
+    }
+
+    /// Whether `Page.RunModal(Id, Rec)` as a value hands back the row its Card closed on, where `left_row_rule` does not cover the
+    /// page because it has a part: the OnAction deleted the shown row of the database, left Rec on it, and the page closed on
+    /// another row, with the parts of `kept_row_parts`. A CardPart: corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart
+    /// (`CPartStatic none a`); a ListPart: cell PartStatic n_a of the standalone probe "Given" of the entry `forced-close-events`.
+    /// A page that reads rows in triggers, or whose action changed the view, is not measured here and leaves the caller's record.
+    fn hands_back_row_closed_on(&self, st: &St, rule: GoneRowRule) -> bool {
+        let run = {
+            let s = st.borrow();
+            Self::static_run_modal(&s)
+                && !s.statement_run
+                && !s.parts.is_empty()
+                && s.action_route == ActionRoute::OnAction
+                && s.gone_closed_on_row
+        };
+        run && rule == GoneRowRule::MovesOn
+            && self.modal_rule(st)
+            && self.kept_row_parts(st)
+            && !self.has_own_repeater(st)
+            && !self.runs_record_triggers(st)
             && !Self::shows_marked_view(st)
             && !self.view_changed_by_action(st)
     }
@@ -248,7 +272,7 @@ impl Session {
                 Some(error)
             }
         };
-        if measured {
+        if measured || self.hands_back_row_closed_on(st, rule) {
             let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
             let action = self.close_action(st, "Close");

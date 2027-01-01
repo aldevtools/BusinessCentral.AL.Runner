@@ -164,53 +164,56 @@ row reached by	opened on it	corpus-pr3193:"LT GPO Tests"/To_none
 row reached by	TestPage GoToKey	corpus-pr3193:"LT GPO Tests"/Tnav_none
 row reached by	SetRecord then GoToKey to another row	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given page type	Card	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given page type	Document	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Doc g_a
+given page type	Document	corpus-pr3220:"GVR_Given Row Close"/OtherPageKinds
 given run by	RunModal of a Page variable after SetRecord	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given run by	Page.RunModal with a record	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Static_M g1_a
-given run by	Page.RunModal with a record as a statement	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Stmt_M g1_a
-given run by	trapped Page.Run with a record	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Trap_M g1_a
-given run by	trapped Run of a Page variable after SetRecord	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell TrapVar_M g1_a
+given run by	Page.RunModal with a record	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsValue
+given run by	Page.RunModal with a record as a statement	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsStatement
+given run by	trapped Page.Run with a record	corpus-pr3220:"GVR_Given Row Close"/TrappedRunWithRecord
+given run by	trapped Run of a Page variable after SetRecord	corpus-pr3220:"GVR_Given Row Close"/TrappedRunOfPageVariableWithSetRecord
 given run by	RunObject action of a list	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_runobject of neighbor app review-r8
 given lookup mode	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given lookup mode	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell LookRec_M g1_a
+given lookup mode	yes	corpus-pr3220:"GVR_Given Row Close"/LookupWithSetRecord
 given SetTableView	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given SetTableView	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell ViewIn g_a
+given SetTableView	yes	corpus-pr3220:"GVR_Given Row Close"/FiltersAndViewDoNotCount
 given record filters	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given record filters	some	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell RecFilter g_a
+given record filters	some	corpus-pr3220:"GVR_Given Row Close"/FiltersAndViewDoNotCount
 given record temporary	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given record temporary	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Tmp3Var_M g1_a
+given record temporary	yes	corpus-pr3220:"GVR_Given Row Close"/TemporaryGivenRecord
 given row stored	yes	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given row stored	deleted by the test	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Gone g_a
-given row stored	never	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell New9 g_a
+given row stored	deleted by the test	corpus-pr3220:"GVR_Given Row Close"/GivenRowNotStored
+given row stored	never	corpus-pr3220:"GVR_Given Row Close"/GivenRowNotStored
+given row stored	blank and stored	corpus-pr3220:"GVR_Given Row Close"/BlankGivenRowStored
+given row stored	blank and not stored	corpus-pr3220:"GVR_Given Row Close"/BlankGivenRowNotStored
 given row in the view	yes	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given row in the view	outside from the open	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell ViewOut n_a
-given row in the view	outside after the action	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Narrow g_a
+given row in the view	outside from the open	corpus-pr3220:"GVR_Given Row Close"/FiltersAndViewDoNotCount
+given row in the view	outside after the action	corpus-pr3220:"GVR_Given Row Close"/FiltersAndViewDoNotCount
 given table	database	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given table	temporary	corpus-pr3203:"LT GPK Tests"/SR_T_none
 given action route	OnAction	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given action route	RunObject codeunit with TableNo	corpus-pr3203:"LT GPK Tests"/SR_D_r_none
 given action route	OnAction that leaves another row in Rec	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_otherrow of neighbor app review-r8
 given calls on the page	GoToKey and Invoke	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given calls on the page	Next	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M next_a
-given calls on the page	Previous twice	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M prev2_a
-given calls on the page	First or Last	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M first_a
-given calls on the page	GoToRecord	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M rec1_a
-given calls on the page	FindFirstField	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M ff1_a
-given calls on the page	there and back	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M g1g3_a
-given calls on the page	a write then GoToKey	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_M svg1_a
-given calls on the page	GoToKey then a read	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_X g1rd_a
-given calls on the page	GoToKey then a write	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_X g1sv_a
-given calls on the page	a read without a move	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Var_R rd_a
+given calls on the page	Next	corpus-pr3220:"GVR_Given Row Close"/MoveOrReadAfterGoToKey
+given calls on the page	Previous twice	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsStatement
+given calls on the page	First or Last	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsStatement
+given calls on the page	GoToRecord	corpus-pr3220:"GVR_Given Row Close"/LookupWithSetRecord
+given calls on the page	FindFirstField	corpus-pr3220:"GVR_Given Row Close"/LookupWithSetRecord
+given calls on the page	there and back	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsValue
+given calls on the page	a write then GoToKey	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsValue
+given calls on the page	GoToKey then a read	corpus-pr3220:"GVR_Given Row Close"/MoveOrReadAfterGoToKey
+given calls on the page	GoToKey then a write	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsValue
+given calls on the page	a read without a move	corpus-pr3220:"GVR_Given Row Close"/StaticRunModalWithRecordAsStatement
 given repeater	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given repeater	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Keep_repeater of neighbor app review-r8
 given close subscriber	yes	corpus-pr3203:"LT GPK Tests"/SR_BS_none
 given close subscriber	record triggers only	corpus-pr3203:"LT GPK Tests"/R_none
-given close subscriber	none	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell Quiet g_a
+given close subscriber	none	corpus-pr3220:"GVR_Given Row Close"/OtherPageKinds
 given part	none	corpus-pr3203:"LT GPK Tests"/SR_D_none
 given part	ListPart	corpus-pr3203:"LT GPK Tests"/NL_a_none
-given part	CardPart	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell BoxStatic_goto_a of neighbor app review-r8
+given part	CardPart	corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart
 given row position	apart from the deleted one	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given row position	beside the deleted one	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell D_a_g0
+given row position	beside the deleted one	corpus-pr3220:"GVR_Given Row Close"/CardThatReadsRowsWithSubscribers
 given OnOpenPage moves Rec	no	corpus-pr3203:"LT GPK Tests"/SR_D_none
-given OnOpenPage moves Rec	yes	corpus-pr3203:NO-CORPUS-CASE-YET standalone cell MvVar_M g1_a
+given OnOpenPage moves Rec	yes	corpus-pr3220:"GVR_Given Row Close"/OnOpenPageMovesRec
 given run by	list card or relation lookup	NOT MEASURED main's answer
+given run by	Page.Run answered by a PageHandler	corpus-pr3220:"GVR_Given Row Close"/RunAnsweredByPageHandler

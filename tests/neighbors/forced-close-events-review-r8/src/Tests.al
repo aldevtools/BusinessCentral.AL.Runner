@@ -30,6 +30,15 @@ codeunit 93573 "GV Cells"
     [Test] [HandlerFunctions('H_Part')] procedure PartStatic_goto_a() begin Cell('Part', 'goto', 'a', 'Ec 3:7c4;a LookupCancel;g 3:7c4;'); end;
     [Test] [HandlerFunctions('H_Box')] procedure BoxStatic_goto_a() begin Cell('Box', 'goto', 'a', 'Ec 3:7c4;a LookupCancel;g 3:7c4;'); end;
 
+    // Without a move the caller gets the row the card moved on to: PartStatic n_a, and CPartStatic none a of corpus PR 3220.
+    [Test] [HandlerFunctions('H_Part')] procedure PartStatic_none_a() begin Cell('Part', '', 'a', 'Ec 4:7c4;a LookupCancel;g 4:7c4;'); end;
+    [Test] [HandlerFunctions('H_Box')] procedure BoxStatic_none_a() begin Cell('Box', '', 'a', 'Ec 4:7c4;a LookupCancel;g 4:7c4;'); end;
+    // The same page without a subscriber (corpus PR 3220, AskTrapLook none a and AskTrap none a).
+    [Test] procedure LookupRun_quiet_a() begin AsksQuiet(true, 'q LookupCancel;'); end;
+    [Test] procedure PlainRun_quiet_a() begin AsksQuiet(false, 'q OK;'); end;
+    // A page that Page.Run opened and a PageHandler answers (corpus PR 3220, Hnd g1 a).
+    [Test] [HandlerFunctions('H_Page')] procedure Handler_goto_a() begin Cell('Hnd', 'goto', 'a', 'Ec 3:7c4;g 3:7c4;'); end;
+
     // LookupMode(true) and Run:OnQueryClosePage gets LookupCancel (corpus PR 3199, PageVarLookupModeRun_*); Run alone: OK.
     [Test] procedure LookupRun_none_a() begin Asks(true, 'q LookupCancel;Ec 2:7c4;'); end;
     [Test] procedure PlainRun_none_a() begin Asks(false, 'q OK;Ec 2:7c4;'); end;
@@ -75,6 +84,8 @@ codeunit 93573 "GV Cells"
                 T.Add('a ' + Format(Page.RunModal(Page::"GV With Box", Row)));
             'Stmt':
                 Page.RunModal(Page::"GV Db", Row);
+            'Hnd':
+                Page.Run(Page::"GV Db", Row);
             'Trap':
                 begin
                     Trapped.Trap();
@@ -128,6 +139,25 @@ codeunit 93573 "GV Cells"
         T.Check(Want);
     end;
 
+    local procedure AsksQuiet(Lookup: Boolean; Want: Text)
+    var
+        Card: Page "GV Asks Quiet";
+        Trapped: TestPage "GV Asks Quiet";
+    begin
+        T.Start();
+        Trapped.Trap();
+        Card.LookupMode(Lookup);
+        Card.Run();
+        Trapped.DelA.Invoke();
+        T.Check(Want);
+    end;
+
+    [PageHandler]
+    procedure H_Page(var P: TestPage "GV Db")
+    begin
+        DoDb(P);
+    end;
+
     [ModalPageHandler]
     procedure H_Db(var P: TestPage "GV Db")
     begin
@@ -162,14 +192,16 @@ codeunit 93573 "GV Cells"
     [ModalPageHandler]
     procedure H_Part(var P: TestPage "GV With Part")
     begin
-        P.GoToKey(1);
+        if Pre = 'goto' then
+            P.GoToKey(1);
         P.DelA.Invoke();
     end;
 
     [ModalPageHandler]
     procedure H_Box(var P: TestPage "GV With Box")
     begin
-        P.GoToKey(1);
+        if Pre = 'goto' then
+            P.GoToKey(1);
         P.DelA.Invoke();
     end;
 

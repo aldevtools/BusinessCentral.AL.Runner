@@ -40,7 +40,7 @@ subscriber of the blank record	rule
 later close in a handler of a kept page	cells	relation lookup|RunModal
 # gate: al-vm/src/pages/given_row_at_close.rs, given_row_rule and given_row_measured
 given page type	cells	Card|Document
-given run by	cells	RunModal of a Page variable after SetRecord|Page.RunModal with a record|Page.RunModal with a record as a statement|trapped Page.Run with a record|trapped Run of a Page variable after SetRecord
+given run by	cells	RunModal of a Page variable after SetRecord|Page.RunModal with a record|Page.RunModal with a record as a statement|trapped Page.Run with a record|trapped Run of a Page variable after SetRecord|Page.Run answered by a PageHandler
 given lookup mode	rule
 given SetTableView	rule
 given record filters	rule
