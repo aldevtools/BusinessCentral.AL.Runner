@@ -91,12 +91,14 @@ impl Session {
             .iter()
             .all(|&(t, f)| self.slots_of_one_type((table, t), (other, f)));
         let declared = self.engine.program.objects[table].table.as_ref().expect("table");
-        let past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
-            .filter(|&t| strict && !stored(table, t) && !declared.fields[t].flow_filter)
+        let flow_past_end: Vec<usize> = (to.iter().copied().skip(from.len()))
+            .filter(|&t| !stored(table, t) && !declared.fields[t].flow_filter)
             .collect();
-        // A record nobody wrote is measured only over a blank Rec whose slots all exist there.
+        // A record nobody wrote is measured only over a blank Rec whose slots all exist there. Where `strict` is off
+        // nothing is past the end of a written record, but a FlowField there still keeps a blank one from counting.
         let blank_over_blank =
-            past_end.is_empty() && Self::same_values(&rec.borrow().fields, &self.initial_fields(table));
+            flow_past_end.is_empty() && Self::same_values(&rec.borrow().fields, &self.initial_fields(table));
+        let past_end = if strict { flow_past_end } else { Vec::new() };
         if !(one_type && self.slots_measured(table, given) && (written || blank_over_blank)) {
             st.borrow_mut().unopened.fill = UnopenedFill::NotTaken;
             // An earlier record that Rec took on the assumption leaves too: Rec is as if SetRecord had never filled it.

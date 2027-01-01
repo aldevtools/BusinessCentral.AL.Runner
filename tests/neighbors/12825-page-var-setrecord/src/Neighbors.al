@@ -1491,6 +1491,16 @@ codeunit 79709 "NB PVS Left Out Tests"
     end;
 
     [Test]
+    procedure NeverWrittenOtherRecordFlowFieldPastEnd()
+    var
+        Blank: Record "NB PVS Other";
+        Card: Page "NB PVS Flow Card";
+    begin
+        Card.SetRecord(Blank);
+        Error('CELL %1', Card.ReadsCnt());
+    end;
+
+    [Test]
     procedure NeverWrittenOtherRecordAfterOwnRecord()
     var
         Blank: Record "NB PVS Other";
