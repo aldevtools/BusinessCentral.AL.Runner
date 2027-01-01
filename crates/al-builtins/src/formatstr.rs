@@ -205,6 +205,9 @@ fn format_with_places(
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);
     }
+    if length == 0 && filler::alone_on_option(v, template) {
+        return Ok(String::new());
+    }
     // An Integer, a BigInteger or a Decimal: the string's text without a length, fitted to it. A string's own path never
     // sees the length (some pad without cutting, some refuse or raise with one).
     if length != 0 && matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) {

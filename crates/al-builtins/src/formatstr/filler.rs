@@ -45,6 +45,16 @@ fn of_number(pieces: &Pieces, i: usize) -> Option<char> {
     found
 }
 
+/// Whether the string is `<Filler Character,*>` alone on an Option value (an option variable or field, a FieldClass, also
+/// in a Variant): there is no element to pad, and `Format` writes nothing. Other characters are not measured.
+pub(super) fn alone_on_option(v: &Value, template: &str) -> bool {
+    let alone = matches!(v, Value::Option(..)) && template == "<Filler Character,*>";
+    if alone {
+        assume(Assumption::FormatFillerElement);
+    }
+    alone
+}
+
 /// `part`, the text of the number element at `i` with its default padding, padded with the element's filler. `differs` is
 /// set where that is not the pinned reading; the caller passes it to [`mark`] when the whole string has a text.
 pub(super) fn number(part: String, pieces: &Pieces, i: usize, n: &Numeric, differs: &mut bool) -> String {

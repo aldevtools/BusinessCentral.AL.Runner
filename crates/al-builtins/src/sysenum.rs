@@ -291,7 +291,8 @@ fn field_class_list() -> &'static std::sync::Arc<[String]> {
 /// Whether `code` of a `Format` string raises the invalid-format error on a value declared FieldClass, told by identity
 /// ([`field_class_members`]): an Option with the same members, and the Field table's Class column, are not. `<Text>` is
 /// pinned (format-evaluate/SoEvaluateSystemOptions.al:3793 FormatOfVariable_Default `default text error`); the other
-/// codes are assumption `format-field-class-element`. Any other code is not measured on it.
+/// codes are assumption `format-field-class-element`. `<Integer>`, `<Sign>` and `<Decimals>` are not listed: every
+/// Option raises on them, so the error needs no assumption. Any other code is not measured on it.
 pub fn field_class_rejects(members: &std::sync::Arc<[String]>, code: &str) -> bool {
     if !std::sync::Arc::ptr_eq(members, field_class_list()) {
         return false;
@@ -299,7 +300,7 @@ pub fn field_class_rejects(members: &std::sync::Arc<[String]>, code: &str) -> bo
     if code == "Text" {
         return true;
     }
-    let element = matches!(code.split(',').next(), Some("Text" | "Number")) || matches!(code, "Integer" | "Sign" | "Decimals");
+    let element = matches!(code.split(',').next(), Some("Text" | "Number"));
     if element {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatFieldClassElement);
     }

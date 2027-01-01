@@ -58,6 +58,35 @@ fn only_a_changed_answer_is_marked() {
     }
 }
 
+/// The filler alone has no element to pad on an Option value either. Another character has no cell.
+#[test]
+fn a_filler_alone_on_an_option_writes_nothing() {
+    let members: std::sync::Arc<[String]> = vec!["Aa".to_string(), "Bb".to_string()].into();
+    for v in [
+        Value::Option(1, members.clone()),
+        Value::Option(1, crate::sysenum::field_class_members()),
+    ] {
+        let (r, hit) = fmt(&v, "<Filler Character,*>");
+        assert_eq!(r.unwrap(), "");
+        assert!(hit);
+        let (r, hit) = fmt(&v, "<Filler Character,#>");
+        assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+        assert!(!hit);
+    }
+}
+
+/// Every Option raises on these codes, so on a FieldClass value the error carries no assumption.
+#[test]
+fn a_code_no_option_takes_raises_unmarked_on_a_field_class() {
+    let v = Value::Option(1, crate::sysenum::field_class_members());
+    for template in ["<Integer>", "<Sign>", "<Decimals>"] {
+        take_hits();
+        let r = call("System.Format#2", vec![v.clone(), Value::Integer(0), t(template)]);
+        assert!(matches!(r, Err(Signal::Error(_))), "{template}: {r:?}");
+        assert!(take_hits().is_empty(), "{template}");
+    }
+}
+
 /// The rule for a Date and a Time: numbers pad on the left, names on the right, `#` centers, a text that does not fit
 /// stays as the element writes it.
 #[test]
