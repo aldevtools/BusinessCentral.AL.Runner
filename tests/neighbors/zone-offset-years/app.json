@@ -1,0 +1,11 @@
+{
+  "id": "5d2c8e1a-7b3f-4a90-8c21-12824c0de001",
+  "name": "Neighbors 12824 TimeZoneInfo offsets of a past year",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 50310, "to": 50319 }],
+  "dependencies": []
+}

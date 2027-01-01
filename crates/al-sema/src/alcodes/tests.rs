@@ -452,6 +452,28 @@ codeunit 50001 H { Subtype = Test;
     assert!(codes_with_platform(&[src, report], other).is_empty());
 }
 
+/// must-not-compile 6331-event-subscriber-report-constant-as-codeunit-id.al: a `Report::` constant under
+/// `ObjectType::Codeunit` is only the report's id, and no codeunit has it: AL0185, although a codeunit has the name.
+#[test]
+fn al0185_subscriber_constant_whose_id_no_codeunit_has() {
+    let publisher = "report 50000 \"MNC Alone\" { ProcessingOnly = true; }\n\
+                     codeunit 50001 \"MNC Alone\" { [IntegrationEvent(false, false)] procedure OnX() begin end; }";
+    let sub = "codeunit 50002 S { [EventSubscriber(ObjectType::Codeunit, Report::\"MNC Alone\", 'OnX', '', false, false)] \
+               local procedure OnX() begin end; }";
+    let other = "codeunit 2000000001 Other { }";
+    assert_eq!(
+        messages_with_platform(&[publisher, sub], other),
+        vec!["AL0185 Codeunit '50000' is missing".to_string()]
+    );
+    // A codeunit of that id, in the app or in a dependency: no error.
+    let of_id = "codeunit 50000 Target { }";
+    assert!(codes_with_platform(&[publisher, sub, of_id], other).is_empty());
+    assert!(codes_with_platform(&[publisher, sub], of_id).is_empty());
+    // Without the platform app, or with a dependency that is not loaded, the codeunit may exist.
+    assert!(codes(&[publisher, sub]).is_empty());
+    assert!(codes_with_dependency(&[publisher, sub], None).is_empty());
+}
+
 /// must-not-compile 0213-unknown-codeunit-var.al:7: a variable of a codeunit type nobody declares is AL0185
 /// `Codeunit 'X' is missing`. Judged only when every app the file sees is loaded, the platform app included.
 #[test]
@@ -1167,6 +1189,35 @@ fn al0305_permission_set_limit_only_when_assignable_true() {
     ] {
         assert_eq!(codes(&[bad]), vec!["AL0305"], "{bad}");
     }
+}
+
+// al-runner issue 12597: alc compiles a CDS table whose name is longer than 30 characters, up to 118 quoted
+// characters (AL0304 from 119, which this runner does not judge). No other TableType is exempt, nor is an extension.
+#[test]
+fn al0305_a_cds_table_name_may_be_long() {
+    let table = |table_type: &str, len: usize| {
+        format!(
+            "table 50001 \"{}\" {{ TableType = {table_type}; fields {{ field(1; Id; Guid) {{ }} }} }}",
+            "N".repeat(len)
+        )
+    };
+    for ok in [table("CDS", 31), table("cds", 36), table("CDS", 118)] {
+        assert!(codes(&[&ok]).iter().all(|c| c != "AL0305"), "{ok}");
+    }
+    for bad in [
+        table("CDS", 119),
+        table("CRM", 31),
+        table("ExternalSQL", 31),
+        table("Exchange", 31),
+        table("MicrosoftGraph", 31),
+        table("Temporary", 31),
+        table("Normal", 31),
+    ] {
+        assert!(codes(&[&bad]).iter().any(|c| c == "AL0305"), "{bad}");
+    }
+    let extension = format!("tableextension 50002 \"{}\" extends Base {{ }}", "X".repeat(31));
+    let base = "table 50001 Base { TableType = CDS; fields { field(1; Id; Guid) { } } }";
+    assert!(codes(&[base, &extension]).iter().any(|c| c == "AL0305"));
 }
 
 // must-not-compile 0055: AL0305 for an object name of 37 characters (al-runner issue 5845).
@@ -2185,6 +2236,93 @@ fn al0122_exit_value_and_a_procedure_without_a_result() {
     // A TryFunction returns a Boolean without declaring one (corpus:"LT ErT Try Basics"/TryReturnValues).
     let try_fn = "codeunit 50001 C { [TryFunction] local procedure TryOk() begin end; procedure Run1() var Ok: Boolean; begin Ok := TryOk(); end; }";
     assert!(codes(&[try_fn]).is_empty(), "{:?}", messages(try_fn));
+}
+
+/// al-runner issue 11244 (corpus-pr2910:"ERR TryExt Tests", corpus pull request 2910, must-not-compile 6223-tryfunction-result-assigned-to-other-type):
+/// a TryFunction of a table extension gives a Boolean, also to a sibling extension, and no other type; a procedure of the
+/// extension without a result stays AL0122 from None, also beside a sibling's local TryFunction of the same name, and so does
+/// a TryFunction the caller does not see.
+#[test]
+fn al0122_result_of_a_try_function_of_a_table_extension() {
+    let table = "table 50000 T { fields { field(1; K; Integer) { } } }";
+    let extension = |id: u32, body: &str| format!("tableextension {id} \"E{id}\" extends T {{ {body} }}");
+    let own = |target: &str| {
+        let run = format!("procedure Run1() var V: {target}; begin V := TryIt(); end;");
+        extension(
+            50001,
+            &format!("[TryFunction] local procedure TryIt() begin end; {run}"),
+        )
+    };
+    let of = |sources: &[&str]| messages(&[&[table], sources].concat().join(" "));
+    assert!(of(&[&own("Boolean")]).is_empty());
+    for target in [
+        "Integer",
+        "BigInteger",
+        "Decimal",
+        "Text",
+        "Code[20]",
+        "Date",
+        "Time",
+        "DateTime",
+        "Guid",
+    ] {
+        let want = format!("AL0122 Cannot implicitly convert type 'Boolean' to '{target}'");
+        assert_eq!(of(&[&own(target)]), vec![want.clone()]);
+        let codeunit = format!(
+            "codeunit 50003 C {{ [TryFunction] local procedure TryIt() begin end; procedure Run1() var V: {target}; begin V := TryIt(); end; }}"
+        );
+        assert_eq!(messages(&codeunit), vec![want]);
+    }
+    let public = extension(50001, "[TryFunction] procedure TryIt() begin end;");
+    let caller = extension(50002, "procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;");
+    assert!(of(&[&public, &caller]).is_empty());
+    let none = extension(
+        50002,
+        "local procedure TryIt() begin end; procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;",
+    );
+    let none_message = vec!["AL0122 Cannot implicitly convert type 'None' to 'Boolean'"];
+    assert_eq!(of(&[&none]), none_message);
+    let local = extension(50001, "[TryFunction] local procedure TryIt() begin end;");
+    assert_eq!(of(&[&local, &none]), none_message);
+    // A `local` one of a sibling is not visible; every other one of a sibling in the app is taken, as the caller's own.
+    assert_eq!(of(&[&local, &caller]), none_message);
+    for modifier in ["protected", "internal"] {
+        let sibling = extension(50001, &format!("[TryFunction] {modifier} procedure TryIt() begin end;"));
+        assert!(of(&[&sibling, &caller]).is_empty(), "{modifier}");
+        let own_of = format!(
+            "[TryFunction] {modifier} procedure TryIt() begin end; procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end;"
+        );
+        assert!(of(&[&extension(50001, &own_of)]).is_empty(), "{modifier}");
+    }
+    let integer = caller.replace("Ok: Boolean", "Ok: Integer");
+    assert_eq!(
+        of(&[&local, &integer]),
+        vec!["AL0122 Cannot implicitly convert type 'None' to 'Integer'"]
+    );
+    let calling_table = "table 50000 T { fields { field(1; K; Integer) { } } procedure Run2() var Ok: Boolean; begin Ok := TryIt(); end; }";
+    assert_eq!(messages(&format!("{calling_table} {public}")), none_message);
+    // Into another type only the object's own function is measured: AL0122 from None, or no error beside the table's function.
+    let public_integer = "AL0122 Cannot implicitly convert type 'None' to 'Integer'";
+    assert_eq!(of(&[&public, &integer]), vec![public_integer]);
+    let table_try = "table 50000 T { fields { field(1; K; Integer) { } } [TryFunction] procedure TryIt() begin end; }";
+    assert!(messages(&format!("{table_try} {integer}")).is_empty());
+    // A `with` statement over a record of the same table; a `local` procedure and another table are not measured there.
+    let with = |modifier: &str, table: &str| {
+        extension(
+            50001,
+            &format!(
+                "[TryFunction] {modifier} procedure TryIt() begin end; procedure Run1(var R: Record {table}) var Ok: Boolean; begin with R do Ok := TryIt(); end;"
+            ),
+        )
+    };
+    assert!(of(&[&with("", "T")]).is_empty());
+    assert_eq!(of(&[&with("local", "T")]), none_message);
+    let other = "table 50009 O { fields { field(1; K; Integer) { } } } tableextension 50009 OE extends O { [TryFunction] procedure TryIt() begin end; }";
+    assert_eq!(of(&[&with("", "O"), other]), none_message);
+    // Not measured either: a public one of an extension in another app. The table's own function compiled before.
+    let in_dependency = |sources: &str| messages_with_dependency(&[&caller], sources);
+    assert_eq!(in_dependency(&format!("{table} {public}")), none_message);
+    assert!(in_dependency(table_try).is_empty());
 }
 
 // TestType on a Test codeunit compiles on BC (corpus:"LT X Iso None",

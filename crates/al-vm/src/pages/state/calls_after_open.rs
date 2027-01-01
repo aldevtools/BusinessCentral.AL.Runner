@@ -60,8 +60,6 @@ pub struct Moves {
     pub host: u32,
     /// The page's own moves that landed (`host` without the ones that answered No).
     pub host_landed: u32,
-    /// The page's own First, Last and GoToRecord calls that answered No.
-    pub host_move_no: u32,
     /// The part's First, Last, Next and Previous that answered No (but the Previous that stepped up, see
     /// `CallsAfterOpen::ended`).
     pub part_no: u32,
@@ -163,8 +161,9 @@ impl CallsAfterOpen {
     /// `R10;`; `..._PartPrevious22Times_ThenClose` `21|9|`, `close` `R9;`; and on the other cells). Any other part move
     /// that answered No counts in `Moves::part_no`, which only the close of a part opened on the row its OnOpenPage
     /// left Rec on takes (probe PR 2164, `part_refill_at_open.rs` `after_open_calls_measured`); the page's GoToKey that
-    /// answered No counts in `Moves::host_key_no`, which only that close takes too (probe PR 2173
-    /// `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose` `No|A|2|`, nothing read, `close` `P2;`).
+    /// answered No counts in `Moves::host_key_no`, which that close takes (probe PR 2173
+    /// `OpenEdit_NoAsk_HostGoToKeyMissing_ThenClose` `No|A|2|`, nothing read, `close` `P2;`), and so does the `=>` cells'
+    /// after a miss admitted at the move (`refuse_missed_forward_move`).
     pub fn ended(&mut self, no: bool, failed: bool, stepped_up: bool) {
         use AfterOpenCall::*;
         let Some(call) = self.running.take() else {
@@ -183,9 +182,6 @@ impl CallsAfterOpen {
             }
             PartMove | PartStep | PartGoToKey | HostMove | HostNext | HostPrevious | HostGoToKey => {
                 Self::count(&mut self.moves, call);
-                if no && call == HostMove {
-                    self.moves.host_move_no += 1;
-                }
                 if !no && matches!(call, HostMove | HostNext | HostPrevious | HostGoToKey) {
                     self.moves.host_landed += 1;
                 }
@@ -368,7 +364,6 @@ mod tests {
                 part_keys: 0,
                 host: 1,
                 host_landed: 0,
-                host_move_no: 1,
                 ..Moves::default()
             })
         );

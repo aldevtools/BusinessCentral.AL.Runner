@@ -345,7 +345,9 @@ pub(super) fn with_bag<R>(r: Option<&Value>, f: impl FnOnce(&mut HeaderBag) -> R
     // A variable no GetHeaders or Headers call filled is an empty collection (corpus:"LT HtT Request":
     // FreshRequestContent reads `Keys().Count()` 0 after a GetHeaders that raised).
     if matches!(&*cell.borrow(), LibraryValue::Empty) {
-        *cell.borrow_mut() = LibraryValue::HttpHeaders(new_header_list(HeaderKind::Request));
+        let list = new_header_list(HeaderKind::Request);
+        list.borrow_mut().unfilled = true;
+        *cell.borrow_mut() = LibraryValue::HttpHeaders(list);
     }
     match &*cell.borrow() {
         LibraryValue::HttpHeaders(h) => Ok(f(&mut h.borrow_mut())),
@@ -500,59 +502,114 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let name = text(a, 0)?;
     // A content header name asked of request, response or client headers is no header there: GetValues answers false
     // (corpus:"LT P87 Header Matrix" `get=No/n=0`), where Contains raises.
-    let (values, kind, restricted) = with_bag(r.as_deref(), |b| {
+    let (values, kind, restricted, kept) = with_bag(r.as_deref(), |b| {
         cookie_header_guard(b, Some(&name))?;
         if restricted_lookup(b, &name).is_err() {
-            return Ok::<_, Signal>((None, b.kind, true));
+            return Ok::<_, Signal>((None, b.kind, true, b.unfilled));
         }
         assume_read(&b.items, &name, Read::Values);
-        let values = find(&b.items, &name).filter(|h| !h.secret).map(|h| h.values.clone());
-        Ok((values, b.kind, false))
+        let found = find(&b.items, &name);
+        // A header that exists keeps the earlier answer, and so does a variable no call filled.
+        let kept = b.unfilled || found.is_some_and(|h| h.secret);
+        let values = found.filter(|h| !h.secret).map(|h| h.values.clone());
+        Ok((values, b.kind, false, kept))
     })??;
     let Some(values) = values else {
-        let error = crate::native::AlError {
+        let used = c.ret_used();
+        // The earlier answer: content headers answer as for a missing name. The others leave the last error as it was on a
+        // used result; a statement raises the missing-name error on request and client headers, and elsewhere an error
+        // whose text and code are not pinned.
+        if kept && kind != HeaderKind::Content {
+            if used {
+                return Ok(Value::Boolean(false));
+            }
+            if restricted || kind == HeaderKind::Response {
+                return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
+                    "http-get-values-missing-error",
+                ))));
+            }
+        }
+        let mut error = crate::native::AlError {
             message: GET_VALUES_MISSING.into(),
             code: "InvalidHeader".into(),
             ..Default::default()
         };
-        // A statement on request and client headers for a token name that is not there raises the same text and code as on content
-        // headers: its first 80 characters and the code are pinned by corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders,
-        // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (`get=E[Exception of type '...NavNclInvalidHeaderEx|InvalidHeader]` after an Add answered false).
-        let pinned_missing = matches!(kind, HeaderKind::Request | HeaderKind::Default) && !restricted && !c.ret_used();
-        if kind != HeaderKind::Content && !pinned_missing {
-            // On request, response and client headers a statement raises too, for a name that is not there, no token or a content
-            // header (corpus:"LT AY Header Add Result" `get=E` after every refused Add, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 through corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4). The text and code are
-            // measured on content headers only: the error carries none, and any read of them is refused (probe
-            // http-get-values-missing-error in docs/probes-needed.md). With the result used nothing about the last error is
-            // measured there; it is left as it was.
-            if c.ret_used() {
-                return Ok(Value::Boolean(false));
+        // The empty name: a reader of the last error is pinned on content headers only, and so is what a statement on
+        // response headers raises; both run through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al
+        // EMPTY_NAME_*). A statement on request and client headers raises as for any missing name
+        // (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 reads it on request headers).
+        if name.is_empty() && kind != HeaderKind::Content && !kept {
+            if used {
+                error.read_hits =
+                    crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+            } else if kind == HeaderKind::Response {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
-            return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
-                "http-get-values-missing-error",
-            ))));
         }
-        if c.ret_used() {
+        // A name that is not there raises this error as a statement, and leaves it as the last error when the result is used,
+        // for every kind of headers, also a name that is no token or a content header (corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ClientHeaders,
+        // corpus:"LT AY Header Add Result"/PY_GetValues_Statement_RequestHeaders, corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ResponseHeaders).
+        if used {
             c.set_last_error(error);
             return Ok(Value::Boolean(false));
         }
         return Err(Signal::Error(Box::new(error)));
     };
+    let statement = !c.ret_used();
     match a.get(1) {
+        // An array takes the values from its first element and is blank after them. More values than it holds answer false
+        // and leave it (a blank array: corpus:"LT P97 Hdr GetValues"/GetValues_Array_Limits `three_into_two`); a statement
+        // raises the CopyArray length error.
         Some(Value::Array(arr)) => {
             let mut arr = arr.borrow_mut();
+            let blank = |v: &Value| matches!(v, Value::Text(t) if t.is_empty());
             if values.len() > arr.len() {
-                return unsupported(
-                    "HttpHeaders.GetValues into an array smaller than the number of values: not measured",
-                );
+                if statement || !arr.iter().all(blank) {
+                    assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                }
+                let done = crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
+                if statement {
+                    return done;
+                }
+                // The call answers false and leaves the CopyArray length error as the last error, also over an earlier one
+                // (corpus PR 2770 HttpHeadersGetValuesShort.al ShortArray_*_LastError). A blank array answering false is
+                // pinned, so only a reader of the last error runs through the assumption.
+                if let Err(Signal::Error(mut error)) = done {
+                    error.read_hits =
+                        crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+                    c.set_last_error(*error);
+                }
+                return Ok(Value::Boolean(false));
             }
-            for (i, v) in values.into_iter().enumerate() {
-                arr[i] = Value::Text(v.into());
+            if !arr[values.len()..].iter().all(blank) {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
+            let blanks = std::iter::repeat(String::new());
+            for (slot, v) in arr.iter_mut().zip(values.into_iter().chain(blanks)) {
+                *slot = Value::Text(v.into());
             }
         }
+        // A list keeps what it held and gets the values at its end (a call whose result is used:
+        // corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload `prefilled_hit`).
         Some(Value::List(list)) => {
             let mut list = list.borrow_mut();
-            list.clear();
+            // The read-only list of `Enum.Names()` stays: a used result answers false, a statement raises
+            // (corpus PR 2770 HttpHeadersGetValuesShort.al EnumNames_*).
+            if list.read_only {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                // A used result answers false and leaves that error as the last error, also over an earlier one.
+                let done = crate::collections::read_only_error();
+                return match done {
+                    Err(Signal::Error(error)) if !statement => {
+                        c.set_last_error(*error);
+                        Ok(Value::Boolean(false))
+                    }
+                    other => other,
+                };
+            }
+            if statement && !list.is_empty() {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
             list.extend(values.into_iter().map(|v| Value::Text(v.into())));
         }
         other => return unsupported(format!("HttpHeaders.GetValues into {}", other.describe())),
@@ -608,14 +665,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             let mut arr = arr.borrow_mut();
             if values.len() > arr.len() {
                 if statement {
-                    return raise(
-                        format!(
-                            "CopyArray: The length parameter {} does not match the length of the destination array {}.",
-                            values.len(),
-                            arr.len()
-                        ),
-                        "ArrayLengthMismatch",
-                    );
+                    return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }

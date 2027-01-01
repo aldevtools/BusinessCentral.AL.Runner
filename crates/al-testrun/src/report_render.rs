@@ -95,6 +95,8 @@ struct State {
 
 /// The render host of a run.
 pub struct RenderHost {
+    /// The service tier of the helper's configuration, asked at each call for its flag.
+    runtime: Option<crate::dotnet_runtime::ServiceRuntime>,
     start: Box<StartFn>,
     prepare: Box<PrepareFn>,
     state: Mutex<State>,
@@ -114,13 +116,18 @@ pub struct RenderHost {
 impl RenderHost {
     /// A host that starts the helper of `cfg` (its .NET, helper path, BC major and call deadline) with `--render`.
     pub fn new(cfg: SidecarConfig, prepare: Box<PrepareFn>) -> RenderHost {
+        let runtime = cfg.service_runtime.clone();
         let cfg = Arc::new(cfg);
         let start = move || -> Result<Box<dyn Transport>, String> { Ok(Box::new(ProcTransport::start(&cfg)?)) };
-        RenderHost::with_transport(Box::new(start), prepare)
+        RenderHost {
+            runtime,
+            ..RenderHost::with_transport(Box::new(start), prepare)
+        }
     }
 
     pub(crate) fn with_transport(start: Box<StartFn>, prepare: Box<PrepareFn>) -> RenderHost {
         RenderHost {
+            runtime: None,
             start,
             prepare,
             state: Mutex::new(State {
@@ -230,6 +237,10 @@ impl RenderHost {
             .map_err(|u| RenderFailure::Refused(u.to_string()))?;
         let mut st = self.lock();
         self.running(&mut st).map_err(RenderFailure::Refused)?;
+        // The render process runs on the .NET version the service tier names: a borrowed one flags this test.
+        if let Some(Ok(n)) = self.runtime.as_ref().map(|s| (s.0)()) {
+            n.mark();
+        }
         let op = req["op"].as_str().unwrap_or_default().to_string();
         let first = !st.warm_ops.contains(&op);
         let t = st.proc.as_mut().expect("started above");
@@ -554,6 +565,32 @@ mod tests {
             }),
         );
         (h, log, starts, prepares)
+    }
+
+    /// Issue 12727: a render on a .NET version taken from another build flags the running test.
+    #[test]
+    fn a_render_on_a_borrowed_dotnet_version_flags_the_test() {
+        use al_builtins::assumptions::{Assumption, clear_hits, marked};
+        for inherited in [None, Some(("28.0.1.1".to_string(), "28.0.46665.55698".to_string()))] {
+            let (mut h, ..) = host(false);
+            let flagged = inherited.is_some();
+            h.runtime = Some(crate::dotnet_runtime::ServiceRuntime(Arc::new(move || {
+                Ok(crate::dotnet_runtime::Need {
+                    major: 8,
+                    of: None,
+                    inherited: inherited.clone(),
+                    unread: None,
+                })
+            })));
+            clear_hits();
+            h.call(
+                RenderNeed::Merge,
+                json!({"op": "word_merge", "layout": "AA==", "title": "t"}),
+            )
+            .unwrap();
+            assert_eq!(marked(Assumption::DotnetVersionInheritsNearestMeasured), flagged);
+            assert!(!marked(Assumption::VersionInheritsNearestMeasured));
+        }
     }
 
     /// L5 of the review of draft PR 8140: the converter's version is read from the pieces before any render, once, and

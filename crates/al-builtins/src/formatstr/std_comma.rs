@@ -23,7 +23,12 @@ const PINNED: &[(&str, u8, &[char])] = &[
 
 /// `Format(v, 0, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
 /// `<Comma,x>` element. `None`: not such a template, or a shape the probe does not pin (the caller refuses it).
-pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
+pub(super) fn standard_comma(
+    v: &Value,
+    template: &str,
+    places: super::FieldPlaces,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, String>> {
     const P11_STD0: &str = "<Precision,1:1><Standard Format,0>";
     match v {
         // An Integer and a BigInteger write their digits (:620 Format_Std0CommaComma_OtherTypes_En).
@@ -86,7 +91,7 @@ pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> 
                 None => format!("-{s}"),
             })
         }
-        _ => super::format_with_string(v, 0, prefix, ctx),
+        _ => super::format_with_field_places(v, 0, prefix, places, ctx),
     };
     // With a `<Comma,x>` that changes the text this render only keeps the region's refusals: the text comes from the second
     // render, so its marks are dropped.
@@ -104,7 +109,7 @@ pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> 
     // region. A negative zero's sign is already in place there.
     let out = match point {
         Some(x) => match render(&crate::format::WithoutRegion(ctx)) {
-            Ok(plain) => super::write_point(plain, Some(x), ctx),
+            Ok(plain) => super::write_point(plain, Some(x), v, ctx),
             Err(e) => return Some(Err(e)),
         },
         None => out,

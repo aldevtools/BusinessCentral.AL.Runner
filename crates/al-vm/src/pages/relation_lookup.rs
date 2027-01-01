@@ -205,7 +205,11 @@ impl Session {
         } else {
             None
         };
-        let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let blank = Rc::new(RefCell::new(
+            self.page_rec(&related)
+                .borrow()
+                .transfer(al_builtins::marks::Transfer::PageRun),
+        ));
         let close_only = self.relation_close_only(st, idx, field, &related);
         self.lookup_pre_open(&related, &blank, start)?;
         let origin = if close_only {
@@ -214,6 +218,9 @@ impl Session {
             self.relation_origin(st, idx, field, &related)?
         };
         related.borrow_mut().relation_origin = origin;
+        let from_card = self.relation_host(st) == Some(RelationOrigin::Card)
+            && self.relation_control_plain(st, idx)
+            && self.relation_field_plain(st, field)?;
         let before = close_only.then(|| self.relation_footprint(st));
         let ran = self.run_page_ui(&related, Some(blank), true);
         if let Some(before) = before {
@@ -223,10 +230,10 @@ impl Session {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
-        let confirmed = self.relation_pick_written(&related, &outcome).unwrap_or_else(|| {
-            matches!(&outcome, Value::Option(n, members)
-                if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
-        });
+        let confirmed = match self.relation_pick_written(&related, &outcome) {
+            Some(written) => written,
+            None => self.relation_row_written(&related, from_card, &field.relation_arms, &outcome)?,
+        };
         if !confirmed {
             return Ok(Value::Null);
         }
@@ -235,9 +242,15 @@ impl Session {
         let pos = pos.unwrap_or(table_def.keys[0][0]);
         let value = self.assumed_value_field(&picked, pos);
         st.borrow_mut().refresh.cancel();
-        // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
-        // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
-        // P112_Lookup_ExtensionField_OK, P112_Lookup_ViewMode).
+        self.run_after_lookup(st, idx, &picked)?;
+        self.control_set_value(st, idx, &mut [value])?;
+        Ok(Value::Null)
+    }
+
+    /// The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
+    /// the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,
+    /// P112_Lookup_ExtensionField_OK, P112_Lookup_ViewMode).
+    pub(super) fn run_after_lookup(&mut self, st: &St, idx: usize, picked: &Rec) -> Result<(), Signal> {
         {
             let engine = self.engine();
             let ctl = &page_of(&engine, st).controls[idx];
@@ -260,8 +273,7 @@ impl Session {
                 self.page_call(st, object, routine, inst, vec![selected.clone()])?;
             }
         }
-        self.control_set_value(st, idx, &mut [value])?;
-        Ok(Value::Null)
+        Ok(())
     }
 }
 
@@ -310,10 +322,15 @@ pub(super) fn tables_named(engine: &Engine, name: &str) -> Vec<usize> {
 }
 
 /// Whether object `o` is the one a relation or a page property names as `n` (its name or its id).
-fn named(o: &al_ir::Object, n: &str) -> bool {
+pub(super) fn named(o: &al_ir::Object, n: &str) -> bool {
+    named_by(&o.name, o.id, n)
+}
+
+/// `named` over the two parts, for a pass over object heads.
+pub(super) fn named_by<I: std::fmt::Display>(name: &str, id: Option<I>, n: &str) -> bool {
     // The id is written out only for a name of digits: this runs for every object of the workspace.
-    o.name.eq_ignore_ascii_case(n)
-        || n.starts_with(|c: char| c.is_ascii_digit()) && o.id.is_some_and(|i| i.to_string() == n)
+    name.eq_ignore_ascii_case(n)
+        || n.starts_with(|c: char| c.is_ascii_digit()) && id.is_some_and(|i| i.to_string() == n)
 }
 
 /// A `TableRelation` of the plain shape `Table` or `Table.Field` (each name bare or in double quotes): the table and
