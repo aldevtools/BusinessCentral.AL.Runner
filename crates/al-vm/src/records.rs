@@ -1806,7 +1806,7 @@ impl Session {
             }
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if !Self::mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if !self.mark_passes(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1830,7 +1830,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if !Self::mark_passes(rec, t, row)? {
+        if !self.mark_passes(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1849,13 +1849,14 @@ impl Session {
 
     /// Whether MarkedOnly lets `rec` see `row`: it is off, or the row is marked. A mark whose key does not compare with
     /// the row's refuses (al-runner issue 7644).
-    pub(crate) fn mark_passes(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn mark_passes(&self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         if !rec.borrow().marked_only {
             return Ok(true);
         }
         let pk = t.primary_key(row);
         for m in &rec.borrow().marks {
             if ops::compare_keys(m, &pk)? {
+                self.note_renamed_mark(t.object, &pk)?;
                 return Ok(true);
             }
         }

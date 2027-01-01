@@ -1,0 +1,17 @@
+# gate: al-vm/src/group1_sessions/forms.rs, event_form_measured; al-vm/src/bulk_setup_ask.rs, bulk_setup_asked; al-vm/src/group1_sessions/bulk/flow_filters.rs, flow_filters_of_now
+set form at start	cells	CodeWild|TextWild|OrOpt|OrInt|OrCode|FlowFlt|Bool|Opt|Enum|Date|EqInt|EqCode|IntOpen|DecOpen|DateOpen|TxtOpen|CodOpen|KeyOpen
+set form taken during statement	cells	CodeWild|TextWild|OrOpt|OrInt|OrCode|FlowFlt|Bool|Opt|Enum|Date|EqInt|EqCode|IntOpen|DecOpen|DateOpen|TxtOpen|CodOpen|KeyOpen
+statement	cells	Insert|Modify|Delete|Rename|ModifyAll|DeleteAll
+set holder	cells	login|other
+only database event on	cells	ins|mod|del|ren
+change in first event	cells	replace|gain
+table code	cells	trg|sub|both|none
+RunTrigger	rule
+rows	rule	0|1|3
+error raised in	rule
+writer kind	no-shape	the form gate does not read it; a RecordRef writer is measured for this rule set by the 540 cells, the form only selects rows
+writer own filters in blocks 1-3	no-shape	the gate does not read them; rule 2 of the entry applies them as measured by the 540 cells
+record	cells	database, not temporary
+open range end	rule
+BC version	no-shape	the runner answers alike on every version; measured on the 28 series, minor 5
+app	no-shape	the app of a subscriber is no shape (CLAUDE.md rule 3)
