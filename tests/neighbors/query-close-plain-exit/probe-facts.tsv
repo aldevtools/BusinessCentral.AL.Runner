@@ -41,6 +41,7 @@ trigger write	by reference, callee only reads	corpus-pr3194:"QCL Tests"/Card_Giv
 host of the trigger	card page	corpus-pr3194:"QCL Tests"/Card_Clear
 host of the trigger	page extension	corpus-pr3194:"QCL Tests"/Ext_Clear
 host of the trigger	report request page	corpus-pr3194:"QCL Tests"/Report_Clear_OK
+host of the trigger	report extension on a request page	corpus-pr3194:"QCL Ext Tests"/Clear_Leave
 host of the trigger	xmlport request page	NOT MEASURED the trigger is never asked in a test (Port_Fall_NoHandler, Port_Fall_OK)
 open mode	TestPage OpenEdit	corpus-pr3194:"QCL Tests"/Card_Clear
 open mode	RunModal with handler	corpus-pr3194:"QCL Tests"/Modal_Clear

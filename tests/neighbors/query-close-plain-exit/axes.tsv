@@ -7,7 +7,7 @@ host	rule
 page type	no-shape	the trigger computes its answer before the page reads it; how each page type acts on Yes or No is unchanged
 request page owner	no-shape	the trigger computes its answer before the request page reads it; how a request page acts on Yes or No is unchanged
 trigger write	rule
-host of the trigger	cells	card page|page extension|report request page
+host of the trigger	cells	card page|page extension|report request page|report extension on a request page
 open mode	no-shape	the trigger computes its answer before the page reads it
 close button	no-shape	the trigger computes its answer before the page reads it
 xmlport handler	no-shape	the trigger of an XmlPort request page is never asked in a test
