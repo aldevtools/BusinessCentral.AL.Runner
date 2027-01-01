@@ -1204,7 +1204,7 @@ fn run_codeunit_inner(
                         if model == al_vm::TxModel::None {
                             session.commit_transaction();
                         }
-                        session.begin_test_model(model);
+                        session.begin_test_model(model, !skipped);
                         model_begun = model;
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even

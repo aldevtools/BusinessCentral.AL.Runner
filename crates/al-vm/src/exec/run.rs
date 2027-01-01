@@ -609,6 +609,9 @@ impl Session {
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_open_now();
+        if self.tx.assert_frames.is_empty() {
+            self.tx.assert_entry_steps = self.tx_steps();
+        }
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
         let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());

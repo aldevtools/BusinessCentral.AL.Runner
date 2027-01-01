@@ -154,7 +154,7 @@ impl TxPart {
         } = *self;
         let tx = &mut s.tx;
         tx.phase = phase;
-        tx.transaction_type = transaction_type;
+        (tx.transaction_type, tx.one_type) = (transaction_type, transaction_type);
         tx.type_origin = type_origin;
         tx.lock_timeout = lock_timeout;
         tx.lock_timeout_duration = lock_timeout_duration;

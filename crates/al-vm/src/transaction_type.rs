@@ -20,6 +20,12 @@ const SNAPSHOT: i32 = 2;
 const BROWSE: i32 = 3;
 const REPORT: i32 = 4;
 
+/// The read of the cells at a type that does not write: `if Row.FindFirst() then;` on a record without a filter.
+const FIND_AS_CONDITION: TxSteps = TxSteps::Find {
+    used: true,
+    filtered: false,
+};
+
 /// The members of the TransactionType option, by ordinal.
 fn type_members() -> std::sync::Arc<[String]> {
     al_builtins::sysenum::option_members("TransactionType")
@@ -49,25 +55,69 @@ pub(crate) struct TypeOrigin {
     pub(crate) marks: al_builtins::assumptions::HitBits,
     /// The running test method set the type, or kept it with a Commit, as the cells do ([`Session::type_left_like_the_cells`]).
     pub(crate) own: bool,
-    /// Set by [`Session::note_type_at_report`]: AL code reads another type than the runner has.
-    pub(crate) lost_at_report: bool,
 }
 
-/// What ran since the last Commit statement or the test method's start (`TxState::steps`), as the cells of the pinned codeunits
-/// tell states apart: the phase does not (a write hides the read before it, a query leaves none).
+/// What ran since the last Commit statement or the test method's start (`TxState::steps`): each state is the exact calls of a
+/// pinned cell, and everything else is `Other`. A read counts in the form of its cells (`used`: its result is used, `filtered`:
+/// on a record with a filter), a write as a statement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum TxSteps {
-    /// A step no cell has, or the start was not seen: a rollback, a report, a Codeunit.Run that ended, a builtin that needs the
-    /// session ([`Session::note_other_tx_call`]), a read and a write, a database call of a trigger or a subscriber.
+    /// Calls no cell has, or the start was not seen: a rollback, a report, a Codeunit.Run that ended, a builtin that needs the
+    /// session ([`Session::note_other_tx_call`]), a database call of a trigger or a subscriber.
     #[default]
     Other,
     Nothing,
-    /// Reads of an application table in the code of the test.
-    Reads,
-    /// Inserts there.
-    Inserts,
-    /// Reads there after Inserts.
-    InsertsThenReads,
+    Find {
+        used: bool,
+        filtered: bool,
+    },
+    Get,
+    FindSet,
+    /// A FindSet and its Next calls.
+    FindSetNext,
+    Count,
+    CountIsEmpty,
+    Insert,
+    TwoInserts,
+    InsertGet,
+    GetInsert,
+    Modify,
+    Delete,
+    /// An Update report that entered no transaction world, with nothing before it.
+    UpdateReport,
+}
+
+impl TxSteps {
+    /// The steps after a call of `method` in the code of the test.
+    fn then(self, method: RecordOp, used: bool, filtered: bool) -> TxSteps {
+        use TxSteps::{Count, CountIsEmpty, FindSet, FindSetNext, Get, Insert, Nothing};
+        match (self, method, used, filtered) {
+            (Nothing, RecordOp::FindFirst, ..) => TxSteps::Find { used, filtered },
+            (Nothing, RecordOp::Get, false, false) => Get,
+            (Nothing, RecordOp::FindSet, true, true) => FindSet,
+            (FindSet | FindSetNext, RecordOp::Next, true, true) => FindSetNext,
+            (Nothing, RecordOp::Count, true, true) => Count,
+            (Count, RecordOp::IsEmpty, true, true) => CountIsEmpty,
+            (Nothing, RecordOp::Insert, false, false) => Insert,
+            (Insert, RecordOp::Insert, false, false) => TxSteps::TwoInserts,
+            (Insert, RecordOp::Get, false, false) => TxSteps::InsertGet,
+            (Get, RecordOp::Insert, false, false) => TxSteps::GetInsert,
+            (Nothing, RecordOp::Modify, false, false) => TxSteps::Modify,
+            (Nothing, RecordOp::Delete, false, false) => TxSteps::Delete,
+            _ => TxSteps::Other,
+        }
+    }
+}
+
+/// What a report that runs does to the type and the steps when it ends without an error (`TxState::after_report`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum AfterReport {
+    #[default]
+    Nothing,
+    /// It leaves UpdateNoLocks unless it used the database ([`Session::note_type_at_report`]).
+    ResetsType,
+    /// [`TxSteps::UpdateReport`].
+    UpdateReport,
 }
 
 /// What tells a record call written in the test from one the platform makes for it (a page, an XmlPort, a TableRelation check): no
@@ -80,6 +130,8 @@ pub(crate) struct OwnCalls {
     al_call: Option<RecordOp>,
     /// The record method that runs is that one.
     running: bool,
+    /// Routine calls made to ask the global trigger setup in it ([`Session::global_setup`]).
+    asked: u64,
 }
 
 /// The type a test method left as the cells do, taken before the test runner's step after it.
@@ -121,7 +173,7 @@ pub(crate) struct TxCallStart {
     serial: u64,
     /// The count of store operations.
     ops: u64,
-    /// AL code calls it, with one of the methods of the cells.
+    /// AL code calls it.
     own: bool,
 }
 
@@ -130,6 +182,19 @@ impl Session {
     pub(crate) fn note_other_tx_call(&mut self) {
         self.tx.open.calls = TxCalls::Other;
         self.tx.steps = TxSteps::Other;
+    }
+
+    /// A builtin that needs the session runs: a step of no cell but for CompanyName after an Insert under AutoRollback
+    /// (corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and TxAutoRollback_SqlRangeDateThenCommit).
+    pub(crate) fn note_session_step(&mut self, id: al_ir::BuiltinId) {
+        let steps = self.tx_steps();
+        self.note_other_tx_call();
+        if id == al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1
+            && self.tx_model == TxModel::AutoRollback
+            && matches!(steps, TxSteps::Insert | TxSteps::TwoInserts)
+        {
+            self.set_tx_steps(steps);
+        }
     }
 
     /// What ran since the last Commit statement or the test method's start: `Other` too when the store was asked outside the
@@ -156,23 +221,25 @@ impl Session {
     /// A method of a page or a test page, or an XmlPort call, runs: a step of no cell, whatever it asks the database.
     pub(crate) fn note_page_or_xmlport_step(&mut self) {
         self.tx.steps = TxSteps::Other;
-        if let Some(m) = &mut self.tx.open.moment {
-            m.note_other_call();
-        }
     }
 
-    /// The running record method is one the code of the test calls on a record variable.
-    pub(crate) fn record_call_of_the_test(&self) -> bool {
-        self.tx.open.own_calls.running && self.in_test_code() && !self.through_recordref
+    /// Runs the ask of the global trigger setup: no step of the code that writes. The first writes of the cells ran with it
+    /// (corpus:"TxF AssertErrorWrite Update"/AssertErrorWrite_SetUpdate_TakesEffect).
+    pub(crate) fn beside_tx_steps<V>(&mut self, ask: impl FnOnce(&mut Self) -> V) -> V {
+        let (steps, calls) = (self.tx_steps(), self.calls_made);
+        let out = ask(self);
+        self.set_tx_steps(steps);
+        self.tx.open.own_calls.asked += self.calls_made - calls;
+        out
     }
 
     /// A record method begins (`record_op_inner`); [`Self::tx_call_ends`] takes the answer.
     pub(crate) fn tx_call_begins(&mut self, method: RecordOp) -> TxCallStart {
-        use RecordOp::{Count, FindFirst, FindSet, Get, Insert, IsEmpty, Next};
         self.tx.steps = self.tx_steps();
         let calls = &mut self.tx.open.own_calls;
         calls.running = calls.al_call.take() == Some(method);
-        let own = calls.running && matches!(method, Count | FindFirst | FindSet | Get | Insert | IsEmpty | Next);
+        calls.asked = 0;
+        let own = calls.running;
         let ops = al_data::memory::store_ops();
         if matches!(self.tx.open.calls, TxCalls::Started(at) if at != ops) {
             self.note_other_tx_call();
@@ -204,21 +271,20 @@ impl Session {
             TxCalls::Started(_) if cell => TxCalls::InCell(t.object),
             _ => TxCalls::Other,
         };
-        use RecordOp::{Count, FindFirst, FindSet, Get, Insert, IsEmpty, Next};
-        let own = self.record_call_of_the_test()
+        // The code of the test calls it on a record variable, with no argument but the key of a Get, on a table without an
+        // extension, and with nothing set on the record but a filter.
+        let own = self.tx.open.own_calls.running
+            && self.in_test_code()
             && self.report.report_running.is_empty()
-            && self.variable_of_application_table(t, rec);
-        self.tx.steps = match (method, self.tx.steps) {
-            (Get | FindFirst | FindSet | Next | Count | IsEmpty, TxSteps::Nothing | TxSteps::Reads) if own => {
-                TxSteps::Reads
-            }
-            (Get | FindFirst | FindSet | Next | Count | IsEmpty, TxSteps::Inserts | TxSteps::InsertsThenReads)
-                if own =>
-            {
-                TxSteps::InsertsThenReads
-            }
-            (Insert, TxSteps::Nothing | TxSteps::Inserts) if own => TxSteps::Inserts,
-            _ => TxSteps::Other,
+            && args.len() == usize::from(method == RecordOp::Get)
+            && crate::records::plain_view(&rec.borrow())
+            && !rec.borrow().read_isolation.found_for_update()
+            && self.variable_of_application_table(t, rec)
+            && !self.extended(t.object as usize);
+        let filtered = !rec.borrow().filters.is_empty();
+        self.tx.steps = match own {
+            true => self.tx.steps.then(method, self.ret_used, filtered),
+            false => TxSteps::Other,
         };
     }
 
@@ -227,6 +293,10 @@ impl Session {
     pub(crate) fn tx_call_ends(&mut self, start: TxCallStart, done: bool) {
         if start.own {
             self.tx.open.own_calls.ops = al_data::memory::store_ops();
+            // No cell runs AL code in a call but the ask of the global trigger setup.
+            if self.calls_made != start.serial + self.tx.open.own_calls.asked {
+                self.tx.steps = TxSteps::Other;
+            }
         }
         if let TxCalls::InCell(table) = self.tx.open.calls {
             let ops = al_data::memory::store_ops();
@@ -298,7 +368,7 @@ impl Session {
             // After the rollback of an asserterror in a codeunit's first test method the set takes effect as after a Commit
             // (`Self::runner_tx_ended_by_asserterror`).
             let mut marks = al_builtins::assumptions::HitBits::default();
-            if self.tx.runner_tx_rolled_back && new != self.tx.transaction_type {
+            if self.tx.runner_tx_rolled_back {
                 al_builtins::assumptions::assume(Assumption::FirstTestRollbackEndsRunnerTransaction);
                 marks = marks.with(Assumption::FirstTestRollbackEndsRunnerTransaction);
             }
@@ -361,21 +431,54 @@ impl Session {
                 ..Default::default()
             },
         );
+        self.tx.one_type = new;
     }
 
-    /// A report runs (`report_enter_world`). `plain`: it is ProcessingOnly, has no TransactionType and shows no request page. Such
-    /// a run leaves UpdateNoLocks when nothing ran before it in its transaction and another one ran in the codeunit before
-    /// that; otherwise the type stays (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891,
-    /// "TxO Plain Report"). A read of the type after the first kind is refused, which a set ends.
-    pub(crate) fn note_type_at_report(&mut self, plain: bool) {
-        let resets = plain
-            && self.tx.plain_report_ran
+    /// A report runs (`report_enter_world`, with the `moment` it runs at). `plain`: the object of a ProcessingOnly report without a
+    /// TransactionType that Run or RunModal of a report variable or the static Run starts without a request page. Such a run leaves
+    /// UpdateNoLocks when it is the first step after a Commit and a set, a test method before it in the codeunit ran the same report,
+    /// and the report does not use the database (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891,
+    /// "TxO Plain Report"). Everywhere else the type stays.
+    pub(crate) fn note_type_at_report(&mut self, plain: Option<usize>, after_commit_and_set: bool) {
+        let plain = plain.filter(|_| self.tx_model == TxModel::AutoCommit && self.outside_asserterror());
+        let resets = after_commit_and_set
             && self.tx_steps() == TxSteps::Nothing
-            && self.tx_model == TxModel::AutoCommit
-            && self.outside_asserterror();
-        self.tx.type_origin.lost_at_report |= resets && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+            && plain.is_some_and(|o| self.tx.plain_reports.contains(&(o, true)));
+        self.tx.after_report = match resets {
+            true => AfterReport::ResetsType,
+            false => AfterReport::Nothing,
+        };
         self.tx.steps = TxSteps::Other;
-        self.tx.plain_report_ran |= plain;
+        if let Some(o) = plain.filter(|&o| !self.tx.plain_reports.iter().any(|&(r, _)| r == o)) {
+            self.tx.plain_reports.push((o, false));
+        }
+    }
+
+    /// Runs the report `report_enter_world` decided on, and what its end does to the type (`TxState::after_report`).
+    pub(crate) fn with_type_after_report<T>(
+        &mut self,
+        run: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let after = std::mem::take(&mut self.tx.after_report);
+        let ops = al_data::memory::store_ops();
+        let ran = run(self)?;
+        match after {
+            AfterReport::ResetsType
+                if ops == al_data::memory::store_ops()
+                    && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS =>
+            {
+                let one_type = self.tx.one_type;
+                let marks = al_builtins::assumptions::HitBits::default();
+                self.set_type(
+                    TRANSACTION_TYPE_UPDATE_NO_LOCKS,
+                    marks.with(Assumption::PlainReportResetsTransactionType),
+                );
+                self.tx.one_type = one_type;
+            }
+            AfterReport::UpdateReport => self.set_tx_steps(TxSteps::UpdateReport),
+            _ => {}
+        }
+        Ok(ran)
     }
 
     /// The running code is the code of the test ([`Self::in_own_code_of_test`]), in no asserterror.
@@ -497,19 +600,32 @@ impl Session {
         self.tx.open.runner_tx && self.tx.tx_world == 0 && self.tx.try_depth == 0 && self.in_test_code()
     }
 
-    /// Whether the asserterror that traps `e` now is the one of the cells: an `Error` of a text, with nothing or a write in the
-    /// transaction it rolls back, under TransactionModel AutoCommit. One per type a set gives after it, without a write
+    /// Whether the asserterror that traps `e` now is the one of the cells: in the test method, as its first step, with an `Error` of a
+    /// string literal there and nothing or one Insert before it in the block, under TransactionModel AutoCommit. One per type a set
+    /// gives after it, without a write
     /// corpus:"TxF AssertError Update"/AssertError_SetUpdate_TakesEffect, corpus:"TxF AssertError Snapshot"/AssertError_SetSnapshot_TakesEffect,
     /// corpus:"TxF AssertError Browse"/AssertError_SetBrowse_TakesEffect and corpus:"TxF AssertError Report"/AssertError_SetReport_TakesEffect,
     /// with one corpus:"TxF AssertErrorWrite Update"/AssertErrorWrite_SetUpdate_TakesEffect,
     /// corpus:"TxF AssertErrorWrite Snapshot"/AssertErrorWrite_SetSnapshot_TakesEffect,
     /// corpus:"TxF AssertErrorWrite Browse"/AssertErrorWrite_SetBrowse_TakesEffect and
-    /// corpus:"TxF AssertErrorWrite Report"/AssertErrorWrite_SetReport_TakesEffect. Asked before the rollback.
+    /// corpus:"TxF AssertErrorWrite Report"/AssertErrorWrite_SetReport_TakesEffect. Asked before the rollback, when the
+    /// asserterror has left `assert_frames`.
     pub(crate) fn first_test_rollback_pinned(&self, e: &al_builtins::native::AlError) -> bool {
-        e.exception == al_builtins::native::ExceptionKind::Dialog
-            && matches!(self.tx_steps(), TxSteps::Nothing | TxSteps::Inserts)
+        e.bare_literal
+            && e.frames().is_empty()
+            && self.tx.assert_entry_steps == TxSteps::Nothing
+            && matches!(self.tx_steps(), TxSteps::Nothing | TxSteps::Insert)
+            && self.tx.open.deferred_insert.is_none()
             && !self.tx.open.locks.any()
             && self.tx_model == TxModel::AutoCommit
+            && self.tx.assert_frames.is_empty()
+            && self.frames_after_test() == Some(0)
+    }
+
+    /// How many routines run above the test method (`None`: no test method runs).
+    pub(crate) fn frames_after_test(&self) -> Option<usize> {
+        let test = (self.frames.iter().zip(&self.call_stack)).position(|(&o, f)| self.is_test_method(o, f.routine))?;
+        Some(self.frames.len() - test - 1)
     }
 
     /// The rollback of an asserterror ended the test runner's transaction ([`Self::asserterror_ends_runner_tx`]). After one that
@@ -764,48 +880,44 @@ impl Session {
     /// Commit kept ([`Self::keep_type_at_commit`]) and a type the test method before left ([`Self::test_method_ended`]), in a
     /// state no corpus case has.
     pub(crate) fn transaction_type_seen(&self) -> Result<i32, Signal> {
-        if self.tx.type_origin.lost_at_report {
-            return unsupported(
-                "Database.CurrentTransactionType after a report without a TransactionType that is not the codeunit's first \
-                 (it leaves UpdateNoLocks, not implemented)",
-            );
-        }
         al_builtins::assumptions::add_hit_bits(self.tx.type_origin.marks);
         Ok(self.tx.transaction_type)
     }
 
     /// A Commit keeps the type. At Update that is pinned (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit, and Update the
-    /// test before left, corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored), so a carried Update reads clean after it. Any
-    /// other type keeps what it rests on, and a Commit that is not `pinned` ([`Self::commit_keeps_type_pinned`]) adds
-    /// `commit-keeps-transaction-type`.
+    /// test before left, corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored), so a carried Update reads clean after it, but
+    /// not one that only a test under TransactionModel None starts with (`TxState::one_type`). Any other type keeps what it rests on,
+    /// and a Commit that is not `pinned` ([`Self::commit_keeps_type_pinned`]) adds `commit-keeps-transaction-type`.
     pub(crate) fn keep_type_at_commit(&mut self, pinned: bool) {
         let own = pinned || (self.tx.transaction_type == UPDATE && self.outside_asserterror());
         let origin = &mut self.tx.type_origin;
         origin.own = own;
         if self.tx.transaction_type == UPDATE {
-            origin.marks = Default::default();
+            if self.tx.one_type == UPDATE {
+                origin.marks = Default::default();
+            }
         } else if !pinned {
             origin.marks = origin.marks.with(Assumption::CommitKeepsTransactionType);
         }
     }
 
     /// Whether a Commit that runs now is one of the cells that read a type other than Update after it: in the code of a test, with
-    /// no lock, and the transaction in the state of the cells. At UpdateNoLocks after an Insert and a Get
+    /// no lock, and after the exact calls of the cell. At UpdateNoLocks after an Insert and a Get
     /// corpus:"TxU Update Report Tx"/TxU01_LibrarySteps_GetPath, after an Insert
     /// corpus:"TxU Update Report Tx"/TxU21_TypeAfterCommit_DefaultWrite and after no call
-    /// corpus:"TxU Update Report Tx"/TxU34_TypeAfterCommit_UpdateNoLocksNoCall, both after the codeunit's first test method; at
-    /// Snapshot, Browse and Report after a read corpus:"TxU Update Report Tx"/TxU23_TypeAfterCommit_SnapshotRead,
+    /// corpus:"TxU Update Report Tx"/TxU34_TypeAfterCommit_UpdateNoLocksNoCall, each after the codeunit's first test method; at
+    /// Snapshot, Browse and Report after a FindFirst as a condition corpus:"TxU Update Report Tx"/TxU23_TypeAfterCommit_SnapshotRead,
     /// corpus:"TxU Update Report Tx"/TxU24_TypeAfterCommit_BrowseRead, corpus:"TxU Update Report Tx"/TxU25_TypeAfterCommit_ReportRead
     /// and after no call corpus:"TxU Update Report Tx"/TxU35_TypeAfterCommit_SnapshotNoCall,
     /// corpus:"TxU Update Report Tx"/TxU36_TypeAfterCommit_BrowseNoCall, corpus:"TxU Update Report Tx"/TxU37_TypeAfterCommit_ReportNoCall;
     /// a second Commit corpus:"TxU Update Report Tx"/TxU38_TypeAfterTwoCommits_SnapshotRead. Asked before the
     /// Commit.
     pub(crate) fn commit_keeps_type_pinned(&self) -> bool {
-        let state = match self.tx.transaction_type {
-            TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
-                !matches!(self.tx_steps(), TxSteps::Reads | TxSteps::Other) && !self.tx.open.runner_tx
+        let state = match (self.tx.transaction_type, self.tx_steps()) {
+            (TRANSACTION_TYPE_UPDATE_NO_LOCKS, TxSteps::Nothing | TxSteps::Insert | TxSteps::InsertGet) => {
+                !self.tx.open.runner_tx
             }
-            SNAPSHOT | BROWSE | REPORT => matches!(self.tx_steps(), TxSteps::Nothing | TxSteps::Reads),
+            (SNAPSHOT | BROWSE | REPORT, steps) => steps == TxSteps::Nothing || steps == FIND_AS_CONDITION,
             _ => false,
         };
         state && !self.tx.open.locks.any() && self.tx_model == TxModel::AutoCommit && self.outside_asserterror()
@@ -832,7 +944,8 @@ impl Session {
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
             *origin = TypeOrigin::default();
             self.tx.none_type = Default::default();
-            self.tx.plain_report_ran = false;
+            self.tx.one_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+            self.tx.plain_reports.clear();
             self.tx.runner_tx_rolled_back = false;
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
@@ -849,11 +962,8 @@ impl Session {
     /// (corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept).
     pub fn type_left_like_the_cells(&self, model: TxModel) -> Option<TypeLeft> {
         let (ty, origin) = (self.tx.transaction_type, self.tx.type_origin);
-        let last = match self.tx_steps() {
-            TxSteps::Nothing => true,
-            TxSteps::Reads => ty == BROWSE,
-            TxSteps::Inserts | TxSteps::InsertsThenReads | TxSteps::Other => false,
-        };
+        let steps = self.tx_steps();
+        let last = steps == TxSteps::Nothing || (ty == BROWSE && steps == FIND_AS_CONDITION);
         // The locks end with the Commit at the end of the test, which `last_commit_wrote` tells of.
         let like = last && origin.own && !self.tx.last_commit_wrote;
         (model == TxModel::AutoCommit && like).then_some(TypeLeft(ty, origin))
@@ -866,46 +976,50 @@ impl Session {
     /// UpdateNoLocks, and the type of the None test waits for the next of its kind ([`Self::carried_type_under`]).
     pub fn test_method_ended(&mut self, model: TxModel, pinned: Option<TypeLeft>) {
         self.tx.test_ended = true;
+        self.tx
+            .plain_reports
+            .iter_mut()
+            .for_each(|(_, earlier)| *earlier = true);
         match pinned {
-            _ if self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
-                self.tx.type_origin = TypeOrigin::default();
-            }
             // What the runner's step did to the type (a Commit of its own) is part of the cells.
-            Some(TypeLeft(ty, origin)) if ty == self.tx.transaction_type => self.tx.type_origin = origin,
+            Some(TypeLeft(ty, origin)) if ty == self.tx.transaction_type && ty != TRANSACTION_TYPE_UPDATE_NO_LOCKS => {
+                self.tx.type_origin = origin;
+            }
             _ => self.mark_carried_type(),
         }
         if model == TxModel::None {
             let left = (self.tx.transaction_type, self.tx.type_origin);
-            let (between, _) = std::mem::replace(&mut self.tx.none_type, left);
+            self.tx.none_type = left;
             self.tx.transaction_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-            if between != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
-                self.mark_carried_type();
-            }
-        }
-    }
-
-    /// The next test method runs under `model`: every pinned cell of a carried type reads it under AutoCommit. A test under
-    /// None starts with the type the last None test left, UpdateNoLocks when there was none, whatever a test between them set
-    /// (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, `TxO_<type>_ModelNone_c` and `_f`).
-    /// While it runs `none_type` holds the type of the test between them.
-    pub(crate) fn carried_type_under(&mut self, model: TxModel) {
-        if model == TxModel::AutoCommit || !self.tx.test_ended {
-            return;
-        }
-        let between = self.tx.transaction_type;
-        if model == TxModel::None {
-            let before = (between, self.tx.type_origin);
-            (self.tx.transaction_type, self.tx.type_origin) = std::mem::replace(&mut self.tx.none_type, before);
-        }
-        if between != TRANSACTION_TYPE_UPDATE_NO_LOCKS || self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             self.mark_carried_type();
         }
     }
 
-    /// The type a test method left rests on `transaction-type-carries-to-next-test`.
+    /// The next test method is under `model` (`None`: the test runner skips it): every pinned cell of a carried type reads it in the
+    /// very next test, under AutoCommit. A test
+    /// under None starts with the type the last None test left, UpdateNoLocks when there was none, whatever a test between them set
+    /// (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, `TxO_<type>_ModelNone_c` and `_f`).
+    pub(crate) fn carried_type_under(&mut self, model: Option<TxModel>) {
+        if model == Some(TxModel::AutoCommit) || !self.tx.test_ended {
+            return;
+        }
+        if model == Some(TxModel::None) {
+            (self.tx.transaction_type, self.tx.type_origin) = self.tx.none_type;
+        }
+        self.mark_carried_type();
+    }
+
+    /// The type a test method left rests on `transaction-type-carries-to-next-test`. Not the UpdateNoLocks that one type for all
+    /// test methods gives too (`TxState::one_type`): the corpus reads it at a test's start after every kind of test before it.
     fn mark_carried_type(&mut self) {
         let origin = &mut self.tx.type_origin;
-        origin.marks = origin.marks.with(Assumption::TransactionTypeCarriesToNextTest);
+        if (self.tx.transaction_type, self.tx.one_type)
+            == (TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS)
+        {
+            *origin = TypeOrigin::default();
+        } else {
+            origin.marks = origin.marks.with(Assumption::TransactionTypeCarriesToNextTest);
+        }
     }
 }
 

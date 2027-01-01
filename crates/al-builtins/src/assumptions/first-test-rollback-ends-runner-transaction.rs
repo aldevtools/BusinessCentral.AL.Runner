@@ -1,11 +1,15 @@
 FirstTestRollbackEndsRunnerTransaction => {
     id: "first-test-rollback-ends-runner-transaction",
-    assumed: "In a test codeunit's first test method, the rollback of an asserterror in the code of the test ends the test runner's transaction, so a Database.CurrentTransactionType set after it takes effect, also outside the pinned states (al-vm `Session::first_test_rollback_pinned`): after a read and a write or a query inside the asserterror, for an error other than Error with a plain text, and under TransactionModel AutoRollback or None. Marked where AL code sets another type there or reads it. (Pinned: corpus:\"TxF AssertError Update\"/AssertError_SetUpdate_TakesEffect and its siblings. After a read or a lock before the asserterror, a read that raises, and the rollback of a guarded Codeunit.Run, of a report's world or of an XmlPort import a set at the start is refused.)",
+    assumed: "In a test codeunit's first test method, the rollback of an asserterror in the code of the test ends the test runner's transaction, so a Database.CurrentTransactionType set after it takes effect, also outside the pinned states (al-vm `Session::first_test_rollback_pinned`): after a write before the asserterror, after a read and a write or a query inside it, for an error other than Error with a string literal alone, and under TransactionModel AutoRollback or None. Marked where AL code sets the type there. Marked too, but not in the probe: an Error with values or a text that is not a literal, and an error in a procedure the block calls. (Pinned: corpus:\"TxF AssertError Update\"/AssertError_SetUpdate_TakesEffect and its siblings. After a read or a lock before the asserterror, a read that raises, and the rollback of a guarded Codeunit.Run, of a report's world or of an XmlPort import a set at the start is refused.)",
     tests: "None known.",
     probe: "session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, codeunits TxO <state> <type>.",
     awaiting: Awaiting {
         issues: &[10765],
         cases: &[
+            r#"corpus-pr2891:"TxO WriteBefore Update""#,
+            r#"corpus-pr2891:"TxO WriteBefore Snapshot""#,
+            r#"corpus-pr2891:"TxO WriteBefore Browse""#,
+            r#"corpus-pr2891:"TxO WriteBefore Report""#,
             r#"corpus-pr2891:"TxO TestField Update""#,
             r#"corpus-pr2891:"TxO TestField Snapshot""#,
             r#"corpus-pr2891:"TxO TestField Browse""#,

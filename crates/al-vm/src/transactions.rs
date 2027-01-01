@@ -38,6 +38,14 @@ pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
 /// The error code of a Commit that TransactionModel AutoRollback refuses.
 pub(crate) const TEST_EXPLICIT_COMMIT_NOT_ALLOWED: &str = "TestExplicitCommitNotAllowed";
 
+/// Where a Commit of [`Session::auto_rollback_commit_pinned`] runs ([`Session::commit_place`]).
+enum CommitPlace {
+    TestMethod,
+    Procedure,
+    TryFunction,
+    GuardedRun,
+}
+
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
 pub(crate) struct UsedTry {
     /// What the TryFunctionWrite error names; `None` where it is not pinned.
@@ -274,25 +282,62 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the cells read the error code of a Commit that AutoRollback refuses here: in the test method, a codeunit procedure
-    /// it calls or the OnRun of a codeunit it runs, with no read call and no lock before it. With nothing written
+    /// Whether the cells read the error code of a Commit that AutoRollback refuses here, with no lock before it. In an asserterror
+    /// of the test method that is its first step: in the block with nothing written
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_NothingWrittenThenCommit, after an Insert
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommit, with the error of an Insert still deferred
-    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and corpus:"LT DB Duplicate Buffer"/TxAutoRollback_SqlRangeDateThenCommit,
-    /// in a callee corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee, in one of `[CommitBehavior(Error)]`
-    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitUnderErrorBehavior, in a TryFunction
-    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and in Codeunit.Run
-    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and corpus:"LT DB Duplicate Buffer"/TxAutoRollback_SqlRangeDateThenCommit;
+    /// after an Insert in a procedure it calls corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee, also one of
+    /// `[CommitBehavior(Error)]` corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitUnderErrorBehavior. Without an
+    /// asserterror and with nothing written in a TryFunction corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and the
+    /// OnRun of a guarded Codeunit.Run corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
     fn auto_rollback_commit_pinned(&self) -> bool {
-        matches!(self.tx_steps(), TxSteps::Nothing | TxSteps::Inserts)
-            && !self.tx.open.locks.any()
+        let trapped = match self.tx.assert_frames.len() {
+            0 => false,
+            1 if self.tx.assert_entry_steps == TxSteps::Nothing => true,
+            _ => return false,
+        };
+        let (steps, deferred) = (self.tx_steps(), self.tx.open.deferred_insert.is_some());
+        let caller = self.commit_place();
+        !self.tx.open.locks.any()
             && self.report.report_running.is_empty()
-            && self.only_codeunit_code_of_test(|r| {
-                let measured = |a: &al_ir::Attribute| {
-                    a.name.eq_ignore_ascii_case("TryFunction") || a.name.eq_ignore_ascii_case("CommitBehavior")
-                };
-                (!r.is_trigger || r.name.eq_ignore_ascii_case("OnRun")) && r.attributes.iter().all(measured)
-            })
+            && match caller {
+                Some(CommitPlace::TestMethod) => {
+                    trapped
+                        && match steps {
+                            TxSteps::Nothing | TxSteps::Insert => true,
+                            TxSteps::TwoInserts => deferred,
+                            _ => false,
+                        }
+                }
+                Some(CommitPlace::Procedure) => trapped && steps == TxSteps::Insert && !deferred,
+                Some(CommitPlace::TryFunction | CommitPlace::GuardedRun) => !trapped && steps == TxSteps::Nothing,
+                None => false,
+            }
+    }
+
+    /// Where the code of a test that runs stands: the test method, or a codeunit routine it called itself (`None`: elsewhere).
+    fn commit_place(&self) -> Option<CommitPlace> {
+        let above = self.frames_after_test()?;
+        if above == 0 {
+            return Some(CommitPlace::TestMethod);
+        }
+        let (&object, frame) = (self.frames.last()?, self.call_stack.last()?);
+        let obj = &self.engine.program.objects[object];
+        let routine = obj.routines.get(frame.routine)?;
+        if above != 1 || frame.event || obj.kind != al_ir::ObjKind::Codeunit {
+            return None;
+        }
+        if routine.is_trigger {
+            let run = routine.name.eq_ignore_ascii_case("OnRun") && !self.tx.guarded_runs.is_empty();
+            return run.then_some(CommitPlace::GuardedRun);
+        }
+        match routine.attributes.as_slice() {
+            [] => Some(CommitPlace::Procedure),
+            [a] if a.name.eq_ignore_ascii_case("TryFunction") => Some(CommitPlace::TryFunction),
+            [a] if a.name.eq_ignore_ascii_case("CommitBehavior") => Some(CommitPlace::Procedure),
+            _ => None,
+        }
     }
 
     /// The errors of a `Commit()` outside a `[CommitBehavior(Ignore)]` scope, in BC's order ([`Self::commit_builtin`]).

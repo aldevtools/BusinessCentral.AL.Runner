@@ -11,7 +11,7 @@
 
 use super::Schema;
 use crate::state::RequestPagePhase;
-use crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS;
+use crate::transaction_type::{AfterReport, TRANSACTION_TYPE_UPDATE_NO_LOCKS as UPDATE_NO_LOCKS, TxSteps};
 use crate::transactions::{TxModel, TxPhase};
 use crate::{Session, Signal};
 use al_builtins::assumptions::{self, Assumption};
@@ -93,9 +93,6 @@ pub(crate) struct Moment {
     phase: TxPhase,
     /// The call serial (`CallFrame::serial`) of the code whose Commit began it; 0 at the test's start.
     serial: u64,
-    /// A database call since is not one of the cells: made by a trigger, an event subscriber or the platform (a page, an XmlPort),
-    /// or through a RecordRef.
-    other_call: bool,
 }
 
 /// The call that runs a report, as the transaction-world decision reads it: the cells after a Commit or a set run a report
@@ -108,17 +105,19 @@ pub(crate) enum ReportCall {
     RequestPage,
     /// The static `Report.RunModal(Id)`, with the id alone.
     StaticRunModal,
-    /// Any other call: a static Run, a static RunModal with more arguments, Execute, SaveAs or Print.
+    /// The static `Report.Run(Id)`, with the id alone.
+    StaticRun,
+    /// Any other call: a static Run or a static RunModal with more arguments, Execute, SaveAs or Print.
     Other,
 }
 
 impl ReportCall {
     /// The static `Report.Run` or `Report.RunModal`.
     pub(crate) fn of_static(modal: bool, id_alone: bool) -> Self {
-        if modal && id_alone {
-            ReportCall::StaticRunModal
-        } else {
-            ReportCall::Other
+        match (modal, id_alone) {
+            (true, true) => ReportCall::StaticRunModal,
+            (false, true) => ReportCall::StaticRun,
+            _ => ReportCall::Other,
         }
     }
 
@@ -149,7 +148,6 @@ impl Moment {
             first_run_clean: false,
             phase: TxPhase::Fresh,
             serial: 0,
-            other_call: false,
         }
     }
 
@@ -167,18 +165,9 @@ enum Cell {
 }
 
 impl Moment {
-    /// The moment without whether a read ran since it began, and from which code.
+    /// The moment without whether a read ran since it began.
     pub(crate) fn but_read(self) -> Self {
-        Moment {
-            read: false,
-            other_call: false,
-            ..self
-        }
-    }
-
-    /// A step no cell has ran.
-    pub(crate) fn note_other_call(&mut self) {
-        self.other_call = true;
+        Moment { read: false, ..self }
     }
 }
 
@@ -215,14 +204,8 @@ impl Session {
     }
 
     /// The running code is a test method, or codeunit procedures without attributes that it called, with no trigger, event
-    /// subscriber, handler or other routine between.
+    /// subscriber, handler or other routine between. The test runner's frames lie below the test method.
     pub(crate) fn in_test_code(&self) -> bool {
-        self.only_codeunit_code_of_test(|r| !r.is_trigger && r.attributes.is_empty())
-    }
-
-    /// The running code is a test method, or codeunit routines that `allowed` admits and that it called, with no event
-    /// subscriber or code of another object between. The test runner's frames lie below the test method.
-    pub(crate) fn only_codeunit_code_of_test(&self, allowed: impl Fn(&al_ir::Routine) -> bool) -> bool {
         let objects = &self.engine.program.objects;
         let frames = || self.frames.iter().zip(&self.call_stack);
         let Some(test) = frames().position(|(&o, f)| self.is_test_method(o, f.routine)) else {
@@ -231,7 +214,12 @@ impl Session {
         self.frames.len() == self.call_stack.len()
             && frames().skip(test + 1).all(|(&o, f)| {
                 let obj = &objects[o];
-                !f.event && obj.kind == al_ir::ObjKind::Codeunit && obj.routines.get(f.routine).is_some_and(&allowed)
+                !f.event
+                    && obj.kind == al_ir::ObjKind::Codeunit
+                    && obj
+                        .routines
+                        .get(f.routine)
+                        .is_some_and(|r| !r.is_trigger && r.attributes.is_empty())
             })
     }
 
@@ -273,7 +261,6 @@ impl Session {
                 }
         };
         m.read |= !write;
-        m.other_call |= !self.record_call_of_the_test();
         // A write sets the phase after this call (`records/op_inner.rs`); a read has set it already.
         m.phase = if write { TxPhase::Write } else { self.tx.phase };
         self.tx.open.moment = kept.then_some(m);
@@ -337,7 +324,11 @@ impl Session {
             }
         };
         if shows_page || !update_report {
-            self.note_type_at_report(!shows_page && report.transaction_type.is_none() && report.processing_only);
+            use ReportCall::{StaticRun, VariableRun, VariableRunModal};
+            let measured = matches!(call, VariableRun | VariableRunModal | StaticRun) && report.processing_only;
+            let plain = measured && !shows_page && report.transaction_type.is_none();
+            let set = moment.is_some_and(|m| m.start == MomentStart::Commit && m.set.is_some() && m.runs == 0);
+            self.note_type_at_report(plain.then_some(schema.object), set);
         }
         if !(shows_page || differs) {
             return Ok(false);
@@ -355,7 +346,11 @@ impl Session {
                     ));
                 }
                 Some(Cell::NoWorld) => {
-                    self.note_type_at_report(false);
+                    let first = self.tx_steps() == TxSteps::Nothing;
+                    self.note_type_at_report(None, false);
+                    if first {
+                        self.tx.after_report = AfterReport::UpdateReport;
+                    }
                     let clean = self.tx.phase == TxPhase::Fresh && moment.is_some_and(|m| !m.read);
                     self.tx.open.moment = moment.map(|m| Moment {
                         runs: m.runs + 1,
@@ -364,7 +359,7 @@ impl Session {
                     });
                     return Ok(false);
                 }
-                Some(Cell::World) => self.note_type_at_report(false),
+                Some(Cell::World) => self.note_type_at_report(None, false),
             }
         }
         if self.tx_model == TxModel::AutoRollback {
@@ -400,9 +395,8 @@ impl Session {
     /// At the start of the test method at UpdateNoLocks, with nothing before the run but writes, it enters a world:
     /// corpus:"Test TxModel Report Run"/TxReportRun_Test07_TransactionTypeUpdateReportCommitsItsOwnWrites, corpus:"Test TxModel Report Run"/TxReportRun_Test08_TransactionTypeUpdateReportWithPendingWriteIsRefused Test07/Test08, corpus:"Test TxModel Report Exec"/TxReportExec_Test06_ExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test07_ExecuteUpdateReportCommitsItsOwnWrites Test06/Test07, corpus:"Test TxModel Report Exec"/TxReportExec_Test10_StaticExecuteUpdateReportWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused
     /// Test10/Test11 under AutoCommit, corpus:"Test TxModel Report Exec"/TxReportExec_Test12_AutoRollbackExecuteUpdateReportRuns Test12 under AutoRollback. The other cells are corpus:"TxU Update Report Tx": no
-    /// world while the session's type is Update, a world for every other type. They run a `processing_only` report, their calls
-    /// come from the code of the test on record variables, and a run that enters a world inside an asserterror has a pending
-    /// write; a run that differs in one of these rests on `update-report-by-session-type`.
+    /// world while the session's type is Update, a world for every other type. A run that is not the exact one of a cell
+    /// ([`Self::update_report_pinned`]) rests on `update-report-by-session-type`.
     fn update_report_cell(&self, moment: Option<Moment>, call: ReportCall, processing_only: bool) -> Option<Cell> {
         use MomentStart::{Commit, TestStart};
         use TxPhase::{Fresh, Read, Write};
@@ -454,11 +448,67 @@ impl Session {
             }
             assumptions::assume(Assumption::UpdateReportLibraryInAssertError);
         }
-        let trapped = !self.tx.assert_frames.is_empty() && cell == Cell::World && self.tx.phase != Write;
-        if !processing_only || m.other_call || trapped {
+        if !(processing_only && self.update_report_pinned(&m, call)) {
             assumptions::assume(Assumption::UpdateReportBySessionType);
         }
         Some(cell)
+    }
+
+    /// Whether the run of an Update report at `m` is one a pinned cell makes: the same start, set, calls before it and call that
+    /// runs it, and, where a pending write refuses it, an asserterror around the run alone. Each arm names its cells of
+    /// corpus:"TxU Update Report Tx"; the Update a test before left is
+    /// corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction.
+    fn update_report_pinned(&self, m: &Moment, call: ReportCall) -> bool {
+        use MomentStart::{Commit, TestStart};
+        use TxSteps::{CountIsEmpty, Delete, Find, FindSetNext, Get, GetInsert, Insert, Modify, Nothing, UpdateReport};
+        let steps = self.tx_steps();
+        let modal = call == ReportCall::VariableRunModal;
+        let trapped = !self.tx.assert_frames.is_empty();
+        if trapped && self.tx.assert_entry_steps != steps {
+            return false;
+        }
+        match (m.start, m.set, steps, trapped) {
+            // TxU01 and TxU03, TxU02 and TxU04; TxU05, TxU18.
+            (Commit, Some(UPDATE), Get | Nothing, false) => true,
+            // TxU18, TxU27 to TxU29, TxU06, TxU30 to TxU32.
+            (
+                Commit,
+                Some(UPDATE),
+                UpdateReport
+                | Find {
+                    used: false,
+                    filtered: true,
+                }
+                | FindSetNext
+                | CountIsEmpty
+                | Insert
+                | Modify
+                | Delete
+                | GetInsert,
+                false,
+            ) => !modal,
+            // TxU09, TxU10, TxU33.
+            (
+                TestStart,
+                Some(UPDATE),
+                Nothing
+                | Insert
+                | Find {
+                    used: true,
+                    filtered: false,
+                },
+                false,
+            ) => !modal,
+            // TxN12 at Update; at UpdateNoLocks the start without a set has its own cells.
+            (TestStart, None, Nothing, false) => !modal,
+            // TxU07 and TxU19, TxU08 and TxU20.
+            (Commit, None, Nothing, false) | (Commit, None, Insert, true) => true,
+            // TxU11, TxU12, TxU13 to TxU15.
+            (Commit, Some(UPDATE_NO_LOCKS), Nothing, false)
+            | (Commit, Some(UPDATE_NO_LOCKS), Insert, true)
+            | (Commit, Some(SNAPSHOT | REPORT | BROWSE), Nothing, false) => !modal,
+            _ => false,
+        }
     }
 
     /// The library steps of the asserterror cells (record/TxTypeUpdateReportAssertError.al:226 TxA01 and :268 TxA03, corpus

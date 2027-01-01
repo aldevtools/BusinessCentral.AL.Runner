@@ -1338,8 +1338,10 @@ impl Session {
             Entry::Execute(start) => start,
             Entry::Print => UnshownStart::First,
         };
-        let ran = self.report_in_world(enters, |s| {
-            s.report_body(inst, schema, shows_page, None, record_ref, start)
+        let ran = self.with_type_after_report(|s| {
+            s.report_in_world(enters, |s| {
+                s.report_body(inst, schema, shows_page, None, record_ref, start)
+            })
         });
         self.report.report_running.pop();
         self.report.format_region = outer_region;

@@ -195,12 +195,12 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
-    /// A test method begins under the TransactionModel `model`. It is noted here, at the test's entry (pull request 10827, review
+    /// A test method begins under the TransactionModel `model` (`runs`: no OnBeforeTestRun skips it). It is noted here, at the test's entry (pull request 10827, review
     /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
     /// (`runner_rollback::Log::begins_auto_rollback`).
-    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
+    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel, runs: bool) {
         self.tx_model = model;
-        self.carried_type_under(model);
+        self.carried_type_under(runs.then_some(model));
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.begins_test(changes);

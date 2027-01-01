@@ -31,8 +31,13 @@ pub(crate) struct TxState {
     pub(crate) phase: transactions::TxPhase,
     /// What ran since the last Commit statement or the test method's start (`transaction_type.rs`).
     pub(crate) steps: crate::transaction_type::TxSteps,
-    /// A report without a TransactionType and a request page ran in this codeunit (`Session::note_type_at_report`).
-    pub(crate) plain_report_ran: bool,
+    /// `steps` where the outermost asserterror that runs, or ended last, began.
+    pub(crate) assert_entry_steps: crate::transaction_type::TxSteps,
+    /// The reports of the measured kind that ran in this codeunit, by object index, and whether a test method before the running
+    /// one ran it (`Session::note_type_at_report`).
+    pub(crate) plain_reports: Vec<(usize, bool)>,
+    /// What the report that starts now does to the type when it ends.
+    pub(crate) after_report: crate::transaction_type::AfterReport,
     /// `Database.CurrentTransactionType`: a member index of the TransactionType option. A session starts at 0, UpdateNoLocks,
     /// and so does the first test method of a codeunit; a later test method starts with the type the one before it left
     /// (`start_test_method`), and a Commit keeps it.
@@ -42,8 +47,11 @@ pub(crate) struct TxState {
     /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
     /// The type the last test method under TransactionModel None left, and what it rests on: such tests have a type of their
-    /// own (`Session::carried_type_under`). While one runs: the type of the test method before it.
+    /// own (`Session::carried_type_under`).
     pub(crate) none_type: (i32, crate::transaction_type::TypeOrigin),
+    /// The type when all test methods shared one and no report changed it: where `transaction_type` is the same UpdateNoLocks,
+    /// it rests on no assumption (`Session::mark_carried_type`).
+    pub(crate) one_type: i32,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
@@ -629,10 +637,13 @@ impl TxState {
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
             steps: Default::default(),
-            plain_report_ran: false,
+            assert_entry_steps: Default::default(),
+            plain_reports: Vec::new(),
+            after_report: Default::default(),
             transaction_type: 0,
             type_origin: Default::default(),
             none_type: Default::default(),
+            one_type: 0,
             test_ended: false,
             runner_tx_rolled_back: false,
             lock_timeout: true,

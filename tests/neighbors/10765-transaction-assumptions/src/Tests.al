@@ -397,6 +397,270 @@ codeunit 50110 "NB TT Commit"
         Check.TypeIs('Snapshot');
         Check.SetBack();
     end;
+
+    [Test]
+    procedure NoLocks_InsertThenGetCondition()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 101;
+        Row.Insert();
+        if Row.Get(1) then;
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_InsertThenFindSetNext()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 102;
+        Row.Insert();
+        if Row.FindSet() then
+            repeat
+            until Row.Next() = 0;
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_InsertThenCount()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 103;
+        Row.Insert();
+        if Row.Count() = 0 then;
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_InsertThenIsEmpty()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 104;
+        Row.Insert();
+        if Row.IsEmpty() then;
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_TwoInserts()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 105;
+        Row.Insert();
+        Row."Entry No." := 106;
+        Row.Insert();
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_FindFirstStatement()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row.SetRange("Entry No.", 101);
+        CurrentTransactionType(TransactionType::Snapshot);
+        Row.FindFirst();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_FindSetNext()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        if Row.FindSet() then
+            repeat
+            until Row.Next() = 0;
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_Count()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        if Row.Count() = 0 then;
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_IsEmpty()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        if Row.IsEmpty() then;
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Browse_Get()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.Get(1) then;
+        Commit();
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Browse_FindFirstStatement()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row.SetRange("Entry No.", 101);
+        CurrentTransactionType(TransactionType::Browse);
+        Row.FindFirst();
+        Commit();
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Browse_FindSetNext()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.FindSet() then
+            repeat
+            until Row.Next() = 0;
+        Commit();
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Browse_Count()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.Count() = 0 then;
+        Commit();
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Browse_IsEmpty()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.IsEmpty() then;
+        Commit();
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Report_Get()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Report);
+        if Row.Get(1) then;
+        Commit();
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Report_FindFirstStatement()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row.SetRange("Entry No.", 101);
+        CurrentTransactionType(TransactionType::Report);
+        Row.FindFirst();
+        Commit();
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Report_FindSetNext()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Report);
+        if Row.FindSet() then
+            repeat
+            until Row.Next() = 0;
+        Commit();
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Report_Count()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Report);
+        if Row.Count() = 0 then;
+        Commit();
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Report_IsEmpty()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        CurrentTransactionType(TransactionType::Report);
+        if Row.IsEmpty() then;
+        Commit();
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
 }
 
 codeunit 50111 "NB TT Next"
@@ -872,7 +1136,27 @@ codeunit 50113 "NB TT F InsertError"
         Check: Codeunit "NB TT Check";
         Row: Record "NB TT Row";
     begin
-        Row."Entry No." := 3;
+        asserterror begin
+            Row."Entry No." := 3;
+            Row.Insert();
+            Error('trapped');
+        end;
+        CurrentTransactionType(TransactionType::Update);
+        Check.TypeIs('Update');
+    end;
+}
+
+codeunit 50125 "NB TT F InsertBeforeError"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InsertBeforeError()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 4;
         Row.Insert();
         asserterror Error('trapped');
         CurrentTransactionType(TransactionType::Update);
@@ -972,6 +1256,47 @@ codeunit 50119 "NB TT AutoRollback"
         Check: Codeunit "NB TT Check";
     begin
         asserterror Commit();
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_InsertInBlock()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        asserterror begin
+            Row."Entry No." := 4;
+            Row.Insert();
+            Commit();
+        end;
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_InsertInBlockThenProcedure()
+    var
+        Check: Codeunit "NB TT Check";
+        Committer: Codeunit "NB TT Committer";
+        Row: Record "NB TT Row";
+    begin
+        asserterror begin
+            Row."Entry No." := 4;
+            Row.Insert();
+            Committer.CommitNow();
+        end;
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_GuardedCodeunitRun()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        if Codeunit.Run(Codeunit::"NB TT Committer") then;
         Check.CodeIs('TestExplicitCommitNotAllowed');
     end;
 
