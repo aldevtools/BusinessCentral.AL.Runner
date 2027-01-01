@@ -1180,3 +1180,33 @@ fn a_hidden_part_with_a_source_a_date_link_and_a_save_after_the_ask_are_refused(
         "own SaveRecord: {outcome:?}"
     );
 }
+
+/// An action that sorts `"No."` down for itself, hands the row to the part and then reads in the same trigger: the gate's
+/// reads of the parts' `Visible` expressions leave the per-field `SetAscending` in place
+/// (corpus:"SPR Tests"/Action_SetAscending_ReadInTheSameTrigger_IsDescending).
+#[test]
+fn reading_a_parts_visible_keeps_the_actions_sort_direction() {
+    let body = format!(
+        "Rec.SetAscending(\"No.\", false);\n                    {HAND_OVER}\n                    Rec.Find('-');\n                    \
+         if Rec.\"No.\" <> 'R2' then\n                        Error('ascending: %1', Rec.\"No.\");"
+    );
+    let shown = changed_in(
+        SIBLINGS,
+        LINES_LINK,
+        &format!("{LINES_LINK};\n                Visible = not LinesHidden"),
+    );
+    let shown = changed_in(
+        &shown,
+        HOST_AGR,
+        "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    var\n        LinesHidden: Boolean;\n}\n\npageextension",
+    );
+    for (label, base) in [
+        ("asking part", SIBLINGS.to_string()),
+        ("shown part", shown),
+        ("other hidden part", with_second_hidden("false")),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &with_action_in(&base, &body), SIB);
+        assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{label}");
+    }
+}

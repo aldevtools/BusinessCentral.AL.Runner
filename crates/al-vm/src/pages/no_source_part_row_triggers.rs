@@ -103,7 +103,7 @@ impl Session {
             let asking = Rc::ptr_eq(st, part);
             let control = &host_page.controls[*idx];
             if !self.measured_hidden(control, st, asking)
-                || (!asking && !matches!(self.control_visible(host, *idx), Ok(false)))
+                || (!asking && !matches!(self.visible_keeping_view(host, *idx), Ok(false)))
             {
                 return false;
             }
@@ -118,7 +118,7 @@ impl Session {
             .iter()
             .map(|(i, _)| *i)
             .chain([*asking])
-            .all(|i| matches!(self.control_visible(host, i), Ok(true)));
+            .all(|i| matches!(self.visible_keeping_view(host, i), Ok(true)));
         if visible {
             part.borrow_mut().row_trigger_ask = true;
         }
