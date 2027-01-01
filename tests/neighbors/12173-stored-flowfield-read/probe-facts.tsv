@@ -12,6 +12,3 @@ filter source table	app Normal	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptA
 calc method	CalcFields	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
 calc holder	Access Control	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
 calc caller	codeunit	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
-Get row	session user	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused
-Get table	User	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused
-Get caller	codeunit	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused

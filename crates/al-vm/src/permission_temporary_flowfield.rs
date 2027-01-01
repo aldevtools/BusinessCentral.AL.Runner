@@ -71,16 +71,20 @@ impl Session {
     }
 
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a
-    /// filter of a stored record: an app table filtering over app tables of TableType Normal, the read made by codeunit or
-    /// table code (page code answers differently by version, so it is not served).
+    /// filter of a stored record: a `sum` or `exist` FlowField of an app table over an app table of TableType Normal, the
+    /// read made by codeunit or table code (the page cells of corpus PR 2940 answered on BC 27.5 only). A FlowField in a
+    /// condition of the source rows is not measured.
     pub(crate) fn stored_filter_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let heads = self.engine.program.objects.heads();
         let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table];
-        stack.split_first().is_some_and(|(outer, inner)| {
-            outer.asked == Asked::StoredFilter
-                && inner.iter().all(|f| f.asked == Asked::SourceRow)
-                && crate::object_ids::declared_id(heads[outer.table].id).is_ok_and(|holder| holder < SYSTEM_TABLES)
-        }) && source < SYSTEM_TABLES
+        matches!(stack, [only] if only.asked == Asked::StoredFilter
+            && self.engine.program.objects[only.table]
+                .table
+                .as_ref()
+                .and_then(|t| t.fields.get(only.field))
+                .and_then(|f| f.calc.as_ref())
+                .is_some_and(|c| matches!(c.method, ir::CalcMethod::Sum | ir::CalcMethod::Exist)))
+            && source < SYSTEM_TABLES
             && self.normal_table(table)
             && self
                 .frames
@@ -98,7 +102,8 @@ impl Session {
                 !r.temporary && r.company.is_none()
             }
             && matches!(stack, [only] if only.asked == Asked::CalcFields
-                && crate::object_ids::declared_id(heads[only.table].id).is_ok_and(|holder| holder == ACCESS_CONTROL))
+                && crate::object_ids::declared_id(heads[only.table].id).is_ok_and(|holder| holder == ACCESS_CONTROL)
+                && self.is_user_name(only.table, only.field))
     }
 
     /// Whether the record call `method` on `rec` is the measured `Record.CalcFields` of one FlowField over "User" on a stored
@@ -112,36 +117,25 @@ impl Session {
             r.table as usize
         };
         let [Value::Integer(pos)] = args else { return false };
-        let calc_over_user = self.engine.program.objects[table]
-            .table
-            .as_ref()
-            .and_then(|t| t.fields.get(*pos as usize))
-            .and_then(|f| f.calc.as_ref())
-            .is_some_and(|c| self.declared_table_id(c.table) == Some(USER));
         method == RecordOp::CalcFields
             && self.declared_table_id(table) == Some(ACCESS_CONTROL)
-            && calc_over_user
+            && self.is_user_name(table, *pos as usize)
             && self.is_al_record_call(method, rec)
             && self.called_by_codeunits_only()
     }
 
-    /// Whether the record call is `User.Get` of the session user's own row by codeunit code, which BC refuses without read on
-    /// "User" (measured through the Base Application subscriber that a temporary `Access Control` insert runs,
-    /// corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused).
-    pub(crate) fn own_user_get(&self, method: RecordOp, source: u32, rec: &Rec, args: &[Value]) -> bool {
-        let heads = self.engine.program.objects.heads();
-        method == RecordOp::Get
-            && source == USER
-            && rec.borrow().company.is_none()
-            && matches!(args, [Value::Guid(sid)] if *sid == self.host.identity.user_security_id())
-            && self
-                .frames
-                .last()
-                .is_some_and(|&o| heads[o].is_kind(ir::ObjKind::Codeunit))
-    }
-
     fn declared_table_id(&self, table: usize) -> Option<u32> {
         crate::object_ids::declared_id(self.engine.program.objects.heads()[table].id).ok()
+    }
+
+    /// Whether field `pos` of table object `table` is the FlowField "User Name" (the probe measured no other one of
+    /// `Access Control` over "User").
+    fn is_user_name(&self, table: usize, pos: usize) -> bool {
+        self.engine.program.objects[table]
+            .table
+            .as_ref()
+            .and_then(|t| t.fields.get(pos))
+            .is_some_and(|f| f.name.eq_ignore_ascii_case("User Name") && f.calc.is_some())
     }
 
     fn normal_table(&self, table: usize) -> bool {
@@ -188,8 +182,13 @@ impl Session {
             Asked::RecordFilter
         } else if r.temporary {
             Asked::TemporaryHolder
-        } else {
+        } else if self
+            .declared_table_id(r.table as usize)
+            .is_some_and(|id| id < SYSTEM_TABLES)
+        {
             Asked::StoredFilter
+        } else {
+            Asked::RecordFilter
         }
     }
 }

@@ -1,13 +1,10 @@
-# gate: al-vm/src/permission_temporary_flowfield.rs, stored_filter_reads, access_control_calc_unchecked, stored_access_control_reads_user, own_user_get
+# gate: al-vm/src/permission_temporary_flowfield.rs, stored_filter_reads, access_control_calc_unchecked, stored_access_control_reads_user
 filter method	cells	Count|FindFirst
 filter caller	cells	codeunit|table
-filter CalcFormula method	rule
+filter CalcFormula method	cells	sum|exist
 filter source state	rule
 filter holder	cells	app
 filter source table	cells	app Normal
 calc method	cells	CalcFields
 calc holder	cells	Access Control
 calc caller	cells	codeunit
-Get row	cells	session user
-Get table	cells	User
-Get caller	cells	codeunit

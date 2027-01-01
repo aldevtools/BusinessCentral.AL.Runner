@@ -166,8 +166,7 @@ codeunit 95610 "Neighbor SFF Tests"
         User: Record User;
     begin
         Start();
-        asserterror User.Get(UserSecurityId());
-        Assert.ExpectedError('(TableData 2000000120 User Read: Neighbors 12173 stored FlowField read)');
+        User.Get(UserSecurityId());
         Mock.Stop();
     end;
 

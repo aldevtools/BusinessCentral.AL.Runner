@@ -1627,7 +1627,12 @@ impl Session {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { by, .. } if let Some(close) = self.extension_page_denial(access, by) => Err(close),
-            Verdict::Deny { .. } if from_al && self.access_control_calc_unchecked(method, rec, args) => {
+            Verdict::Deny { .. }
+                if from_al
+                    && self.access_control_calc_unchecked(method, rec, args)
+                    && (!self.engine.license_caps()
+                        || matches!(self.license_verdict(access, Some(object), true), Verdict::Allow)) =>
+            {
                 al_builtins::assumptions::assume(
                     al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked,
                 );
@@ -1681,10 +1686,6 @@ impl Session {
         }
         if let Some(answer) = self.system_table_read_answer(method, rec, access, indirect, by, caller) {
             return answer;
-        }
-        if access.op == Op::Read && self.own_user_get(method, access.id, rec, args) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked);
-            return self.read_denied(method, rec, args, access, indirect, by, caller);
         }
         if access.id >= 2_000_000_000 && access.id != TENANT_MEDIA {
             return refuse(
