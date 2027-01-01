@@ -1427,16 +1427,6 @@ codeunit 79704 "NB PVS Unrun Get Tests"
     end;
 
     [Test]
-    procedure ListWithRaisingOnInitAtGetRecord()
-    var
-        List: Page "NB PVS Raise List";
-    begin
-        Init();
-        List.GetRecord(Got);
-        SeenGot();
-    end;
-
-    [Test]
     procedure BlobTableMissingFields()
     var
         Card: Page "NB PVS Picture Card";
@@ -1482,6 +1472,16 @@ codeunit 79704 "NB PVS Unrun Get Tests"
         Card.GetRecord(Flow);
         Copied := Flow;
         Error('CELL %1', Copied.Cnt);
+    end;
+
+    [Test]
+    procedure ListWithRaisingOnInitAtGetRecord()
+    var
+        List: Page "NB PVS Raise List";
+    begin
+        Init();
+        List.GetRecord(Got);
+        SeenGot();
     end;
 
     local procedure Handed(var Card: Page "NB PVS Flow Card")
