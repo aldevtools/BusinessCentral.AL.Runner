@@ -249,9 +249,9 @@ fn dep_apps(dep: &str, main: &str, kind: crate::workspace::AppKind) -> Lowered {
 
 /// A list family that spans another app is served in the clauses the cells of IxMultiExtendsCrossApp.al and
 /// `BaseFromAnotherApp` of IxMultiExtends.al measure: roots of the other app in a local list, a list of the other app
-/// implemented here or extended alone by a local interface, a local list with a default member of its own. Refused: a
-/// default member in a local root, a List of the family, a chain without a list of the other app under a local list, and a
-/// root of the other app that only a local interface with one base extends.
+/// implemented here or extended alone by a local interface, a local list with a default member of its own. Served and
+/// marked, as the open probe has them: a one-base interface of the other app under a local list, and a root of the other app
+/// that only a local interface with one base extends. Refused: a default member in a local root and a List of the family.
 #[test]
 fn a_list_family_that_spans_another_app_is_served_in_the_measured_clauses_only() {
     for kind in OTHER_APP_KINDS {
@@ -269,6 +269,12 @@ fn a_list_family_that_spans_another_app_is_served_in_the_measured_clauses_only()
         let served = |main: &str| {
             let l = dep_apps(dep, main, kind);
             assert!(reasons(&l).is_empty(), "{main}: {:?}", reasons(&l));
+            assert!(!assumes(&l), "{main}");
+        };
+        let probed = |main: &str| {
+            let l = dep_apps(dep, main, kind);
+            assert!(reasons(&l).is_empty(), "{main}: {:?}", reasons(&l));
+            assert!(assumes(&l), "{main}");
         };
         // The cell's shape (IxMultiExtends.al:510-545, IxMultiExtendsCrossApp.al `TwoRootsOfOtherApp`), called through the list
         // and through the root of the other app: the other app's interface is a root, so it is served.
@@ -309,12 +315,12 @@ fn a_list_family_that_spans_another_app_is_served_in_the_measured_clauses_only()
         ] {
             served(&format!("{over} codeunit 50001 U {{ procedure Run() {body} }}"));
         }
-        refused(
+        probed(
             "interface LocC { procedure C(): Integer; } interface X extends DB, LocC { } \
              codeunit 50000 Impl implements X { procedure A(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
              codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
         );
-        refused(
+        probed(
             "interface LocC { procedure C(): Integer; } interface Y extends DTop { } interface X extends Y, LocC { } \
              codeunit 50000 Impl implements X { procedure Top(): Integer begin exit(1); end; procedure C(): Integer begin exit(2); end; } \
              codeunit 50001 U { procedure Run() var X: Interface X; I: Codeunit Impl; begin X := I; X.C(); end; }",
@@ -322,10 +328,19 @@ fn a_list_family_that_spans_another_app_is_served_in_the_measured_clauses_only()
     }
 }
 
-/// One dependency app, one test app: `served` says whether the call lowers. Each refused row differs from a cell of
-/// IxMultiExtendsCrossApp.al in one fact.
+/// How a family is answered: as the pinned corpus has it, marked as the open probe of `interface-list-of-other-app` has it,
+/// or refused.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Answer {
+    Clean,
+    Marked,
+    Refused,
+}
+
+/// One dependency app, one test app. Each row that is not `Clean` differs from a cell of IxMultiExtendsCrossApp.al in one fact.
 #[test]
-fn the_clauses_next_to_the_cross_app_cells_are_refused() {
+fn the_clauses_next_to_the_cross_app_cells_are_marked_or_refused() {
+    use Answer::{Clean, Marked, Refused};
     let dep = "interface A { procedure MA(); } interface B { procedure MB(); } interface C { procedure MC(); } ";
     let list = "interface FL extends A, B { procedure MFL(); } ";
     let (ma, mb, mc) = (
@@ -334,36 +349,73 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
         "procedure MC() begin end; ",
     );
     let (mfl, ml) = ("procedure MFL() begin end; ", "procedure ML() begin end; ");
+    let extra_roots = |before: &str, after: &str| (1..10).map(|n| format!("{before}{n}{after}")).collect::<String>();
     let root = "interface L { procedure ML(); } ";
-    // (what, the dependency's list, the test app without the user, the interface called, served)
-    let rows: Vec<(&str, String, String, &str, bool)> = vec![
+    // (what, the dependency's list, the test app without the user, the interface called, the answer)
+    let rows: Vec<(&str, String, String, &str, Answer)> = vec![
         (
             "a list of the other app",
             list.into(),
             format!("codeunit 1 I implements FL {{ {ma}{mb}{mfl} }}"),
             "FL",
-            true,
+            Clean,
         ),
         (
             "a list of three roots of the other app",
             "interface FL extends A, B, C { } ".into(),
             format!("codeunit 1 I implements FL {{ {ma}{mb}{mc} }}"),
             "FL",
-            false,
+            Marked,
+        ),
+        (
+            "a list of twelve roots of the other app",
+            format!(
+                "{} interface FL extends A, B, C, {} {{ }} ",
+                extra_roots("interface R", " { } "),
+                extra_roots("R", ", ").trim_end_matches(", ")
+            ),
+            format!("codeunit 1 I implements FL {{ {ma}{mb}{mc} }}"),
+            "FL",
+            Marked,
+        ),
+        (
+            "a list of three roots of the other app, an enum of this app",
+            "interface FL extends A, B, C { } ".into(),
+            format!(
+                "codeunit 1 I implements FL {{ {ma}{mb}{mc} }} enum 2 E implements FL {{ value(0; P) {{ Implementation = FL = I; }} }}"
+            ),
+            "FL",
+            Refused,
+        ),
+        (
+            "a list of three roots of the other app, one with a default member",
+            "interface D { procedure Def() begin end; } interface FL extends A, B, D { } ".into(),
+            format!("codeunit 1 I implements FL {{ {ma}{mb} }}"),
+            "A",
+            Refused,
+        ),
+        (
+            "a root of the other app under a local one-base interface in a local list, an enum of this app",
+            String::new(),
+            format!(
+                "{root} interface Y extends A {{ }} interface X extends Y, L {{ }} codeunit 1 I implements X {{ {ma}{ml} }} enum 2 E implements X {{ value(0; P) {{ Implementation = X = I; }} }}"
+            ),
+            "X",
+            Refused,
         ),
         (
             "a list of the other app over a list of it",
             format!("{list} interface FM extends FL, C {{ }} "),
             format!("codeunit 1 I implements FM {{ {ma}{mb}{mc}{mfl} }}"),
             "FM",
-            false,
+            Marked,
         ),
         (
             "a list of the other app beside a local root",
             list.into(),
             format!("{root} interface X extends FL, L {{ }} codeunit 1 I implements X {{ {ma}{mb}{mfl}{ml} }}"),
             "X",
-            false,
+            Marked,
         ),
         (
             "an enum of this app that implements the list of the other app",
@@ -372,14 +424,14 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 "codeunit 1 I implements FL {{ {ma}{mb}{mfl} }} enum 2 E implements FL {{ value(0; P) {{ Implementation = FL = I; }} }}"
             ),
             "FL",
-            false,
+            Refused,
         ),
         (
             "a default member in the list of the other app",
             "interface FL extends A, B { procedure Def() begin end; } ".into(),
             format!("codeunit 1 I implements FL {{ {ma}{mb} }}"),
             "A",
-            false,
+            Refused,
         ),
         (
             "a default member in a local interface over the list of the other app",
@@ -388,14 +440,14 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 "interface Y extends FL {{ procedure Def() begin end; }} codeunit 1 I implements Y {{ {ma}{mb}{mfl} }}"
             ),
             "Y",
-            false,
+            Refused,
         ),
         (
             "a default member in a root of the other app",
             "interface D { procedure MA(); procedure Def() begin end; } ".into(),
             format!("{root} interface X extends D, L {{ }} codeunit 1 I implements X {{ {ma}{ml} }}"),
             "X",
-            true,
+            Clean,
         ),
         (
             "a root with a default member also under a local interface with one base",
@@ -404,7 +456,7 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 "{root} interface X extends D, L {{ }} interface Z extends D {{ }} codeunit 1 I implements X, Z {{ {ma}{ml} }}"
             ),
             "Z",
-            false,
+            Refused,
         ),
         (
             "default members beside an enum",
@@ -413,7 +465,7 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 "{root} interface X extends D, L {{ }} codeunit 1 I implements X {{ {ma}{ml} }} enum 2 E implements X {{ value(0; P) {{ Implementation = X = I; }} }}"
             ),
             "X",
-            false,
+            Refused,
         ),
         (
             "default members in the list and in a base of the other app",
@@ -422,17 +474,22 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 "{root} interface X extends D, L {{ procedure Own() begin end; }} codeunit 1 I implements X {{ {ma}{ml} }}"
             ),
             "X",
-            false,
+            Refused,
         ),
     ];
     for kind in OTHER_APP_KINDS {
-        for (what, dep_list, main, through, served) in &rows {
+        for (what, dep_list, main, through, answer) in &rows {
             let main = format!(
                 "{main} codeunit 3 U {{ procedure Run() var V: Interface {through}; I: Codeunit I; begin V := I; V.MA(); end; }}"
             );
             let l = dep_apps(&format!("{dep}{dep_list}"), &main, kind);
             let refused = reasons(&l).iter().any(|r| r.contains("spans another app"));
-            assert_eq!(refused, !*served, "{what}: {:?}", reasons(&l));
+            let got = match refused {
+                true => Refused,
+                false if assumes(&l) => Marked,
+                false => Clean,
+            };
+            assert_eq!(got, *answer, "{what}: {:?}", reasons(&l));
             // The other reason is of a dependency's member that nothing calls.
             assert!(
                 reasons(&l).iter().all(|r| refused || r.contains("no code reached it")),
@@ -440,6 +497,32 @@ fn the_clauses_next_to_the_cross_app_cells_are_refused() {
                 reasons(&l)
             );
         }
+    }
+}
+
+/// A member with a page declared again over a root of the other app compiles (must-not-compile 3935 is the case of one app).
+/// Marked where the other app has a list, refused beside a default member, and main's clean answer where it has roots only.
+#[test]
+fn a_page_member_declared_again_over_another_app_is_marked_only_where_main_refused_it() {
+    let dep = "page 60000 Card { } interface A { procedure MA(P: Page Card); } interface B { } interface FL extends A, B { } \
+        interface C { procedure MA(P: Page Card); } interface D { procedure MA(P: Page Card); procedure Def() begin end; }";
+    for (bases, answer) in [
+        ("FL", Answer::Marked),
+        ("C, L", Answer::Clean),
+        ("D, L", Answer::Refused),
+    ] {
+        let main = format!(
+            "interface L {{ }} interface X extends {bases} {{ procedure MA(P: Page Card); }} \
+             codeunit 1 I implements X {{ procedure MA(P: Page Card) begin end; }} \
+             codeunit 3 U {{ procedure Run() var V: Interface X; I: Codeunit I; P: Page Card; begin V := I; V.MA(P); end; }}"
+        );
+        let l = dep_apps(dep, &main, crate::workspace::AppKind::Dependency);
+        let got = match reasons(&l).iter().any(|r| r.contains("spans another app")) {
+            true => Answer::Refused,
+            false if assumes(&l) => Answer::Marked,
+            false => Answer::Clean,
+        };
+        assert_eq!(got, answer, "{bases}: {:?}", reasons(&l));
     }
 }
 

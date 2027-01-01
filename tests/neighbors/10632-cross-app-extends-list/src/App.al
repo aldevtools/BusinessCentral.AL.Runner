@@ -1,7 +1,8 @@
 // Families of interfaces with a list of bases that span this app and "XL Dep". The object names start with the family:
 // Flist = a list declared in the other app, Fchain = a chain there, One/Two over = local interfaces above, Fdef = a root of the
 // other app with a default member, Own = a default member of the local list, CuH/CuF/EnH/EnF = codeunit or enum of this app (H) or
-// the other app (F) that implements. Kept: main runs these too. Refused: no corpus test measures these, main and head refuse.
+// the other app (F) that implements. Kept: main runs these too. Probed: an open probe
+// measures these. Refused: no corpus test measures these, main and head refuse.
 interface "XL ListFF X" extends "XL ListFF A", "XL ListFF B"
 {
     procedure x(): Text;
@@ -842,61 +843,7 @@ codeunit 50329 "XL OwnCallsHrootOmit I" implements "XL OwnCallsHrootOmit X"
     end;
 }
 
-codeunit 50380 "XL FlistEnFExtended K" implements "XL FlistEnFExtended FL"
-{
-    procedure fl(): Text
-    begin
-        exit('K.fl');
-    end;
-
-    procedure a(): Text
-    begin
-        exit('K.a');
-    end;
-
-    procedure b(): Text
-    begin
-        exit('K.b');
-    end;
-}
-
-enumextension 50381 "XL FlistEnFExtended Ext" extends "XL FlistEnFExtended E"
-{
-    value(1; Mine)
-    {
-        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended K";
-    }
-}
-
-codeunit 50330 "XL FlistEnH J" implements "XL FlistEnH FL"
-{
-    procedure fl(): Text
-    begin
-        exit('J.fl');
-    end;
-
-    procedure a(): Text
-    begin
-        exit('J.a');
-    end;
-
-    procedure b(): Text
-    begin
-        exit('J.b');
-    end;
-}
-
-enum 50331 "XL FlistEnH E" implements "XL FlistEnH FL"
-{
-    Extensible = false;
-
-    value(0; Plain)
-    {
-        Implementation = "XL FlistEnH FL" = "XL FlistEnH J";
-    }
-}
-
-codeunit 50332 "XL Flist3 I" implements "XL Flist3 FL"
+codeunit 50330 "XL Flist3 I" implements "XL Flist3 FL"
 {
     procedure fl(): Text
     begin
@@ -919,44 +866,6 @@ codeunit 50332 "XL Flist3 I" implements "XL Flist3 FL"
     end;
 }
 
-interface "XL OneOverFlistEnH Y" extends "XL OneOverFlistEnH FL"
-{
-    procedure y(): Text;
-}
-
-codeunit 50333 "XL OneOverFlistEnH J" implements "XL OneOverFlistEnH Y"
-{
-    procedure y(): Text
-    begin
-        exit('J.y');
-    end;
-
-    procedure fl(): Text
-    begin
-        exit('J.fl');
-    end;
-
-    procedure a(): Text
-    begin
-        exit('J.a');
-    end;
-
-    procedure b(): Text
-    begin
-        exit('J.b');
-    end;
-}
-
-enum 50334 "XL OneOverFlistEnH E" implements "XL OneOverFlistEnH Y"
-{
-    Extensible = false;
-
-    value(0; Plain)
-    {
-        Implementation = "XL OneOverFlistEnH Y" = "XL OneOverFlistEnH J";
-    }
-}
-
 interface "XL ListFlistH L"
 {
     procedure l(): Text;
@@ -967,7 +876,7 @@ interface "XL ListFlistH X" extends "XL ListFlistH FL", "XL ListFlistH L"
     procedure x(): Text;
 }
 
-codeunit 50335 "XL ListFlistH I" implements "XL ListFlistH X"
+codeunit 50331 "XL ListFlistH I" implements "XL ListFlistH X"
 {
     procedure x(): Text
     begin
@@ -995,7 +904,40 @@ codeunit 50335 "XL ListFlistH I" implements "XL ListFlistH X"
     end;
 }
 
-codeunit 50336 "XL FlistOfFlist I" implements "XL FlistOfFlist FM"
+interface "XL ListFlistF X" extends "XL ListFlistF FL", "XL ListFlistF C"
+{
+    procedure x(): Text;
+}
+
+codeunit 50332 "XL ListFlistF I" implements "XL ListFlistF X"
+{
+    procedure x(): Text
+    begin
+        exit('I.x');
+    end;
+
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure c(): Text
+    begin
+        exit('I.c');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('I.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('I.b');
+    end;
+}
+
+codeunit 50333 "XL FlistOfFlist I" implements "XL FlistOfFlist FM"
 {
     procedure fm(): Text
     begin
@@ -1023,6 +965,52 @@ codeunit 50336 "XL FlistOfFlist I" implements "XL FlistOfFlist FM"
     end;
 }
 
+codeunit 50334 "XL FlistOfOne I" implements "XL FlistOfOne FL"
+{
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure fo(): Text
+    begin
+        exit('I.fo');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('I.b');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('I.a');
+    end;
+}
+
+codeunit 50335 "XL Fdiamond I" implements "XL Fdiamond FL"
+{
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure fo(): Text
+    begin
+        exit('I.fo');
+    end;
+
+    procedure fp(): Text
+    begin
+        exit('I.fp');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('I.a');
+    end;
+}
+
 interface "XL FoneInList L"
 {
     procedure l(): Text;
@@ -1033,7 +1021,7 @@ interface "XL FoneInList X" extends "XL FoneInList FO", "XL FoneInList L"
     procedure x(): Text;
 }
 
-codeunit 50337 "XL FoneInList I" implements "XL FoneInList X"
+codeunit 50336 "XL FoneInList I" implements "XL FoneInList X"
 {
     procedure x(): Text
     begin
@@ -1071,7 +1059,7 @@ interface "XL HoneInList X" extends "XL HoneInList Y", "XL HoneInList L"
     procedure x(): Text;
 }
 
-codeunit 50338 "XL HoneInList I" implements "XL HoneInList X"
+codeunit 50337 "XL HoneInList I" implements "XL HoneInList X"
 {
     procedure x(): Text
     begin
@@ -1094,7 +1082,286 @@ codeunit 50338 "XL HoneInList I" implements "XL HoneInList X"
     end;
 }
 
-codeunit 50339 "XL FlistFdefOmit I" implements "XL FlistFdefOmit FL"
+interface "XL Hdiamond Y" extends "XL Hdiamond A"
+{
+    procedure y(): Text;
+}
+
+interface "XL Hdiamond Z" extends "XL Hdiamond A"
+{
+    procedure z(): Text;
+}
+
+interface "XL Hdiamond X" extends "XL Hdiamond Y", "XL Hdiamond Z"
+{
+    procedure x(): Text;
+}
+
+codeunit 50338 "XL Hdiamond I" implements "XL Hdiamond X"
+{
+    procedure x(): Text
+    begin
+        exit('I.x');
+    end;
+
+    procedure y(): Text
+    begin
+        exit('I.y');
+    end;
+
+    procedure z(): Text
+    begin
+        exit('I.z');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('I.a');
+    end;
+}
+
+codeunit 50339 "XL Flist12 I" implements "XL Flist12 FL"
+{
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure r0(): Text
+    begin
+        exit('I.r0');
+    end;
+
+    procedure r1(): Text
+    begin
+        exit('I.r1');
+    end;
+
+    procedure r2(): Text
+    begin
+        exit('I.r2');
+    end;
+
+    procedure r3(): Text
+    begin
+        exit('I.r3');
+    end;
+
+    procedure r4(): Text
+    begin
+        exit('I.r4');
+    end;
+
+    procedure r5(): Text
+    begin
+        exit('I.r5');
+    end;
+
+    procedure r6(): Text
+    begin
+        exit('I.r6');
+    end;
+
+    procedure r7(): Text
+    begin
+        exit('I.r7');
+    end;
+
+    procedure r8(): Text
+    begin
+        exit('I.r8');
+    end;
+
+    procedure r9(): Text
+    begin
+        exit('I.r9');
+    end;
+
+    procedure r10(): Text
+    begin
+        exit('I.r10');
+    end;
+
+    procedure r11(): Text
+    begin
+        exit('I.r11');
+    end;
+}
+
+codeunit 50380 "XL FlistEnFExtended K" implements "XL FlistEnFExtended FL"
+{
+    procedure fl(): Text
+    begin
+        exit('K.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('K.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('K.b');
+    end;
+}
+
+enumextension 50381 "XL FlistEnFExtended Ext" extends "XL FlistEnFExtended E"
+{
+    value(1; Mine)
+    {
+        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended K";
+    }
+}
+
+codeunit 50340 "XL FlistEnH J" implements "XL FlistEnH FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50341 "XL FlistEnH E" implements "XL FlistEnH FL"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL FlistEnH FL" = "XL FlistEnH J";
+    }
+}
+
+codeunit 50342 "XL Flist3EnH J" implements "XL Flist3EnH FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+
+    procedure c(): Text
+    begin
+        exit('J.c');
+    end;
+}
+
+enum 50343 "XL Flist3EnH E" implements "XL Flist3EnH FL"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL Flist3EnH FL" = "XL Flist3EnH J";
+    }
+}
+
+interface "XL HoneInListEnH L"
+{
+    procedure l(): Text;
+}
+
+interface "XL HoneInListEnH Y" extends "XL HoneInListEnH A"
+{
+    procedure y(): Text;
+}
+
+interface "XL HoneInListEnH X" extends "XL HoneInListEnH Y", "XL HoneInListEnH L"
+{
+    procedure x(): Text;
+}
+
+codeunit 50344 "XL HoneInListEnH J" implements "XL HoneInListEnH X"
+{
+    procedure x(): Text
+    begin
+        exit('J.x');
+    end;
+
+    procedure y(): Text
+    begin
+        exit('J.y');
+    end;
+
+    procedure l(): Text
+    begin
+        exit('J.l');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+}
+
+enum 50345 "XL HoneInListEnH E" implements "XL HoneInListEnH X"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL HoneInListEnH X" = "XL HoneInListEnH J";
+    }
+}
+
+interface "XL OneOverFlistEnH Y" extends "XL OneOverFlistEnH FL"
+{
+    procedure y(): Text;
+}
+
+codeunit 50346 "XL OneOverFlistEnH J" implements "XL OneOverFlistEnH Y"
+{
+    procedure y(): Text
+    begin
+        exit('J.y');
+    end;
+
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50347 "XL OneOverFlistEnH E" implements "XL OneOverFlistEnH Y"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL OneOverFlistEnH Y" = "XL OneOverFlistEnH J";
+    }
+}
+
+codeunit 50348 "XL FlistFdefOmit I" implements "XL FlistFdefOmit FL"
 {
     procedure fl(): Text
     begin
@@ -1121,7 +1388,7 @@ interface "XL OwnOverFlistOmit Y" extends "XL OwnOverFlistOmit FL"
     end;
 }
 
-codeunit 50340 "XL OwnOverFlistOmit I" implements "XL OwnOverFlistOmit Y"
+codeunit 50349 "XL OwnOverFlistOmit I" implements "XL OwnOverFlistOmit Y"
 {
     procedure y(): Text
     begin
@@ -1144,7 +1411,7 @@ codeunit 50340 "XL OwnOverFlistOmit I" implements "XL OwnOverFlistOmit Y"
     end;
 }
 
-codeunit 50341 "XL FlistOwnOmit I" implements "XL FlistOwnOmit FL"
+codeunit 50350 "XL FlistOwnOmit I" implements "XL FlistOwnOmit FL"
 {
     procedure fl(): Text
     begin
@@ -1176,7 +1443,7 @@ interface "XL HdefBesideFrootOmit X" extends "XL HdefBesideFrootOmit A", "XL Hde
     procedure x(): Text;
 }
 
-codeunit 50342 "XL HdefBesideFrootOmit I" implements "XL HdefBesideFrootOmit X"
+codeunit 50351 "XL HdefBesideFrootOmit I" implements "XL HdefBesideFrootOmit X"
 {
     procedure x(): Text
     begin
@@ -1204,7 +1471,7 @@ interface "XL FdefEnHOver X" extends "XL FdefEnHOver D", "XL FdefEnHOver L"
     procedure x(): Text;
 }
 
-codeunit 50343 "XL FdefEnHOver J" implements "XL FdefEnHOver X"
+codeunit 50352 "XL FdefEnHOver J" implements "XL FdefEnHOver X"
 {
     procedure x(): Text
     begin
@@ -1227,7 +1494,7 @@ codeunit 50343 "XL FdefEnHOver J" implements "XL FdefEnHOver X"
     end;
 }
 
-enum 50344 "XL FdefEnHOver E" implements "XL FdefEnHOver X"
+enum 50353 "XL FdefEnHOver E" implements "XL FdefEnHOver X"
 {
     Extensible = false;
 
@@ -1252,7 +1519,7 @@ interface "XL FdefOneBesideListOmit Z" extends "XL FdefOneBesideListOmit D"
     procedure z(): Text;
 }
 
-codeunit 50345 "XL FdefOneBesideListOmit I" implements "XL FdefOneBesideListOmit X"
+codeunit 50354 "XL FdefOneBesideListOmit I" implements "XL FdefOneBesideListOmit X"
 {
     procedure x(): Text
     begin
@@ -1270,7 +1537,7 @@ codeunit 50345 "XL FdefOneBesideListOmit I" implements "XL FdefOneBesideListOmit
     end;
 }
 
-codeunit 50346 "XL FdefOneBesideListOmit J" implements "XL FdefOneBesideListOmit Z"
+codeunit 50355 "XL FdefOneBesideListOmit J" implements "XL FdefOneBesideListOmit Z"
 {
     procedure z(): Text
     begin
@@ -1297,7 +1564,7 @@ interface "XL OwnAndFdefOver X" extends "XL OwnAndFdefOver D", "XL OwnAndFdefOve
     end;
 }
 
-codeunit 50347 "XL OwnAndFdefOver I" implements "XL OwnAndFdefOver X"
+codeunit 50356 "XL OwnAndFdefOver I" implements "XL OwnAndFdefOver X"
 {
     procedure x(): Text
     begin
@@ -1334,7 +1601,7 @@ interface "XL OwnCallsFrootOmit X" extends "XL OwnCallsFrootOmit A", "XL OwnCall
     end;
 }
 
-codeunit 50348 "XL OwnCallsFrootOmit I" implements "XL OwnCallsFrootOmit X"
+codeunit 50357 "XL OwnCallsFrootOmit I" implements "XL OwnCallsFrootOmit X"
 {
     procedure x(): Text
     begin
@@ -1996,7 +2263,401 @@ codeunit 50391 "XL Served Tests"
     end;
 }
 
-codeunit 50392 "XL Refused Tests"
+codeunit 50392 "XL Probed Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Flist3()
+    var
+        S: Codeunit "XL Flist3 I";
+        V: Interface "XL Flist3 FL";
+        B0: Interface "XL Flist3 A";
+        B1: Interface "XL Flist3 B";
+        B2: Interface "XL Flist3 C";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.a(), 'I.a');
+        Check(V.b(), 'I.b');
+        Check(V.c(), 'I.c');
+        Check(B0.a(), 'I.a');
+        Check(B1.b(), 'I.b');
+        Check(B2.c(), 'I.c');
+    end;
+
+    [Test]
+    procedure ListFlistH()
+    var
+        S: Codeunit "XL ListFlistH I";
+        V: Interface "XL ListFlistH X";
+        B0: Interface "XL ListFlistH FL";
+        B1: Interface "XL ListFlistH L";
+        B2: Interface "XL ListFlistH A";
+        B3: Interface "XL ListFlistH B";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        B3 := V;
+        Check(V.x(), 'I.x');
+        Check(V.fl(), 'I.fl');
+        Check(V.l(), 'I.l');
+        Check(V.a(), 'I.a');
+        Check(V.b(), 'I.b');
+        Check(B0.fl(), 'I.fl');
+        Check(B0.a(), 'I.a');
+        Check(B0.b(), 'I.b');
+        Check(B1.l(), 'I.l');
+        Check(B2.a(), 'I.a');
+        Check(B3.b(), 'I.b');
+    end;
+
+    [Test]
+    procedure ListFlistF()
+    var
+        S: Codeunit "XL ListFlistF I";
+        V: Interface "XL ListFlistF X";
+        B0: Interface "XL ListFlistF FL";
+        B1: Interface "XL ListFlistF C";
+        B2: Interface "XL ListFlistF A";
+        B3: Interface "XL ListFlistF B";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        B3 := V;
+        Check(V.x(), 'I.x');
+        Check(V.fl(), 'I.fl');
+        Check(V.c(), 'I.c');
+        Check(V.a(), 'I.a');
+        Check(V.b(), 'I.b');
+        Check(B0.fl(), 'I.fl');
+        Check(B0.a(), 'I.a');
+        Check(B0.b(), 'I.b');
+        Check(B1.c(), 'I.c');
+        Check(B2.a(), 'I.a');
+        Check(B3.b(), 'I.b');
+    end;
+
+    [Test]
+    procedure FlistOfFlist()
+    var
+        S: Codeunit "XL FlistOfFlist I";
+        V: Interface "XL FlistOfFlist FM";
+        B0: Interface "XL FlistOfFlist FL";
+        B1: Interface "XL FlistOfFlist C";
+        B2: Interface "XL FlistOfFlist A";
+        B3: Interface "XL FlistOfFlist B";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        B3 := V;
+        Check(V.fm(), 'I.fm');
+        Check(V.fl(), 'I.fl');
+        Check(V.c(), 'I.c');
+        Check(V.a(), 'I.a');
+        Check(V.b(), 'I.b');
+        Check(B0.fl(), 'I.fl');
+        Check(B0.a(), 'I.a');
+        Check(B0.b(), 'I.b');
+        Check(B1.c(), 'I.c');
+        Check(B2.a(), 'I.a');
+        Check(B3.b(), 'I.b');
+    end;
+
+    [Test]
+    procedure FlistOfOne()
+    var
+        S: Codeunit "XL FlistOfOne I";
+        V: Interface "XL FlistOfOne FL";
+        B0: Interface "XL FlistOfOne FO";
+        B1: Interface "XL FlistOfOne B";
+        B2: Interface "XL FlistOfOne A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.fo(), 'I.fo');
+        Check(V.b(), 'I.b');
+        Check(V.a(), 'I.a');
+        Check(B0.fo(), 'I.fo');
+        Check(B0.a(), 'I.a');
+        Check(B1.b(), 'I.b');
+        Check(B2.a(), 'I.a');
+    end;
+
+    [Test]
+    procedure Fdiamond()
+    var
+        S: Codeunit "XL Fdiamond I";
+        V: Interface "XL Fdiamond FL";
+        B0: Interface "XL Fdiamond FO";
+        B1: Interface "XL Fdiamond FP";
+        B2: Interface "XL Fdiamond A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.fo(), 'I.fo');
+        Check(V.fp(), 'I.fp');
+        Check(V.a(), 'I.a');
+        Check(B0.fo(), 'I.fo');
+        Check(B0.a(), 'I.a');
+        Check(B1.fp(), 'I.fp');
+        Check(B1.a(), 'I.a');
+        Check(B2.a(), 'I.a');
+    end;
+
+    [Test]
+    procedure FoneInList()
+    var
+        S: Codeunit "XL FoneInList I";
+        V: Interface "XL FoneInList X";
+        B0: Interface "XL FoneInList FO";
+        B1: Interface "XL FoneInList L";
+        B2: Interface "XL FoneInList A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.x(), 'I.x');
+        Check(V.fo(), 'I.fo');
+        Check(V.l(), 'I.l');
+        Check(V.a(), 'I.a');
+        Check(B0.fo(), 'I.fo');
+        Check(B0.a(), 'I.a');
+        Check(B1.l(), 'I.l');
+        Check(B2.a(), 'I.a');
+    end;
+
+    [Test]
+    procedure HoneInList()
+    var
+        S: Codeunit "XL HoneInList I";
+        V: Interface "XL HoneInList X";
+        B0: Interface "XL HoneInList Y";
+        B1: Interface "XL HoneInList L";
+        B2: Interface "XL HoneInList A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.x(), 'I.x');
+        Check(V.y(), 'I.y');
+        Check(V.l(), 'I.l');
+        Check(V.a(), 'I.a');
+        Check(B0.y(), 'I.y');
+        Check(B0.a(), 'I.a');
+        Check(B1.l(), 'I.l');
+        Check(B2.a(), 'I.a');
+    end;
+
+    [Test]
+    procedure Hdiamond()
+    var
+        S: Codeunit "XL Hdiamond I";
+        V: Interface "XL Hdiamond X";
+        B0: Interface "XL Hdiamond Y";
+        B1: Interface "XL Hdiamond Z";
+        B2: Interface "XL Hdiamond A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.x(), 'I.x');
+        Check(V.y(), 'I.y');
+        Check(V.z(), 'I.z');
+        Check(V.a(), 'I.a');
+        Check(B0.y(), 'I.y');
+        Check(B0.a(), 'I.a');
+        Check(B1.z(), 'I.z');
+        Check(B1.a(), 'I.a');
+        Check(B2.a(), 'I.a');
+    end;
+
+    [Test]
+    procedure Flist3CuF()
+    var
+        S: Codeunit "XL Flist3CuF I";
+        V: Interface "XL Flist3CuF FL";
+        B0: Interface "XL Flist3CuF A";
+        B1: Interface "XL Flist3CuF B";
+        B2: Interface "XL Flist3CuF C";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.a(), 'I.a');
+        Check(V.b(), 'I.b');
+        Check(V.c(), 'I.c');
+        Check(B0.a(), 'I.a');
+        Check(B1.b(), 'I.b');
+        Check(B2.c(), 'I.c');
+    end;
+
+    [Test]
+    procedure Flist3EnF()
+    var
+        S: Enum "XL Flist3EnF E";
+        V: Interface "XL Flist3EnF FL";
+        B0: Interface "XL Flist3EnF A";
+        B1: Interface "XL Flist3EnF B";
+        B2: Interface "XL Flist3EnF C";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.fl(), 'J.fl');
+        Check(V.a(), 'J.a');
+        Check(V.b(), 'J.b');
+        Check(V.c(), 'J.c');
+        Check(B0.a(), 'J.a');
+        Check(B1.b(), 'J.b');
+        Check(B2.c(), 'J.c');
+    end;
+
+    [Test]
+    procedure Flist12()
+    var
+        S: Codeunit "XL Flist12 I";
+        V: Interface "XL Flist12 FL";
+        B0: Interface "XL Flist12 R0";
+        B1: Interface "XL Flist12 R1";
+        B2: Interface "XL Flist12 R2";
+        B3: Interface "XL Flist12 R3";
+        B4: Interface "XL Flist12 R4";
+        B5: Interface "XL Flist12 R5";
+        B6: Interface "XL Flist12 R6";
+        B7: Interface "XL Flist12 R7";
+        B8: Interface "XL Flist12 R8";
+        B9: Interface "XL Flist12 R9";
+        B10: Interface "XL Flist12 R10";
+        B11: Interface "XL Flist12 R11";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        B3 := V;
+        B4 := V;
+        B5 := V;
+        B6 := V;
+        B7 := V;
+        B8 := V;
+        B9 := V;
+        B10 := V;
+        B11 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.r0(), 'I.r0');
+        Check(V.r1(), 'I.r1');
+        Check(V.r2(), 'I.r2');
+        Check(V.r3(), 'I.r3');
+        Check(V.r4(), 'I.r4');
+        Check(V.r5(), 'I.r5');
+        Check(V.r6(), 'I.r6');
+        Check(V.r7(), 'I.r7');
+        Check(V.r8(), 'I.r8');
+        Check(V.r9(), 'I.r9');
+        Check(V.r10(), 'I.r10');
+        Check(V.r11(), 'I.r11');
+        Check(B0.r0(), 'I.r0');
+        Check(B1.r1(), 'I.r1');
+        Check(B2.r2(), 'I.r2');
+        Check(B3.r3(), 'I.r3');
+        Check(B4.r4(), 'I.r4');
+        Check(B5.r5(), 'I.r5');
+        Check(B6.r6(), 'I.r6');
+        Check(B7.r7(), 'I.r7');
+        Check(B8.r8(), 'I.r8');
+        Check(B9.r9(), 'I.r9');
+        Check(B10.r10(), 'I.r10');
+        Check(B11.r11(), 'I.r11');
+    end;
+
+    [Test]
+    procedure Flist12CuF()
+    var
+        S: Codeunit "XL Flist12CuF I";
+        V: Interface "XL Flist12CuF FL";
+        B0: Interface "XL Flist12CuF R0";
+        B1: Interface "XL Flist12CuF R1";
+        B2: Interface "XL Flist12CuF R2";
+        B3: Interface "XL Flist12CuF R3";
+        B4: Interface "XL Flist12CuF R4";
+        B5: Interface "XL Flist12CuF R5";
+        B6: Interface "XL Flist12CuF R6";
+        B7: Interface "XL Flist12CuF R7";
+        B8: Interface "XL Flist12CuF R8";
+        B9: Interface "XL Flist12CuF R9";
+        B10: Interface "XL Flist12CuF R10";
+        B11: Interface "XL Flist12CuF R11";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        B3 := V;
+        B4 := V;
+        B5 := V;
+        B6 := V;
+        B7 := V;
+        B8 := V;
+        B9 := V;
+        B10 := V;
+        B11 := V;
+        Check(V.fl(), 'I.fl');
+        Check(V.r0(), 'I.r0');
+        Check(V.r1(), 'I.r1');
+        Check(V.r2(), 'I.r2');
+        Check(V.r3(), 'I.r3');
+        Check(V.r4(), 'I.r4');
+        Check(V.r5(), 'I.r5');
+        Check(V.r6(), 'I.r6');
+        Check(V.r7(), 'I.r7');
+        Check(V.r8(), 'I.r8');
+        Check(V.r9(), 'I.r9');
+        Check(V.r10(), 'I.r10');
+        Check(V.r11(), 'I.r11');
+        Check(B0.r0(), 'I.r0');
+        Check(B1.r1(), 'I.r1');
+        Check(B2.r2(), 'I.r2');
+        Check(B3.r3(), 'I.r3');
+        Check(B4.r4(), 'I.r4');
+        Check(B5.r5(), 'I.r5');
+        Check(B6.r6(), 'I.r6');
+        Check(B7.r7(), 'I.r7');
+        Check(B8.r8(), 'I.r8');
+        Check(B9.r9(), 'I.r9');
+        Check(B10.r10(), 'I.r10');
+        Check(B11.r11(), 'I.r11');
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+codeunit 50393 "XL Refused Tests"
 {
     Subtype = Test;
 
@@ -2055,25 +2716,48 @@ codeunit 50392 "XL Refused Tests"
     end;
 
     [Test]
-    procedure Flist3()
+    procedure Flist3EnH()
     var
-        S: Codeunit "XL Flist3 I";
-        V: Interface "XL Flist3 FL";
-        B0: Interface "XL Flist3 A";
-        B1: Interface "XL Flist3 B";
-        B2: Interface "XL Flist3 C";
+        S: Enum "XL Flist3EnH E";
+        V: Interface "XL Flist3EnH FL";
+        B0: Interface "XL Flist3EnH A";
+        B1: Interface "XL Flist3EnH B";
+        B2: Interface "XL Flist3EnH C";
     begin
         V := S;
         B0 := V;
         B1 := V;
         B2 := V;
-        Check(V.fl(), 'I.fl');
-        Check(V.a(), 'I.a');
-        Check(V.b(), 'I.b');
-        Check(V.c(), 'I.c');
-        Check(B0.a(), 'I.a');
-        Check(B1.b(), 'I.b');
-        Check(B2.c(), 'I.c');
+        Check(V.fl(), 'J.fl');
+        Check(V.a(), 'J.a');
+        Check(V.b(), 'J.b');
+        Check(V.c(), 'J.c');
+        Check(B0.a(), 'J.a');
+        Check(B1.b(), 'J.b');
+        Check(B2.c(), 'J.c');
+    end;
+
+    [Test]
+    procedure HoneInListEnH()
+    var
+        S: Enum "XL HoneInListEnH E";
+        V: Interface "XL HoneInListEnH X";
+        B0: Interface "XL HoneInListEnH Y";
+        B1: Interface "XL HoneInListEnH L";
+        B2: Interface "XL HoneInListEnH A";
+    begin
+        V := S;
+        B0 := V;
+        B1 := V;
+        B2 := V;
+        Check(V.x(), 'J.x');
+        Check(V.y(), 'J.y');
+        Check(V.l(), 'J.l');
+        Check(V.a(), 'J.a');
+        Check(B0.y(), 'J.y');
+        Check(B0.a(), 'J.a');
+        Check(B1.l(), 'J.l');
+        Check(B2.a(), 'J.a');
     end;
 
     [Test]
@@ -2098,108 +2782,6 @@ codeunit 50392 "XL Refused Tests"
         Check(B0.b(), 'J.b');
         Check(B1.a(), 'J.a');
         Check(B2.b(), 'J.b');
-    end;
-
-    [Test]
-    procedure ListFlistH()
-    var
-        S: Codeunit "XL ListFlistH I";
-        V: Interface "XL ListFlistH X";
-        B0: Interface "XL ListFlistH FL";
-        B1: Interface "XL ListFlistH L";
-        B2: Interface "XL ListFlistH A";
-        B3: Interface "XL ListFlistH B";
-    begin
-        V := S;
-        B0 := V;
-        B1 := V;
-        B2 := V;
-        B3 := V;
-        Check(V.x(), 'I.x');
-        Check(V.fl(), 'I.fl');
-        Check(V.l(), 'I.l');
-        Check(V.a(), 'I.a');
-        Check(V.b(), 'I.b');
-        Check(B0.fl(), 'I.fl');
-        Check(B0.a(), 'I.a');
-        Check(B0.b(), 'I.b');
-        Check(B1.l(), 'I.l');
-        Check(B2.a(), 'I.a');
-        Check(B3.b(), 'I.b');
-    end;
-
-    [Test]
-    procedure FlistOfFlist()
-    var
-        S: Codeunit "XL FlistOfFlist I";
-        V: Interface "XL FlistOfFlist FM";
-        B0: Interface "XL FlistOfFlist FL";
-        B1: Interface "XL FlistOfFlist C";
-        B2: Interface "XL FlistOfFlist A";
-        B3: Interface "XL FlistOfFlist B";
-    begin
-        V := S;
-        B0 := V;
-        B1 := V;
-        B2 := V;
-        B3 := V;
-        Check(V.fm(), 'I.fm');
-        Check(V.fl(), 'I.fl');
-        Check(V.c(), 'I.c');
-        Check(V.a(), 'I.a');
-        Check(V.b(), 'I.b');
-        Check(B0.fl(), 'I.fl');
-        Check(B0.a(), 'I.a');
-        Check(B0.b(), 'I.b');
-        Check(B1.c(), 'I.c');
-        Check(B2.a(), 'I.a');
-        Check(B3.b(), 'I.b');
-    end;
-
-    [Test]
-    procedure FoneInList()
-    var
-        S: Codeunit "XL FoneInList I";
-        V: Interface "XL FoneInList X";
-        B0: Interface "XL FoneInList FO";
-        B1: Interface "XL FoneInList L";
-        B2: Interface "XL FoneInList A";
-    begin
-        V := S;
-        B0 := V;
-        B1 := V;
-        B2 := V;
-        Check(V.x(), 'I.x');
-        Check(V.fo(), 'I.fo');
-        Check(V.l(), 'I.l');
-        Check(V.a(), 'I.a');
-        Check(B0.fo(), 'I.fo');
-        Check(B0.a(), 'I.a');
-        Check(B1.l(), 'I.l');
-        Check(B2.a(), 'I.a');
-    end;
-
-    [Test]
-    procedure HoneInList()
-    var
-        S: Codeunit "XL HoneInList I";
-        V: Interface "XL HoneInList X";
-        B0: Interface "XL HoneInList Y";
-        B1: Interface "XL HoneInList L";
-        B2: Interface "XL HoneInList A";
-    begin
-        V := S;
-        B0 := V;
-        B1 := V;
-        B2 := V;
-        Check(V.x(), 'I.x');
-        Check(V.y(), 'I.y');
-        Check(V.l(), 'I.l');
-        Check(V.a(), 'I.a');
-        Check(B0.y(), 'I.y');
-        Check(B0.a(), 'I.a');
-        Check(B1.l(), 'I.l');
-        Check(B2.a(), 'I.a');
     end;
 
     [Test]

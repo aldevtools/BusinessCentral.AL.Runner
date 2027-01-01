@@ -403,107 +403,6 @@ interface "XL OwnCallsHrootOmit A"
     procedure a(): Text;
 }
 
-interface "XL FlistEnFExtended A"
-{
-    procedure a(): Text;
-}
-
-interface "XL FlistEnFExtended B"
-{
-    procedure b(): Text;
-}
-
-interface "XL FlistEnFExtended FL" extends "XL FlistEnFExtended A", "XL FlistEnFExtended B"
-{
-    procedure fl(): Text;
-}
-
-codeunit 50405 "XL FlistEnFExtended J" implements "XL FlistEnFExtended FL"
-{
-    procedure fl(): Text
-    begin
-        exit('J.fl');
-    end;
-
-    procedure a(): Text
-    begin
-        exit('J.a');
-    end;
-
-    procedure b(): Text
-    begin
-        exit('J.b');
-    end;
-}
-
-enum 50406 "XL FlistEnFExtended E" implements "XL FlistEnFExtended FL"
-{
-    Extensible = true;
-
-    value(0; Plain)
-    {
-        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended J";
-    }
-}
-
-interface "XL FlistEnFTwoListed A"
-{
-    procedure a(): Text;
-}
-
-interface "XL FlistEnFTwoListed B"
-{
-    procedure b(): Text;
-}
-
-interface "XL FlistEnFTwoListed FL" extends "XL FlistEnFTwoListed A", "XL FlistEnFTwoListed B"
-{
-    procedure fl(): Text;
-}
-
-codeunit 50407 "XL FlistEnFTwoListed J" implements "XL FlistEnFTwoListed FL"
-{
-    procedure fl(): Text
-    begin
-        exit('J.fl');
-    end;
-
-    procedure a(): Text
-    begin
-        exit('J.a');
-    end;
-
-    procedure b(): Text
-    begin
-        exit('J.b');
-    end;
-}
-
-enum 50408 "XL FlistEnFTwoListed E" implements "XL FlistEnFTwoListed FL", "XL FlistEnFTwoListed A"
-{
-    Extensible = false;
-
-    value(0; Plain)
-    {
-        Implementation = "XL FlistEnFTwoListed FL" = "XL FlistEnFTwoListed J", "XL FlistEnFTwoListed A" = "XL FlistEnFTwoListed J";
-    }
-}
-
-interface "XL FlistEnH A"
-{
-    procedure a(): Text;
-}
-
-interface "XL FlistEnH B"
-{
-    procedure b(): Text;
-}
-
-interface "XL FlistEnH FL" extends "XL FlistEnH A", "XL FlistEnH B"
-{
-    procedure fl(): Text;
-}
-
 interface "XL Flist3 A"
 {
     procedure a(): Text;
@@ -524,21 +423,6 @@ interface "XL Flist3 FL" extends "XL Flist3 A", "XL Flist3 B", "XL Flist3 C"
     procedure fl(): Text;
 }
 
-interface "XL OneOverFlistEnH A"
-{
-    procedure a(): Text;
-}
-
-interface "XL OneOverFlistEnH B"
-{
-    procedure b(): Text;
-}
-
-interface "XL OneOverFlistEnH FL" extends "XL OneOverFlistEnH A", "XL OneOverFlistEnH B"
-{
-    procedure fl(): Text;
-}
-
 interface "XL ListFlistH A"
 {
     procedure a(): Text;
@@ -550,6 +434,26 @@ interface "XL ListFlistH B"
 }
 
 interface "XL ListFlistH FL" extends "XL ListFlistH A", "XL ListFlistH B"
+{
+    procedure fl(): Text;
+}
+
+interface "XL ListFlistF A"
+{
+    procedure a(): Text;
+}
+
+interface "XL ListFlistF B"
+{
+    procedure b(): Text;
+}
+
+interface "XL ListFlistF C"
+{
+    procedure c(): Text;
+}
+
+interface "XL ListFlistF FL" extends "XL ListFlistF A", "XL ListFlistF B"
 {
     procedure fl(): Text;
 }
@@ -579,6 +483,46 @@ interface "XL FlistOfFlist FM" extends "XL FlistOfFlist FL", "XL FlistOfFlist C"
     procedure fm(): Text;
 }
 
+interface "XL FlistOfOne A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistOfOne B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistOfOne FO" extends "XL FlistOfOne A"
+{
+    procedure fo(): Text;
+}
+
+interface "XL FlistOfOne FL" extends "XL FlistOfOne FO", "XL FlistOfOne B"
+{
+    procedure fl(): Text;
+}
+
+interface "XL Fdiamond A"
+{
+    procedure a(): Text;
+}
+
+interface "XL Fdiamond FO" extends "XL Fdiamond A"
+{
+    procedure fo(): Text;
+}
+
+interface "XL Fdiamond FP" extends "XL Fdiamond A"
+{
+    procedure fp(): Text;
+}
+
+interface "XL Fdiamond FL" extends "XL Fdiamond FO", "XL Fdiamond FP"
+{
+    procedure fl(): Text;
+}
+
 interface "XL FoneInList A"
 {
     procedure a(): Text;
@@ -592,6 +536,446 @@ interface "XL FoneInList FO" extends "XL FoneInList A"
 interface "XL HoneInList A"
 {
     procedure a(): Text;
+}
+
+interface "XL Hdiamond A"
+{
+    procedure a(): Text;
+}
+
+interface "XL Flist3CuF A"
+{
+    procedure a(): Text;
+}
+
+interface "XL Flist3CuF B"
+{
+    procedure b(): Text;
+}
+
+interface "XL Flist3CuF C"
+{
+    procedure c(): Text;
+}
+
+interface "XL Flist3CuF FL" extends "XL Flist3CuF A", "XL Flist3CuF B", "XL Flist3CuF C"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50405 "XL Flist3CuF I" implements "XL Flist3CuF FL"
+{
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('I.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('I.b');
+    end;
+
+    procedure c(): Text
+    begin
+        exit('I.c');
+    end;
+}
+
+interface "XL Flist3EnF A"
+{
+    procedure a(): Text;
+}
+
+interface "XL Flist3EnF B"
+{
+    procedure b(): Text;
+}
+
+interface "XL Flist3EnF C"
+{
+    procedure c(): Text;
+}
+
+interface "XL Flist3EnF FL" extends "XL Flist3EnF A", "XL Flist3EnF B", "XL Flist3EnF C"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50406 "XL Flist3EnF J" implements "XL Flist3EnF FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+
+    procedure c(): Text
+    begin
+        exit('J.c');
+    end;
+}
+
+enum 50407 "XL Flist3EnF E" implements "XL Flist3EnF FL"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL Flist3EnF FL" = "XL Flist3EnF J";
+    }
+}
+
+interface "XL Flist12 R0"
+{
+    procedure r0(): Text;
+}
+
+interface "XL Flist12 R1"
+{
+    procedure r1(): Text;
+}
+
+interface "XL Flist12 R2"
+{
+    procedure r2(): Text;
+}
+
+interface "XL Flist12 R3"
+{
+    procedure r3(): Text;
+}
+
+interface "XL Flist12 R4"
+{
+    procedure r4(): Text;
+}
+
+interface "XL Flist12 R5"
+{
+    procedure r5(): Text;
+}
+
+interface "XL Flist12 R6"
+{
+    procedure r6(): Text;
+}
+
+interface "XL Flist12 R7"
+{
+    procedure r7(): Text;
+}
+
+interface "XL Flist12 R8"
+{
+    procedure r8(): Text;
+}
+
+interface "XL Flist12 R9"
+{
+    procedure r9(): Text;
+}
+
+interface "XL Flist12 R10"
+{
+    procedure r10(): Text;
+}
+
+interface "XL Flist12 R11"
+{
+    procedure r11(): Text;
+}
+
+interface "XL Flist12 FL" extends "XL Flist12 R0", "XL Flist12 R1", "XL Flist12 R2", "XL Flist12 R3", "XL Flist12 R4", "XL Flist12 R5", "XL Flist12 R6", "XL Flist12 R7", "XL Flist12 R8", "XL Flist12 R9", "XL Flist12 R10", "XL Flist12 R11"
+{
+    procedure fl(): Text;
+}
+
+interface "XL Flist12CuF R0"
+{
+    procedure r0(): Text;
+}
+
+interface "XL Flist12CuF R1"
+{
+    procedure r1(): Text;
+}
+
+interface "XL Flist12CuF R2"
+{
+    procedure r2(): Text;
+}
+
+interface "XL Flist12CuF R3"
+{
+    procedure r3(): Text;
+}
+
+interface "XL Flist12CuF R4"
+{
+    procedure r4(): Text;
+}
+
+interface "XL Flist12CuF R5"
+{
+    procedure r5(): Text;
+}
+
+interface "XL Flist12CuF R6"
+{
+    procedure r6(): Text;
+}
+
+interface "XL Flist12CuF R7"
+{
+    procedure r7(): Text;
+}
+
+interface "XL Flist12CuF R8"
+{
+    procedure r8(): Text;
+}
+
+interface "XL Flist12CuF R9"
+{
+    procedure r9(): Text;
+}
+
+interface "XL Flist12CuF R10"
+{
+    procedure r10(): Text;
+}
+
+interface "XL Flist12CuF R11"
+{
+    procedure r11(): Text;
+}
+
+interface "XL Flist12CuF FL" extends "XL Flist12CuF R0", "XL Flist12CuF R1", "XL Flist12CuF R2", "XL Flist12CuF R3", "XL Flist12CuF R4", "XL Flist12CuF R5", "XL Flist12CuF R6", "XL Flist12CuF R7", "XL Flist12CuF R8", "XL Flist12CuF R9", "XL Flist12CuF R10", "XL Flist12CuF R11"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50408 "XL Flist12CuF I" implements "XL Flist12CuF FL"
+{
+    procedure fl(): Text
+    begin
+        exit('I.fl');
+    end;
+
+    procedure r0(): Text
+    begin
+        exit('I.r0');
+    end;
+
+    procedure r1(): Text
+    begin
+        exit('I.r1');
+    end;
+
+    procedure r2(): Text
+    begin
+        exit('I.r2');
+    end;
+
+    procedure r3(): Text
+    begin
+        exit('I.r3');
+    end;
+
+    procedure r4(): Text
+    begin
+        exit('I.r4');
+    end;
+
+    procedure r5(): Text
+    begin
+        exit('I.r5');
+    end;
+
+    procedure r6(): Text
+    begin
+        exit('I.r6');
+    end;
+
+    procedure r7(): Text
+    begin
+        exit('I.r7');
+    end;
+
+    procedure r8(): Text
+    begin
+        exit('I.r8');
+    end;
+
+    procedure r9(): Text
+    begin
+        exit('I.r9');
+    end;
+
+    procedure r10(): Text
+    begin
+        exit('I.r10');
+    end;
+
+    procedure r11(): Text
+    begin
+        exit('I.r11');
+    end;
+}
+
+interface "XL FlistEnFExtended A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistEnFExtended B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistEnFExtended FL" extends "XL FlistEnFExtended A", "XL FlistEnFExtended B"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50409 "XL FlistEnFExtended J" implements "XL FlistEnFExtended FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50410 "XL FlistEnFExtended E" implements "XL FlistEnFExtended FL"
+{
+    Extensible = true;
+
+    value(0; Plain)
+    {
+        Implementation = "XL FlistEnFExtended FL" = "XL FlistEnFExtended J";
+    }
+}
+
+interface "XL FlistEnFTwoListed A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistEnFTwoListed B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistEnFTwoListed FL" extends "XL FlistEnFTwoListed A", "XL FlistEnFTwoListed B"
+{
+    procedure fl(): Text;
+}
+
+codeunit 50411 "XL FlistEnFTwoListed J" implements "XL FlistEnFTwoListed FL"
+{
+    procedure fl(): Text
+    begin
+        exit('J.fl');
+    end;
+
+    procedure a(): Text
+    begin
+        exit('J.a');
+    end;
+
+    procedure b(): Text
+    begin
+        exit('J.b');
+    end;
+}
+
+enum 50412 "XL FlistEnFTwoListed E" implements "XL FlistEnFTwoListed FL", "XL FlistEnFTwoListed A"
+{
+    Extensible = false;
+
+    value(0; Plain)
+    {
+        Implementation = "XL FlistEnFTwoListed FL" = "XL FlistEnFTwoListed J", "XL FlistEnFTwoListed A" = "XL FlistEnFTwoListed J";
+    }
+}
+
+interface "XL FlistEnH A"
+{
+    procedure a(): Text;
+}
+
+interface "XL FlistEnH B"
+{
+    procedure b(): Text;
+}
+
+interface "XL FlistEnH FL" extends "XL FlistEnH A", "XL FlistEnH B"
+{
+    procedure fl(): Text;
+}
+
+interface "XL Flist3EnH A"
+{
+    procedure a(): Text;
+}
+
+interface "XL Flist3EnH B"
+{
+    procedure b(): Text;
+}
+
+interface "XL Flist3EnH C"
+{
+    procedure c(): Text;
+}
+
+interface "XL Flist3EnH FL" extends "XL Flist3EnH A", "XL Flist3EnH B", "XL Flist3EnH C"
+{
+    procedure fl(): Text;
+}
+
+interface "XL HoneInListEnH A"
+{
+    procedure a(): Text;
+}
+
+interface "XL OneOverFlistEnH A"
+{
+    procedure a(): Text;
+}
+
+interface "XL OneOverFlistEnH B"
+{
+    procedure b(): Text;
+}
+
+interface "XL OneOverFlistEnH FL" extends "XL OneOverFlistEnH A", "XL OneOverFlistEnH B"
+{
+    procedure fl(): Text;
 }
 
 interface "XL FlistFdefOmit D"

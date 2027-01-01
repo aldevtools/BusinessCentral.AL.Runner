@@ -8,32 +8,64 @@
 //! `this_call_reaches`, `multi_extends_builtin`, `multi_extends_foreach`, `multi_extends_into_variant`.
 //!
 //! A family that spans two apps is served when each `extends` clause of it is one the cells of IxMultiExtendsCrossApp.al
-//! (and IxMultiExtends.al `BaseFromAnotherApp`) measure (`family_pinned`: `extends_clause_pinned`, `defaults_pinned`,
-//! `implementers_pinned`). A call or an assignment that passes several of these clauses is a chain of measured steps, so
+//! (and IxMultiExtends.al `BaseFromAnotherApp`) measure (`family_measured`: `extends_clause_pinned`, `defaults_pinned`,
+//! `implementers_pinned`), and, marked, when the clauses are ones of the open probe (`extends_clause_probed`, assumption
+//! `interface-list-of-other-app`). A call or an assignment that passes several of these clauses is a chain of measured steps, so
 //! depth is not judged. The shapes that header lists as not measured are refused, and so is every other clause.
 //! "Another app" is another app id, whatever the kinds of the two apps (two apps passed as APP are two apps).
 use super::*;
 
+/// How a family with a list of bases is known: by the pinned corpus, by the open probe of assumption
+/// `interface-list-of-other-app`, or not at all.
+enum Measured {
+    Pinned,
+    Probed,
+    No,
+}
+
 impl<'a> Lowerer<'a> {
-    /// Refuses the family of interface `iface` when it is one with a list of bases that `family_pinned` does not hold for.
+    /// Refuses the family of interface `iface` when it is one with a list of bases that is not measured (`family_measured`),
+    /// and marks the statement when only the open probe measures it.
     pub(crate) fn gate_multi_extends(&self, iface: usize) -> L<()> {
-        if self.ws.interface_multi_extends(iface) && !self.family_pinned(iface) {
-            return Err(format!(
-                "interface \"{}\" is in a family with a list of bases that spans another app beyond the measured shapes: not measured (IxMultiExtendsCrossApp.al)",
-                self.ws.objects[iface].name
-            ));
+        if !self.ws.interface_multi_extends(iface) {
+            return Ok(());
+        }
+        match self.family_measured(iface) {
+            Measured::Pinned => {}
+            Measured::Probed => self.assume(al_builtins::assumptions::Assumption::InterfaceListOfOtherApp),
+            Measured::No => {
+                return Err(format!(
+                    "interface \"{}\" is in a family with a list of bases that spans another app beyond the measured shapes: not measured (IxMultiExtendsCrossApp.al)",
+                    self.ws.objects[iface].name
+                ));
+            }
         }
         Ok(())
     }
 
-    /// Whether the connected family (`connected_family`) of interface `iface` is a shape the corpus measures. The home app is
-    /// the app of the object being lowered, which must be a workspace app.
-    fn family_pinned(&self, iface: usize) -> bool {
+    /// What is known of the connected family (`connected_family`) of interface `iface`. The home app is the app of the object
+    /// being lowered, which must be a workspace app. Default members are measured beside pinned clauses only.
+    fn family_measured(&self, iface: usize) -> Measured {
         let reach = self.connected_family(iface);
-        self.ws.is_workspace(self.oi)
-            && reach.iter().all(|&k| self.extends_clause_pinned(k, &reach))
-            && self.defaults_pinned(&reach)
-            && self.implementers_pinned(&reach)
+        let pinned = reach.iter().all(|&k| self.extends_clause_pinned(k, &reach));
+        let has_defaults = || reach.iter().any(|&k| self.ws.interface_has_default_member(k));
+        if !self.ws.is_workspace(self.oi) || !self.defaults_pinned(&reach) || !self.implementers_pinned(&reach, pinned)
+        {
+            return Measured::No;
+        }
+        // The pinned corpus has no member with a page declared again. Where the other app has roots only and nothing has a
+        // default member, main ran it unmarked, and the probe gives main's answer.
+        let page_again = || {
+            (has_defaults() || reach.iter().any(|&k| self.foreign_derived(k)))
+                && crate::alcodes::interface_extends::declares_page_member_again(self.ws, &reach)
+        };
+        if pinned && !page_again() {
+            Measured::Pinned
+        } else if !has_defaults() && reach.iter().all(|&k| self.extends_clause_probed(k)) {
+            Measured::Probed
+        } else {
+            Measured::No
+        }
     }
 
     /// Whether object `k` is of the app of the object being lowered.
@@ -46,13 +78,19 @@ impl<'a> Lowerer<'a> {
         !self.of_home(k) && !self.ws.interface_direct_bases(k).is_empty()
     }
 
-    /// Whether the `extends` clause of interface `k` of the family `reach` is a measured one.
+    /// Whether the open probe measures the `extends` clause of interface `k`: any number of bases, each a root, a list or a
+    /// one-base interface. The clause of an interface of the other app names interfaces of that app.
+    fn extends_clause_probed(&self, k: usize) -> bool {
+        let bases = self.ws.interface_direct_bases(k);
+        self.of_home(k) || bases.iter().all(|&b| self.ws.objects[b].app == self.ws.objects[k].app)
+    }
+
+    /// Whether the `extends` clause of interface `k` of the family `reach` is one the pinned corpus has.
     fn extends_clause_pinned(&self, k: usize, reach: &[usize]) -> bool {
         let bases = self.ws.interface_direct_bases(k);
         let own_app = |b: usize| self.ws.objects[b].app == self.ws.objects[k].app;
         if self.of_home(k) {
-            // A list or chain of the other app is extended alone (`LocalExtendsListOfOtherApp`), never beside another
-            // base. Roots of the other app and interfaces of the home app stand in any list (`TwoRootsOfOtherApp`,
+            // A list or chain of the other app is a direct base alone (`LocalExtendsListOfOtherApp`). Roots of the other app and interfaces of the home app stand in any list (`TwoRootsOfOtherApp`,
             // `OneRootUnderTwoLists`, `LocalInterfaceBelowList`, `LocalBaseIsList`).
             return bases.len() == 1 || !bases.iter().any(|&b| self.foreign_derived(b));
         }
@@ -99,13 +137,14 @@ impl<'a> Lowerer<'a> {
     /// Whether the objects that implement the interfaces of the family `reach` are of the measured app and kind. The lists
     /// of the home app are implemented there. With a list of the other app, a codeunit of the home app, or a codeunit or an
     /// enum of the other app implements (`ListOfOtherApp_CodeunitOfOtherApp`, `ListOfOtherApp_EnumOfOtherApp`); beside
-    /// default members only a codeunit of the home app does.
-    fn implementers_pinned(&self, reach: &[usize]) -> bool {
+    /// default members only a codeunit of the home app does. `pinned`: every `extends` clause of the family is pinned; the
+    /// open probe has the same implementers as a list of the other app.
+    fn implementers_pinned(&self, reach: &[usize], pinned: bool) -> bool {
         let implementers = |k: usize| self.ws.implementers_of(&self.ws.objects[k].name).iter().copied();
         let spans = reach.iter().any(|&k| !self.of_home(k));
         let defaults = spans && reach.iter().any(|&k| self.ws.interface_has_default_member(k));
         let foreign_list = reach.iter().any(|&k| self.foreign_derived(k));
-        if !defaults && !foreign_list {
+        if pinned && !defaults && !foreign_list {
             return reach
                 .iter()
                 .filter(|&&k| self.ws.interface_direct_bases(k).len() >= 2)

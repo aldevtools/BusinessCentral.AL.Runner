@@ -51,13 +51,15 @@ fn judged(ws: &Workspace, i: usize, closure: &[usize]) -> bool {
     ws.interface_multi_extends(i) || !closure.iter().any(|&k| ws.is_dependency(k))
 }
 
-/// A procedure as the interface rules compare it: its lower-case name and its parameters, each the type as text without
-/// blanks, in lower case, with a `var:` prefix for a `var` parameter (case 3902: `var` and non-`var` are two signatures).
+/// A procedure as the interface rules compare it: its lower-case name and its parameters, each a `param_key` with a `var:`
+/// prefix for a `var` parameter (case 3902: `var` and non-`var` are two signatures).
 #[derive(Clone, PartialEq)]
 struct Sig {
     name: String,
     declared_as: String,
     params: Vec<String>,
+    /// A parameter is a page or an array of pages.
+    takes_page: bool,
 }
 
 fn type_key(t: Option<ast::TypeRef>) -> String {
@@ -73,43 +75,57 @@ fn type_key(t: Option<ast::TypeRef>) -> String {
     .unwrap_or_default()
 }
 
-/// Whether procedure `a` of interface `i` and `b` of interface `j` have one name and one list of parameter types. Between a
-/// dependency app and another app only plain value types compare: the text of an object type may name two objects.
-fn same_signature(ws: &Workspace, (i, a): (usize, &Sig), (j, b): (usize, &Sig)) -> bool {
-    const PLAIN: [&str; 14] = [
-        "biginteger",
-        "boolean",
-        "byte",
-        "char",
-        "code",
-        "date",
-        "datetime",
-        "decimal",
-        "duration",
-        "guid",
-        "integer",
-        "text",
-        "time",
-        "variant",
-    ];
-    let plain = |p: &String| {
-        let t = p.strip_prefix("var:").unwrap_or(p);
-        PLAIN.contains(&t.split('[').next().unwrap_or(t))
+/// The parameter type `t`, written in a file of app `app`, as the compiler compares it: an object type by the object it names
+/// (by name, by number, in any case: cases 3931, 3932, 3935), `List`, `Dictionary` and `array` by their element types, any
+/// other type as its text (case 3930). An object that `file` does not see is known only inside its app.
+fn param_key(ws: &Workspace, file: usize, t: &ast::TypeRef) -> String {
+    let name = t.type_name().to_lowercase();
+    let args = t.type_args();
+    if !args.is_empty() {
+        let args: Vec<String> = args.iter().map(|a| param_key(ws, file, a)).collect();
+        return format!("{name}{:?} of {}", t.size_args(), args.join(", "));
+    }
+    let kind = match name.as_str() {
+        "record" => Some(ObjKind::Table),
+        "enum" => Some(ObjKind::Enum),
+        "testpage" => Some(ObjKind::Page),
+        "testrequestpage" => Some(ObjKind::Report),
+        _ => ObjKind::from_type_name(&name),
     };
-    let types_are_one = ws.objects[i].app == ws.objects[j].app || !(ws.is_dependency(i) || ws.is_dependency(j));
-    a.name == b.name && a.params == b.params && (types_are_one || a.params.iter().all(plain))
+    let text = type_key(Some(t.clone()));
+    match kind.map(|k| ws.resolve_ref(file, k, &t.object_name_parts())) {
+        Some(Resolution::Found(o)) => format!("{name} {o}{}", if t.is_temporary() { " temporary" } else { "" }),
+        Some(_) => format!("{text} in app {}", ws.files[file].app),
+        None => text,
+    }
+}
+
+/// Whether procedures `a` and `b` have one name and one list of parameter types.
+fn same_signature(a: &Sig, b: &Sig) -> bool {
+    a.name == b.name && a.params == b.params
 }
 
 fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
+    let file = ws.objects[i].file;
     ast::routines_in(ws.object_ast(i).syntax())
         .into_iter()
-        .map(|r| Sig {
-            name: r.name().to_lowercase(),
-            declared_as: r.name(),
-            params: r
-                .params()
-                .map(|p| format!("{}{}", if p.is_var() { "var:" } else { "" }, type_key(p.type_ref())))
-                .collect(),
+        .map(|r| {
+            let types: Vec<(bool, Option<ast::TypeRef>)> = r.params().map(|p| (p.is_var(), p.type_ref())).collect();
+            Sig {
+                name: r.name().to_lowercase(),
+                declared_as: r.name(),
+                params: types
+                    .iter()
+                    .map(|(var, t)| {
+                        let key = t.as_ref().map(|t| param_key(ws, file, t)).unwrap_or_default();
+                        format!("{}{key}", if *var { "var:" } else { "" })
+                    })
+                    .collect(),
+                takes_page: types.iter().flat_map(|(_, t)| t).any(|t| {
+                    let element = t.type_args().pop();
+                    element.as_ref().unwrap_or(t).type_name().eq_ignore_ascii_case("page")
+                }),
+            }
         })
         .collect()
 }
@@ -191,14 +207,33 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
     same_in_two_bases(ws, oi, &direct, &closure, at, out);
 }
 
-/// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types.
+/// Whether interface `b`, a base of interface `i`, hides from the compiler that `i` declares its member `mine` again: a member
+/// with a `Page` parameter, and `b` of another app (corpus:"LT IW CrossApp Wide
+/// Test"/RootOfOtherApp_MemberWithPageDeclaredAgain runs it; in one app it is case 3935).
+fn hidden_by_page(ws: &Workspace, i: usize, mine: &Sig, b: usize) -> bool {
+    mine.takes_page && ws.objects[b].app != ws.objects[i].app
+}
+
+/// Whether an interface of `family` declares a member of a base again that only `hidden_by_page` lets compile.
+pub(crate) fn declares_page_member_again(ws: &Workspace, family: &[usize]) -> bool {
+    family.iter().any(|&i| {
+        let own = signatures(ws, i);
+        own.iter().filter(|m| m.takes_page).any(|m| {
+            ws.interface_bases(i)
+                .into_iter()
+                .filter(|&b| hidden_by_page(ws, i, m, b))
+                .any(|b| signatures(ws, b).iter().any(|s| same_signature(m, s)))
+        })
+    })
+}
+
+/// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types
+/// (but see `hidden_by_page`).
 fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
     let file = ws.objects[oi].file;
     for mine in signatures(ws, oi) {
         let hit = closure.iter().find(|&&b| {
-            signatures(ws, b)
-                .iter()
-                .any(|s| same_signature(ws, (oi, &mine), (b, s)))
+            !hidden_by_page(ws, oi, &mine, b) && signatures(ws, b).iter().any(|s| same_signature(&mine, s))
         });
         if let Some(&b) = hit {
             push(
@@ -237,7 +272,7 @@ fn same_in_two_bases(
                     e != d
                         && !bases_of_d.contains(&e)
                         && !ws.interface_bases(e).contains(&d)
-                        && signatures(ws, e).iter().any(|t| same_signature(ws, (d, &s), (e, t)))
+                        && signatures(ws, e).iter().any(|t| same_signature(&s, t))
                 })
                 .map(|e| (s, e))
         });
