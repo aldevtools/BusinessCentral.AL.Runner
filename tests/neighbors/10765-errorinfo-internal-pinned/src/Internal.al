@@ -5,6 +5,9 @@
 // Same_*: a property written with the value it has; Restored_*: written with another value and back),
 // the Before_* tests write a property twice, or raise one another way, before its first use;
 // the Passed_* tests go on with the variable that was given to the collected error;
+// Default_*: a property written once with the value a fresh one has; AfterRaise_*: raised, then a property written, then used again;
+// Order_*: built in another way than the pinned tests do; Returned_*: a returned one in other scopes or used twice; Read_*: its other
+// properties;
 // the Held_* tests raise or collect one while the scope holds other errors.
 dotnet
 {
@@ -3256,5 +3259,1618 @@ codeunit 78662 "EIN Tests"
         EI.Collectible(false);
         asserterror Error(EI);
         Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Default_Title_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Title_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Title_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Title_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Title_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Title_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Title('');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_ControlName_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.ControlName('');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_TableId_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.TableId(0);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_FieldNo_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.FieldNo(0);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_PageNo_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.PageNo(0);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DetailedMessage_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_DataClassification_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DataClassification(DataClassification::CustomerContent);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Verbosity_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Verbosity(Verbosity::Error);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Message_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Message_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Message_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Message_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Default_Message_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Default_Message_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DataClassification_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DataClassification(DataClassification::SystemMetadata);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Verbosity_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Verbosity(Verbosity::Warning);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_DetailedMessage_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Message_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure AfterRaise_Nothing_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        asserterror Error(EI);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_Create_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_Create_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_Create_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_Create_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_Create_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_Create_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI := ErrorInfo.Create('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_MessageLast_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.ErrorType(ErrorType::Internal);
+        EI.Message('m');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_DetailLast_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.DetailedMessage('d');
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_Raise()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_Object()
+    var
+        EI: ErrorInfo;
+        Exc: DotNet EinExc;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(false);
+        asserterror Error(EI);
+        Exc := GetLastErrorObject();
+        Check(S.Shape(Exc.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_Collected()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_EndOfScope()
+    var
+        EI: ErrorInfo;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        asserterror S.Leave(EI);
+        Check(S.Shape(GetLastErrorText()), '\ bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_CollectedAgain()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.Collect(EI);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Order_CollectibleFirst_TestField()
+    var
+        EI: ErrorInfo;
+        C: ErrorInfo;
+    begin
+        EI.Collectible(true);
+        EI.Message('m');
+        EI.ErrorType(ErrorType::Internal);
+        EI.Collectible(true);
+        C := S.CollectTestField(EI);
+        Check(S.Shape(C.Message), 'LF bare');
+    end;
+
+    [Test]
+    procedure Returned_Held_Collected()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C := S.CollectHeld('C', C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Returned_Held_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Collectible(false);
+        asserterror C := S.CollectHeld('C', C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Returned_Second_CollectedAgain()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectHeld('C', S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C := S.Collect(C);
+        Check(S.Shape(C.Message) + '|' + Format(S.IdOf(C.Message) = Id), 'LF bare|Yes');
+    end;
+
+    [Test]
+    procedure Returned_Second_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.CollectHeld('C', S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Collectible(false);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Returned_Twice_Raise()
+    var
+        C: ErrorInfo;
+        Id: Text;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Id := S.IdOf(C.Message);
+        C.Collectible(false);
+        asserterror Error(C);
+        asserterror Error(C);
+        Check(S.Shape(GetLastErrorText()) + '|' + Format(S.IdOf(GetLastErrorText()) = Id), '\ bare|No');
+    end;
+
+    [Test]
+    procedure Read_Returned_DetailedMessage()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.Collect(S.Build(2, true));
+        Check(C.DetailedMessage, 'd');
+    end;
+
+    [Test]
+    procedure Read_Returned_Title()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.Collect(S.Build(0, true));
+        Check(C.Title, '');
+    end;
+
+    [Test]
+    procedure Read_Returned_DataClassification()
+    var
+        C: ErrorInfo;
+    begin
+        C := S.Collect(S.Build(4, true));
+        Check(Format(C.DataClassification), 'SystemMetadata');
+    end;
+
+    [Test]
+    procedure Read_Raised_Title()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Build(0, false);
+        asserterror Error(EI);
+        Check(EI.Title, '');
     end;
 }
