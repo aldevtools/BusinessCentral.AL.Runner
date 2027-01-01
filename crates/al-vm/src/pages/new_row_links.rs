@@ -180,12 +180,18 @@ pub(super) fn call_keeps_started_rows(
     field_read: bool,
 ) -> bool {
     use PageMethod as M;
-    let read = field_read || matches!(m, M::AssertEquals | M::Caption | M::Previous | M::Visible | M::Enabled | M::Editable);
+    let read = field_read
+        || matches!(
+            m,
+            M::AssertEquals | M::Caption | M::Previous | M::Visible | M::Enabled | M::Editable
+        );
     if !matches!(host, Some(ir::PageType::Document | ir::PageType::Card)) {
         return read;
     }
-    read || matches!(m, M::First | M::Next | M::New | M::DrillDown | M::Lookup | M::AssistEdit | M::Invoke)
-        || (!factbox && matches!(m, M::Last | M::SetValue | M::Value | M::Filter))
+    read || matches!(
+        m,
+        M::First | M::Next | M::New | M::DrillDown | M::Lookup | M::AssistEdit | M::Invoke
+    ) || (!factbox && matches!(m, M::Last | M::SetValue | M::Value | M::Filter))
 }
 
 fn is_blank(value: &Value, ty: &RtType) -> bool {
