@@ -1,5 +1,5 @@
 # key	entry
-NHE Round Tests::EditNewFailedInsertPartAction	REFUSED a failed insert of the host's new row before an action of its part
+NHE Round Tests::EditNewFailedInsertPartAction	REFUSED a failed insert of the host's new row before a call on its part
 NHE Round Tests::EditNewHostActionThenClose	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 2952, corpus PR 3171)
 NHE Round Tests::EditNewKey	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 2952, corpus PR 3171)
 NHE Round Tests::EditNewPartAction	ASSUMED host-new-empty-part,ran-after-refused-step (corpus PR 2952, corpus PR 3171)

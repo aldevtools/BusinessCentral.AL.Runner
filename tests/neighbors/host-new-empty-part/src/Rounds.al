@@ -192,6 +192,52 @@ page 54721 "NHE Doc NewOnly"
 }
 
 // Every test ends with Error(<trace>), so a trace that the head changes, or gives where main refuses, shows as a difference.
+page 54730 "NHE Lines Find"
+{
+    PageType = ListPart;
+    SourceTable = "NHE Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NHE Log";
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('p.F:' + Which + '/x=' + xRec."Host No.");
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('p.C:' + Rec."Host No." + '/x=' + xRec."Host No.");
+    end;
+}
+
+page 54731 "NHE Doc Find"
+{
+    PageType = Document;
+    SourceTable = "NHE Host";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NHE Lines Find") { ApplicationArea = All; SubPageLink = "Host No." = field("No."); }
+        }
+    }
+}
+
 codeunit 54703 "NHE Round Tests"
 {
     Subtype = Test;
@@ -199,6 +245,37 @@ codeunit 54703 "NHE Round Tests"
 
     var
         Log: Codeunit "NHE Log";
+
+    [Test]
+    procedure EditSecondNewAfterActionThenKey()
+    var
+        P: TestPage "NHE Doc Act";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.New();
+        P.Look.Invoke();
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
+        Stop();
+    end;
+
+    [Test]
+    procedure EditGoToKeyFindPartNew()
+    var
+        P: TestPage "NHE Doc Find";
+    begin
+        Init(true);
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.New();
+        Log.Add('|');
+        P."No.".SetValue('D1');
+        P.Close();
+        Stop();
+    end;
 
     local procedure Init(Stored: Boolean)
     var

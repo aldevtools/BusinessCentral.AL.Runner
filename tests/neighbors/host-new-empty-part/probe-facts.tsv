@@ -143,3 +143,7 @@ part shows a row before New	false	corpus-pr3190:"HNPA Tests"/List_GF_KPA_E
 part shows a row before New	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
 host key typed before a part action	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
 host key typed before a part action	true	corpus-pr3190:"HNPA Tests"/Sheet_T_KPA_L
+host went to a key before New()	false	corpus-pr3190:"HNPA Tests"/List_T_PA_E
+host went to a key before New()	true	standalone DO_FC_empty
+earlier New() of the same host	false	corpus-pr3190:"HNPA Tests"/List_T_PA_L
+earlier New() of the same host	true	standalone M_Doc_ProcNewKey

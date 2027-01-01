@@ -46,3 +46,5 @@ page driver	no-shape	client session: not measured, the gate does not read it
 part page extension and subscriber entries	no-shape	present: not measured, the gate does not read it
 test move off the row of New()	no-shape	First|Last|Next|Previous|SetFilter|GoToKey|GoToRecord|Find*Field: keeps main's answer, the gate does not serve it (issue 12803)
 host key typed before a part action	cells	false|true
+host went to a key before New()	cells	false|true
+earlier New() of the same host	cells	false|true
