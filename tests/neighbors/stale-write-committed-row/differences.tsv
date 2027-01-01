@@ -1,0 +1,12 @@
+# key	entry
+SWN Tests::Control_Get_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::FindFirst_60Rows_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::FindSet_60Rows_NoNext_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::Next_OneStep_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::Next_TwoSteps_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::Next_2_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::Next_FromGet_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::RecordRefGetBySystemId_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Tests::ReadAfterWriteOfOtherTable_Changed	ASSUMED stale-write-after-free-read (corpus PR 3180)
+SWN Seeded Tests::A_InstallSeededRow_Changed	ASSUMED stale-write-after-free-read (standalone run on 28.5; no corpus case)
+SWN Tests::CardSave_Changed	ASSUMED close-save-error-page-types,stale-write-after-free-read,testpage-row-reread (corpus PR 3180)

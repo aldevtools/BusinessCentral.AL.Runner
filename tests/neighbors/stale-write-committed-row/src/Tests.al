@@ -380,20 +380,6 @@ codeunit 50121 "SWN Tests"
     end;
 
     [Test]
-    procedure RenameWithOnRename_Kept()
-    var
-        A: Record "SWN Trig";
-        B: Record "SWN Trig";
-    begin
-        Cells.Seed(2);
-        B.Get('A');
-        A.Get('A');
-        A.N += 1;
-        A.Modify();
-        B.Rename('Z');
-    end;
-
-    [Test]
     procedure ReadAfterWriteOfOtherTable_Changed()
     var
         T: Record "SWN Trig";
@@ -412,7 +398,7 @@ codeunit 50121 "SWN Tests"
     [Test]
     procedure CardSave_Changed()
     var
-        P: TestPage "SWN Card";
+        P: TestPage "SWN Card Plain";
     begin
         Cells.Seed(2);
         P.OpenEdit();
@@ -482,14 +468,29 @@ codeunit 50121 "SWN Tests"
     procedure CardRunByCodeSave_Kept()
     begin
         Cells.Seed(2);
-        Page.Run(Page::"SWN Card");
+        Page.Run(Page::"SWN Card Plain");
     end;
 
     [PageHandler]
-    procedure CardHandler(var P: TestPage "SWN Card")
+    procedure CardHandler(var P: TestPage "SWN Card Plain")
     begin
         Cells.AWrite('A');
         P.N.SetValue(99);
         P.Close();
+    end;
+
+    // Last: main and head refuse it, and every test after a refused one is flagged.
+    [Test]
+    procedure RenameWithOnRename_Kept()
+    var
+        A: Record "SWN Trig";
+        B: Record "SWN Trig";
+    begin
+        Cells.Seed(2);
+        B.Get('A');
+        A.Get('A');
+        A.N += 1;
+        A.Modify();
+        B.Rename('Z');
     end;
 }

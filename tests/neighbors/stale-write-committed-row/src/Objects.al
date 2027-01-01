@@ -209,6 +209,21 @@ codeunit 50113 "SWN Cells"
     end;
 }
 
+// The measured page: a Card with no code and no part.
+page 50121 "SWN Card Plain"
+{
+    PageType = Card;
+    SourceTable = "SWN Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(N; Rec.N) { }
+        }
+    }
+}
+
 page 50116 "SWN List"
 {
     PageType = List;
