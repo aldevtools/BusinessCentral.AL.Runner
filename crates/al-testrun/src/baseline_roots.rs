@@ -394,6 +394,36 @@ impl RootRun<'_> {
     }
 }
 
+impl RootRun<'_> {
+    /// Installs the apps of `roots[from..]`, which a company recipe installs after the company is built: `group` is
+    /// that group, `held` what stays not installed beside it.
+    pub fn install_late_apps(
+        &mut self,
+        session: &mut Session,
+        from: usize,
+        (view, group, held): (&crate::install::InstallView, BTreeSet<u32>, BTreeSet<u32>),
+        at_point: &mut crate::install_orders::AtPoint,
+    ) {
+        let apps = self.roots[from..]
+            .iter()
+            .map(|r| self.lowered.program.objects[r.0].app)
+            .collect::<BTreeSet<_>>();
+        let group = crate::install_orders::InstallGroup {
+            view,
+            group,
+            held,
+            apps: apps.into_iter().collect(),
+        };
+        let mut inst = DependencyInstalls {
+            from,
+            to: self.roots.len(),
+            partner: false,
+            run: self,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
+}
+
 /// The roots `roots[from..to]` of a group of dependency apps, for `install_orders::install_group`.
 pub(crate) struct DependencyInstalls<'r, 'a> {
     pub run: &'r mut RootRun<'a>,

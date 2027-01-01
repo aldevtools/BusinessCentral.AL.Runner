@@ -259,10 +259,14 @@ fn a_login_between_two_steps_of_a_company_recipe() {
         outcome(&apps, Some(recipe()))
     };
     // One that stores the same at each login, and again after the last step.
-    let anew = "IsolatedStorage.Set('Stage', 'between') end; if C.Get('MORE') then begin IsolatedStorage.Set('Stage', 'done')";
+    let anew =
+        "IsolatedStorage.Set('Stage', 'between') end; if C.Get('MORE') then begin IsolatedStorage.Set('Stage', 'done')";
     assert_eq!(got(anew, "done"), Outcome::Pass);
     // What it stores only between the steps is not in the run's own data: no login of the run was there.
-    assert_not_run(&got("IsolatedStorage.Set('Stage', 'between')", "between"), "only between");
+    assert_not_run(
+        &got("IsolatedStorage.Set('Stage', 'between')", "between"),
+        "only between",
+    );
     let counts = "if IsolatedStorage.Contains('Seen') then IsolatedStorage.Set('Again', '1')
         else IsolatedStorage.Set('Seen', '1')";
     assert_not_run(&got(counts, ""), "between two steps");
@@ -272,7 +276,8 @@ fn a_login_between_two_steps_of_a_company_recipe() {
 #[test]
 fn a_recipe_on_another_server_kind() {
     let got = |environment| {
-        let login = "if C.Get('BUILT') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
+        let login =
+            "if C.Get('BUILT') then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');";
         let (partner, main) = (partner("", login), reads("ready"));
         let apps: [App; 2] = [
             ("main", &[PARTNER_ID, "dep"], "Microsoft", true, &main),

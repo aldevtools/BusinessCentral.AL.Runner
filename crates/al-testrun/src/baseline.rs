@@ -497,20 +497,7 @@ pub(crate) fn run_with_points(
         k += 1;
     }
     if let Some(from) = late_from {
-        let apps = roots[from..].iter().map(|r| objs[r.0].app).collect::<BTreeSet<_>>();
-        let group = crate::install_orders::InstallGroup {
-            view: &view,
-            group: late_group,
-            held: under_test,
-            apps: apps.into_iter().collect(),
-        };
-        let mut inst = crate::baseline_roots::DependencyInstalls {
-            run: &mut st,
-            from,
-            to: roots.len(),
-            partner: false,
-        };
-        crate::install_orders::install_group(&mut session, &group, &mut inst, &mut at_point);
+        st.install_late_apps(&mut session, from, (&view, late_group, under_test), &mut at_point);
     }
     let ran = st.roots_ran();
     let steps_built = st.steps_built;
