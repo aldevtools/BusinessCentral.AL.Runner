@@ -152,6 +152,10 @@ impl Session {
             if without {
                 let filtered = !self.page_rec(&part).borrow().filters.is_empty();
                 let rows = self.view_row_count(&part)?;
+                // Rows in its view, shown or not: the part is no longer one that had none since the open.
+                if rows > 0 {
+                    part.borrow_mut().provider_empty_since_open = false;
+                }
                 found.push(PartWithoutRow {
                     control,
                     rows,
