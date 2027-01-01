@@ -162,6 +162,7 @@ impl Session {
         t.trapped_run = run;
         t.action_run = None;
         t.trapped_set_record = given;
+        t.trapped_lookup = from.borrow().lookup;
     }
 }
 

@@ -4,6 +4,8 @@
 //! `settle_after_action`).
 
 use super::empty_after_action::SettledRow;
+use super::forced_close_events::{ForcedClose, GoneRowRule};
+use super::state::ActionRoute;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -36,10 +38,36 @@ impl Session {
     /// Whether the rule for the row a modal page left by an action covers page `st` after the running action: a measured page
     /// whose filters and marks the action left alone. Every other one keeps `settle_after_action` and the close before the rule.
     fn left_row_rule(&self, st: &St) -> bool {
-        self.left_row_page(st)
-            && self.modal_record_rule(st)
-            && !Self::shows_marked_view(st)
-            && !self.view_changed_by_action(st)
+        self.left_row_page(st) && self.modal_record_rule(st) && self.view_left_alone(st)
+    }
+
+    /// Whether page `st` shows no marked view and the running action changed neither its filters nor its marks.
+    fn view_left_alone(&self, st: &St) -> bool {
+        !Self::shows_marked_view(st) && !self.view_changed_by_action(st)
+    }
+
+    /// Whether `Page.RunModal(Id, Rec)` as a value hands back the row its Card closed on, where `left_row_rule` does not cover the
+    /// page because it has a part: the OnAction deleted the shown row of the database, left Rec on it, and the page closed on
+    /// another row, with the parts of `kept_row_parts`. With a close event subscriber: a ListPart by
+    /// corpus-pr3248:"GVR_Given Row Close"/CardWithListPart, a CardPart by corpus-pr3220:"GVR_Given Row Close"/CardWithCardPart.
+    /// Without one: corpus-pr3248:"GVR_Given Row Close"/CardWithListPartWithoutSubscribers and
+    /// corpus-pr3248:"GVR_Given Row Close"/CardWithCardPartWithoutSubscribers.
+    /// A page that reads rows in triggers, or whose action changed the view, is not measured here and leaves the caller's record.
+    fn hands_back_row_closed_on(&self, st: &St, rule: GoneRowRule) -> bool {
+        let run = {
+            let s = st.borrow();
+            Self::static_run_modal(&s)
+                && !s.statement_run
+                && !s.parts.is_empty()
+                && s.action_route == ActionRoute::OnAction
+                && s.gone_closed_on_row
+        };
+        run && rule == GoneRowRule::MovesOn
+            && self.modal_rule(st)
+            && self.kept_row_parts(st)
+            && !self.has_own_repeater(st)
+            && !self.runs_record_triggers(st)
+            && self.view_left_alone(st)
     }
 
     /// The running action called `CurrPage.SaveRecord()` and asked for no Update.
@@ -192,24 +220,23 @@ impl Session {
     /// The close of a Card whose row an action deleted, or whose view it left empty. The caller of a modal Card gets what a Cancel
     /// hands back there, or the row the Card moved to, and the action of a page that closes itself, where `left_row_rule` covers it.
     pub(super) fn card_closes_itself(&mut self, st: &St) -> Result<(), Signal> {
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        if parts
-            .iter()
-            .any(|c| self.declares(c, "onclosepage") || self.declares(c, "onqueryclosepage"))
-        {
-            return unsupported("a card closed by a deleted row whose parts declare close triggers (not pinned)");
-        }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
         let one_record = Self::reads_one_record(page_type) && self.left_row_rule(st);
-        // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same.
-        let measured = one_record && !st.borrow().statement_run;
         let mut left = None;
         let mut closes_on = None;
         let rec = self.page_rec(st);
         let stored = self.stored_row(&rec)?;
         let still_stored = stored.is_some();
-        if one_record && !self.page_view_has_rows(st) {
+        let rule = self.gone_row_rule(st, still_stored);
+        let (rule, given) = self.given_row_rule(st, rule)?;
+        let keeps_row = rule == GoneRowRule::KeepsRow;
+        // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same. A modal
+        // page that keeps the deleted row hands it back, also one over a temporary table (cells M_BT_*, G_NT_*, L_CT_*).
+        let measured = (one_record || keeps_row && st.borrow().modal) && !st.borrow().statement_run;
+        if keeps_row {
+            left = measured.then(|| given.as_ref().unwrap_or(&rec).borrow().fields.clone());
+        } else if given.is_none() && one_record && !self.page_view_has_rows(st) {
             let own_record = std::mem::take(&mut st.borrow_mut().own_set_record);
             let typable = self.line_to_type_in(st, page_type)?;
             closes_on = match stored.filter(|_| self.reads_by_key(st, page_type, typable)) {
@@ -230,15 +257,30 @@ impl Session {
         match closes_on {
             // The close triggers see the record the caller gets (matrix `record-after-close`, codeunits CQ).
             Some(fields) => rec.borrow_mut().fields = fields,
-            None => self.rec_after_forced_close(st)?,
+            None => self.rec_after_forced_close(st, rule)?,
+        }
+        if let Some(given) = &given {
+            self.read_given_row(st, given)?;
         }
         // Before the rule a Card whose row is still stored stayed open, so its close code ran when the handler had ended.
         if (still_stored || not_blank) && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        self.card_query_close_before_forced_close(st)?;
-        self.page_trigger(st, "onclosepage", vec![])?;
-        if measured {
+        let raised = match self.run_forced_close_code(st, rule)? {
+            ForcedClose::Stays => return Ok(()),
+            ForcedClose::Closes => None,
+            ForcedClose::Raised(error) => {
+                // The error ends the action: no read follows that would use the mark.
+                st.borrow_mut().gone_closed_on_row = false;
+                Some(error)
+            }
+        };
+        let by_part = !measured && self.hands_back_row_closed_on(st, rule);
+        // A page without a subscriber raises no event, so the hand-back carries the id itself.
+        if by_part {
+            assume(Assumption::ForcedCloseEvents);
+        }
+        if measured || by_part {
             let shown = rec.borrow().fields.clone();
             let used = Self::static_run_modal(&st.borrow());
             let action = self.close_action(st, "Close");
@@ -260,15 +302,15 @@ impl Session {
                 s.selection = Some(fields.into_vec());
             }
             s.result = Some(action);
+        } else if self.answers_after_moving_on(st, rule) {
+            let action = self.close_action(st, "Close");
+            if self.action_seen(st) {
+                assume(Assumption::ForcedCloseEvents);
+            }
+            st.borrow_mut().result = Some(action);
         }
         self.mark_closed(st);
-        // The close is left as the last error, code PageCloseRequest with no text; Invoke itself returns (corpus master
-        // 97c29f86, corpus:"LT Y17 SR Tests"/PgSave_ActionDeletesEditedRow_Card `invoke|code`).
-        self.replace_last_error(al_builtins::native::AlError {
-            message: String::new(),
-            code: "PageCloseRequest".into(),
-            ..Default::default()
-        });
-        Ok(())
+        self.note_page_close_request();
+        raised.map_or(Ok(()), Err)
     }
 }
