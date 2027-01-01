@@ -14,3 +14,9 @@ part area	cells	content
 page extensions	cells	none
 earlier open on a Document or ListPlus	rule
 earlier open on the Card host	cells	one
+part repeaters	cells	1
+part field property Visible = false	cells	none|set
+part field binding	cells	field of Rec|Rec.Name + text
+part field triggers	cells	none|OnValidate
+host controls that are no parts, Document and ListPlus	cells	fields|system parts, control add-in and others
+part OnOpenPage's CurrPage.Update	cells	none|Update(false)
