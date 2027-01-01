@@ -108,11 +108,14 @@ ReadIsolation on A	not set	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordCh
 LockTimeout state	unchanged	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 writer session	the session of B	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
 page kind	Card without parts or code, opened by OpenEdit	corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
-TestPermissions of the codeunit after a None test	absent	standalone on 28.5: raises
+TestPermissions of the codeunit after a None test	absent	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
+content of the None test	reads and writes	corpus-pr3204:"SWN Default Perm Tests"/P3_AutoCommit_AfterNone_RaisesRecordChanged
+content of the None test	empty, under Disabled: BC raises, the head keeps main	corpus-pr3204:"SWN Empty None Tests"/E3_AutoCommit_AfterEmptyNone
+TransactionModel attribute of the test after a None test	none declared, under Disabled: accepted	corpus-pr3204:"SWN Default Model Tests"/M3_DefaultModel_AfterNone
 TestPermissions of the codeunit after a None test	Disabled	corpus-pr3180:"LT SW Model Tests"/M13_AutoCommit_AfterNoneTest_Written
-route of the ModifyAll of A	one statement	standalone on 28.5: Get, Find and Next reads raise
+route of the ModifyAll of A	one statement	corpus-pr3204:"SWT Row Tests"/All_FindFirst
 route of the ModifyAll of A	row by row	NOT MEASURED keeps main
 save of the page	TestPage.Close	corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
-save of the page	GoToKey to another row	standalone on 28.5: TestRowNotFound, BC drops the typed value; keeps main
+save of the page	GoToKey to another row	corpus-pr3204:"SWP Route Tests"/Save_By_GoToKey
 code the stale Modify runs in	the test method	corpus-pr3180:"LT SW Tests"/Source_Get_RaisesRecordChanged
-code the stale Modify runs in	a page action	standalone on 28.5: TestWrapped:CSide
+code the stale Modify runs in	a page action	corpus-pr3204:"SWT Row Tests"/PageAction_Same
