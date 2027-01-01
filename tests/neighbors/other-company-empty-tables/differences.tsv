@@ -1,6 +1,7 @@
 # key	entry
 # Expected values: standalone sweeps of "My Company" on the 27, 28 and 29 series, al-runner issue 12177. Probe: open corpus PR 3181.
 NB ET Tests::Swept_Empty_Table	ASSUMED other-company-empty-tables (corpus PR 3181)
+NB ET Tests::Swept_Empty_Table_Written_First	ASSUMED other-company-empty-tables (corpus PR 3181)
 NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181)	28
 NB ET Tests::Swept_Empty_Table_Started_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181)	29
 NB ET Tests::Swept_Empty_Table_After_The_Session	ASSUMED other-company-empty-tables,ran-after-refused-step,started-session-other-company (corpus PR 3181, 3187)	28

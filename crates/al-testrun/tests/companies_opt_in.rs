@@ -599,7 +599,10 @@ fn a_table_the_w1_sweep_did_not_see_stays_refused_in_my_company() {
 fn a_my_company_that_al_code_deleted_is_not_answered_by_the_sweep() {
     let replaced =
         "C.Name := 'New'; C.Insert(); C.Get('My Company'); C.Delete(); C.Get('New'); C.Rename('My Company');";
-    for first in [REMAKE, replaced] {
+    // The key of a text ignores trailing blanks, so these statements delete or rename the row "My Company" too.
+    let padded = "C.Name := 'My Company '; C.Delete(); C.Init(); C.Name := 'My Company'; C.Insert();";
+    let moved = "C.Name := 'My Company '; C.Rename('Old'); C.Init(); C.Name := 'My Company'; C.Insert();";
+    for first in [REMAKE, replaced, padded, moved] {
         for id in [402, 1222] {
             let (o, _) = read_after(first, &base_table(id, ""), "Some Table", Some("28.5"), true);
             assert!(refused_as_not_known(&o), "{id} after {first}: {o:?}");
