@@ -410,6 +410,118 @@ codeunit 50130 "NB Tests"
         W.Rows('ASSIGN'); P.OpenView(); P.Edit().Invoke(); Done(P.No.Value());
     end;
 
+    // Each step after a refused move on a Card (corpus PR 3198: cells GR, GK, FF2, FN3, EXP, FL, VIEW, ACT).
+    local procedure CardAfter(Stp: Text)
+    var
+        P: TestPage "NB Card Denied";
+        R: Record "NB Row";
+        Seen: Text;
+    begin
+        W.Rows('ASSIGN');
+        P.OpenView();
+        P.Status.DrillDown();
+        Seen := Format(P.Next()) + ' ';
+        case Stp of
+            'GOTORECORD':
+                begin
+                    R.Get(3);
+                    Seen += Format(P.GoToRecord(R));
+                end;
+            'GOTOKEY':
+                Seen += Format(P.GoToKey(3));
+            'FINDFIRST':
+                Seen += Format(P.FindFirstField(P.No, 2));
+            'FINDNEXT':
+                Seen += Format(P.FindNextField(P.No, 3));
+            'FINDPREVIOUS':
+                Seen += Format(P.FindPreviousField(P.No, 1));
+            'FINDUNUSED':
+                begin
+                    P.FindNextField(P.No, 3);
+                    P.FindPreviousField(P.No, 1);
+                end;
+            'EXPAND':
+                P.Expand(true);
+            'FILTER':
+                P.Filter.SetFilter("No.", '3');
+            'VIEW':
+                P.View().Invoke();
+            'ACTION':
+                P.Act.Invoke();
+        end;
+        Seen += ' ' + Format(P.Next()) + ' ' + P.No.Value() + ':' + P.Status.Value();
+        P.Close();
+        Done(Seen);
+    end;
+
+    [Test]
+    procedure Served_CardRefused_GoToRecord() begin CardAfter('GOTORECORD'); end;
+
+    [Test]
+    procedure Served_CardRefused_GoToKey() begin CardAfter('GOTOKEY'); end;
+
+    [Test]
+    procedure Served_CardRefused_FindFirstField() begin CardAfter('FINDFIRST'); end;
+
+    [Test]
+    procedure Served_CardRefused_FindNextField() begin CardAfter('FINDNEXT'); end;
+
+    [Test]
+    procedure Served_CardRefused_FindPreviousField() begin CardAfter('FINDPREVIOUS'); end;
+
+    [Test]
+    procedure Served_CardRefused_UnusedFind() begin CardAfter('FINDUNUSED'); end;
+
+    [Test]
+    procedure Served_CardRefused_Expand() begin CardAfter('EXPAND'); end;
+
+    [Test]
+    procedure Served_CardRefused_SetFilter() begin CardAfter('FILTER'); end;
+
+    [Test]
+    procedure Served_CardRefused_View() begin CardAfter('VIEW'); end;
+
+    [Test]
+    procedure Served_CardRefused_Action() begin CardAfter('ACTION'); end;
+
+    [Test]
+    procedure Served_QueryClose_Refused_Next()
+    var P: TestPage "NB Card Denied Query";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.Next(); P.Close(); Done('closed');
+    end;
+
+    [Test]
+    procedure Served_CurrRecord_Refused_Next()
+    var P: TestPage "NB Card Denied CurrRec"; Seen: Text;
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); Seen := Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
+    end;
+
+    [Test]
+    procedure Served_Part_Refused_Next()
+    var P: TestPage "NB Card Denied Part"; Seen: Text;
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); Seen := Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
+    end;
+
+    // View of a list after a refused move: BC crashes, the held row ends (cells LR_VIEW, LRN_VIEW).
+    [Test]
+    procedure Served_ListRefused_View()
+    var P: TestPage "NB Denied"; Seen: Text;
+    begin
+        W.Rows('MODIFY'); P.OpenView(); P.First(); P.Status.DrillDown(); Seen := Format(P.Next());
+        P.View().Invoke(); Seen += ' ' + Format(P.Next()) + ' ' + P.No.Value(); P.Close(); Done(Seen);
+    end;
+
+    // The same with a change the drill-down did not store: refused, as on main.
+    [Test]
+    procedure ListRefused_Unstored_View()
+    var P: TestPage "NB Denied";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); P.View().Invoke(); Done(P.No.Value());
+    end;
+
     // main refuses the three tests below: they stay last, or every later test is flagged on main only.
     [Test]
     procedure Served_ReadOnly_Assign_Close()

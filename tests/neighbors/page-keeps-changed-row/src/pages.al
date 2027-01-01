@@ -136,6 +136,44 @@ page 50111 "NB Card Denied"
     SourceTable = "NB Row";
     ModifyAllowed = false;
     layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin W.Note('act'); end; } } }
+    var W: Codeunit "NB Work";
+}
+
+page 50123 "NB Card Denied Query"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } }
+    var W: Codeunit "NB Work";
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin W.Note('query'); exit(true); end;
+}
+
+page 50124 "NB Card Denied CurrRec"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } } }
+    var W: Codeunit "NB Work";
+    trigger OnAfterGetCurrRecord() begin W.Note('curr'); end;
+}
+
+page 50125 "NB Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } } } }
+}
+
+page 50126 "NB Card Denied Part"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    ModifyAllowed = false;
+    layout { area(Content) { field(No; Rec."No.") { } field(Status; Rec.Status) { trigger OnDrillDown() begin W.Change(Rec); end; } part(Lines; "NB Lines") { } } }
     var W: Codeunit "NB Work";
 }
 

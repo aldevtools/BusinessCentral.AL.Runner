@@ -521,7 +521,7 @@ impl Session {
     /// What a step answers on a page that holds its row after a refused move: the row stays, nothing is read, stored or run
     /// (corpus-pr3198:"LT CRN Tests"/CRN_GR3_Next, CRN_GK1_Next, CRN_FF2_Next, CRN_FN3_Next, CRN_VIEW_Next, CRN_ACT_Next,
     /// CRN_FL23_Next, GRN_Ref_Ok, GRN_Ref_New, GRN_Ref_Key). `None`: the step runs on the held row (reads, SetValue, Expand,
-    /// Cancel, the control triggers, Close; Edit, and View of a List, where BC crashes).
+    /// Cancel, the control triggers, Close; Edit, and View of a List, where BC crashes and the held row ends).
     fn step_on_refused_row(
         &mut self,
         st: &St,
@@ -553,19 +553,32 @@ impl Session {
                 Some(found) => self.held_row_found(found)?,
                 None => return Ok(None),
             },
-            // Without an error when the result is not used (CRN_FN3U_Mid, CRN_FP1U_Mid).
+            // Without an error when the result is not used (CRN_FN3U_Mid_Close, CRN_FP1U_Mid_Close).
             (None, FindNextField | FindPreviousField) => Value::Boolean(false),
             (None, New) | (Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => Value::Null,
             (Some(ControlTarget::Control(_)), Invoke) => Value::Null,
             (Some(ControlTarget::BuiltIn(name)), Invoke) => match name.as_str() {
                 "OK" => Value::Null,
                 "View" if !self.is_list_page(st) => Value::Null,
+                // BC crashes at both, so the cells end here.
+                "Edit" | "View" => return Self::end_refused_row(st).map(|()| None),
                 _ => return Ok(None),
             },
             _ => return Ok(None),
         };
         assume(Assumption::PageKeepsRowOfControlTrigger);
         Ok(Some(answer))
+    }
+
+    /// The held row ends after a refused move and the step runs as without it. A drill-down whose change is not stored refuses,
+    /// as when any other step leaves its row ([`Self::let_go_of_changed_row`]).
+    fn end_refused_row(st: &St) -> Result<(), Signal> {
+        let unsaved = matches!(&st.borrow().changed_row, Some(h) if h.refuses_other_steps);
+        Self::forget_changed_row(st);
+        if unsaved {
+            return unsupported(modify_denied::DRILL_DOWN_UNSAVED);
+        }
+        Ok(())
     }
 
     fn is_held_key(&self, st: &St, key: &[Value]) -> Result<bool, Signal> {

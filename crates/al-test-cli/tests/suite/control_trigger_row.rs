@@ -826,21 +826,32 @@ fn after_a_refused_move_every_search_stays_on_the_changed_row() {
     );
 }
 
-/// BC crashes at Edit there (corpus PR 3198, pages LR and CR), so it pins no answer: the runner goes on with the changed row.
-/// Edit of a list opened for view is refused with and without that row (`list_view_switch.rs`).
+/// BC crashes at Edit, and at View of a List (corpus PR 3198, pages LR, CR and LRN), so no answer is pinned past that step:
+/// the held row ends there, and the next move leaves the row as it does without one.
 #[test]
-fn after_a_refused_move_edit_of_a_card_runs_from_the_changed_row() {
-    let page = temporary_page("Card", "SV Row", "ModifyAllowed = false;", "");
-    steps_end_with(&page, "MODIFY", "DD NEXT EDIT SHOW CLOSE", "No 1:x / TM1=x|");
+fn after_a_refused_move_edit_or_view_ends_the_held_row() {
+    for (page_type, step) in [("Card", "EDIT"), ("List", "VIEW")] {
+        let page = temporary_page(page_type, "SV Row", "ModifyAllowed = false;", "");
+        let body = format!("begin Go('MODIFY', 'DD NEXT {step} NEXT SHOW CLOSE'); end;");
+        // The page closes, so its OnClosePage reads the rows.
+        let expected = "OBS<No Yes 2:n2 / TM1=x|1=x 2=n2 3=n3 |>".to_string();
+        assert_eq!(observed_with(&page, &go_searching(), &body), (expected, true), "{step}");
+    }
 }
 
-/// As for Edit: BC crashes at View of a list (pages LR and LRN).
+/// As above, for a drill-down that did not store its change: ending the row refuses, as any step that leaves it does.
 #[test]
-fn after_a_refused_move_view_of_a_list_runs_from_the_changed_row() {
+fn a_view_that_ends_a_held_row_the_drill_down_did_not_store_refuses() {
     let page = temporary_page("List", "SV Row", "ModifyAllowed = false;", "");
-    let body = "begin Go('MODIFY', 'DD NEXT VIEW SHOW CLOSE'); end;";
-    let expected = "OBS<No 1:x / TM1=x|>".to_string();
-    assert_eq!(observed_with(&page, &go_searching(), body), (expected, true));
+    let body = "begin Go('ASSIGN', 'DD NEXT VIEW SHOW CLOSE'); end;";
+    let tests = format!("{}\n[Test] procedure T() {body}", go_searching());
+    let source = format!("{}{page}", FIXTURE.replace("/*TESTS*/", &tests));
+    let out = al_testkit::outcomes_and_marks_in(&source, "SV Tests");
+    let seen = format!("{:?}", out[0].1);
+    assert!(
+        seen.contains("a drill-down that changed the row without storing it"),
+        "{seen}"
+    );
 }
 
 /// Cells {LS,LR,LX,CS,CR,CX}_Rd_{GF,VC,GE,FVC}: Close does what it does without the read.

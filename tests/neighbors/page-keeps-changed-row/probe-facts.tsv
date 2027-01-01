@@ -11,12 +11,19 @@ page type	Card	corpus-pr3164:"LT CR Control Row Tests"/P12_Card_DD_Modify_First
 page type	Worksheet	NOT MEASURED not in the matrix
 parts	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 parts	a part	corpus-pr3177:"LT CRH Tests"/H7_B6_XM_Close
+OnFindRecord, OnNextRecord	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+OnFindRecord, OnNextRecord	declared	NOT MEASURED not in the matrix
+OnAfterGetCurrRecord	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+OnAfterGetCurrRecord	declared on a Card	corpus-pr3198:"LT CRN Tests"/GRN_Edge_First
+OnAfterGetCurrRecord	declared on a List	NOT MEASURED not served
+OnQueryClosePage	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
+OnQueryClosePage	declared on a Card	corpus-pr3198:"LT CRN Tests"/CX_Last_NextEnd
+OnQueryClosePage	declared on a List that refuses the save	corpus-pr3198:"LT CRN Tests"/LR_GR3_Close
+parts	a Card with one unlinked ListPart	corpus-pr3198:"LT CRN Tests"/PRN_Edge_First
 OnAfterGetRecord	declared	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 OnAfterGetRecord	none	corpus-pr3164:"LT CR Control Row Tests"/P02_NoGetRec_DD_Modify_First
 source table temporary	yes	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 source table temporary	no	corpus-pr3164:"LT CR Control Row Tests"/P04_Db_DD_Modify_First
-OnAfterGetCurrRecord, OnFindRecord, OnNextRecord, OnQueryClosePage	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
-OnAfterGetCurrRecord, OnFindRecord, OnNextRecord, OnQueryClosePage	declared	NOT MEASURED not in the matrix
 page event subscriber	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 page event subscriber	subscribed	NOT MEASURED not in the matrix
 SetValue or CurrPage.Update before the step	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
@@ -73,6 +80,8 @@ route to the row	Next	corpus-pr3177:"LT CRM Tests"/CX_Edge_Last_NN
 route to the row	Last	corpus-pr3177:"LT CRM Tests"/CX_Edge_Last_LL
 route to the row	First after GoToKey	corpus-pr3177:"LT CRM Tests"/CX_Edge_First_F
 route to the row	Previous	corpus-pr3177:"LT CRM Tests"/CX_Edge_First_PP
+route to the row	Last then a Next that found none	corpus-pr3198:"LT CRN Tests"/CRN_Last_NextEnd
+route to the row	open on the last row of a temporary table	corpus-pr3198:"LT CRN Tests"/CRN_OpenLast
 refused move before the step	yes	corpus-pr3177:"LT CRM Tests"/LR_Ref_Key
 refused move before the step	no	corpus-pr3177:"LT CRM Tests"/LR_Ctl_Key
 step after refused move	OK	corpus-pr3177:"LT CRM Tests"/LR_Ref_OK
@@ -96,6 +105,8 @@ step after refused move	control read	corpus-pr3198:"LT CRN Tests"/CRN_READ_Next
 step after refused move	no control read at all	corpus-pr3198:"LT CRN Tests"/CRN_QUIET_Next
 step after refused move	SetValue	corpus-pr3198:"LT CRN Tests"/CRN_SV_Next
 step after refused move	page action	corpus-pr3198:"LT CRN Tests"/CRN_ACT_Next
+step after refused move	FindPreviousField	corpus-pr3198:"LT CRN Tests"/CRN_FP1_Mid_Next
+step after refused move	unused result of FindNextField or FindPreviousField	corpus-pr3198:"LT CRN Tests"/CRN_FN3U_Mid_Close
 step after refused move	View on a list	NOT MEASURED BC crashes (NullReferenceException)
 read before Close	none	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 read before Close	GetFilter	corpus-pr3177:"LT CRM Tests"/CR_Rd_GF
