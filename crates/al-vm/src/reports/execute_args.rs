@@ -110,7 +110,7 @@ impl Session {
         call: RefCall,
     ) -> Result<Option<Value>, Signal> {
         if record_ref.is_some() {
-            self.note_unmeasured_run_record(inst);
+            self.note_run_record(inst, record_ref.filter(|_| call == RefCall::StaticExecute));
         }
         match record_ref {
             None => Ok(None),

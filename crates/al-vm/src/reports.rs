@@ -547,7 +547,8 @@ impl Session {
                     None => Self::report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
-                    self.report_set_run_view(id, args, &inst, &schema, rec)?;
+                    self.report_set_view(&inst, &schema, Some(rec))?;
+                    self.note_run_record(&inst, Some(rec));
                 }
                 if quit {
                     return Ok(Value::Null);
@@ -1117,7 +1118,7 @@ impl Session {
 
     // ------------------------------------------------------------------ table views
 
-    pub(crate) fn base_item_record(&self, inst: &Inst, item: &ir::ReportItem) -> Result<Rec, Signal> {
+    fn base_item_record(&self, inst: &Inst, item: &ir::ReportItem) -> Result<Rec, Signal> {
         match item.slot.map(|s| inst.borrow().globals[s].clone()) {
             Some(Value::Record(rc)) => Ok(rc),
             other => unsupported(format!(
@@ -1149,7 +1150,7 @@ impl Session {
 
     /// `SetTableView` and the static `Run`'s record: its filters go to the data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
-    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+    fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
         // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
         // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
         let view = match view {

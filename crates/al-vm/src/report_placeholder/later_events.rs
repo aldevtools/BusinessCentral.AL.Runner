@@ -10,10 +10,8 @@ use super::run_events::{DOWNLOAD, FILE_NAME, RunEvent, SETUP};
 use crate::report_save::Since;
 use crate::reports::{Run, Schema};
 use crate::{Session, Signal, Value};
-use al_builtins::builtin_id::ids;
 use al_builtins::stream::{Encoding, InState};
 use al_builtins::value::LibraryValue;
-use al_ir::BuiltinId;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -25,9 +23,9 @@ type Inst = Rc<RefCell<crate::Instance>>;
 pub(crate) enum RunRecord {
     #[default]
     NotGiven,
-    /// A measured record run: the RecordRef on Rec as it was at the call.
+    /// A RecordRef on the record argument as it was at the call.
     Given(Value),
-    /// Any other run with a record: a listener that takes parameters is not called.
+    /// A record argument that is not measured: a listener that takes parameters is not called.
     Unmeasured,
 }
 
@@ -94,38 +92,55 @@ impl Session {
                 && self.file_name_texts(schema).is_some()
     }
 
-    /// GetFilename's `Caption` and `FileName`; `None` where not measured. The Caption is the report's `Caption`, else the
-    /// entry of `CaptionML` for the session language, else its ENU entry, else the object name
-    /// (corpus-pr3196:"Test PNT Forward"/Name_Cap_R, corpus-pr3196:"Test PNT Forward"/Name_ML2_R_deu,
-    /// corpus-pr3196:"Test PNT Forward"/Name_CapNone_R). The FileName is the Caption with `/` as `_` and the text from its
-    /// last dot on replaced by `.pdf`, empty for an empty Caption (corpus-pr3196:"Test PNT Forward"/Name_Slash_R,
-    /// corpus-pr3196:"Test PNT Forward"/Name_Dot_R, corpus-pr3196:"Test PNT Forward"/Name_CapBad_R). Not measured: a
-    /// translation file's caption, CaptionML under a language the report set, another language than 1033 and 1031, over
-    /// 250 characters, a backslash after the last dot.
-    fn file_name_texts(&self, schema: &Schema) -> Option<(String, String)> {
+    /// GetFilename's `Caption`; `None` where not measured. The report's `Caption`, the same in every language
+    /// (corpus-pr3196:"Test PNC Cells"/C_Cap_1036), else the entry of `CaptionML` for the report's language: the one
+    /// OnInitReport set (corpus-pr3196:"Test PNC Cells"/C_MLTwo_Curr), else the session's
+    /// (corpus-pr3196:"Test PNC Cells"/C_MLTwo_Glob), else its ENU entry (corpus-pr3196:"Test PNC Cells"/C_MLTwo_1036), else
+    /// the object name (corpus-pr3196:"Test PNC Cells"/C_None_1036). Not measured: a translation file's caption, another
+    /// language than 1033, 1031 and 1036.
+    fn file_caption(&self, schema: &Schema) -> Option<String> {
         let o = &self.engine.program.objects[schema.object()];
         let prop = |name| self.object_property(schema.object(), name);
-        let language = || match al_builtins::format::FormatCtx::language(self) {
-            1033 => Some("ENU"),
-            1031 => Some("DEU"),
-            _ => None,
-        };
-        let caption = match (prop("Caption"), prop("CaptionML")) {
-            (None, None) => o.name.clone(),
+        // The cells above measure the language here, so its own assumption does not mark the run.
+        let language =
+            || match al_builtins::assumptions::with_marks_apart(|| al_builtins::format::FormatCtx::language(self)).0 {
+                1033 => Some("ENU"),
+                1031 => Some("DEU"),
+                1036 => Some("FRA"),
+                _ => None,
+            };
+        match (prop("Caption"), prop("CaptionML")) {
+            (None, None) => Some(o.name.clone()),
             (Some(written), None) => {
                 language()?;
                 let text = crate::recmeta::string_literal(&written)?;
-                self.caption_untranslated(o, &text).then_some(text)?
+                self.caption_untranslated(o, &text).then_some(text)
             }
-            (None, Some(ml)) if self.report.curr_report_language.is_none() => {
+            (None, Some(ml)) => {
                 let entry = |code| crate::platform::objects::ml_entry(&ml, code).ok();
-                entry(language()?)?.or(entry("ENU")?)?
+                entry(language()?)?.or(entry("ENU")?)
             }
-            _ => return None,
-        };
-        if caption.chars().count() > 250 {
-            return None;
+            _ => None,
         }
+    }
+
+    /// The error of a run whose caption is over the 250 characters of GetFilename's `Caption: Text[250]`, listener or not
+    /// (corpus-pr3196:"Test PNC Cells"/N_251, corpus-pr3196:"Test PNC Cells"/L_251), also of a run without a row
+    /// (corpus-pr3196:"Test PNC Cells"/N_251NoRows).
+    fn check_caption_length(&self, schema: &Schema) -> Result<(), Signal> {
+        match self.file_caption(schema) {
+            Some(caption) if Value::text_len(&caption) > 250 => al_builtins::ops::string_length_error(&caption, 250),
+            _ => Ok(()),
+        }
+    }
+
+    /// GetFilename's `Caption` and `FileName`; `None` where not measured. The FileName is the Caption with `/` as `_` and the
+    /// text from its last dot on replaced by `.pdf`, empty for an empty Caption
+    /// (corpus-pr3196:"Test PNT Forward"/Name_Slash_R, corpus-pr3196:"Test PNT Forward"/Name_Dot_R,
+    /// corpus-pr3196:"Test PNT Forward"/Name_CapBad_R), never cut (corpus-pr3196:"Test PNC Cells"/L_250). Not measured: a
+    /// backslash after the last dot.
+    fn file_name_texts(&self, schema: &Schema) -> Option<(String, String)> {
+        let caption = self.file_caption(schema)?;
         if caption.is_empty() {
             return Some((caption, String::new()));
         }
@@ -152,67 +167,25 @@ impl Session {
         .0
     }
 
-    /// Takes `view`, the record of the static `Report.Run` or `RunModal` `id`, as `report_set_view` does, and keeps what
-    /// GetFilename gets of it. Measured: `Report.Run(id, false, false, Rec)` of a report with one data item, over Rec's
-    /// table, that nothing filtered before, Rec with filters only (corpus-pr3196:"Test PNT Forward"/View_Rec_0,
-    /// corpus-pr3196:"Test PNT Forward"/View_RecOpen_1, corpus-pr3196:"Test PNT Forward"/View_RecNone_1).
-    pub(crate) fn report_set_run_view(
-        &mut self,
-        id: BuiltinId,
-        args: &[Value],
-        inst: &Inst,
-        schema: &Schema,
-        view: &Value,
-    ) -> Result<(), Signal> {
-        let record = match view {
-            Value::Record(rec) if self.is_measured_run_record(id, args, inst, schema, rec)? => {
-                RunRecord::Given(crate::refs::record_ref_value(rec))
-            }
+    /// Keeps `argument`, the record argument of the run of `inst` about to start, for GetFilename: as it is at the call, with
+    /// all filter groups, values, key, order and marks, temporary or not, and nothing the report adds
+    /// (corpus-pr3196:"Test PNC Cells"/R_Group2More, R_Changed, R_Key, R_Descending, R_MarkedMore, R_Temp, R_DivBoth and
+    /// R_InitRange for Run, R_ModalFlt for RunModal, E_RecFlt for the static Execute). `None`: a record argument of another
+    /// call, not measured, and neither is a record after ChangeCompany or a RecordRef that is not open.
+    pub(crate) fn note_run_record(&mut self, inst: &Inst, argument: Option<&Value>) {
+        let rec = match argument {
+            Some(Value::Record(rec)) => Some(rec.clone()),
+            Some(Value::Library(_, handle)) => match &*handle.borrow() {
+                LibraryValue::RecordRef(rec) => Some(rec.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let record = match rec {
+            Some(rec) if !rec.borrow().change_company_called => RunRecord::Given(crate::refs::record_ref_value(&rec)),
             _ => RunRecord::Unmeasured,
         };
-        self.report_set_view(inst, schema, Some(view))?;
         self.report.run_record = Some((Rc::downgrade(inst), record));
-        Ok(())
-    }
-
-    fn is_measured_run_record(
-        &self,
-        id: BuiltinId,
-        args: &[Value],
-        inst: &Inst,
-        schema: &Schema,
-        rec: &crate::records::Rec,
-    ) -> Result<bool, Signal> {
-        let report = schema.report();
-        let hidden = matches!(args, [_, Value::Boolean(false), Value::Boolean(false), _]);
-        let [item] = report.items.as_slice() else {
-            return Ok(false);
-        };
-        let plain = {
-            let r = rec.borrow();
-            item.table == Some(r.table as usize)
-                && !r.temporary
-                && !r.change_company_called
-                && !r.marked_only
-                && r.marks.is_empty()
-                && r.ascending
-                && r.field_descending == 0
-                && r.key == 0
-                && r.adhoc.is_none()
-                && r.filter_group == 0
-                && r.filters.iter().all(|f| f.group == 0)
-        };
-        if !(id == ids::REPORT_RUN_3 && hidden && plain && report.extensions.is_empty()) {
-            return Ok(false);
-        }
-        let target = self.base_item_record(inst, item)?;
-        Ok(!(self.report.set_view_filters.iter())
-            .any(|(record, _)| record.upgrade().is_some_and(|r| Rc::ptr_eq(&r, &target))))
-    }
-
-    /// The record of a run that shows no `Report.Run` record of its own: an `Execute` with a RecordRef.
-    pub(crate) fn note_unmeasured_run_record(&mut self, inst: &Inst) {
-        self.report.run_record = Some((Rc::downgrade(inst), RunRecord::Unmeasured));
     }
 
     /// The record of the run of `inst` that starts now.
@@ -288,6 +261,7 @@ impl Session {
             self.raise_setup_printers()?;
         }
         self.refuse_bound_during(run, schema, since, &[])?;
+        self.check_caption_length(schema)?;
         if self.serves(&FILE_NAME, run, schema) {
             self.raise_file_name(run, schema)?;
         }

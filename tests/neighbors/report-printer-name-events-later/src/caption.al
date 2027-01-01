@@ -86,6 +86,22 @@ report 50419 "PL Two Items"
     }
 }
 
+codeunit 50481 "PL Record Reader"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'GetFilename', '', false, false)]
+    local procedure OnFileName(ReportRecordRef: RecordRef)
+    var
+        Log: Codeunit "PN Log";
+        Filters: Text;
+    begin
+        Filters := ReportRecordRef.GetFilters();
+        ReportRecordRef.FilterGroup(2);
+        Log.Add(StrSubstNo('REC %1,%2,<%3>,<%4>,%5', ReportRecordRef.Number(), ReportRecordRef.Field(1).Value(), Filters, ReportRecordRef.GetFilters(), ReportRecordRef.IsTemporary()));
+    end;
+}
+
 codeunit 50480 "PL Caption Tests"
 {
     Subtype = Test;
@@ -121,19 +137,53 @@ codeunit 50480 "PL Caption Tests"
     end;
 
     [Test]
-    procedure CaptionOver250Characters_NotCalled()
+    procedure CaptionOver250Characters_Error()
     var
         Row: Record "PN Row";
         FileName: Codeunit "PL File Name Args";
     begin
         Seed(Row);
         BindSubscription(FileName);
-        Report.Run(Report::"PL Long Caption");
+        asserterror Report.Run(Report::"PL Long Caption");
+        MustBeTooLong();
         MustNotBeCalled();
     end;
 
     [Test]
-    procedure CaptionMlInAnotherLanguage_NotCalled()
+    procedure CaptionOver250Characters_WithoutASubscriber_Error()
+    var
+        Row: Record "PN Row";
+        LongCaption: Report "PL Long Caption";
+    begin
+        Seed(Row);
+        asserterror LongCaption.Run();
+        MustBeTooLong();
+    end;
+
+    [Test]
+    procedure CaptionOver250Characters_WithoutARow_Error()
+    var
+        Row: Record "PN Row";
+    begin
+        Row.DeleteAll();
+        asserterror Report.Execute(Report::"PL Long Caption", '');
+        MustBeTooLong();
+    end;
+
+    local procedure MustBeTooLong()
+    begin
+        if StrPos(GetLastErrorText(), 'The length of the string is 251, but it must be less than or equal to 250 characters. Value: A123456789') <> 1 then
+            Error('another error: %1', GetLastErrorText());
+    end;
+
+    local procedure Same(Expected: Text; Got: Text)
+    begin
+        if Got <> Expected then
+            Error('<%1> instead of <%2>', Got, Expected);
+    end;
+
+    [Test]
+    procedure CaptionMlInALanguageItDoesNotHave_Enu()
     var
         Row: Record "PN Row";
         FileName: Codeunit "PL File Name Args";
@@ -145,11 +195,20 @@ codeunit 50480 "PL Caption Tests"
         GlobalLanguage(1036);
         Report.Run(Report::"PL Ml Caption");
         GlobalLanguage(Was);
-        MustNotBeCalled();
+        MustHave(',Ml caption,.pdf,Ml caption.pdf,');
+    end;
+
+    local procedure MustHave(Part: Text)
+    var
+        Got: Text;
+    begin
+        Got := Log.Take();
+        if StrPos(Got, Part) = 0 then
+            Error('no <%1> in <%2>', Part, Got);
     end;
 
     [Test]
-    procedure CaptionMlUnderALanguageTheReportSet_NotCalled()
+    procedure CaptionMlUnderALanguageTheReportSet_ThatLanguage()
     var
         Row: Record "PN Row";
         FileName: Codeunit "PL File Name Args";
@@ -157,19 +216,81 @@ codeunit 50480 "PL Caption Tests"
         Seed(Row);
         BindSubscription(FileName);
         Report.Run(Report::"PL Ml Own Language");
-        MustNotBeCalled();
+        MustHave(',Ml Titel,.pdf,Ml Titel.pdf,');
     end;
 
     [Test]
-    procedure RunModalWithARecord_NotCalled()
+    procedure RunModalWithARecord_TheRecord()
     var
         Row: Record "PN Row";
-        FileName: Codeunit "PL File Name Args";
+        Reader: Codeunit "PL Record Reader";
     begin
         Seed(Row);
-        BindSubscription(FileName);
+        Row.FilterGroup(2);
+        Row.SetRange("No.", 1, 5);
+        Row.FilterGroup(0);
+        Row."No." := 9;
+        BindSubscription(Reader);
         Report.RunModal(50403, false, false, Row);
+        Same('50400,9,<>,<No.: 1..5>,No;', RecordPart());
+    end;
+
+    [Test]
+    procedure TemporaryRecord_StaysTemporary()
+    var
+        Row: Record "PN Row";
+        TempRow: Record "PN Row" temporary;
+        Reader: Codeunit "PL Record Reader";
+    begin
+        Seed(Row);
+        TempRow."No." := 7;
+        TempRow.Insert();
+        BindSubscription(Reader);
+        Report.Run(50403, false, false, TempRow);
+        Same('50400,7,<>,<>,Yes;', RecordPart());
+    end;
+
+    [Test]
+    procedure ExecuteWithARecordRef_TheRecord()
+    var
+        Row: Record "PN Row";
+        Ref: RecordRef;
+        Reader: Codeunit "PL Record Reader";
+    begin
+        Seed(Row);
+        Row.SetRange("No.", 1);
+        Row.FindFirst();
+        Ref.GetTable(Row);
+        BindSubscription(Reader);
+        Report.Execute(50403, '', Ref);
+        Same('50400,1,<No.: 1>,<>,No;', RecordPart());
+    end;
+
+    [Test]
+    procedure VariableExecuteWithARecordRef_NotCalled()
+    var
+        Row: Record "PN Row";
+        Ref: RecordRef;
+        FileName: Codeunit "PL File Name Args";
+        TwoItems: Report "PL Two Items";
+    begin
+        Seed(Row);
+        Ref.GetTable(Row);
+        BindSubscription(FileName);
+        TwoItems.Execute('', Ref);
         MustNotBeCalled();
+    end;
+
+    // The entry of "PL Record Reader" without the lines the report itself logs.
+    local procedure RecordPart(): Text
+    var
+        Got: Text;
+    begin
+        Got := Log.Take();
+        if StrPos(Got, 'REC ') = 0 then
+            Error('the subscriber was not called: <%1>', Got);
+        Got := CopyStr(Got, StrPos(Got, 'REC ') + 4);
+        exit(CopyStr(Got, 1, StrPos(Got, ';')));
     end;
 
     [Test]
@@ -186,18 +307,17 @@ codeunit 50480 "PL Caption Tests"
     end;
 
     [Test]
-    procedure RecordOfAReportWithTwoDataItems_NotCalled()
+    procedure RecordOfAReportWithTwoDataItems_TheRecord()
     var
         Row: Record "PN Row";
-        FileName: Codeunit "PL File Name Args";
+        Reader: Codeunit "PL Record Reader";
     begin
         Seed(Row);
-        BindSubscription(FileName);
+        BindSubscription(Reader);
         Report.Run(50419, false, false, Row);
-        MustNotBeCalled();
+        Same('50400,1,<>,<>,No;', RecordPart());
     end;
 
-    // The measured record run: the listener is called.
     [Test]
     procedure RunWithARecord_Called()
     var

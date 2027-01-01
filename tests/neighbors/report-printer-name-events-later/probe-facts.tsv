@@ -236,6 +236,101 @@ args.record	run.with.unfiltered.record	corpus-pr3196:"Test PNT Forward"::View_Re
 args.unmeasured	SaveAs routes	NOT MEASURED not in the probe
 args.unmeasured	payload values	NOT MEASURED not in the probe
 args.unmeasured	backslash after the last dot of a caption	NOT MEASURED not in the probe
-args.unmeasured	caption over 250 characters	NOT MEASURED not in the probe
-args.unmeasured	record run through RunModal or Execute	NOT MEASURED not in the probe
 args.unmeasured	SetRecord (reports have none)	NOT MEASURED not in the probe
+record	Open	corpus-pr3196:"Test PNC Cells"::R_Open
+record	Flt	corpus-pr3196:"Test PNC Cells"::R_Flt
+record	First	corpus-pr3196:"Test PNC Cells"::R_First
+record	Last	corpus-pr3196:"Test PNC Cells"::R_Last
+record	Next	corpus-pr3196:"Test PNC Cells"::R_Next
+record	Get	corpus-pr3196:"Test PNC Cells"::R_Get
+record	Typed	corpus-pr3196:"Test PNC Cells"::R_Typed
+record	Changed	corpus-pr3196:"Test PNC Cells"::R_Changed
+record	Absent	corpus-pr3196:"Test PNC Cells"::R_Absent
+record	TypedNoRows	corpus-pr3196:"Test PNC Cells"::R_TypedNoRows
+record	FltLast	corpus-pr3196:"Test PNC Cells"::R_FltLast
+record	FltTxtFirst	corpus-pr3196:"Test PNC Cells"::R_FltTxtFirst
+record	Key	corpus-pr3196:"Test PNC Cells"::R_Key
+record	Descending	corpus-pr3196:"Test PNC Cells"::R_Descending
+record	Group2	corpus-pr3196:"Test PNC Cells"::R_Group2
+record	Marked	corpus-pr3196:"Test PNC Cells"::R_Marked
+record	Temp	corpus-pr3196:"Test PNC Cells"::R_Temp
+record	OtherTable	corpus-pr3196:"Test PNC Cells"::R_OtherTable
+record	DivFilter	corpus-pr3196:"Test PNC Cells"::R_DivFilter
+record	DivFilterRecFlt	corpus-pr3196:"Test PNC Cells"::R_DivFilterRecFlt
+record	DivSort	corpus-pr3196:"Test PNC Cells"::R_DivSort
+record	DivBoth	corpus-pr3196:"Test PNC Cells"::R_DivBoth
+record	InitRange	corpus-pr3196:"Test PNC Cells"::R_InitRange
+record	InitRangeRecFlt	corpus-pr3196:"Test PNC Cells"::R_InitRangeRecFlt
+record	TwoItems	corpus-pr3196:"Test PNC Cells"::R_TwoItems
+record	Extended	corpus-pr3196:"Test PNC Cells"::R_Extended
+record	VarViewThenRunRec	corpus-pr3196:"Test PNC Cells"::R_VarViewThenRunRec
+record	Modal	corpus-pr3196:"Test PNC Cells"::R_Modal
+record	ModalFlt	corpus-pr3196:"Test PNC Cells"::R_ModalFlt
+route.variable	Run	corpus-pr3196:"Test PNC Cells"::V_Run
+route.variable	ViewRun	corpus-pr3196:"Test PNC Cells"::V_ViewRun
+route.variable	ViewRunModal	corpus-pr3196:"Test PNC Cells"::V_ViewRunModal
+route.execute	Rec	corpus-pr3196:"Test PNC Cells"::E_Rec
+route.execute	RecOpen	corpus-pr3196:"Test PNC Cells"::E_RecOpen
+route.execute	RecFlt	corpus-pr3196:"Test PNC Cells"::E_RecFlt
+route.execute	NoRec	corpus-pr3196:"Test PNC Cells"::E_NoRec
+caption.language	None.1033	corpus-pr3196:"Test PNC Cells"::C_None_1033
+caption.language	None.1031	corpus-pr3196:"Test PNC Cells"::C_None_1031
+caption.language	None.1036	corpus-pr3196:"Test PNC Cells"::C_None_1036
+caption.language	None.Glob	corpus-pr3196:"Test PNC Cells"::C_None_Glob
+caption.language	None.Curr	corpus-pr3196:"Test PNC Cells"::C_None_Curr
+caption.language	Cap.1033	corpus-pr3196:"Test PNC Cells"::C_Cap_1033
+caption.language	Cap.1031	corpus-pr3196:"Test PNC Cells"::C_Cap_1031
+caption.language	Cap.1036	corpus-pr3196:"Test PNC Cells"::C_Cap_1036
+caption.language	Cap.Glob	corpus-pr3196:"Test PNC Cells"::C_Cap_Glob
+caption.language	Cap.Curr	corpus-pr3196:"Test PNC Cells"::C_Cap_Curr
+caption.language	MLEnu.1033	corpus-pr3196:"Test PNC Cells"::C_MLEnu_1033
+caption.language	MLEnu.1031	corpus-pr3196:"Test PNC Cells"::C_MLEnu_1031
+caption.language	MLEnu.1036	corpus-pr3196:"Test PNC Cells"::C_MLEnu_1036
+caption.language	MLEnu.Glob	corpus-pr3196:"Test PNC Cells"::C_MLEnu_Glob
+caption.language	MLEnu.Curr	corpus-pr3196:"Test PNC Cells"::C_MLEnu_Curr
+caption.language	MLTwo.1033	corpus-pr3196:"Test PNC Cells"::C_MLTwo_1033
+caption.language	MLTwo.1031	corpus-pr3196:"Test PNC Cells"::C_MLTwo_1031
+caption.language	MLTwo.1036	corpus-pr3196:"Test PNC Cells"::C_MLTwo_1036
+caption.language	MLTwo.Glob	corpus-pr3196:"Test PNC Cells"::C_MLTwo_Glob
+caption.language	MLTwo.Curr	corpus-pr3196:"Test PNC Cells"::C_MLTwo_Curr
+caption.length	1	corpus-pr3196:"Test PNC Cells"::L_1
+caption.length	100	corpus-pr3196:"Test PNC Cells"::L_100
+caption.length	249	corpus-pr3196:"Test PNC Cells"::L_249
+caption.length	250	corpus-pr3196:"Test PNC Cells"::L_250
+caption.length	251	corpus-pr3196:"Test PNC Cells"::L_251
+caption.length	260	corpus-pr3196:"Test PNC Cells"::L_260
+caption.length	300	corpus-pr3196:"Test PNC Cells"::L_300
+caption.length	300Dot	corpus-pr3196:"Test PNC Cells"::L_300Dot
+caption.length	ML300	corpus-pr3196:"Test PNC Cells"::L_ML300
+caption.length	MLShortDeu	corpus-pr3196:"Test PNC Cells"::L_MLShortDeu
+caption.length.filenameonly	250	corpus-pr3196:"Test PNC Cells"::O_250
+caption.length.filenameonly	251	corpus-pr3196:"Test PNC Cells"::O_251
+caption.length.filenameonly	260	corpus-pr3196:"Test PNC Cells"::O_260
+caption.length.filenameonly	300	corpus-pr3196:"Test PNC Cells"::O_300
+caption.length.filenameonly	300Dot	corpus-pr3196:"Test PNC Cells"::O_300Dot
+caption.length.filenameonly	ML300	corpus-pr3196:"Test PNC Cells"::O_ML300
+record	Group2More	corpus-pr3196:"Test PNC Cells"::R_Group2More
+record	MarkedMore	corpus-pr3196:"Test PNC Cells"::R_MarkedMore
+record	DivFilterMore	corpus-pr3196:"Test PNC Cells"::R_DivFilterMore
+caption.length.nosubscriber	250	corpus-pr3196:"Test PNC Cells"::N_250
+caption.length.nosubscriber	251	corpus-pr3196:"Test PNC Cells"::N_251
+caption.length.nosubscriber	ML300	corpus-pr3196:"Test PNC Cells"::N_ML300
+caption.length.nosubscriber	251NoRows	corpus-pr3196:"Test PNC Cells"::N_251NoRows
+caption.length	251NoRows	corpus-pr3196:"Test PNC Cells"::L_251NoRows
+caption.length.route	Modal251	corpus-pr3196:"Test PNC Cells"::X_Modal251
+caption.length.route	Exec251	corpus-pr3196:"Test PNC Cells"::X_Exec251
+bound.during.forward	Run	corpus-pr3196:"Test PNC Cells"::B_Run
+bound.during.forward	Modal	corpus-pr3196:"Test PNC Cells"::B_Modal
+bound.during.forward	Exec	corpus-pr3196:"Test PNC Cells"::B_Exec
+bound.during.forward	ViewRun	corpus-pr3196:"Test PNC Cells"::B_ViewRun
+bound.during.forward	Len300	corpus-pr3196:"Test PNC Cells"::B_Len300
+bound.during.forward	MLTwo_1036	corpus-pr3196:"Test PNC Cells"::B_MLTwo_1036
+bound.during.forward	MLTwo_Curr	corpus-pr3196:"Test PNC Cells"::B_MLTwo_Curr
+caption.backslash	FileName	NOT MEASURED Windows BC may differ from bc-linux
+route.saveas	SaveAs	NOT MEASURED
+layout.word	Word	NOT MEASURED with these cells
+requestpage	shown	NOT MEASURED
+caption.translationfile	translation	NOT MEASURED
+report.processingonly	true	NOT MEASURED
+record.changecompany	called	NOT MEASURED
+caption.language	other than 1033 1031 1036	NOT MEASURED

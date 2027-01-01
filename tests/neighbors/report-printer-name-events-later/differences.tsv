@@ -24,3 +24,12 @@ PL File Tests::FileNameBeforeAQuit	ASSUMED report-run-without-output
 PL Refused Tests::FileNamePayloadRead_Refused	REFUSED the ObjectPayload of GetFilename is not pinned
 PL Caption Tests::RunWithARecord_Called	ASSUMED report-run-without-output
 PL Main Tests::FileNameArgumentsOfACaptionedReport	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_WithoutASubscriber_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionOver250Characters_WithoutARow_Error	ASSUMED report-run-without-output
+PL Caption Tests::CaptionMlInALanguageItDoesNotHave_Enu	ASSUMED report-run-without-output
+PL Caption Tests::CaptionMlUnderALanguageTheReportSet_ThatLanguage	ASSUMED report-run-without-output
+PL Caption Tests::RunModalWithARecord_TheRecord	ASSUMED report-run-without-output
+PL Caption Tests::TemporaryRecord_StaysTemporary	ASSUMED report-run-without-output
+PL Caption Tests::ExecuteWithARecordRef_TheRecord	ASSUMED report-run-without-output
+PL Caption Tests::RecordOfAReportWithTwoDataItems_TheRecord	ASSUMED report-run-without-output
