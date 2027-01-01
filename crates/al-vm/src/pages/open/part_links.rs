@@ -50,12 +50,7 @@ impl Session {
         // corpus:"PAG CardNewEmptyPartR Tests"/HostNewWithEmptyPartTrace: an empty linked ListPart skips OnAfterGetCurrRecord when
         // its editable Card host, opened by the test's OpenEdit onto a stored row, moves to New() (host and part:
         // corpus:page:"Document Repro With Part", one field link).
-        let host = st
-            .borrow()
-            .host
-            .clone()
-            .and_then(|(host, control)| host.upgrade().map(|host| (host, control)));
-        let Some((host, _)) = host.filter(|(host, control)| {
+        let Some((host, _)) = Self::host_control_of(st).filter(|(host, control)| {
             from_row
                 && self.measured_new_empty_part_shape(st)
                 && self.page_editable(host)
@@ -64,8 +59,7 @@ impl Session {
         }) else {
             return EmptyPartAtNew::Unmeasured;
         };
-        if self.engine.object_facts[host.borrow().object as usize].page_type_lower() == "card"
-            && host.borrow().test_open_edit()
+        if self.host_page_type(&host) == "card" && host.borrow().test_open_edit()
         {
             EmptyPartAtNew::Measured
         } else if self.trapped_card_with_linked_parts(&host) {
@@ -104,9 +98,7 @@ impl Session {
             s.typed_before_key = false;
         }
         self.failed_step_arrives_on_new_line(st)?;
-        let object = st.borrow().object as usize;
-        let observes_curr = self.declares(st, "onaftergetcurrrecord")
-            || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent");
+        let observes_curr = self.declares_or_subscribed(st, "onaftergetcurrrecord");
         if let Some(from_row) = self.host_new_running {
             // The parts `new_leaves_part_alone` does not leave alone: how often OnAfterGetCurrRecord runs then is not pinned (the
             // PYB pages declare none).

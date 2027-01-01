@@ -170,6 +170,12 @@ impl Session {
         page_of(&engine, st).triggers.iter().any(|(n, _)| n == name)
     }
 
+    /// Whether the page declares `trigger` or a subscriber runs code on its event; page extensions do not count.
+    pub(in crate::pages) fn declares_or_subscribed(&self, st: &St, trigger: &str) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares(st, trigger) || self.engine.events.is_subscribed(object, &format!("{trigger}event"))
+    }
+
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares
     /// OnFindRecord serves its rows from the trigger, which receives `Which` and answers whether it
     /// found a row (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, corpus:"ALT Page Find Record Tests"/OnFindRecord_LastAndPreviousWalkTheTriggerRowset). The strings the client

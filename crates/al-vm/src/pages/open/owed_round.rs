@@ -394,16 +394,9 @@ impl Session {
 
     /// What `New()` does to part `child` without this module; `None` for a trapped host, which keeps its own assumption.
     fn new_without_this_module(&self, host: &St, child: &St, from_row: bool) -> Option<Unmeasured> {
-        let observes = |trigger: &str| {
-            self.declares(child, trigger)
-                || self
-                    .engine
-                    .events
-                    .is_subscribed(child.borrow().object as usize, &format!("{trigger}event"))
-        };
         let refused = if host.borrow().mode == PageMode::View {
-            observes("onnewrecord")
-        } else if observes("onaftergetcurrrecord") {
+            self.declares_or_subscribed(child, "onnewrecord")
+        } else if self.declares_or_subscribed(child, "onaftergetcurrrecord") {
             match self.empty_part_at_host_new(child, from_row) {
                 EmptyPartAtNew::Measured => false,
                 EmptyPartAtNew::LocalTrapped(_) => return None,
