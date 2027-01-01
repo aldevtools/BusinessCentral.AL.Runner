@@ -29,3 +29,7 @@ CXM Tests::DeclaredThroughAssignedElement	ASSUMED xml-namespace-manager-knows-xm
 CXM Tests::DeclaringManagerAssignedToElement	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
 CXM Tests::DeclaredThenElementAssigned	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
 CXM Tests::AssignedElementKnowsXmlns	ASSUMED xml-namespace-manager-knows-xmlns,ran-after-refused-step (corpus PR 3232, UlXmlnsPrefix.al)
+CXM Boundary Tests::SessionUncommittedRowIsGone	ASSUMED xml-namespace-manager-knows-xmlns,failed-session-rolls-back BC rolls the session back (corpus PR 3232, UlXmlnsPrefixSession.al); main let the session go on
+CXM Boundary Tests::SessionCommittedRowStays	ASSUMED xml-namespace-manager-knows-xmlns,failed-session-rolls-back BC keeps the committed row only (corpus PR 3232, UlXmlnsPrefixSession.al); main let the session go on
+CXM Boundary Tests::GuardedRunLetsTheErrorOut	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on
+CXM Boundary Tests::IsolatedEventLetsTheErrorOut	ASSUMED xml-namespace-manager-knows-xmlns BC ends the test with the ArgumentException; main let it go on

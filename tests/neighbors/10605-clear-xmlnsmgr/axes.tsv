@@ -6,3 +6,5 @@ array element	cells	no
 xmlns declaration	cells	none|none, after a manager is assigned to an array element
 xmlns manager state	rule
 xmlns table given	rule
+# gate: al-vm/src/bgsession.rs, failed_session_served
+boundary	cells	StartSession, rows uncommitted|StartSession, a row committed
