@@ -43,3 +43,23 @@ profile of the personalization row	unchanged	corpus-pr3267:"LT SOC Tests"/PersMo
 profile of the personalization row	changed	NOT MEASURED no cell has one
 end of the starter	Commit	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
 end of the starter	rollback	corpus-pr3267:"LT SOC Tests"/Modify_Get_Rollback
+writes of the one row	one	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+writes of the one row	Modify Modify	corpus-pr3267:"LT SOC Tests"/Writes_ModifyModify_Rollback
+writes of the one row	Modify Delete	corpus-pr3267:"LT SOC Tests"/Writes_ModifyDelete_Commit
+writes of the one row	Delete Insert	corpus-pr3267:"LT SOC Tests"/Writes_DeleteInsert_Commit
+writes of the one row	Insert Modify	corpus-pr3267:"LT SOC Tests"/Writes_InsertModify_Commit
+writes of the one row	Insert Delete	corpus-pr3267:"LT SOC Tests"/Writes_InsertDelete_Commit
+writes of the one row	three	corpus-pr3267:"LT SOC Tests"/Writes_DeleteInsertModify
+FlowField read of the changed table	none	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+FlowField read of the changed table	before the Get	corpus-pr3267:"LT SOC Tests"/FlowField_BeforeTheGet
+FlowField read of the changed table	between the Get and the write	corpus-pr3267:"LT SOC Tests"/FlowField_BetweenGetAndModify
+FlowField read of the changed table	after the write	corpus-pr3267:"LT SOC Tests"/FlowField_AfterTheModify_Commit
+FlowField read of the changed table	the only read	corpus-pr3267:"LT SOC Tests"/FlowField_WithoutAGet
+record that holds the FlowField	nothing set	corpus-pr3267:"LT SOC Tests"/FlowField_AfterTheModify_Commit
+record that holds the FlowField	SetAutoCalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_AutoCalc_AfterTheModify
+record that holds the FlowField	temporary	corpus-pr3267:"LT SOC Tests"/FlowField_OfATemporaryRecord
+record that holds the FlowField	a filter	corpus-pr3267:"LT SOC Tests"/FlowField_OfAFilteredRecord
+company open of the session	opens	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/OpenFails_Function_Commit
+company open of the session	a subscriber reads the changed row	corpus-pr3267:"LT SOC Tests"/OpenFails_ReadsTheChangedRow
+end of the session	Error with a literal before a Commit	corpus-pr3267:"LT SOC Tests"/SessionFailsBeforeACommit_Function_Commit
