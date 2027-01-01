@@ -182,7 +182,7 @@ impl Session {
             let (at_open, after_reread, on_row) = {
                 let p = part.borrow();
                 (
-                    p.provider_loaded_no_row,
+                    p.provider_loaded_no_row && p.provider_empty_since_open,
                     p.update_reread_no_row,
                     p.cursor != Cursor::None,
                 )
@@ -247,7 +247,8 @@ impl Session {
         let rec = self.page_rec(part);
         let table = self.table(&rec)?;
         let key = self.row_key(&rec)?;
-        let view = self.view_rows(&rec, most as usize)?;
+        // Rec on the first row of the view: with two rows, another one is not measured.
+        let view = self.view_rows(&rec, 1)?;
         Ok(view
             .iter()
             .any(|fields| Self::same_key(&table.primary_key(fields), &key)))

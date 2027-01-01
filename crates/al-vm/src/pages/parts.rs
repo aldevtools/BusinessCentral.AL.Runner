@@ -1306,6 +1306,7 @@ impl Session {
         {
             let mut c = child.borrow_mut();
             c.provider_loaded_no_row = no_row;
+            c.provider_empty_since_open = no_row && !std::mem::replace(&mut c.provider_filled, true);
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;

@@ -348,6 +348,8 @@ closed_check! {
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
     provider_loaded_no_row: !*provider_loaded_no_row,
+    provider_filled: !*provider_filled,
+    provider_empty_since_open: !*provider_empty_since_open,
     update_reread_no_row: !*update_reread_no_row,
     find_first_after_no_row: !*find_first_after_no_row,
     link_names_no_row: !*link_names_no_row,
