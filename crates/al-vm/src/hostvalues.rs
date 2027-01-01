@@ -39,7 +39,32 @@ pub(crate) fn day_number_of_unix_millis(ms: i64) -> i64 {
     ms.div_euclid(MS_PER_DAY) + unix_epoch_day()
 }
 
+/// Where the clock and the system stamps of a session stand ([`Session::time_stands_at`]), in milliseconds since the Unix
+/// epoch, and its Guid draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeAt {
+    now: i64,
+    last_stamp: i64,
+    next_guid: u64,
+}
+
 impl Session {
+    pub fn time_stands_at(&self) -> TimeAt {
+        TimeAt {
+            now: self.now_millis(),
+            last_stamp: self.last_stamp,
+            next_guid: self.next_guid,
+        }
+    }
+
+    /// The clock and the stamps go on `earlier_ms` before `at`, also when the data the session started from holds later
+    /// stamps; the Guids go on at `at`.
+    pub fn set_time(&mut self, at: TimeAt, earlier_ms: i64) {
+        self.next_guid = at.next_guid;
+        self.waited_ms += at.now - earlier_ms - self.now_millis();
+        self.last_stamp = at.last_stamp.min(at.now) - earlier_ms;
+    }
+
     /// One reading of the clock, in milliseconds since the Unix epoch, plus the time `Sleep` has
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
