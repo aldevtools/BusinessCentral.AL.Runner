@@ -107,7 +107,7 @@ impl Session {
     ///
     /// `None` (the subscribers count like any other) in a state no cell measures: one of [`UNMEASURED_FORWARDS`] heard,
     /// another subscriber to the platform event GetFilename, or [`Session::report_management_state_unmeasured`].
-    /// GetFilename is not raised and no list of refused events has it, so a run that goes on would skip it silently.
+    /// No save raises GetFilename and no list of refused events has it, so a save that goes on would skip it silently.
     pub(crate) fn report_management_exempt(&self, schema: &Schema, since: Since) -> Result<Option<usize>, Signal> {
         let own = self.report_management_object();
         let heard = UNMEASURED_FORWARDS.iter().any(|e| {

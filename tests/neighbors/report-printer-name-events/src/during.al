@@ -166,7 +166,10 @@ codeunit 50434 "PD Setup Target"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SetupPrinters', '', false, false)]
     local procedure OnSetup(var Printers: Dictionary of [Text[250], JsonObject])
+    var
+        Log: Codeunit "PN Log";
     begin
+        Log.Add(StrSubstNo('S(%1)', Printers.Count()));
     end;
 }
 
@@ -196,7 +199,10 @@ codeunit 50437 "PD File Name Sub"
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, 'OnGetFilename', '', false, false)]
     local procedure OnFileName(ReportID: Integer)
+    var
+        Log: Codeunit "PN Log";
     begin
+        Log.Add(StrSubstNo('file %1', ReportID));
     end;
 }
 
@@ -360,9 +366,9 @@ codeunit 50450 "PD Tests"
         Same('bind;forward [];PRE;POST;', Log.Take());
     end;
 
-    // Main runs it: only the binder on the forward is new, SetupPrinters stays silent (BC calls it, cell AbF0_SP).
+    // Cells AbF0_SP and loF_SetupArg: called with an empty dictionary.
     [Test]
-    procedure SetupTarget_BoundDuringTheForward_KeepsMain()
+    procedure SetupTarget_BoundDuringTheForward()
     var
         Binder: Codeunit "PD Forward Binder";
     begin
@@ -370,7 +376,7 @@ codeunit 50450 "PD Tests"
         Binder.Use('setup', '');
         BindSubscription(Binder);
         Report.Run(Report::"PD Post");
-        Same('bind;PRE;POST;', Log.Take());
+        Same('bind;S(0);PRE;POST;', Log.Take());
     end;
 
     local procedure WithoutARow(Route: Text): Text
@@ -404,18 +410,19 @@ codeunit 50450 "PD Tests"
         Same('forward [];PRE;', WithoutARow('runmodal'));
     end;
 
-    // BC calls OnGetFilename before the error; this runtime does not, so the run goes on as before.
+    // Cell One_run_fN_OF, with the report id of cell Args_N_run.
     [Test]
-    procedure ForwardWithoutARow_FileNameSubscriber_KeepsMain()
+    procedure ForwardWithoutARow_FileNameSubscriber_Error()
     var
         Forward: Codeunit "PD Forward Target";
         FileNameSub: Codeunit "PD File Name Sub";
     begin
         Seed(0);
+        Commit();
         BindSubscription(Forward);
         BindSubscription(FileNameSub);
-        Report.Run(Report::"PD Post");
-        Same('forward [];PRE;POST;', Log.Take());
+        asserterror Report.Run(Report::"PD Post");
+        EndedEmpty(StrSubstNo('forward [];file %1;PRE;', Report::"PD Post"));
     end;
 
     // The next four: corpus-pr3196:"Test PNT Forward", every route of a run without a dataset row.

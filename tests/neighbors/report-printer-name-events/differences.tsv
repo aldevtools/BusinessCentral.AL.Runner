@@ -29,10 +29,10 @@ PD Tests::NameTarget_Word	ASSUMED report-run-without-output
 PD Tests::TrayTarget_BoundDuringTheNameEvent	ASSUMED report-run-without-output
 PD Tests::NameTarget_BoundDuringTheForward	ASSUMED report-run-without-output
 PD Tests::ForwardTarget_BoundDuringTheForward	ASSUMED report-run-without-output
-PD Tests::SetupTarget_BoundDuringTheForward_KeepsMain	ASSUMED report-run-without-output
+PD Tests::SetupTarget_BoundDuringTheForward	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_Run_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_RunModal_Error	ASSUMED report-run-without-output
-PD Tests::ForwardWithoutARow_FileNameSubscriber_KeepsMain	ASSUMED report-run-without-output
+PD Tests::ForwardWithoutARow_FileNameSubscriber_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_Execute_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_Variable_Error	ASSUMED report-run-without-output
 PD Tests::ForwardWithoutARow_TwoItems_Error	ASSUMED report-run-without-output

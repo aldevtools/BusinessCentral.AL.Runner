@@ -1,4 +1,5 @@
-// The events of a run after GetPaperTrayForReport, to subscribers without parameters (corpus-pr3196:"Test PNT Forward").
+// The events of a run after GetPaperTrayForReport (corpus-pr3196:"Test PNT Forward"); the cells of GetFilename and SetupPrinters
+// with arguments are in file.al.
 codeunit 50460 "PL Binder"
 {
     EventSubscriberInstance = Manual;
@@ -300,16 +301,26 @@ codeunit 50471 "PL Refused Tests"
         Report.Run(Report::"PL Trigger Binder");
     end;
 
-    // No run raises GetFilename: beside a subscriber of a raised event the run refuses at its end.
+    // As on main: a run that gets a record (cell All_D_record_1).
     [Test]
-    procedure FileNameBesideATraySubscriber_Refused()
+    procedure StrategyInARunWithARecord_Refused()
     var
-        Tray: Codeunit "PN Tray Sub";
-        FileName: Codeunit "PL File Name Sub";
+        Row: Record "PN Row";
+        Strategy: Codeunit "PL Strategy Sub";
     begin
         Seed();
-        BindSubscription(Tray);
-        BindSubscription(FileName);
+        BindSubscription(Strategy);
+        Report.Run(Report::"PD Post", false, false, Row);
+    end;
+
+    // The values of the payload are not measured.
+    [Test]
+    procedure FileNamePayloadRead_Refused()
+    var
+        Reader: Codeunit "PL Payload Reader";
+    begin
+        Seed();
+        BindSubscription(Reader);
         Report.Run(Report::"PD Post");
     end;
 }
@@ -337,16 +348,21 @@ codeunit 50472 "PL Main Tests"
             Error('the document event of a run that quit was raised');
     end;
 
+    // BC calls it (cell Args_D_run); which Caption it passes for a report with a Caption of its own is not measured.
     [Test]
-    procedure QuitBesideAFileNameSubscriber()
+    procedure FileNameArgumentsOfACaptionedReport_NotCalled()
     var
         Row: Record "PN Row";
-        FileName: Codeunit "PL File Name Sub";
+        FileName: Codeunit "PL File Name Args";
+        Log: Codeunit "PN Log";
     begin
         Row.DeleteAll();
         Row."No." := 1;
         Row.Insert();
+        Log.Take();
         BindSubscription(FileName);
-        Report.Run(Report::"PL Quit In Row");
+        Report.Run(Report::"PL Captioned");
+        if Log.Take() <> '' then
+            Error('the subscriber was called');
     end;
 }

@@ -126,3 +126,93 @@ rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound none	c
 rows read	PrintOnlyIfDetail false with child; Report.Run; rows 2/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off20_run_fN
 rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/0; bound fN	corpus-pr3196:"Test PNT Forward"/Off00_run_fN
 rows read	PrintOnlyIfDetail false with child; Report.Run; rows 0/2; bound fN	corpus-pr3196:"Test PNT Forward"/Off02_run_fN
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_run_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_modal_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_exec_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_var_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; variable RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_varmodal_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_run_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_modal_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Execute; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_exec_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; variable Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_var_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; variable RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_varmodal_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_N_run_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_N_modal_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/All_N_exec_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_N_var_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; variable RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_N_varmodal_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_N_run_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_N_modal_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; Report.Execute; rows 0	corpus-pr3196:"Test PNT Forward"/All_N_exec_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; variable Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_N_var_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, UseRequestPage false; variable RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_N_varmodal_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_W_run_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_W_modal_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/All_W_exec_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_W_var_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; variable RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_W_varmodal_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_W_run_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_W_modal_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; Report.Execute; rows 0	corpus-pr3196:"Test PNT Forward"/All_W_exec_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; variable Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_W_var_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, default page; variable RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_W_varmodal_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_X_run_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/All_X_modal_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/All_X_exec_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/All_X_var_1
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_X_run_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; Report.RunModal; rows 0	corpus-pr3196:"Test PNT Forward"/All_X_modal_0
+listener; bound when; report; route; rows	every platform event; before the run; Word, UseRequestPage false; variable Run; rows 0	corpus-pr3196:"Test PNT Forward"/All_X_var_0
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_D_run_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_D_modal_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_D_exec_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_D_var_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; variable RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_D_varmodal_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Fwd_D_run_0
+listener; bound when; report; route; rows	every forward; before the run; RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_N_run_1
+listener; bound when; report; route; rows	every forward; before the run; RDLC, UseRequestPage false; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Fwd_N_run_0
+listener; bound when; report; route; rows	every forward; before the run; Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_W_run_1
+listener; bound when; report; route; rows	every forward; before the run; Word, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Fwd_X_run_1
+listener; bound when; report; route; rows	only Strategy; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_Strategy_D_1
+listener; bound when; report; route; rows	only Setup; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_Setup_D_1
+listener; bound when; report; route; rows	only DocReady; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_DocReady_D_1
+listener; bound when; report; route; rows	only fDocReady; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_fDocReady_D_1
+listener; bound when; report; route; rows	only Download; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_Download_D_1
+listener; bound when; report; route; rows	only GF; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_GF_D_1
+listener; bound when; report; route; rows	only OF; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_OF_D_1
+listener; bound when; report; route; rows	only GF; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Only_GF_D_0
+listener; bound when; report; route; rows	only OF; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Only_OF_D_0
+listener; bound when; report; route; rows	only Download; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Only_Download_D_0
+listener; bound when; report; route; rows	only DocReady; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Only_DocReady_D_0
+listener; bound when; report; route; rows	only GF; before the run; RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_GF_N_1
+listener; bound when; report; route; rows	only OF; before the run; RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_OF_N_1
+listener; bound when; report; route; rows	only GF; before the run; Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Only_GF_W_1
+listener; bound when; report; route; rows	GetFilename, sets FileName and Success; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Set_File_1
+listener; bound when; report; route; rows	GetFilename, sets FileName and Success; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Set_File_0
+listener; bound when; report; route; rows	SetupPrinters, adds a printer; before the run; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Add_Printer_1
+listener; bound when; report; route; rows	SetupPrinters, adds a printer; before the run; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Add_Printer_0
+listener; bound when; report; route; rows	GetFilename; during OnAfterGetPrinterName; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_GF
+listener; bound when; report; route; rows	OnGetFilename; during OnAfterGetPrinterName; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_OF
+listener; bound when; report; route; rows	GetFilename; during OnAfterGetPaperTrayForReport; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loTF_GF
+listener; bound when; report; route; rows	OnGetFilename; during OnAfterGetPaperTrayForReport; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/loTF_OF_0
+listener; bound when; report; route; rows	SetupPrinters with its argument; during OnAfterGetPrinterName; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_SetupArg
+listener; bound when; report; route; rows	SetupPrinters with its argument; during OnAfterGetPrinterName; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/loF_SetupArg_0
+listener; bound when; report; route; rows	SetupPrinters, adds a printer; during OnAfterGetPrinterName; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_SetupAdd
+listener; bound when; report; route; rows	SetupPrinters with its argument; during OnAfterGetPrinterName; RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_SetupArg_N
+listener; bound when; report; route; rows	SetupPrinters with its argument; during OnAfterGetPrinterName; Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/loF_SetupArg_W
+listener; bound when; report; route; rows	every forward; during OnGetFilename; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/fileOF_fAll
+listener; bound when; report; route; rows	every platform event; during OnGetFilename; RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/fileOF_pAll
+listener; bound when; report; route; rows	every platform event; during OnGetFilename; RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/fileOF_pAll_0
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Run with a record; rows 1	corpus-pr3196:"Test PNT Forward"/All_D_record_1
+listener; bound when; report; route; rows	every platform event; before the run; RDLC, default page; Report.Run with a record; rows 0	corpus-pr3196:"Test PNT Forward"/All_D_record_0
+listener; bound when; report; route; rows	every platform event with its arguments; before the run; RDLC, default page; Report.Run with a record; rows 1	corpus-pr3196:"Test PNT Forward"/Args_D_record
+arguments of SetupPrinters and GetFilename	RDLC, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_D_run
+arguments of SetupPrinters and GetFilename	RDLC, default page; Report.RunModal; rows 1	corpus-pr3196:"Test PNT Forward"/Args_D_modal
+arguments of SetupPrinters and GetFilename	RDLC, default page; Report.Execute; rows 1	corpus-pr3196:"Test PNT Forward"/Args_D_exec
+arguments of SetupPrinters and GetFilename	RDLC, default page; variable Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_D_var
+arguments of SetupPrinters and GetFilename	RDLC, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_N_run
+arguments of SetupPrinters and GetFilename	Word, default page; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_W_run
+arguments of SetupPrinters and GetFilename	Word, UseRequestPage false; Report.Run; rows 1	corpus-pr3196:"Test PNT Forward"/Args_X_run
+arguments of SetupPrinters and GetFilename	RDLC, default page; Report.Run; rows 0	corpus-pr3196:"Test PNT Forward"/Args_D_run_0
+arguments of SetupPrinters and GetFilename	a report with a Caption property	NOT MEASURED which Caption BC passes
+arguments of SetupPrinters and GetFilename	the payload values	NOT MEASURED only the 19 keys are
