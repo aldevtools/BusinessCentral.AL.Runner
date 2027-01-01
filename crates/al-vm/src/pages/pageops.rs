@@ -859,6 +859,7 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
+                self.blank_key_host_move(st, m)?;
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
@@ -866,6 +867,7 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
+                self.blank_key_host_move(st, PageMethod::GoToKey)?;
                 self.page_go_to_key_captions(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
@@ -1445,6 +1447,7 @@ impl Session {
             }
             PageMethod::GoToRecord => {
                 self.require_open(st)?;
+                self.blank_key_host_move(st, PageMethod::GoToRecord)?;
                 let Some(Value::Record(r)) = args.first() else {
                     return unsupported("GoToRecord without a record");
                 };

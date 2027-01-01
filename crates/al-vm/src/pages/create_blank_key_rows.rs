@@ -52,9 +52,9 @@ impl Session {
     }
 
     /// The new row of `st` started. BC runs the OnAfterGetCurrRecord of a part less often than the runner where the part shows
-    /// no row for the values the host holds while its table has rows of the blank key (`MV Tests`/B_V four times, the runner
-    /// six; `tests/neighbors/create-document-shape`). Such a host is then no page of a Create action for any rule of this area: each call answers
-    /// as on any other new host, which links the blank value.
+    /// no row for the values the host holds while its table has rows of the blank key
+    /// (corpus-pr3246:"RPM Create Empty Part"/Open_Only: four times, the runner six). Such a host is then no page of a Create
+    /// action for any rule of this area: each call answers as on any other new host, which links the blank value.
     pub(super) fn leave_create_over_empty_part(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().create_action_filters.is_none() {
             return Ok(());
@@ -160,6 +160,26 @@ impl Session {
             st.borrow_mut().blank_key_rows = BlankKeyRows::ActedOn;
         }
         Ok(())
+    }
+
+    /// The test moves `st`. BC answers No and stays on the new row for GoToKey and GoToRecord on a List, which refuse, and for
+    /// Last on a Document or Card. There the runner moves to the last row, as on any new host, and every later call is
+    /// guarded as on a host whose part shows the rows of the blank key (`guard_blank_part_host_control`).
+    pub(super) fn blank_key_host_move(&self, st: &St, m: PageMethod) -> Result<(), Signal> {
+        let on_new_row = super::new_row_links::unsaved_host(&st.borrow());
+        if st.borrow().blank_key_rows == BlankKeyRows::None || !on_new_row {
+            return Ok(());
+        }
+        match (self.is_list_page(st), m) {
+            (true, PageMethod::GoToKey | PageMethod::GoToRecord) => blank_part_host_refusal(m),
+            (false, PageMethod::Last) => {
+                let mut s = st.borrow_mut();
+                s.blank_key_rows = BlankKeyRows::None;
+                s.new_host_part_rows = true;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Whether the row `st` shows lies outside the filters its Create action gave it.
