@@ -8,7 +8,8 @@
 //! The load is 20 rows: the corpus pins it only between 20 and 24 (the file header of corpus:"AFT Expression Timing Tests":
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
-use super::{Window, WindowRow};
+use super::{Window, WindowRow, same_key};
+use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
 const LOAD: usize = 20;
@@ -89,6 +90,16 @@ pub struct RowBlock {
     /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
     /// also when that row is the last of it.
     end_left_open: bool,
+    /// The rows a move saved, held as the save stored them (`saved_row_shown.rs`). Every new set of rows clears it, and so
+    /// does a read of the row (`row_read`).
+    saved_on_leave: Vec<SavedRow>,
+}
+
+/// A row held as a move saved it.
+pub struct SavedRow {
+    pub key: Vec<Value>,
+    /// What the client held of the row before: the row as it was read before the edit.
+    pub as_read: Vec<Value>,
 }
 
 impl Deref for RowBlock {
@@ -111,12 +122,55 @@ impl RowBlock {
         self.by_last = false;
         self.dropped = 0;
         self.above_unread = false;
+        self.saved_on_leave.clear();
+    }
+
+    /// Puts rows a read brought above the rows held, which stay as they are.
+    pub fn put_above(&mut self, mut rows: Vec<WindowRow>) {
+        let saved = std::mem::take(&mut self.saved_on_leave);
+        rows.append(&mut self.rows.take());
+        self.set_rows(rows);
+        self.saved_on_leave = saved;
+    }
+
+    /// A move saved the row at `at`: the block holds it as `stored`, showing `shown`.
+    pub fn hold_saved(&mut self, at: usize, stored: Vec<Value>, shown: Vec<Value>) {
+        let row = &mut self.rows[at];
+        row.stored = stored;
+        let as_read = std::mem::replace(&mut row.shown, shown);
+        let key = row.key.clone();
+        if self.saved_at(at).is_none() {
+            self.saved_on_leave.push(SavedRow { key, as_read });
+        }
+    }
+
+    /// The row at `at`, when the block holds it as a move saved it.
+    pub fn saved_at(&self, at: usize) -> Option<&SavedRow> {
+        let key = &self.rows.get(at)?.key;
+        self.saved_on_leave.iter().find(|s| same_key(&s.key, key))
+    }
+
+    /// The places of the rows held as a move saved them.
+    pub fn saved_rows(&self) -> Vec<usize> {
+        self.saved_on_leave
+            .iter()
+            .filter_map(|s| self.rows.at(&s.key))
+            .collect()
+    }
+
+    /// A read replaces what the row at `at` shows.
+    pub fn row_read(&mut self, at: usize, shown: Vec<Value>) {
+        let row = &mut self.rows[at];
+        row.shown = shown;
+        let key = row.key.clone();
+        self.saved_on_leave.retain(|s| !same_key(&s.key, &key));
     }
 
     /// Drops every row. What the reads showed about the view stays as it is.
     pub fn clear(&mut self) {
         self.rows.clear();
         self.above_unread = false;
+        self.saved_on_leave.clear();
     }
 
     /// Whether no row is held and no read showed anything about the view.

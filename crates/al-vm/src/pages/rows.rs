@@ -992,8 +992,7 @@ impl Session {
         }
         new_rows.reverse();
         let mut s = st.borrow_mut();
-        new_rows.append(&mut s.window.take());
-        s.window.set_rows(new_rows);
+        s.window.put_above(new_rows);
         s.window.whole = true;
         s.window_top_unread = false;
         let shown = s.window[0].shown.clone();
@@ -1323,6 +1322,7 @@ impl Session {
         }
         // Leaving a row saves it.
         let saves_row = self.leaves_edited_row(st);
+        let holds_row = saves_row && !Self::on_line_new_started(st);
         let anchor = st.borrow_mut().take_after_new();
         let writes = self.write_mark();
         let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
@@ -1349,8 +1349,8 @@ impl Session {
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
         }
-        if saves_row {
-            self.note_row_saved_on_leave(st)?;
+        if holds_row {
+            self.note_row_saved_on_leave(st, how)?;
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1957,6 +1957,9 @@ impl Session {
         if let Some(answer) = self.filter_line_move(st, how)? {
             return Ok(answer);
         }
+        if how == PageMethod::Previous && self.previous_on_saved_first_row(st)? {
+            return Ok(false);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2100,10 +2103,10 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
-        let saves_row = self.leaves_edited_row(st);
+        let holds_row = self.leaves_edited_row(st) && !Self::on_line_new_started(st);
         self.save_row(st)?;
-        if saves_row {
-            self.note_row_saved_on_leave(st)?;
+        if holds_row {
+            self.note_row_saved_on_leave(st, PageMethod::GoToKey)?;
         }
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
