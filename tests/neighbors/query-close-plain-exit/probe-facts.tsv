@@ -111,3 +111,11 @@ item view start form	RunRequestPage OK, parameters name another item	corpus-pr32
 item view start form	RunRequestPage OK, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Ok
 item view start form	RunRequestPage refused close, parameters name another item	corpus-pr3257:"QCL Start Param Tests"/Other_View_Leave
 item view start form	RunRequestPage refused close, parameters name the item	corpus-pr3257:"QCL Start Param Tests"/Named_Range_Leave
+item view SaveValues	earlier item's trigger, nothing stored, no request page	corpus-pr3257:"QCL Saved View Tests"/SavedNew_Earlier_NoPage
+item view SaveValues	earlier item's trigger, nothing stored, request page	corpus-pr3257:"QCL Saved View Tests"/SavedNew_Earlier_Page
+item view SaveValues	own nested trigger, nothing stored, no request page	corpus-pr3257:"QCL Saved View Tests"/SavedNew_Nested_NoPage
+item view SaveValues	own nested trigger, nothing stored, request page	corpus-pr3257:"QCL Saved View Tests"/SavedNew_Nested_Page
+item view SaveValues	earlier item's trigger, stored filter, no request page	corpus-pr3257:"QCL Saved View Tests"/SavedKept_Earlier_NoPage
+item view SaveValues	earlier item's trigger, stored filter, request page	corpus-pr3257:"QCL Saved View Tests"/SavedKept_Earlier_Page
+item view SaveValues	own nested trigger, stored filter, no request page	corpus-pr3257:"QCL Saved View Tests"/SavedKept_Nested_NoPage
+item view SaveValues	own nested trigger, stored filter, request page	corpus-pr3257:"QCL Saved View Tests"/SavedKept_Nested_Page
