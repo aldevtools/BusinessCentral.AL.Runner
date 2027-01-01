@@ -46,6 +46,26 @@ codeunit 50310 "ZY Year 2026 Tests"
         Help.Check('W. Europe Standard Time', '2026-12-31T23:59:59Z', 60);
     end;
 
+    // A zone outside the ten that the probe reads year by year.
+    [Test]
+    procedure India_2026()
+    begin
+        Help.Check('India Standard Time', '2026-06-15T12:00:00Z', 330);
+    end;
+}
+
+// A zone left out of the measured list: refused for a past year, on main and head.
+codeunit 50317 "ZY Excluded Zone Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Egypt_2026()
+    var
+        Help: Codeunit "ZY Help";
+    begin
+        Help.Check('Egypt Standard Time', '2026-01-15T12:00:00Z', 120);
+    end;
 }
 
 // Served by main and head. A codeunit of their own: no refused test runs before them on main.

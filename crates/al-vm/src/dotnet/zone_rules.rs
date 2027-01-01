@@ -375,6 +375,27 @@ fn offset_year_served(year: Option<i32>, clock_year: Option<i32>, zone_id: Optio
             && zone_id.is_some_and(|id| SERVED_PAST_ZONES.contains(&id)))
 }
 
+#[cfg(test)]
+mod tests {
+    /// `SERVED_PAST_ZONES` is the owner of the served ids; the probe facts of the neighbor app name the same ones. The
+    /// neighbor folder is deleted after its pull request has merged, and then there is nothing to compare.
+    #[test]
+    fn the_served_zones_are_the_ones_the_neighbor_facts_name() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/neighbors/zone-offset-years/probe-facts.tsv"
+        );
+        let Ok(facts) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let named: Vec<&str> = facts
+            .lines()
+            .filter_map(|l| l.strip_prefix("served zone id\t")?.split('\t').next())
+            .collect();
+        assert_eq!(named, super::SERVED_PAST_ZONES);
+    }
+}
+
 fn year_of_day(day: i64) -> Option<i32> {
     i32::try_from(day).ok().map(|d| civil_from_day(d).0)
 }
