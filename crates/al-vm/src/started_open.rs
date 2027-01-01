@@ -481,7 +481,9 @@ impl Session {
         let gets_text = match (by, routines_left) {
             (TrappedBy::AssertError { lone }, Some(0)) if !of_chain || matches!(lone, LoneBody::StartSession) => false,
             (TrappedBy::TryFunction, Some(1)) => true,
-            (TrappedBy::TryFunction | TrappedBy::AssertError { .. } | TrappedBy::GuardedRun, Some(1..)) if !of_chain => {
+            (TrappedBy::TryFunction | TrappedBy::AssertError { .. } | TrappedBy::GuardedRun, Some(1..))
+                if !of_chain =>
+            {
                 true
             }
             _ => return Some(e),
