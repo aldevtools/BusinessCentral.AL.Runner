@@ -1025,7 +1025,6 @@
 70090 Write_Types_A
 70090 Write_Types_B
 70091 Read_Types_B
-70091 WriteText_ReadText_Encodings
 70112 TwoConditionsOnOneField
 70118 Text_ValuesNeedingQuotes
 70119 Evaluate_IntoPlatformOptions
@@ -1167,11 +1166,6 @@
 71526 P103_GuidCreateStatic
 71526 P103_TextMaxStrLen_Variant
 71526 P103_TimeSecond
-71575 P175_Written_MsDos
-71575 P175_Written_None
-71575 P175_Written_Utf16
-71575 P175_Written_Utf8
-71575 P175_Written_Windows
 71613 CurrReport_NewPagePerRecord_PaperSource
 71618 P102_Date
 71618 P102_DateFormula
@@ -1530,7 +1524,6 @@
 74134 P134_TestFilter_Date_RegionAndIsoSpellings
 74200 ReadWriteSizes
 74200 WriteReadTypes
-74201 PositionPerEncoding
 74201 ReadTextLengthMultiByte
 74202 Base64Encodings
 74202 CopyCountAgainstWhatIsLeft
