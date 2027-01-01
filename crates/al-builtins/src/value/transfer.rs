@@ -56,6 +56,7 @@ impl RecordState {
             inserted: self.inserted,
             holds_own_insert: self.holds_own_insert,
             row_id: self.row_id,
+            free_read: self.free_read,
             fields_from_other: self.fields_from_other,
             copied_in: self.copied_in,
             array_element: self.array_element,
