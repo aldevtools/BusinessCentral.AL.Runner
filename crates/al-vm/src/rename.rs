@@ -291,7 +291,8 @@ impl Session {
             if ir::FieldFacts::of(&fields[c.field]).class == ir::FieldClass::FlowFilter {
                 continue;
             }
-            if !self.relation_cond_holds(child, &fields[r.pos].name, c, &row[c.field])? {
+            let quotes = crate::relations::quote_value_shape(&fields[r.pos], r.pos, c);
+            if !self.relation_cond_holds(child, &fields[r.pos].name, c, &row[c.field], quotes)? {
                 return Ok(false);
             }
         }
