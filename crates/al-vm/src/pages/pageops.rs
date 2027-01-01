@@ -1323,7 +1323,8 @@ impl Session {
                 self.require_open(st)?;
                 let s = st.borrow();
                 // A typed key that OK could not save counts as one error (`request_source_table.rs`).
-                let count = s.errors.len() + usize::from(s.typed_key_unsaved.is_some());
+                let unsaved = matches!(s.taken_key, Some(super::request_source_table::TakenKey::AtOk(_)));
+                let count = s.errors.len() + usize::from(unsaved);
                 Ok(Value::Integer(count as i32))
             }
             PageMethod::GetValidationError => {

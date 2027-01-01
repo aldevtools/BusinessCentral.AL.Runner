@@ -4,14 +4,23 @@
 //! `pages.rs`, as on every page.
 //! Entry points: `source_row_shows_variable`, `no_row_reads_blank` and `no_row_as` (reads without a row),
 //! `no_row_cancel_skips_curr_record`, `request_page_renames_row`, `source_page_before_save`, `source_page_reaches_handler`,
-//! `source_page_left_open_measured`, `source_page_veto_measured`, `source_page_row_error_measured`. Every other shape keeps
-//! the refusals of their callers (`request_binding.rs`, `request.rs`, `request_query_close.rs`).
+//! `source_page_left_open_measured`, `source_page_veto_measured`, `source_page_row_error_measured`, `typed_key_taken`,
+//! `close_with_unsaved_key`, `refuse_call_with_unsaved_key`. Every other shape keeps the refusals of their callers
+//! (`request_binding.rs`, `request.rs`, `request_query_close.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::hostvalues::same_value;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
+
+/// What is left of an OK or Cancel whose typed key another row has, on a page that stays open (`typed_key_taken`).
+pub enum TakenKey {
+    /// An OK: the typed key is still unsaved, and this is the stored row.
+    AtOk(Vec<Value>),
+    /// A Cancel: the stored row is back.
+    Cancelled,
+}
 
 impl Session {
     /// Whether a control over a section variable of type `ty` of the request page `st`, which has a source table and just opened,
@@ -131,51 +140,62 @@ impl Session {
         st.borrow_mut().dirty = false;
         self.page_rec(st).borrow_mut().fields = if cancel { held.clone() } else { typed }.into();
         self.set_xrec(st);
-        st.borrow_mut().typed_key_unsaved = (!cancel).then_some(held);
+        st.borrow_mut().taken_key = Some(if cancel {
+            TakenKey::Cancelled
+        } else {
+            TakenKey::AtOk(held)
+        });
         Ok(())
     }
 
-    /// The page `st` closes with `action` after OnQueryClosePage refused an OK that could not save the typed key: a second OK
-    /// and the platform's own Cancel keep the typed row, a Cancel of the handler puts the stored row back. Neither leaves a
-    /// new last error. BC reads the stored row again before each of them: a page whose OnAfterGetRecord would show that
-    /// is refused.
+    /// The page `st` closes with `action` again after OnQueryClosePage refused (false or an error) the OK or Cancel whose typed
+    /// key another row has. After an OK, a second OK and the platform's own Cancel keep the typed row and a Cancel of the
+    /// handler puts the stored row back; after a Cancel the stored row is there already (probe of round 3, reports `R3 T` and
+    /// `R3 S`, ends 1 to 9 with answers 2 and 3, BC 28.5). BC reads the stored row again before each of them: a page with
+    /// OnAfterGetRecord or OnAfterGetCurrRecord, which would show that, is refused. A page with an extension renames no typed
+    /// key (`request_page_renames_row`), so its own triggers are all there are.
     pub(super) fn close_with_unsaved_key(&mut self, st: &St, action: &str) -> Result<(), Signal> {
-        if st.borrow().typed_key_unsaved.is_none() {
+        if st.borrow().taken_key.is_none() {
             return Ok(());
         }
-        if self.declares(st, "onaftergetrecord") {
+        if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
             return unsupported(
-                "a second close of a request page with OnAfterGetRecord whose typed key another row has (not implemented)",
+                "a second close of a request page with OnAfterGetRecord or OnAfterGetCurrRecord whose typed key another row has (not implemented)",
             );
         }
-        if action == "Cancel" && !st.borrow().close.left_open() {
-            let held = st.borrow_mut().typed_key_unsaved.take();
-            self.page_rec(st).borrow_mut().fields = held.unwrap_or_default().into();
+        if action != "Cancel" || st.borrow().close.left_open() {
+            return Ok(());
+        }
+        let was = st.borrow_mut().taken_key.replace(TakenKey::Cancelled);
+        if let Some(TakenKey::AtOk(held)) = was {
+            self.page_rec(st).borrow_mut().fields = held.into();
             self.set_xrec(st);
         }
         Ok(())
     }
 
-    /// A call of the handler on the page `st` while a typed key is unsaved (`close_with_unsaved_key`): a read of a value, the
-    /// number of errors, OK and Cancel are measured, the rest is refused.
+    /// A call of the handler on the page `st` after an OK or Cancel whose typed key another row has (`close_with_unsaved_key`).
+    /// After an OK a read of a value, the number of errors, OK and Cancel are measured; after a Cancel only another Cancel is.
+    /// The rest is refused.
     pub(super) fn refuse_call_with_unsaved_key(
         st: &St,
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        let closes = matches!(control, Some(ControlTarget::BuiltIn(name)) if *name == "OK" || *name == "Cancel");
+        let Some(at_ok) = st.borrow().taken_key.as_ref().map(|k| matches!(k, TakenKey::AtOk(_))) else {
+            return Ok(());
+        };
+        let closes = matches!(control, Some(ControlTarget::BuiltIn(name)) if *name == "Cancel" || at_ok && *name == "OK");
         let measured = match call {
-            None
-            | Some(
-                TestCall::Read | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK | PageMethod::Cancel),
-            ) => true,
+            None | Some(TestCall::Page(PageMethod::Cancel)) => true,
+            Some(TestCall::Read | TestCall::Page(PageMethod::ValidationErrorCount | PageMethod::OK)) => at_ok,
             Some(TestCall::Other(PageMethod::Invoke)) => closes,
             _ => false,
         };
-        if measured || st.borrow().typed_key_unsaved.is_none() {
+        if measured {
             return Ok(());
         }
-        unsupported("a call on a request page after an OK that could not save the typed key (not implemented)")
+        unsupported("a call on a request page after an OK or Cancel that could not save the typed key (not implemented)")
     }
 
     /// Whether the save of the typed row at an OK or Cancel of the handler is the first write since the handler took over the
