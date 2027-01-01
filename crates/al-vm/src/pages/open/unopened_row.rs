@@ -161,6 +161,15 @@ impl Session {
         }
     }
 
+    /// The values of `rec` without those SetRecord gave, which are `initial` instead: what the page's own code wrote.
+    pub(in crate::pages) fn fields_page_code_wrote(rec: &RecordState, initial: &[Value]) -> Vec<Value> {
+        let given = |pos| (rec.buffer_assumption.as_ref()).is_some_and(|m| m.under == UNDER && m.fields.contains(pos));
+        let values = rec.fields.iter().zip(initial).enumerate();
+        values
+            .map(|(pos, (v, blank))| if given(pos) { blank } else { v }.clone())
+            .collect()
+    }
+
     /// `SetRecord` after `SetTableView` on a Page variable that never ran: Rec takes the record's values and keeps its filters,
     /// also those the page's own code set (al-runner issue 12825). Temporary or not, for the record and for Rec, and whatever
     /// OnInit or a page procedure wrote to Rec before.

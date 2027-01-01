@@ -8,7 +8,7 @@
 //!   read of another field, `TestField` included, answers as without the assumption.
 //! - It starts with [`mark`] or [`mark_differing`] and travels with every clone of the state.
 //! - It ends with [`end`]: another whole record written into the buffer, or a row read into it ([`after_op`]).
-//! - A method that reads only the view or the table's metadata is no read of it ([`op_leaves_unread`]); a page that opens on the
+//! - A method that reads only the view or the table's metadata is no read of it ([`Session::op_leaves_unread`]); a page that opens on the
 //!   record is one ([`note_read`]).
 
 use super::*;
@@ -81,14 +81,21 @@ pub(crate) fn note_read(rec: &Rec) {
     }
 }
 
-/// Whether `method` on `rec` leaves handed back values unread.
-pub(crate) fn op_leaves_unread(method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
-    is_marked(&rec.borrow())
-        && (matches!(method, RecordOp::Copy | RecordOp::Clear)
-            || reads_a_row_into_the_buffer(method, args)
-            || needs_no_buffer(method)
-            || reads_own_view(method)
-            || tests_an_unmarked_field(method, rec, args))
+impl Session {
+    /// Whether `method` on `rec` leaves handed back values unread. An Insert in a TryFunction whose result is used raises
+    /// before it looks at them.
+    pub(crate) fn op_leaves_unread(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
+        is_marked(&rec.borrow())
+            && (matches!(method, RecordOp::Copy | RecordOp::Clear)
+                || reads_a_row_into_the_buffer(method, args)
+                || needs_no_buffer(method)
+                || reads_own_view(method)
+                || tests_an_unmarked_field(method, rec, args)
+                || (method == RecordOp::Insert
+                    && !rec.borrow().temporary
+                    && self.used_try_write_applies()
+                    && !self.engine.write_in_try_allowed))
+    }
 }
 
 /// Ends the mark of `rec` when `method` answered `r` and filled the buffer: with a row it found, with the record `Copy` took, or

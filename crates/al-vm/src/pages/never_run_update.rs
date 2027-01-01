@@ -23,9 +23,14 @@ impl Session {
             crate::records::handed_back::note_read(&rec);
             let table = rec.borrow().table as usize;
             let fresh = self.initial_fields(table);
-            // The values of another table's record: BC raises while it saves them, and no cell measures the text.
-            let other = st.borrow().unopened_fill == UnopenedFill::OtherTable;
-            if other || Self::same_values(&rec.borrow().fields, &fresh) {
+            if Self::same_values(&rec.borrow().fields, &fresh) {
+                return Ok(Value::Null);
+            }
+            if st.borrow().unopened_fill != UnopenedFill::OwnTable {
+                if self.saves_line_after_other_table(st, &rec, &fresh)? {
+                    assume(Assumption::PageVarSetRecordAfterTableview);
+                    self.never_run_insert(st, &rec, &fresh)?;
+                }
                 return Ok(Value::Null);
             }
             // Whether the record was read from the database decides, not whether its row exists: a record that only has the key of
@@ -38,6 +43,45 @@ impl Session {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// Whether `never_run_update` inserts Rec after SetRecord of another table's record. BC saves such a Rec in that other table,
+    /// which is not served: what the page's own code wrote decides here, as if SetRecord had left Rec alone. Nothing written, or
+    /// a row with that key: no save. A page with AutoSplitKey and a line without a number: the insert, into the page's table.
+    /// Anything else is refused.
+    fn saves_line_after_other_table(&mut self, st: &St, rec: &Rec, fresh: &[Value]) -> Result<bool, Signal> {
+        let saved_before = !Self::same_values(&self.page_xrec_fields(st), fresh);
+        if saved_before && self.row_exists(rec)? {
+            return Ok(false);
+        }
+        let written = Self::fields_page_code_wrote(&rec.borrow(), fresh);
+        if Self::same_values(&written, fresh) {
+            return Ok(false);
+        }
+        let last = self.table(rec)?.keys[0].last().copied();
+        let no_number = |fields: &[Value]| last.is_some_and(|k| matches!(fields[k], Value::Integer(0)));
+        let (numbers_it, rec_numbered) = (no_number(&written), !no_number(&rec.borrow().fields));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        probe.borrow_mut().fields = written.into();
+        if self.row_exists(&probe)? {
+            return Ok(false);
+        }
+        if !(numbers_it && self.declares_auto_split_key(st)) {
+            return unsupported(
+                "CurrPage.Update(true) or Update() of a page variable that never ran, over a record of another table that its code \
+                 changed (BC saves it in the other table)",
+            );
+        }
+        // The number came with the other table's record: BC modifies or inserts that line in the other table.
+        Ok(!rec_numbered)
+    }
+
+    /// Whether the page declares AutoSplitKey.
+    pub(in crate::pages) fn declares_auto_split_key(&self, st: &St) -> bool {
+        self.engine.program.objects[st.borrow().object as usize]
+            .properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v))
     }
 
     /// The modify of `never_run_update`, of a record read from the database: OnModifyRecord, then the table's OnModify, also with
@@ -70,12 +114,7 @@ impl Session {
                  shape the corpus does not pin (no AutoSplitKey, a numbered line, or not after the last line)",
             )
         };
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let split = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v));
+        let split = self.declares_auto_split_key(st);
         let t = self.table(rec)?;
         let Some((&last, lead)) = t.keys[0].split_last() else {
             return refused();

@@ -496,13 +496,7 @@ impl Session {
     /// corpus:"ASK Range Tests"). Only the shapes the corpus pins are numbered; any
     /// other raises Signal::Unsupported.
     pub(in crate::pages) fn auto_split_key(&mut self, st: &St) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let on = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v));
-        if !on {
+        if !self.declares_auto_split_key(st) {
             return Ok(());
         }
         let rec = self.page_rec(st);
