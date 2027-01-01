@@ -131,7 +131,7 @@ page 61212 "COP Host"
         {
             action(Linked) { RunObject = page "COP Set"; RunPageMode = Create; }
             action(Unlinked) { RunObject = page "COP Blank"; RunPageMode = Create; }
-            action(Content) { RunObject = page "COP Content"; RunPageMode = Create; }
+            action(Both) { RunObject = page "COP Content"; RunPageMode = Create; }
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
         }
     }
@@ -240,8 +240,8 @@ fn every_first_call_on_a_part_keeps_the_rows_of_the_started_values() {
     let row = "N.\"No.\" := 'H2'; N.Insert();";
     let blank = "N.\"No.\" := ''; N.Insert();";
     for (page, action, part, stored) in [
-        ("COP Content", "Content", "Lines", 1),
-        ("COP Content", "Content", "Info", 0),
+        ("COP Content", "Both", "Lines", 1),
+        ("COP Content", "Both", "Info", 0),
         ("COP List", "Listed", "Lines", 0),
     ] {
         let part = format!("C.{part}");

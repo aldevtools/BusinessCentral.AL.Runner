@@ -12,8 +12,8 @@ use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
 use super::{PageState, St, page_of};
+use crate::Session;
 use crate::records::same_key;
-use crate::{Session, Signal};
 
 /// The new row of the measured Create action that opened `p`, as it started, also after it was stored and while the page
 /// stands on it (`Session::on_started_row`). A row the page moved to and a row `New()` started are not measured (al-runner
