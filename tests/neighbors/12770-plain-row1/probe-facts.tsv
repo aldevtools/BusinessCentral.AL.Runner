@@ -20,3 +20,4 @@ call after the open	property read	corpus-pr3223:"LT TE Temp List Edge Tests"/Cal
 walk before the call	no	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Opened_GoToKeyHeld
 walk before the call	20 Next	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Walked_GoToKeyHeld
 call after the open	none	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_NextPastTheHeldRows
+call after the open	action	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Walked_ActionLast

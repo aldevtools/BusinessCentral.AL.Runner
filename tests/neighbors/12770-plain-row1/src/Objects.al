@@ -1168,3 +1168,73 @@ codeunit 80067 "NB PR Asserted"
         Error('%1', T);
     end;
 }
+
+page 80028 "NB PR WalkThenAction"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 1 to 45 do begin
+            Rec.Init();
+            Rec."No." := 'O' + Format(100 + No);
+            Rec.Insert();
+        end;
+        Rec.Get('O101');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No." + ';');
+    end;
+
+    var
+        Log: Codeunit "NB PR Log";
+}
+
+codeunit 80068 "NB PR WalkThenAction"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Log: Codeunit "NB PR Log";
+        P: TestPage "NB PR WalkThenAction";
+        T: Text;
+        I: Integer;
+    begin
+        Log.Clear();
+        P.OpenView();
+        for I := 1 to 20 do
+            P.Next();
+        Log.Clear();
+        P.Act.Invoke();
+        T := 'on ' + P."No.".Value() + ': ' + Log.Get();
+        Log.Clear();
+        P.Last();
+        T += '|last '  + P."No.".Value() + ': ' + Log.Get();
+        Error('%1', T);
+    end;
+}

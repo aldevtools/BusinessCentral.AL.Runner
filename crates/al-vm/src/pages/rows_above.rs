@@ -156,11 +156,7 @@ impl Session {
         // `*_25Rows_RecOnRow6_LastThenPrevious`: Last() reads nothing).
         let mut below = !end_reached;
         if below && let Some(last) = forward.last() {
-            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
-            probe.borrow_mut().fields = last.stored.clone().into();
-            self.ret_used = true;
-            let mut steps = [Value::Integer(1)];
-            below = !matches!(self.record_op(RecordOp::Next, &probe, &mut steps)?, Value::Integer(0));
+            below = self.rows_past(&rec, last.stored.clone(), 1)?;
         }
         let mut start = self.table(&rec)?.primary_key(&forward[0].stored);
         self.ret_used = true;
@@ -203,9 +199,11 @@ impl Session {
         Ok(())
     }
 
-    /// A list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`) is measured for First, Last, Next,
-    /// Previous and value reads alone (the probe's `*_RecOnRow1_*`). Any other test call forgets the unread rows, also after
-    /// moves read more of them, and the list answers as one that never tracked them.
+    /// A list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`) is measured for First,
+    /// Last, Next, Previous, value and property reads, GoToKey, GoToRecord and an action (the probe's `*_RecOnRow1_*` and
+    /// `Call_*` cells). An action that stays on its row keeps unread edges (`row_one_list_after_action`). Any other test call that is no such
+    /// move or value read forgets them: the rows already read stay held, and the list moves in them as one that never left
+    /// rows unread.
     pub(super) fn forget_row_one_unread_rows(s: &mut PageState, call: TestCall, method: PageMethod) {
         use PageMethod as M;
         if call != TestCall::Read
@@ -218,5 +216,60 @@ impl Session {
         {
             s.moved_rec_open_partial = None;
         }
+    }
+
+    /// An action on such a list: the row it stands on is read first when another row was read last, as a First or Last past
+    /// the rows held does (the probe's `Call_*_Walked_Action*` cells). The row's key, for `row_one_list_after_action`.
+    pub(super) fn row_one_list_before_action(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
+            return Ok(None);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        if st.borrow().agr_row.as_ref().is_some_and(|k| !Self::same_key(k, &key)) {
+            self.populate_current(st)?;
+        }
+        // Forgotten until `row_one_list_after_action` finds the page on the same row again: an action that leaves another
+        // row in Rec is not measured.
+        st.borrow_mut().moved_rec_open_partial = None;
+        Ok(Some(key))
+    }
+
+    /// The action read the list again around the row it still stands on: the rows past the ones it holds are unread, and a
+    /// later First or Last reads on to them as after the open (the probe's `Call_*_ActionLast` cells).
+    pub(super) fn row_one_list_after_action(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let now = self.row_key(&rec)?;
+        let edges = {
+            let s = st.borrow();
+            s.window
+                .first()
+                .map(|f| f.stored.clone())
+                .zip(s.window.last().map(|l| l.stored.clone()))
+        };
+        let Some((first, last)) = edges.filter(|_| st.borrow().open && Self::same_key(&now, key)) else {
+            return Ok(());
+        };
+        let above = self.rows_past(&rec, first, -1)?;
+        let below = self.rows_past(&rec, last, 1)?;
+        st.borrow_mut().moved_rec_open_partial = (above || below).then_some(UnreadEdges {
+            above,
+            below,
+            stood_first: true,
+            above_read: false,
+            row_one: true,
+        });
+        Ok(())
+    }
+
+    /// Whether the view of `rec` has a row `step` from the stored row `from`.
+    fn rows_past(&mut self, rec: &Rec, from: Vec<Value>, step: i32) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        probe.borrow_mut().fields = from.into();
+        self.ret_used = true;
+        let mut steps = [Value::Integer(step)];
+        Ok(!matches!(
+            self.record_op(RecordOp::Next, &probe, &mut steps)?,
+            Value::Integer(0)
+        ))
     }
 }

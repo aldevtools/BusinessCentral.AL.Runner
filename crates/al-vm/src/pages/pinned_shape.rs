@@ -499,9 +499,17 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
+        let action = m == PageMethod::Invoke
+            && on.is_some_and(|i| {
+                let engine = self.engine();
+                let c = &page_of(&engine, st).controls[i];
+                c.run_object.is_none() && c.trigger("onaction").is_some()
+            });
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
-        Self::forget_row_one_unread_rows(&mut s, call, m);
+        if !action {
+            Self::forget_row_one_unread_rows(&mut s, call, m);
+        }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {
