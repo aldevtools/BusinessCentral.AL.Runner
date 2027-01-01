@@ -144,6 +144,8 @@ pub(crate) struct TxState {
     pub(crate) set_aside_tries: usize,
     /// For each guarded `Codeunit.Run` running: the call stack depth of its OnRun frame.
     pub(crate) guarded_runs: Vec<usize>,
+    /// Whether the last Codeunit.Run was the static one with the id alone.
+    pub(crate) static_run: bool,
     /// For each guarded `Codeunit.Run` running: how far its body got along the pinned steps (`records/guarded_run_body.rs`).
     pub(crate) guarded_bodies: Vec<crate::records::GuardedBody>,
     /// The transaction world of an XmlPort export started inside a TryFunction whose result is used: its triggers' Insert and
@@ -680,6 +682,7 @@ impl TxState {
             used_tries: Vec::new(),
             set_aside_tries: 0,
             guarded_runs: Vec::new(),
+            static_run: false,
             guarded_bodies: Vec::new(),
             xp_export_try_world: None,
         }

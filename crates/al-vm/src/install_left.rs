@@ -511,6 +511,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         used_tries,
         set_aside_tries,
         guarded_runs,
+        static_run: _,
         guarded_bodies,
         xp_export_try_world,
     } = tx;

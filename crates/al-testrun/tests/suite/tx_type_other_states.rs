@@ -70,6 +70,11 @@ report 50801 "Other Plain Report"
     ProcessingOnly = true;
     UseRequestPage = false;
 }
+report 50803 "Early Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
 report 50802 "Reading Report"
 {
     ProcessingOnly = true;
@@ -156,7 +161,9 @@ codeunit 50812 "Report Tests"
     var
         Plain: Report "Plain Report";
         Reading: Report "Reading Report";
+        Early: Report "Early Report";
     begin
+        Early.Run();
         RunAtUpdate(Plain);
         Check.TypeIs('Update');
         Check.SetBack();
@@ -214,6 +221,17 @@ codeunit 50812 "Report Tests"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         Reading.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+    [Test]
+    procedure R7_LaterAfterOneWithoutACommit()
+    var
+        Early: Report "Early Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Early.Run();
         Check.TypeIs('Update');
         Check.SetBack();
     end;
@@ -334,6 +352,7 @@ fn a_later_run_of_a_plain_report_leaves_update_no_locks() {
             ("R4_LaterButFirstOfThatReport", &[]),
             ("R5_LaterAfterARead", &[]),
             ("R6_LaterThatReads", &[]),
+            ("R7_LaterAfterOneWithoutACommit", &[]),
         ],
     );
 }

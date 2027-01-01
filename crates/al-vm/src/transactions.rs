@@ -290,7 +290,7 @@ impl Session {
     /// after an Insert in a procedure it calls corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee, also one of
     /// `[CommitBehavior(Error)]` corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitUnderErrorBehavior. Without an
     /// asserterror and with nothing written in a TryFunction corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and the
-    /// OnRun of a guarded Codeunit.Run corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
+    /// OnRun of a guarded `Codeunit.Run(Codeunit::X)` corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
     fn auto_rollback_commit_pinned(&self) -> bool {
         let trapped = match self.tx.assert_frames.len() {
             0 => false,
@@ -329,7 +329,8 @@ impl Session {
             return None;
         }
         if routine.is_trigger {
-            let run = routine.name.eq_ignore_ascii_case("OnRun") && !self.tx.guarded_runs.is_empty();
+            let run =
+                routine.name.eq_ignore_ascii_case("OnRun") && !self.tx.guarded_runs.is_empty() && self.tx.static_run;
             return run.then_some(CommitPlace::GuardedRun);
         }
         match routine.attributes.as_slice() {
@@ -683,7 +684,7 @@ impl Session {
         args: &[Value],
         guarded: bool,
     ) -> Result<Value, Signal> {
-        self.runner_log_run();
+        self.note_run_form(id, args.len());
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
@@ -1094,6 +1095,12 @@ impl Session {
         if self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
             self.set_company_open_type(crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS);
         }
+    }
+
+    /// A Codeunit.Run begins: `id` with `args` arguments.
+    fn note_run_form(&mut self, id: al_ir::BuiltinId, args: usize) {
+        self.runner_log_run();
+        self.tx.static_run = id == ids::CODEUNIT_RUN_3 && args == 1;
     }
 
     /// A codeunit without an OnRun ran: no cell of `runner_rollback::statements_kept` or of the transaction types has one.

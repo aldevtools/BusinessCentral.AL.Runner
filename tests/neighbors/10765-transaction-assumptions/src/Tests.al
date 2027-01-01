@@ -1292,6 +1292,17 @@ codeunit 50119 "NB TT AutoRollback"
 
     [Test]
     [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_GuardedVariableRun()
+    var
+        Check: Codeunit "NB TT Check";
+        Committer: Codeunit "NB TT Committer";
+    begin
+        if Committer.Run() then;
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
     procedure Commit_GuardedCodeunitRun()
     var
         Check: Codeunit "NB TT Check";
@@ -1768,6 +1779,81 @@ codeunit 50123 "NB TT Plain Report"
         CurrentTransactionType(TransactionType::Update);
         PlainReport.Run();
         Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+}
+
+// The earlier run is not the measured one: the later one keeps the type, which no cell reads.
+codeunit 50126 "NB TT Earlier Report"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TestStart_a_Earlier()
+    var
+        Row: Record "NB TT Row";
+        EarlierReport: Report "NB TT Start Report";
+    begin
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure TestStart_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT Start Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterRead_a_Earlier()
+    var
+        Row: Record "NB TT Row";
+        EarlierReport: Report "NB TT After Read Report";
+    begin
+        Commit();
+        if Row.FindFirst() then;
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure AfterRead_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT After Read Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Reads_a_Earlier()
+    var
+        Row: Record "NB TT Row";
+        EarlierReport: Report "NB TT Reading Report";
+    begin
+        Commit();
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure Reads_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT Reading Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
         Check.SetBack();
     end;
 }

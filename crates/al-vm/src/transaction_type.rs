@@ -114,8 +114,8 @@ impl TxSteps {
 pub(crate) enum AfterReport {
     #[default]
     Nothing,
-    /// It leaves UpdateNoLocks unless it used the database, committed or set the type ([`Session::note_type_at_report`]).
-    ResetsType,
+    /// A run of the measured kind; `resets`: it leaves UpdateNoLocks ([`Session::note_type_at_report`]).
+    Plain { object: usize, resets: bool },
     /// [`TxSteps::UpdateReport`].
     UpdateReport,
 }
@@ -439,24 +439,23 @@ impl Session {
         self.tx.one_type = new;
     }
 
-    /// A report runs (`report_enter_world`, with the `moment` it runs at). `plain`: the object of a ProcessingOnly report without a
-    /// TransactionType that Run or RunModal of a report variable or the static Run starts without a request page. Such a run leaves
-    /// UpdateNoLocks when it is the first step after a Commit and a set, a test method before it in the codeunit ran the same report,
-    /// and the report does not use the database (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891,
-    /// "TxO Plain Report"). Everywhere else the type stays.
-    pub(crate) fn note_type_at_report(&mut self, plain: Option<usize>, after_commit_and_set: bool) {
-        let plain = plain.filter(|_| self.tx_model == TxModel::AutoCommit && self.outside_asserterror());
-        let resets = after_commit_and_set
-            && self.tx_steps() == TxSteps::Nothing
-            && plain.is_some_and(|o| self.tx.plain_reports.contains(&(o, true)));
-        self.tx.after_report = match resets {
-            true => AfterReport::ResetsType,
-            false => AfterReport::Nothing,
+    /// A report runs (`report_enter_world`). `plain`: the object of a ProcessingOnly report without a data item and a TransactionType
+    /// that Run or RunModal of a report variable or the static Run starts without a request page as the first report after a Commit,
+    /// and whether a set came between. Such a run leaves UpdateNoLocks when it follows the set with no step between, an earlier test
+    /// method of the codeunit ran the same report right after a Commit, and neither run used the database, committed, set the type
+    /// or failed (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, "TxO Plain Report" and "TxO Plain
+    /// Report NoLocks"). Everywhere else the type stays.
+    pub(crate) fn note_type_at_report(&mut self, plain: Option<(usize, bool)>) {
+        let measured =
+            self.tx_steps() == TxSteps::Nothing && self.tx_model == TxModel::AutoCommit && self.outside_asserterror();
+        self.tx.after_report = match plain.filter(|_| measured) {
+            Some((object, set)) => AfterReport::Plain {
+                object,
+                resets: set && self.tx.plain_reports.contains(&(object, true)),
+            },
+            None => AfterReport::Nothing,
         };
         self.tx.steps = TxSteps::Other;
-        if let Some(o) = plain.filter(|&o| !self.tx.plain_reports.iter().any(|&(r, _)| r == o)) {
-            self.tx.plain_reports.push((o, false));
-        }
     }
 
     /// Runs the report `report_enter_world` decided on, and what its end does to the type (`TxState::after_report`).
@@ -469,16 +468,19 @@ impl Session {
         let before = state(self);
         let ran = run(self)?;
         match after {
-            AfterReport::ResetsType
-                if before == state(self) && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS =>
-            {
-                let one_type = self.tx.one_type;
-                let marks = al_builtins::assumptions::HitBits::default();
-                self.set_type(
-                    TRANSACTION_TYPE_UPDATE_NO_LOCKS,
-                    marks.with(Assumption::PlainReportResetsTransactionType),
-                );
-                self.tx.one_type = one_type;
+            AfterReport::Plain { object, resets } if before == state(self) => {
+                if !self.tx.plain_reports.iter().any(|&(o, _)| o == object) {
+                    self.tx.plain_reports.push((object, false));
+                }
+                if resets && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+                    let one_type = self.tx.one_type;
+                    let marks = al_builtins::assumptions::HitBits::default();
+                    self.set_type(
+                        TRANSACTION_TYPE_UPDATE_NO_LOCKS,
+                        marks.with(Assumption::PlainReportResetsTransactionType),
+                    );
+                    self.tx.one_type = one_type;
+                }
             }
             AfterReport::UpdateReport => self.set_tx_steps(TxSteps::UpdateReport),
             _ => {}

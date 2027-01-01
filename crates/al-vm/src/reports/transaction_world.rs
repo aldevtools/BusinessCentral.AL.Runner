@@ -326,9 +326,9 @@ impl Session {
         if shows_page || !update_report {
             use ReportCall::{StaticRun, VariableRun, VariableRunModal};
             let measured = matches!(call, VariableRun | VariableRunModal | StaticRun) && report.processing_only;
-            let plain = measured && !shows_page && report.transaction_type.is_none();
-            let set = moment.is_some_and(|m| m.start == MomentStart::Commit && m.set.is_some() && m.runs == 0);
-            self.note_type_at_report(plain.then_some(schema.object), set);
+            let plain = measured && !shows_page && report.transaction_type.is_none() && report.items.is_empty();
+            let after_commit = moment.filter(|m| plain && m.start == MomentStart::Commit && m.runs == 0);
+            self.note_type_at_report(after_commit.map(|m| (schema.object, m.set.is_some())));
         }
         if !(shows_page || differs) {
             return Ok(false);
@@ -347,7 +347,7 @@ impl Session {
                 }
                 Some(Cell::NoWorld) => {
                     let first = self.tx_steps() == TxSteps::Nothing;
-                    self.note_type_at_report(None, false);
+                    self.note_type_at_report(None);
                     if first {
                         self.tx.after_report = AfterReport::UpdateReport;
                     }
@@ -359,7 +359,7 @@ impl Session {
                     });
                     return Ok(false);
                 }
-                Some(Cell::World) => self.note_type_at_report(None, false),
+                Some(Cell::World) => self.note_type_at_report(None),
             }
         }
         if self.tx_model == TxModel::AutoRollback {

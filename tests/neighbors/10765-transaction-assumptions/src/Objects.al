@@ -189,3 +189,23 @@ codeunit 50105 "NB TT Check"
         CurrentTransactionType(TransactionType::UpdateNoLocks);
     end;
 }
+
+report 50110 "NB TT Start Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
+
+report 50111 "NB TT After Read Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
+
+report 50112 "NB TT Reading Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset { dataitem(Row; "NB TT Row") { } }
+}
