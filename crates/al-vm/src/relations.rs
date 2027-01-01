@@ -860,6 +860,8 @@ impl Session {
             && normal(field)
             && field.relation_mixed.is_empty()
             && normal_target
+            // A relation that names only the table ("T" where(...)) has no cell.
+            && arm.field.is_some()
             && *named == rel_pos
             && related.keys[0] == [rel_pos]
             && matches!(t.fields[pos].ty, RtType::Code(_))

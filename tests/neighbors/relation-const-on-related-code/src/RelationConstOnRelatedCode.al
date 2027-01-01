@@ -36,6 +36,10 @@ table 77322 "NB RC Source"
         field(11; TempTarget; Code[20]) { TableRelation = "NB RC Temp Target".Code where(Code = const('ZZZ')); }
         field(12; OptionElse; Code[20]) { TableRelation = if (Sort = const(B)) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
         field(13; OwnFilterElse; Code[20]) { TableRelation = if (OwnFilterElse = filter('AAA|BBB')) "NB RC Target".Code else "NB RC Target".Code where(Code = const('ZZZ')); }
+        field(14; TableOnlyConst; Code[20]) { TableRelation = "NB RC Target" where(Code = const('ZZZ')); }
+        field(15; TableOnlyFilter; Code[20]) { TableRelation = "NB RC Target" where(Code = filter('ZZZ')); }
+        field(16; TableOnlyElse; Code[20]) { TableRelation = if (Kind = const('A')) "NB RC Target" else "NB RC Target" where(Code = const('ZZZ')); }
+        field(17; TableOnlyOwnElse; Code[20]) { TableRelation = if (TableOnlyOwnElse = filter('AAA|BBB')) "NB RC Target" else "NB RC Target" where(Code = const('ZZZ')); }
         field(9; TwoKey; Code[20]) { TableRelation = "NB RC Pair".Code where(Code = const('ZZZ'), Loc = const('L')); }
     }
     keys { key(PK; PK) { } }
@@ -92,6 +96,42 @@ codeunit 77323 "NB RC Tests"
     begin
         asserterror Source.Validate(OwnFilterElse, 'NOPE');
         Expect('DB:PrimRecordNotFound');
+    end;
+
+    [Test]
+    procedure TableOnlyConst_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(TableOnlyConst, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure TableOnlyFilter_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(TableOnlyFilter, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure TableOnlyElse_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(TableOnlyElse, 'NOPE');
+        Expect('DB:RecordNotFound');
+    end;
+
+    [Test]
+    procedure TableOnlyOwnElse_Code()
+    var
+        Source: Record "NB RC Source";
+    begin
+        asserterror Source.Validate(TableOnlyOwnElse, 'NOPE');
+        Expect('DB:RecordNotFound');
     end;
 
     [Test]

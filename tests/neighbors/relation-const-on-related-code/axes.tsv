@@ -13,5 +13,6 @@ related table	cells	normal
 source company	cells	the session's
 source record read or inserted	cells	no
 first arm condition	cells	none|const on another Code field|filter on the field itself
+related field written	cells	yes
 target row of the constant	rule
 value	rule

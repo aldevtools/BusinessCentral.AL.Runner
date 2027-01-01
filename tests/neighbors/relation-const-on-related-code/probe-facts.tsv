@@ -22,3 +22,4 @@ source record read or inserted	no	corpus-pr3249:"LT Relation Where Self Const"/R
 first arm condition	none	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
 first arm condition	const on another Code field	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfElseArmConst_OtherValuesFailWithPrimRecordNotFound
 first arm condition	filter on the field itself	corpus-pr3009:"LT Table Relation Quotes"/QC_OwnField_TwoArms_ValidateTestsTheNewValue
+related field written	yes	corpus-pr3249:"LT Relation Where Self Const"/Record_Validate_WhereSelfPlainConst_OtherValuesFailWithPrimRecordNotFound
