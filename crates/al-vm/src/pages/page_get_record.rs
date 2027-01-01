@@ -38,7 +38,9 @@ impl Session {
         // GetRecord alone, or after SetTableView, builds the page and hands back what its OnInit left in Rec.
         let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
         if built_here {
-            self.construct_page(st)?;
+            // An OnInit that raises fails the test here, so the error is the assumption's too.
+            self.construct_page(st)
+                .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
         }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");

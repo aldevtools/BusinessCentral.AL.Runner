@@ -82,7 +82,8 @@ impl Session {
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825).
         if self.never_ran_page_var(st) {
-            self.construct_page(st)?;
+            self.construct_page(st)
+                .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
         }
         self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
