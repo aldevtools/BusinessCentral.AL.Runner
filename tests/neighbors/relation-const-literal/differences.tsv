@@ -1,4 +1,6 @@
 # key	entry
+CL Key Tests::KeyConditionMatchesTheNewRow	ASSUMED relation-where-const-is-one-literal (corpus PR 3283)
+CL Key Tests::KeyConditionMatchesTheOldRow	ASSUMED relation-where-const-is-one-literal (corpus PR 3283)
 CL Tests::CodeConstSpecial	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
 CL Tests::EnumConstPlain	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
 CL Tests::EnumConstSpecial	ASSUMED relation-where-const-is-one-literal (corpus PR 3242)
