@@ -114,7 +114,8 @@ impl Session {
 
     /// Whether code that runs after the page opened can set an order on Rec: a routine of the page or of an extension, a trigger
     /// of the table or of an extension of it, or a procedure that gets Rec from one of them by `var` or runs on it, at any
-    /// depth. An order on another record does not count. Not followed: subscribers of the database and page events.
+    /// depth. An order on another record does not count (measured on a local BC, for corpus PR 3253: set at OnOpenPage, in a
+    /// drill-down trigger, or only declared). Not followed: subscribers of the database and page events.
     fn code_sets_order(&self, st: &St) -> bool {
         let engine = self.engine();
         let objects = &engine.program.objects;
