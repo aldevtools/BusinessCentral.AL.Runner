@@ -160,6 +160,7 @@ impl ChainWalk<'_> {
                 Link::Discovery(_) => Some((*si, 0, None)),
             })
             .collect();
+        let written = uncertain::SharedWritten::default();
         for (si, leg, id, link) in chain {
             if keep {
                 singles.enter(match &link {
@@ -208,7 +209,7 @@ impl ChainWalk<'_> {
                     };
                     let mut u = units[k].clone();
                     let carry = before.map(|(_, _, _, c)| c);
-                    let given = super::carry_after::leak_to_link(carry, self.earlier(&u, &unrun));
+                    let given = super::carry_after::leak_to_link(carry, self.earlier(&u, &unrun), &written);
                     u.leak = Some(given.clone());
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
@@ -376,7 +377,7 @@ impl ChainWalk<'_> {
     /// The codeunits whose code BC can run before unit `u` in its session, in the chain or not: those of its suite with a
     /// lower id, every one of the other hub leg (the order of the legs is not used), and every one after a discovery pass,
     /// which ran their OnRun triggers. `unrun`: suite, id and codeunit of the refused links, and the passes (no codeunit).
-    fn earlier(&self, u: &Unit, unrun: &[(usize, u32, Option<usize>)]) -> Vec<usize> {
+    fn earlier(&self, u: &Unit, unrun: &[(usize, u32, Option<usize>)]) -> BTreeSet<usize> {
         let unrun = || unrun.iter().filter(|(si, _, _)| *si == u.si);
         let pass = unrun().any(|(_, _, oi)| oi.is_none());
         let run = (self.units.iter())

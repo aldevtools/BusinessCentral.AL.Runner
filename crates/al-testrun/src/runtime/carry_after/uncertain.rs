@@ -10,15 +10,17 @@
 //!
 //! The setup is asked on new SingleInstance instances, and BC's session keeps them (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft).
 //! So each SingleInstance global that an earlier codeunit of the session can write is uncertain, also after one that passed,
-//! whatever its isolation is ([`Before::may_hold`]).
+//! whatever its isolation is ([`Before::may_hold`]). The same for WorkDate, the session language, the manual event bindings
+//! and the `Random` sequence (al-vm `session_settings.rs`).
 
 use super::super::run::Carried;
 use super::super::*;
 use super::{Unnamed, unknown_tables};
 use al_vm::StorageKinds;
+use al_vm::session_settings::SessionSettings;
 use al_vm::single_track::GlobalKey;
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 /// The tables and stores whose content can differ from BC's.
 #[derive(Debug, Clone, Default)]
@@ -46,22 +48,53 @@ impl Uncertain {
     }
 }
 
+/// The session state the codeunits `by` can write. It grows with the chain: each codeunit's reach is walked once.
+#[derive(Debug, Default)]
+pub(crate) struct Written {
+    by: BTreeSet<usize>,
+    /// Anything: a part of a reach is not known.
+    any: bool,
+    singles: BTreeSet<GlobalKey>,
+    settings: SessionSettings,
+}
+
+pub(crate) type SharedWritten = Arc<Mutex<Written>>;
+
+impl Written {
+    /// Makes it what `earlier` can write.
+    fn grow(&mut self, engine: &Arc<al_vm::Engine>, lowered: &Lowered, earlier: &BTreeSet<usize>) {
+        if !self.by.is_subset(earlier) {
+            *self = Written::default();
+        }
+        let new: Vec<usize> = earlier.difference(&self.by).copied().collect();
+        if !self.any && !new.is_empty() {
+            match super::super::not_run_link::session_written(engine, lowered, &new) {
+                Some((singles, settings)) => {
+                    self.singles.extend(singles);
+                    self.settings = self.settings.with_if(settings, true);
+                }
+                None => self.any = true,
+            }
+        }
+        self.by.extend(new);
+    }
+}
+
 /// What is uncertain when a codeunit starts.
 #[derive(Debug, Default)]
 pub(crate) struct Before {
     left: Uncertain,
     /// The codeunits BC runs before it in its session.
-    earlier: Vec<usize>,
-    /// The SingleInstance globals they can write; `None`: any.
-    written: OnceLock<Option<BTreeSet<GlobalKey>>>,
+    earlier: BTreeSet<usize>,
+    written: SharedWritten,
 }
 
 impl Before {
-    pub(crate) fn new(carry: Option<&Carried>, earlier: Vec<usize>) -> Self {
+    pub(crate) fn new(carry: Option<&Carried>, earlier: BTreeSet<usize>, written: SharedWritten) -> Self {
         Before {
             left: carry.map(|c| c.uncertain.clone()).unwrap_or_default(),
             earlier,
-            written: OnceLock::new(),
+            written,
         }
     }
 
@@ -73,21 +106,22 @@ impl Before {
         }
     }
 
-    /// Whether one of the SingleInstance globals `read` can hold what an earlier codeunit wrote.
+    /// Whether one of the SingleInstance globals `read` or of the session state `settings` can hold what an earlier
+    /// codeunit wrote.
     pub(crate) fn may_hold<'g>(
         &self,
         engine: &Arc<al_vm::Engine>,
         lowered: &Lowered,
         read: impl IntoIterator<Item = &'g GlobalKey>,
+        settings: SessionSettings,
     ) -> bool {
         let mut read = read.into_iter().peekable();
-        if self.earlier.is_empty() || read.peek().is_none() {
+        if self.earlier.is_empty() || read.peek().is_none() && settings.is_empty() {
             return false;
         }
-        let written = self
-            .written
-            .get_or_init(|| super::super::not_run_link::singles_written(engine, lowered, &self.earlier));
-        read.any(|g| written.as_ref().is_none_or(|w| w.contains(g)))
+        let mut written = self.written.lock().expect("no panic while it is held");
+        written.grow(engine, lowered, &self.earlier);
+        written.any || written.settings.intersects(settings) || read.any(|g| written.singles.contains(g))
     }
 
     /// Whether run `r` ran to a result and read no uncertain item.
@@ -97,7 +131,7 @@ impl Before {
             !(self.left.tables == Unnamed::Any
                 || reads.table
                 || self.left.storage.intersects(calls)
-                || self.may_hold(engine, lowered, &reads.singles))
+                || self.may_hold(engine, lowered, &reads.singles, reads.settings))
         })
     }
 }
@@ -109,6 +143,7 @@ pub(crate) struct Reads {
     table: bool,
     /// The SingleInstance globals it read before it wrote them.
     singles: BTreeSet<GlobalKey>,
+    settings: SessionSettings,
 }
 
 impl Scratch {
@@ -130,9 +165,10 @@ impl Scratch {
         session.store_mut().watch(Default::default());
     }
 
-    /// Notes the SingleInstance globals the run read, from the session's notes `out`.
-    pub(crate) fn note_singles(&mut self, out: Option<&al_vm::single_track::SingleOut>) {
+    /// Notes the SingleInstance globals the run read, from the session's notes `out`, and the other session state.
+    pub(crate) fn note_session(&mut self, out: Option<&al_vm::single_track::SingleOut>, settings: SessionSettings) {
         if self.leak.is_some() {
+            self.reads.settings = settings;
             self.reads.singles = out.into_iter().flat_map(|o| o.observed.keys().copied()).collect();
         }
     }

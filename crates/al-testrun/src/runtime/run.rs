@@ -1863,7 +1863,7 @@ fn ended(
     scratch.calls = scratch.per_test.all_calls();
     session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
-    scratch.note_singles(out.as_ref());
+    scratch.note_session(out.as_ref(), session.settings_read());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) or for
     // `Scratch::reads` are not the lane's.
     out.filter(|_| scratch.watch)
@@ -2101,7 +2101,8 @@ impl Start<'_> {
     ) {
         let s = &self.steps;
         let link = (s.object, s.isolation != TestIsolation::Disabled);
-        let at_start = || (self.scratch(scratch, perturb)).map(|at| super::not_run_link::AtStart { before: None, ..at });
+        let at_start =
+            || (self.scratch(scratch, perturb)).map(|at| super::not_run_link::AtStart { before: None, ..at });
         super::not_run_link::note_stopped(session, s.engine, s.lowered, link, (changes_from, runner), at_start);
     }
 
@@ -2170,6 +2171,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
     }
     if watch {
         session.track_single_instances();
+        session.note_settings_from_here();
     }
 }
 

@@ -344,9 +344,13 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
 }
 
 /// [`leak`] of a chain link, which the codeunits `earlier` come before in its session.
-pub(super) fn leak_to_link(carry: Option<&Carried>, earlier: Vec<usize>) -> Arc<Left> {
+pub(super) fn leak_to_link(
+    carry: Option<&Carried>,
+    earlier: BTreeSet<usize>,
+    written: &uncertain::SharedWritten,
+) -> Arc<Left> {
     Arc::new(Left {
-        before: uncertain::Before::new(carry, earlier),
+        before: uncertain::Before::new(carry, earlier, written.clone()),
         ..carry.map(left_by).unwrap_or_default()
     })
 }

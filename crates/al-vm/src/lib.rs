@@ -39,6 +39,7 @@ mod partial_gone;
 mod placeholder_files;
 mod run_restore;
 mod session_language;
+pub mod session_settings;
 pub mod single_track;
 mod single_unmeasured;
 mod state;

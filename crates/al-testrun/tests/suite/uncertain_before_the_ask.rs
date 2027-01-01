@@ -55,7 +55,9 @@ codeunit 51914 "Reads" { Subtype = Test; TestPermissions = Disabled; RequiredTes
 /// Whether the reader of the whole table runs and passes. `order`: BC's order in one session (`--strict-order`).
 fn reader_passes(replace: &[(&str, &str)], strict_order: bool, second_passes: bool) -> bool {
     let app = replace.iter().fold(APP.to_string(), |app, (k, v)| app.replace(k, v));
-    let app = ["{subscriber}", "{source}"].iter().fold(app, |app, k| app.replace(k, ""));
+    let app = ["{subscriber}", "{source}"]
+        .iter()
+        .fold(app, |app, k| app.replace(k, ""));
     let opts = RunOptions {
         required_isolation: true,
         strict_order,
@@ -80,24 +82,35 @@ fn reader_passes(replace: &[(&str, &str)], strict_order: bool, second_passes: bo
         let r = rt.results().iter().find(|r| r.test == test);
         r.unwrap_or_else(|| panic!("{test}: no result")).outcome.clone()
     };
-    assert_eq!(of("T2Second") == Outcome::Pass, second_passes, "{replace:?}: {:?}", of("T2Second"));
+    assert_eq!(
+        of("T2Second") == Outcome::Pass,
+        second_passes,
+        "{replace:?}: {:?}",
+        of("T2Second")
+    );
     assert_ne!(of("T3Asks"), Outcome::Pass, "{replace:?}");
     let reader = of("T5Reads");
     assert!(!matches!(reader, Outcome::Fail(_)), "{replace:?}: {reader:?}");
     reader == Outcome::Pass
 }
 
-const READS_SECOND: &str = "if TableId = Database::\"Asked Row\" then if not Second.IsEmpty() then OnDatabaseInsert := true;";
+const READS_SECOND: &str =
+    "if TableId = Database::\"Asked Row\" then if not Second.IsEmpty() then OnDatabaseInsert := true;";
 const READS_FLAG: &str = "if TableId = Database::\"Asked Row\" then if Flag.Get() then OnDatabaseInsert := true;";
 
 /// The first codeunit stops before it inserts a row whose subscriber writes the switch.
-const STOPS: [&str; 2] = ["Sleep(-1); Source.Insert();", "if Source.IsEmpty() then Error('early'); Source.Insert();"];
+const STOPS: [&str; 2] = [
+    "Sleep(-1); Source.Insert();",
+    "if Source.IsEmpty() then Error('early'); Source.Insert();",
+];
 
 #[test]
 fn a_whole_codeunit_that_read_an_uncertain_table_makes_what_it_can_write_uncertain() {
     const ON_STEP: &str = r#"[EventSubscriber(ObjectType::Table, Database::"Step Row", 'OnAfterInsertEvent', '', false, false)]
     local procedure OnStep(var Rec: Record "Step Row"; RunTrigger: Boolean) var S: Record "Switch Row"; Second: Record "Second Row"; begin if not S.IsEmpty() then Second.Insert(); end;"#;
-    let asks = format!("if TableId = Database::\"Step Row\" then if not Switch.IsEmpty() then OnDatabaseInsert := true; {READS_SECOND}");
+    let asks = format!(
+        "if TableId = Database::\"Step Row\" then if not Switch.IsEmpty() then OnDatabaseInsert := true; {READS_SECOND}"
+    );
     for first in STOPS {
         for (second, setup, subscriber, passes) in [
             ("if not Switch.IsEmpty() then Second.Insert();", READS_SECOND, "", false),
@@ -128,7 +141,7 @@ fn a_single_instance_global_an_earlier_codeunit_can_write_is_uncertain_for_the_a
         ("Function", "Flag.Set();", false),
         ("Disabled", "Sleep(-1); Flag.Set();", false),
         ("Disabled", "if not Flag.Get() then Error('early'); Flag.Set();", false),
-        ("Disabled", "if Flag.Get() then;", true),
+        ("Disabled", "", true),
     ] {
         let app = [
             ("{isolation}", isolation),
@@ -139,6 +152,65 @@ fn a_single_instance_global_an_earlier_codeunit_can_write_is_uncertain_for_the_a
         for strict in [false, true] {
             assert_eq!(reader_passes(&app, strict, true), passes, "strict {strict}: {app:?}");
         }
+    }
+}
+
+const READS_WORK_DATE: &str =
+    "if TableId = Database::\"Asked Row\" then if WorkDate() = 20300101D then OnDatabaseInsert := true;";
+const RAISES: &str = "if TableId = Database::\"Asked Row\" then OnAsk(OnDatabaseInsert);";
+/// A manual subscriber of an event the setup raises, which a SingleInstance codeunit can keep bound.
+const MANUAL: &str = r#"[IntegrationEvent(false, false)] local procedure OnAsk(var On: Boolean) begin end;
+}
+codeunit 51920 "Manual Sub"
+{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Subscribers", 'OnAsk', '', false, false)]
+    local procedure OnAsk(var On: Boolean) begin On := true; end;
+}
+codeunit 51921 "Holder"
+{
+    SingleInstance = true;
+    var Sub: Codeunit "Manual Sub";
+    procedure Bind() begin BindSubscription(Sub); end;"#;
+
+/// BC keeps WorkDate, the session language and a manual binding in the session, as it does a SingleInstance global.
+#[test]
+fn session_state_an_earlier_codeunit_can_write_is_uncertain_for_the_ask() {
+    let binds = "Holder.Bind();";
+    for (isolation, first, setup, subscriber, passes) in [
+        ("Disabled", "WorkDate(20300101D);", READS_WORK_DATE, "", false),
+        ("Function", "WorkDate(20300101D);", READS_WORK_DATE, "", false),
+        (
+            "Disabled",
+            "Sleep(-1); WorkDate(20300101D);",
+            READS_WORK_DATE,
+            "",
+            false,
+        ),
+        ("Disabled", "if WorkDate() = 0D then;", READS_WORK_DATE, "", true),
+        // The ask does not read what the first codeunit writes.
+        ("Disabled", "WorkDate(20300101D);", READS_SECOND, "", true),
+        ("Disabled", binds, RAISES, MANUAL, false),
+        ("Function", binds, RAISES, MANUAL, false),
+        ("Disabled", binds, READS_SECOND, MANUAL, true),
+        ("Disabled", "", RAISES, MANUAL, true),
+        // The language: any subscriber can read it.
+        ("Disabled", "GlobalLanguage(1031);", READS_SECOND, "", false),
+    ] {
+        let source = if first == binds {
+            "Holder: Codeunit \"Holder\";"
+        } else {
+            ""
+        };
+        let app = [
+            ("{isolation}", isolation),
+            ("{source}", source),
+            ("{first}", first),
+            ("{second}", ""),
+            ("{setup}", setup),
+            ("{subscriber}", subscriber),
+        ];
+        assert_eq!(reader_passes(&app, false, true), passes, "{app:?}");
     }
 }
 

@@ -69,6 +69,7 @@ use super::written::{
 };
 use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_sema::lower::Lowered;
+use al_vm::session_settings::SessionSettings;
 use al_vm::{StorageKind, StorageKinds};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -224,20 +225,30 @@ fn roots_may_write(
     }
 }
 
-/// The SingleInstance globals the codeunits `earlier` can write (`carry_after/uncertain.rs`), or any (`None`) when a part of
-/// their reach is not known.
-pub(super) fn singles_written(
+/// The SingleInstance globals and the other session state the codeunits `earlier` can write (`carry_after/uncertain.rs`), or
+/// any (`None`) when a part of their reach is not known.
+pub(super) fn session_written(
     engine: &Arc<al_vm::Engine>,
     lowered: &Lowered,
     earlier: &[usize],
-) -> Option<BTreeSet<al_vm::single_track::GlobalKey>> {
+) -> Option<(BTreeSet<al_vm::single_track::GlobalKey>, SessionSettings)> {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     let roots: Vec<_> = (earlier.iter())
         .flat_map(|&oi| link_roots(lowered, oi, false))
         .collect();
     let f = reach_with_related_rows(&engine.events, lowered, &index, &roots, true);
     let single = |g: &(usize, usize)| object_facts(lowered, g.0).single_instance;
-    (f.unknown.is_none()).then(|| f.globals_written.into_iter().filter(single).collect())
+    let settings = [
+        (SessionSettings::WORK_DATE, state::WORK_DATE),
+        (SessionSettings::LANGUAGE, state::LANGUAGE),
+        (SessionSettings::BINDINGS, state::BINDING),
+        (SessionSettings::RANDOM, state::RANDOM),
+    ]
+    .into_iter()
+    .fold(SessionSettings::default(), |all, (kind, bit)| {
+        all.with_if(kind, f.state_writes & bit != 0)
+    });
+    (f.unknown.is_none()).then(|| (f.globals_written.into_iter().filter(single).collect(), settings))
 }
 
 /// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
@@ -332,6 +343,7 @@ fn asks_all_off(
     s.store_mut().watch(tables.union(watched).copied().collect());
     s.start_counting_storage_calls();
     s.track_single_instances();
+    s.note_settings_from_here();
     s.transaction_type_used();
     let from = s.store_mut().change_counter();
     take_hit_bits();
@@ -343,7 +355,8 @@ fn asks_all_off(
         && !s.transaction_type_used()
         && (s.single_out()).is_some_and(|o| {
             !o.observed.keys().any(|g| held.contains(g) || moved.contains(&g.0))
-                && !(before.as_ref()).is_some_and(|l| l.before.may_hold(engine, lowered, o.observed.keys()))
+                && !(before.as_ref())
+                    .is_some_and(|l| l.before.may_hold(engine, lowered, o.observed.keys(), s.settings_read()))
         })
         && take_hit_bits() == HitBits::EMPTY
 }

@@ -147,6 +147,8 @@ pub(crate) struct Notes {
     sequence_calls: std::collections::BTreeSet<Key>,
     /// The isolated storage slots those IsolatedStorage calls named ([`Session::isolated_calls`]).
     isolated_calls: crate::IsoScope,
+    /// The session state code read (`session_settings.rs`).
+    pub(crate) settings: crate::session_settings::Noted,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
