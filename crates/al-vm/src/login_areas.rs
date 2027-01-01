@@ -62,6 +62,18 @@ impl Session {
         }
     }
 
+    /// A session took the held login of a Disabled codeunit on the hub from its image (al-testrun `runtime/run.rs`). If it is
+    /// not such a codeunit's session itself, it drops the login's list the image holds: it starts with no area, as in every
+    /// other run. What a company-open subscriber set stays (an empty list).
+    pub fn drop_foreign_login_areas(&mut self) {
+        if self.hub_disabled && self.isolation_from_hub {
+            return;
+        }
+        if self.login_areas.take().is_some_and(|l| !l.list.is_empty()) {
+            self.application_areas.clear();
+        }
+    }
+
     /// The areas a test starts with. The runner calls it once before each test.
     pub fn start_test_areas(&mut self) {
         let Some(login) = &mut self.login_areas else {

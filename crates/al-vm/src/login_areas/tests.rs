@@ -35,6 +35,19 @@ fn the_first_test_keeps_what_onrun_left_and_later_tests_get_the_login_list() {
     assert!(s.served_areas().is_some());
 }
 
+#[test]
+fn a_session_of_another_isolation_drops_the_list_of_a_held_login() {
+    let engine = engine();
+    let mut s = logged_in(&engine);
+    s.drop_foreign_login_areas();
+    assert_eq!(s.application_areas, "#Basic,#Suite");
+    s.hub_disabled = false;
+    s.drop_foreign_login_areas();
+    assert_eq!(s.application_areas, "");
+    s.start_test_areas();
+    assert!(s.application_areas.is_empty() && s.served_areas().is_none());
+}
+
 /// The empty text that code set itself is BC's answer (corpus-pr3225:"LT LAA Values Emptied"/T1_FirstReadsEmpty), so reading it
 /// closes no start in another company. Without the login's list the empty text is a known wrong value.
 #[test]

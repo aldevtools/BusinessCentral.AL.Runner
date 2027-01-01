@@ -230,8 +230,10 @@ impl Session {
     /// and so does its session state (al-testrun `run.rs` `open_company`).
     pub fn undo_login_writes(&mut self, before: &Baseline) {
         let marks = std::mem::take(&mut self.unmeasured);
+        // The login's list of application areas is session state too: the capture holds the one from before the login.
+        let areas = self.login_areas.take();
         self.restore_baseline(before);
-        self.unmeasured = marks;
+        (self.unmeasured, self.login_areas) = (marks, areas);
     }
 }
 

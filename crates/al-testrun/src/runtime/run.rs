@@ -269,6 +269,7 @@ fn open_company(
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, _)) = &thawed {
+                session.drop_foreign_login_areas();
                 against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
             }
             let (mut wrote, hits) = match thawed {
