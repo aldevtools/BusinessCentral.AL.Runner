@@ -1,5 +1,6 @@
 //! The close of a Card or Document that closes because an action deleted its row, in two phases: what is asked before the
-//! close (`ASKED`) and what runs in it (`CLOSING`). An error means one thing per phase, whatever step raised it:
+//! close (`ask_forced_close`) and what runs in it (`run_forced_closing`). An error means one thing per phase, whatever step
+//! raised it:
 //! `asked_error` and `closing_step_error` are the only places that say what. Entry points: `run_forced_close_code` (by
 //! `card_closes_itself`), `settle_on_action` (by `action_invoke_body`) and `kept_page_query_error` (by a later close).
 //! corpus-pr3152:"EVT GoneClose Tests" measures the pages without a part and without an error; the other cells are named in
@@ -48,10 +49,9 @@ enum Step {
     Event,
 }
 
-/// OnQueryClosePage of the part, of the page, and OnQueryClosePageEvent: a step that keeps the page open or raises ends it.
-const ASKED: [Step; 3] = [Step::Part, Step::Page, Step::Event];
-/// OnClosePage of the part, of the page, and OnClosePageEvent.
-const CLOSING: [Step; 3] = [Step::Part, Step::Page, Step::Event];
+/// The order of both phases: the part, the page, the event subscriber. Asked (OnQueryClosePage), a step that keeps the page
+/// open or raises ends the close; then OnClosePage of each runs.
+const STEPS: [Step; 3] = [Step::Part, Step::Page, Step::Event];
 
 /// An error that is no AL statement's own: a dialog nobody handled, or what a handler raised (`dispatch_ui` wraps it).
 fn is_ui_error(e: &AlError) -> bool {
@@ -283,7 +283,7 @@ impl Session {
     /// The phase before the close. A step that refuses, or whose error was shown, keeps the page open.
     fn ask_forced_close(&mut self, st: &St, part: Option<&St>, rule: GoneRowRule) -> Result<ForcedClose, Signal> {
         let row = self.page_rec(st).borrow().fields.clone();
-        for step in ASKED {
+        for step in STEPS {
             let answer = match (step, part) {
                 (Step::Part, None) => continue,
                 (Step::Part, Some(part)) => {
@@ -358,7 +358,7 @@ impl Session {
     /// of the page's OnClosePage skips the event; the first error comes out (cells CE2pc, E2tc_again, F_CE2pc_tc, F_CE2pc_c).
     fn run_forced_closing(&mut self, st: &St, part: Option<&St>) -> Result<ForcedClose, Signal> {
         let mut raised = None;
-        for step in CLOSING {
+        for step in STEPS {
             let ran = match (step, part) {
                 (Step::Part, None) => continue,
                 (Step::Part, Some(part)) => self.page_trigger(part, "onclosepage", vec![]).map(|_| ()),
