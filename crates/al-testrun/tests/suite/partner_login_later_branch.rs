@@ -24,10 +24,14 @@ fn run_with(objects: &str, login: &str, test: &str) -> CorpusRuntime {
         codeunit 60902 Holder {{ SingleInstance = true; var Sub: Codeunit Sub;
             procedure Bind() begin BindSubscription(Sub); end; }}
         codeunit 60904 Fails {{ trigger OnRun() begin Error('later'); end; }}
+        table 2000000038 AllObj {{ DataPerCompany = false; fields {{ field(1; \"Object Type\"; Option) {{ OptionMembers = TableData,Table; }}
+            field(3; \"Object ID\"; Integer) {{ }} }} keys {{ key(PK; \"Object Type\", \"Object ID\") {{ }} }} }}
+        enum 60905 Kind {{ Extensible = true; value(0; None) {{ }} value(1; One) {{ }} }}
         codeunit 60903 DepLogin {{
             [EventSubscriber(ObjectType::Codeunit, Codeunit::\"System Initialization\", 'OnAfterLogin', '', false, false)]
             local procedure L()
-            var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal;
+            var R: Record Row; H: Codeunit Holder; T: Text; N: Integer; D: Decimal; Obj: Record AllObj; Ref: RecordRef;
+                Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text];
             begin {login} end; }}"
     );
     let src = format!(
@@ -270,13 +274,29 @@ fn a_later_login_that_reads_the_last_used_row_version() {
 }
 
 // State of the server that no login here hands on to the next one, so each of them finds it as the first did (review
-// round 5): the scheduled tasks, the encryption key, the media store.
+// round 5): the scheduled tasks, the encryption key, the media store. And what a login before the last app was installed
+// may find otherwise: the apps, the objects, the fields of a table, the values of an enum.
 #[test]
 fn a_login_that_uses_state_outside_the_data() {
     let stage = |ready: &str| {
         format!("if {ready} then IsolatedStorage.Set('Stage', 'ready') else IsolatedStorage.Set('Stage', 'new');")
     };
+    let of_row = |ready: &str| format!("Ref.Open(Database::Row); {}", stage(ready));
+    let mut ran = Vec::new();
     for login in [
+        stage("NavApp.GetModuleInfo('11111111-2222-3333-4444-555555555555', Info)"),
+        format!(
+            "NavApp.GetCurrentModuleInfo(Info); {}",
+            stage("Info.DataVersion().Major() > 0")
+        ),
+        stage("not Obj.IsEmpty()"),
+        stage("Session.GetExecutionContext() = ExecutionContext::Normal"),
+        stage("Kind.Names().Count() > 2"),
+        of_row("Ref.FieldCount() > 2"),
+        of_row("Ref.FieldExist(60990)"),
+        of_row("Ref.KeyCount() > 1"),
+        stage("Guid.CreateSequentialGuid() <> CreateGuid()"),
+        stage("GetLastErrorText() <> ''"),
         format!(
             "{} if EncryptionKeyExists() then DeleteEncryptionKey();",
             stage("not EncryptionKeyExists()")
@@ -291,8 +311,25 @@ fn a_login_that_uses_state_outside_the_data() {
         stage("Random(10) > 20"),
         "IsolatedStorage.Set('Stage', 'new'); Session.ApplicationArea('#Later');".to_string(),
     ] {
-        assert_not_run(&run(&login, ""));
+        let rt = run(&login, "");
+        let outcome = rt.results().first().map(|result| result.outcome.clone());
+        if !matches!(&outcome, Some(Outcome::NotRun(why)) if why.contains("changed isolated storage, which this test codeunit can read"))
+        {
+            ran.push(format!("{login}\n  {outcome:?}"));
+        }
     }
+    assert!(ran.is_empty(), "{} ran:\n{}", ran.len(), ran.join("\n"));
+}
+
+// Values, rows through references and the app's own facts are within what is compared.
+#[test]
+fn a_login_that_works_on_values_and_rows_runs() {
+    let login = "J.Add('a', 1); J.WriteTo(T); L.Add(T); IsolatedStorage.Set('J', L.Get(1));
+        NavApp.GetCurrentModuleInfo(Info); IsolatedStorage.Set('App', Info.Name() + Format(Info.AppVersion()));
+        Ref.Open(Database::Row); Ref.Field(1).Value('K'); if not Ref.Insert() then Ref.Modify(); Ref.Delete(); Ref.Close();
+        Kind := Enum::Kind::One; IsolatedStorage.Set('Kind', Format(Kind.AsInteger())); Session.LogMessage('0', 'login',
+        Verbosity::Normal, DataClassification::SystemMetadata, TelemetryScope::ExtensionPublisher, 'a', 'b');";
+    assert_passes(&run(login, ""));
 }
 
 // The last error a later login leaves is not the test session's.

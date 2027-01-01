@@ -31,7 +31,9 @@
 //! nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
 //!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
-//! here meets; code that computes the id of an earlier session, or reads it from the platform table Session Event, and asks
+//! here meets; a login that compares the SystemRowVersion of a row it makes and deletes again with a constant (a field
+//! read is no call; a row that stays is compared); a login that does otherwise, through an event subscriber or a
+//! declaration, while an app installed after it is missing; code that computes the id of an earlier session, or reads it from the platform table Session Event, and asks
 //! for the key with that id; a copy made before the first test by a test runner event subscriber, in a codeunit whose own
 //! reach does not use isolated storage (main's answer).
 //!
@@ -266,7 +268,7 @@ impl Before {
             return Err(not_run());
         };
         let (installed, at, key) = *installed;
-        if session.login_touched_other().is_some() {
+        if session.login_touched_other() {
             return Err(not_run());
         }
         let run = || run_others(&installed, at, &login);
@@ -307,7 +309,7 @@ fn run_others(
     let (mut read, mut shared) = (Vec::new(), true);
     let mut run = |data: &Baseline, other| {
         let (session, _) = login(data, &LoginAs { other, at })?;
-        if session.login_touched_other().is_some() {
+        if session.login_touched_other() {
             return None;
         }
         read.push(TextsRead::now(session.resource_reads(), &session.engine));

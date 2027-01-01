@@ -4,17 +4,26 @@
 //! The state of the session and of the server is open ended (row version counter, scheduled tasks, encryption key, media
 //! store, files, application areas, ...), so this is an allowlist: every AL builtin and DotNet member
 //! (`Session::note_builtin_call`) and every read of a computed platform table (`platform::Providers::kind`) that is not
-//! listed here is noted, also one that is added later. Listed is what works on values, on rows, number sequences and
-//! isolated storage (compared), on the manual bindings (compared), or reads who and when the session is.
+//! listed here is noted, also one that is added later. A method is listed when its answer and its effect are:
+//! - values it is given, the variable it is called on, or what the program itself declares;
+//! - rows, number sequences, isolated storage or manual bindings, which are compared;
+//! - the language or WorkDate, which are compared;
+//! - who, when and with which client the session is, which the logins that run aside have of their own.
+//!
+//! Not listed, because a login before the last app was installed may find it otherwise: which apps and objects there are
+//! (`NavApp.GetModuleInfo`, the platform tables of objects and permissions), the fields and keys of a table by position, the
+//! values of an enum, `ModuleInfo.DataVersion` and the execution context.
+//!
+//! No call, so not seen: a read of the field SystemRowVersion.
 //!
 //! Entry points: [`LoginTouched::note_builtin`], [`LoginTouched::note_table`], `Session::login_touched_other`.
 
 use crate::Session;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::platform::Virtual;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
-/// Classes whose methods work on the values they are called on and given.
+/// Classes all of whose methods work on the values they are called on and given.
 const VALUES: &[&str] = &[
     "Base64Convert",
     "BigInteger",
@@ -26,10 +35,7 @@ const VALUES: &[&str] = &[
     "Decimal",
     "Dictionary",
     "Duration",
-    "Enum",
     "ErrorInfo",
-    "FieldRef",
-    "Guid",
     "InStream",
     "Integer",
     "Interface",
@@ -40,7 +46,6 @@ const VALUES: &[&str] = &[
     "KeyRef",
     "List",
     "ModuleDependencyInfo",
-    "ModuleInfo",
     "OutStream",
     "RecordId",
     "SecretText",
@@ -62,24 +67,18 @@ const ROWS: &[&str] = &[
     "ClearMarks",
     "Close",
     "Copy",
-    "CurrentKeyIndex",
     "Delete",
     "DeleteAll",
     "Duplicate",
     "Field",
-    "FieldCount",
     "FieldError",
     "FieldErrorComputed",
     "FieldErrorConstant",
-    "FieldExist",
-    "FieldIndex",
     "FullyQualifiedName",
     "GetTable",
     "GetTableVariant",
     "Insert",
     "IsDirty",
-    "KeyCount",
-    "KeyIndex",
     "LoadFields",
     "LockTable",
     "Mark",
@@ -94,14 +93,7 @@ const ROWS: &[&str] = &[
     "Rename",
     "SetBaseLoadFields",
     "SetCurrFieldNo",
-    "SetFilterFieldRefValue",
-    "SetFilterText",
-    "SetFilterVariant",
     "SetPosition",
-    "SetRangeFieldRefValue",
-    "SetRangeText",
-    "SetRangeVariant",
-    "SetRangeVariantFieldRefValue",
     "SetTable",
     "SetView",
     "SystemCreatedAtNo",
@@ -115,8 +107,7 @@ const ROWS: &[&str] = &[
     "ValidateVariant",
 ];
 
-/// Whether a login that calls `id` stays within what is compared. `System.CreateGuid`: equal logins draw equal Guids
-/// (`Session::set_time`). Telemetry reaches no AL code.
+/// Whether a login that calls `id` stays within the module header's list.
 fn builtin_listed(id: BuiltinId) -> bool {
     let base = id.written_base();
     let (class, _) = base.name().split_once('.').unwrap_or(("", base.name()));
@@ -126,6 +117,34 @@ fn builtin_listed(id: BuiltinId) -> bool {
     }
     match class {
         "Record" | "RecordRef" => ROWS.contains(&method) || crate::effects::PLAIN_RECORD.contains(&method),
+        "FieldRef" => matches!(
+            method,
+            "Active"
+                | "CalcField"
+                | "CalcSum"
+                | "Caption"
+                | "Class"
+                | "FieldError"
+                | "FieldErrorLiteral"
+                | "GetFilter"
+                | "GetRangeMax"
+                | "GetRangeMin"
+                | "IsEnum"
+                | "Length"
+                | "Name"
+                | "Number"
+                | "Record"
+                | "Relation"
+                | "SetFilter"
+                | "SetRange"
+                | "TestField"
+                | "Type"
+                | "Validate"
+                | "Value"
+        ),
+        // Equal logins draw equal Guids (`Session::set_time`). A sequential Guid follows a counter of the server.
+        "Guid" => matches!(method, "CreateGuid" | "ToText"),
+        "Enum" => matches!(method, "AsInteger" | "FromInteger"),
         "System" => matches!(
             method,
             "ClearAll"
@@ -149,66 +168,52 @@ fn builtin_listed(id: BuiltinId) -> bool {
             "CreateInStream" | "CreateOutStream" | "HasValue" | "Length" | "LengthSign"
         ),
         "Codeunit" => method == "Run",
-        "Dialog" => method == "Error",
+        // Each raises an error; the last error a login leaves is session state, which is compared.
+        "Dialog" => matches!(
+            method,
+            "Error"
+                | "ErrorComputed"
+                | "ErrorConstant"
+                | "ErrorGlobalText"
+                | "ErrorGlobalTextPinned"
+                | "ErrorNotLiteral"
+        ),
+        // `SelectLatestVersion` drops cached rows: no other session writes between a login's reads here.
         "Database" => matches!(
             method,
             "Commit" | "CompanyName" | "SelectLatestVersion" | "SessionId" | "TenantId" | "UserId"
         ),
+        // The subscriber's own app and the one that called it, and the files in its own app.
         "NavApp" => matches!(
             method,
-            "GetCallerModuleInfo" | "GetCurrentModuleInfo" | "GetModuleInfo" | "GetResource" | "GetResourceAsText"
+            "GetCallerModuleInfo" | "GetCurrentModuleInfo" | "GetResource" | "GetResourceAsText"
         ),
+        "ModuleInfo" => matches!(
+            method,
+            "AppVersion" | "Dependencies" | "Id" | "Name" | "PackageId" | "Publisher"
+        ),
+        // `LogMessage` is telemetry, which reaches no AL code.
         "Session" => matches!(
             method,
-            "BindSubscription"
-                | "CurrentClientType"
-                | "CurrentExecutionMode"
-                | "DefaultClientType"
-                | "GetCurrentModuleExecutionContext"
-                | "GetExecutionContext"
-                | "GetModuleExecutionContext"
-                | "LogMessage"
-                | "UnbindSubscription"
+            "BindSubscription" | "CurrentClientType" | "DefaultClientType" | "LogMessage" | "UnbindSubscription"
         ),
         _ => false,
     }
 }
 
-/// Whether the rows of `kind` follow the program, the target and the rows of the database only.
+/// Whether the rows of `kind` are the same in every session of one server, whatever is installed.
 fn table_listed(kind: Virtual) -> bool {
     matches!(
         kind,
-        Virtual::Integer
-            | Virtual::Date
-            | Virtual::AllObj
-            | Virtual::AllObjWithCaption
-            | Virtual::CodeunitMetadata
-            | Virtual::TableMetadata
-            | Virtual::Field
-            | Virtual::Key
-            | Virtual::FeatureKey
-            | Virtual::PageMetadata
-            | Virtual::PageControlField
-            | Virtual::WindowsLanguage
-            | Virtual::LanguageSelection
-            | Virtual::NavAppInstalledApp
-            | Virtual::MetadataPermissionSet
-            | Virtual::PermissionSet
-            | Virtual::PermissionSetAssignable
-            | Virtual::AggregatePermissionSet
-            | Virtual::MetadataPermission
-            | Virtual::ExpandedPermission
-            | Virtual::Permission
-            | Virtual::ReportMetadata
-            | Virtual::TableRelations
+        Virtual::Integer | Virtual::Date | Virtual::WindowsLanguage | Virtual::LanguageSelection
     )
 }
 
-/// What the login that runs touched and this module does not list. Shared with the platform tables (`EventStats`).
+/// Whether the login that runs touched what this module does not list. Shared with the platform tables (`EventStats`).
 #[derive(Default)]
 pub(crate) struct LoginTouched {
     on: Cell<bool>,
-    other: RefCell<Option<String>>,
+    other: Cell<bool>,
 }
 
 impl LoginTouched {
@@ -216,7 +221,7 @@ impl LoginTouched {
     #[inline]
     pub(crate) fn note_builtin(&self, id: Option<BuiltinId>) {
         if self.on.get() && !id.is_some_and(builtin_listed) {
-            self.note(|| id.map_or("a DotNet member".to_string(), |id| id.written_base().name().to_string()));
+            self.other.set(true);
         }
     }
 
@@ -224,27 +229,25 @@ impl LoginTouched {
     #[inline]
     pub(crate) fn note_table(&self, kind: Virtual) {
         if self.on.get() && !table_listed(kind) {
-            self.note(|| format!("the platform table {kind:?}"));
+            self.other.set(true);
         }
-    }
-
-    fn note(&self, what: impl FnOnce() -> String) {
-        self.other.borrow_mut().get_or_insert_with(what);
     }
 }
 
 impl Session {
     /// The login of this session starts: what it touches is noted until [`Session::end_login_touched`].
     pub fn watch_login_touched(&mut self) {
-        self.events.event_stats.login_touched.on.set(true);
+        let touched = &self.events.event_stats.login_touched;
+        touched.on.set(true);
+        touched.other.set(false);
     }
 
     pub(crate) fn end_login_touched(&mut self) {
         self.events.event_stats.login_touched.on.set(false);
     }
 
-    /// The first thing this session's login read or changed that is neither compared nor handed on to the next login.
-    pub fn login_touched_other(&self) -> Option<String> {
-        self.events.event_stats.login_touched.other.borrow().clone()
+    /// Whether this session's login read or changed what is neither compared nor handed on to the next login.
+    pub fn login_touched_other(&self) -> bool {
+        self.events.event_stats.login_touched.other.get()
     }
 }
