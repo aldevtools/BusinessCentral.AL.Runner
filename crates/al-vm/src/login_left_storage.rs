@@ -82,6 +82,8 @@ pub(crate) struct LoginStorage {
     settled: bool,
     /// The first test method began.
     test_began: bool,
+    /// A partner subscriber read the database's row version counter.
+    read_row_version: bool,
 }
 
 impl LoginStorage {
@@ -103,6 +105,17 @@ impl Session {
     /// [`Session::watch_login_storage`].
     pub fn begin_login_storage(&mut self) {
         self.login_storage.writing = Some(Writing::default());
+    }
+
+    /// `Database.LastUsedRowVersion` or `MinimumActiveRowVersion` is read.
+    pub(crate) fn note_login_row_version_read(&mut self) {
+        self.login_storage.read_row_version |= self.login_storage.writing.is_some();
+    }
+
+    /// A partner subscriber of this session's login read the row version counter: other work on BC moves it between two
+    /// logins, which the data compared by al-testrun `runtime/login_settled.rs` does not hold.
+    pub fn login_read_row_version(&self) -> bool {
+        self.login_storage.read_row_version
     }
 
     /// `slot` is about to hold `value` (`None`: a Delete).

@@ -249,6 +249,12 @@ fn a_change_of_the_row_version_the_login_reads() {
     ));
 }
 
+// The database counter behind the row versions is not data: the logins here read alike what BC's would not.
+#[test]
+fn a_login_that_reads_the_last_used_row_version() {
+    assert_not_run(&run("IsolatedStorage.Set('V', Format(Database.LastUsedRowVersion()));", ""));
+}
+
 // What a login stores of its own session, and a row it makes only once, do not depend on the logins before it.
 #[test]
 fn a_login_that_stores_its_own_session_runs() {

@@ -20,9 +20,12 @@
 //! alike. A login that raises an error did not end, and one that changes the session language or WorkDate is refused by
 //! `partner_login::raise`: the codeunit is not run.
 //!
+//! A login that reads the row version counter (`Database.LastUsedRowVersion`) is not settled either: other work on BC
+//! moves it, which is no data here.
+//!
 //! Not seen: a login that compares its own session id, clock, client, company or user with a constant none of the logins
-//! here meets; `Database.LastUsedRowVersion` read by a login; a copy made before the first test by a test runner event
-//! subscriber, in a codeunit whose own reach does not use isolated storage (main's answer).
+//! here meets; a copy made before the first test by a test runner event subscriber, in a codeunit whose own reach does
+//! not use isolated storage (main's answer).
 //!
 //! The codeunits of a run that start from the same data run these logins once ([`RunLogins`], found by [`Key`]).
 //!
@@ -247,6 +250,9 @@ impl Before {
             return Err(not_run());
         };
         let (installed, at, key) = *installed;
+        if session.login_read_row_version() {
+            return Err(not_run());
+        }
         let run = || run_others(&installed, at, &login);
         let others = match key {
             Some(key) => kept.get(key, &session.engine.clone(), run),
