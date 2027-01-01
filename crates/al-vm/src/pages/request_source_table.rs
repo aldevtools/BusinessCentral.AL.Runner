@@ -1,9 +1,11 @@
 //! A report's request page with a source table (assumption `request-page-source-table`, runner issue 11500): what its controls
-//! over variables of the `requestpage` section show, and how the platform closes it when the handler returns with the page open.
-//! What OnQueryClosePage answers is `query_close_answer.rs` of al-sema and `query_close_answer` of `pages.rs`, as on every page.
-//! Entry points: `source_row_shows_variable`, `source_page_reaches_handler`, `source_page_left_open_measured`,
-//! `source_page_veto_measured`. Every other shape keeps the refusals of their callers (`request_binding.rs`, `request.rs`,
-//! `request_query_close.rs`).
+//! show with and without a row, what OK, Cancel and a handler that leaves the page open do with the typed row, and how the
+//! platform closes the page. What OnQueryClosePage answers is `query_close_answer.rs` of al-sema and `query_close_answer` of
+//! `pages.rs`, as on every page.
+//! Entry points: `source_row_shows_variable`, `no_row_reads_blank` and `no_row_as` (reads without a row),
+//! `no_row_cancel_skips_curr_record`, `request_page_renames_row`, `source_page_before_save`, `source_page_reaches_handler`,
+//! `source_page_left_open_measured`, `source_page_veto_measured`, `source_page_row_error_measured`. Every other shape keeps
+//! the refusals of their callers (`request_binding.rs`, `request.rs`, `request_query_close.rs`).
 
 use super::pinned_shape::TestCall;
 use super::*;

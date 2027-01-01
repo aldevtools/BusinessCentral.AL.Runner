@@ -497,6 +497,7 @@ impl Session {
     /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
     /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
     /// OnQueryClosePage that answers false runs the report where `left_open_veto` holds (`request_query_close.rs`), else refused.
+    /// On a page with a source table nothing the handler set is written at this close (`request_source_table.rs`).
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| {
@@ -559,7 +560,8 @@ impl Session {
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
     /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
     /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer of those triggers,
-    /// and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run on a page
+    /// and the page events are not pinned and are refused; of the pages with a source table only the shape
+    /// `source_page_row_error_measured` names runs. Close triggers of an extension, and their errors, run on a page
     /// `platform_closes_ext_triggers` names; an error of a close trigger on a page without them is served where
     /// `request_close_error_measured` holds (both assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
     /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the

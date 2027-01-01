@@ -69,6 +69,7 @@ codeunit 77191 "NB RS Tests"
         Log.Start(3, true, false);
         Log.FilterToOne();
         Report.Run(Report::"NB RS Rows");
+        AssertLog('query Cancel 1 ;close ;');
     end;
 
     [Test]
@@ -154,7 +155,9 @@ codeunit 77191 "NB RS Tests"
     [HandlerFunctions('NoRowHandler')]
     procedure SectionVariableWithoutRow()
     begin
+        Log.Start(0, true, false);
         Report.Run(Report::"NB RS No Row");
+        AssertLog('shown [];');
     end;
 
     [Test]
@@ -204,6 +207,7 @@ codeunit 77191 "NB RS Tests"
     [RequestPageHandler]
     procedure NoRowHandler(var Page: TestRequestPage "NB RS No Row")
     begin
+        Log.Add('shown [' + Page.TxCtl.Value() + ']');
         Page.OK().Invoke();
     end;
 
