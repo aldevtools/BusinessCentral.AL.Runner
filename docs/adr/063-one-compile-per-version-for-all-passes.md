@@ -155,3 +155,13 @@ The full run stays above the `perf_budget` limit (215 G at this corpus size): th
    implementer) is lowered again in the third pass (the `relower_set` rule at the cut). The al-sema tests
    `lower::extend` check that the third pass's program equals a fresh compile of its apps, and that a third pass that
    reaches nothing new lowers no dependency routine; `tools/fresh_vs_grown.sh` covers every pass.
+
+9. **A kept compile holds objects, not programs** (2027-01-01). Point 3's source of unchanged objects held the whole
+   kept program. A grown program holds that source, so the program of pass N held the program of pass N-1, and so on
+   back to the main pass: the memory of a run grew with every pass. Each of those programs had its own fact table and
+   its own copy of every object it had read whose source positions moved. Now the source holds, for each object, the
+   object and the source positions of the compile that lowered it (`KeptObject`, `Growable::taken` in al-sema
+   `lower/extend.rs`), and no program. The al-sema tests `lower::extend` check that the programs of the first two
+   passes are freed once the third has grown. Measured on BC 29 with 3 test threads, highest resident memory per pass,
+   in GB: before, 7.69 in the main pass, then 8.42, 8.68, 8.95, 9.42 and 9.39; after, 7.63 in the main pass, then 7.86,
+   7.70, 6.90, 6.82 and 6.81. The results, the flags and the work counts of the two runs are the same.

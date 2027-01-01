@@ -337,13 +337,14 @@ impl Session {
     /// one in FactBoxes has no new line on BC (corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey#'h2' `detail-row()`;
     /// the other shapes: assumption provider-empty-shows-no-row).
     pub(super) fn provider_passes(&self, host: &St, control: usize, st: &St) -> ProviderPass {
-        let (cursor, mode, started_or_typed) = {
+        let (cursor, mode, started_or_typed, reread_no_row) = {
             let s = st.borrow();
-            (s.cursor, s.mode, s.dirty || !s.placeholder_line)
+            (s.cursor, s.mode, s.dirty || !s.placeholder_line, s.update_reread_no_row)
         };
         if cursor == Cursor::Row || (cursor == Cursor::NewLine && started_or_typed) {
             ProviderPass::Row
-        } else if !page_of(&self.engine(), host).controls[control].factbox
+        } else if !reread_no_row
+            && !page_of(&self.engine(), host).controls[control].factbox
             && mode != PageMode::View
             && !self.says_editable_false(st)
             && self.has_repeater(st)
@@ -357,8 +358,14 @@ impl Session {
     /// A test call on a Provider part that stands on a row now (it saved or typed a line of its own) ends what its last
     /// read found.
     pub(super) fn forget_provider_loaded_no_row(&mut self, st: &St) {
-        if st.borrow().provider_loaded_no_row && self.standing_pass(st) == Some(ProviderPass::Row) {
-            st.borrow_mut().provider_loaded_no_row = false;
+        let remembers = {
+            let s = st.borrow();
+            s.provider_loaded_no_row || s.update_reread_no_row
+        };
+        if remembers && self.standing_pass(st) == Some(ProviderPass::Row) {
+            let mut s = st.borrow_mut();
+            s.provider_loaded_no_row = false;
+            s.update_reread_no_row = false;
         }
     }
 
@@ -746,6 +753,14 @@ impl Session {
             return Ok(before);
         }
         for (i, c) in Self::open_parts_with_hidden(st) {
+            // A sourceless part hidden at the open: whether it has shown from the open to this action, and whether it has
+            // shown at all (`no_source_part_row_triggers.rs`).
+            if !self.has_source(&c) && !self.runs_record_triggers(&c) {
+                let visible = matches!(self.control_visible(st, i), Ok(true));
+                let mut part = c.borrow_mut();
+                part.shown_since_open |= visible || part.seen_visible;
+                part.seen_visible &= visible;
+            }
             if !self.part_eliminated(st, i) && self.runs_record_triggers(&c) {
                 let visible = self.control_visible(st, i)?;
                 c.borrow_mut().seen_visible |= visible;
@@ -922,6 +937,10 @@ impl Session {
         }
         for (i, c) in parts {
             let hidden = st.borrow().hidden_parts.iter().any(|(_, h)| Rc::ptr_eq(h, c));
+            if opening && hidden && !self.has_source(c) && !self.runs_record_triggers(c) {
+                let visible = matches!(self.control_visible(st, *i), Ok(true));
+                c.borrow_mut().seen_visible = visible;
+            }
             if !hidden || !(opening || c.borrow().open) || !self.runs_record_triggers(c) {
                 continue;
             }
