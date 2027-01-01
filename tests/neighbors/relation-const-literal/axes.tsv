@@ -4,3 +4,4 @@ type of F	cells	Option|Enum|Code|Text
 reader	cells	Validate|Rename
 class of F	cells	Normal
 row of a key condition	cells	before the rename
+type of a key condition field	cells	Code|Text|Option|Enum|Integer|Boolean

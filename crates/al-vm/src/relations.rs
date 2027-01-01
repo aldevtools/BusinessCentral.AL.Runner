@@ -843,6 +843,7 @@ impl Session {
                     related: named,
                     text,
                     filter,
+                    ..
                 },
             ],
         ) = arm.wheres.as_deref()

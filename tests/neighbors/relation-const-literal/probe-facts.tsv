@@ -16,3 +16,10 @@ class of F	Normal	corpus-pr3242:"CFA Const Relation Tests"#Validate_ConstOnOptio
 class of F	FlowField	NOT MEASURED no probe table has a FlowField condition
 type of F	other	NOT MEASURED Integer, Decimal, Date, Boolean and the rest
 row of a key condition	before the rename	corpus-pr3255:"CFR Const Rename Tests"#Rename_ConstOnAKeyFieldReadsTheRowBeforeTheRename
+type of a key condition field	Code	corpus-pr3283:"CFK Key Rename Tests"#Rename_BothKeyFieldsReadTheConditionOnTheRowBefore
+type of a key condition field	Option	corpus-pr3283:"CFK Key Rename Tests"#Rename_OptionKeyFieldReadsTheRowBefore
+type of a key condition field	Text	corpus-pr3283:"CFK Key Rename Tests"#Rename_OtherKeyTypesReadTheRowBefore
+type of a key condition field	Enum	corpus-pr3283:"CFK Key Rename Tests"#Rename_OtherKeyTypesReadTheRowBefore
+type of a key condition field	Integer	corpus-pr3283:"CFK Key Rename Tests"#Rename_OtherKeyTypesReadTheRowBefore
+type of a key condition field	Boolean	corpus-pr3283:"CFK Key Rename Tests"#Rename_OtherKeyTypesReadTheRowBefore
+type of a key condition field	Date	NOT MEASURED keeps the new row; a Date const() key raises a format error on BC at Rename
