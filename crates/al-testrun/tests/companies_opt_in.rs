@@ -684,8 +684,14 @@ fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_anoth
         let (engine, l, oi) = sessions_module(&format!("{} {later}", start_test(first)));
         let o = al_testrun::runtime::run_codeunit_isolated(&engine, &l, oi, None, isolation);
         assert_eq!(o[0].1, Outcome::Pass, "{first}");
-        let later_is_refused = matches!(&o[1].1, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text"));
-        assert_eq!((later_is_refused, o[1].1 == Outcome::Pass), (refused, !refused), "{first}: {:?}", o[1]);
+        let later_is_refused =
+            matches!(&o[1].1, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text"));
+        assert_eq!(
+            (later_is_refused, o[1].1 == Outcome::Pass),
+            (refused, !refused),
+            "{first}: {:?}",
+            o[1]
+        );
     }
 }
 

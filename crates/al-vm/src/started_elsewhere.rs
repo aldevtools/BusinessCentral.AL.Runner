@@ -93,9 +93,9 @@ impl Session {
     /// Refuses a test that started a session in another company when it, or the test session before it, got a known wrong value.
     pub(crate) fn no_wrong_read_beside_it(&self) -> Result<(), Signal> {
         match self.started_open.wrong_read.get() {
-            Some(what) if self.started_open.started_elsewhere => {
-                refuse(&format!("a session in another company in a test session in which {what}"))
-            }
+            Some(what) if self.started_open.started_elsewhere => refuse(&format!(
+                "a session in another company in a test session in which {what}"
+            )),
             _ => Ok(()),
         }
     }
