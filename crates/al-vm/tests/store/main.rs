@@ -22,6 +22,7 @@ mod blob_write_then_record_copies;
 mod blob_write_unloaded;
 mod blob_xrec_write;
 mod bump_36_transferfields_system_fields;
+mod calc_formula_quoted_filter;
 mod calcsums_duration;
 mod clear_table_filter;
 mod companies;
