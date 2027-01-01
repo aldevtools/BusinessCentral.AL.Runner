@@ -46,14 +46,24 @@ codeunit 50310 "ZY Year 2026 Tests"
         Help.Check('W. Europe Standard Time', '2026-12-31T23:59:59Z', 60);
     end;
 
-    // Main and head: the clock's own year.
+}
+
+// Served by main and head. A codeunit of their own: no refused test runs before them on main.
+codeunit 50316 "ZY Clock Tests"
+{
+    Subtype = Test;
+
+    var
+        Help: Codeunit "ZY Help";
+
+    // The clock's own year.
     [Test]
     procedure ClockYear()
     begin
         Help.Check('W. Europe Standard Time', Format(Date2DMY(Today, 3)) + '-01-15T12:00:00Z', 60);
     end;
 
-    // Main and head: the UTC zone made in process answers 0 for any year.
+    // The UTC zone made in process answers 0 for any year.
     [Test]
     procedure UtcZone_2023()
     begin

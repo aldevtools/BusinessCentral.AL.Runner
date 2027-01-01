@@ -1,0 +1,6 @@
+# gate: al-vm/src/dotnet/zone_rules.rs, offset_year_served
+zone	rule
+date year	cells	2026|2027
+year against the clock	cells	earlier|same
+origin of the DateTime	cells	by-value parameter
+member	cells	GetUtcOffset

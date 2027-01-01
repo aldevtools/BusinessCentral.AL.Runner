@@ -1,0 +1,21 @@
+# axis	value	cell
+zone	WEurope	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+zone	Romance	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Romance
+zone	AusEastern	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_AusEastern
+zone	Pacific	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Pacific
+zone	Mexico	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Mexico
+zone	Jordan	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Jordan
+zone	Greenland	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Greenland
+zone	Paraguay	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Paraguay
+zone	CentralAsia	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_CentralAsia
+zone	Qyzylorda	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_Qyzylorda
+date year	2026	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+date year	2027	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+date year	2025	NOT MEASURED the corpus test does not assert the years before 2026
+year against the clock	earlier	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+year against the clock	same	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+year against the clock	later	NOT MEASURED the corpus test reads no year after the year of its run
+origin of the DateTime	by-value parameter	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+origin of the DateTime	local variable	NOT MEASURED every cell passes a parameter
+member	GetUtcOffset	corpus-pr3205:"LT ZY Time Zone Offsets"/Offsets2026And2027_WEurope
+member	IsDaylightSavingTime	NOT MEASURED not read for 2026
