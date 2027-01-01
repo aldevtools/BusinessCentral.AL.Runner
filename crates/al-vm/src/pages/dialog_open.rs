@@ -11,7 +11,7 @@
 use super::open::{Landing, StampXRec};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, PageAbort};
+use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, PageAbort, RelationShape};
 
 /// The client's exception (local BC run for runner PR 10778, cells *_Rep*_Err).
 const CLIENT_CRASH: &str = "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance of an object.";
@@ -61,6 +61,10 @@ enum Fate {
 /// *_AFS, *_AFL, *_AMod, *_ADel, *_ARen); every other class is its error's code.
 const NO_ROW: &str = "NoRow";
 
+/// The classes of a failed TableRelation check, by the code it raises; measured at a TestPage open and a create action only.
+const RELATION_BY_FILTER: &str = "Relation:NothingInsideFilter";
+const RELATION_OVER_KEY: &str = "Relation:RecordNotFound";
+
 /// The one table of error class by route (corpus PR 2602 (open), cells <catcher>_<route>_A<class> of
 /// PageOpenModesDialogMatrix.al, PageOpenModesR6DialogClasses.al, PageOpenModesR6DialogInsert.al and
 /// PageOpenModesR7DialogClasses.al): the class; the fate at an open; the fate at a create action; the fate at a create action on a
@@ -70,6 +74,8 @@ const NO_ROW: &str = "NoRow";
 const FATES: &[(&str, Fate, Fate, Fate)] = &[
     ("Dialog", Fate::Held, Fate::Held, Fate::ClientCrash),
     (NO_ROW, Fate::Held, Fate::HeldTwice, Fate::HeldTwice),
+    (RELATION_BY_FILTER, Fate::Held, Fate::Fail("TestWrapped:CSideValidateTableRelation"), Fate::Fail("TestWrapped:CSideValidateTableRelation")),
+    (RELATION_OVER_KEY, Fate::Held, Fate::ClientCrash, Fate::ClientCrash),
     ("TestField", Fate::Abort, Fate::Fail("TestWrapped:TestField"), Fate::Fail("TestWrapped:TestField")),
     ("AL:DivideByZero", Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
     ("AL:Overflow", Fate::Abort, Fate::Fail("TestWrapped:AL"), Fate::Unmeasured),
@@ -88,11 +94,17 @@ const FATES: &[(&str, Fate, Fate, Fate)] = &[
 ];
 
 fn error_class(e: &AlError) -> &str {
-    match e.code.as_str() {
-        "DB:RecordNotFound" | "DB:NothingInsideFilter" => NO_ROW,
-        "TypeConversion:Format" => "TypeConversion",
-        "Xml:Xml" => "Xml",
-        code => code,
+    // A failed TableRelation check raises the codes of a method that finds no row: the raise site tells them apart
+    // (`raised_by.relation`). Measured for a field outside the key and a `where()` on one, and for a `where()` that covers
+    // the key (local BC run for runner PR 10778, cells Alt_*, Where_* and Cover_*); another relation shape has no class.
+    match (e.code.as_str(), e.raised_by.relation) {
+        ("DB:RecordNotFound" | "DB:NothingInsideFilter", None) => NO_ROW,
+        ("DB:NothingInsideFilter", Some(RelationShape::Other)) => RELATION_BY_FILTER,
+        ("DB:RecordNotFound", Some(RelationShape::Other)) => RELATION_OVER_KEY,
+        ("DB:RecordNotFound" | "DB:NothingInsideFilter", Some(_)) => "",
+        ("TypeConversion:Format", _) => "TypeConversion",
+        ("Xml:Xml", _) => "Xml",
+        (code, _) => code,
     }
 }
 
@@ -112,8 +124,10 @@ fn fate(e: &AlError, route: Option<DialogRoute>, repeater: bool) -> Fate {
     let Some((_, open, create, on_repeater)) = FATES.iter().find(|(c, ..)| *c == class) else {
         return Fate::Unmeasured;
     };
+    let relation = [RELATION_BY_FILTER, RELATION_OVER_KEY].contains(&class);
     match (route, *open) {
         (None, _) => Fate::Unmeasured,
+        (Some(r), _) if relation && !matches!(r, DialogRoute::Test | DialogRoute::CreateAction) => Fate::Unmeasured,
         (Some(DialogRoute::CreateAction), _) if repeater => *on_repeater,
         (Some(DialogRoute::CreateAction), _) => *create,
         // PageOpenModesR7DialogClasses.al, cells Try_EA_A*, and the local BC run for runner PR 10778, cells Seq_EA_A*,
@@ -135,6 +149,21 @@ const MEASURED_OPENERS: [&str; 6] = [
     "onaftergetrecord",
 ];
 
+fn is_on_run(object: &al_ir::Object, routine: &ir::Routine) -> bool {
+    object.is_kind(al_ir::ObjKind::Codeunit) && routine.name.eq_ignore_ascii_case("onrun")
+}
+
+/// The triggers a held error was measured to leave, besides a codeunit's OnRun, when they open the dialog with `Page.Run`
+/// and a PageHandler answers (local BC run for runner PR 10778, cells Err_* and Find_*): `MEASURED_OPENERS`, a page's
+/// OnValidate with or without a source table, a report's OnPreReport and a table's OnInsert.
+fn holds_through(object: &al_ir::Object, routine: &ir::Routine) -> bool {
+    let named = |n: &str| routine.name.eq_ignore_ascii_case(n);
+    is_on_run(object, routine)
+        || object.is_kind(al_ir::ObjKind::Page) && (named("onvalidate") || MEASURED_OPENERS.iter().any(|n| named(n)))
+        || object.is_kind(al_ir::ObjKind::Report) && named("onprereport")
+        || object.is_kind(al_ir::ObjKind::Table) && named("oninsert")
+}
+
 impl Session {
     /// Whether `test` holds for a trigger on the call stack; it gets the trigger's object and routine.
     fn any_running_trigger(&self, test: impl Fn(&al_ir::Object, &ir::Routine) -> bool) -> bool {
@@ -153,24 +182,39 @@ impl Session {
     fn opener_is_measured(&self) -> bool {
         let unmeasured_trigger = self.any_running_trigger(|object, routine| {
             let named = |n: &str| routine.name.eq_ignore_ascii_case(n);
-            let measured = object.is_kind(al_ir::ObjKind::Codeunit) && named("OnRun")
+            let measured = is_on_run(object, routine)
                 || object.is_kind(al_ir::ObjKind::Page)
                     && (MEASURED_OPENERS.iter().any(|n| named(n)) || object.rec_slot.is_none() && named("onvalidate"));
             !measured
         });
-        let platform_subscriber = (self.call_stack.iter().enumerate())
-            .any(|(i, f)| f.subscriber && (i == 0 || !self.call_stack[i - 1].event));
-        !unmeasured_trigger && !platform_subscriber
+        !unmeasured_trigger && !self.platform_subscriber_runs()
+    }
+
+    fn platform_subscriber_runs(&self) -> bool {
+        (self.call_stack.iter().enumerate()).any(|(i, f)| f.subscriber && (i == 0 || !self.call_stack[i - 1].event))
+    }
+
+    /// [`Session::opener_is_measured`] for an error the dialog holds: codeunit code, or for `Error` and a method that finds
+    /// no row also the triggers of `holds_through` under `Page.Run` with a PageHandler.
+    fn held_opener_is_measured(&self, st: &St, e: &AlError) -> bool {
+        if self.platform_subscriber_runs() {
+            return false;
+        }
+        !self.any_running_trigger(|object, routine| !is_on_run(object, routine))
+            || self.dialog_route(st) == Some(DialogRoute::PageHandler)
+                && ["Dialog", NO_ROW].contains(&error_class(e))
+                && !self.any_running_trigger(|object, routine| !holds_through(object, routine))
     }
 
     /// [`fate`] of an error of the landing of `st`; main's answer where the error would leave the open through code that was
-    /// not measured (`opener_is_measured`).
+    /// not measured (`opener_is_measured`, and `held_opener_is_measured` for a held error).
     fn landing_fate(&self, st: &St, e: &AlError) -> Fate {
-        match fate(e, self.dialog_route(st), self.is_list(st)) {
-            held @ (Fate::Held | Fate::HeldTwice) => held,
-            _ if !self.opener_is_measured() => Fate::Unmeasured,
-            raised => raised,
-        }
+        let fate = fate(e, self.dialog_route(st), self.is_list(st));
+        let measured = match fate {
+            Fate::Held | Fate::HeldTwice => self.held_opener_is_measured(st, e),
+            _ => self.opener_is_measured(),
+        };
+        if measured { fate } else { Fate::Unmeasured }
     }
 
     /// The route `st` was opened by; `None`: a route no cell measures. A dialog that OnQueryClosePage or OnClosePage opens keeps
@@ -318,9 +362,9 @@ impl Session {
         }
         // A row the trigger wrote before its error stays on every route and in every measured class that lets the open go on
         // (local BC run for runner PR 10778, cells EA_W*, EV_WPre_List, OE_W*, MH_WPre_Err, TR_WPre_Err).
-        if self.undo_landing(st, before) {
-            assume(Assumption::OpenNewDialogFirstRow);
-        }
+        // Marked whatever the trigger touched: a list, a SingleInstance codeunit or the database keeps it, and main ran none.
+        self.undo_landing(st, before);
+        assume(Assumption::OpenNewDialogFirstRow);
         Ok(None)
     }
 
