@@ -201,9 +201,13 @@ fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
     })
 }
 
-/// The page properties a measured target or host may state: those the pages of the probes state, and captions and teaching texts,
-/// which do not take part in a new row.
-const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
+/// The page properties a measured target or host may state: those the pages of the probes state, and captions, teaching texts
+/// and search terms, which do not take part in a new row. Search terms on host and target leave the log of a Create action the
+/// same (corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order; corpus
+/// "P117_AdditionalSearchTerms_PageOpens").
+const MEASURED_PAGE_PROPERTIES: [&str; 11] = [
+    "AdditionalSearchTerms",
+    "AdditionalSearchTermsML",
     "PageType",
     "ApplicationArea",
     "UsageCategory",
