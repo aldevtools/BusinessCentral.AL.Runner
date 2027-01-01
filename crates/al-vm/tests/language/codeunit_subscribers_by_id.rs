@@ -30,7 +30,10 @@ fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value:
     for (info, app) in std::sync::Arc::make_mut(&mut l.program).apps.iter_mut().zip(apps) {
         info.publisher = app.1.to_string();
     }
-    al_testkit::Built::new(l).run_in(object, proc)
+    // As a test raises them: some shapes run during a test only (`events/during_test.rs`).
+    let mut built = al_testkit::Built::new(l);
+    built.session.in_test_codeunit = true;
+    built.run_in(object, proc)
 }
 
 fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
@@ -280,6 +283,18 @@ fn unmeasured_base_application_shapes_refuse() {
         let m = refused(run(&apps, ("C", "F")));
         assert!(m.contains("by the id 365"), "{attribute}: {m}");
     }
+    let manual = FORMAT_ADDRESS_SUB.replace(
+        "codeunit 50201 Sub\n{",
+        "codeunit 50201 Sub\n{\n    EventSubscriberInstance = Manual;",
+    );
+    let bind = CALL_FORMAT.replace("begin exit", "S: Codeunit Sub; begin BindSubscription(S); exit");
+    let ws = format!("{bind}{manual}");
+    let apps = [
+        (base, "Microsoft", true, FORMAT_ADDRESS),
+        ("ws", "", false, ws.as_str()),
+    ];
+    let m = refused(run(&apps, ("C", "F")));
+    assert!(m.contains("by the id 365"), "bound manual subscriber: {m}");
 }
 
 const SYSTEM_INITIALIZATION: &str = r#"

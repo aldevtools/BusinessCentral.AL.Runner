@@ -19,7 +19,8 @@
 //! passing cell of the pinned corpus asserts marks the entry of its shape where the program asks for its event's subscribers
 //! (`Registry::note_assumed_event`): `subscriber-publisher-by-id` (variants of corpus PR 1466's cells), `by-id-table-of-other-app`
 //! (corpus PR 2079), and the codeunit shapes of corpus PR 2092 in `by_id_codeunit.rs` (`by-id-format-address`,
-//! `by-id-system-initialization`, `by-id-dependency-codeunit`). Install code that reaches such a subscriber marks the tables it
+//! `by-id-system-initialization`, `by-id-dependency-codeunit`; `by-id-base-application-codeunit`, corpus PR 3273, while a test
+//! runs only, `events/during_test.rs`). Install code that reaches such a subscriber marks the tables it
 //! writes through al-testrun `install::assume_by_id_install_tables` (`is_by_id_install`: `subscriber-publisher-by-id`;
 //! `is_by_id_codeunit`: `by-id-codeunit-from-install`); every
 //! other bare-id shape refuses its event (`MissingWhy::PublisherByIdNotMeasured`), except a
@@ -37,6 +38,7 @@ use al_ir::ObjKind;
 use std::collections::HashMap;
 
 mod by_id_codeunit;
+mod during_test;
 
 /// One `[EventSubscriber(...)]` routine bound to a publisher in the workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +117,9 @@ pub struct Registry {
     /// (object, routine) of the subscribers written with a bare publisher id in a codeunit shape of `by_id_codeunit.rs`
     /// ([`Registry::is_by_id_codeunit`]).
     by_id_codeunit: std::collections::HashSet<(usize, usize)>,
+    /// (object, routine) of the subscribers served only while a test runs, with the refusal of a raise outside one
+    /// (`during_test.rs`).
+    during_a_test_only: HashMap<(usize, usize), Missing>,
     /// (subscriber, bare id) of each dependency app's subscriber to a platform codeunit event of [`platform_by_id_events`] written
     /// with the bare id, in program order ([`Registry::dependency_platform_by_id`]).
     dependency_platform_by_id: Vec<(String, String)>,
@@ -287,6 +292,7 @@ impl Default for Registry {
             twin_assumed: Default::default(),
             by_id_install: Default::default(),
             by_id_codeunit: Default::default(),
+            during_a_test_only: Default::default(),
             dependency_platform_by_id: Vec::new(),
             unraised: HashMap::new(),
             absent: Vec::new(),
@@ -669,6 +675,16 @@ enum ByIdPin {
     Assumed(Assumption),
 }
 
+/// The refusal of a subscriber written with the bare publisher id `id` in a shape no cell measures.
+fn by_id_not_measured((oi, o, name): (usize, &ir::ObjectHead, &str), id: &str, args: &[String]) -> Missing {
+    Missing {
+        element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
+        subscriber: format!("{} \"{}\".{}", o.kind, o.name, name),
+        from: Some(oi),
+        why: MissingWhy::PublisherByIdNotMeasured(with_skip_flags(id, args), is_manual(o).then_some(oi)),
+    }
+}
+
 /// The app's manifest names the publisher Microsoft. A manifest that names no publisher is no Microsoft app here
 /// (`is_microsoft_publisher` counts it as one; the pins are the publisher `Microsoft`).
 fn microsoft_app(a: &ir::AppInfo) -> bool {
@@ -909,7 +925,8 @@ impl Registry {
                             }
                             if let Some(id) = by_id {
                                 if let Some(ByIdPin::Assumed(entry)) = measured {
-                                    reg.note_measured_by_id(program, (oi, ri, o), id, (found, (&event, &args)), entry);
+                                    let subscriber = (oi, ri, o, r.name.as_str());
+                                    reg.note_measured_by_id(program, subscriber, id, (found, (&event, &args)), entry);
                                 } else if measured.is_none() {
                                     let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                     if reg.refuse_by_id((found, &event, &args), (oi, o, &r.name), (id, global)) {
@@ -1182,12 +1199,8 @@ impl Registry {
         };
         // Bound to no publisher: raising the event it names refuses.
         self.has_global_triggers |= global;
-        self.missing.entry((key, event.to_string())).or_default().push(Missing {
-            element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
-            subscriber: format!("{} \"{}\".{}", o.kind, o.name, name),
-            from: Some(oi),
-            why: MissingWhy::PublisherByIdNotMeasured(with_skip_flags(id, args), is_manual(o).then_some(oi)),
-        });
+        let missing = by_id_not_measured((oi, o, name), id, args);
+        self.missing.entry((key, event.to_string())).or_default().push(missing);
         true
     }
 
@@ -1196,13 +1209,18 @@ impl Registry {
     fn note_measured_by_id(
         &mut self,
         program: &ir::Program,
-        (oi, ri, o): (usize, usize, &ir::ObjectHead),
+        (oi, ri, o, name): (usize, usize, &ir::ObjectHead, &str),
         id: &str,
         (found, event_args): (Option<usize>, (&str, &[String])),
         entry: Assumption,
     ) {
         self.note_by_id((oi, ri), id, found, (event_args.0, entry));
-        self.note_by_id_codeunit(program, (oi, ri, o), found, event_args);
+        if by_id_codeunit::served_during_a_test_only(entry) {
+            let refusal = by_id_not_measured((oi, o, name), id, event_args.1);
+            self.during_a_test_only.insert((oi, ri), refusal);
+        } else {
+            self.note_by_id_codeunit(program, (oi, ri, o), found, event_args);
+        }
     }
 
     /// Subscriber `(oi, ri)` of head `o`, bound to `found` and measured ([`by_id_measured`]): lists it when its shape is one of

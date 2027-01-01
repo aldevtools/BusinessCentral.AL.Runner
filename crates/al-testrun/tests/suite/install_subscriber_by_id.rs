@@ -89,10 +89,20 @@ pub(super) fn result_of(
     test: &str,
 ) -> al_testrun::runtime::TestResult {
     let manifests = vec![Manifest::default(); apps.len()];
+    result_with(apps, kinds, &manifests, test)
+}
+
+/// [`result_of`] with the apps' manifests.
+fn result_with(
+    apps: Vec<AppSource>,
+    kinds: Vec<al_sema::AppKind>,
+    manifests: &[Manifest],
+    test: &str,
+) -> al_testrun::runtime::TestResult {
     let rt = CorpusRuntime::try_run_suites_with(
         apps,
         kinds,
-        &manifests,
+        manifests,
         &Default::default(),
         None,
         Default::default(),
@@ -291,4 +301,98 @@ fn a_test_reading_the_row_a_by_id_codeunit_event_subscriber_wrote_in_install_cod
         Assumption::ByIdCodeunitFromInstall,
     );
     assert!(matches!(o, Outcome::Pass) && !flagged, "{o:?}, flagged {flagged}");
+}
+
+/// A stand-in Base Application whose codeunit `BI Base Pub` raises its integration event through `Raise`, and an app under test
+/// that raises it from the codeunit `raiser` (named `name`) and whose bare-id subscriber inserts the row `ReadsPing` reads.
+fn base_application_raise(name: &str, raiser: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
+    let base = al_ir::BASE_APPLICATION_APP_ID;
+    let lib = r#"
+codeunit 50270 "BI Base Pub"
+{
+    procedure Raise() begin OnPing(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let test = format!(
+        r#"
+table 50271 "BI Ping Row"
+{{
+    fields {{ field(1; Id; Integer) {{ }} }}
+    keys {{ key(PK; Id) {{ Clustered = true; }} }}
+}}
+codeunit 50272 "{name}"
+{{
+    {raiser}
+}}
+codeunit 50273 "BI Ping Sub"
+{{
+    [EventSubscriber(ObjectType::Codeunit, 50270, 'OnPing', '', false, false)]
+    local procedure OnPing()
+    var R: Record "BI Ping Row";
+    begin
+        R.Id := 9;
+        if R.Insert() then;
+    end;
+}}
+codeunit 50274 "BI Ping Tests"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsPing() var R: Record "BI Ping Row"; begin if not R.Get(9) then Error('no ping row'); end;
+    [Test] procedure Unrelated() begin end;
+    [Test] procedure RaisesPing() var P: Codeunit "BI Base Pub"; R: Record "BI Ping Row";
+    begin
+        P.Raise();
+        if not R.Get(9) then Error('no ping row');
+    end;
+}}
+"#
+    );
+    let microsoft = Manifest {
+        publisher: "Microsoft".into(),
+        ..Default::default()
+    };
+    (
+        vec![app("test", &[base], test), app(base, &[], lib.into())],
+        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        vec![Manifest::default(), microsoft],
+    )
+}
+
+/// Raised during a test, the subscriber runs (`by-id-base-application-codeunit`). Raised from install code or from the code that
+/// opens the company, no cell measures it: the raise refuses as before, so the row is not there and nothing marks the test.
+#[test]
+fn a_base_application_event_raised_outside_a_test_does_not_reach_a_bare_id_subscriber() {
+    let (apps, kinds, manifests) = base_application_raise("BI Nothing", "");
+    let r = result_with(apps, kinds, &manifests, "RaisesPing");
+    assert!(
+        matches!(r.outcome, Outcome::Pass) && r.assumptions.contains(&Assumption::ByIdBaseApplicationCodeunit),
+        "{:?}, {:?}",
+        r.outcome,
+        r.assumptions
+    );
+    let install = r#"Subtype = Install;
+    trigger OnInstallAppPerCompany() var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;
+    let database = r#"Subtype = Install;
+    trigger OnInstallAppPerDatabase() var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;
+    let login = r#"[EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure OnOpen() var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;
+    for (name, raiser) in [("BI Install", install), ("BI Database", database), ("BI Login", login)] {
+        let (apps, kinds, manifests) = base_application_raise(name, raiser);
+        let other = result_with(apps.clone(), kinds.clone(), &manifests, "Unrelated");
+        println!("{name} unrelated: {:?}, {:?}", other.outcome, other.assumptions);
+        let r = result_with(apps, kinds, &manifests, "ReadsPing");
+        assert!(
+            !matches!(r.outcome, Outcome::Pass),
+            "{name}: {:?}, {:?}",
+            r.outcome,
+            r.assumptions
+        );
+        assert!(
+            !r.assumptions.contains(&Assumption::ByIdCodeunitFromInstall),
+            "{name}: {:?}",
+            r.assumptions
+        );
+    }
 }

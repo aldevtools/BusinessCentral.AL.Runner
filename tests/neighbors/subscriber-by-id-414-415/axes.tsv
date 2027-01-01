@@ -9,3 +9,4 @@ subscriber app	rule
 subscriber instance	cells	static
 missing permission	no-shape	the existing Execute denial refusal reads the subscriber, not the publisher form
 missing license	no-shape	the runner models no license
+raised from	cells	a test
