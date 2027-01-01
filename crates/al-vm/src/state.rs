@@ -486,6 +486,11 @@ impl TableWrites {
     pub(crate) fn of(&self, table: u32, company: &Option<String>) -> TableWritten {
         self.0.get(table, company).copied().unwrap_or(TableWritten::No)
     }
+
+    /// Whether the open transaction wrote or locked `table` in any company.
+    pub(crate) fn any_of(&self, table: u32) -> bool {
+        self.0.iter().any(|(t, _, _)| t == table)
+    }
 }
 
 /// [`TxState::write_counts`]: how many writes the session noted, how many of them of a kind no cell of the

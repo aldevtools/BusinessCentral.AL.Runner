@@ -33,57 +33,30 @@ impl Session {
     pub(super) fn note_insert(&mut self, rec: &Rec, t: &TableDef, before: u64, run: bool) {
         if !rec.borrow().temporary {
             let pk = crate::sqltime::rounded_key(&t.primary_key(&rec.borrow().fields));
-            self.note_write(
-                rec,
-                t,
-                TxWriteKind::Insert,
-                &pk,
-                before,
-                (Some(WriteBy::of(rec, run)), Vec::new()),
-            );
+            self.note_write(rec, t, TxWriteKind::Insert, &pk, before, Some(WriteBy::of(rec, run)));
         }
     }
 
     /// Records a single-row Modify of `rec` (the row of `pk`) for `stale_verdict`, with its writer and RunTrigger argument
-    /// `run` (`TxWrite::by`) and the fields it changed (`TxWrite::changed`, `modified_fields`).
+    /// `run` (`TxWrite::by`).
     pub(super) fn note_modify(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         pk: &[Value],
         before: u64,
-        (run, changed): (bool, Vec<u32>),
+        run: bool,
         failed_insert_source_version: Option<i64>,
     ) {
         if rec.borrow().temporary {
             return;
         }
-        self.note_write(
-            rec,
-            t,
-            TxWriteKind::Modify,
-            pk,
-            before,
-            (Some(WriteBy::of(rec, run)), changed),
-        );
+        self.note_write(rec, t, TxWriteKind::Modify, pk, before, Some(WriteBy::of(rec, run)));
         if let Some(version) = failed_insert_source_version
             && let Some(write) = self.tx.open.writes.last_mut()
         {
             write.failed_insert_source_version = Some(version);
         }
-    }
-
-    /// The ids of the stored fields below the system range (2000000000) whose value differs between the stored row `old` and
-    /// the row `new` a Modify writes (`TxWrite::changed`; none without a stored row). A pair of values that does not compare
-    /// counts as changed.
-    pub(super) fn modified_fields(t: &TableDef, old: Option<&[Value]>, new: &[Value]) -> Vec<u32> {
-        let Some(old) = old else { return Vec::new() };
-        t.fields
-            .iter()
-            .zip(old.iter().zip(new))
-            .filter(|(f, (a, b))| f.stored && f.id < 2_000_000_000 && !crate::hostvalues::same_value(a, b))
-            .map(|(f, _)| f.id)
-            .collect()
     }
 }
 

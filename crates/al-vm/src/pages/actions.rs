@@ -3239,6 +3239,11 @@ pub(super) fn action_error_code(code: &str, message: &str) -> String {
         c if crate::permission_triggers::wraps_as_permission(c, message) => "TestWrapped:Permission".into(),
         "DB:RecordNotFound" => "TestWrapped:CSideRecordNotFound".into(),
         "DB:RecordExists" if message.starts_with("The record in table ") => "TestWrapped:CSideDuplicateKey".into(),
+        // A stale Modify (assumption `stale-write-after-free-read`); the code's other text has no cell.
+        "DB:RecordChanged" if message.starts_with("The changes to the ") => {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StaleWriteAfterFreeRead);
+            "TestWrapped:CSide".into()
+        }
         c if c.starts_with("TestWrapped") || c == al_builtins::native::UNPINNED_ERROR => c.into(),
         _ => al_builtins::native::UNPINNED_ERROR.into(),
     }

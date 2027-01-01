@@ -31,7 +31,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (by, _changed): (Option<crate::state::WriteBy>, Vec<u32>),
+        by: Option<crate::state::WriteBy>,
     ) {
         if rec.borrow().temporary {
             return;

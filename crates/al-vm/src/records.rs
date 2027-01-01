@@ -1290,14 +1290,7 @@ impl Session {
         match self.store_delete(rec, &cx, t, &pk)? {
             WriteOutcome::Done => {
                 self.writes.delete();
-                self.note_write(
-                    rec,
-                    t,
-                    crate::state::TxWriteKind::Delete,
-                    &pk,
-                    before,
-                    (None, Vec::new()),
-                );
+                self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 self.media_after_delete(&cx, t, held, set_rule)?;
                 if let Some(name) = company {
                     self.after_company_row_delete(&name);
@@ -2916,8 +2909,6 @@ pub(crate) enum StaleVerdict {
     /// The row changed in the open transaction since a read without a lock gave the buffer its committed version: the write
     /// fails with DB:RecordChanged (`Session::changed_since_free_read`).
     ChangedSinceFreeRead,
-    /// The same for the save of a Card, which fails with TestWrapped (`Session::plain_card_saves`).
-    ChangedUnderCard,
 }
 
 /// `s` with the text `GetLastErrorText(true)` answers for it, when it is an AL error.

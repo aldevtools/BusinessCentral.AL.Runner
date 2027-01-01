@@ -21,7 +21,9 @@
 //! A buffer the last Commit did not leave behind is written, but for one case: a read without a lock gave it a committed row
 //! before the open transaction wrote or locked the table (`RecordState::free_read`), and another variable changed the row
 //! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
-//! The save of a Card over such a row raises too (`plain_card_saves`).
+//! A Modify raises it at the SQL write, after the events and triggers before it (`refuse_changed_modify`); after a one-statement
+//! ModifyAll the text is "Sorry, we just updated this page" (`swept_since`). The save of a Card at its Close over such a row
+//! raises too (`plain_card_saves`).
 //!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
 //! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
@@ -141,24 +143,13 @@ impl Session {
         }
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.
         if mine >= theirs || !left_behind {
-            let runs_code = match write {
-                StaleWrite::Modify { .. } => false,
-                StaleWrite::Delete { run_trigger } => {
-                    self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) != Some(false)
-                }
-            };
-            let written = self.tx.open.writes.len();
-            let versions = (mine, theirs, committed);
-            if !runs_code && self.changed_since_free_read(t, rec, pk, versions, written) {
-                assume(Assumption::StaleWriteAfterFreeRead);
-                return Ok(StaleVerdict::ChangedSinceFreeRead);
-            }
-            if matches!(write, StaleWrite::Modify { .. })
-                && self.row_changed_since(t, rec, pk, versions, written)
-                && self.plain_card_saves(t, rec, pk)
+            // A Modify answers at its SQL write, after the code that runs before it (`refuse_changed_modify`).
+            if let StaleWrite::Delete { run_trigger } = write
+                && self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) == Some(false)
+                && self.changed_since_free_read(t, rec, pk, (mine, theirs, committed), self.tx.open.writes.len())
             {
                 assume(Assumption::StaleWriteAfterFreeRead);
-                return Ok(StaleVerdict::ChangedUnderCard);
+                return Ok(StaleVerdict::ChangedSinceFreeRead);
             }
             return Ok(StaleVerdict::Fresh);
         }
@@ -261,7 +252,7 @@ impl Session {
             || !unlocked
             || v > self.tx.committed_row_version
             || self.tx.rolled_back
-            || open.writes.iter().any(|w| w.table == t.object)
+            || open.table_writes.any_of(t.object)
         {
             return Ok(false);
         }
@@ -283,10 +274,61 @@ impl Session {
             && self.every_page_holding_image(rec, true, |_| false)
     }
 
+    /// The check of a Modify of the row `pk` at its SQL write: the error when the row changed since the read that gave the buffer
+    /// its version. It comes after OnBeforeModifyEvent, the OnModify triggers and OnDatabaseModify, and nothing runs after it.
+    /// `stored`: the row when the Modify began. A buffer that was not stale then, or that this code read again, keeps main's
+    /// answer. The error of a page's save has the code TestWrapped (corpus PR 3180, "LT SW Loop Tests" CommittedRow_Page_Raises).
+    pub(crate) fn refuse_changed_modify(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        stored: Option<&[Value]>,
+    ) -> Result<(), Signal> {
+        let (Some(at_call), Some(i)) = (stored, t.fields.iter().position(|f| f.id == 2_000_000_005)) else {
+            return Ok(());
+        };
+        let version = |row: &[Value]| match row.get(i) {
+            Some(Value::BigInteger(n)) => *n,
+            _ => 0,
+        };
+        let mine = version(&rec.borrow().fields);
+        if rec.borrow().temporary || mine == 0 || mine >= version(at_call) {
+            return Ok(());
+        }
+        let cx = self.cx_for(rec, t)?;
+        let store = self.store_for(rec)?;
+        let now = (store.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(theirs) = now.map(|row| version(&row)) else {
+            return Ok(());
+        };
+        let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
+        let versions = (mine, theirs, committed);
+        let free = rec.borrow().free_read == Some(mine);
+        if free && self.swept_since(t, rec, versions) {
+            assume(Assumption::StaleWriteAfterFreeRead);
+            return Err(Self::row_just_updated());
+        }
+        if !self.row_changed_since(t, rec, pk, versions, self.tx.open.writes.len())
+            || !(free || self.plain_card_saves(t, rec, pk))
+        {
+            return Ok(());
+        }
+        assume(Assumption::StaleWriteAfterFreeRead);
+        let mut raised = self.record_changed(t, rec)?;
+        if let Signal::Error(e) = &mut raised
+            && !free
+        {
+            e.code = "TestWrapped".into();
+        }
+        Err(raised)
+    }
+
     /// Whether the save that runs now is the measured page write of the row `pk` (corpus PR 3180, "LT SW Loop Tests"
-    /// CommittedRow_Page_Raises): the platform saves the Rec of a Card a test opened with OpenEdit, no code of the page or its
-    /// table runs, the page has no part, no lock was taken, and the open transaction wrote no other row of the table. The page
-    /// read the row before the row's first write, so it read it as a free read does.
+    /// CommittedRow_Page_Raises): `TestPage.Close()` saves the Rec of a Card a test opened with OpenEdit, no code of the page or
+    /// its table runs, the page has no part, no lock was taken, and the open transaction wrote no other row of the table. The
+    /// page read the row before the row's first write, so it read it as a free read does. A save by moving to another row keeps
+    /// main's answer: BC drops the typed value there.
     fn plain_card_saves(&self, t: &TableDef, rec: &Rec, pk: &[Value]) -> bool {
         let open = &self.tx.open;
         let by_platform = self.al_record_call.is_none() && !self.through_recordref;
@@ -296,6 +338,7 @@ impl Session {
             let page = s.object as usize;
             engine.object_facts[page].page_type == Some(al_ir::PageType::Card)
                 && s.opened_by_test
+                && s.close.saving
                 && s.mode == crate::pages::PageMode::Edit
                 && crate::pages::listpart_own_caption::runs_no_code(engine, page, table, false)
                 && (engine.program.objects[page].page.as_ref())
@@ -336,20 +379,11 @@ impl Session {
         t: &TableDef,
         rec: &Rec,
         pk: &[Value],
-        (mine, theirs, committed): (i64, i64, Option<i64>),
+        versions: (i64, i64, Option<i64>),
         written: usize,
     ) -> bool {
         let tx = &self.tx;
-        let r = rec.borrow();
-        if mine >= theirs
-            || committed != Some(mine)
-            || r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
-            || r.company.is_some()
-            || tx.rolled_back
-            || tx.none_tests[0]
-            || !tx.lock_timeout
-            || self.set_version(theirs)
-        {
+        if !self.newer_than_committed_buffer(rec, versions) || self.set_version(versions.1) {
             return false;
         }
         let mut changes = false;
@@ -365,6 +399,31 @@ impl Session {
             }
         }
         changes
+    }
+
+    /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
+    /// the cells have: no rollback, another LockTimeout, company or TransactionModel::None test before.
+    fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
+        let r = rec.borrow();
+        mine < theirs
+            && committed == Some(mine)
+            && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
+            && r.company.is_none()
+            && !self.tx.rolled_back
+            && !self.tx.none_tests[0]
+            && self.tx.lock_timeout
+    }
+
+    /// Whether a one-statement ModifyAll through another Record changed the row since a free read gave `rec` its version: the
+    /// open transaction holds no other write of the table, and no lock of the row.
+    fn swept_since(&self, t: &TableDef, rec: &Rec, versions: (i64, i64, Option<i64>)) -> bool {
+        let open = &self.tx.open;
+        self.set_version(versions.1)
+            && self.newer_than_committed_buffer(rec, versions)
+            && open.locks.recordref_locks.is_empty()
+            && self.locks_on_row(t, &None, rec) == Some(false)
+            && (open.writes.iter().filter(|w| w.table == t.object))
+                .all(|w| w.kind == TxWriteKind::ModifyAll && w.company.is_none() && !w.by_level && !w.through_recordref)
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.

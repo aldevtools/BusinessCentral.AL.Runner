@@ -461,6 +461,7 @@ impl Session {
             self.user_before_modify(t, rec)?;
         }
         self.check_code_storage(t, rec, true)?;
+        self.refuse_changed_modify(t, rec, entry.0, stored)?;
         self.check_failed_insert_stale(t, rec, stored, ret_used, modify_hook)
     }
 
@@ -511,18 +512,6 @@ impl Session {
             .is_some_and(|o| o.version == versions.0 && !o.own_write && o.from_find);
         let write = crate::records::StaleWrite::Modify { run_trigger: run };
         let verdict = self.stale_verdict(t, rec, cx, pk, versions.1, write)?;
-        if verdict == crate::records::StaleVerdict::ChangedSinceFreeRead {
-            let hooks = self.modify_hooks(t)?;
-            return Err(self.modify_refused_after_trigger(t, rec, run && !hooks)?);
-        }
-        if verdict == crate::records::StaleVerdict::ChangedUnderCard {
-            // corpus-pr3180:"LT SW Loop Tests"/CommittedRow_Page_Raises
-            let mut raised = self.record_changed(t, rec)?;
-            if let Signal::Error(e) = &mut raised {
-                e.code = "TestWrapped".into();
-            }
-            return Err(raised);
-        }
         let refused = verdict == crate::records::StaleVerdict::Refused;
         if refused && run && find_buffer {
             let served = match &failed {
