@@ -586,7 +586,6 @@ codeunit 97105 "NB MDD Tests"
         Other: Record "NB MDD Set Only";
         Temp: Record "NB MDD Blob";
         InS: InStream;
-        OutF: File;
         Path: Text;
     begin
         Pictures(Row);
@@ -597,13 +596,32 @@ codeunit 97105 "NB MDD Tests"
         Row.Pics.ImportStream(InS, 's');
         Row.Insert();
         Elsewhere(Other, Row);
-        Path := TemporaryPath() + 'nbmdd.txt';
-        OutF.TextMode(true);
-        OutF.Create(Path);
-        OutF.Write('there');
-        OutF.Close();
+        Path := TemporaryPath() + 'nbmdd.PNG';
+        WritePng(Path);
         Other.Pics.ImportFile(Path, 's');
         Done(Format(Other.Pics.Count()) + ' own ' + Format(Row.Pics.Count()));
+    end;
+
+    /// Writes a PNG of one pixel: ImportFile takes only a file that holds a picture.
+    local procedure WritePng(Path: Text)
+    var
+        OutF: File;
+        OutS: OutStream;
+        Hex: Text;
+        Digits: Text;
+        Part: Byte;
+        I: Integer;
+    begin
+        Digits := '0123456789ABCDEF';
+        Hex := '89504E470D0A1A0A0000000D49484452000000010000000108060000001F15C4890000000D4944415478DA' +
+            '636460F85F0F0002870180EB47BA920000000049454E44AE426082';
+        OutF.Create(Path);
+        OutF.CreateOutStream(OutS);
+        for I := 1 to StrLen(Hex) div 2 do begin
+            Part := (StrPos(Digits, CopyStr(Hex, 2 * I - 1, 1)) - 1) * 16 + StrPos(Digits, CopyStr(Hex, 2 * I, 1)) - 1;
+            OutS.Write(Part);
+        end;
+        OutF.Close();
     end;
 
     local procedure NestedClear(ByRecordRef: Boolean)
