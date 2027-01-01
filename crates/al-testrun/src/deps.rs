@@ -48,6 +48,29 @@ pub struct Dependencies {
     pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
 }
 
+impl Dependencies {
+    /// Whether the run is known to use the Microsoft apps of W1: the artifact of a build supplied them for W1, and the
+    /// Base Application, when there is one, is of the platform part of that artifact (`<build>/apps` in the cache of
+    /// al-runner, `<build>/platform` in an extracted one), which holds the apps of W1. A Base Application from a folder of
+    /// packages, or from a country folder of the build, can be of any country, which its manifest does not say.
+    pub fn w1_database(&self) -> bool {
+        let Some(used) = self.build.as_ref().filter(|u| al_deps::artifact::is_w1(&u.country)) else {
+            return false;
+        };
+        let build = used.build.to_string();
+        let of_the_artifact = |path: &Path| {
+            let mut after_the_build = path
+                .components()
+                .skip_while(|c| c.as_os_str() != build.as_str())
+                .skip(1);
+            (after_the_build.next()).is_some_and(|c| ["apps", "platform"].iter().any(|known| c.as_os_str() == *known))
+        };
+        (self.apps.iter().zip(&self.paths))
+            .filter(|(app, _)| app.id.eq_ignore_ascii_case(al_ir::BASE_APPLICATION_APP_ID))
+            .all(|(_, path)| of_the_artifact(path))
+    }
+}
+
 /// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
 /// run has none, so such a key stays as it was.
 pub fn unsourced_digest(unsourced: &al_ir::UnsourcedObjects) -> Option<String> {
@@ -1128,5 +1151,46 @@ mod tests {
             "{:?}",
             deps.log
         );
+    }
+
+    // ADR-046 amendment 13: only a Base Application of the build's own platform artifact, on a run for W1, makes the
+    // database one of W1. A folder of packages can be of any country, also a country folder of the same build.
+    #[test]
+    fn only_the_platform_artifact_of_a_build_makes_a_run_one_of_w1() {
+        let project =
+            parse_app_json(r#"{"id":"p","name":"P","publisher":"Me","version":"1.0.0.0","dependencies":[]}"#).unwrap();
+        let w1 = |country: Option<&str>, base_application: &str| {
+            let mut deps = load_project(&project, &[], &[], None, None, false).unwrap();
+            deps.build = country.map(|c| ArtifactUse {
+                build: al_deps::build::BuildId::parse("28.5.54151.54365").unwrap(),
+                origin: al_deps::build::Origin::Cache,
+                country: c.into(),
+                fetched: Vec::new(),
+            });
+            deps.apps = vec![AppSource {
+                id: al_ir::BASE_APPLICATION_APP_ID.to_uppercase(),
+                name: "Base Application".into(),
+                dependencies: Vec::new(),
+                files: Vec::new(),
+            }];
+            deps.paths = vec![base_application.into()];
+            deps.w1_database()
+        };
+        let cached = "/c/artifacts/28.5.54151.54365/apps/Base Application.Source.zip";
+        assert!(w1(Some("w1"), cached));
+        assert!(w1(
+            Some("w1"),
+            "/b/sandbox/28.5.54151.54365/platform/Applications/Base.app"
+        ));
+        assert!(!w1(Some("de"), cached), "a run for DE");
+        assert!(!w1(None, cached), "no build was consulted");
+        for folder in [
+            "/project/.alpackages/Microsoft_Base Application.app",
+            "/c/artifacts/28.5.54151.54365/country-de/Base Application.Source.zip",
+            "/b/sandbox/28.5.54151.54365/de/Applications/Base.app",
+            "/c/artifacts/28.5.54976.58543/apps/Base Application.Source.zip",
+        ] {
+            assert!(!w1(Some("w1"), folder), "{folder}");
+        }
     }
 }

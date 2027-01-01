@@ -695,6 +695,8 @@ impl Lowerer<'_> {
                     }
                 }
                 self.calls.push((object, routine));
+                let types = sig.params.iter().map(|p| &p.ty);
+                self.unread_publisher_args(object, routine, types, &mut out)?;
                 Ok(ir::Expr::Call {
                     object,
                     routine,
@@ -1548,10 +1550,11 @@ impl Lowerer<'_> {
         // `CurrPage.<AddIn>.Method()`: the add-in was never created, so the call raises an error when it runs (ADR-027
         // section 3 row 18; corpus:"LT AC ControlAddIn" TZ_*), and code that never reaches it runs (Base Application's
         // "Item Tracking Lines" calls its barcode add-in only after the client said it is supported).
-        if callee.kind() == SyntaxKind::MemberExpr {
-            if let Some(control) = callee.children().next().and_then(|b| self.usercontrol_name(&b)) {
-                return Ok(self.control_add_in_call(node, control, args));
-            }
+        if callee.kind() == SyntaxKind::MemberExpr
+            && let Some(base) = callee.children().next()
+            && let Some(control) = self.usercontrol_name(&base)
+        {
+            return self.control_add_in_call(node, &base, control, args);
         }
         // A procedure of a control add-in called through a `ControlAddIn` variable or parameter (al-runner issue 6154: a page
         // part keeps the add-in its host page handed it, and a flag guards every call). Which add-in such a variable holds,

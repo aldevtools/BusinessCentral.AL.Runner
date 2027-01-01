@@ -93,12 +93,17 @@ impl Session {
         self.engine.program.objects[t.object as usize].id
     }
 
-    /// The compiled table `id`, if the program holds it (a table nothing reaches is not compiled).
-    /// Profile id, profile app id and company of the User Personalization row of the session user, if the row is there.
-    pub(crate) fn personalization_of_session_user(&self) -> Option<(String, [u8; 16], String)> {
+    /// The User Personalization table and the session user's row of it, as the running session reads it now.
+    fn session_user_personalization(&self) -> Option<(Arc<TableDef>, Vec<Value>)> {
         let t = self.table_def(2_000_000_073)?;
         let sid = self.host.identity.user_security_id();
         let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        Some((t, row.to_vec()))
+    }
+
+    /// Profile id, profile app id and company of the User Personalization row of the session user, if the row is there.
+    pub(crate) fn personalization_of_session_user(&self) -> Option<(String, [u8; 16], String)> {
+        let (t, row) = self.session_user_personalization()?;
         let text = |p: usize| match &row[p] {
             Value::Text(s) | Value::Code(s) => s.to_string(),
             _ => String::new(),
@@ -121,29 +126,26 @@ impl Session {
     /// before the Commit and no longer after a rollback, another session's only once committed, and a blank value is read as
     /// it is; without a row, the running session's. Measured in a test session with a client under Disabled or Codeunit
     /// isolation and in the sessions it starts; anywhere else (Function isolation too), the running session's.
-    pub(crate) fn session_settings_locale(&self) -> (i32, i32, String) {
-        let identity = &self.host.identity;
-        let running = (self.global_language(), identity.locale_id(), identity.time_zone());
+    pub(crate) fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        let running = Ctx::session_locale(self)?;
         // The hub runs a codeunit under Function or Disabled isolation only.
         let function_isolation = self.isolation_from_hub && !self.hub_disabled;
         let in_measured_test = self.in_test_codeunit && !function_isolation;
         if !(self.started_with_client() && (self.background_session || in_measured_test)) {
-            return running;
+            return Some(running);
         }
         match self.personalization_locale() {
             Some(row) if row != running => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
-                row
+                Some(row)
             }
-            _ => running,
+            _ => Some(running),
         }
     }
 
     /// Language id, locale id and time zone of the session user's row; `None` without a row.
     fn personalization_locale(&self) -> Option<(i32, i32, String)> {
-        let t = self.table_def(2_000_000_073)?;
-        let sid = self.host.identity.user_security_id();
-        let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        let (t, row) = self.session_user_personalization()?;
         let id_of = |id: u32| match &row[t.fields.iter().position(|f| f.id == id)?] {
             Value::Integer(n) => Some(*n),
             _ => None,
@@ -155,6 +157,7 @@ impl Session {
         }
     }
 
+    /// The compiled table `id`, if the program holds it (a table nothing reaches is not compiled).
     pub(crate) fn table_def(&self, id: u32) -> Option<Arc<TableDef>> {
         self.compiled_table(id).and_then(|i| self.engine.tables[i].clone())
     }

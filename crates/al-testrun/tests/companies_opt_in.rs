@@ -492,18 +492,29 @@ fn crm_connection_setup_starts_empty_in_my_company() {
 /// The outcomes, with the assumptions each run relied on, of one test that reads table `name` in "My Company" on a run of
 /// version `bc` (none: a run without a version). `base` declares the table in Base Application.
 fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec<&'static str>) {
+    read_after("", base, name, bc, true)
+}
+
+/// Statements that delete "My Company" and insert it again.
+const REMAKE: &str = "C.Get('My Company'); C.Delete(); C.Init(); C.Name := 'My Company'; C.Insert();";
+
+/// [`read_in_my_company`] after the statements `first` (`C`: the Company table), on a run that knows its database for one
+/// of W1 (`w1`) or not.
+fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -> (Outcome, Vec<&'static str>) {
     let main = format!(
         "{COMPANY_TABLE}
         codeunit 60102 T {{ Subtype = Test;
-            [Test] procedure Read() var R: Record \"{name}\"; begin
+            [Test] procedure Read() var C: Record Company; R: Record \"{name}\"; begin
+                {first}
                 R.ChangeCompany('My Company');
                 if not R.IsEmpty() then Error('not empty');
                 if R.Count() <> 0 then Error('count %1', R.Count());
             end; }}"
     );
     let (mut engine, l, _, oi) = compiled(&[(BASE_APP, &[], base), ("main", &[BASE_APP], &main)], None, false);
-    Arc::get_mut(&mut engine).expect("a new engine").target =
-        bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    let e = Arc::get_mut(&mut engine).expect("a new engine");
+    e.target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    e.w1_database = w1;
     let mut hits = Vec::new();
     let isolation = al_testrun::isolation::TestIsolation::Codeunit;
     let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
@@ -511,34 +522,151 @@ fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec
     (o.remove(0).1, marks.map(|a| a.info().id).collect())
 }
 
-// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows is empty there, and
-// the pass is marked; a version nobody measured takes the nearest measured one and says so. A table a corpus test pins
-// carries no mark.
+/// A test with the statements `body` (`C`: the Company table) under Disabled isolation. Worker writes a row that names its
+/// company, Failing ends with an error, Nested starts a session of its own, Deleting deletes the row of the test's company.
+fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
+    let main = format!(
+        "{COMPANY_TABLE}
+        table 60110 Seen {{ DataPerCompany = false; fields {{ field(1; Name; Text[30]) {{ }} }} }}
+        codeunit 60111 Worker {{ trigger OnRun() var S: Record Seen; begin S.Name := CompanyName(); S.Insert(); end; }}
+        codeunit 60112 Failing {{ trigger OnRun() begin Error('failed'); end; }}
+        codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
+        codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
+        codeunit 60114 T {{ Subtype = Test;
+            [Test] procedure Start() var C: Record Company; S: Record Seen; Id: Integer; begin {body} end; }}"
+    );
+    let (engine, l, _, oi) = compiled(&[("main", &[], &main)], None, false);
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+// A declared company that was deleted and inserted again takes a session like any other
+// (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession); a deleted one stays refused.
+#[test]
+fn a_session_starts_in_a_remade_company_and_not_in_a_deleted_one() {
+    let start = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); S.Get('My Company');";
+    for first in ["", REMAKE] {
+        let (o, marks) = start_sessions(&format!("{first} {start}"));
+        assert_eq!(o, Outcome::Pass, "first {first:?}");
+        assert!(marks.contains(&"started-session-other-company"), "{marks:?}");
+    }
+    let (o, _) = start_sessions(&format!("C.Get('My Company'); C.Delete(); {start}"));
+    assert!(
+        matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company (not pinned)")),
+        "{o:?}"
+    );
+}
+
+// What no corpus test measures: a start from a session in another company, and such a session that ends with an error or
+// deletes the row of the test's company.
+#[test]
+fn an_unmeasured_start_around_a_session_in_another_company_is_refused() {
+    for (codeunit, why) in [
+        ("Nested", "a session started from a session in another company"),
+        ("Failing", "an error in the new session"),
+        ("Deleting", "Delete of the session company's row in the Company table"),
+    ] {
+        let body = format!("Commit(); StartSession(Id, Codeunit::{codeunit}, 'My Company');");
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
+    }
+}
+
+fn refused_as_not_known(o: &Outcome) -> bool {
+    matches!(o, Outcome::NotRun(r) if r.contains("decision 5"))
+}
+
+// A run not known to be of W1 keeps the refusal: the same sweep of a DE database found rows in 197 tables, not in 22.
+// So does a table no sweep of the major saw: 11000 is one of DE alone, 57 came with 29.
+#[test]
+fn a_table_the_w1_sweep_did_not_see_stays_refused_in_my_company() {
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("28.5"), false);
+    assert!(refused_as_not_known(&o), "not W1: {o:?}");
+    for (id, bc) in [(11000, "28.5"), (57, "28.5"), (290, "29.0")] {
+        let (o, _) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{id} on {bc}: {o:?}");
+    }
+    let (o, _) = read_in_my_company(&base_table(57, ""), "Some Table", Some("29.0"));
+    assert_eq!(o, Outcome::Pass);
+}
+
+// Deleted and inserted again, "My Company" is a new company: each swept table is empty there, also those that had rows
+// (corpus PR 3187; table 1222 has rows before). Outside W1 and for a table no sweep saw nothing is known.
+#[test]
+fn a_remade_my_company_holds_no_row_in_a_swept_table() {
+    let (o, marks) = read_after(REMAKE, &base_table(1222, ""), "Some Table", Some("28.5"), true);
+    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
+    for (id, w1) in [(1222, false), (11000, true)] {
+        let (o, _) = read_after(REMAKE, &base_table(id, ""), "Some Table", Some("28.5"), w1);
+        assert!(refused_as_not_known(&o), "{id}: {o:?}");
+    }
+}
+
+/// A table of the app under the id of Base Application that has nothing but a key.
+fn base_table(id: u32, properties: &str) -> String {
+    format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
+}
+
+// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows on the version of
+// the run is empty there, and the pass is marked. Each measured major has its own sweep: table 61 has rows there from 28
+// on only, table 244 on 29 only. A table a corpus test pins carries no mark.
 #[test]
 fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
-    let table = "table 402 \"Change Log Setup\" { fields { field(1; \"Primary Key\"; Code[10]) { } } }";
-    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("28.5"));
-    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
-    let (o, marks) = read_in_my_company(table, "Change Log Setup", Some("29.0"));
-    assert_eq!(o, Outcome::Pass);
-    assert!(marks.contains(&"other-company-empty-tables"), "{marks:?}");
-    assert!(marks.contains(&"version-inherits-nearest-measured"), "{marks:?}");
+    for (bc, id) in [("27.5", 402), ("28.5", 402), ("29.0", 402), ("27.5", 61), ("28.5", 244)] {
+        let (o, marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert_eq!(
+            (o, marks),
+            (Outcome::Pass, vec!["other-company-empty-tables"]),
+            "{id} on {bc}"
+        );
+    }
     let pinned = "table 5330 \"CRM Connection Setup\" { fields { field(1; \"Primary Key\"; Code[20]) { } } }";
     let (o, marks) = read_in_my_company(pinned, "CRM Connection Setup", Some("29.0"));
     assert_eq!((o, marks), (Outcome::Pass, vec![]));
+}
+
+// A version without a sweep of its own takes the sweep of the nearest measured one at or below it, or of the oldest
+// (ADR-046 amendment 13, al-version `resolve`), and the pass is flagged for both. Table 244 has rows on the sweep of 29.0
+// only, so 29.1 refuses it and 28.4, which takes the sweep of the 27 series, finds it empty.
+#[test]
+fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one_and_is_flagged() {
+    let both = vec!["other-company-empty-tables", "version-inherits-nearest-measured"];
+    for (bc, id) in [("27.4", 402), ("28.4", 244), ("29.1", 402), ("30.0", 402)] {
+        for first in ["", REMAKE] {
+            let (o, mut marks) = read_after(first, &base_table(id, ""), "Some Table", Some(bc), true);
+            marks.sort_unstable();
+            assert_eq!((o, marks), (Outcome::Pass, both.clone()), "{bc}, first {first:?}");
+        }
+    }
+    for bc in ["29.1", "30.0"] {
+        let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{bc}: {o:?}");
+    }
+    // Another country stays refused on such a version too.
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("29.1"), false);
+    assert!(refused_as_not_known(&o), "{o:?}");
 }
 
 // What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
 // without a version.
 #[test]
 fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
-    let with = |id: u32, properties: &str| {
-        format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
-    };
     for (case, base, bc) in [
-        ("rows there", with(1222, ""), Some("28.5")),
-        ("removed", with(402, "ObsoleteState = Removed;"), Some("28.5")),
-        ("no version", with(402, ""), None),
+        ("rows there", base_table(1222, ""), Some("28.5")),
+        ("61 on 28", base_table(61, ""), Some("28.5")),
+        ("1222 on 27", base_table(1222, ""), Some("27.5")),
+        ("244 on 29", base_table(244, ""), Some("29.0")),
+        ("245 on 29", base_table(245, ""), Some("29.0")),
+        ("99000765 on 29", base_table(99000765, ""), Some("29.0")),
+        ("removed", base_table(402, "ObsoleteState = Removed;"), Some("28.5")),
+        ("an id the sweep left out", base_table(50000, ""), Some("28.5")),
+        ("the last id of the first gap", base_table(99999, ""), Some("28.5")),
+        ("an id of the second gap", base_table(196856, ""), Some("28.5")),
+        ("the last id of the second gap", base_table(12586756, ""), Some("28.5")),
+        ("no version", base_table(402, ""), None),
     ] {
         let (o, _) = read_in_my_company(&base, "Some Table", bc);
         assert!(

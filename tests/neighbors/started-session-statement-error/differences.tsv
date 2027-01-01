@@ -22,3 +22,7 @@ NB SE Tests::AssertError_Block	ASSUMED started-session-company-open (corpus PR 2
 NB SE Tests::AssertError_Procedure	ASSUMED started-session-company-open (corpus PR 2924)	29
 NB SE Tests::CodeunitRun	ASSUMED started-session-company-open (corpus PR 2924)	29
 NB SE Tests::Uncaught	ASSUMED started-session-company-open (corpus PR 2924)	29
+# Flag only: carried from the served errors before it (Disabled isolation keeps their state). Alone in an app it is clean on main and head.
+NB SE Tests::Statement_NoError	ASSUMED started-session-company-open (corpus PR 2924)	29
+# Flag only, not run on both (issue 12843): carried the same way.
+NB SE Tests::Try_Timeout	ASSUMED started-session-company-open (corpus PR 2924)	29

@@ -341,6 +341,9 @@ pub struct Engine {
     pub(crate) license_caps: std::sync::OnceLock<bool>,
     /// The emit version of the run's build, which the missing-object error names (`emit_version.rs`). Default: none known.
     pub emit_version: emit_version::EmitVersion,
+    /// The run is known to use the Microsoft apps of W1, so a database without test data is modelled on a W1 one
+    /// (`companies/corpus_other_company.rs`). Default `false`: another country, or not known.
+    pub w1_database: bool,
     /// The service-tier setting DisableWriteInsideTryFunctions is off (`al-runner test --allow-write-in-try-functions`, al-runner
     /// issue 7143), as on Business Central online. Default `false`: the setting at its default, as on a BC container and the
     /// corpus CI, where a write inside a TryFunction whose result is used raises TryFunctionWrite.
@@ -621,6 +624,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: Arc::new(unevaluable_init),
@@ -677,6 +681,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: self.unevaluable_init.clone(),
@@ -749,6 +754,7 @@ impl Engine {
             license,
             license_caps,
             emit_version,
+            w1_database,
             write_in_try_allowed,
             dependencies_published_global,
             // From the program and the config of `with_config` (and al-testrun's `global_triggers_find_unavailable`,
@@ -803,6 +809,7 @@ impl Engine {
         *license = None;
         *license_caps = Default::default();
         *emit_version = Default::default();
+        *w1_database = false;
         *write_in_try_allowed = false;
         *dependencies_published_global = false;
     }
@@ -2618,7 +2625,9 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc.borrow().copy_as_unmeasured_variable();
+                    let mut st = rc
+                        .borrow()
+                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

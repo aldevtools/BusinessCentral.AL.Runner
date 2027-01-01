@@ -1049,7 +1049,7 @@ impl Session {
         rec: &Rec,
         filters: Vec<al_builtins::filter::FieldFilter>,
     ) -> Result<i32, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut rows = probe.borrow_mut();
             rows.filters = filters.into();
@@ -1080,7 +1080,7 @@ impl Session {
 
     /// The fields of the row `step` (1 or -1) from Rec's key in its view, read on a copy of Rec; `None` when no row is there.
     pub(super) fn neighbor_row(&mut self, rec: &Rec, step: i32) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let moved = matches!(
             self.record_op(al_builtins::record_op::RecordOp::Next, &probe, &mut [Value::Integer(step)])?,

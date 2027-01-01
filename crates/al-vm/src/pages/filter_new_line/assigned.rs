@@ -310,7 +310,7 @@ impl Session {
 
     /// The row in the table with the key of `values`.
     fn stored_as(&mut self, rec: &Rec, values: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = values.to_vec().into();
         self.stored_row(&probe)
     }

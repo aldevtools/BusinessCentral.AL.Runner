@@ -298,6 +298,19 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A procedure written without parentheses in a call on `CurrPage.<usercontrol>` runs before the add-in's error
+    /// (lower/control_add_in.rs): its name `a` is resolved like any argument of a known receiver.
+    pub(crate) fn add_in_procedure_argument(
+        &mut self,
+        sc: &mut Scope,
+        node: &SyntaxNode,
+        callee: &SyntaxNode,
+        a: &SyntaxNode,
+    ) -> bool {
+        let text = callee.text_string().trim_start().to_ascii_lowercase();
+        text.starts_with("currpage") && self.lookup_callable(sc, node, &super::name_of(a)).is_some()
+    }
+
     /// Procedures and functions named `n`, skipping variables and fields: a
     /// call `UserSecurityId()` means the function even in a table with a
     /// field of that name.

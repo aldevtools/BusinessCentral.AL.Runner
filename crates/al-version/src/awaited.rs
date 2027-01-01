@@ -378,13 +378,6 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
-/// Whether the sweep of the per-company tables of "My Company" (al-runner issue 12177, assumption `other-company-empty-tables`,
-/// al-vm `companies/corpus_other_company.rs`) ran on the target's major. Measured on BC 28.5; another major inherits it
-/// ([`measured_on`]); no target is `None`.
-pub fn other_company_tables_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(&[(Span::major(28), ())], target)
-}
-
 /// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
 /// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
 /// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all

@@ -20,6 +20,7 @@ use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, 
 use crate::refs::FieldMembers;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
+use al_builtins::marks::Transfer;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::read_isolation::ReadIsolation;
@@ -1068,9 +1069,14 @@ impl Session {
         if lookup_key_mark.is_none() && crate::records::media_key_marked(src) {
             return unsupported(format!("Copy of a record {}", crate::records::MEDIA_KEY));
         }
+        let as_copy = if share {
+            Transfer::RecordCopyShared
+        } else {
+            Transfer::RecordCopy
+        };
         let (s, holder) = {
             let src = src.borrow();
-            (src.clone(), self.holder(&src))
+            (src.transfer(as_copy), self.holder(&src))
         };
         // Copy takes the fields, filters and key but does not move the target to the source's company
         // (corpus:"Probe Chg Company Arm"/ChangeCompany_KeepsFiltersKeyAndMarks_AndCopyDoesNotMoveTheTarget).
@@ -1086,7 +1092,7 @@ impl Session {
         }
         // The row version the buffer got comes over with the fields, and where it came from (record/crud/
         // corpus:"LT Y76 Stale Buffers" Y76_Part1_Copy_TransferFromRecord, `copy/*`).
-        d.take_buffer_marks(&s);
+        d.take_buffer_marks(&s, as_copy);
         // The marks come over with Copy, not with an assignment (record/crud/RcAMisc.al:
         // Mark_Separate_Variables_Do_Not_Share `copied`).
         d.take_mark_set(&s);
@@ -1662,7 +1668,7 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let version = crate::version_entry::row_version(t, &src_fields);
             let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
-            r.take_buffer_marks(&src.borrow());
+            r.take_buffer_marks(&src.borrow(), Transfer::TransferFields);
             r.row_id = row_id;
         }
         crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
@@ -2363,7 +2369,8 @@ impl Session {
                     globals: shared.share(),
                     // The scanned row is whole: a partial load of the variable is not the copy's (al-runner issue 6654).
                     load: Default::default(),
-                    ..r.clone()
+                    // The `Rec` the modify triggers and events get.
+                    ..r.transfer(Transfer::EventArgument)
                 }
             };
             let mut copy = copy;
