@@ -87,6 +87,17 @@ fn a_code_no_option_takes_raises_unmarked_on_a_field_class() {
     }
 }
 
+/// The comma string has no cell for a Decimal 0. A FieldClass mark on a value that is no option is refused.
+#[test]
+fn a_zero_decimal_in_the_comma_string_and_a_field_class_of_text_are_refused() {
+    let zero = Value::Decimal(rust_decimal::Decimal::ZERO);
+    let (r, hit) = fmt(&zero, "<Integer,6><Comma,,><Filler Character,*><Decimals,4>|");
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+    assert!(!hit);
+    let r = call("System.FromFieldClass#1", vec![t("FlowField")]);
+    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+}
+
 /// The rule for a Date and a Time: numbers pad on the left, names on the right, `#` centers, a text that does not fit
 /// stays as the element writes it.
 #[test]

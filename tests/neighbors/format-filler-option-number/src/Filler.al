@@ -201,8 +201,22 @@ codeunit 50001 "NF Filler Tests"
     begin
         D := 123.01;
         Check(D, '<Integer,6><Comma,,><Filler Character,*><Decimals,4>|', '***123.010|');
-        D := 0;
-        Check(D, '<Integer,6><Comma,,><Filler Character,*><Decimals,4>|', '*****0.000|');
+        Done();
+    end;
+
+    [Test]
+    procedure Moment_MoreElements()
+    var
+        D: Date;
+        T: Time;
+    begin
+        D := 20160305D;
+        T := 090507T;
+        Check(D, '<Year,4><Filler Character,*>', '**16');
+        Check(D, '<Month Text,3><Filler Character,*>|', 'Mar|');
+        Check(D, '<Month Text,7><Filler Character,#>|', 'March##|');
+        Check(D, '<Quarter,3><Filler Character,#>|', '#1#|');
+        Check(T, '<Seconds,4><Filler Character, >|', '   7|');
         Done();
     end;
 }

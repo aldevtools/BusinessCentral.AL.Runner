@@ -152,4 +152,47 @@ codeunit 50000 "NF Option Tests"
         R.Act := R.Act::Cancel;
         Check(Format(R.Act, 0, 2), '1');
     end;
+
+    [Test]
+    procedure FillerAlone_OnUserOption_IsEmpty()
+    var
+        R: Record "NF Opt";
+    begin
+        R.FC := R.FC::FlowField;
+        Check(Format(R.FC, 0, '<Filler Character,*>'), '');
+    end;
+
+    [Test]
+    procedure FillerAlone_OnFieldClass_IsEmpty()
+    var
+        V: Variant;
+    begin
+        Check(Format(FieldClass::FlowField, 0, '<Filler Character,*>'), '');
+        V := Give();
+        Check(Format(V, 0, '<Filler Character,*>'), '');
+    end;
+
+    [Test]
+    procedure PlatformElementCodes_Raise()
+    var
+        V: Variant;
+        Result: Text;
+    begin
+        V := Give();
+        asserterror Result := Format(V, 0, '<Number>');
+        asserterror Result := Format(V, 0, '<Text,3>');
+        asserterror Result := Format(V, 0, '<Sign>');
+    end;
+
+    [Test]
+    procedure PlatformInXmlElement_IsTheName()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('n', '', FieldClass::FlowField);
+        Check(E.InnerText(), 'FlowField');
+        E := XmlElement.Create('n');
+        E.Add(Give());
+        Check(E.InnerText(), 'FlowFilter');
+    end;
 }
