@@ -647,18 +647,10 @@ impl Session {
         }
     }
 
-    /// Takes back a landing (`land_on_new_line_staged`) of a page that just opened, which ended in `e`: the page is as before it,
-    /// with its variables, Rec and xRec. A list, dictionary or array variable and a SingleInstance codeunit keep what the failed
-    /// trigger did to them. A trigger that wrote to the database is refused: its row would stay, and the test could read it.
-    pub(in crate::pages) fn undo_landing(
-        &mut self,
-        st: &St,
-        before: BeforeLanding,
-        e: Box<al_builtins::native::AlError>,
-    ) -> Result<(), Signal> {
-        if self.write_mark() != before.writes {
-            return Self::refuse_empty_view_landing_error(Err(Signal::Error(e)));
-        }
+    /// Takes back a landing (`land_on_new_line_staged`) of a page that just opened, which ended in an error: the page is as before
+    /// it, with its variables, Rec and xRec. A list, dictionary or array variable, a SingleInstance codeunit and the database keep
+    /// what the failed trigger did to them; `true`: it wrote to the database.
+    pub(in crate::pages) fn undo_landing(&mut self, st: &St, before: BeforeLanding) -> bool {
         for (instance, copies) in before.globals {
             for (now, was) in instance.borrow_mut().globals.iter_mut().zip(copies) {
                 match (&*now, was) {
@@ -674,7 +666,7 @@ impl Session {
         let mut s = st.borrow_mut();
         (s.cursor, s.draft, s.placeholder_line, s.new_line_entry) = before.line;
         s.lower_key = before.lower_key;
-        Ok(())
+        self.write_mark() != before.writes
     }
 
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error

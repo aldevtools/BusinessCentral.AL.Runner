@@ -103,8 +103,8 @@ fn fate(e: &AlError, route: Option<DialogRoute>, repeater: bool) -> Fate {
         (None, _) => Fate::Unmeasured,
         (Some(DialogRoute::CreateAction), _) if repeater => *on_repeater,
         (Some(DialogRoute::CreateAction), _) => *create,
-        // PageOpenModesR7DialogClasses.al, cells Try_EA_A*, and the local BC run for runner PR 10778, cells Seq_EA_A* and
-        // UnusedHandler_EA_A*.
+        // PageOpenModesR7DialogClasses.al, cells Try_EA_A*, and the local BC run for runner PR 10778, cells Seq_EA_A*,
+        // UnusedHandler_EA_A* and, for RunPageMode = View, EV_Ferr, EV_List, EV_Eval, EV_Json.
         (Some(DialogRoute::Action), Fate::Fail(code)) => Fate::Dropped(code),
         (Some(_), open) => open,
     }
@@ -244,7 +244,11 @@ impl Session {
         if st.borrow().test_opened_new {
             return Err(Signal::Error(e));
         }
-        self.undo_landing(st, before, e)?;
+        // A row the trigger wrote before its error stays on every route and in every measured class that lets the open go on
+        // (local BC run for runner PR 10778, cells EA_W*, EV_WPre_List, OE_W*, MH_WPre_Err, TR_WPre_Err).
+        if self.undo_landing(st, before) {
+            assume(Assumption::OpenNewDialogFirstRow);
+        }
         Ok(None)
     }
 
