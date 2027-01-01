@@ -264,16 +264,28 @@ pub fn is_field_table_type(members: &[String]) -> bool {
 /// Whether `members` is the `FieldType` option. AL cannot read its ordinals, so `Format(x, 0, 2)`
 /// prints the member name like any other format (corpus:"Probe Platform Options":
 /// 76, "format 2 prints the name too, not an ordinal").
-pub fn ordinals_hidden(members: &[String], standard: i32) -> bool {
+pub fn ordinals_hidden(members: &std::sync::Arc<[String]>, standard: i32) -> bool {
     let known = members_static("fieldtype");
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
-    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (corpus:"LT PnG Action Ordinals"/MemberOrdinals). A FieldClass
-    // value shows its name in numbers 2 and 9 (format-evaluate/SoEvaluateSystemOptions.al:3769 FormatOfVariable_Members
-    // `Normal|Normal|Normal|Normal|Normal`). The Field table's Class column has the same members but shows its number: the
-    // lowering sends it to `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
+    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (corpus:"LT PnG Action Ordinals"/MemberOrdinals). A value
+    // declared FieldClass shows its name in numbers 2 and 9 (format-evaluate/SoEvaluateSystemOptions.al:3769 FormatOfVariable_Members
+    // `Normal|Normal|Normal|Normal|Normal`); it is told by identity ([`field_class_members`]), so an Option with the same
+    // members shows its number. The Field table's Class column shows its number too: the lowering sends it to
+    // `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
     same(known)
         || same(&crate::value::ACTION_MEMBERS)
-        || (matches!(standard, 2 | 9) && same(members_static("fieldclass")))
+        || (matches!(standard, 2 | 9) && std::sync::Arc::ptr_eq(members, field_class_list()))
+}
+
+/// The member list a value whose declared type is FieldClass carries into `Format` and into a Variant (al-sema writes
+/// `System.FromFieldClass#1` there): one shared list, which an Option with the same members does not have.
+pub fn field_class_members() -> std::sync::Arc<[String]> {
+    field_class_list().clone()
+}
+
+fn field_class_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "fieldclass")
 }
 
 /// Whether `members` is the `FieldClass` option (also the members of the Field table's Class column).

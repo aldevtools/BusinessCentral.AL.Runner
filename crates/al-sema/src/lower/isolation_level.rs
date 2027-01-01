@@ -1,7 +1,7 @@
 //! A value whose declared type is IsolationLevel, from a source the pins measure, carries that type into `Format` and into
 //! `Evaluate`, so al-builtins tells it by identity (`sysenum::is_declared_isolation_level`) from an Option with the same members.
-//! Entry points: `declared_isolation_level` (the one test of the type and the source, read by `evaluate_id` too) and
-//! `format_value_arg`.
+//! Entry points: `declared_isolation_level` (the one test of the type and the source, read by `evaluate_id` too),
+//! `format_value_arg`, and `is_field_class` with `from_field_class`, which mark a FieldClass value the same way.
 use super::*;
 use al_syntax::ast::NodeText;
 
@@ -38,6 +38,9 @@ impl Lowerer<'_> {
     pub(super) fn format_value_arg(&mut self, id: &str, args: &[SyntaxNode], a: &SyntaxNode) -> L<ir::Expr> {
         let number9 = args.len() == 3 && args[1].text_string().trim() == "0" && args[2].text_string().trim() == "9";
         let value = self.format_option_field(args.len() == 1, number9, a)?;
+        if is_field_class(&self.ty_of(a)) {
+            return from_field_class(value);
+        }
         if id != "System.Format#1" || !self.declared_isolation_level(a) {
             return Ok(value);
         }
@@ -48,4 +51,20 @@ impl Lowerer<'_> {
             ret_used: true,
         })
     }
+}
+
+/// Whether the declared type is the platform FieldClass (never an Option with the same members).
+pub(super) fn is_field_class(ty: &Ty) -> bool {
+    matches!(ty, Ty::Builtin(n) if n.eq_ignore_ascii_case("FieldClass"))
+}
+
+/// A FieldClass value with the shared member list of its type (`sysenum::field_class_members`), which keeps its name in
+/// `Format` numbers 2 and 9. For `Format` and for a value going into a Variant.
+pub(super) fn from_field_class(value: ir::Expr) -> L<ir::Expr> {
+    Ok(ir::Expr::Builtin {
+        id: super::call::builtin_id("System.FromFieldClass#1")?,
+        receiver: None,
+        args: vec![ir::Arg::Value(value)],
+        ret_used: true,
+    })
 }
