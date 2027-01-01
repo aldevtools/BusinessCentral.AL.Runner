@@ -1778,7 +1778,9 @@ fn carry_disabled(
         let named: BTreeSet<u32> = (tests.iter().chain(data_driven))
             .flat_map(|&r| tables_touched(lowered, object, r))
             .collect();
-        tables.extend(named.iter().filter(|t| runner_disabled || rest.tables.contains(t)));
+        // An unbounded rest can write any of them, so `rest.tables` does not list all that it writes.
+        let all = runner_disabled || rest.unbounded;
+        tables.extend(named.iter().filter(|t| all || rest.tables.contains(t)));
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the

@@ -463,3 +463,44 @@ codeunit 50944 "UC Number Reader"
         assert_eq!(held_back(&o, reader), not_known, "{first} / {second}: {o:?}");
     }
 }
+
+// A `RecordRef` write names no table, so a rest with one can write every table a test names, also one that only a test
+// before the stop names. BC ran the rest and left the row.
+#[test]
+fn a_recordref_write_in_the_stopped_test_holds_every_named_table() {
+    named_table_is_held_after(
+        "[Test] procedure Stops() var Ref: RecordRef; begin GlobalLanguage(-5); WRITE end;",
+    );
+}
+
+#[test]
+fn a_recordref_write_in_a_test_after_the_stop_holds_every_named_table() {
+    named_table_is_held_after(
+        "[Test] procedure Stops() begin GlobalLanguage(-5); end;
+    [Test] procedure Writes() var Ref: RecordRef; begin GlobalLanguage(-5); WRITE end;",
+    );
+}
+
+/// A test reads "UC Named" and passes, `rest` follows it, and a later codeunit reads the table.
+fn named_table_is_held_after(rest: &str) {
+    let write = "Ref.Open(Database::\"UC Named\"); Ref.Field(1).Value := 'A'; Ref.Insert();";
+    let rest = rest.replace("WRITE", write);
+    let src = format!(
+        r#"
+table 50950 "UC Named" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50950 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Reads() var R: Record "UC Named"; begin if not R.IsEmpty() then Error('rows'); end;
+    {rest}
+}}
+codeunit 50951 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsNamed() var R: Record "UC Named"; begin if not R.IsEmpty() then Error('rows'); end;
+}}"#
+    );
+    let o = run(&src, None, &hub());
+    assert!(held_back(&o, "ReadsNamed"), "{o:?}");
+}
