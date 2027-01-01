@@ -1,0 +1,17 @@
+# axis	value	cell
+filter method	Count	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter method	FindFirst	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter caller	codeunit	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter caller	table	corpus-pr2856:"LT TFF Route Tests"/TableAndPageCode
+filter CalcFormula method	sum	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter CalcFormula method	exist	corpus-pr2940:"LT SFF Tests"/ExistFilterAndNoMatchCountWithoutRead
+filter source state	empty	corpus-pr2940:"LT SFF Tests"/ExistFilterAndNoMatchCountWithoutRead
+filter source state	filled	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter holder	app	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter source table	app Normal	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+calc method	CalcFields	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc holder	Access Control	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc caller	codeunit	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+Get row	session user	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused
+Get table	User	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused
+Get caller	codeunit	corpus-pr2940:"LT SFF Tests"/TemporaryAccessControlInsertOfTheSessionUserIsRefused
