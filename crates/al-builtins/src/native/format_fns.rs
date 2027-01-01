@@ -109,7 +109,7 @@ pub(super) fn decimal_field_by_places(
             &args[0],
             places,
         ) {
-            (Route::Number2, ..) => 2,
+            (Route::Number2, ..) if len == 0 => 2,
             (Route::Field { unpadded }, Value::Decimal(d), Some(places)) => {
                 return format_field_string(ctx, *d, len, t, places, kind, unpadded);
             }
@@ -122,7 +122,7 @@ pub(super) fn decimal_field_by_places(
                 assume(Assumption::DecimalFieldFormatString);
                 return plain(ctx, r, args);
             }
-            (Route::Field { .. } | Route::Refused, ..) => return Err(unpinned_field_string(t)),
+            (Route::Field { .. } | Route::Number2 | Route::Refused, ..) => return Err(unpinned_field_string(t)),
         },
         _ if kind == FieldKind::UnitAmount || (gated && !from28) => return plain(ctx, r, args),
         _ => int_arg(args, 2).unwrap_or(0) as i32,
@@ -767,14 +767,23 @@ mod tests {
             ]
         };
         let mut ctx = TestCtx::default();
-        for len in [3, -3, 20] {
+        // Standard format 0 with a positive length is served (assumption `decimal-field-places-source`, cells G12 and F17).
+        for (units, scale, len, want) in [
+            (123_412_345_678_i64, 8, 3, "1,2"),
+            (12_345_678, 4, 14, "      1,234.57"),
+        ] {
+            let mut args = field(len, Value::Integer(0));
+            args[0] = Value::Decimal(Decimal::new(units, scale));
+            assert_eq!(text(call(&mut ctx, "System.FormatDecimalField#1", args)), want);
+        }
+        for (len, std) in [(-3, 0), (20, 1), (3, 2), (3, 9)] {
             assert!(
                 refused(call(
                     &mut ctx,
                     "System.FormatDecimalField#1",
-                    field(len, Value::Integer(0))
+                    field(len, Value::Integer(std))
                 )),
-                "{len}"
+                "{len} {std}"
             );
         }
         assert_eq!(
