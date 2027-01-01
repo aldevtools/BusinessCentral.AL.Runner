@@ -497,7 +497,7 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes && !self.platform_closes_ext_triggers(st) {
+        if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
         if self.has_source(st) {
