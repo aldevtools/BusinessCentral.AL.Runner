@@ -39,3 +39,7 @@ state of the company	deleted	corpus-pr3187:"LT OC Remade Company Tests"/DeletedC
 state of the company	a copy of the session company	NOT MEASURED by a corpus test in this name; a standalone app on the 28 series reads the session company's rows there
 reader	record or RecordRef switched before the company's delete	NOT MEASURED by a corpus test; a standalone app on the 28 series gets an error from every such read of a Microsoft table
 reader	a session started in the company, and the test after it	corpus-pr3187:"LT OC Session Sweep Tests"/StartSession_MyCompany_AddsNoRowInASweptTable
+written in the company before its delete	no	corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession
+written in the company before its delete	yes	NOT MEASURED by a corpus test; a standalone app on the 28 series keeps the rows when the write, the delete and the insert are in one transaction, and none when a commit follows the write
+record switched before or after the delete	after	corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession
+record switched before or after the delete	before	NOT MEASURED by a corpus test; a standalone app on the 28 series reads 0 rows through a record and a RecordRef, with and without a commit

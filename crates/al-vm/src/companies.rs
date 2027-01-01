@@ -652,6 +652,7 @@ impl Session {
 
     /// After a Company row went: the company's rows are gone.
     pub(crate) fn after_company_row_delete(&mut self, name: &str) {
+        self.note_writes_before_delete(name);
         self.store.drop_company(name);
         self.full_copies.remove(name);
     }

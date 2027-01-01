@@ -1451,7 +1451,9 @@ data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a 
    (at or below it, or the oldest when it is older than all; 28.4 takes that of 27.5). Such an answer also carries
    `version-inherits-nearest-measured`. The lists are committed as data (`crates/al-version/src/other_company.rs`, source:
    corpus PR 3181). Every corpus bump sweeps the versions it pins.
-3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there.
+3. **A remade company.** After AL code deleted "My Company" and inserted it again, all swept tables are empty there,
+   also for a record or RecordRef switched to the company before the delete. A swept table written there before the delete
+   keeps its refusal: BC keeps its rows when the write and the delete are in one transaction.
    While the company has no row, or holds a copy of the session company (`Database.CopyCompany`), the sweep answers
    nothing and the read keeps its refusal.
 4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
