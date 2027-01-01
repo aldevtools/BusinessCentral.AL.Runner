@@ -588,7 +588,8 @@ mod tests {
                 json!({"op": "word_merge", "layout": "AA==", "title": "t"}),
             )
             .unwrap();
-            assert_eq!(marked(Assumption::VersionInheritsNearestMeasured), flagged);
+            assert_eq!(marked(Assumption::DotnetVersionInheritsNearestMeasured), flagged);
+            assert!(!marked(Assumption::VersionInheritsNearestMeasured));
         }
     }
 
