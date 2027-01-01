@@ -1,0 +1,9 @@
+# gate: al-vm/src/pages/open/page_open.rs, seed_unopened_row
+call order	cells	view then record
+record temporary	cells	false
+page ran	cells	never
+record table	cells	the page's table
+reader	rule
+page type	rule
+view filter	rule
+record state	rule

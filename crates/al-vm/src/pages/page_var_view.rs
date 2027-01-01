@@ -404,7 +404,10 @@ impl Session {
         let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
             al_builtins::value::RecordState::copy_buffer(&view, r, Transfer::PageSetRecord);
-            self.seed_unopened_row(st);
+            // A temporary record was not measured after a view: Rec stays as it was.
+            if !r.borrow().temporary {
+                self.seed_unopened_row(st);
+            }
             return Ok(Value::Null);
         }
         let copy = Rc::new(RefCell::new(r.borrow().transfer(Transfer::PageSetRecord)));

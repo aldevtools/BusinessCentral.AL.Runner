@@ -170,6 +170,13 @@ impl Session {
         }
     }
 
+    /// Flags code or `GetRecord` that reads the record `seed_unopened_row` put into Rec, before the run.
+    pub(crate) fn assume_row_after_view(&self, st: &St) {
+        if st.borrow().row_after_view && self.never_ran_page_var(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageVarSetRecordAfterTableview);
+        }
+    }
+
     /// The Rec of a Page variable that never ran and the record it holds for the run, where both are of one table.
     fn unopened_rec_and_given(&mut self, st: &St) -> Option<(Rec, Rec)> {
         if !self.never_ran_page_var(st) {

@@ -1,0 +1,23 @@
+# axis	value	cell
+call order	view then record	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
+call order	record then view	corpus-pr3207:"LT PVS Tests"/SetRecordThenSetTableView
+call order	record only	corpus-pr3207:"LT PVS Tests"/SetRecordOnly
+record temporary	false	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
+record temporary	true	NOT MEASURED no cell hands a temporary record
+page ran	never	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
+page ran	after RunModal	corpus-pr3207:"LT PVS Tests"/RecAfterRunModal
+record table	the page's table	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
+record table	another table	NOT MEASURED no cell hands a record of another table
+reader	page procedure	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
+reader	extension procedure	corpus-pr3207:"LT PVS Tests"/PageExtensionReadsRecord
+reader	GetRecord	corpus-pr3207:"LT PVS Tests"/GetRecordAfterViewAndSetRecord
+page type	Card	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
+page type	List	corpus-pr3207:"LT PVS Tests"/ListRecordOutsideView
+view filter	none	corpus-pr3207:"LT PVS Tests"/SetTableViewThenSetRecord
+view filter	group 0	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
+view filter	group 2	corpus-pr3207:"LT PVS Tests"/ViewFilterInGroup2
+view filter	group 4	corpus-pr3207:"LT PVS Tests"/ViewFilterInGroup4
+record state	stored in the view	corpus-pr3207:"LT PVS Tests"/RecordInsideFilteredView
+record state	outside the view	corpus-pr3207:"LT PVS Tests"/RecordOutsideView
+record state	changed	corpus-pr3207:"LT PVS Tests"/ChangedRecordAfterView
+record state	not stored	corpus-pr3207:"LT PVS Tests"/UnsavedRecordAfterView

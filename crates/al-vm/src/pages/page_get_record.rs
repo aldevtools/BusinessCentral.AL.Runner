@@ -78,6 +78,7 @@ impl Session {
                 !s.ran && (s.host.is_some() || untouched)
             });
             if let Some(given) = given.filter(|g| g.borrow().table == dst.borrow().table) {
+                self.assume_row_after_view(st);
                 self.replace_page_record(dst, &given);
                 return Ok(Value::Null);
             }

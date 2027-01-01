@@ -1,0 +1,7 @@
+# key	entry
+NB PVS Tests::ViewThenRecordThenConstant	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207); the procedure reads nothing, any call is flagged
+NB PVS Tests::GetRecordAfterPageWrite	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207); GetRecord after a page write stays refused, as on main
+NB PVS Tests::ViewThenRecord	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207)
+NB PVS Tests::RecordViewRecord	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207)
+NB PVS Tests::PageProcedureWritesAfterRecord	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207)
+NB PVS Tests::GetRecordAfterViewAndRecord	ASSUMED page-var-setrecord-after-tableview (corpus PR 3207)
