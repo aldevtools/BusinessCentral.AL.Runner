@@ -38,7 +38,7 @@ pub struct AlError {
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
-    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// readers of the text do not. Set for example for the Commit that AutoRollback refuses (al-vm `transactions.rs`
     /// `commit_builtin`, assumption `autorollback-commit-error-code`). With `relation-where-self-code` the reader also answers
     /// another code than `code` (`error_fns.rs` `get_last_error_code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
