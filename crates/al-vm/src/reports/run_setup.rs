@@ -3,6 +3,7 @@
 //! `RunRequestPage` whose request page refused to close included.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// Runs `body` as the report `inst` that `entry` starts; it gets whether the run shows its request page. `enters`: the run
@@ -24,23 +25,7 @@ impl Session {
             Entry::Execute(_) | Entry::Print => crate::state::ReportStart::Execute,
         });
         self.push_run_format(inst, &entry, shows_page);
-        // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
-        // runs with no language set after Language_SetAndRead set one).
-        let outer_region = self.report.format_region.take();
-        let outer_property = std::mem::take(&mut self.report.region_property);
-        // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
-        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
-        // BdProperty_De_RunRunModalExecute), and as the run after a refused close of its RunRequestPage does
-        // (corpus-pr3194:"QCL View Tests"/Region_Params); no other region is pinned for a run.
-        if let Some(r) = schema
-            .report()
-            .format_region
-            .as_deref()
-            .filter(|r| *r == "de-DE" && schema.report().output.is_empty())
-        {
-            self.report.format_region = Some(r.to_string());
-            self.report.region_property = true;
-        }
+        let outer_region = self.enter_report_region(schema);
         let run_language = variable_language.or(self.report.run_language);
         let outer_language = self.begin_report_language(inst, run_language, variable_language.is_some());
         let world = self.tx.tx_world + usize::from(entry != Entry::Vetoed);
@@ -57,12 +42,63 @@ impl Session {
         });
         let ran = body(self, shows_page);
         self.report.report_running.pop();
-        self.report.format_region = outer_region;
-        self.report.region_property = outer_property;
+        self.leave_report_region(outer_region);
         self.end_report_language(outer_language);
         self.report.report_preview_pinned.pop();
         self.pop_format();
         self.ext_close_run_ended(inst, &ran)?;
         ran
     }
+
+    /// Puts the region of the FormatRegion property of `schema` in force and gives the region before it, for
+    /// `leave_report_region`. The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid
+    /// starts three runs with no language set after Language_SetAndRead set one).
+    fn enter_report_region(&mut self, schema: &Schema) -> OuterRegion {
+        let outer = OuterRegion {
+            region: self.report.format_region.take(),
+            property: std::mem::take(&mut self.report.region_property),
+        };
+        // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
+        // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
+        // BdProperty_De_RunRunModalExecute), and as its RunRequestPage does (`request_page_in_region`, and the run after a refused
+        // close: corpus-pr3194:"QCL View Tests"/Region_Params); no other region is pinned for a run.
+        if let Some(r) = pinned_region(schema) {
+            self.report.format_region = Some(r.to_string());
+            self.report.region_property = true;
+        }
+        outer
+    }
+
+    fn leave_report_region(&mut self, outer: OuterRegion) {
+        self.report.format_region = outer.region;
+        self.report.region_property = outer.property;
+    }
+
+    /// Runs `page`, the request page of a `RunRequestPage`, in the region of the report's FormatRegion property: its triggers and
+    /// its handler format in it, however the page closes; OnInitReport ran before it in the caller's region
+    /// (corpus-pr3194:"QCL View Tests"/Region_Params, corpus-pr3194:"QCL View Tests"/Region_Ok,
+    /// corpus-pr3194:"QCL View Tests"/Region_Cancel, corpus-pr3194:"QCL View Tests"/Region_Error). A report without the measured
+    /// region keeps the region it has.
+    pub(super) fn request_page_in_region<T>(&mut self, schema: &Schema, page: impl FnOnce(&mut Self) -> T) -> T {
+        if pinned_region(schema).is_none() {
+            return page(self);
+        }
+        assume(Assumption::RequestPageQueryCloseFalseHandler);
+        let outer = self.enter_report_region(schema);
+        let closed = page(self);
+        self.leave_report_region(outer);
+        closed
+    }
+}
+
+/// The region in force before a report's own (`Session::enter_report_region`).
+struct OuterRegion {
+    region: Option<String>,
+    property: bool,
+}
+
+/// The FormatRegion property of `schema` where a run without output is measured with it.
+fn pinned_region(schema: &Schema) -> Option<&str> {
+    let report = schema.report();
+    (report.format_region.as_deref()).filter(|r| *r == "de-DE" && report.output.is_empty())
 }

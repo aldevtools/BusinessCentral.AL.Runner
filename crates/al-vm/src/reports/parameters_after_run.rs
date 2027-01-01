@@ -15,7 +15,7 @@ impl Session {
         for r in run.all_items() {
             let item = run.item(r);
             let rec = self.report_item_record(run, r)?;
-            let view = self.view_after_run(&rec, &item.link)?;
+            let view = self.view_after_run(&rec)?;
             items.push_str(&data_item_element(&item.name, &view));
         }
         if !items.is_empty() {
@@ -26,13 +26,11 @@ impl Session {
 
     /// The view of data item `rec` after the run. Filter group 2 is not written
     /// (corpus-pr3194:"QCL Run Tests"/View_Group2_PreDataItem, corpus-pr3194:"QCL Run Tests"/View_Group2_PostReport), and neither
-    /// is the filter its DataItemLink `link` put on it for a row of the parent
-    /// (corpus-pr3194:"QCL View Tests"/Nested_Range_Child).
-    fn view_after_run(&mut self, rec: &Rec, link: &[(usize, usize)]) -> Result<String, Signal> {
+    /// is group 4, with the filter a DataItemLink put there or one a trigger set
+    /// (corpus-pr3194:"QCL View Tests"/Nested_Range_Child, corpus-pr3194:"QCL View Tests"/Nested_Group4_Child).
+    fn view_after_run(&mut self, rec: &Rec) -> Result<String, Signal> {
         let mut shown = rec.borrow().working_copy();
-        let by_link =
-            |f: &al_builtins::filter::FieldFilter| f.group == LINK_GROUP && link.iter().any(|(own, _)| *own == f.field);
-        shown.filters.retain(|f| f.group != 2 && !by_link(f));
+        shown.filters.retain(|f| f.group != 2 && f.group != LINK_GROUP);
         self.parameter_view(&Rc::new(RefCell::new(shown)))
     }
 }

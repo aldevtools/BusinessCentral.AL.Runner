@@ -127,8 +127,10 @@ impl Session {
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::RequestOnly);
-        let closed = self.request_page_turned_on(inst, schema, |s| {
-            s.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true)
+        let closed = self.request_page_in_region(schema, |s| {
+            s.request_page_turned_on(inst, schema, |s| {
+                s.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true)
+            })
         });
         self.report.report_preview_pinned.pop();
         match before {
