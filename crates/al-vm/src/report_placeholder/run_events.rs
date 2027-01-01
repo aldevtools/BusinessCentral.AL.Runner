@@ -9,6 +9,7 @@
 //! Base Application's ReportManagement passes each event on ([`RunEvent::forward`]). SubstituteReport comes earlier
 //! (`reports.rs`), the others later (`later_events`; OnAfterDocumentReady also in `report_save::document_ready`).
 
+use super::later_events::BEFORE_PRE_REPORT;
 use crate::dispatch::BoundAt;
 use crate::report_save::Since;
 use crate::reports::{Run, Schema};
@@ -30,7 +31,7 @@ const TRAY: RunEvent = RunEvent {
     platform: "getpapertrayforreport",
     forward: "onaftergetpapertrayforreport",
 };
-const FILE_NAME: RunEvent = RunEvent {
+pub(super) const FILE_NAME: RunEvent = RunEvent {
     platform: "getfilename",
     forward: "ongetfilename",
 };
@@ -51,16 +52,6 @@ const RAISED: &[RunEvent] = &[NAME, TRAY];
 /// run goes on in silence).
 const REFUSED: &[RunEvent] = &[SETUP, DOWNLOAD];
 
-/// The events that refuse nothing by themselves where no run raises them. Beside a subscriber to one of [`RAISED`] that the
-/// test can see they do ([`Session::refuse_beside_unraised_events`]).
-const SILENT: &[RunEvent] = &[
-    FILE_NAME,
-    RunEvent {
-        platform: "ondocumentprintready",
-        forward: "onafterdocumentprintready",
-    },
-];
-
 /// The layout events BC raises before GetPrinterName, with their forwards, and the two that are refused or raised elsewhere.
 const BEFORE_THE_NAME: &[&str] = &[
     "substitutereport",
@@ -77,6 +68,8 @@ const BEFORE_THE_NAME: &[&str] = &[
 #[derive(Default)]
 pub(crate) struct RunFacts {
     pub(crate) page_shown: bool,
+    /// Started by Execute.
+    pub(crate) executed: bool,
     /// The bindings after the measured events; `None` while the run raised none.
     raised_at: Cell<Option<BoundAt>>,
     /// The subscriber to one of [`RAISED`] or to a later event the test could see when the run raised them, as text for a
@@ -133,12 +126,12 @@ impl Session {
             let who = self.run_event_seen(schema, event, since)?;
             run.facts.seen.replace_with(|seen| seen.take().or(who));
         }
-        let later = self.later_event_seen(schema, since)?;
+        let later = self.later_event_seen(run, schema, since)?;
         run.facts.seen.replace_with(|seen| seen.take().or(later));
         self.raise_printer_name(schema)?;
         self.raise_paper_tray(schema)?;
-        self.raise_before_pre_report(schema)?;
-        self.refuse_bound_during(run, schema, since)?;
+        self.raise_before_pre_report(run, schema, since)?;
+        self.refuse_bound_during(run, schema, since, BEFORE_PRE_REPORT)?;
         run.facts.events_end_at(self.bound_at());
         Ok(())
     }
@@ -146,9 +139,15 @@ impl Session {
     /// After events of a run the test saw raised: BC calls a subscriber bound during them for every later event
     /// (corpus-pr3196:"Test PNT Forward"), and one this path does not raise (`later_events`) refuses the run.
     /// SelectReportLayoutCode, HasCustomLayout and SelectedBuiltinLayoutType came earlier: a subscriber bound now is not
-    /// called for them. `since`: before the events. A run without a platform subscriber the test sees goes on, and such an
-    /// event stays silent.
-    pub(super) fn refuse_bound_during(&self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
+    /// called for them, nor for one of `over`. `since`: before the events. A run without a platform subscriber the test sees
+    /// goes on, and such an event stays silent.
+    pub(super) fn refuse_bound_during(
+        &self,
+        run: &Run,
+        schema: &Schema,
+        since: Since,
+        over: &[&'static str],
+    ) -> Result<(), Signal> {
         if self.bound_at() == since.at || !run.facts.is_seen() {
             return Ok(());
         }
@@ -156,7 +155,7 @@ impl Session {
             at: self.bound_at(),
             ..since
         };
-        let served = self.served_later(run, schema, now)?;
+        let served = [&self.served_later(run, schema, now)?, over].concat();
         self.refuse_run_events(schema, &[REFUSED], &served, now)?;
         let except = [BEFORE_THE_NAME, &served].concat();
         self.refuse_layout_event_subscribers(schema, "a run", &except, None, now)
@@ -166,21 +165,15 @@ impl Session {
     /// couldn't be generated, because it was empty." Measured for Run, RunModal and Execute by number and for Run and RunModal
     /// of a variable, with an RDLC and a Word layout, one and several data items, with and without subscribers, and for a
     /// PrintOnlyIfDetail item without a child row (corpus-pr3196:"Test PNT Forward"). Beside a subscriber to GetFilename
-    /// or OnGetFilename, which no run raises, it keeps ending without the error; so does a report without data items.
+    /// or OnGetFilename that the run does not call it keeps ending without the error; so does a report without data items.
     pub(crate) fn empty_run_error(&self, run: &Run, schema: &Schema) -> Result<Option<Signal>, Signal> {
         if run.dataset
             || run.wrote_row.get()
             || run.item_count() == 0
             || schema.report().output.is_empty()
             || !self.printer_events_measured(run, schema)?
+            || self.leaves_out_file_name(schema)
         {
-            return Ok(None);
-        }
-        let (at, own) = (self.bound_at(), self.report_management_object());
-        let reporting = crate::events::unraised_key(al_ir::REPORTING_CODEUNIT);
-        let named = self.unraised_subscriber_since(&reporting, Some(FILE_NAME.platform), own, at);
-        let forward = self.unraised_subscriber_since("reportmanagement", Some(FILE_NAME.forward), None, at);
-        if named.is_some() || forward.is_some() {
             return Ok(None);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRunWithoutOutput);
@@ -291,8 +284,9 @@ impl Session {
     }
 
     /// The end of a run that raised its events to a subscriber the test can see, where BC does something this runtime leaves
-    /// out in silence: an event of [`SILENT`] with a listener, the "report was empty" error of a run without a row, or the
-    /// document events of a run that a Quit ended (`ran`, the answer of the run). `since`: from after the events.
+    /// out in silence: GetFilename with a listener it does not call, the "report was empty" error of a run without a row, or
+    /// the document events of a run that a Quit ended (`ran`, the answer of the run). `since`: from after the events.
+    /// OnDocumentPrintReady is raised by no run (corpus-pr3196:"Test PNT Forward"/ctl_PrintReady, ctlW_PrintReady).
     pub(super) fn refuse_beside_unraised_events(
         &self,
         run: &Run,
@@ -305,12 +299,8 @@ impl Session {
         }
         let at_end = matches!(ran, Ok(true)) || ran.is_err() && run.items_done.get();
         let ended_early = ran.is_err() && !run.past_pre_report.get();
-        let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events();
-        let mut silent = at_end && !run.wrote_row.get() || quit;
-        for event in SILENT {
-            silent = silent || self.run_event_seen(schema, event, since)?.is_some();
-        }
-        if !silent {
+        let quit = matches!(ran, Ok(false)) && run.facts.is_seen() && self.leaves_out_document_events(schema);
+        if !(at_end && !run.wrote_row.get() || quit || self.leaves_out_file_name(schema)) {
             return Ok(());
         }
         if let Some(who) = run.facts.seen.borrow().as_ref() {

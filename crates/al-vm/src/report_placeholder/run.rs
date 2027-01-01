@@ -133,13 +133,13 @@ impl Session {
         match ran {
             Ok(done) => {
                 if done && !run.wrote_row.get() {
-                    self.run_without_a_row(schema, false, at)?;
+                    self.run_without_a_row(run, schema, false, at)?;
                 }
                 Ok(done)
             }
             // Past the items only OnPostReport is left.
             Err(Signal::Error(e)) if run.items_done.get() && !run.wrote_row.get() => {
-                self.run_without_a_row(schema, true, at)?;
+                self.run_without_a_row(run, schema, true, at)?;
                 Err(Signal::Error(e))
             }
             failed => failed,

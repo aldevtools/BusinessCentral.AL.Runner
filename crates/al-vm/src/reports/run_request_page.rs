@@ -39,7 +39,12 @@ impl Session {
             // page still opens and its handler runs, and the error comes out when the page closes (`request_page_closed`).
             // In any other shape the error comes out at once, as before (`printers_error_held`).
             let raised = match self.raise_setup_printers() {
-                Ok(()) => None,
+                Ok(false) => None,
+                Ok(true) => {
+                    return unsupported(
+                        "a SetupPrinters subscriber added a printer (what a request page does with it is not pinned)",
+                    );
+                }
                 Err(Signal::Error(e)) => Some(e),
                 Err(other) => return Err(other),
             };

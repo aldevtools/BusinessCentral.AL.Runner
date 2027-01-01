@@ -454,7 +454,7 @@ impl Session {
     pub(crate) fn refuse_run_layout_subscribers(&self, run: &Run, schema: &Schema, since: Since) -> Result<(), Signal> {
         let mut except = self.served_later(run, schema, since)?;
         except.push("substitutereport");
-        if self.run_makes_a_document(schema) {
+        if self.run_makes_a_document(run, schema) {
             except.push(document_ready::SERVED);
         }
         self.refuse_layout_event_subscribers(schema, "a run", &except, None, since)

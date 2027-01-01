@@ -113,10 +113,12 @@ pub(crate) fn empty_run() -> Signal {
 }
 
 impl Session {
-    /// Whether a Run, RunModal or Execute of the report raises the event for its PDF.
-    pub(super) fn run_makes_a_document(&self, schema: &Schema) -> bool {
+    /// Whether a Run, RunModal or Execute of the report raises the event for its PDF: no request page shown, whatever the
+    /// report declares (corpus-pr3196:"Test PNT Forward"/Fwd_D_run_1), or the report declares `UseRequestPage = false`.
+    pub(super) fn run_makes_a_document(&self, run: &Run, schema: &Schema) -> bool {
         let report = schema.report();
-        matches!(report.default_layout_kind.as_str(), "rdlc" | "word") && report.use_request_page == Some(false)
+        matches!(report.default_layout_kind.as_str(), "rdlc" | "word")
+            && (!run.facts.page_shown || report.use_request_page == Some(false))
     }
 
     /// Puts the plan of a save on the dataset of its run, and the document of one to a stream without a Custom layout
@@ -208,7 +210,7 @@ impl Session {
             let save = self.report.dataset.as_ref().and_then(|d| d.document.as_ref());
             save.is_some_and(|save| save.plain && save_makes_a_document(schema, save))
         } else {
-            run.wrote_row.get() && self.run_makes_a_document(schema)
+            run.wrote_row.get() && self.run_makes_a_document(run, schema)
         };
         made && !self.after_document_ready_is_seen(at)
     }
@@ -305,15 +307,21 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn run_document_is_seen(&self, schema: &Schema, at: BoundAt) -> bool {
-        self.run_makes_a_document(schema) && self.after_document_ready_is_seen(at)
+    pub(crate) fn run_document_is_seen(&self, run: &Run, schema: &Schema, at: BoundAt) -> bool {
+        self.run_makes_a_document(run, schema) && self.after_document_ready_is_seen(at)
     }
 
     /// The end of a run that renders and gave no dataset row: no document, no event, and the "report was empty" error
     /// (assumption `report-document-ready-event`). `failed`: OnPostReport raised an error; which of the two errors BC gives
     /// is not measured, so that is refused, and so is a Word layout.
-    pub(crate) fn run_without_a_row(&self, schema: &Schema, failed: bool, at: BoundAt) -> Result<(), Signal> {
-        if !self.run_document_is_seen(schema, at) {
+    pub(crate) fn run_without_a_row(
+        &self,
+        run: &Run,
+        schema: &Schema,
+        failed: bool,
+        at: BoundAt,
+    ) -> Result<(), Signal> {
+        if !self.run_document_is_seen(run, schema, at) {
             return Ok(());
         }
         if failed || schema.report().default_layout_kind != "rdlc" {

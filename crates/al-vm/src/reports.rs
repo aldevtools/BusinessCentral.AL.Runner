@@ -1521,6 +1521,10 @@ impl Session {
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         run.facts.page_shown = shows_page;
+        run.facts.executed = matches!(
+            self.report.report_preview_pinned.last(),
+            Some(crate::state::ReportStart::Execute)
+        );
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
@@ -2587,25 +2591,18 @@ impl Session {
     }
 
     /// Raises `SetupPrinters(var Printers: Dictionary of [Text[250], JsonObject])` with an empty dictionary when something
-    /// subscribes to it. What the subscribers add is not read: a printer they add is refused.
-    pub(crate) fn raise_setup_printers(&mut self) -> Result<(), Signal> {
+    /// subscribes to it. Answers whether a subscriber added a printer.
+    pub(crate) fn raise_setup_printers(&mut self) -> Result<bool, Signal> {
         if !self
             .engine
             .events
             .is_subscribed(crate::events::REPORTING_TRIGGERS, "setupprinters")
         {
-            return Ok(());
+            return Ok(false);
         }
         let mut args = [Value::Dictionary(Rc::default())];
         self.raise_reporting("setupprinters", &["Printers"], &mut args)?;
-        if let Value::Dictionary(d) = &args[0] {
-            if !d.borrow().is_empty() {
-                return unsupported(
-                    "a SetupPrinters subscriber added a printer (what a request page does with it is not pinned)",
-                );
-            }
-        }
-        Ok(())
+        Ok(matches!(&args[0], Value::Dictionary(d) if !d.borrow().is_empty()))
     }
 
     /// Raises SubstituteReport for a static call on the report id `number` when something subscribes to it, and answers the
