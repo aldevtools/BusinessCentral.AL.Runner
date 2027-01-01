@@ -267,7 +267,6 @@ closed_check! {
     left_view_asked_by: untouched(left_view_asked_by),
     left_view_row_held: !*left_view_row_held,
     saving_update_asked: !*saving_update_asked,
-    save_record_called: !*save_record_called,
     sourceless_filter_served: !*sourceless_filter_served,
     blank_insert: blank_insert.is_none(),
     probe_calls: *probe_calls == Default::default(),

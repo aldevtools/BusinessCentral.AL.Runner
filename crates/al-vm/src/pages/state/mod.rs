@@ -1114,8 +1114,6 @@ pub struct PageState {
     pub left_view_row_held: bool,
     /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
     pub saving_update_asked: bool,
-    /// The page's code called `CurrPage.SaveRecord()` at least once (`first_row_hosts.rs` keeps main's answer then).
-    pub save_record_called: bool,
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
     /// later calls on both are limited to the probes'.
     pub sourceless_filter_served: bool,
@@ -2045,7 +2043,6 @@ impl PageState {
         self.probe_calls = Default::default();
         self.probe_call = None;
         self.saving_update_asked = false;
-        self.save_record_called = false;
         self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;

@@ -9,6 +9,10 @@
 //! - a Card whose OnAfterGetRecord asks the part's `CurrPage.Update(false)` (corpus PR 2072 OpenFirstRowWhich.al, codeunit
 //!   "LT OFR Tests": HostUpdatesPart_OpenView_PartFirstRow). The second read is `part_find_again_at_open.rs`'s.
 //!
+//! The part layouts, and system parts, control add-ins and other non-part controls on the host, are measured on a Document
+//! and a ListPlus (corpus PR 3285 OpenFirstRowHostShapes.al, codeunit "LT PHS Tests": :45, :73, :87, :101, :115, :129,
+//! :143, :381; on a ListPlus :157, :185, :199, :213, :227, :241, :255, :395).
+//!
 //! The cells have one part, temporary and unfiltered, Rec the stored row and a find with the Which. Every other shape on
 //! these hosts keeps main's `=><`. Entry point: `Session::first_row_route`.
 
@@ -84,7 +88,7 @@ impl Session {
         }
     }
 
-    /// Part page `object` over `table` has the layout of a measured part (corpus PR 2730 OpenFirstRowHostShapesParts.al):
+    /// Part page `object` over `table` has the layout of a measured part (corpus PR 3285 OpenFirstRowHostShapesParts.al):
     /// one repeater, and in it fields of Rec or the pinned expression, each at most hidden by `Visible = false`, with at
     /// most an OnValidate, which no fill runs. A part with no repeater is asked `=`, which is not served here.
     fn part_layout_measured(&self, object: usize, table: usize) -> bool {
