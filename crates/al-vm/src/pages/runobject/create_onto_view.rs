@@ -42,7 +42,7 @@ pub(crate) struct OutsideValidate {
     /// That row with the value the SetValue gave its field.
     fields: Vec<Value>,
     /// The filters once OnBeforeValidate ran.
-    filters:Vec<al_builtins::filter::FieldFilter>,
+    filters: Vec<al_builtins::filter::FieldFilter>,
     writes: (i64, u64),
     /// Whether the control has an OnValidate of its own.
     own: bool,
@@ -201,13 +201,9 @@ fn view_measured(engine: &Engine, table: usize, view: &str) -> bool {
     })
 }
 
-/// The page properties a measured target or host may state: those the pages of the probes state, and captions, teaching texts
-/// and search terms, which do not take part in a new row. Search terms on host and target leave the log of a Create action the
-/// same (corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order; corpus
-/// "P117_AdditionalSearchTerms_PageOpens").
-const MEASURED_PAGE_PROPERTIES: [&str; 11] = [
-    "AdditionalSearchTerms",
-    "AdditionalSearchTermsML",
+/// The page properties a measured target or host may state: those the pages of the probes state, and captions and teaching texts,
+/// which do not take part in a new row.
+const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
     "PageType",
     "ApplicationArea",
     "UsageCategory",
@@ -227,13 +223,27 @@ fn reads_host_row(ro: &ir::RunObject) -> bool {
     ro.on_rec || ro.link.as_ref().is_some_and(|link| !link.entries.is_empty())
 }
 
+/// Whether the action has a `RunPageLink` with entries and neither a `RunPageView` nor `RunPageOnRec`.
+fn link_alone(ro: &ir::RunObject) -> bool {
+    !ro.on_rec
+        && ro
+            .link
+            .as_ref()
+            .is_some_and(|l| l.view.is_none() && !l.entries.is_empty())
+}
+
 /// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
 /// for an action of [`reads_host_row`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
-/// _HostRefreshOnActivate).
+/// _HostRefreshOnActivate), or search terms for a Create action of [`link_alone`] (they leave its log the same on host and
+/// target: corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order).
 fn stated_properties_measured(engine: &Engine, page: usize, ro: &ir::RunObject) -> bool {
+    let search_terms = ["AdditionalSearchTerms", "AdditionalSearchTermsML"];
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
             || reads_host_row(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
+            || ro.mode == ir::RunMode::Create
+                && link_alone(ro)
+                && search_terms.iter().any(|p| name.eq_ignore_ascii_case(p))
     })
 }
 
@@ -353,10 +363,9 @@ impl Session {
     /// `run-page-action-open-reads` says: the cells write `RunPageMode = Create` with a link, a view or both, and
     /// `RunPageMode = Edit` with a link alone. An action without a written `RunPageMode` keeps the refusals.
     pub(super) fn open_reads_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
-        let link_alone = |link: &ir::PartLink| link.view.is_none() && !link.entries.is_empty();
         let mode_measured = match ro.mode {
             ir::RunMode::Create => true,
-            ir::RunMode::Edit => ro.link.as_ref().is_some_and(link_alone),
+            ir::RunMode::Edit => link_alone(ro),
             ir::RunMode::Default | ir::RunMode::View => false,
         };
         mode_measured && !ro.on_rec && self.create_onto_measured(host, target, ro)

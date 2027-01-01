@@ -149,3 +149,8 @@ part save: call	Update(true)	corpus-pr3246:"RPM Part Save From Ext"/B_NBT
 part save: call	Update(false)	corpus-pr3246:"RPM Part Save From Ext"/B_NBF
 part save: lines for the blank key	none	corpus-pr3246:"RPM Part Save From Ext"/B_NBS
 part save: lines for the blank key	present	corpus-pr3246:"RPM Part Save From Ext"/C_NBS
+search terms: host, target	none	corpus-pr3246:"RPM Create Search Terms"/Plain_Plain
+search terms: host, target	AdditionalSearchTerms	corpus-pr3246:"RPM Create Search Terms"/Terms_Terms
+search terms: host, target	AdditionalSearchTermsML	corpus-pr3246:"RPM Create Search Terms"/ML_ML
+search terms: action	RunPageLink alone + Create	corpus-pr3246:"RPM Create Search Terms"/Card_Order
+search terms: action	RunPageOnRec or RunPageView	NOT MEASURED the cells write RunPageLink alone

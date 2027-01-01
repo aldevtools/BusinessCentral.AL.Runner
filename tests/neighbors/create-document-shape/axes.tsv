@@ -50,3 +50,5 @@ part save called by	cells	OnValidate of the part|OnValidate of a page variable o
 part save: own OnValidate	rule
 part save: call	rule
 part save: lines for the blank key	no-shape	the part save does not read it; the cells answer the same with and without them
+search terms: host, target	cells	none|AdditionalSearchTerms|AdditionalSearchTermsML
+search terms: action	cells	RunPageLink alone + Create

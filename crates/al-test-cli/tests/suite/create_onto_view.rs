@@ -478,3 +478,77 @@ fn a_field_of_a_factbox_part_with_the_started_values_is_not_editable() {
         );
     }
 }
+
+/// Search terms on the target are measured for a Create action with a `RunPageLink` alone
+/// (corpus-pr3246:"RPM Create Search Terms"); with `RunPageOnRec` or a `RunPageView` the refusal stays.
+#[test]
+fn search_terms_are_served_only_for_a_create_action_with_a_link_alone() {
+    let run = |action: &str| {
+        let src = format!(
+            r#"
+table 61220 "COS Doc"
+{{
+    fields
+    {{
+        field(1; "Doc Type"; Option) {{ OptionMembers = Quote,Order; }}
+        field(2; "No."; Code[10]) {{ }}
+        field(3; "Sell-to No."; Code[10]) {{ }}
+    }}
+    keys {{ key(PK; "Doc Type", "No.") {{ }} }}
+}}
+page 61220 "COS Host"
+{{
+    PageType = Card;
+    SourceTable = "COS Doc";
+    layout {{ area(Content) {{ field("No."; Rec."No.") {{ }} }} }}
+    actions
+    {{
+        area(Processing)
+        {{
+            action(Linked) {{ RunObject = page "COS Card"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }}
+            action(OnRec) {{ RunObject = page "COS Card"; RunPageOnRec = true; RunPageMode = Create; }}
+            action(Viewed) {{ RunObject = page "COS Card"; RunPageView = where("No." = filter(A)); RunPageMode = Create; }}
+            action(Both)
+            {{
+                RunObject = page "COS Card"; RunPageLink = "Sell-to No." = field("No.");
+                RunPageView = where("No." = filter(A)); RunPageMode = Create;
+            }}
+        }}
+    }}
+}}
+page 61221 "COS Card"
+{{
+    PageType = Card;
+    SourceTable = "COS Doc";
+    SourceTableView = where("Doc Type" = filter(Order));
+    AdditionalSearchTerms = 'x';
+    layout {{ area(Content) {{ field("No."; Rec."No.") {{ }} }} }}
+}}
+codeunit 61220 T
+{{
+    Subtype = Test;
+    [Test] procedure P()
+    var H: TestPage "COS Host"; C: TestPage "COS Card"; D: Record "COS Doc";
+    begin
+        D."Doc Type" := D."Doc Type"::Order;
+        D."No." := 'A';
+        D.Insert();
+        H.OpenEdit();
+        H.GoToRecord(D);
+        C.Trap();
+        H.{action}.Invoke();
+    end;
+}}"#
+        );
+        al_testkit::outcomes_in(&src, "T").pop().expect("one test").1
+    };
+    let linked = run("Linked");
+    assert!(matches!(linked, Outcome::Pass), "Linked: {linked:?}");
+    for action in ["OnRec", "Viewed", "Both"] {
+        let outcome = run(action);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(why) if why.contains("(not pinned)")),
+            "{action}: {outcome:?}"
+        );
+    }
+}
