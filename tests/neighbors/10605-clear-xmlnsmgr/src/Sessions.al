@@ -44,12 +44,14 @@ codeunit 61212 "CXM Shaped Session"
                 NumberSequence.Restart('CXM-A', 5);
             'DELETE':
                 NumberSequence.Delete('CXM-A');
-            'RANGE':
-                Number := NumberSequence.Range('CXM-A', 3);
-            'CURRENT':
-                Number := NumberSequence.Current('CXM-A');
-            'EXISTS':
-                if NumberSequence.Exists('CXM-A') then;
+            'INSERT':
+                NumberSequence.Insert('CXM-B', 1, 1);
+            'ASSERT':
+                begin
+                    Number := NumberSequence.Next('CXM-A');
+                    Commit();
+                    asserterror Error('inner');
+                end;
             'CHAIN':
                 begin
                     Commit();
@@ -137,21 +139,17 @@ codeunit 61214 "CXM Session Shape Tests"
     end;
 
     [Test]
-    procedure RangeGoesOn()
+    procedure InsertGoesOn()
     begin
-        Run('RANGE', 'W;X;');
+        if NumberSequence.Exists('CXM-B') then
+            NumberSequence.Delete('CXM-B');
+        Run('INSERT', 'W;X;');
     end;
 
     [Test]
-    procedure CurrentGoesOn()
+    procedure AssertErrorAfterNextGoesOn()
     begin
-        Run('CURRENT', 'W;X;');
-    end;
-
-    [Test]
-    procedure ExistsGoesOn()
-    begin
-        Run('EXISTS', 'W;X;');
+        Run('ASSERT', 'W;X;');
     end;
 
     [Test]

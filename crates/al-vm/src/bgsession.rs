@@ -150,10 +150,10 @@ pub(crate) struct Parked {
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
-/// numbers it took with `NumberSequence.Next`. When the session then fails they stay taken,
-/// while its rows are gone: S05, S06 and S07 of BgSessionBoundaries.al (corpus-pr2405:"TxB Session Tests", assumption
-/// `failed-session-number-stays`). The shape: a sequence of the session company that existed before the session, with no
-/// step of the starter open; a Next after a write of the transaction the error then rolls back.
+/// numbers it took with `NumberSequence.Next` or `Range`. When the session then fails they stay taken, while its rows are
+/// gone: S05, S06 and S07 of BgSessionBoundaries.al (corpus-pr2405:"TxB Session Tests", assumption
+/// `failed-session-number-stays`), wherever the call stands among the session's writes and Commits. The shape: a sequence
+/// that existed before the session, with no step of the starter open.
 #[derive(Debug, Default)]
 pub(crate) struct BgNotes {
     /// The session called something whose end in a failed session no cell measured.
@@ -166,8 +166,10 @@ pub(crate) struct BgNotes {
     starter_step_open: bool,
     /// The sequences (company, name).
     taken: std::collections::BTreeSet<(String, String)>,
-    /// The session's counts of commits and rollbacks when it took them: one transaction.
-    taken_at: Option<(u64, u64)>,
+    /// [`Session::bg_other_rollbacks`] when the session took the first of them.
+    taken_at: Option<u64>,
+    /// The rollbacks of failed guarded `Codeunit.Run` calls: a number taken before or in one stays taken.
+    guarded_rollbacks: u64,
     /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
     /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     stopped_by_guarded_run: std::cell::Cell<bool>,
@@ -540,13 +542,13 @@ impl Session {
         // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
         // an empty one and every other kind are measured with a Record handed over only.
         let measured_record = plain_record || (no_record && (uncatchable_measured || e.bare_literal));
+        // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
+        // assumption for its error): after the first one only guarded runs rolled back, and the session's own end, which is
+        // a guarded run's too unless the error was `uncatchable`.
+        let numbers_stay = self.bg_numbers_stay(u64::from(uncatchable));
         let notes = std::mem::take(&mut self.background_notes);
         let measured_error = measured_error
             || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);
-        // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
-        // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
-        let now = (self.commits, self.rollbacks_made());
-        let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
         // Without a Record, the `Error` cells were read on fewer majors than the rest.
@@ -578,31 +580,47 @@ impl Session {
         }
         self.bg_write_check();
         let notes = &self.background_notes;
-        let now = (self.commits, self.rollbacks_made());
         let target = self.engine.target.as_ref();
         notes.call_measured
             && !notes.unmeasured
-            && notes.taken_at.is_none_or(|t| t == now)
+            && self.bg_numbers_stay(0)
             && self.bg_media_rollback_measured()
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target))
     }
 
-    /// `NumberSequence.Next` took a number from the sequence `key`. In the shape of [`BgNotes`] the call leaves the session
-    /// as measured as it was before it (`unmeasured_before`).
-    pub(crate) fn bg_next_taken(&mut self, key: &(String, String), unmeasured_before: bool) {
-        let at = (self.commits, self.rollbacks_made());
+    /// The NumberSequence call `method` on `key` gave its value. `Next` and `Range` take numbers, which stay taken, `Exists` and
+    /// `Current` change nothing: in the shape of [`BgNotes`] these four leave the session as measured as it was before the
+    /// call (`unmeasured_before`). An Insert, Restart or Delete is undone with the session's transaction: it stays unmeasured.
+    pub(crate) fn bg_sequence_called(&mut self, method: &str, key: &(String, String), unmeasured_before: bool) {
+        let takes = matches!(method, "Next" | "Range");
+        let at = self.bg_other_rollbacks();
         let notes = &mut self.background_notes;
-        // `has_uncommitted`: a write of the open transaction; a write of a kind no cell measures marks the session itself.
-        if self.background_session
-            && self.store.has_uncommitted()
-            && !notes.starter_step_open
-            && notes.taken_at.is_none_or(|t| t == at)
-            && key.0 == *self.cx.company
-        {
-            notes.taken.insert(key.clone());
-            notes.taken_at = Some(at);
-            notes.unmeasured = unmeasured_before;
+        if !self.background_session || notes.starter_step_open || !(takes || matches!(method, "Exists" | "Current")) {
+            return;
         }
+        if takes {
+            notes.taken.insert(key.clone());
+            notes.taken_at.get_or_insert(at);
+        }
+        notes.unmeasured = unmeasured_before;
+    }
+
+    /// The rollbacks so far that were not a failed guarded `Codeunit.Run`'s.
+    fn bg_other_rollbacks(&self) -> u64 {
+        self.rollbacks_made() - self.background_notes.guarded_rollbacks
+    }
+
+    /// A failed guarded `Codeunit.Run` rolled back ([`BgNotes::guarded_rollbacks`]).
+    pub(crate) fn bg_guarded_run_rolled_back(&mut self) {
+        if self.background_session {
+            self.background_notes.guarded_rollbacks += 1;
+        }
+    }
+
+    /// Whether the numbers the session took stay taken: of the rollbacks since the first, `own` were not a guarded run's.
+    fn bg_numbers_stay(&self, own: u64) -> bool {
+        let taken_at = self.background_notes.taken_at;
+        taken_at.is_none_or(|t| t + own == self.bg_other_rollbacks())
     }
 
     /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a
