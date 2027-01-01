@@ -49,7 +49,6 @@ mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
 pub use hostvalues::INSTALL_LEAD_MS;
-pub use install_facts::InstallFacts;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
