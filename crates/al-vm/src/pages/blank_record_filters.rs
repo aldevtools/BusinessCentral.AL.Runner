@@ -14,6 +14,16 @@ use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, RelationShape, UNPINNED_ERROR};
 use al_ir::FieldClass;
 
+/// The values a landing gave the blank record (`PageState::blank_filled_rec`), for `Page.GetRecord` after the page closed.
+#[derive(Clone, Debug)]
+pub(in crate::pages) struct LandedValues {
+    pub values: Vec<Value>,
+    /// The Rec holds them. `false`: nothing of the page can read them, so the Rec was left as main leaves it, blank.
+    pub on_rec: bool,
+    /// Main landed here too, so main read a Rec that is not blank.
+    pub main_lands: bool,
+}
+
 /// What the code of an error in the landing does to the open (corpus PR 3239 ErrorCodesUnderRunModal, ErrorCodesUnderPageRun,
 /// ErrorCodesOnATrappedPage).
 #[derive(Debug, PartialEq)]
@@ -175,6 +185,7 @@ impl Session {
         let as_main = main_lands && !own_code && self.stamps_as_main(st)?;
         let code_ran = own_code || self.landing_dispatches_a_body(st);
         let landed = self.land_on_new_line_staged(st, StampXRec::BlankRecord);
+        let mut unread = None;
         let held = match landed {
             Ok(Landing::Done) => {
                 let filled = !Self::same_values(&before, &rec.borrow().fields);
@@ -186,8 +197,8 @@ impl Session {
                 if !unseen {
                     assume(Assumption::BlankRecordKeyFilter);
                 } else if !main_lands {
-                    // Nothing of the page can read the values, so the test keeps main's Rec.
-                    rec.borrow_mut().fields = before.clone();
+                    // Nothing of the page can read the values, so the test keeps main's Rec; only GetRecord gives them.
+                    unread = Some(std::mem::replace(&mut rec.borrow_mut().fields, before.clone()));
                 }
                 false
             }
@@ -217,10 +228,14 @@ impl Session {
             }
             Err(other) => return Err(other),
         };
-        // Where main landed too, `page_get_record` keeps reading the values as before.
-        let now = rec.borrow().fields.clone();
-        if !main_lands && blank_before && !Self::same_values(&before, &now) {
-            st.borrow_mut().blank_filled_rec = Some(now.to_vec());
+        let on_rec = unread.is_none();
+        let values = unread.unwrap_or_else(|| rec.borrow().fields.clone());
+        if blank_before && !Self::same_values(&before, &values) {
+            st.borrow_mut().blank_filled_rec = Some(LandedValues {
+                values: values.to_vec(),
+                on_rec,
+                main_lands,
+            });
         }
         Ok(held)
     }

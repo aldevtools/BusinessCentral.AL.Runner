@@ -100,11 +100,7 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
             }
-            // The values of the filtered landing, where Rec still holds them and the page closed with OK (matrix cell
-            // Proc_AfterRunModal of corpus PR 3239's probe); after another close main's blank record stays.
-            let landed = st.borrow().blank_filled_rec.clone();
-            let ok = st.borrow().result.as_deref() == Some("OK");
-            if let Some(fields) = landed.filter(|l| ok && Self::same_values(&src.borrow().fields, l)) {
+            if let Some(fields) = self.landed_values(st, &src) {
                 assume(Assumption::BlankRecordKeyFilter);
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
@@ -164,7 +160,24 @@ impl Session {
         let filled = st.borrow().blank_filled_rec.clone();
         self.is_blank_row(src)
             || Self::empty_open_left_in(st, src)
-            || filled.is_some_and(|left| Self::same_values(&src.borrow().fields, &left))
+            || filled.is_some_and(|l| !l.main_lands && Self::same_values(&src.borrow().fields, &l.values))
+    }
+
+    /// The values of the filtered landing, where no code changed Rec since, after a RunModal that ended with OK: the test's OK,
+    /// `CurrPage.Close()` in an action or in OnNewRecord, a handler that leaves the page open, an error held before the OK
+    /// (probe of corpus PR 3239 on a local BC, six pages). A lookup does not land here, so main's answer stays. After `Page.Run` GetRecord gives the blank
+    /// record of a new page.
+    fn landed_values(&mut self, st: &St, src: &Rec) -> Option<Vec<Value>> {
+        let landed = st.borrow().blank_filled_rec.clone()?;
+        if st.borrow().result.as_deref() != Some("OK") {
+            return None;
+        }
+        let unchanged = if landed.on_rec {
+            Self::same_values(&src.borrow().fields, &landed.values)
+        } else {
+            self.is_blank_row(src)
+        };
+        unchanged.then_some(landed.values)
     }
 
     /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.

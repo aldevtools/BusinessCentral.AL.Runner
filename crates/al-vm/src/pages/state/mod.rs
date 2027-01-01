@@ -771,10 +771,10 @@ pub struct PageState {
     /// (`blank_record_filters.rs` `test_go_to_key`); false for a blank record of another origin (the row is gone). Private: read
     /// it with `blank_go_to_key_no()`; every `set_no_row` clears it.
     blank_go_to_key_no: bool,
-    /// The values `land_filtered_record` put on a Rec main left blank. `page_get_record` hands them back after OK and reads a
-    /// Rec that still holds them as main read the blank one after another close. `set_no_row(Off)` clears it (every open, and
-    /// a move to a row).
-    pub(in crate::pages) blank_filled_rec: Option<Vec<Value>>,
+    /// The values `land_filtered_record` gave a Rec that was blank before. `page_get_record` hands them back after the result
+    /// OK and reads a Rec that still holds them as main read the blank one after another close.
+    /// `set_no_row(Off)` clears it (every open, and a move to a row).
+    pub(in crate::pages) blank_filled_rec: Option<super::blank_record_filters::LandedValues>,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
