@@ -221,7 +221,7 @@ fn the_pin_is_required() {
 /// verdict for the id of an open area issue (review round 2, scenarios A and B) leave every issue open.
 #[test]
 fn an_aborted_run_or_a_contradicted_verdict_closes_no_issue() {
-    let contradicted ="assumption `p` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption: fix the \
+    let contradicted = "assumption `p` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption: fix the \
 code. Awaited test(s) that end otherwise than on real BC: \"PAGE X\"/One.\ncontradicted-by-pin p\n";
     for output in ["error: could not compile the awaited tests\n", contradicted] {
         let dir = tempfile::tempdir().unwrap();
