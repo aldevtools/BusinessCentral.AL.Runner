@@ -3,8 +3,8 @@
 //! By default every test codeunit starts with fresh single instances (ADR-066 amendment 12). A listed codeunit
 //! (`metrics/strict-order-codeunits.txt`) needs those the codeunits before it left, so its default-order run can fail
 //! or write other rows than on BC, and its reported outcome comes from a strict run. Its rows carry to every later
-//! codeunit under either order, so they must be the ones of BC's order (corpus:"LGH Read Disabled": its counters
-//! survive from codeunit to codeunit). The walk therefore runs such a link once more, with the single instances the
+//! codeunit under either order, so they must be the ones of BC's order, where the single instances survive from codeunit
+//! to codeunit (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft). The walk therefore runs such a link once more, with the single instances the
 //! listed links before it in its BC session left, and hands on what that run left. The first run stays its
 //! default-order outcome. Entry: `ListedSingles::again`.
 
@@ -49,8 +49,18 @@ impl ListedSingles {
         Some(out)
     }
 
-    /// A listed link is not run: what it would leave is not known, so the next one starts fresh (`starts_fresh`).
-    pub(super) fn not_run(&mut self) {
+    /// `ran` is the run whose state the listed link hands on. Its single instances are BC's only when every test passed;
+    /// otherwise the next listed link starts fresh.
+    pub(super) fn keep_passed(&mut self, ran: &UnitResult) {
+        let passed = matches!(&ran.result, Ok(done) if done.0.iter().all(|(_, o)| *o == Outcome::Pass));
+        if !passed || super::strict_walk::stops_session(ran) {
+            self.forget();
+        }
+    }
+
+    /// A listed link is not run, or read what the links before it left unknown: what it leaves is not known, so the
+    /// next one starts fresh.
+    pub(super) fn forget(&mut self) {
         self.0 = None;
     }
 }

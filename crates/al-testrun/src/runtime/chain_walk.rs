@@ -16,6 +16,9 @@
 //! member of a BC session through `run::LANE_SINGLES` (`KeptSingles`; `starts_fresh`: a new suite or hub leg, a refused
 //! link or a member with a test refused mid-run starts fresh); `ChainReport::singles_kept` and `singles_read_carried`
 //! count for `--timings`.
+//!
+//! By default a link starts with fresh single instances. One that is listed for BC's order hands on what it leaves in
+//! that order (`listed_order.rs`).
 
 use super::carry_after::After;
 use super::corpus::observed_detail;
@@ -219,6 +222,7 @@ impl ChainWalk<'_> {
                             (left, stopped) = (again.1, again.2);
                             in_order = Some(again.0);
                         }
+                        listed_singles.keep_passed(in_order.as_ref().unwrap_or(&r));
                     }
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
@@ -277,6 +281,9 @@ impl ChainWalk<'_> {
                         // The run whose state is handed on.
                         let handed_on = in_order.as_ref().unwrap_or(&r);
                         known_run = handed_on.result.is_ok() && refusal(handed_on).is_none();
+                        if listed && !known_run {
+                            listed_singles.forget();
+                        }
                         called_sequences = (handed_on.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
@@ -303,7 +310,7 @@ impl ChainWalk<'_> {
                 Link::Discovery(p) => self.discover(si, &p, &mut taint, report),
                 Link::Refused(oi, why) => {
                     if self.listed.contains(&(si, id)) {
-                        listed_singles.not_run();
+                        listed_singles.forget();
                     }
                     if self.sequential {
                         // `KeptSingles::enter(None)` dropped the single instances the session held (review finding 1).

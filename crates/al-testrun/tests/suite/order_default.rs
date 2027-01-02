@@ -420,8 +420,9 @@ fn strict_after_runs_the_listed_codeunits_again_over_the_same_compile() {
     assert_eq!(rt.phases.compiles, 1);
 }
 
-/// Three codeunits under RequiredTestIsolation = Disabled, the shape of corpus:"LGH Read Disabled": the second needs
-/// the single instance the first left and commits a row that shows what it read; the third reads the row.
+/// Three codeunits under RequiredTestIsolation = Disabled: the second needs the single instance the first left
+/// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft) and commits a row that shows what it read; the
+/// third reads the row.
 const DISABLED_LINKS: &str = r#"
 table 60490 "Order Link Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
 codeunit 60491 "Order Link Setter"
@@ -458,6 +459,10 @@ codeunit 60493 "Order Link After"
 "#;
 
 fn run_links(listed: &[u32]) -> CorpusRuntime {
+    run_listed(DISABLED_LINKS, listed)
+}
+
+fn run_listed(src: &str, listed: &[u32]) -> CorpusRuntime {
     let opts = RunOptions {
         required_isolation: true,
         strict_after: Some(al_testrun::runtime::StrictAfter {
@@ -466,13 +471,13 @@ fn run_links(listed: &[u32]) -> CorpusRuntime {
         }),
         ..Default::default()
     };
-    run(DISABLED_LINKS, &opts)
+    run(src, &opts)
 }
 
 /// A listed codeunit under RequiredTestIsolation = Disabled hands on what it leaves in BC's order, not what it leaves
-/// with fresh single instances: the default order's failure is no failure on BC (corpus:"LGH Read Disabled"), so the
-/// later codeunits read its rows. Its default-order outcome stays the one with fresh single instances (ADR-070
-/// decision 5 compares it with the strict one).
+/// with fresh single instances: the default order's failure is no failure on BC, so the later
+/// codeunits read its rows. Its default-order outcome stays the one with fresh single instances (ADR-070 decision 5
+/// compares it with the strict one).
 #[test]
 fn a_listed_disabled_codeunit_hands_on_what_it_leaves_in_bcs_order() {
     let rt = run_links(&[60491, 60492]);
@@ -497,6 +502,23 @@ fn a_disabled_codeunit_that_fails_in_the_listed_order_still_stops_the_later_read
         assert!(
             matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
             "{listed:?}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
+/// The single instances of a listed codeunit with a test that is refused while it runs (`Sleep(-1)`) or that fails are
+/// not known to be BC's. The listed codeunit after it starts fresh, as by default, so the rows it writes stop the later
+/// reader.
+#[test]
+fn a_listed_codeunit_that_did_not_pass_hands_no_single_instances_on() {
+    for body in ["Sleep(-1);", "Error('no');"] {
+        let second = format!("S.SetFlag('left'); end;\n    [Test] procedure LinkStops() begin {body} end;");
+        let src = DISABLED_LINKS.replacen("S.SetFlag('left'); end;", &second, 1);
+        let rt = run_listed(&src, &[60491, 60492]);
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "{body}: {:?}",
             result(&rt, "LinkAfter")
         );
     }
