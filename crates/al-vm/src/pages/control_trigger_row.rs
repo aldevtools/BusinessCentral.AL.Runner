@@ -628,7 +628,11 @@ impl Session {
         // and no cell has a drill-down that changes its rows (issue 13025). A Next or Previous without another row reads no
         // part on main.
         let part_unread = || last_row == LastRow::ByLast && !st.borrow().parts.is_empty();
-        if stays && !list && how == PageMethod::Last && (part_unread() || Self::route_not_measured(st, &self.page_rec(st))) {
+        if stays
+            && !list
+            && how == PageMethod::Last
+            && (part_unread() || Self::route_not_measured(st, &self.page_rec(st)))
+        {
             self.let_go_of_changed_row(st)?;
             return Ok(None);
         }
