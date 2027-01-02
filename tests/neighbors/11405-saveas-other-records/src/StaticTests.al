@@ -593,7 +593,8 @@ codeunit 50321 "SOR Static Tests"
     begin
         Prepare('RefOther');
         BindSubscription(Subscriber);
-        Finish(Format(Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
+        asserterror Report.SaveAs(Report::"SOR Rdlc", '', ReportFormat::Xml, OutS, RecRef);
+        Finish('raised');
     end;
 
     [Test]

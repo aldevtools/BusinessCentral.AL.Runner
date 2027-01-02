@@ -66,7 +66,7 @@ impl Session {
             return Ok(());
         };
         let record = match call.record_ref {
-            Some(Value::Record(rec)) => plain_record(&rec.borrow()),
+            Some(Value::Record(rec)) => self.plain_record(&rec.borrow()),
             _ => false,
         };
         if !(record && report.is_some_and(|r| self.record_save_is_pinned(r, call))) {
@@ -82,15 +82,17 @@ impl Session {
     }
 
     /// [`Self::save_variant_argument`] on report variable `inst`: the request page's OnInit runs before the raise where nothing ran it
-    /// yet, also after CurrReport.Quit in OnInitReport, and the next start of the variable does not run it again. With SaveValues that
+    /// yet (an error it raises goes first), also after CurrReport.Quit in OnInitReport, and the next start of the variable does not run it again. With SaveValues that
     /// next start reads the stored values.
     pub(super) fn save_variant_on_variable(
         &mut self,
         inst: &Inst,
         schema: &Schema,
+        quit: bool,
         call: RecordSave<'_>,
     ) -> Result<(), Signal> {
-        let Err(error) = self.save_variant_argument(Some(schema.report()), call) else {
+        let (answer, marks) = assumptions::with_marks_apart(|| self.save_variant_argument(Some(schema.report()), call));
+        let Err(mut error) = answer else {
             return Ok(());
         };
         let same = |w: &std::rc::Weak<RefCell<Instance>>| w.as_ptr() == Rc::as_ptr(inst);
@@ -98,8 +100,19 @@ impl Session {
             || self.report.report_save_tried.iter().any(same)
             || self.request_page_init_done(inst);
         if !ran {
-            self.request_page_init_at_first_use(inst)?;
+            match self.request_page_init_at_first_use(inst) {
+                Err(Signal::Error(e)) if !quit && init_error_is_measured(&e) => error = Signal::Error(e),
+                Err(Signal::Error(_) | Signal::Unsupported(_)) if quit => return quit_not_pinned(),
+                // Not measured: the save ends as without this rule, in the error of the record or else in what the trigger raised.
+                Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
+                    let form = RefCall::VariableSaveAs;
+                    self.report_record_ref(inst, schema, call.record_ref, !call.parameters.is_empty(), form)?;
+                    return Err(end);
+                }
+                ran => ran?,
+            }
         }
+        assumptions::add_hit_bits(marks);
         Err(error)
     }
 
@@ -136,7 +149,8 @@ impl Session {
     }
 
     /// Whether a subscriber the test can see listens to an event of this save: for Xml BC raises SubstituteReport alone, and only for
-    /// the static form (an RDLC report's is raised before this, `save_as_raises_events`); for the other formats the layout events.
+    /// the static form; for the other formats the layout events. An RDLC report's SubstituteReport is raised before this
+    /// (`save_as_raises_events`), but with an empty RecordRef where BC hands over the table, so it counts as well.
     fn save_event_seen(&self, schema: &Schema, call: RecordSave<'_>) -> bool {
         let since = self.since(self.bound_at(), self.design_time_selection().is_some());
         if call.format != "Xml" {
@@ -144,7 +158,6 @@ impl Session {
             return (self.refuse_layout_event_subscribers(schema, "a save", &[], own, since)).is_err();
         }
         !call.by_variable
-            && schema.report().layout != ir::ReportLayout::Rdlc
             && !matches!(
                 self.render_event_subscriber(schema, "substitutereport", None, since),
                 Ok(None)
@@ -182,7 +195,7 @@ impl Session {
     /// statement form and held as the last error of the false answer
     /// (corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_RecordRef,
     /// corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_VariantOfRecordRef). It comes after OnInitReport and the request
-    /// page's OnInit, and before the parameters, the layout and the format are looked at. An error of OnInitReport goes first, and the
+    /// page's OnInit, and before the parameters, the layout and the format are looked at. An error of either trigger goes first, and the
     /// static form with its result used answers false for it (corpus-pr3288:"SRE SaveAs Record Edge Tests"). `quit`: OnInitReport of the report variable quit the report.
     pub(super) fn answer_table_not_read(
         &mut self,
@@ -192,11 +205,11 @@ impl Session {
         call: RecordSave<'_>,
         NotRead { table, marks }: NotRead,
     ) -> Result<Value, Signal> {
-        assumptions::add_hit_bits(marks);
         if !call.by_variable {
             quit = match self.report_init(inst) {
                 // Any other error, and the cancel of MaximumDatasetSize, is raised as in a save over a table the report reads.
                 Err(Signal::Error(e)) if call.result_used && init_error_is_measured(&e) => {
+                    assumptions::add_hit_bits(marks);
                     assumptions::assume(Assumption::SaveasRecordArgument);
                     return self.false_or_raise(e, true);
                 }
@@ -207,13 +220,27 @@ impl Session {
             self.report_mark_started(inst, Started::SaveAs);
         }
         if quit {
-            return self.quit_over_table_not_read(inst, schema);
+            let answer = self.quit_over_table_not_read(inst, schema)?;
+            assumptions::add_hit_bits(marks);
+            return Ok(answer);
         }
-        let plain = (call.record_ref.and_then(open_record_ref)).is_some_and(|view| plain_record(&view.borrow()));
+        let page_init = self.request_page_init_unshown(inst, schema);
+        let measured = |e: &Signal| matches!(e, Signal::Error(e) if init_error_is_measured(e));
+        if let Err(Signal::Error(_) | Signal::Unsupported(_)) = &page_init
+            && !page_init.as_ref().is_err_and(measured)
+        {
+            // Not measured: the save ends as it did when this trigger did not run.
+            return Err(self.report_no_data_item(schema, table));
+        }
+        assumptions::add_hit_bits(marks);
+        let plain = (call.record_ref.and_then(open_record_ref)).is_some_and(|view| self.plain_record(&view.borrow()));
         if !(plain && self.record_save_is_pinned(schema.report(), call)) {
             assumptions::assume(Assumption::SaveasRecordArgument);
         }
-        self.request_page_init_unshown(inst, schema)?;
+        match page_init {
+            Err(Signal::Error(e)) => return self.false_or_raise(e, call.result_used && !call.by_variable),
+            ran => ran?,
+        };
         match self.report_no_data_item(schema, table) {
             Signal::Error(e) => {
                 let german = || {
@@ -235,9 +262,20 @@ impl Session {
     /// CurrReport.Quit in OnInitReport ends such a save without an error, after the page's OnInit; its result is false
     /// (corpus-pr3288:"SRE SaveAs Record Edge Tests").
     pub(super) fn quit_over_table_not_read(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
+        match self.request_page_init_unshown(inst, schema) {
+            Err(Signal::Error(_) | Signal::Unsupported(_)) => return quit_not_pinned(),
+            ran => ran?,
+        };
         assumptions::assume(Assumption::SaveasRecordArgument);
-        self.request_page_init_unshown(inst, schema)?;
         Ok(Value::Boolean(false))
+    }
+
+    /// A record as the pinned calls hand it over: of an ordinary application table, without a filter, a mark or another view.
+    fn plain_record(&self, s: &al_builtins::value::RecordState) -> bool {
+        self.application_table(s.table as usize)
+            && crate::records::plain_view(s)
+            && s.filters.is_empty()
+            && s.marks.is_empty()
     }
 
     /// The report of a static call, none for a number no report has.
@@ -288,14 +326,15 @@ impl Session {
     }
 }
 
-/// The errors of OnInitReport the cells raise: `Error('text')` and a record that is not found.
-fn init_error_is_measured(e: &AlError) -> bool {
-    (save_trigger_error::literal_error(e) && !e.message.is_empty()) || e.code == "DB:RecordNotFound"
+/// A CurrReport.Quit in OnInitReport that no cell measures.
+pub(super) fn quit_not_pinned<T>() -> Result<T, Signal> {
+    unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)")
 }
 
-/// A record as the pinned calls hand it over: of a database table, without a filter, a mark or another view.
-fn plain_record(s: &al_builtins::value::RecordState) -> bool {
-    crate::records::plain_view(s) && s.filters.is_empty() && s.marks.is_empty()
+/// The errors the cells raise in OnInitReport and in the request page's OnInit: `Error` with and without a text, a missing record, a
+/// division by zero and TestField (corpus-pr3288:"SRE SaveAs Record Edge Tests").
+fn init_error_is_measured(e: &AlError) -> bool {
+    save_trigger_error::literal_error(e) || matches!(&*e.code, "DB:RecordNotFound" | "AL:DivideByZero" | "TestField")
 }
 
 /// The record of an open RecordRef.

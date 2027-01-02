@@ -137,6 +137,550 @@ codeunit 50324 "SOR Edge Tests"
     end;
 
     [Test]
+    procedure InitTestField_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('testfield');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitTestField_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('testfield');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure InitTestField_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('testfield');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitTestField_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('testfield');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure InitOverflow_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('overflow');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitOverflow_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('overflow');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure InitOverflow_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('overflow');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure InitOverflow_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('overflow');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageError_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageError_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageError_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageError_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page error');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageEmptyError_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page empty error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageEmptyError_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page empty error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageEmptyError_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page empty error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageEmptyError_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page empty error');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageRecordError_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page record error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageRecordError_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page record error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageRecordError_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page record error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageRecordError_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page record error');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page zero');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page zero');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page zero');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page zero');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageTestField_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page testfield');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageTestField_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page testfield');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageTestField_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page testfield');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageTestField_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page testfield');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageOverflow_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page overflow');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page overflow');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageOverflow_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page overflow');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page overflow');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageQuit_Pdf_RefOther_Static_Used()
+    begin
+        Prepare('page quit');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Pdf_RefOther_Static_Statement()
+    begin
+        Prepare('page quit');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageQuit_Pdf_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page quit');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Pdf_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page quit');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageError_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageError_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageError_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageError_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page error');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageEmptyError_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page empty error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageEmptyError_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page empty error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageEmptyError_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page empty error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageEmptyError_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page empty error');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageRecordError_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page record error');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageRecordError_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page record error');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageRecordError_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page record error');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageRecordError_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page record error');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page zero');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page zero');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page zero');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageZeroDivide_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page zero');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageTestField_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page testfield');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageTestField_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page testfield');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageTestField_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page testfield');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageTestField_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page testfield');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageOverflow_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page overflow');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page overflow');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageOverflow_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page overflow');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page overflow');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageQuit_Xml_VariantRecord_Static_Used()
+    begin
+        Prepare('page quit');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Xml_VariantRecord_Static_Statement()
+    begin
+        Prepare('page quit');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure PageQuit_Xml_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page quit');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Xml_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('page quit');
+        SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
     procedure InitEmptyError_Pdf_RefOther_Static_Used()
     begin
         Prepare('empty error');
@@ -550,6 +1094,74 @@ codeunit 50324 "SOR Edge Tests"
     begin
         Prepare('quit');
         SaveRpt.SaveAs('', ReportFormat::Xml, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_RefOther_Static_Used()
+    begin
+        Prepare('quit, page overflow');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_RefOther_Static_Statement()
+    begin
+        Prepare('quit, page overflow');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_RefOther_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('quit, page overflow');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_RefOther_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('quit, page overflow');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_VariantRecord_Static_Used()
+    begin
+        Prepare('quit, page overflow');
+        Finish(Format(Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_VariantRecord_Static_Statement()
+    begin
+        Prepare('quit, page overflow');
+        Report.SaveAs(Report::"SOR Init", '', ReportFormat::Pdf, OutS, V);
+        Finish('returned');
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_VariantRecord_Variable_Used()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('quit, page overflow');
+        Finish(Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure Quit_PageOverflow_VariantRecord_Variable_Statement()
+    var
+        SaveRpt: Report "SOR Init";
+    begin
+        Prepare('quit, page overflow');
+        SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V);
         Finish('returned');
     end;
 

@@ -60,11 +60,11 @@ codeunit 50304 "SOR Subscriber"
     EventSubscriberInstance = Manual;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
-    local procedure OnSubstitute()
+    local procedure OnSubstitute(RecordRef: RecordRef)
     var
         Log: Codeunit "SOR Log";
     begin
-        Log.Add('substitute');
+        Log.Add('substitute ' + Format(RecordRef.Number()));
     end;
 }
 

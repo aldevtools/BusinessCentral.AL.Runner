@@ -2253,7 +2253,7 @@ impl Session {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
-            self.save_variant_on_variable(&inst, &schema, save)?;
+            self.save_variant_on_variable(&inst, &schema, quit, save)?;
             // A SaveAs on a variable that already ran answers false (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout,
             // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable); with the answer dropped it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
@@ -2403,7 +2403,7 @@ impl Session {
             return self.quit_over_table_not_read(&inst, &schema);
         }
         if quit {
-            return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
+            return save_record_argument::quit_not_pinned();
         }
         if at == 0 {
             self.report_mark_started(&inst, Started::SaveAs);
