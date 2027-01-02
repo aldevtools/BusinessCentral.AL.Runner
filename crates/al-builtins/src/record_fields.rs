@@ -1,12 +1,14 @@
 //! A record's field buffer (`RecordState::fields`): the field values in the table's field order. Its length never changes
 //! after the record is made, so it reads and writes as a slice (`[Value]`), never as a growable vector.
 //!
-//! The buffer is copy-on-write (issue 8570): a fresh record of a table whose initial values are all plain values shares
-//! them (`Shared`) until something takes `&mut` to them, which copies them first. Every other buffer is `Owned`.
+//! The buffer is copy-on-write (issue 8570). Buffers of plain values ([`plain`]) share them until something takes `&mut` to
+//! one of them, which copies them first: a fresh record shares its table's initial values ([`Fields::shared`]), and a clone
+//! shares the buffer it was made from (a record handed by value, an xRec and a snapshot are mostly only read). A clone of a
+//! buffer with any other value is a deep copy.
 //!
-//! The one invariant: a `Shared` slice is never written and holds only plain values, never a value with identity or
-//! interior state (a Blob buffer, a RecordId, a List, ...). Al-vm `Session::initial_fields` is the only maker. So a Blob's
-//! holder count (`RecordState::blob_copies_of`, the `Arc::strong_count` rules) sees the same holders as with a copy.
+//! The one invariant: values with more than one holder are all plain, never a value with identity or interior state (a Blob
+//! buffer, a RecordId, a List, ...). So a Blob's holder count (`RecordState::blob_copies_of`, the `Arc::strong_count` rules)
+//! sees the same holders as with a copy.
 //!
 //! Values of the buffer may carry a mark ([`ValueMark`]): the assumption they rest on. Its one owner is al-vm
 //! `platform/assumed_value.rs` (the Field table's RelationFieldNo of a relation that names no field, issue 10396,
@@ -52,10 +54,35 @@ impl ValueMark {
     }
 }
 
+/// Whether `v` holds no state of its own beside its value, so a copy of it is as good as the value itself.
+#[inline]
+pub fn plain(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Null
+            | Value::Boolean(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Byte(_)
+            | Value::Char(_)
+            | Value::Text(_)
+            | Value::Code(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Duration(_)
+            | Value::Guid(_)
+            | Value::DateFormula(_)
+            | Value::Option(..)
+            | Value::Enum(..)
+    )
+}
+
 /// The field values of a record, in the table's field order.
-#[derive(Clone)]
 pub struct Fields {
-    values: Values,
+    /// More than one holder: shared, so all plain and read only (see the module text).
+    values: Rc<Vec<Value>>,
     /// The values that rest on an assumption, if any (see the module text).
     mark: Option<ValueMark>,
     /// The read that filled the buffer, when a walk under a lookup sort key rests on it ([`crate::key_walk`]). It goes with
@@ -63,19 +90,27 @@ pub struct Fields {
     read: ReadId,
 }
 
-#[derive(Clone)]
-enum Values {
-    /// A buffer of the record's own. Its clone is a deep copy.
-    Owned(Vec<Value>),
-    /// Values shared with other buffers, read only; the first mutable access copies them into `Owned`. Its clone shares.
-    Shared(Rc<[Value]>),
+impl Clone for Fields {
+    fn clone(&self) -> Fields {
+        let values = if self.is_shared() || self.iter().all(plain) {
+            Rc::clone(&self.values)
+        } else {
+            Rc::new(self.to_vec())
+        };
+        Fields {
+            values,
+            mark: self.mark,
+            read: self.read,
+        }
+    }
 }
 
 impl Fields {
     /// A buffer that shares `values` (a table's initial values, plain values only) until its first write.
-    pub fn shared(values: Rc<[Value]>) -> Fields {
+    pub fn shared(values: Rc<Vec<Value>>) -> Fields {
+        debug_assert!(values.iter().all(plain));
         Fields {
-            values: Values::Shared(values),
+            values,
             mark: None,
             read: ReadId::default(),
         }
@@ -94,15 +129,12 @@ impl Fields {
 
     /// Whether the buffer still shares its values with another (copied on the first write).
     pub fn is_shared(&self) -> bool {
-        matches!(self.values, Values::Shared(_))
+        Rc::strong_count(&self.values) > 1
     }
 
     /// The values as a vector of their own.
     pub fn into_vec(self) -> Vec<Value> {
-        match self.values {
-            Values::Owned(v) => v,
-            Values::Shared(rc) => rc.to_vec(),
-        }
+        Rc::unwrap_or_clone(self.values)
     }
 
     /// The values of the buffer that rest on an assumption, if any.
@@ -127,7 +159,7 @@ impl Default for Fields {
 impl From<Vec<Value>> for Fields {
     fn from(v: Vec<Value>) -> Fields {
         Fields {
-            values: Values::Owned(v),
+            values: Rc::new(v),
             mark: None,
             read: ReadId::default(),
         }
@@ -144,10 +176,7 @@ impl Deref for Fields {
     type Target = [Value];
     #[inline]
     fn deref(&self) -> &[Value] {
-        match &self.values {
-            Values::Owned(v) => v,
-            Values::Shared(rc) => rc,
-        }
+        &self.values
     }
 }
 
@@ -157,13 +186,7 @@ impl Deref for Fields {
 impl DerefMut for Fields {
     #[inline]
     fn deref_mut(&mut self) -> &mut [Value] {
-        if let Values::Shared(rc) = &self.values {
-            self.values = Values::Owned(rc.to_vec());
-        }
-        match &mut self.values {
-            Values::Owned(v) => v,
-            Values::Shared(_) => unreachable!("copied above"),
-        }
+        Rc::make_mut(&mut self.values).as_mut_slice()
     }
 }
 

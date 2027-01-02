@@ -435,6 +435,62 @@ fn backed() -> (MemStore, std::rc::Rc<ThreeRows>) {
     (MemStore::default().with_backing(b.clone()), b)
 }
 
+/// Two rows for company `C`, table 7, one with a key outside ASCII, of a backing that says who it is.
+struct Accented(u64);
+
+impl Backing for Accented {
+    fn company(&self) -> &str {
+        "C"
+    }
+    fn rows(&self, company: &str, object: u32) -> Option<Rows> {
+        let rows = vec![crate::contract::row("A", 1, 1), crate::contract::row("\u{c6}", 2, 1)];
+        (company == "C" && object == 7).then(|| Rows::from_rows(&crate::contract::table(), rows).ok())?
+    }
+    fn identity(&self) -> Option<(u64, u64)> {
+        Some((71, self.0))
+    }
+}
+
+/// A store over `Accented(identity)` after its first write to the table, and how many rows that write looked at to note
+/// their columns.
+fn first_write(identity: u64, drop_company: bool) -> (MemStore, u64) {
+    let (t, cx) = (crate::contract::table(), crate::contract::cx("C"));
+    let mut s = MemStore::default().with_backing(std::rc::Rc::new(Accented(identity)));
+    if drop_company {
+        s.drop_company("C");
+    }
+    let before = held_cols::HELD_ROWS.get();
+    s.insert(&cx, &t, crate::contract::row("B", 3, 1)).unwrap();
+    (s, held_cols::HELD_ROWS.get() - before)
+}
+
+/// The store after the first takes the noted columns without a look at the rows; a dropped company notes none.
+#[test]
+fn the_columns_of_backed_rows_are_noted_once_per_backing() {
+    let (first, looked) = first_write(1, false);
+    assert_eq!((first.accent_cols.get(&7).map(Vec::len), looked), (Some(1), 2));
+    let (second, looked) = first_write(1, false);
+    assert_eq!((&second.accent_cols, looked), (&first.accent_cols, 0));
+    assert_eq!(second.unknown_cols, first.unknown_cols);
+    let (dropped, looked) = first_write(1, true);
+    assert_eq!((dropped.accent_cols.len(), looked), (0, 0));
+}
+
+/// The notes do not grow with the number of backings a thread sees: the ones used last stay.
+#[test]
+fn the_columns_of_the_backings_used_last_are_kept() {
+    let kept = held_cols::BACKINGS_KEPT as u64;
+    for identity in 1..=kept {
+        first_write(identity, false);
+    }
+    assert_eq!(first_write(1, false).1, 0, "still kept, and now used last");
+    first_write(kept + 1, false);
+    assert_eq!(held_cols::BACKED_COLS.with_borrow(Vec::len), kept as usize);
+    assert_eq!(first_write(1, false).1, 0);
+    let (again, looked) = first_write(2, false);
+    assert_eq!((again.accent_cols.get(&7).map(Vec::len), looked), (Some(1), 2));
+}
+
 #[test]
 fn a_table_nothing_wrote_to_reads_the_backing_rows() {
     let (s, _) = backed();

@@ -2427,8 +2427,8 @@ impl Value {
             RtType::Decimal => Value::Decimal(Decimal::ZERO),
             RtType::Byte => Value::Byte(0),
             RtType::Char => Value::Char(0),
-            RtType::Text(_) => Value::Text(String::new().into()),
-            RtType::Code(_) => Value::Code(String::new().into()),
+            RtType::Text(_) => Value::Text(crate::text::Txt::default()),
+            RtType::Code(_) => Value::Code(crate::text::Txt::default()),
             RtType::Date => Value::Date(0, false),
             RtType::Time => Value::Time(0),
             RtType::DateTime => Value::DateTime(0),
@@ -2474,62 +2474,59 @@ impl Value {
 
     /// AL's dynamic type tests (`Variant.IsInteger`, ...).
     pub fn is(&self, kind: &str) -> bool {
-        let k = kind.to_ascii_lowercase();
+        // The names below are lowercase; compared without a copy of `kind`, since every event argument asks (al-vm `raise`).
+        let k = |name: &str| kind.eq_ignore_ascii_case(name);
         match self {
             Value::Null => false,
-            Value::Boolean(_) => k == "boolean",
-            Value::Integer(_) => k == "integer",
-            Value::BigInteger(_) => k == "biginteger",
-            Value::Decimal(_) => k == "decimal",
-            Value::Byte(_) => k == "byte",
-            Value::Char(_) => k == "char",
-            Value::Text(_) => k == "text",
-            Value::TextConst(..) => k == "textconstant",
-            Value::Code(_) => k == "code",
-            Value::Date(..) => k == "date",
-            Value::Time(_) => k == "time",
-            Value::DateTime(_) => k == "datetime",
-            Value::Duration(_) => k == "duration",
-            Value::Guid(_) => k == "guid",
-            Value::DateFormula(_) => k == "dateformula",
+            Value::Boolean(_) => k("boolean"),
+            Value::Integer(_) => k("integer"),
+            Value::BigInteger(_) => k("biginteger"),
+            Value::Decimal(_) => k("decimal"),
+            Value::Byte(_) => k("byte"),
+            Value::Char(_) => k("char"),
+            Value::Text(_) => k("text"),
+            Value::TextConst(..) => k("textconstant"),
+            Value::Code(_) => k("code"),
+            Value::Date(..) => k("date"),
+            Value::Time(_) => k("time"),
+            Value::DateTime(_) => k("datetime"),
+            Value::Duration(_) => k("duration"),
+            Value::Guid(_) => k("guid"),
+            Value::DateFormula(_) => k("dateformula"),
             // An enum in a Variant reports IsOption: corpus:"Test Variant Extended"/Variant_IsOption_ReturnsTrue_WhenAssignedEnum.
             // A platform enum is its own type there, not an option (corpus:"LT P89 Is Enums A").
             Value::Option(_, members) => match crate::sysenum::kind_of(members) {
-                Some(kind) => k == kind,
-                None => k == "option",
+                Some(enum_kind) => k(enum_kind),
+                None => k("option"),
             },
-            Value::Enum(..) => k == "option",
+            Value::Enum(..) => k("option"),
             Value::CaptionedOption(c) => c.members_value().is(kind),
-            Value::List(_) => k == "list",
-            Value::Dictionary(_) => k == "dictionary",
+            Value::List(_) => k("list"),
+            Value::Dictionary(_) => k("dictionary"),
             Value::Array(_) => false,
-            Value::Codeunit(_) => k == "codeunit",
-            Value::Library(n, _) => n.eq_ignore_ascii_case(&k),
-            Value::Record(_) => k == "record",
+            Value::Codeunit(_) => k("codeunit"),
+            Value::Library(n, _) => n.eq_ignore_ascii_case(kind),
+            Value::Record(_) => k("record"),
             Value::TestPage(_) | Value::TestControl(_) | Value::Query(_) => false,
             Value::Blob(_) => false,
-            Value::DotNet(_) => k == "dotnet",
+            Value::DotNet(_) => k("dotnet"),
             // Never reached: a read of an unknown column is refused before its value reaches a Variant.
             Value::Unknown(_) => false,
             // The type of the slot that held it: an Integer as Blob.Length returns it, a BigInteger or Decimal field or variable
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(n) => {
-                k == match n.ty {
-                    SqlType::Integer => "integer",
-                    SqlType::BigInteger => "biginteger",
-                    SqlType::Decimal => "decimal",
-                }
-            }
+            Value::PlaceholderSize(n) => k(match n.ty {
+                SqlType::Integer => "integer",
+                SqlType::BigInteger => "biginteger",
+                SqlType::Decimal => "decimal",
+            }),
             // A BigInteger (corpus:"LT BL Sql Counters"/Counters_Type).
-            Value::SqlCount(c) => {
-                k == match c.ty {
-                    SqlType::Integer => "integer",
-                    SqlType::BigInteger => "biginteger",
-                    SqlType::Decimal => "decimal",
-                }
-            }
+            Value::SqlCount(c) => k(match c.ty {
+                SqlType::Integer => "integer",
+                SqlType::BigInteger => "biginteger",
+                SqlType::Decimal => "decimal",
+            }),
         }
     }
 }
@@ -2537,6 +2534,14 @@ impl Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_type_test_takes_its_name_in_any_case() {
+        let text = Value::Text(crate::text::Txt::default());
+        for name in ["text", "Text", "TEXT"] {
+            assert!(text.is(name) && !Value::Integer(1).is(name));
+        }
+    }
 
     #[test]
     fn defaults() {

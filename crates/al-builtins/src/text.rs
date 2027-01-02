@@ -457,9 +457,12 @@ impl fmt::Debug for Txt {
     }
 }
 
+/// The empty text: every one shares a buffer per thread (copied on its first write), since each call makes one per text
+/// variable.
 impl Default for Txt {
     fn default() -> Txt {
-        Txt::new(String::new())
+        thread_local!(static EMPTY: Txt = Txt::new(String::new()));
+        EMPTY.try_with(Txt::clone).unwrap_or_else(|_| Txt::new(String::new()))
     }
 }
 
@@ -576,6 +579,15 @@ mod tests {
     #[test]
     fn marks_are_not_ascii() {
         assert!(crate::native::TEXT_MARKS.iter().all(|m| !m.is_ascii()));
+    }
+
+    /// Empty texts share one buffer until a write, which reaches only the text it is made on.
+    #[test]
+    fn a_write_to_an_empty_text_leaves_the_others_empty() {
+        let (mut a, b) = (Txt::default(), Txt::default());
+        assert!(Txt::ptr_eq(&a, &b));
+        a.make_mut().push('x');
+        assert_eq!((a.as_str(), b.as_str(), Txt::default().as_str()), ("x", "", ""));
     }
 
     /// Whatever is known of the two parts, the joined text and its remembered flags are those of the text made at once.

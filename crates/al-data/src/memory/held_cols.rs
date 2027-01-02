@@ -24,6 +24,18 @@ fn unread(v: &Value) -> Option<String> {
     }
 }
 
+/// How many backings [`BACKED_COLS`] keeps the columns of: a long-lived process may see many, a session reads one.
+pub(super) const BACKINGS_KEPT: usize = 4;
+
+/// Per table (the company whose rows they are, the table's object index), the columns its backed rows hold unknown and those
+/// with a text outside ASCII.
+type HeldCols = std::collections::HashMap<(std::sync::Arc<str>, u32), [Vec<usize>; 2]>;
+
+thread_local! {
+    /// The held columns of the rows of the backings used last ([`Backing::identity`]), the latest first.
+    pub(super) static BACKED_COLS: std::cell::RefCell<Vec<((u64, u64), HeldCols)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl MemStore {
     /// A read that filters on, or orders by, a column a stored row holds unknown (a copy of a platform row) or holding a
     /// placeholder's size ([`unread`]) is refused: whether that row passes, or where it sorts, is not known. So is a filter whose
@@ -214,7 +226,48 @@ impl MemStore {
     /// write of each (read back from exported rows, or copied from the backing by the first write to a backed table).
     pub(super) fn note_held_rows(&mut self, object: u32, table: &Table) {
         for (_, row) in table.iter() {
+            #[cfg(test)]
+            HELD_ROWS.set(HELD_ROWS.get() + 1);
             self.note_held_in(object, row);
+        }
+    }
+
+    /// [`MemStore::note_held_rows`] for `table`, the backing's rows of table `object` in `company`. Every session's first write
+    /// to a backed table comes here with the same rows, so what one pass over them found is kept ([`BACKED_COLS`]).
+    pub(super) fn note_backed_rows(&mut self, company: &str, object: u32, table: &Table) {
+        // A dropped company offers no rows under the key of the rows it had.
+        if table.is_empty() {
+            return;
+        }
+        let Some(identity) = self.backing.as_ref().and_then(|b| b.identity()) else {
+            return self.note_held_rows(object, table);
+        };
+        let source = self.copy_source(company);
+        let [unknown, accent] = BACKED_COLS.with_borrow_mut(|kept| {
+            match kept.iter().position(|(id, _)| *id == identity) {
+                Some(i) => kept[..=i].rotate_right(1),
+                None => {
+                    kept.insert(0, (identity, Default::default()));
+                    kept.truncate(BACKINGS_KEPT);
+                }
+            }
+            let cols = kept[0].1.entry((source, object)).or_insert_with(|| {
+                let mut alone = MemStore::default();
+                alone.note_held_rows(object, table);
+                [&mut alone.unknown_cols, &mut alone.accent_cols].map(|m| m.remove(&object).unwrap_or_default())
+            });
+            cols.clone()
+        });
+        for (map, cols) in [(&mut self.unknown_cols, unknown), (&mut self.accent_cols, accent)] {
+            if cols.is_empty() {
+                continue;
+            }
+            let held = map.entry(object).or_default();
+            for i in cols {
+                if !held.contains(&i) {
+                    held.push(i);
+                }
+            }
         }
     }
 
@@ -269,6 +322,8 @@ pub(super) struct ModifyRun {
 
 #[cfg(test)]
 thread_local! {
+    /// How many rows [`MemStore::note_held_rows`] looked at on this thread.
+    pub(super) static HELD_ROWS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// How many rows [`MemStore::collation_read`] looked at on this thread.
     pub(super) static COLLATION_ROWS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
