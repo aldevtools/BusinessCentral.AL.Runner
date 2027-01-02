@@ -22,3 +22,27 @@ subscriber instance	manual, bound	corpus-pr3298:"VE One Char Name Tests"/Validat
 subscriber instance	static	corpus-pr3308:"VE One Char Other App Tests"/Validate_SubscribersWithCurrFieldNo_OneCharacterRaisesNoEvents
 record	not temporary	corpus-pr3308:"VE One Char Other App Tests"/Validate_SubscribersWithCurrFieldNo_OneCharacterRaisesNoEvents
 record	temporary	corpus-pr3308:"VE One Char Other App Tests"/TemporaryAndNoValue_OneCharacterRaisesNoEvents
+field type	Boolean	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Decimal	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	BigInteger	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Text	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Date	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Time	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	DateTime	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Option	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Enum	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Guid	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	RecordId	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	Duration	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field type	DateFormula	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+name character	digit	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+name character	percent sign	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFieldsOfEveryType_RaiseNoEvents
+field class	Normal	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+field class	Sum FlowField	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+field class	Count FlowField	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+field class	Lookup FlowField	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+field class	whole-number Sum FlowField	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+field class	FlowFilter	corpus-pr3308:"VE One Char Other App Tests"/OneCharacterFlowFields_RaiseNoEvents
+route	filled from a page filter on a new row	corpus-pr3308:"VE One Char Other App Tests"/PlatformValidation_OneCharacterRaisesNoEvents
+route	filled from a part link	corpus-pr3308:"VE One Char Other App Tests"/PlatformValidation_OneCharacterRaisesNoEvents
+route	XmlPort import with OnAfterAssignField into a field with a TableRelation	corpus-pr3308:"VE One Char Other App Tests"/PlatformValidation_OneCharacterRaisesNoEvents

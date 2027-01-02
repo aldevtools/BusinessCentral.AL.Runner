@@ -9,3 +9,4 @@ route	rule
 subscriber parameters	rule
 subscriber instance	rule
 record	rule
+field class	rule
