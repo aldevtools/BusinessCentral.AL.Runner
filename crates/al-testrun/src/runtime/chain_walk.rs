@@ -19,6 +19,7 @@
 
 use super::carry_after::After;
 use super::corpus::observed_detail;
+use super::listed_order::ListedSingles;
 use super::not_run_link::not_run_link;
 use super::*;
 
@@ -54,6 +55,8 @@ pub(super) struct ChainWalk<'a> {
     /// The sequential walk's runner 130450 codeunits whose place against some hub-leg writers is not pinned
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
+    /// The codeunits (suite, id) that hand on what they leave in BC's order (`listed_order.rs`); none when `sequential`.
+    pub listed: &'a std::collections::BTreeSet<(usize, u32)>,
 }
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
@@ -144,6 +147,7 @@ impl ChainWalk<'_> {
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();
+        let mut listed_singles = ListedSingles::default();
         // Sequential: the first member that stopped the session (a test refused while it ran, a time-limit stop, a codeunit
         // not run as a whole); every later member is flagged (ADR-083, `strict_walk::Stopped`).
         let mut taint = super::strict_walk::Stopped::default();
@@ -201,15 +205,21 @@ impl ChainWalk<'_> {
                         details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
                     };
                     let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
-                    // The walk's own run counts as a running codeunit (ADR-066 amendment 10): its growth is the cost of
-                    // a thread. The walk's thread never ends for memory.
-                    let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
-                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
-                    let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
-                    drop(running);
-                    let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
-                    let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
+                    let listed = self.listed.contains(&(si, id));
+                    if listed {
+                        ListedSingles::start_fresh();
+                    }
+                    let (mut r, mut left, mut stopped) = self.run_link(start, &u, trace);
+                    // A listed codeunit hands on what it leaves in BC's order (`listed_order.rs`).
+                    let mut in_order = None;
+                    if listed {
+                        let run = || self.run_link(start, &u, None);
+                        if let Some(again) = listed_singles.again((si, units[k].hub_leg), run) {
+                            (left, stopped) = (again.1, again.2);
+                            in_order = Some(again.0);
+                        }
+                    }
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
                     if self.sequential {
                         let dropped = held && !super::strict_walk::singles_held();
@@ -257,12 +267,17 @@ impl ChainWalk<'_> {
                         // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
                         let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
                             .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let refused = super::carry_after::Refused::with_whole(
-                            after.refused(&r),
-                            after.login_only(&r).or(unpinned.as_ref()),
-                        );
-                        known_run = r.result.is_ok() && refused.is_none();
-                        called_sequences = (r.result.as_ref())
+                        let refusal = |r: &UnitResult| {
+                            super::carry_after::Refused::with_whole(
+                                after.refused(r),
+                                after.login_only(r).or(unpinned.as_ref()),
+                            )
+                        };
+                        let refused = refusal(&r);
+                        // The run whose state is handed on.
+                        let handed_on = in_order.as_ref().unwrap_or(&r);
+                        known_run = handed_on.result.is_ok() && refusal(handed_on).is_none();
+                        called_sequences = (handed_on.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
                             refused.apply(&mut done.0);
@@ -287,6 +302,9 @@ impl ChainWalk<'_> {
                 }
                 Link::Discovery(p) => self.discover(si, &p, &mut taint, report),
                 Link::Refused(oi, why) => {
+                    if self.listed.contains(&(si, id)) {
+                        listed_singles.not_run();
+                    }
                     if self.sequential {
                         // `KeptSingles::enter(None)` dropped the single instances the session held (review finding 1).
                         taint.note(&lowered.program.objects[oi].name, &why);
@@ -328,6 +346,28 @@ impl ChainWalk<'_> {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = None);
         }
         carried
+    }
+
+    /// Runs the link `u` from `start`: its result, what it left, and the writes of a run that stopped before its tests.
+    fn run_link(
+        &self,
+        start: Option<&al_vm::Baseline>,
+        u: &Unit,
+        trace: Option<&mut Observer>,
+    ) -> (
+        UnitResult,
+        Option<super::run::Carried>,
+        Option<super::not_run_link::StoppedSession>,
+    ) {
+        // The walk's own run counts as a running codeunit (ADR-066 amendment 10): its growth is the cost of a thread.
+        // The walk's thread never ends for memory.
+        let running = (!self.sequential).then(|| self.pool.enter());
+        super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
+        let r = run_unit(self.engine, self.lowered, start, u, trace, self.limit);
+        drop(running);
+        let left = super::run::CARRIED.with(|c| c.borrow_mut().take());
+        let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
+        (r, left, stopped)
     }
 
     /// Runs BcContainerHelper's discovery pass `p` of suite `si` from the walk's start and returns what it left
