@@ -40,7 +40,8 @@
 //! whose reach can see them (`seen_by_test` through `login::ask_test_reach`), and isolated storage is kept as they left it:
 //! a test that reads an entry they changed is flagged. Where what the earlier logins left is unsure, every read of a key
 //! the test codeunit has not written is refused, and the codeunit is not run where the login code can change more than
-//! isolated storage ([`PartnerLogin::made_from_unsure_storage`];al-vm `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points:
+//! isolated storage, nor where install code read isolated storage after one of the other logins
+//! ([`PartnerLogin::made_from_unsure_storage`]; al-vm `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points:
 //! `subscribers`, `steps`, `raise`, `PartnerLogin`.
 
 use crate::login::OwnEvent;

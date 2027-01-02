@@ -12,6 +12,10 @@
 //! A login subscriber of an app that installs among Microsoft's, before the partner apps, has no point there: the codeunit
 //! is not run.
 //!
+//! An unsure codeunit runs only where isolated storage is all the login code can change
+//! (`partner_login::changes_more_than_storage`). Install code then does the same after any number of logins up to its first
+//! read of a key, so the replay notes whether install code read one.
+//!
 //! Nothing of it reaches the run: the sessions and their data are the replay's own, the assumptions its install code takes are
 //! dropped, those of the logins are returned. What a login meets of an app installed later, and would not find on BC, is
 //! `login_later_apps.rs`.

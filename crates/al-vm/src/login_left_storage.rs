@@ -17,7 +17,8 @@
 //!   Otherwise it is unsure ([`Session::login_storage_is_unsure`]): an earlier login may have left any key, also one this
 //!   login never names, so every call that reads a key is refused, until the test codeunit writes that key itself. A
 //!   rollback or a test isolation may take such a write back: then the key is unsure again
-//!   ([`Session::forget_known_storage`]).
+//!   ([`Session::forget_known_storage`]). al-testrun runs such a codeunit only where the login code changes nothing but
+//!   isolated storage and no install code read it after a login (`partner_login::changes_more_than_storage`).
 //! - The same assumption covers two places where an entry the login wrote differs from a key the test wrote, changed by the
 //!   login or not: the hub's TestIsolation Function puts it back after a test ([`Session::put_back_login_storage`]), and a
 //!   page background task reads it as stored, behind no lock ([`Session::worker_reads_login_storage`]).
