@@ -250,6 +250,42 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// The value of argument `i` of the builtin `id`, as `builtin_value_arg` gives it; a value that is a Variant when the code
+    /// runs, passed as the fill of `PadLeft` or `PadRight`, is converted here: a `Variant` (`al_builtins::conv::AS_PAD_FILL`), and the `Value`,
+    /// `GetRangeMin` or `GetRangeMax` of a FieldRef, which the checker types as Unknown (`AS_PAD_FIELD_FILL`).
+    /// A record's `GetRangeMin` and `GetRangeMax` are not in that list: BC types them as the field and does not compile a
+    /// Text or Code bound here (AL0133, also for a length of 1; seen in a standalone app, a corpus case cannot hold it).
+    pub(super) fn pad_fill_arg(&mut self, id: &str, i: usize, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
+        let value = self.builtin_value_arg(a)?;
+        let fill = i == 1
+            && matches!(
+                id,
+                "Text.PadLeft#1"
+                    | "Text.PadRight#1"
+                    | "Label.PadLeft#1"
+                    | "Label.PadRight#1"
+                    | "TextConst.PadLeft#1"
+                    | "TextConst.PadRight#1"
+            );
+        if !fill {
+            return Ok(value);
+        }
+        let from_field = ["FieldRef.Value#1", "FieldRef.GetRangeMin#1", "FieldRef.GetRangeMax#1"]
+            .iter()
+            .any(|id| super::convert::is_builtin(&value, id));
+        let entry = if from_field {
+            al_builtins::conv::AS_PAD_FIELD_FILL
+        } else if matches!(self.ty_ref(a), Ty::Variant) {
+            al_builtins::conv::AS_PAD_FILL
+        } else {
+            return Ok(value);
+        };
+        match kind(&Ty::Char).and_then(al_builtins::conv::kind_code) {
+            Some(code) => into_call(value, code | entry),
+            None => Ok(value),
+        }
+    }
+
     /// `value`, of type Variant, on its way into the Text or Code `target` at a place whose rules `at` names
     /// (`conv::FROM_VARIABLE`, `INTO_FIELD`, `AT_ASSIGNMENT`, `BY_VALUE_ARGUMENT`).
     pub(super) fn variant_into_text(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
