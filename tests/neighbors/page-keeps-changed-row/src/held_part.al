@@ -1,5 +1,6 @@
 // The part of a Card on a held row at First and Last without another row (cells PSN_Edge_First, PSN_Edge_LastNN, PXN_Edge_First
 // and PXN_Edge_LastNN of corpus PR 3198). "NB HP Host" and "NB HP Closed" are the cells' Card. Every page after them flips one fact.
+// On every page the step reads the part as it does without a held row, also where BC leaves it unread (issue 13025).
 codeunit 50131 "NB HP Work"
 {
     SingleInstance = true;

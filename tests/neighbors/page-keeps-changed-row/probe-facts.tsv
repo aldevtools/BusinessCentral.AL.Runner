@@ -19,7 +19,7 @@ OnAfterGetCurrRecord	declared on a List	NOT MEASURED not served
 OnQueryClosePage	none	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 OnQueryClosePage	declared on a Card	corpus-pr3198:"LT CRN Tests"/CX_Last_NextEnd
 OnQueryClosePage	declared on a List that refuses the save	corpus-pr3198:"LT CRN Tests"/LR_GR3_Close
-parts	a Card with one unlinked ListPart	corpus-pr3198:"LT CRN Tests"/PRN_Edge_First
+parts	a Card with one unlinked ListPart	corpus-pr3198:"LT CRN Tests"/PSN_Edge_Next
 OnAfterGetRecord	declared	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
 OnAfterGetRecord	none	corpus-pr3164:"LT CR Control Row Tests"/P02_NoGetRec_DD_Modify_First
 source table temporary	yes	corpus-pr3164:"LT CR Control Row Tests"/P01_DD_Modify_First
