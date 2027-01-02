@@ -59,3 +59,16 @@ N12785 Cells::Validate_FilterToBlankOnMemo	ASSUMED run-object-create-onto-view (
 N12785 Cells::Validate_Reset	ASSUMED run-object-create-onto-view (corpus PR 3246)
 N12785 Cells::BlankHost_SameValueTypedAgain	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
 N12785 Cells::PlainPart_LastThenSet	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+# corpus PR 3246 ("RPM Create Part Card Write"): a test write into a CardPart FactBox of a Create page; every call the cells do not have refuses.
+N12785 Card Part Write::ReadWriteClose	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Card Part Write::WriteClose	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Card Part Write::WriteReadBack	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Card Part Write::HostFirstThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Card Part Write::HostKeyThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Card Part Write::ReadThenSavingWrite	REFUSED SaveRecord after a write into a CardPart FactBox
+N12785 Card Part Write::WriteThenPartAction	REFUSED Invoke after a write into a CardPart FactBox
+N12785 Card Part Write::WriteThenHostField	REFUSED SetValue after a write into a CardPart FactBox
+N12785 Card Part Write::WriteThenMove	REFUSED First after a write into a CardPart FactBox
+N12785 Card Part Write::WriteWithoutRow	REFUSED a part line inserted while its host is a new record whose link key is still blank
+N12785 Card Part Write::WriteOverBlankRowOnly	REFUSED a part line inserted while its host is a new record whose link key is still blank
+N12785 Card Part Write::StoredHostKept	ASSUMED ran-after-refused-step (order in the codeunit)
