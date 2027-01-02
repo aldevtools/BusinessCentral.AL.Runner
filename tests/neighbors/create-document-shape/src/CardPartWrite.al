@@ -1,5 +1,6 @@
-// A test write into a CardPart of a page opened with RunPageMode = Create. Such a write keeps main's answer (runner issue 13035);
-// a read of the part and a part action before the write follow the create rules, so those rows differ from main.
+// A test write into a CardPart of a page opened with RunPageMode = Create, and the part calls around it. The first move, write
+// or action on any part of a page that has a CardPart ends the create rules, so all these rows give main's answer (runner issue
+// 13035). After a step that only the create rules serve, the write refuses for the rest of the test method.
 table 54793 "N12785 CPRow"
 {
     fields { field(1; "No."; Code[10]) { } field(2; Name; Code[10]) { } }
@@ -56,6 +57,49 @@ page 54802 "N12785 CPContent"
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
 }
 
+table 54796 "N12785 CPLine"
+{
+    fields { field(1; "No."; Code[10]) { } field(2; "Line No."; Integer) { } field(3; Name; Code[10]) { } }
+    keys { key(PK; "No.", "Line No.") { } }
+}
+
+page 54803 "N12785 CPLines"
+{
+    PageType = ListPart;
+    SourceTable = "N12785 CPRow";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } field(Plain; Rec.Name) { } } } }
+}
+
+page 54804 "N12785 CPMany"
+{
+    PageType = ListPart;
+    SourceTable = "N12785 CPLine";
+    layout { area(Content) { repeater(R) { field(Plain; Rec.Name) { } } } }
+}
+
+// A list part, a CardPart and a part linked through the list part.
+page 54805 "N12785 CPThree"
+{
+    PageType = Document;
+    SourceTable = "N12785 CPDoc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Memo; Rec.Memo) { }
+            part(Lines; "N12785 CPLines") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "N12785 CPFact") { SubPageLink = "No." = field("Sell-to No."); }
+            part(Sub; "N12785 CPMany") { Provider = Lines; SubPageLink = "No." = field("No."); }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+
 page 54799 "N12785 CPLauncher"
 {
     PageType = Card;
@@ -67,6 +111,7 @@ page 54799 "N12785 CPLauncher"
         {
             action(NewDoc) { RunObject = page "N12785 CPDocument"; RunPageMode = Create; }
             action(NewContent) { RunObject = page "N12785 CPContent"; RunPageMode = Create; }
+            action(NewThree) { RunObject = page "N12785 CPThree"; RunPageMode = Create; }
         }
     }
 }
@@ -114,6 +159,22 @@ codeunit 54782 "N12785 Card Part Write"
         Launch.OpenView();
         P.Trap();
         Launch.NewContent.Invoke();
+    end;
+
+    local procedure OpenThree(var P: TestPage "N12785 CPThree")
+    var
+        L: Record "N12785 CPLine";
+        Launch: TestPage "N12785 CPLauncher";
+    begin
+        Rows(false, true);
+        L.DeleteAll();
+        L."No." := 'H2';
+        L.Name := 'L';
+        L.Insert();
+        Commit();
+        Launch.OpenView();
+        P.Trap();
+        Launch.NewThree.Invoke();
     end;
 
     // No row of the blank key; the host key and a host field are typed, then the part is written.
@@ -289,6 +350,93 @@ codeunit 54782 "N12785 Card Part Write"
         P.Memo.SetValue('M1');
         P.Info.Plain.SetValue('N1');
         P.Memo.SetValue('M2');
+        Error('no <%1>', State());
+    end;
+
+    [Test]
+    procedure PartActionThenWrite()
+    var
+        P: TestPage "N12785 CPDocument";
+    begin
+        Open(P, false, true);
+        P."No.".SetValue('A1');
+        P.Info.Act.Invoke();
+        P.Info.Plain.SetValue('N1');
+        P.Close();
+        Error('no <%1>', State());
+    end;
+
+    [Test]
+    procedure PartMoveThenWrite()
+    var
+        P: TestPage "N12785 CPDocument";
+        Found: Boolean;
+    begin
+        Open(P, false, true);
+        P."No.".SetValue('A1');
+        Found := P.Info.Last();
+        P.Info.Plain.SetValue('N1');
+        P.Close();
+        Error('no <%1 %2>', Found, State());
+    end;
+
+    [Test]
+    procedure ListWriteThenWrite()
+    var
+        P: TestPage "N12785 CPThree";
+    begin
+        OpenThree(P);
+        P."No.".SetValue('A1');
+        P.Lines.Plain.SetValue('N1');
+        P.Info.Plain.SetValue('N2');
+        P.Close();
+        Error('no <%1>', State());
+    end;
+
+    [Test]
+    procedure ListMoveThenClose()
+    var
+        P: TestPage "N12785 CPThree";
+        Found: Boolean;
+    begin
+        OpenThree(P);
+        P."No.".SetValue('A1');
+        Found := P.Lines.First();
+        P.Close();
+        Error('no <%1 %2>', Found, State());
+    end;
+
+    [Test]
+    procedure WriteThenProviderPartRead()
+    var
+        P: TestPage "N12785 CPThree";
+        Seen: Text;
+    begin
+        OpenThree(P);
+        P."No.".SetValue('A1');
+        P.Info.Plain.SetValue('N1');
+        Seen := P.Sub.Plain.Value();
+        P.Close();
+        Error('no <%1 %2>', Seen, State());
+    end;
+
+    // The first page closes over a row of the blank key. Opening the variable again is the step only the create rules serve.
+    [Test]
+    procedure BlankRowPageThenStoredHostWrite()
+    var
+        P: TestPage "N12785 CPDocument";
+        D: Record "N12785 CPDoc";
+    begin
+        Open(P, true, true);
+        P.Close();
+        D.DeleteAll();
+        D."No." := 'D1';
+        D."Sell-to No." := 'H2';
+        D.Insert();
+        Commit();
+        P.OpenEdit();
+        P.Info.Plain.SetValue('N1');
+        P.Close();
         Error('no <%1>', State());
     end;
 

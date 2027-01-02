@@ -337,7 +337,7 @@ impl Session {
         let filters = self.page_rec(st).borrow().filters.to_vec();
         st.borrow_mut().create_action_filters = Some(filters);
         if create == CreateOpen::WithAxes {
-            Self::note_create_step_refusal(st, CREATE_ONTO_REFUSAL);
+            self.note_create_step_refusal(CREATE_ONTO_REFUSAL);
         }
     }
 

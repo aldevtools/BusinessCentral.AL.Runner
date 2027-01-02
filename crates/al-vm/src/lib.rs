@@ -1801,6 +1801,7 @@ impl Session {
         self.full_get_rows.clear();
         self.report.init_language_set = false;
         self.pages.read_denial = None;
+        self.pages.create_step_refusal = None;
         // A test method starts with no permission set of its own assigned: the runner's mock step (131006 OnRun) and
         // its set step clear the assignment first; a test whose lowering was refused leaves none behind. The runner's
         // sets, which its set step assigned just before, stay (`runner_permission_sets`; the test runner calls this

@@ -112,7 +112,7 @@ impl Session {
         let Some(control) = control else { return Ok(false) };
         let card_write = writes && !self.is_list(child);
         if card_write {
-            Self::refuse_after_create_step(host)?;
+            self.refuse_after_create_step()?;
         }
         let open = {
             let h = host.borrow();

@@ -1328,7 +1328,7 @@ impl Session {
         false
     }
 
-    fn guard_blank_part_host_control(&self, c: &ControlRef, m: PageMethod, field_read: bool) -> Result<(), Signal> {
+    fn guard_blank_part_host_control(&mut self, c: &ControlRef, m: PageMethod, field_read: bool) -> Result<(), Signal> {
         let st = &c.page;
         // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (PartLineBeforeHostKey.al:
         // 2116 QH_BlankRows_ReadHostControl, :1939 QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it

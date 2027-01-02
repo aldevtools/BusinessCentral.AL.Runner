@@ -792,6 +792,9 @@ pub(crate) struct PageClients {
     pub(crate) opens_started: u64,
     /// The page open's read denial that is on its way out, if any (`pages/open/read_denial.rs`).
     pub(crate) read_denial: Option<crate::pages::PageOpenDenial>,
+    /// The refusal of the first step in this test method that a page of a Create action took and any other new host refuses
+    /// (`pages/create_refused_step.rs`).
+    pub(crate) create_step_refusal: Option<String>,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open
     /// (`PageState::opened_in_test_method`).
     pub(crate) test_methods_started: u32,

@@ -67,7 +67,7 @@ impl Session {
             s.blank_rows_noted = true;
             drop(s);
             if self.is_list_page(&host) {
-                Self::note_create_step_refusal(&host, super::create_refused_step::LIST_HOST_PART_ROWS);
+                self.note_create_step_refusal(super::create_refused_step::LIST_HOST_PART_ROWS);
             }
         }
         Ok(())
@@ -113,11 +113,12 @@ impl Session {
         self.leave_create(host, false)
     }
 
-    /// The test uses a part of `host`, unsaved or, for a write, stored: any call but a read (`part_read`). Every measured cell of such a call is on a
-    /// page whose parts are all lists (corpus-pr3192:"RPM Create Part Other Calls", corpus-pr3214:"RPM Create Part Typed Later").
-    /// On a page that also has another part the host is from this call on no page of a Create action, so a CardPart write that
-    /// follows finds the rows, the line and the host any other new host has. Not after a step such a host refuses: the page
-    /// keeps its rules, and the CardPart write refuses. `stores`: the call stores the host itself, which links the parts again.
+    /// The test uses a part of `host`, unsaved or, for a write, stored: any call but a read (`part_read`). Every measured cell
+    /// of such a call is on a page whose parts are all lists (corpus-pr3192:"RPM Create Part Other Calls",
+    /// corpus-pr3214:"RPM Create Part Typed Later"). On a page that also has another part the host is from this call on no page
+    /// of a Create action, so a CardPart write that follows finds the rows, the line and the host any other new host has. Not
+    /// after a step such a host refuses: the page keeps its rules, and the CardPart write refuses. `stores`: the call stores
+    /// the host itself, which links the parts again.
     pub(super) fn leave_create_at_part_use(
         &mut self,
         host: &St,
@@ -127,7 +128,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         let parts = host.borrow().parts.clone();
         if !writes && part_read(m)
-            || host.borrow().create_step_refusal.is_some()
+            || self.pages.create_step_refusal.is_some()
             || parts.iter().all(|(_, part)| self.is_list(part))
         {
             return Ok(false);
@@ -137,19 +138,16 @@ impl Session {
     }
 
     /// `host` is no page of a Create action any more. While it is not stored, and nothing was typed or `typed_too`, every part
-    /// that links the values the row started with goes back to the blank link.
+    /// that links the values the row started with goes back to the blank link. A part linked through another part keeps what it
+    /// shows when the host is stored, so a page with such a part links again after the test typed too.
     fn leave_create(&mut self, host: &St, typed_too: bool) -> Result<(), Signal> {
-        let (rows, untouched, relink, parts) = {
+        let (rows, unsaved, untouched, parts) = {
             let h = host.borrow();
             let unsaved = super::new_row_links::unsaved_host(&h);
-            let untouched = unsaved && !h.dirty;
-            (
-                h.blank_key_rows,
-                untouched,
-                untouched || unsaved && typed_too,
-                h.parts.clone(),
-            )
+            (h.blank_key_rows, unsaved, unsaved && !h.dirty, h.parts.clone())
         };
+        let typed_too = typed_too || parts.iter().any(|(c, _)| self.part_provider(host, *c).is_some());
+        let relink = untouched || unsaved && typed_too;
         // A part linked through another part follows it, so it comes after those.
         let (mut linked, mut provided) = (Vec::new(), Vec::new());
         for (control, part) in parts {

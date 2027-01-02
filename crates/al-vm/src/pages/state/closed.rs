@@ -325,7 +325,6 @@ closed_check! {
     created_row_key: created_row_key.is_none(),
     blank_key_rows: untouched(blank_key_rows),
     blank_rows_noted: !*blank_rows_noted,
-    create_step_refusal: create_step_refusal.is_none(),
     typed_on_created_row: typed_on_created_row.is_empty(),
     retyped_on_created_row: !*retyped_on_created_row,
     write_into_blank_link: !*write_into_blank_link,

@@ -1274,8 +1274,6 @@ pub struct PageState {
     pub blank_key_rows: crate::pages::create_blank_key_rows::BlankKeyRows,
     /// Such rows and no part read since: it stays set after the host is stored (`refuse_blank_key_host_retyped`).
     pub blank_rows_noted: bool,
-    /// The refusal of the first step such a page took that any other new host refuses (`create_refused_step.rs`).
-    pub create_step_refusal: Option<String>,
     /// What the test typed into fields of the row a Create action started, the last value of each (`action_save.rs`
     /// `note_typed_on_created_row`).
     pub typed_on_created_row: Vec<(usize, Value)>,

@@ -1862,7 +1862,6 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.created_row_key = None;
     s.blank_key_rows = Default::default();
     s.blank_rows_noted = false;
-    s.create_step_refusal = None;
     s.typed_on_created_row.clear();
     s.retyped_on_created_row = false;
     s.part_accessed = false;
