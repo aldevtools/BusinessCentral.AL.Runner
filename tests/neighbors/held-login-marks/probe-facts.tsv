@@ -19,3 +19,7 @@ work of the asking codeunit	rolled back	NOT MEASURED no cell rolls the ask back
 setup subscriber bound or unbound since	no	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
 setup subscriber bound or unbound since	bound	NOT MEASURED no cell binds or unbinds between
 setup subscriber bound or unbound since	unbound	NOT MEASURED no cell binds or unbinds between
+company of the asking write	own	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+company of the asking write	other	NOT MEASURED no cell asks first through ChangeCompany
+company of the later write	own	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+company of the later write	other	corpus:"LT AZ Event Tests"/GlobalTriggerSetup_SecondCompany

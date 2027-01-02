@@ -7,3 +7,5 @@ earlier ask	cells	answered
 isolation of the asking codeunit	cells	Disabled
 work of the asking codeunit	cells	committed
 setup subscriber bound or unbound since	cells	no
+company of the asking write	cells	own
+company of the later write	rule
