@@ -2,9 +2,12 @@
 NB RFW Walk Tests::Walk_OneWindowAndClose	ASSUMED part-refill-walk-and-first-row corpus PR 2926
 NB RFW Walk Tests::FewRows_Previous	ASSUMED part-refill-walk-and-first-row corpus PR 2926
 NB RFW Walk Tests::FewRows_QuietHost	ASSUMED part-refill-walk-and-first-row corpus PR 2926
-NB RFW Walk Tests::Walk_SecondWindow	REFUSED Previous() after Previous on the top row a refilled part held read one window above it
-NB RFW Walk Tests::Walk_ThenFirst	REFUSED First() after Previous on the top row a refilled part held read one window above it
-NB RFW Walk Tests::Walk_ThenLast	REFUSED Last() after Previous on the top row a refilled part held read one window above it
-NB RFW Walk Tests::Walk_ThenNextToTheEnd	REFUSED Next() after Previous on the top row a refilled part held read one window above it
-NB RFW Walk Tests::Walk_20RowsAbove	REFUSED Previous() after Previous on the top row a refilled part held read one window above it
-NB RFW Walk Tests::Walk_21RowsAbove	REFUSED Previous() after Previous on the top row a refilled part held read one window above it
+NB RFW Walk Tests::Walk_SecondWindow	ASSUMED part-refill-walk-and-first-row corpus PR 3228
+NB RFW Walk Tests::Walk_ThenFirst	ASSUMED part-refill-walk-and-first-row,ran-after-refused-step corpus PR 3228
+NB RFW Walk Tests::Walk_ThenLast	ASSUMED part-refill-walk-and-first-row,ran-after-refused-step corpus PR 3228
+NB RFW Walk Tests::Walk_ThenNextToTheEnd	ASSUMED list-next-onto-last-held-row-reads-on,part-refill-walk-and-first-row,ran-after-refused-step corpus PR 3228
+NB RFW Walk Tests::Walk_20RowsAbove	ASSUMED part-refill-walk-and-first-row corpus PR 3228
+NB RFW Walk Tests::Walk_21RowsAbove	ASSUMED part-refill-walk-and-first-row corpus PR 3228
+NB RFW Walk Tests::Walk_CloseTriggerHost	ASSUMED part-refill-walk-and-first-row corpus PR 3228
+NB RFW Walk Tests::Walk_NoRefill_OpenOnly	ASSUMED part-refill-walk-and-first-row corpus PR 3228
+NB RFW Walk Tests::Walk_OpenEdit	ASSUMED part-refill-walk-and-first-row corpus PR 3228

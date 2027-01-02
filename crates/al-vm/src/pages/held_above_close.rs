@@ -46,6 +46,31 @@ impl Session {
     /// The close code of the tree of `st`, the list Previous moved on (or is to move on): `None`, `Measured` (and the assumption
     /// marked), or refused when a page of the tree runs close code in a shape no cell measures (the module header).
     pub(super) fn close_code_around_previous_on_top_row(&mut self, st: &St) -> Result<CloseCode, Signal> {
+        // The walk over the rows above a part's window is measured under OpenEdit too (corpus PR 3228 `HostTriggers_OpenEdit_*`,
+        // `PartTrigger_OpenEdit_*`).
+        let walked = st.borrow().window_held_above.is_some_and(|h| h.walk.is_some());
+        match self.close_code_shape(st, walked) {
+            Some(CloseCode::None) => return Ok(CloseCode::None),
+            Some(CloseCode::Measured) => {}
+            None => {
+                return unsupported(
+                    "Previous() on the top row a list holds after its open read stepped back, on a page whose close runs code in a shape not measured (where the Close read falls among it is not pinned)",
+                );
+            }
+        }
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let root = host.unwrap_or_else(|| st.clone());
+        assume(Assumption::ListPreviousOnTopHeldRowCloseCodeReadsFirst);
+        // The close at the end of the scope of the TestPage is not modeled (`held_above_close_scope_end`).
+        if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, &root)) {
+            self.pages.scope_unpinned.push(root);
+        }
+        Ok(CloseCode::Measured)
+    }
+
+    /// The close code of the tree of `st`: `None` when a page of it runs close code in a shape no cell measures. `open_edit_too`:
+    /// a ListPlus host opened by the test's OpenEdit is a measured route.
+    pub(super) fn close_code_shape(&mut self, st: &St, open_edit_too: bool) -> Option<CloseCode> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let root = host.clone().unwrap_or_else(|| st.clone());
         let with_code: Vec<St> = Self::page_and_parts(&root)
@@ -53,10 +78,10 @@ impl Session {
             .filter(|p| self.runs_close_code(p))
             .collect();
         let measured = match (with_code.as_slice(), &host) {
-            ([], _) => return Ok(CloseCode::None),
+            ([], _) => return Some(CloseCode::None),
             ([p], None) => Rc::ptr_eq(p, st) && st.borrow().test_open_view() && self.own_close_triggers_only(p),
             ([p], Some(host)) => {
-                self.measured_host_route(host)
+                (self.measured_host_route(host) || (open_edit_too && host.borrow().test_open_edit()))
                     && self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "listpart"
                     && if Rc::ptr_eq(p, host) {
                         self.own_close_triggers_only(p) || self.extension_close_page_only(p)
@@ -66,17 +91,7 @@ impl Session {
             }
             _ => false,
         };
-        if !measured {
-            return unsupported(
-                "Previous() on the top row a list holds after its open read stepped back, on a page whose close runs code in a shape not measured (where the Close read falls among it is not pinned)",
-            );
-        }
-        assume(Assumption::ListPreviousOnTopHeldRowCloseCodeReadsFirst);
-        // The close at the end of the scope of the TestPage is not modeled (`held_above_close_scope_end`).
-        if !self.pages.scope_unpinned.iter().any(|p| Rc::ptr_eq(p, &root)) {
-            self.pages.scope_unpinned.push(root);
-        }
-        Ok(CloseCode::Measured)
+        measured.then_some(CloseCode::Measured)
     }
 
     /// Refuses closing page `page`, which Previous on its top row held left in a tree whose close runs code, other than by the

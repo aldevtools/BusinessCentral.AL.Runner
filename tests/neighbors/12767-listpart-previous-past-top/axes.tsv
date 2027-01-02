@@ -1,13 +1,12 @@
-# gate: al-vm/src/pages/held_above.rs, measured_refilled_part (walk:, firstrow:)
-walk: open route	cells	RunModal
+# gate: al-vm/src/pages/held_above_walk.rs, cell_route_part (walk:, firstrow:)
+walk: open route	cells	RunModal|OpenEdit
 walk: part extensions	cells	none
-walk: refill	cells	control OnValidate
-walk: read above	cells	full load
+walk: window of	cells	control OnValidate refill|open read
+walk: close code	cells	none|host triggers|part triggers
+walk: host page type	cells	ListPlus
+walk: host moves and host extensions	cells	none
 firstrow: open route	cells	RunModal|OpenEdit
 firstrow: part extensions	cells	none
 firstrow: refill	cells	control OnValidate
-walk: rows above past the load	no-shape	the read stops at a load of rows, so BC cannot see whether more lie above
-firstrow: refilled rows	cells	4
-walk: host moves and host extensions	cells	none
-walk: host page type	cells	ListPlus
-walk: moves since the refill	cells	no read-on
+firstrow: refilled rows	rule	1|4|20
+walk: rows above held	rule	0|20|21|240

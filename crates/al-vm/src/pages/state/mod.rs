@@ -52,7 +52,9 @@ pub use part_pass::PartPass;
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_block::RowBlock;
 pub use row_keyed::{RowKeyed, same_key};
-pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
+pub use stages::{
+    ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges, Walk,
+};
 pub use tree_call_set::TreeCallSet;
 use window::Window;
 

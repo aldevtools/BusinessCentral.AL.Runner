@@ -103,8 +103,19 @@ pub struct HeldAbove {
     /// The page's own `CurrPage.Update` asked for a refresh after the open read took these rows
     /// (`Session::note_update_asked_on_rows_held`): BC reads the page again, so the rows held are no longer the ones it holds.
     pub update_asked: bool,
-    /// Previous on the top row held read one window above it (`Session::move_into_the_window_above`).
-    pub block_read: bool,
+    /// Previous on the top row a part held read one window above it (`Session::move_into_the_window_above`).
+    pub walk: Option<Walk>,
+}
+
+/// The rows of a part after Previous on its top row held read a window above them (`pages/held_above_walk.rs`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Walk {
+    /// The rows held start at the first row of the view: a read above them answered 0 before a load of rows, or First stepped
+    /// up to it.
+    pub reached_first: bool,
+    /// A page of the tree runs code when it closes (`CloseCode::Measured`): only Previous and moves inside the rows held are
+    /// served then.
+    pub close_code: bool,
 }
 
 /// What Previous on the top row a list holds after its open read stepped back left (al-runner issue 10338). Each state keeps

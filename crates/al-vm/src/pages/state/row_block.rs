@@ -165,6 +165,11 @@ impl RowBlock {
             .filter(|_| !self.end_was_shown() && !self.end_left_open)
     }
 
+    /// The last load left the end of the view open: a row followed its last one, or it was a full load after the fill.
+    pub fn end_left_open(&self) -> bool {
+        self.end_left_open
+    }
+
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
     pub fn mark_end_known(&mut self) {
         self.eof = true;

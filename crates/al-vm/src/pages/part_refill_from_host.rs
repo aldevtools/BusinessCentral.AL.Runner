@@ -832,6 +832,11 @@ impl Session {
     /// find nothing (probe PR 2117 `..._NoFindFinds_*`).
     fn refill_shaped_part(&mut self, part: &St, shape: RefillPart, at: ReadsAt) -> Result<(), Signal> {
         match shape {
+            // A part that read the first row of its view last does not read it again before the find (corpus PR 3228
+            // `ShortRefill_*_FromFirstRow_*`, `held_above_walk.rs`).
+            RefillPart::Plain if self.part_read_its_first_row_last(part)? => {
+                self.refill_part_from_find(part, RefillFrom::Validate)
+            }
             RefillPart::Plain => self.refill_part(part, RefillFrom::Validate),
             RefillPart::ExtensionReads => {
                 assume(EXTENSION_READS);
