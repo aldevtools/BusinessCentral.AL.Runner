@@ -427,6 +427,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        dotnet_culture_unmeasured,
+        dotnet_culture_set_before_run,
         // Read only in a run; every run sets its own.
         language_fixed: _,
         // Marks a pass and changes no value; every test method starts without it.
@@ -494,6 +496,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
     !rebind_after_run
         && curr_report_language.is_none()
         && format_region.is_none()
+        && !dotnet_culture_unmeasured
+        && weaks.none(dotnet_culture_set_before_run, reads::lives)
         && weaks.none(variable_culture, |c| reads::lives(&c.inst))
         && run_language.is_none()
         && !variable_region

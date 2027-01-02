@@ -405,7 +405,7 @@ impl Session {
             }
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
             // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
-            ids::REPORT_FORMATREGION_1 => self.report_format_region(args),
+            ids::REPORT_FORMATREGION_1 => self.report_format_region(args, &running),
             // `CurrReport.ObjectId` has no receiver value: it is the running report
             // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
             ids::REPORT_OBJECTID_1 => {
@@ -925,7 +925,7 @@ impl Session {
         self.report.report_preview_pinned.push(start);
         // The language OnInitReport sets belongs to the instance, never to the caller.
         let caller_language = self.report.curr_report_language;
-        let r = self.call(object, on_init, inst.clone(), Vec::new());
+        let r = self.in_session_culture(|s| s.call(object, on_init, inst.clone(), Vec::new()));
         self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
@@ -3475,6 +3475,7 @@ pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
+mod dotnet_culture;
 pub(crate) mod end_of_run;
 mod execute_args;
 use execute_args::RefCall;

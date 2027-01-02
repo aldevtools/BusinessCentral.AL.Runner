@@ -21,7 +21,6 @@ decimal-column-cuts-twenty-places
 decimal-limit-rounds-down
 decimal-overflow-past-limit
 delete-all-row-code-scan-order
-dotnet-datetime-tostring-plain-space
 dotnet-datetime-utc-zone-conversions
 dotnet-one-accessor-override
 email-body-rgba-replace-keeps-content
