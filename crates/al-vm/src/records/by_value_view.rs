@@ -53,7 +53,7 @@
 //! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
 //! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record with a filter on a FlowFilter field,
 //! handed to a ListPart page's procedure in a shape `flow_filtered_page_call` names, gets it too (assumption
-//! `by-value-page-flowfilter`, al-runner issue 13037, corpus PR 3333). A record of the session
+//! `by-value-page-flowfilter`, al-runner issue 13037, corpus PRs 3333 and 3348). A record of the session
 //! company that a codeunit hands to a codeunit's procedure called by name gets the view of `fresh_copy` where
 //! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Any other
 //! call with filters, or a subscriber

@@ -1,5 +1,5 @@
 //! A FlowFiltered record handed by value to a ListPart page's procedure (al-runner issue 13037): the copy has the view of
-//! a fresh record in the shapes corpus PR 3333 (record/filters/ByValuePagePartProcedureView.al, merged, not pinned yet) measures, flagged by
+//! a fresh record in the shapes corpus PR 3333 (record/filters/ByValuePagePartProcedureView.al, merged, not pinned yet) and corpus PR 3348 (open) measure, flagged by
 //! `by-value-page-flowfilter`. Every neighbor shape keeps the refusal.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
@@ -50,6 +50,10 @@ fn the_flowfiltered_hand_offs_no_cell_measures_keep_the_refusal() {
         ("FFP N Isolation", "ReadIsolation_Refused"),
         ("FFP N OnValidate Local", "LocalFromOnValidate_Refused"),
         ("FFP N Obsolete Card", "ObsoleteCalleeFromACard_Refused"),
+        ("FFP N Pending Load", "PendingLoadFields_Refused"),
+        ("FFP N Stored From Test", "StoredPartFromATest_Refused"),
+        ("FFP N Card From Test", "CardCalleeFromATest_Refused"),
+        ("FFP N Try From Test", "TryFunctionFromATest_Refused"),
         ("FFP N Plain Codeunit", "PlainCodeunitProcedure_Refused"),
     ];
     for (codeunit, test) in neighbors {

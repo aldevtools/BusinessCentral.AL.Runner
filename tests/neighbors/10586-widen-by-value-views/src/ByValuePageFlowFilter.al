@@ -121,6 +121,7 @@ page 50124 "FFP Stored Part"
 page 50105 "FFP Other Card"
 {
     PageType = Card;
+    SourceTableTemporary = true;
     SourceTable = "FFP Item";
 
     layout { area(Content) { field("No."; Rec."No.") { } } }
@@ -209,6 +210,16 @@ page 50106 "FFP Card"
         CurrPage.Lines.Page.Show(LocalItem);
     end;
 
+    local procedure PendingLoadFields()
+    var
+        LocalItem: Record "FFP Item";
+    begin
+        LocalItem.Get('I1');
+        LocalItem.SetFilter("Location Filter", 'L1');
+        LocalItem.SetLoadFields("Group Code");
+        CurrPage.Lines.Page.Show(LocalItem);
+    end;
+
     [TryFunction]
     local procedure WithAttribute()
     var
@@ -259,6 +270,8 @@ page 50106 "FFP Card"
 #pragma warning disable AL0432
                 CurrPage.Lines.Page.ShowOld(LocalItem);
 #pragma warning restore AL0432
+            121:
+                PendingLoadFields();
             112:
                 CurrPage.Lines.Page.ShowTwo(LocalItem, 1);
             101:
@@ -306,7 +319,7 @@ page 50107 "FFP List"
     PageType = List;
     SourceTable = "FFP Item";
 
-    layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { } } } }
+    layout { area(Content) { repeater(Rows) { field("No."; Rec."No.") { } } part(Lines; "FFP Part") { } } }
 
     trigger OnOpenPage()
     begin
@@ -316,10 +329,9 @@ page 50107 "FFP List"
     local procedure ShowIt()
     var
         LocalItem: Record "FFP Item";
-        Part: Page "FFP Part";
     begin
         LocalItem.SetFilter("Location Filter", 'L1'); LocalItem.Get('I1');
-        Part.Show(LocalItem);
+        CurrPage.Lines.Page.Show(LocalItem);
     end;
 }
 
@@ -1562,6 +1574,188 @@ codeunit 50137 "FFP S Follow Up"
 #pragma warning disable AL0432
         Part.ShowOld(LocalItem);
 #pragma warning restore AL0432
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50141 "FFP N Pending Load"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure PendingLoadFields_Refused()
+    var
+        Card: TestPage "FFP Card";
+    begin
+        Open(121, false, Card);
+
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50138 "FFP N Stored From Test"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure StoredPartFromATest_Refused()
+    var
+        LocalItem: Record "FFP Item";
+        Part: Page "FFP Stored Part";
+    begin
+        Init(0);
+        LocalItem.SetFilter("Location Filter", 'L1'); LocalItem.Get('I1');
+        Part.Show(LocalItem);
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50139 "FFP N Card From Test"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure CardCalleeFromATest_Refused()
+    var
+        LocalItem: Record "FFP Item";
+        Part: Page "FFP Other Card";
+    begin
+        Init(0);
+        LocalItem.SetFilter("Location Filter", 'L1'); LocalItem.Get('I1');
+        Part.Show(LocalItem);
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50140 "FFP N Try From Test"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure TryFunctionFromATest_Refused()
+    var
+        LocalItem: Record "FFP Item";
+        Part: Page "FFP Part";
+    begin
+        Init(0);
+        LocalItem.SetFilter("Location Filter", 'L1'); LocalItem.Get('I1');
+        if Part.TryShow(LocalItem) then;
     end;
 
     local procedure Init(Mode: Integer)

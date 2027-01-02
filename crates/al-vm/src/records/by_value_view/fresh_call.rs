@@ -100,8 +100,7 @@ impl Session {
                     }
             }
             ObjKind::Codeunit => {
-                !call.own_part
-                    && local
+                local
                     && obsolete_at_most
                     && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("Test"))
             }
