@@ -3,16 +3,24 @@
 use super::declaration::Source;
 use super::parse::parse_read_from;
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let used = c.ret_used();
     let text = arg_text(a, 0)?;
-    if let Some((message, pos)) = character_after_a_name(&text, used) {
+    if let Some((message, pos, longer_name)) = character_after_a_name(&text, used) {
         emptied::mark_output(&a[1]);
         let message = format!("{message} Line 1, position {pos}.");
         if used {
             c.set_last_error(xml_data_failure(&message, 1, pos));
+            if longer_name {
+                // The entry assumes the error text and not the Boolean, so the test is flagged when it reads the error.
+                c.mark_last_error(Assumption::XmlReadNameChars);
+            }
             return Ok(Value::Boolean(false));
+        }
+        if longer_name {
+            assume(Assumption::XmlReadNameChars);
         }
         return Err(xml_data_error(&message, 1, pos));
     }
@@ -23,15 +31,16 @@ pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     Ok(read)
 }
 
-/// What .NET says of `text`, and the position in line 1, when it is one of the measured documents with a character XML does not allow
-/// right after a name: one empty element of ASCII letters, nothing around it.
+/// What .NET says of `text`, the position in line 1, and whether a name or the letters after the character are longer than one letter,
+/// when it is one of the measured documents with a character XML does not allow right after a name: one empty element of ASCII
+/// letters, nothing around it.
 ///
 /// - `<a`, U+0001 or U+FFFE, `/>`, and `<a b`, U+0001, `="1"/>`, the result unused (corpus:"LT Xml ReadFrom Errors"/Text_Names);
 /// - `<a`, U+0001, `b/>`, the result used or not (corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces).
 ///
-/// These tests hold names of one letter only, so a longer name runs through `xml-read-name-chars`. Every other document, and every
+/// These tests hold names of one letter only, so the error of a longer name is assumed (`xml-read-name-chars`). Every other document, and every
 /// other form of `ReadFrom`, goes to the parser.
-fn character_after_a_name(text: &str, used: bool) -> Option<(String, usize)> {
+fn character_after_a_name(text: &str, used: bool) -> Option<(String, usize, bool)> {
     let name = |s: &str| {
         let letters = s.bytes().all(|b| b.is_ascii_alphabetic()) && !s.is_empty();
         letters && !s.to_ascii_lowercase().starts_with("xml")
@@ -55,11 +64,9 @@ fn character_after_a_name(text: &str, used: bool) -> Option<(String, usize)> {
         Some(_) => format!("'{c}' is an unexpected token. The expected token is '='."),
     };
     let after_name = if attribute.is_none() { after.len() } else { 0 };
-    if element.len() > 1 || attribute.is_some_and(|a| a.len() > 1) || after_name > 1 {
-        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadNameChars);
-    }
+    let longer_name = element.len() > 1 || attribute.is_some_and(|a| a.len() > 1) || after_name > 1;
     // The character stands after `<` and what is before it, all of it ASCII.
-    Some((message, at + 2))
+    Some((message, at + 2, longer_name))
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
