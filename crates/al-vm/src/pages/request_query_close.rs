@@ -33,7 +33,13 @@ impl Session {
             && (page.extensions.is_empty() || self.request_ext_triggers(object) || self.ext_query_close_only(st))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
             && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
-            && !engine.events.any_subscriber_of(object)
+            && self.veto_surroundings_measured(st)
+    }
+
+    /// No event subscriber listens to the report, the session language is 1033, and no row was written since the page's
+    /// write mark (`open_writes`) was taken.
+    pub(super) fn veto_surroundings_measured(&self, st: &St) -> bool {
+        !self.engine().events.any_subscriber_of(st.borrow().object as usize)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
     }
@@ -105,6 +111,11 @@ impl Session {
     /// none that answered No, and the journal kept them all (a store write between two calls, or an overflow, makes it
     /// unknown).
     pub(super) fn handler_calls_measured(&self, st: &St) -> bool {
+        self.handler_calls_measured_or(st, TestCall::Read)
+    }
+
+    /// [`Session::handler_calls_measured`], where the calls may also be `read`, a read that answered, on a control of the page.
+    pub(super) fn handler_calls_measured_or(&self, st: &St, read: TestCall) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let s = st.borrow();
@@ -114,6 +125,7 @@ impl Session {
                 c.part.is_none()
                     && !c.no
                     && match c.call {
+                        call if call == read => !c.failed,
                         TestCall::Write(i) => controls[i].kind == ir::ControlKind::Field,
                         TestCall::Read => !c.failed,
                         TestCall::Page(m) => !c.failed && (m == ok || m == cancel),
@@ -149,10 +161,20 @@ impl Session {
             let s = st.borrow();
             s.open && s.close.vetoed() && !s.close.error()
         };
-        if !(vetoed_again && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+        if !vetoed_again {
             return false;
         }
-        assume(Assumption::RequestPageQueryCloseFalseHandler);
+        if self.has_source(st) {
+            if !self.source_page_veto_measured(st) {
+                return false;
+            }
+            assume(Assumption::RequestPageSourceTable);
+        } else {
+            if !(self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+                return false;
+            }
+            assume(Assumption::RequestPageQueryCloseFalseHandler);
+        }
         self.replace_last_error(state::veto_error());
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());
