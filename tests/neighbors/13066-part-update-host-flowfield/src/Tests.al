@@ -17,20 +17,6 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
-    procedure Zero()
-    var
-        Card: TestPage "NB Host Zero";
-    begin
-        Setup(0);
-        Card.OpenEdit();
-        Card.Lines.First();
-        Card.Lines.Next();
-        Log.Take();
-        Card.Lines.Qty.SetValue(9);
-        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
-    end;
-
-    [Test]
     procedure Decimal()
     var
         Card: TestPage "NB Host Decimal";
@@ -232,6 +218,20 @@ codeunit 50101 "NB Tests"
         Card: TestPage "NB Host Extended";
     begin
         Setup(5);
+        Card.OpenEdit();
+        Card.Lines.First();
+        Card.Lines.Next();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
+    procedure Zero()
+    var
+        Card: TestPage "NB Host Zero";
+    begin
+        Setup(0);
         Card.OpenEdit();
         Card.Lines.First();
         Card.Lines.Next();
