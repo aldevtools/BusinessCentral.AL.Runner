@@ -1,6 +1,6 @@
 //! The range of a Decimal field when its record is written to the database: a record can hold a value past it (CalcSums,
 //! CalcFields, a record assignment), and `Insert`, `Modify` and `Rename` raise (assumption `stored-decimal-range`; the cells are
-//! `DecimalFieldStoredWrites.al` of corpus PR 2896 and `DecimalStoredRangeShapes.al`, its follow-up). The value rule and the error
+//! `DecimalFieldStoredWrites.al` of corpus PR 2896 and `DecimalStoredRangeShapes.al` of corpus PR 3342). The value rule and the error
 //! are al-builtins `ops/decimal_overflow/field_range.rs`'s (`stored_range_error`); the insert queue that keeps the error of a
 //! statement-form Insert is `insert_buffer.rs`'s (`DeferredKind::DecimalRange`).
 //!

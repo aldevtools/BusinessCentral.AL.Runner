@@ -110,7 +110,7 @@ pub fn past_field_range(d: &Decimal) -> bool {
 
 /// The range error of a stored Decimal field that holds `d` when its record is written to the database (al-vm
 /// `records/stored_decimal_range.rs`, assumption `stored-decimal-range`). A value in range when kept to 18 digits has none:
-/// corpus PR 2896 follow-up, DecimalStoredRangeShapes.al `value 00001`.
+/// corpus PR 3342, DecimalStoredRangeShapes.al `value 00001`.
 pub fn stored_range_error(d: &Decimal, language: i32) -> Option<AlError> {
     if !past_field_range(d) {
         return None;

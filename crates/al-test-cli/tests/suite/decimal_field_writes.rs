@@ -118,3 +118,44 @@ fn a_write_past_the_range_after_a_dotnet_by_reference_write_raises() {
     let got = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
     assert!(matches!(got, Ok(al_builtins::value::Value::Boolean(true))), "{got:?}");
 }
+
+/// A statement-form Insert past the range is pending: a Get or a Count of one stored row by its primary key is refused, because
+/// BC's answer depends on the rows it holds from earlier reads (assumption `stored-decimal-range`; corpus PR 3342
+/// `Insert_NextReadOfOneRow_PastRange`). A read of the whole table raises.
+#[test]
+fn a_read_of_one_stored_row_while_the_range_error_of_an_insert_is_pending_is_refused() {
+    const SRC: &str = r#"
+table 50100 "SD Row" { fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+codeunit 50103 "SD Tests"
+{
+    Subtype = Test;
+
+    local procedure Pend(var Row: Record "SD Row")
+    begin
+        Row.Id := 1;
+        Row.Amount := 999999999999999.99;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Row.CalcSums(Amount);
+        Row.Id := 3;
+        Row.Insert();
+    end;
+
+    [Test] procedure GetOne() var Row: Record "SD Row"; begin Pend(Row); if Row.Get(1) then; end;
+    [Test] procedure CountOne() var Row: Record "SD Row"; begin Pend(Row); Row.SetRange(Id, 1); if Row.Count() > 0 then; end;
+    [Test] procedure CountAll() var Row: Record "SD Row"; begin Pend(Row); asserterror if Row.Count() > 0 then; if GetLastErrorCode() <> 'OutsidePermittedRange' then Error('code %1', GetLastErrorCode()); end;
+}
+"#;
+    let all = al_testkit::outcomes_and_marks_in(SRC, "SD Tests");
+    let of = |test: &str| &all.iter().find(|(n, ..)| n == test).expect(test).1;
+    for test in ["GetOne", "CountOne"] {
+        let refused = format!("{:?}", of(test));
+        assert!(
+            refused.contains("while the range error of an Insert into it is deferred"),
+            "{test}: {refused}"
+        );
+    }
+    assert_eq!(*of("CountAll"), Outcome::Pass);
+}

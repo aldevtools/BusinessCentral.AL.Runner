@@ -39,7 +39,7 @@ pub(super) fn deferred_insert_at_end<T>(
                 assume(Assumption::AutorollbackEndDropsDeferredDuplicate);
                 result
             }
-            // The Insert marked the assumption `stored-decimal-range` (corpus DecimalStoredRangeShapes.al
+            // The Insert marked the assumption `stored-decimal-range` (corpus PR 3342, DecimalStoredRangeShapes.al
             // Insert_LastStatementOfAnAutoRollbackTest_PastRange).
             Some(_) if range_error_dropped(session, model, isolation) => result,
             Some(t) => Err(Signal::unsupported(format!(
