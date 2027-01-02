@@ -287,10 +287,9 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
-    // No cell has a level, no filter and a declared key: the copy keeps main's view, the declared key included (its
-    // ReadIsolation is Default).
+    // Measured by corpus PR 3293 (ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter), not pinned yet: the primary key.
     [Test]
-    procedure ReadIsolation_SecondaryKey_NoFilter_KeepsMain()
+    procedure ReadIsolation_SecondaryKey_NoFilter_Flagged()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -298,7 +297,7 @@ codeunit 50175 "BO Test"
         Seed();
         Entry.SetCurrentKey("Item Code", "Location Code");
         Entry.ReadIsolation := IsolationLevel::ReadCommitted;
-        Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
+        Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
     // Served: cells `TableRecCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
@@ -457,7 +456,7 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("FromOtherTableTrigger_Fresh", PASS, false),
         ("NoFilter_KeepsMain", PASS, false),
         ("FlowFieldFilter_Fresh", PASS, false),
-        ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
+        ("ReadIsolation_SecondaryKey_NoFilter_Flagged", PASS, true),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).

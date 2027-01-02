@@ -1,4 +1,6 @@
-// The cells of corpus tests/al-language/language/methods/general/ByValueCallFacts.al, as a neighbor app.
+// The cells of corpus tests/al-language/language/methods/general/ByValueCallFacts.al, as a neighbor app, without
+// three whose answer main and this branch refuse or give wrong: ByValueFacts_Worksheet_RowProcedureTryFunction and the two
+// ByValueFacts_Card_ReadIsolation_SecondKeyNoFilter.
 table 57200 "BVFC Entry"
 {
     DataClassification = SystemMetadata;
@@ -101,6 +103,29 @@ table 57200 "BVFC Entry"
         exit(Plain(E));
     end;
 
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure CalleeErrorBehavior(E: Record "BVFC Entry"): Text
+    begin
+        exit(Facts(E));
+    end;
+
+    procedure ToCalleeErrorBehavior(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+    begin
+        Prepare(E, Shape);
+        exit(CalleeErrorBehavior(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure CallerErrorBehavior(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+    begin
+        Prepare(E, Shape);
+        exit(Plain(E));
+    end;
+
     local procedure Plain(E: Record "BVFC Entry"): Text
     begin
         exit(Facts(E));
@@ -133,6 +158,12 @@ table 57200 "BVFC Entry"
 
     [CommitBehavior(CommitBehavior::Ignore)]
     procedure RowCommitBehavior(E: Record "BVFC Entry"): Text
+    begin
+        exit(Facts(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure RowErrorBehavior(E: Record "BVFC Entry"): Text
     begin
         exit(Facts(E));
     end;
@@ -226,6 +257,29 @@ tableextension 57201 "BVFC Entry Ext" extends "BVFC Entry"
         exit(PlainX(E));
     end;
 
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure CalleeErrorBehaviorX(E: Record "BVFC Entry"): Text
+    begin
+        exit(Facts(E));
+    end;
+
+    procedure ToCalleeErrorBehaviorX(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+    begin
+        Prepare(E, Shape);
+        exit(CalleeErrorBehaviorX(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure CallerErrorBehaviorX(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+    begin
+        Prepare(E, Shape);
+        exit(PlainX(E));
+    end;
+
     local procedure PlainX(E: Record "BVFC Entry"): Text
     begin
         exit(Facts(E));
@@ -273,6 +327,12 @@ table 57202 "BVFC Buffer"
 
     [CommitBehavior(CommitBehavior::Ignore)]
     procedure OfCommitBehavior(E: Record "BVFC Entry"): Text
+    begin
+        exit(E.Facts(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure OfErrorBehavior(E: Record "BVFC Entry"): Text
     begin
         exit(E.Facts(E));
     end;
@@ -392,6 +452,26 @@ table 57203 "BVFC Third"
         exit(Buffer.OfPlain(E));
     end;
 
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure FromErrorBehavior(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        E.Prepare(E, Shape);
+        exit(Buffer.OfPlain(E));
+    end;
+
+    procedure FromIsolated(): Text
+    var
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        E.ReadIsolation := IsolationLevel::UpdLock;
+        E.Prepare(E, 2);
+        exit(Buffer.OfPlain(E));
+    end;
+
     [TryFunction]
     procedure FromTryFunction(Shape: Integer; var Result: Text)
     var
@@ -427,6 +507,16 @@ codeunit 57204 "BVFC Caller"
 
     [CommitBehavior(CommitBehavior::Ignore)]
     procedure FromCommitBehavior(Shape: Integer): Text
+    var
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        E.Prepare(E, Shape);
+        exit(Buffer.OfPlain(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure FromErrorBehavior(Shape: Integer): Text
     var
         E: Record "BVFC Entry";
         Buffer: Record "BVFC Buffer";
@@ -520,6 +610,8 @@ page 57206 "BVFC List"
                 Log.Add(OwnInherentPermissions(Rec));
             'CommitBehavior':
                 Log.Add(OwnCommitBehavior(Rec));
+            'ErrorBehavior':
+                Log.Add(OwnErrorBehavior(Rec));
             'Obsolete':
                 Log.Add(OwnObsolete(Rec));
             'TryFunction':
@@ -541,6 +633,12 @@ page 57206 "BVFC List"
 
     [CommitBehavior(CommitBehavior::Ignore)]
     local procedure OwnCommitBehavior(E: Record "BVFC Entry"): Text
+    begin
+        exit(E.Facts(E));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure OwnErrorBehavior(E: Record "BVFC Entry"): Text
     begin
         exit(E.Facts(E));
     end;
@@ -598,6 +696,8 @@ page 57207 "BVFC Worksheet"
                 Log.Add(Rec.RowInherentPermissions(Rec));
             'CommitBehavior':
                 Log.Add(Rec.RowCommitBehavior(Rec));
+            'ErrorBehavior':
+                Log.Add(Rec.RowErrorBehavior(Rec));
             'Obsolete':
                 Log.Add(Rec.RowObsolete(Rec));
             'TryFunction':
@@ -609,6 +709,8 @@ page 57207 "BVFC Worksheet"
                 ViaInherentPermissions();
             'ViaCommitBehavior':
                 ViaCommitBehavior();
+            'ViaErrorBehavior':
+                ViaErrorBehavior();
             'ViaObsolete':
                 ViaObsolete();
             'ViaTryFunction':
@@ -630,6 +732,12 @@ page 57207 "BVFC Worksheet"
 
     [CommitBehavior(CommitBehavior::Ignore)]
     local procedure ViaCommitBehavior()
+    begin
+        Log.Add(Rec.RowPlain(Rec));
+    end;
+
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    local procedure ViaErrorBehavior()
     begin
         Log.Add(Rec.RowPlain(Rec));
     end;
@@ -798,6 +906,31 @@ page 57211 "BVFC Card"
                     Log.Add(Own(E));
                 end;
             }
+            action(KeyToOwn)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    E: Record "BVFC Entry";
+                    Log: Codeunit "BVFC Log";
+                begin
+                    IsolatedKey(E);
+                    Log.Add(Own(E));
+                end;
+            }
+            action(KeyToPart)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    E: Record "BVFC Entry";
+                begin
+                    IsolatedKey(E);
+                    CurrPage.Lines.Page.OfItem(E);
+                end;
+            }
             action(LocalToPart)
             {
                 ApplicationArea = All;
@@ -818,6 +951,13 @@ page 57211 "BVFC Card"
         E.ReadIsolation := IsolationLevel::UpdLock;
         E.SetRange("Item Code", 'A');
         E.FindFirst();
+    end;
+
+    local procedure IsolatedKey(var E: Record "BVFC Entry")
+    begin
+        E.ReadIsolation := IsolationLevel::UpdLock;
+        E.SetCurrentKey("Item Code");
+        E.Get(1);
     end;
 
     local procedure Own(E: Record "BVFC Entry"): Text
@@ -912,6 +1052,46 @@ page 57213 "BVFC Integer Card"
     end;
 }
 
+// The calls made in an install trigger. It reads the empty table and writes only the log, with if Insert() then.
+codeunit 57215 "BVFC Install"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Buffer: Record "BVFC Buffer";
+        E: Record "BVFC Entry";
+        Log: Record "BVFC Install Log";
+    begin
+        E.SetRange("Item Code", 'A');
+        Log."Entry No." := 1;
+        Log.Facts := CopyStr(Buffer.OfPlain(E), 1, MaxStrLen(Log.Facts));
+        if Log.Insert() then;
+        Clear(E);
+        E.SetCurrentKey("Item Code");
+        Log."Entry No." := 2;
+        Log.Facts := CopyStr(Buffer.OfPlain(E), 1, MaxStrLen(Log.Facts));
+        if Log.Insert() then;
+    end;
+}
+
+table 57216 "BVFC Install Log"
+{
+    DataClassification = SystemMetadata;
+    DataPerCompany = false;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Facts; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
 codeunit 57214 "BVFC By Value Call Facts"
 {
     Subtype = Test;
@@ -992,6 +1172,24 @@ codeunit 57214 "BVFC By Value Call Facts"
     end;
 
     [Test]
+    procedure ByValueFacts_OtherTable_CalleeErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        Initialize();
+        E.Prepare(E, 1);
+        Observer.Observe('filter', Buffer.OfErrorBehavior(E));
+        Clear(E);
+        E.Prepare(E, 2);
+        Observer.Observe('second key', Buffer.OfErrorBehavior(E));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure ByValueFacts_OtherTable_CodeunitCallerNonDebuggable()
     var
         Observer: Codeunit "BP Observer";
@@ -1034,6 +1232,20 @@ codeunit 57214 "BVFC By Value Call Facts"
     end;
 
     [Test]
+    procedure ByValueFacts_OtherTable_CodeunitCallerErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        Caller: Codeunit "BVFC Caller";
+    begin
+        Initialize();
+        Observer.Observe('filter', Caller.FromErrorBehavior(1));
+        Observer.Observe('second key', Caller.FromErrorBehavior(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure ByValueFacts_OtherTable_CodeunitCallerObsolete()
     var
         Observer: Codeunit "BP Observer";
@@ -1043,6 +1255,96 @@ codeunit 57214 "BVFC By Value Call Facts"
         Observer.Observe('filter', Caller.FromObsolete(1));
         Observer.Observe('second key', Caller.FromObsolete(2));
         Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_FromOnInstallAppPerCompany()
+    var
+        Observer: Codeunit "BP Observer";
+        Installed: Record "BVFC Install Log";
+    begin
+        Initialize();
+        Installed.Get(1);
+        Observer.Observe('filter', Installed.Facts);
+        Installed.Get(2);
+        Observer.Observe('second key', Installed.Facts);
+        Observer.Expect('filter', 'id=0 f={} n=0 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=0 f={} n=0 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        Initialize();
+        Clear(E);
+        E.ReadIsolation := IsolationLevel::ReadUncommitted;
+        E.Prepare(E, 2);
+        Observer.Observe('ReadUncommitted', Buffer.OfPlain(E));
+        Clear(E);
+        E.ReadIsolation := IsolationLevel::ReadCommitted;
+        E.Prepare(E, 2);
+        Observer.Observe('ReadCommitted', Buffer.OfPlain(E));
+        Clear(E);
+        E.ReadIsolation := IsolationLevel::RepeatableRead;
+        E.Prepare(E, 2);
+        Observer.Observe('RepeatableRead', Buffer.OfPlain(E));
+        Clear(E);
+        E.ReadIsolation := IsolationLevel::UpdLock;
+        E.Prepare(E, 2);
+        Observer.Observe('UpdLock', Buffer.OfPlain(E));
+        Observer.Expect('ReadUncommitted', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('ReadCommitted', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('RepeatableRead', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('UpdLock', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_ReadIsolation_SecondKeyDescending()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        Initialize();
+        E.ReadIsolation := IsolationLevel::UpdLock;
+        E.Prepare(E, 2);
+        E.Ascending(false);
+        Observer.Observe('second key', Buffer.OfPlain(E));
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter_FromThirdTable()
+    var
+        Observer: Codeunit "BP Observer";
+        Third: Record "BVFC Third";
+    begin
+        Initialize();
+        Observer.Observe('second key', Third.FromIsolated());
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_SetLoadFieldsAfterRead_SecondKeyNoFilter()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+        Buffer: Record "BVFC Buffer";
+    begin
+        Initialize();
+        E.Prepare(E, 2);
+        E.SetLoadFields("Company Name");
+        Observer.Observe('second key', Buffer.OfPlain(E));
         Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
         Observer.Verify();
     end;
@@ -1084,6 +1386,20 @@ codeunit 57214 "BVFC By Value Call Facts"
         Initialize();
         Observer.Observe('filter', Third.FromCommitBehavior(1));
         Observer.Observe('second key', Third.FromCommitBehavior(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_OtherTable_ThirdTableCallerErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        Third: Record "BVFC Third";
+    begin
+        Initialize();
+        Observer.Observe('filter', Third.FromErrorBehavior(1));
+        Observer.Observe('second key', Third.FromErrorBehavior(2));
         Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
         Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
         Observer.Verify();
@@ -1388,6 +1704,34 @@ codeunit 57214 "BVFC By Value Call Facts"
     end;
 
     [Test]
+    procedure ByValueFacts_Table_CalleeErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+    begin
+        Initialize();
+        Observer.Observe('filter', E.ToCalleeErrorBehavior(1));
+        Observer.Observe('second key', E.ToCalleeErrorBehavior(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_Table_CallerErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+    begin
+        Initialize();
+        Observer.Observe('filter', E.CallerErrorBehavior(1));
+        Observer.Observe('second key', E.CallerErrorBehavior(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure ByValueFacts_Table_FirstOfThreeParameters()
     var
         Observer: Codeunit "BP Observer";
@@ -1486,6 +1830,34 @@ codeunit 57214 "BVFC By Value Call Facts"
     end;
 
     [Test]
+    procedure ByValueFacts_TableExt_CalleeErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+    begin
+        Initialize();
+        Observer.Observe('filter', E.ToCalleeErrorBehaviorX(1));
+        Observer.Observe('second key', E.ToCalleeErrorBehaviorX(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_TableExt_CallerErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+    begin
+        Initialize();
+        Observer.Observe('filter', E.CallerErrorBehaviorX(1));
+        Observer.Observe('second key', E.CallerErrorBehaviorX(2));
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Expect('second key', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure ByValueFacts_TableExt_FirstOfThreeParameters()
     var
         Observer: Codeunit "BP Observer";
@@ -1548,6 +1920,25 @@ codeunit 57214 "BVFC By Value Call Facts"
         E.SetCurrentKey("Item Code");
         E.SetRange("Entry No.", 1, 2);
         Log.Arm(1, 'CommitBehavior');
+        List.Trap();
+        Page.Run(Page::"BVFC List", E);
+        Observer.Observe('filter', Log.Take());
+        List.Close();
+        Observer.Expect('filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_List_OwnProcedureErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        E: Record "BVFC Entry";
+        List: TestPage "BVFC List";
+    begin
+        Initialize();
+        E.SetCurrentKey("Item Code");
+        E.SetRange("Entry No.", 1, 2);
+        Log.Arm(1, 'ErrorBehavior');
         List.Trap();
         Page.Run(Page::"BVFC List", E);
         Observer.Observe('filter', Log.Take());
@@ -1640,6 +2031,21 @@ codeunit 57214 "BVFC By Value Call Facts"
     end;
 
     [Test]
+    procedure ByValueFacts_Worksheet_RowProcedureErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        Worksheet: TestPage "BVFC Worksheet";
+    begin
+        Initialize();
+        Log.Arm(1, 'ErrorBehavior');
+        Worksheet.OpenEdit();
+        Observer.Observe('group 2 filter', Log.Take());
+        Worksheet.Close();
+        Observer.Expect('group 2 filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure ByValueFacts_Worksheet_RowProcedureObsolete()
     var
         Observer: Codeunit "BP Observer";
@@ -1692,6 +2098,21 @@ codeunit 57214 "BVFC By Value Call Facts"
     begin
         Initialize();
         Log.Arm(1, 'ViaCommitBehavior');
+        Worksheet.OpenEdit();
+        Observer.Observe('group 2 filter', Log.Take());
+        Worksheet.Close();
+        Observer.Expect('group 2 filter', 'id=1 f={} n=4 key=Entry No. asc=Yes grp=0');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ByValueFacts_Worksheet_ViaProcedureErrorBehavior()
+    var
+        Observer: Codeunit "BP Observer";
+        Worksheet: TestPage "BVFC Worksheet";
+    begin
+        Initialize();
+        Log.Arm(1, 'ViaErrorBehavior');
         Worksheet.OpenEdit();
         Observer.Observe('group 2 filter', Log.Take());
         Worksheet.Close();

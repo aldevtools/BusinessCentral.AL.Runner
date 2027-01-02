@@ -430,6 +430,19 @@ fn measured_state(s: &RecordState) -> bool {
     !load_after_read(s) && s.auto_calc.is_empty() && (s.read_isolation.assigned() == 0 || !s.filters.is_empty())
 }
 
+/// Whether `s` holds one of the two states [`measured_state`] leaves out that the cells of corpus PR 3293 hand on a declared
+/// secondary key without a filter: a ReadIsolation level, or a SetLoadFields after a read at the default level. No
+/// SetAutoCalcFields.
+fn second_key_state_measured(s: &RecordState) -> bool {
+    let level = s.read_isolation.assigned() != 0;
+    s.auto_calc.is_empty()
+        && if level {
+            s.load.list.request().is_none()
+        } else {
+            load_after_read(s)
+        }
+}
+
 /// Whether `s` reads a table of the session company with a view of its own: no ChangeCompany, no CRM table, no link filter of
 /// a page action (`Session::by_value_view`'s entry, and the temporary record of `Session::temporary_into_stored_param`'s
 /// OnValidate hand-on).
@@ -1203,9 +1216,9 @@ impl Session {
     /// - Pinned by corpus:"REC BVPP Tests" (al-runner issue 9839): a Card's record to a procedure of its ListPart or of its
     ///   own ([`Session::page_procedure_from_card`]).
     ///
-    /// Of the last four, a call that differs from every cell in another fact (an attribute, a further parameter, a trigger
-    /// of the caller, a ReadIsolation level, a system or virtual table) gets the same view under the assumption
-    /// `by-value-beside-pinned-cells` ([`Evidence::Beside`]).
+    /// Of the last four, a call that differs from every cell in another fact gets the same view under the assumption
+    /// `by-value-beside-pinned-cells` ([`Evidence::Beside`]): an attribute, or a system or virtual table, in each of them; a further
+    /// parameter in the first two; a trigger of the caller in the first; a ReadIsolation level in the first and the last.
     fn measured_callee(&self, call: &ByValueCall, param: &RtType, source: &Rec, index: usize) -> Option<Evidence> {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
@@ -1639,6 +1652,8 @@ impl Session {
     ///   `by-value-load-fields-after-read`, corpus PR 1543); with no filter this replaces the first case. Under
     ///   [`Evidence::Assumed`] or that assumption the copy is marked (`RecordState::view_assumptions`) so that a read of its
     ///   view marks the assumption (`by_value_view_read`, `by_value_view_handed`).
+    /// - The callee of `Buffer.Proc(Entry)`, no filter, a declared secondary key and a state [`second_key_state_measured`] names:
+    ///   the view of [`primary_view`], marked `by-value-beside-pinned-cells`.
     /// - Another callee that is not a report's procedure, or the callee of `Buffer.Proc(Entry)` ([`Cells::OtherTable`]) with a view
     ///   [`measured_view`] does not name, no filter and no mark on `source`, the caller in filter group 0, ascending, with no
     ///   marks: main's view (a declared secondary key stays). A report procedure's copy is marked [`BY_VALUE_VIEW`] there,
@@ -1697,6 +1712,13 @@ impl Session {
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
         let plain_view =
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
+        // `Ascending(false)` and nothing else, with a ReadIsolation level (`ByValueFacts_OtherTable_ReadIsolation_SecondKeyDescending`).
+        let descending_view = s.filter_group == 0
+            && !s.ascending
+            && s.read_isolation.assigned() != 0
+            && s.field_descending == 0
+            && s.marks.is_empty()
+            && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
         let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
@@ -1808,6 +1830,17 @@ impl Session {
                 c.view_assumptions = std::iter::once(Assumption::RunPageActionOpenReads)
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
+            }
+            // `Buffer.Proc(Entry)` on a declared secondary key without a filter, with a ReadIsolation level or with a SetLoadFields
+            // after a read: the view of a fresh record (corpus PR 3293, `ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter`
+            // and the cells next to it). What the row loaded stays as handed.
+            None if measured.and_then(Evidence::cells) == Some(Cells::OtherTable)
+                && (plain_view || descending_view)
+                && no_filter
+                && second_key_state_measured(&s) =>
+            {
+                primary_view(&mut c);
+                c.view_assumptions = [Assumption::ByValueBesidePinnedCells].into();
             }
             // Another callee, or `Buffer.Proc(Entry)` with a view no cell measured: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
