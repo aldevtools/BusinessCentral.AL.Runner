@@ -31,6 +31,8 @@ codeunit 60010 "NB RFW Walk Tests"
     local procedure DrivePlain(var P: TestPage "NB RFW Host")
     var
         Other: Record "NB RFW Other";
+        TempStamped: Record "NB RFW Stamped" temporary;
+        TempOther: Record "NB RFW Other" temporary;
         Op: Text;
         Count: Integer;
         i: Integer;
@@ -63,6 +65,16 @@ codeunit 60010 "NB RFW Walk Tests"
                     P.Lines."Day No.".AssertEquals(98);
                 'X':
                     Other.DeleteAll();
+                'T':
+                    begin
+                        TempStamped.Code := CopyStr(Op, 1, 10);
+                        TempStamped.Insert();
+                    end;
+                'U':
+                    begin
+                        TempOther.Init();
+                        TempOther.Insert();
+                    end;
                 'F':
                     Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
                 'E':
@@ -115,6 +127,18 @@ codeunit 60010 "NB RFW Walk Tests"
         Other: Record "NB RFW Other";
     begin
         Other.DeleteAll();
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerStampedFirst(var P: TestPage "NB RFW Host")
+    var
+        TempStamped: Record "NB RFW Stamped" temporary;
+    begin
+        TempStamped.Code := 'X';
+        TempStamped.Insert();
         Note('open:' + P.Lines."Day No.".Value());
         DrivePlain(P);
         P.OK().Invoke();
@@ -595,11 +619,63 @@ codeunit 60010 "NB RFW Walk Tests"
         Error(Out);
     end;
 
+    [ModalPageHandler]
+    procedure HandlerTempFirst(var P: TestPage "NB RFW Host")
+    var
+        TempOther: Record "NB RFW Other" temporary;
+    begin
+        TempOther.Init();
+        TempOther.Insert();
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerTempFirst')]
+    procedure Close_TempBeforeFirstCall()
+    begin
+        Initialize('P2', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_TempBetweenCalls()
+    begin
+        Initialize('P2,U', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
     [Test]
     [HandlerFunctions('HandlerWriteFirst')]
     procedure Close_WriteBeforeFirstCall()
     begin
         Initialize('P2', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerStampedFirst')]
+    procedure Close_StampedTempBeforeFirstCall()
+    begin
+        Initialize('P2', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_StampedTempBetweenCalls()
+    begin
+        Initialize('P2,T', 200, 100, 1);
         RunPlain(true);
         Note('closed');
         Error(Out);

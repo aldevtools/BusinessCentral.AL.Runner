@@ -570,7 +570,9 @@ impl Session {
             r.tree_calls_unknown = true;
         }
         // Before the first call there is no call's mark to compare with: the open's is.
-        let written_since_open = r.tree_calls_mark.is_none() && r.close_calls.opened_at.is_some_and(|m| m != mark);
+        let written_since_open = r.close_calls.opened_at.is_some_and(|(opened, unstamped)| {
+            (r.tree_calls_mark.is_none() && opened != mark) || unstamped != self.writes.unstamped()
+        });
         let written_unmeasured = nested || written || written_since_open;
         Self::note_close_call(&mut r, part, call, control, written_unmeasured);
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {

@@ -189,7 +189,7 @@ impl Session {
             OpenRead::SecondOnly => {
                 self.refill_part(&part, RefillFrom::Open)?;
                 part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
-                st.borrow_mut().close_calls.opened_at = Some(self.write_mark());
+                st.borrow_mut().close_calls.opened_at = Some((self.write_mark(), self.writes.unstamped()));
                 Ok(())
             }
             // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
@@ -207,7 +207,7 @@ impl Session {
             // As after a refill whose part moves and host OK were measured: the close reads the row it stands on.
             OpenRead::ReadsOnce => {
                 part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
-                st.borrow_mut().close_calls.opened_at = Some(self.write_mark());
+                st.borrow_mut().close_calls.opened_at = Some((self.write_mark(), self.writes.unstamped()));
                 Ok(())
             }
         }

@@ -614,3 +614,16 @@ table 60002 "NB RFW Other"
         key(PK; Code) { }
     }
 }
+
+table 60003 "NB RFW Stamped"
+{
+    fields
+    {
+        field(1; Code; Code[10]) { }
+        field(2; Stamp; BigInteger) { SqlTimestamp = true; }
+    }
+    keys
+    {
+        key(PK; Code) { }
+    }
+}

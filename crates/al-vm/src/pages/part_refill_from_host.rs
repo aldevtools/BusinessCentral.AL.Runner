@@ -238,8 +238,9 @@ pub struct CloseCalls {
     pub ok_called: bool,
     /// A call no cell made, one that answered No or raised, or a write since the open: the close reads nothing, as on main.
     pub unmeasured: bool,
-    /// The store's write mark when the open armed the close read; a write before the first call differs from it.
-    pub opened_at: Option<(i64, u64)>,
+    /// The write marks when the open armed the close read: a write before the first call differs from the first, a write of
+    /// a temporary `SQLTimestamp` record at any time from the second.
+    pub opened_at: Option<((i64, u64), u64)>,
 }
 
 impl CloseCalls {
@@ -1048,9 +1049,9 @@ impl Session {
     }
 
     /// A call the test starts on the page or its part, against the calls of the `Close_*` cells (corpus PR 3228): value
-    /// reads, the host's Next and First, part moves (none to many, so no count of calls bounds this) and the host's OK (`RunModal`) or Close
-    /// (`OpenEdit`). `written_unmeasured`: the store
-    /// was written since the call before it, other than by deleting rows of another table.
+    /// reads, the host's Next and First, part moves (none to many, so no count of calls bounds this) and the host's
+    /// `OK().Invoke()` (`RunModal`) or Close (`OpenEdit`). `written_unmeasured`: the store was written since the call before
+    /// it, or since the open before the first call.
     pub(super) fn note_close_call(
         root: &mut PageState,
         part: Option<usize>,
