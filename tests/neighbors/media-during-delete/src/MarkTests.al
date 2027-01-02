@@ -27,8 +27,14 @@ codeunit 97120 "NB MDD Mark Tests"
         Temp.Data.CreateInStream(InS);
     end;
 
-    // Rows 1 and 2 hold the same Media, row 3 its own. Each row has a set of one item.
     local procedure Shared(var Row: Record "NB MDD Empty Delete")
+    begin
+        Shared(Row, 0);
+    end;
+
+    // Rows 1 and 2 after Base hold the same Media, row 3 its own. Each row has a set of one item. A test that commits has a
+    // Base of its own, since its rows stay.
+    local procedure Shared(var Row: Record "NB MDD Empty Delete"; Base: Integer)
     var
         First: Record "NB MDD Empty Delete";
         Temp: Record "NB MDD Blob";
@@ -37,11 +43,11 @@ codeunit 97120 "NB MDD Mark Tests"
     begin
         for I := 1 to 3 do begin
             Row.Init();
-            Row."No." := I;
+            Row."No." := Base + I;
             Clear(Row.Content);
             Clear(Row.Pics);
             if I = 2 then begin
-                First.Get(1);
+                First.Get(Base + 1);
                 Row.Content := First.Content;
             end else begin
                 Stream(InS, Temp, 'k' + Format(I));
@@ -51,7 +57,7 @@ codeunit 97120 "NB MDD Mark Tests"
             Row.Pics.ImportStream(InS, 'p');
             Row.Insert();
         end;
-        Row.Get(1);
+        Row.Get(Base + 1);
     end;
 
     local procedure Done(Value: Text)
@@ -124,11 +130,11 @@ codeunit 97120 "NB MDD Mark Tests"
     var
         Row: Record "NB MDD Empty Delete";
     begin
-        Shared(Row);
+        Shared(Row, 10);
         Row.Delete();
         Commit();
-        asserterror DeleteAndFail(2);
-        Row.Get(2);
+        asserterror DeleteAndFail(12);
+        Row.Get(12);
         Done(Format(Row.Content.HasValue()));
     end;
 
@@ -138,10 +144,10 @@ codeunit 97120 "NB MDD Mark Tests"
     var
         Row: Record "NB MDD Empty Delete";
     begin
-        Shared(Row);
+        Shared(Row, 20);
         Commit();
-        asserterror DeleteAndFail(1);
-        Row.Get(1);
+        asserterror DeleteAndFail(21);
+        Row.Get(21);
         Row.Pics.Remove(Row.Pics.Item(1));
         Done(Format(Row.Pics.Count()));
     end;

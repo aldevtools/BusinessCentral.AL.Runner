@@ -21,3 +21,4 @@ NB MDD Tests::RecordRefDeleteAllWithEvent	ASSUMED media-released-after-delete-ev
 NB MDD Tests::CompanyCountOtherRecord	ASSUMED media-released-after-delete-events (corpus PR 3252)
 NB MDD Tests::CompanyCountTemporaryRecord	ASSUMED media-released-after-delete-events (corpus PR 3252)
 NB MDD Refused Tests::SharedSetDeleteWithNestedRecordRefClear	ASSUMED media-released-after-delete-events (corpus PR 3212; refused on main too)
+NB MDD Mark Tests::DeleteAfterARolledBackRecordRefClear	ASSUMED media-released-after-delete-events (corpus PR 3212)
