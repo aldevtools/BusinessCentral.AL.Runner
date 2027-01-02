@@ -251,34 +251,29 @@ impl Session {
     /// A Modify that changed nothing ran through `rec`: a later write through this buffer, or a copy of it, over a row another
     /// variable changed is accepted (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_*; Row_CopyModifySame_* and
     /// Row_RefModifySame_* raise, because there another buffer ran it). An Insert into a temporary table ends it (`rewritten`
-    /// false): the buffer writes again as the free read left it.
+    /// false): the buffer writes again as the free read left it. A buffer whose fetch left fields out never has it, whatever
+    /// became of its load list since: BC leaves these fields unloaded after the unchanged Modify and the runner loaded them
+    /// there, so the two differ in later reads and writes (al-runner issue 12998).
     pub(super) fn note_rewritten(rec: &Rec, rewritten: bool) {
-        if let Some(f) = &mut rec.borrow_mut().free_read {
-            f.rewritten = rewritten;
+        let mut r = rec.borrow_mut();
+        let whole = !r.load.partial;
+        if let Some(f) = &mut r.free_read {
+            f.rewritten = rewritten && whole;
         }
     }
 
-    /// Whether every field `SetLoadFields` left out of the partial record `rec` holds what the row `now` holds. BC leaves these
-    /// fields unloaded after the unchanged Modify and loads them from `now` at the next one; the runner loaded them at the
-    /// first. The two differ when this is false.
-    fn unloaded_fields_hold(t: &TableDef, rec: &Rec, now: &[Value]) -> bool {
-        const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
-        let r = rec.borrow();
-        r.load.list.request().is_some_and(|asked| {
-            (t.fields.iter().enumerate())
-                .filter(|(p, f)| f.stored && f.id < FIRST_SYSTEM_FIELD && !asked.contains(p))
-                .all(|(p, _)| r.fields[p].identical(&now[p]))
-        })
+    /// Whether `target` holds a row as a free read gave it, the same row as the source's or another one. TransferFields with the
+    /// key into such a buffer hands the fact of [`Self::note_rewritten`] on. Into a buffer that holds no row it does not: the
+    /// write raises (corpus PR 3297, "LT UMM Unchanged Modify Tests" TransferRead_* and TransferFresh_*). A target with fields
+    /// left out, or a temporary one, has no cell and does not get it.
+    pub(crate) fn holds_free_read_row(t: &TableDef, target: &al_builtins::value::RecordState) -> bool {
+        let version = crate::version_entry::row_version(t, &target.fields);
+        !target.temporary && !target.load.partial && target.free_read.is_some_and(|f| f.version == version)
     }
 
-    /// Whether the buffer of `rec` has the fact of [`Self::note_rewritten`], for a write this function makes accepted. A partial
-    /// record has it for a Modify only, and only with [`Self::unloaded_fields_hold`] (`partial_holds`): BC loads the missing
-    /// fields before a Delete or Rename and raises another error.
-    fn accepts_as_rewritten(rec: &Rec, partial_holds: bool) -> bool {
-        let rewritten = {
-            let r = rec.borrow();
-            r.free_read.is_some_and(|f| f.rewritten) && (partial_holds || !r.load.partial)
-        };
+    /// Whether the buffer of `rec` has the fact of [`Self::note_rewritten`], for a write this function makes accepted.
+    fn accepts_as_rewritten(rec: &Rec) -> bool {
+        let rewritten = rec.borrow().free_read.is_some_and(|f| f.rewritten);
         if rewritten {
             assume(Assumption::StaleWriteAfterFreeRead);
         }
@@ -297,7 +292,7 @@ impl Session {
     ) -> bool {
         self.al_writes_free_read(rec, versions.0)
             && self.row_changed_since(t, rec, pk, versions, written)
-            && Self::accepts_as_rewritten(rec, false)
+            && Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
@@ -366,10 +361,9 @@ impl Session {
         let cx = self.cx_for(rec, t)?;
         let store = self.store_for(rec)?;
         let now = (store.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
-        let Some(now) = now else {
+        let Some(theirs) = now.map(|row| version(&row)) else {
             return Ok(());
         };
-        let theirs = version(&now);
         let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
         let versions = (mine, theirs, committed);
         let free = self.al_writes_free_read(rec, mine);
@@ -379,7 +373,7 @@ impl Session {
         }
         if !self.row_changed_since(t, rec, pk, versions, self.tx.open.writes.len())
             || !(free || self.plain_card_saves(t, rec, pk))
-            || (free && Self::accepts_as_rewritten(rec, Self::unloaded_fields_hold(t, rec, &now)))
+            || (free && Self::accepts_as_rewritten(rec))
         {
             return Ok(());
         }
@@ -447,7 +441,7 @@ impl Session {
     ) -> bool {
         self.al_writes_free_read(rec, versions.0)
             && self.row_changed_since(t, rec, pk, versions, written)
-            && !Self::accepts_as_rewritten(rec, false)
+            && !Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the

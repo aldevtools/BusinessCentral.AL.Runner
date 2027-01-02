@@ -17,6 +17,8 @@ codeunit 50110 "SUM Tests"
         R.N := 1;
         R.M := 1;
         R.Insert();
+        R.PK := 'X';
+        R.Insert();
         Commit();
     end;
 
@@ -241,19 +243,143 @@ codeunit 50110 "SUM Tests"
         Expect(Expected);
     end;
 
-    // B loads N only.
-    local procedure Partial(Step: Text; Other: Text; Write: Text; Expected: Text)
+    // B loads N only. How: what happens to the load list, or a read of M, around the unchanged Modify.
+    local procedure Partial(How: Text; Other: Text; Write: Text; Expected: Text)
     var
         B: Record "SUM Row";
+        X: Integer;
     begin
         Seed();
         asserterror
         begin
             B.SetLoadFields(N);
             B.Get('K');
-            RunStep(B, Step);
+            case How of
+                'addbefore':
+                    B.AddLoadFields(M);
+                'readbefore':
+                    X := B.M;
+            end;
+            B.Modify();
+            case How of
+                'addafter':
+                    B.AddLoadFields(M);
+                'setafter':
+                    B.SetLoadFields(N, M);
+                'readafter':
+                    X := B.M;
+            end;
             RunOther(Other);
+            if How = 'readlast' then
+                X := B.M;
             RunWrite(B, Write);
+            Error(Stored());
+        end;
+        Expect(Expected);
+    end;
+
+    // C gets the content of B, another variable adds 1 to N, C writes.
+    local procedure Moved(How: Text; Write: Text; Expected: Text)
+    var
+        B: Record "SUM Row";
+        C: Record "SUM Row";
+    begin
+        Seed();
+        asserterror
+        begin
+            B.Get('K');
+            case How of
+                'fresh':
+                    begin
+                        B.Modify();
+                        C.TransferFields(B);
+                    end;
+                'freshbefore':
+                    begin
+                        C.TransferFields(B);
+                        B.Modify();
+                    end;
+                'cleared':
+                    begin
+                        C.Get('K');
+                        Clear(C);
+                        B.Modify();
+                        C.TransferFields(B);
+                    end;
+                'read':
+                    begin
+                        C.Get('K');
+                        B.Modify();
+                        C.TransferFields(B);
+                    end;
+                'readnone':
+                    begin
+                        C.Get('K');
+                        C.TransferFields(B);
+                    end;
+                'readpartial':
+                    begin
+                        C.SetLoadFields(N);
+                        C.Get('K');
+                        B.Modify();
+                        C.TransferFields(B);
+                    end;
+                'readother':
+                    begin
+                        C.Get('X');
+                        B.Modify();
+                        C.TransferFields(B);
+                    end;
+                'own':
+                    begin
+                        C.Get('K');
+                        C.Modify();
+                        C.TransferFields(B);
+                    end;
+                'nokey':
+                    begin
+                        C.Get('K');
+                        B.Modify();
+                        C.TransferFields(B, false);
+                    end;
+                'ownnokey':
+                    begin
+                        C.Get('K');
+                        C.Modify();
+                        C.TransferFields(B, false);
+                    end;
+                'copy':
+                    begin
+                        B.Modify();
+                        C.Copy(B);
+                    end;
+                'copybefore':
+                    begin
+                        C.Copy(B);
+                        B.Modify();
+                    end;
+                'init':
+                    begin
+                        B.Modify();
+                        B.Init();
+                        C := B;
+                    end;
+                'loadlist':
+                    begin
+                        B.SetLoadFields(N);
+                        B.Modify();
+                        B.AddLoadFields(M);
+                        C := B;
+                    end;
+                'committedread':
+                    begin
+                        B.Modify();
+                        Commit();
+                        C.Get('K');
+                    end;
+            end;
+            AddN();
+            RunWrite(C, Write);
             Error(Stored());
         end;
         Expect(Expected);
@@ -512,15 +638,195 @@ codeunit 50110 "SUM Tests"
     end;
 
     [Test]
-    procedure Partial_Same_N_Modify()
+    procedure TransferFresh_Modify()
     begin
-        Partial('same', 'var', 'modify', 'N=11 M=1');
+        Moved('fresh', 'modify', RC);
     end;
 
     [Test]
-    procedure Partial_Same_N_NoChange()
+    procedure TransferFresh_Delete()
     begin
-        Partial('same', 'var', 'nochange', 'N=1 M=1');
+        Moved('fresh', 'delete', RC);
+    end;
+
+    [Test]
+    procedure TransferFresh_Rename()
+    begin
+        Moved('fresh', 'rename', RC);
+    end;
+
+    [Test]
+    procedure TransferFreshBefore_Modify()
+    begin
+        Moved('freshbefore', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferCleared_Modify()
+    begin
+        Moved('cleared', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferRead_Modify()
+    begin
+        Moved('read', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure TransferRead_Delete()
+    begin
+        Moved('read', 'delete', 'gone');
+    end;
+
+    [Test]
+    procedure TransferRead_Rename()
+    begin
+        Moved('read', 'rename', 'Z N=1 M=1');
+    end;
+
+    [Test]
+    procedure TransferReadNone_Modify()
+    begin
+        Moved('readnone', 'modify', RC);
+    end;
+
+    // Not measured: the runner keeps its error.
+    [Test]
+    procedure TransferReadPartial_Modify()
+    begin
+        Moved('readpartial', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferReadOther_Modify()
+    begin
+        Moved('readother', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure TransferOwn_Modify()
+    begin
+        Moved('own', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferNoKey_Modify()
+    begin
+        Moved('nokey', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferOwnNoKey_Modify()
+    begin
+        Moved('ownnokey', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure Copy_Modify()
+    begin
+        Moved('copy', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure Copy_Delete()
+    begin
+        Moved('copy', 'delete', 'gone');
+    end;
+
+    [Test]
+    procedure Copy_Rename()
+    begin
+        Moved('copy', 'rename', 'Z N=1 M=1');
+    end;
+
+    [Test]
+    procedure CopyMethodBefore_Modify()
+    begin
+        Moved('copybefore', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Init_Modify()
+    begin
+        Moved('init', 'modify', 'N=10 M=0');
+    end;
+
+    // The load list of a record that fetched every field changes nothing.
+    [Test]
+    procedure Full_LoadList_Modify()
+    begin
+        Moved('loadlist', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure CommittedRead_Modify()
+    begin
+        Moved('committedread', 'modify', RC);
+    end;
+
+    // A record that left fields out keeps the runner's error, in every order of SetLoadFields, AddLoadFields and reads
+    // (al-runner issue 12998). BC: N=11 M=1.
+    [Test]
+    procedure Partial_Same_N_Modify_Difference()
+    begin
+        Partial('same', 'var', 'modify', RC);
+    end;
+
+    // BC: N=1 M=1.
+    [Test]
+    procedure Partial_Same_N_NoChange_Difference()
+    begin
+        Partial('same', 'var', 'nochange', RC);
+    end;
+
+    // BC raises "has changed in the database between initial and JIT load" at the read of M.
+    [Test]
+    procedure Partial_ReadLast_N_Modify_Difference()
+    begin
+        Partial('readlast', 'var', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_ReadBefore_N_Modify_Difference()
+    begin
+        Partial('readbefore', 'var', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_ReadBefore_M_Modify_Difference()
+    begin
+        Partial('readbefore', 'varM', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_ReadAfter_M_Modify_Difference()
+    begin
+        Partial('readafter', 'varM', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_AddBefore_M_Modify_Difference()
+    begin
+        Partial('addbefore', 'varM', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_AddAfter_N_Modify_Difference()
+    begin
+        Partial('addafter', 'var', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_AddAfter_M_Modify_Difference()
+    begin
+        Partial('addafter', 'varM', 'modify', RC);
+    end;
+
+    [Test]
+    procedure Partial_SetAfter_M_Modify_Difference()
+    begin
+        Partial('setafter', 'varM', 'modify', RC);
     end;
 
     // BC: N=11 M=2. The runner keeps its error: it would write the M it loaded at the first Modify.
