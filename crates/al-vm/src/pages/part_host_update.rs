@@ -7,8 +7,8 @@
 //! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
 //! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
 //! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`), except
-//! one Update alone beside a temporary part that read its row before the action (`part_row_at_host_action.rs`). A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
-//! main's path here.
+//! beside a temporary part that read its row before the action (`part_row_at_host_action.rs`). A part that opened on the
+//! row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes main's path here.
 
 use super::pinned_shape::TestCall;
 use super::*;

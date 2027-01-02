@@ -210,7 +210,7 @@ page 50111 "NRA Card"
                                 CurrPage.Lines.Page.FilterRows();
                                 CurrPage.Update(false);
                             end;
-                        'RemoveThenHostUpdate':
+                        'HostUpdateThenRemove':
                             begin
                                 CurrPage.Update(false);
                                 CurrPage.Lines.Page.Remove(2);
@@ -253,7 +253,7 @@ codeunit 50112 T
     var
         Log: Codeunit "NRA Log";
 
-    // A host CurrPage.Update in the action: served only alone, with the part as it was before the action.
+    // A host CurrPage.Update in the action changes nothing in the reads of the part.
     [Test]
     procedure HostUpdateAlone()
     begin
@@ -261,53 +261,55 @@ codeunit 50112 T
     end;
 
     [Test]
-    procedure HostUpdateTwice_Refused()
+    procedure HostUpdateTwice()
     begin
-        Act(3, 2, 'HostUpdateTwice', 3, 2, '', '');
+        Act(3, 2, 'HostUpdateTwice', 3, 2, '', 'R2;A;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
-    procedure HostUpdateThenRefill_Refused()
+    procedure HostUpdateThenRefill()
     begin
-        Act(3, 2, 'HostUpdateThenRefill', 3, 2, '', '');
+        Act(3, 2, 'HostUpdateThenRefill', 3, 2, '', 'R2;A;B;b;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
-    procedure RefillThenHostUpdate_Refused()
+    procedure RefillThenHostUpdate()
     begin
-        Act(3, 2, 'RefillThenHostUpdate', 3, 2, '', '');
+        Act(3, 2, 'RefillThenHostUpdate', 3, 2, '', 'R2;A;B;b;R2;R3;R2;R1;|R2;');
     end;
 
+    // Issue 13038: Business Central gives R2;A;R2;R3;R2;R1;|R2; (its client does not take the filter over).
     [Test]
     procedure FilterThenHostUpdate_Refused()
     begin
         Act(3, 2, 'FilterThenHostUpdate', 3, 2, '', '');
     end;
 
+    // The host's Update, then the client's row removed.
     [Test]
-    procedure RemoveThenHostUpdate_Refused()
+    procedure HostUpdateThenRemove()
     begin
-        Act(3, 2, 'RemoveThenHostUpdate', 3, 1, '', '');
+        Act(3, 2, 'HostUpdateThenRemove', 3, 1, '', 'R2;A;R1;R3;R1;|');
     end;
 
     [Test]
-    procedure PartUpdateThenHostUpdate_Refused()
+    procedure PartUpdateThenHostUpdate()
     begin
-        Act(3, 2, 'PartUpdateThenHostUpdate', 3, 2, 'F', '');
+        Act(3, 2, 'PartUpdateThenHostUpdate', 3, 2, 'F', 'R2;A;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
-    procedure HostUpdateThenError_Refused()
+    procedure HostUpdateThenError()
     begin
-        Act(3, 2, 'HostUpdateThenError', 3, 2, '', '');
+        asserterror Act(3, 2, 'HostUpdateThenError', 3, 2, '', '');
+        if GetLastErrorText() <> 'stop' then
+            Error('GOT<%1>', GetLastErrorText());
     end;
 
-    // A host Update that finds the part's Rec on its first row was served before.
-    // Issue 13038: Business Central gives R2;A;B;b;R2;R2;R3;R2;R1;|R2;
     [Test]
     procedure RefillOnFirstThenHostUpdate()
     begin
-        Act(3, 2, 'RefillThenHostUpdate', 3, 1, '', 'R2;A;B;b;R1;R2;R3;R1;|');
+        Act(3, 2, 'RefillThenHostUpdate', 3, 1, '', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     // The part after the action: from the row kept only while the rows down to it are the same.
@@ -323,38 +325,42 @@ codeunit 50112 T
         Act(3, 2, 'RemoveFirst', 3, 2, '', 'R2;A;R2;R3;R2;|');
     end;
 
-    // Issue 13038: Business Central reads R3 to R22, then R3;R2;R1; and R3; at the close.
     [Test]
     procedure TwentyFiveRowsFilledAgain()
     begin
         Act(25, 3, 'Refill', 25, 3, '',
-            'R3;A;B;b;R1;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R1;|');
+            'R3;A;B;b;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R22;R3;R2;R1;|R3;');
     end;
 
-    // Issue 13038: Business Central gives R3;A;B;b;R3;R2;R1;|R3;
     [Test]
     procedure TwentyFiveRowsBecomeThree()
     begin
-        Act(25, 3, 'Refill', 3, 3, '', 'R3;A;B;b;R1;R2;R3;R1;|');
+        Act(25, 3, 'Refill', 3, 3, '', 'R3;A;B;b;R3;R2;R1;|R3;');
     end;
 
-    // Issue 13038, this one and the next two: Business Central gives R2;A;B;b;R2;R2;R3;R2;R1;|R2;
     [Test]
     procedure UpdateTrueTwice()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'TT', 'R2;A;B;b;R1;R2;R3;R1;|');
+        Act(3, 2, 'Refill', 3, 2, 'TT', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure UpdateTrueThenFalse()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'TF', 'R2;A;B;b;R1;R2;R3;R1;|');
+        Act(3, 2, 'Refill', 3, 2, 'TF', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure UpdateFalseThenTrue()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'FT', 'R2;A;B;b;R1;R2;R3;R1;|');
+        Act(3, 2, 'Refill', 3, 2, 'FT', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    // Not measured with Rec left off the client's row: the answer the runner gave before.
+    [Test]
+    procedure UpdateTrueTwiceOnTheFirstRow()
+    begin
+        Act(3, 2, 'Refill', 3, 1, 'TT', 'R2;A;B;b;R1;R2;R3;R1;|');
     end;
 
     // The control set without an action, the code leaving Rec off the client's row.

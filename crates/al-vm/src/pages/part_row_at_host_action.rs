@@ -23,25 +23,24 @@ pub struct RowAtHostAction {
     row: Vec<Value>,
     /// The keys of the rows above it.
     above: Vec<Vec<Value>>,
-    /// More rows than one read holds.
-    exceeds_a_load: bool,
-    /// The part's store counter.
-    store_changes: u64,
+    /// How many rows the part had.
+    rows: usize,
     /// The `save` of each `CurrPage.Update` the part asked in the action.
     asks: Vec<bool>,
-    host_update: HostUpdate,
+    /// The host asked for its `CurrPage.Update` while `Rec` of the part stood on a later row.
+    host_updated: bool,
     /// Once the action returned and the part keeps the row: how often the part reads it before it reads its rows.
     reads_first: Option<usize>,
 }
 
-/// The `CurrPage.Update` calls of the host in the action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HostUpdate {
-    None,
-    /// One, with the part on a later row: refused when the action did anything else to the part.
-    Alone,
-    /// The part stood on its first row at each: main's path after the action.
-    OnFirstRow,
+/// What the part does after the action.
+enum AfterAction {
+    /// It keeps its row and reads it so often before its rows.
+    Stays(usize),
+    /// Its row is gone: main's path, which lands on the first row.
+    RowGone,
+    /// No cell has it.
+    NotMeasured,
 }
 
 /// How often the part reads the client's row before it reads its rows, when the OnValidate of the host's control left `Rec`
@@ -108,10 +107,9 @@ impl Session {
         part.borrow_mut().row_at_host_action = Some(RowAtHostAction {
             row,
             above: keys[..at].to_vec(),
-            exceeds_a_load: exceeds_a_load(keys.len()),
-            store_changes: read_at,
+            rows: keys.len(),
             asks: Vec::new(),
-            host_update: HostUpdate::None,
+            host_updated: false,
             reads_first: None,
         });
         Ok(())
@@ -127,56 +125,64 @@ impl Session {
         let Some(mut kept) = part.borrow_mut().row_at_host_action.take() else {
             return Ok(());
         };
-        let rec = self.page_rec(&part);
-        // A filter or another order the action's code set on the part is not taken over by BC's client; not modelled.
-        let in_view = host.borrow().open && Self::in_key_order_unfiltered(&rec);
-        let store_changed = self.store_changes(&rec) != kept.store_changes;
-        let stands = self.row_key(&rec)?;
-        let moved = !Self::same_key(&stands, &kept.row);
-        match kept.host_update {
-            HostUpdate::None => {}
-            // The cells have that Update and nothing done to the part.
-            HostUpdate::Alone if !in_view || store_changed || moved || !kept.asks.is_empty() => {
-                return Self::update_in_action_refused();
+        match self.part_after_action(host, &part, &kept)? {
+            AfterAction::Stays(reads_first) => {
+                kept.reads_first = Some(reads_first);
+                part.borrow_mut().row_at_host_action = Some(kept);
+                Ok(())
             }
-            HostUpdate::Alone => {}
-            HostUpdate::OnFirstRow => return Ok(()),
+            // Main refuses the host's Update in an action beside a part on a later row.
+            AfterAction::NotMeasured if kept.host_updated => Self::update_in_action_refused(),
+            AfterAction::RowGone | AfterAction::NotMeasured => Ok(()),
         }
-        if !in_view {
-            return Ok(());
+    }
+
+    /// What the cells have for `part`, which stood as `kept` says before the action that returned now. A `CurrPage.Update` of
+    /// the host in the action changes none of it: alone, twice, before or after the part was filled, after the part's own
+    /// Update, or with the row removed (corpus PR 3317, codeunit "PAG HA Update Tests").
+    fn part_after_action(&mut self, host: &St, part: &St, kept: &RowAtHostAction) -> Result<AfterAction, Signal> {
+        let rec = self.page_rec(part);
+        // A filter or another order the action's code set on the part is not taken over by BC's client; not modelled.
+        if !host.borrow().open || !Self::in_key_order_unfiltered(&rec) {
+            return Ok(AfterAction::NotMeasured);
         }
         let keys = self.row_keys(&rec)?;
+        let holds = |key: &[Value]| keys.iter().any(|k| Self::same_key(k, key));
+        if !holds(&kept.row) {
+            return Ok(AfterAction::RowGone);
+        }
         // In the cells that keep the row, the rows down to it stay as they were.
         let row_in_place = keys.get(kept.above.len()).is_some_and(|k| Self::same_key(k, &kept.row))
             && keys
                 .iter()
                 .zip(&kept.above)
                 .all(|(now, before)| Self::same_key(now, before));
-        // More rows than one read holds are measured only where the action left them as they were
-        // (`OnRowThreeOfTwentyFive_..`, `OnRowTenOfTwentyFive_..`).
-        if !row_in_place
-            || !keys.iter().any(|k| Self::same_key(k, &stands))
-            || (store_changed && (kept.exceeds_a_load || exceeds_a_load(keys.len())))
-        {
-            return Ok(());
+        // Filled up to more rows than one read holds, BC reads the last rows in a second go (`Refill25_StaysOnRowTwo`); not
+        // modelled. As many as before, or few again, are read as ever (`OnRowThreeOfTwentyFive_..`,
+        // `TwentyFiveRowsFilledAgain`, `TwentyFiveRowsBecomeThree`).
+        let second_go = exceeds_a_load(keys.len()) && keys.len() != kept.rows;
+        let stands = self.row_key(&rec)?;
+        if !row_in_place || !holds(&stands) || second_go {
+            return Ok(AfterAction::NotMeasured);
         }
+        let moved = !Self::same_key(&stands, &kept.row);
         // A refresh that waits without an Update of the part was not measured.
         let (asked, by_update) = {
             let refresh = &part.borrow().refresh;
             (refresh.asked(), refresh.asked_by_update())
         };
-        let reads_first = match &kept.asks[..] {
+        Ok(match &kept.asks[..] {
             // `KeepsRows_..` and `Refill3OnTwo_..` `R2=702;R3=703;..`, `Refill3_..` `R2=702;R2=702;R3=703;..`.
-            [] if !asked => usize::from(moved),
+            [] if !asked => AfterAction::Stays(usize::from(moved)),
             // `Refill3OnTwoUpdate_..` once, `Refill3Update_..` and `Refill3UpdateTwice_..` twice.
-            [false] | [false, false] if by_update => 1 + usize::from(moved),
+            [false] | [false, false] if by_update => AfterAction::Stays(1 + usize::from(moved)),
             // `Refill3UpdateSave_..` and `Refill3OnTwoUpdateSave_..` once.
-            [true] if by_update => 1,
-            _ => return Ok(()),
-        };
-        kept.reads_first = Some(reads_first);
-        part.borrow_mut().row_at_host_action = Some(kept);
-        Ok(())
+            [true] if by_update => AfterAction::Stays(1),
+            // Two with an `Update(true)` once, measured with `Rec` left on the client's row (`UpdateTrueTwice`,
+            // `UpdateTrueThenFalse`, `UpdateFalseThenTrue`).
+            [_, _] if by_update && !moved => AfterAction::Stays(1),
+            _ => AfterAction::NotMeasured,
+        })
     }
 
     /// The read of `part` the host's refresh after the action makes: the row kept `reads_first` times, then from it down the
@@ -196,36 +202,23 @@ impl Session {
         Ok(true)
     }
 
-    /// The action is over, also by an error: no later read starts from the row kept. An action that failed after a host
-    /// `CurrPage.Update` was not measured: refused, as before the Update was served at all.
-    pub(super) fn end_part_rows_at_action(host: &St, r: Result<Value, Signal>) -> Result<Value, Signal> {
-        let kept = Self::only_part(host).and_then(|(_, part)| part.borrow_mut().row_at_host_action.take());
-        let updated = kept.is_some_and(|k| k.reads_first.is_none() && k.host_update == HostUpdate::Alone);
-        if updated && matches!(r, Err(Signal::Error(_))) {
-            return Self::update_in_action_refused();
+    /// The action is over, also by an error: no later read starts from the row kept.
+    pub(super) fn end_part_rows_at_action(host: &St) {
+        if let Some((_, part)) = Self::only_part(host) {
+            part.borrow_mut().row_at_host_action = None;
         }
-        r
     }
 
     /// The host asked for `CurrPage.Update` in the action that runs now, `part` on a later row than its first or not.
-    /// Whether that is refused: not for the first one beside a part that read its row before the action
-    /// (`UpdatesHost_StaysOnRowTwo`, `UpdatesHostSave_StaysOnRowTwo`).
+    /// Whether that is refused at once: not beside a part that read its row before the action, where the rows the action
+    /// leaves decide (`keep_part_rows_after_action`).
     pub(super) fn host_update_refused(part: &St, on_later_row: bool) -> bool {
-        let mut p = part.borrow_mut();
-        let Some(kept) = p.row_at_host_action.as_mut() else {
-            return on_later_row;
-        };
-        match kept.host_update {
-            HostUpdate::None => {
-                kept.host_update = if on_later_row {
-                    HostUpdate::Alone
-                } else {
-                    HostUpdate::OnFirstRow
-                };
+        match part.borrow_mut().row_at_host_action.as_mut() {
+            Some(kept) => {
+                kept.host_updated |= on_later_row;
                 false
             }
-            HostUpdate::Alone => true,
-            HostUpdate::OnFirstRow => on_later_row,
+            None => on_later_row,
         }
     }
 

@@ -1,7 +1,9 @@
-//! The host's control set again after a host action, the part's `Rec` left on the client's row: the shapes no cell measured
-//! keep main's answer (al-runner issue 12572). The measured shape is pinned by corpus PR 3317.
+//! A temporary ListPart below its first row, a host action, and the host's control set again (al-runner issue 12572). The
+//! measured shapes are those of corpus PR 3317; the shapes that keep main's answer against Business Central are al-runner issue
+//! 13038, and the fixtures name them.
 
 use crate::user_reports::{all_pass, run_with_deps};
+use al_test_cli::report::Outcome;
 
 #[test]
 fn unmeasured_shapes_keep_the_previous_answer() {
@@ -9,4 +11,20 @@ fn unmeasured_shapes_keep_the_previous_answer() {
         &[],
         include_str!("../fixtures/12572-part-row/Narrowings.al"),
     ));
+}
+
+/// Each body of the action and each set by itself: Business Central's reads, or the answer kept for issue 13038. Of the host
+/// Updates in an action only the one after a filter on the part is still refused.
+#[test]
+fn the_part_reads_from_its_row_after_each_action() {
+    let results = run_with_deps(&[], include_str!("../fixtures/12572-part-row/ActionNarrowings.al"));
+    let (refused, served): (Vec<_>, Vec<_>) = results.into_iter().partition(|(name, _)| name.ends_with("_Refused"));
+    all_pass(served);
+    assert_eq!(refused.len(), 1);
+    for (name, outcome) in refused {
+        assert!(
+            matches!(&outcome, Outcome::NotRun(r) if r.contains("CurrPage.Update in a host action while a part stands")),
+            "{name}: {outcome:?}"
+        );
+    }
 }
