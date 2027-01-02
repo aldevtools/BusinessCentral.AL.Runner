@@ -4,7 +4,6 @@
 //! Entry points: `current_transaction_type` (from `sessionops.rs`), `transaction_type_seen` (every reader of the type).
 
 use crate::globaltriggers::GlobalOp;
-use crate::reports::transaction_world::Moment;
 use crate::transactions::{TxPhase, al_error_code};
 use crate::{Session, Signal, TxModel};
 use al_builtins::assumptions::Assumption;
@@ -103,8 +102,6 @@ pub(crate) enum TxSteps {
     Delete,
     /// An Update report that entered no transaction world, with nothing before it.
     UpdateReport,
-    /// A run of [`AfterReport::Later`] that has made no step yet.
-    InPlainReport,
 }
 
 impl TxSteps {
@@ -129,14 +126,13 @@ impl TxSteps {
     }
 }
 
-/// What a report that runs does to the type, the steps and the moment (`TxState::after_report`, [`Session::with_type_of_report`]).
+/// What a report that runs does to the type and the steps (`TxState::after_report`, [`Session::with_type_of_report`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum AfterReport {
     #[default]
     Nothing,
-    /// A report that sets the type ([`Session::later_report_sets_type`]), with the moment it runs at when it is the first step
-    /// of the code of the test there.
-    Later(Option<Moment>),
+    /// A report that sets the type ([`Session::later_report_sets_type`]).
+    Later,
     /// [`TxSteps::UpdateReport`].
     UpdateReport,
 }
@@ -373,11 +369,8 @@ impl Session {
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
-        // The steps before the set, for what it leaves to the next test method and for the report it may run in.
+        // The steps before the set, for what it leaves to the next test method.
         let way = std::mem::take(&mut self.tx.type_origin.way);
-        if self.tx.steps == TxSteps::InPlainReport {
-            self.tx.steps = TxSteps::Other;
-        }
         // After a Record.LockTable and no write, at UpdateNoLocks, the set is as after a write (`Self::set_after_lock`).
         // After another lock (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not
         // pinned outside the company open (`Self::company_open_set`).
@@ -475,52 +468,35 @@ impl Session {
         self.tx.one_type = new;
     }
 
-    /// A report runs (`report_enter_world`). `plain`: it declares no TransactionType and runs without its request page, and the
-    /// moment it runs at. The first report of any kind that runs in a test codeunit starts the transaction itself and keeps the
+    /// A report runs (`report_enter_world`). `plain`: it declares no TransactionType and runs without its request page. The first report of any kind that runs in a test codeunit starts the transaction itself and keeps the
     /// type; a later one sets it as it begins ([`Self::later_report_sets_type`]). OnInitReport has run.
-    pub(crate) fn note_type_at_report(&mut self, plain: Option<Option<Moment>>) {
+    pub(crate) fn note_type_at_report(&mut self, plain: bool) {
         // Install and login code leaves no mark: each test codeunit has its own first report.
         let first = self.frames_after_test().is_some() && !std::mem::replace(&mut self.tx.report_ran, true);
         let sets_type = !first && self.later_report_sets_type();
         if first {
             self.tx.open.quiet_since = None;
         }
-        let own_first_step =
-            self.tx_steps() == TxSteps::Nothing && self.tx_model == TxModel::AutoCommit && self.outside_asserterror();
-        self.tx.after_report = match plain.filter(|_| sets_type) {
-            Some(moment) => AfterReport::Later(moment.filter(|_| own_first_step)),
-            None => AfterReport::Nothing,
+        self.tx.after_report = if plain && sets_type {
+            AfterReport::Later
+        } else {
+            AfterReport::Nothing
         };
         self.tx.steps = TxSteps::Other;
     }
 
-    /// Runs the report `report_enter_world` decided on, and what it does to the type and the moment.
+    /// Runs the report `report_enter_world` decided on, and what it does to the type and the steps.
     pub(crate) fn with_type_of_report<T>(
         &mut self,
         run: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let after = std::mem::take(&mut self.tx.after_report);
-        let moment = match after {
-            AfterReport::Later(moment) => {
-                self.set_type_of_report();
-                moment
-            }
-            _ => None,
-        };
-        if moment.is_some() {
-            self.set_tx_steps(TxSteps::InPlainReport);
+        if after == AfterReport::Later {
+            self.set_type_of_report();
         }
-        let ran = run(self);
-        let no_step = self.tx_steps() == TxSteps::InPlainReport;
-        if no_step {
-            self.tx.steps = TxSteps::Other;
-        }
-        let ran = ran?;
-        match after {
-            AfterReport::UpdateReport => self.set_tx_steps(TxSteps::UpdateReport),
-            // An Update report right after it runs at the type it set (ReportStartType.al, `ReportType_ThenUpdateReport_AtUpdate_CommitsItsRow`).
-            _ if no_step => self.tx.open.moment = moment.map(Moment::at_type_of_report),
-            _ => {}
+        let ran = run(self)?;
+        if after == AfterReport::UpdateReport {
+            self.set_tx_steps(TxSteps::UpdateReport);
         }
         Ok(ran)
     }
@@ -540,13 +516,14 @@ impl Session {
     /// that is not guarded, under AutoCommit and AutoRollback. A database call, a lock, a query, a test page or an isolated
     /// storage call before it starts the transaction, and the type stays; a number sequence call, CompanyName and UserId do not
     /// (session-system/transaction-type/ReportStartType.al, branch `10765-report-start-type` of the corpus fork). Main's type stays
-    /// where a cell says so or no cell could be read: under TransactionModel None and in a guarded Codeunit.Run, in a report, after
+    /// where a cell says so or no cell could be read: under TransactionModel None and in a guarded Codeunit.Run, in the subscriber of an isolated event, in a report, after
     /// any other session call, and outside a test.
     fn later_report_sets_type(&self) -> bool {
         self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS
             && !self.transaction_may_have_started()
             && self.tx_model != TxModel::None
             && self.tx.guarded_runs.is_empty()
+            && self.events.isolated_subscribers.is_empty()
             && self.report.report_running.is_empty()
             && self.frames_after_test().is_some()
     }

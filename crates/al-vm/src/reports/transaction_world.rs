@@ -135,14 +135,6 @@ pub(crate) enum MomentStart {
 }
 
 impl Moment {
-    /// The moment after a report that set the type as its first step and made no other.
-    pub(crate) fn at_type_of_report(self) -> Moment {
-        Moment {
-            set: Some(UPDATE_NO_LOCKS),
-            ..self
-        }
-    }
-
     pub(crate) fn at(start: MomentStart) -> Self {
         Moment {
             start,
@@ -330,7 +322,7 @@ impl Session {
         };
         if shows_page || !update_report {
             let plain = !shows_page && report.transaction_type.is_none();
-            self.note_type_at_report(plain.then_some(moment));
+            self.note_type_at_report(plain);
         }
         if !(shows_page || differs) {
             return Ok(false);
@@ -349,7 +341,7 @@ impl Session {
                 }
                 Some(Cell::NoWorld) => {
                     let first = self.tx_steps() == TxSteps::Nothing;
-                    self.note_type_at_report(None);
+                    self.note_type_at_report(false);
                     if first {
                         self.tx.after_report = AfterReport::UpdateReport;
                     }
@@ -361,7 +353,7 @@ impl Session {
                     });
                     return Ok(false);
                 }
-                Some(Cell::World) => self.note_type_at_report(None),
+                Some(Cell::World) => self.note_type_at_report(false),
             }
         }
         if self.tx_model == TxModel::AutoRollback {

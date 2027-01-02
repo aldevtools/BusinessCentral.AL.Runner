@@ -2178,6 +2178,63 @@ codeunit 50128 "NB TT Report Start"
         Check.TypeIs('Browse');
         Check.SetBack();
     end;
+
+    [Test]
+    procedure ByIsolatedSubscriber()
+    var
+        Check: Codeunit "NB TT Check";
+        Isolated: Codeunit "NB TT Isolated";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Isolated.OnRunReport();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterIsolatedEvent()
+    var
+        Check: Codeunit "NB TT Check";
+        Isolated: Codeunit "NB TT Isolated";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Isolated.OnNothing();
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterSequenceInsert()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        NumberSequence.Insert('NBTTInsert');
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterStorageThenRollback()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if IsolatedStorage.Contains('NBTT') then;
+        asserterror Error('trapped');
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
 }
 
 // What the test before did: the statements of corpus:"TxU Type Next Test" and the ones around them.

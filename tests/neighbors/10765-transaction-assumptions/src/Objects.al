@@ -252,3 +252,29 @@ codeunit 50109 "NB TT Runs Report"
         PlainReport.Run();
     end;
 }
+
+codeunit 50129 "NB TT Isolated"
+{
+    [IntegrationEvent(false, false, true)]
+    procedure OnRunReport()
+    begin
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    procedure OnNothing()
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB TT Isolated", 'OnRunReport', '', false, false)]
+    local procedure RunReport()
+    var
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        PlainReport.Run();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB TT Isolated", 'OnNothing', '', false, false)]
+    local procedure DoNothing()
+    begin
+    end;
+}
