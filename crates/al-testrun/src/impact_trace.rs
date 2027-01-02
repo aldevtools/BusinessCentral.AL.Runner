@@ -207,7 +207,7 @@ pub fn impact_points(lowered: &al_sema::lower::Lowered, is_extension: impl Fn(us
             .iter()
             .any(|(so, sr, _)| (*so, *sr) == (o, r))
     };
-    for ((object, event), list) in &registry.subscribers {
+    for ((object, event), list) in registry.every_event() {
         // `Company Triggers` OnCompanyOpen and OnCompanyOpenCompleted are listed once, under the key the install session
         // raises them by (`events::COMPANY_TRIGGERS`), also when a loaded app declares the codeunit.
         if program.objects.get(*object).is_some_and(|o| {

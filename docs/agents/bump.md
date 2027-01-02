@@ -57,12 +57,26 @@ when its generator test passes without `UPDATE_GOLDEN`.
 
 ADR-081 (daily bumps, amendment 2): a bump only moves the pin and holds no runtime behavior. It blocks on any corpus,
 partner or Microsoft test that passes on main and fails or does not run after it. A wrong value that main already gives
-goes on the not-passing list with a `wrong-result` issue. The tools do not do all of this yet: check the list "Still to
-build" of amendment 2 by hand. The bot and
-`tools/corpus_bump.sh` run the awaiting check first, then print the pass-loss table (`--pass-loss-before`,
-`--pass-loss-awaiting`), then check the list lines with `--list-changes HEAD`. A bump pull request never adds a
+goes on the not-passing list with a `wrong-result` issue. The tools do not do all of "Still to build" of amendment 2
+yet: check the daily run, the suites of point 2, the new reasons and the bot's replacement by hand. The bot and
+`tools/corpus_bump.sh` run the awaiting check first, then print the pass-loss table (`--pass-loss-before`; every lost
+pass blocks, flagged or not), then check the list lines with `--list-changes HEAD`. A bump pull request never adds a
 not-passing line for a case the base oracle had: PR CI fails it (exit 6). A false pass is fixed in a pull request
-of its own that serves the measured behavior. An awaited assumption whose tests all pass is
+of its own that serves the measured behavior.
+
+A contradicted assumption (`contradicted-by-pin <id>` in the check's output) is a warning, not a stop. Its cases go on
+the not-passing lists. Open an issue with the label `wrong-result`, whose body has the line that
+`al-test-cli --passes-through <id> --pass-loss-before FILE` prints, and put its number in the row
+`<id> contradicted <issue>` of `metrics/awaiting-pending.txt`. PR CI (`tools/contradicted_assumptions.py`) fails
+without an open, labelled issue with that line. `--update-awaiting-pending` writes one
+`<id> contradicted-case ...` row per wrong case, and only at a new pin. A `pull_request` run of CI (not the push run of the bot's branch; the merge train's
+run covers the bump) runs the check of the base branch, with its .NET sidecar and its own list, on the pull request's tree and fails on an added case row that it does not print: the pull request introduced that value. At the
+same pin you may copy a case row and its `contradicted` row by hand from the check's output; the same CI step judges it.
+
+A case that passed and that real BC skips or fails in the new oracle stops the bump (`--list-changes` exit 4). A passing
+case the corpus deleted does not (ADR-065 section 3): the report lists those cases with their number.
+
+An awaited assumption whose tests all pass is
 removed by the tool when its removal is automatic (`awaited_cover_gates`, marks and tokens only); else the
 check prints the edits and why, and the entry waits as a row of `metrics/awaiting-pending.txt` (id, area, pin, area issue;
 it does not fail the bump, ADR-081 amendment 1). The bump prints its count and the change since the last bump; when

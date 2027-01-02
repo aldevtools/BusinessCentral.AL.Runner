@@ -1,0 +1,18 @@
+# axis	value	cell
+sum filter method	Count	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+sum filter method	FindFirst	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+sum filter caller	codeunit	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+sum filter caller	table	corpus-pr2856:"LT TFF Route Tests"/TableAndPageCode
+exist filter method	Count	corpus-pr2940:"LT SFF Tests"/ExistFilterAndNoMatchCountWithoutRead
+exist filter caller	codeunit	corpus-pr2940:"LT SFF Tests"/ExistFilterAndNoMatchCountWithoutRead
+filter condition	stored field = field(stored)	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter view	fresh, one filter, group 0	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter negated formula	no	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter sum value type	Integer	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter holder	app	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+filter source table	app Normal	corpus-pr2940:"LT SFF Tests"/RecordMethodsAcceptAFlowFieldFilter
+calc method	CalcFields	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc holder	Access Control	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc caller	codeunit	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc user id	session user	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser
+calc read on Access Control and User	blank	corpus-pr2940:"LT SFF Tests"/StoredAccessControlReadsUserNameWithoutReadOnUser

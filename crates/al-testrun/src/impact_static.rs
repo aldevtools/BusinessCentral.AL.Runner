@@ -417,12 +417,7 @@ impl Graph {
         // Events: their subscribers. An event of a table is raised when the table is written, one of a page or report
         // when it is used (the platform raises them).
         for ((object, event), &node) in &g.events {
-            for s in registry
-                .subscribers
-                .get(&(*object, event.clone()))
-                .into_iter()
-                .flatten()
-            {
+            for s in registry.every_subscriber(*object, event) {
                 if s.object < objs.len() && s.routine < objs[s.object].routines.len() {
                     edges[node].push((g.base[s.object] + s.routine) as u32);
                 }
