@@ -289,13 +289,10 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
-    /// Sets whose items a write let go of, out of the membership too (al-vm `records/media_release.rs`).
-    pub emptied_sets: Rc<RefCell<std::collections::HashSet<Id>>>,
     /// The company of a set's items, where it is known (al-vm `records/media_company.rs`).
     pub set_company: Rc<RefCell<HashMap<Id, String>>>,
-    /// For each media a write touched, the answer without the release rule (al-vm `records/media_release.rs`): only a read
-    /// that differs from it rests on the assumption.
-    pub before_rule: Rc<RefCell<HashMap<Id, BeforeRule>>>,
+    /// Where the answers differ from those without the release rule (`media_rule.rs`).
+    pub rule: Rc<RefCell<crate::media_rule::RuleState>>,
 }
 
 /// How a media becomes a member of a set.
@@ -306,19 +303,6 @@ pub enum MemberFrom {
     Insert,
 }
 
-/// The answer for a media without the release rule.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BeforeRule {
-    /// It is in Tenant Media.
-    pub there: bool,
-    /// The rule served a Delete of a row whose MediaSet with this item another row held: refused without the rule.
-    pub refused: bool,
-    /// A write the rule does not serve dropped it: later writes let go of it without the rule too.
-    pub unserved: bool,
-    /// A Commit ran since: a rollback leaves the mark.
-    pub committed: bool,
-}
-
 impl MediaStore {
     /// `member` joins `set`, a new or a stored one. The company of the set's items stays known only for `ImportStream`,
     /// whose caller notes it (al-vm `records/media_company.rs`).
@@ -327,42 +311,6 @@ impl MediaStore {
             self.set_company.borrow_mut().remove(&set);
         }
         self.sets.borrow_mut().entry(set).or_default().push(member);
-    }
-
-    /// Every read of the members of `set` asks here first: one a write emptied answers under the assumption (al-runner
-    /// issue 12828).
-    pub fn note_members_read(&self, set: Id) {
-        if self.emptied_sets.borrow().contains(&set) && self.sets.borrow().get(&set).is_none_or(Vec::is_empty) {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
-    }
-
-    /// Every read of the media object `id` asks here first.
-    pub fn note_read(&self, id: Id) {
-        let there = self.objects.borrow().contains_key(&id);
-        if self.before_rule.borrow().get(&id).is_some_and(|m| m.there != there) {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
-    }
-
-    /// Every read of the Tenant Media table asks here first.
-    pub fn note_table_read(&self) {
-        let objects = self.objects.borrow();
-        let differs = |(id, m): (&Id, &BeforeRule)| m.there != objects.contains_key(id);
-        if self.before_rule.borrow().iter().any(differs) {
-            assume(Assumption::MediaReleasedAfterDeleteEvents);
-        }
-    }
-
-    /// A Commit: a rollback takes back none of the writes before it.
-    pub fn commit_marks(&self) {
-        let mut marks = self.before_rule.borrow_mut();
-        marks.values_mut().for_each(|m| m.committed = true);
-    }
-
-    /// A rollback: the rows written since the last Commit are as before, and their media with them.
-    pub fn roll_back_marks(&self) {
-        self.before_rule.borrow_mut().retain(|_, m| m.committed);
     }
 }
 

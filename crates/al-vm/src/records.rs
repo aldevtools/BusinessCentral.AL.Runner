@@ -60,6 +60,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
+use al_builtins::media_rule::TakenBy;
 pub(crate) use delete_all_media::StatementMedia;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
@@ -1039,10 +1040,9 @@ impl Session {
     }
 
     /// Takes the Tenant Media rows `ids` out (undone by a rollback).
-    pub(super) fn remove_media_items(&mut self, ids: impl IntoIterator<Item = [u8; 16]>) {
+    pub(super) fn remove_media_items(&mut self, ids: impl IntoIterator<Item = [u8; 16]>, by: TakenBy) {
         for id in ids {
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
+            if let Some(obj) = self.media.take_out(id, by) {
                 self.media_removed.0.push((id, obj, None));
             }
         }
@@ -1051,7 +1051,7 @@ impl Session {
     /// Takes the Tenant Media rows `ids` out and drops them from the membership of `set` only (another set that lists
     /// one keeps its count, corpus PR 2262 `Holders_OtherCompany` 'company set holds item of row 1'); a rollback puts
     /// each back into the place it left.
-    pub(super) fn release_set_items(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>) {
+    pub(super) fn release_set_items(&mut self, set: [u8; 16], ids: impl IntoIterator<Item = [u8; 16]>, by: TakenBy) {
         for id in ids {
             let at = self
                 .media
@@ -1059,8 +1059,7 @@ impl Session {
                 .borrow()
                 .get(&set)
                 .and_then(|m| m.iter().position(|i| *i == id));
-            if let Some(obj) = self.media.objects.borrow_mut().remove(&id) {
-                self.media.removed.borrow_mut().insert(id);
+            if let Some(obj) = self.media.take_out(id, by) {
                 let slot = at.map(|at| (set, at));
                 if let Some((_, at)) = slot {
                     if let Some(m) = self.media.sets.borrow_mut().get_mut(&set) {
@@ -1097,10 +1096,8 @@ impl Session {
             return unsupported("Delete of a Tenant Media row a MediaSet or Media Resources holds (not pinned)");
         }
         self.media.note_read(id);
-        let removed = self.media.objects.borrow_mut().remove(&id);
-        match removed {
+        match self.media.take_out(id, TakenBy::AnyWrite) {
             Some(obj) => {
-                self.media.removed.borrow_mut().insert(id);
                 self.media_removed.0.push((id, obj, None));
                 Ok(Value::Boolean(true))
             }

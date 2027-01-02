@@ -1812,6 +1812,7 @@ impl Session {
     /// The test runner took a checkpoint of the committed data: what was removed before it stays removed.
     pub fn media_checkpoint(&mut self) {
         self.media_removed.1.clear();
+        self.media.checkpoint_rule();
     }
 
     /// Media a Modify or Delete removed come back into Tenant Media, with a value again.
@@ -1833,7 +1834,7 @@ impl Session {
     pub fn restore_media_checkpoint(&mut self) {
         let removed = std::mem::take(&mut self.media_removed.1);
         self.restore_media(removed);
-        self.media.before_rule.borrow_mut().clear();
+        self.media.restore_rule_checkpoint();
     }
 
     /// The open transaction has ended, at a Commit or a rollback: what it held goes (`OpenTx`), and so does the
@@ -1894,7 +1895,7 @@ impl Session {
         // The Tenant Media rows a Modify or Delete of this transaction removed come back with the rows.
         let removed = std::mem::take(&mut self.media_removed.0);
         self.restore_media(removed);
-        self.media.roll_back_marks();
+        self.media.roll_back_rule();
         // The code coverage tables keep their rows through a rollback (corpus:"PW Code Coverage Rows Probe":
         // Rollback_RowsReadBeforeAnAsserterror, Rollback_RowsFirstReadInsideFailingScope): what was
         // recorded is written into them again at the next read.

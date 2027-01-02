@@ -1043,7 +1043,6 @@ impl Session {
         self.commits += 1;
         self.bg_note_commit();
         self.sequence_tx_commit();
-        self.media.commit_marks();
         self.note_tx_end(true);
         self.sql.committed();
         self.truncate_undo.clear();
@@ -1070,6 +1069,7 @@ impl Session {
         self.tasks.commit();
         let removed = std::mem::take(&mut self.media_removed.0);
         self.media_removed.1.extend(removed);
+        self.media.commit_rule();
     }
 }
 
