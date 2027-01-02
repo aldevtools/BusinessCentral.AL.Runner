@@ -97,6 +97,13 @@ codeunit 78621 "KD Tests"
         Same('ERR|6:54885 30840 |0:|', StoredChain('65D67878', '8T6NT'));
     end;
 
+    // A later read that raises in the kept encoding: where BC leaves the stream is not measured.
+    [Test]
+    procedure Main_AfterSecondRaisingRead_8T8T6T()
+    begin
+        Same('ERR|ERR|4:54885 30840 |', StoredChain('65D67878', '8T8T6T'));
+    end;
+
     // Through UTF-16 by a variable that keeps UTF-16, a zero byte is half of a character.
     [Test]
     procedure Served_AfterReadOfKeptUtf16Text()

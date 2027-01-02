@@ -110,7 +110,12 @@ impl InState {
         let kept_utf16 =
             self.into_text && self.enc == Encoding::Utf16 && self.reader == TextReader::Of(Encoding::Utf16);
         self.no_zero_byte_left()
-            || (kept_utf16 && self.with_data(|d| d[self.pos.get().min(d.len())..].chunks(2).all(|u| u != [0, 0])))
+            || (kept_utf16
+                && self.with_data(|d| {
+                    d[self.pos.get().min(d.len())..]
+                        .chunks(2)
+                        .all(|u| u.len() == 2 && u != [0, 0])
+                }))
     }
 
     /// The other Unicode decoder, when the variable keeps one and the stream's encoding is UTF-8 or UTF-16.
@@ -180,12 +185,10 @@ impl InState {
             self.pos.set(pos);
             self.hit_end = hit_end;
         }
-        let keeps = match self.reader {
-            TextReader::Of(kept) if unicode(self.enc) => {
-                call_measured && (self.decoders_agree() || (kept == self.enc && self.measured(kept)))
-            }
-            _ => true,
-        };
+        let later = unicode(self.enc) && matches!(self.reader, TextReader::Of(_));
+        let keeps = !later
+            || call_measured
+                && (self.decoders_agree() || (self.reader == TextReader::Of(self.enc) && self.measured(self.enc)));
         if unicode(self.enc) && self.reader == TextReader::Unset {
             self.reader = if call_measured && self.measured(self.enc) {
                 TextReader::Of(self.enc)
@@ -195,7 +198,8 @@ impl InState {
         }
         // `read` still sees the kept decoder: the lifted switch refusal asks it.
         let got = read(self, false);
-        if !keeps {
+        // Where BC leaves the stream after a later read that raises is not measured.
+        if !keeps || (later && got.is_err()) {
             self.reader = TextReader::Unknown;
         }
         got.map(|v| (v, None))
