@@ -1,7 +1,0 @@
-# key	entry
-# Test_ReadKeyOfThisSession, clean on main and flagged on head: main's clean pass is by accident. Main gives the install
-# session of the dependency app the test session's id, so the key the test reads was written by that session, and the
-# test session's login stored nothing new. With an id of its own (pinned below) the login writes the key itself.
-LIS2 Reads::Test_ReadKeyOfThisSession	ASSUMED partner-login-isolated-storage
-LIS2 Reads::Test_InstallSessionHasItsOwnId	PINNED corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder
-LIS2 Isolation Function::Test_Function2_NextTest	ASSUMED partner-login-isolated-storage
