@@ -59,4 +59,3 @@ N12785 Cells::Validate_FilterToBlankOnMemo	ASSUMED run-object-create-onto-view (
 N12785 Cells::Validate_Reset	ASSUMED run-object-create-onto-view (corpus PR 3246)
 N12785 Cells::BlankHost_SameValueTypedAgain	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
 N12785 Cells::PlainPart_LastThenSet	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
-N12785 Search Terms::Terms_Link	ASSUMED run-object-create-onto-view (corpus PR 3246)
