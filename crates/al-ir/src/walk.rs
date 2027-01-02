@@ -196,6 +196,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         extends_app: _,
         layouts: _,
         modified_fields: _,
+        ci_script_classic_runner: _,
     } = o;
     for s in globals {
         walk_rt(&mut s.ty, v);

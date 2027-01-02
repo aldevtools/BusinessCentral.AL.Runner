@@ -16,12 +16,12 @@ use super::*;
 use al_syntax::SyntaxKind;
 use al_syntax::ast::Object;
 
-/// The synthetic property of a test codeunit one of the script's two source rules moves (none otherwise).
-pub(crate) fn properties(obj: &Object, props: &[(String, String)]) -> Option<(String, String)> {
+/// Whether `obj` is a test codeunit that one of the script's two source rules moves (`ir::Object::ci_script_classic_runner`).
+pub(crate) fn classic_runner(obj: &Object, props: &[(String, String)]) -> bool {
     let is_test = props
         .iter()
         .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"));
-    (is_test && moves(&compiled_text(obj))).then(|| (ir::CI_SCRIPT_CLASSIC_RUNNER.to_string(), "Yes".to_string()))
+    is_test && moves(&compiled_text(obj))
 }
 
 /// The object's source lines without the directives and the branches the preprocessor disabled.

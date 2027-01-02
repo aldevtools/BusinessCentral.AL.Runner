@@ -562,9 +562,6 @@ pub const IMPLEMENTS_INTERFACE: &str = "$ImplementsInterface";
 pub const TEST_HANDLER_CODEUNITS: &str = "$TestHandlerCodeunits";
 /// The name of an object property the lowering adds to a test codeunit whose test handlers cannot be run: why.
 pub const TEST_HANDLERS_REFUSED: &str = "$TestHandlersRefused";
-/// The name of an object property the lowering adds to a test codeunit whose source the corpus CI script runs under
-/// runner 130450 (al-sema `lower/ci_script_leg.rs`).
-pub const CI_SCRIPT_CLASSIC_RUNNER: &str = "$CiScriptClassicRunner";
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Object {
@@ -629,6 +626,10 @@ pub struct Object {
     /// For a table extension: its `modify` blocks, each as the field name and the names of the properties it sets, as written.
     #[serde(default)]
     pub modified_fields: Vec<(String, Vec<String>)>,
+    /// A test codeunit whose source the corpus CI script runs under runner 130450 (al-sema `lower/ci_script_leg.rs`). Not
+    /// one of `properties`: rules compare those with the declared ones.
+    #[serde(default)]
+    pub ci_script_classic_runner: bool,
 }
 
 /// `layout(Name) { Type = Word; ... }` of a report.
@@ -2809,6 +2810,7 @@ mod tests {
                 extends_app: None,
                 layouts: Vec::new(),
                 modified_fields: Vec::new(),
+                ci_script_classic_runner: false,
                 routines: vec![Routine {
                     name: "P".into(),
                     field: None,

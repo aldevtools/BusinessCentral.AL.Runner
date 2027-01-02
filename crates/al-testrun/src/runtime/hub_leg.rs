@@ -11,7 +11,11 @@ use super::Lowered;
 /// corpus:"LT RQ Codeunit A", lines 10-16). `held_login::mark_carried` asks it for the measured holder of the run's one
 /// login.
 pub(super) fn plain_hub_codeunit(lowered: &Lowered, oi: usize) -> bool {
-    !super::carry_after::has_handlers(lowered, oi) && has_property(lowered, oi, "TestPermissions", "Disabled")
+    let properties = &lowered.program.objects[oi].properties;
+    !super::carry_after::has_handlers(lowered, oi)
+        && properties
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
 }
 
 /// Which leg runs test codeunit `oi`: the hub one if it is a [`plain_hub_codeunit`] and, on the CI script's route
@@ -19,8 +23,7 @@ pub(super) fn plain_hub_codeunit(lowered: &Lowered, oi: usize) -> bool {
 /// name, a `TestPermissions` attribute). The script's other rules (modal calls, `Unhandled UI`, NumberSequence with
 /// asserterror, API test pages) are not followed here.
 pub(super) fn takes_hub(lowered: &Lowered, oi: usize, by_ci_script: bool) -> bool {
-    plain_hub_codeunit(lowered, oi)
-        && !(by_ci_script && has_property(lowered, oi, al_ir::CI_SCRIPT_CLASSIC_RUNNER, "Yes"))
+    plain_hub_codeunit(lowered, oi) && !(by_ci_script && lowered.program.objects[oi].ci_script_classic_runner)
 }
 
 /// Where test codeunit `oi` runs.
@@ -39,11 +42,4 @@ impl Leg {
             on_hub: hub || (hub_path && takes_hub(lowered, oi, by_ci_script)),
         }
     }
-}
-
-fn has_property(lowered: &Lowered, oi: usize, name: &str, value: &str) -> bool {
-    let properties = &lowered.program.objects[oi].properties;
-    properties
-        .iter()
-        .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.trim().eq_ignore_ascii_case(value))
 }

@@ -415,6 +415,7 @@ pub(crate) fn lower_object<'a>(
                 extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
                 layouts: layout_decls(&o.scanned_layouts),
                 modified_fields: Vec::new(),
+                ci_script_classic_runner: false,
             },
             positions: Vec::new(),
             unsupported: Vec::new(),
@@ -788,7 +789,6 @@ pub(crate) fn lower_object<'a>(
     let mut properties = with_profile_target(ws, oi, object_properties(&obj, request_section.as_ref()));
     let handler_props = super::test_handlers::properties(ws, members, oi, &properties);
     properties.extend(handler_props);
-    properties.extend(super::ci_script_leg::properties(&obj, &properties));
     if o.kind == ObjKind::Codeunit && !o.implements.is_empty() {
         properties.push((ir::IMPLEMENTS_INTERFACE.into(), "Yes".into()));
     }
@@ -811,6 +811,7 @@ pub(crate) fn lower_object<'a>(
         name: o.name.clone(),
         globals,
         routines,
+        ci_script_classic_runner: super::ci_script_leg::classic_runner(&obj, &properties),
         properties,
         enum_values: enum_pairs(&members[oi].enum_values),
         enum_captions: enum_pairs(&members[oi].enum_captions),
