@@ -1,7 +1,7 @@
-// Cues over no table field, with a number format of their own and with a long Option. On a Card corpus PR 3315 measures them
-// (TestCuePageKinds.al NoSource_*, TestCueNumberFormats.al and TestCueSources.al): a long number shows 999+ whatever the source or the
-// format. On a List the runner keeps main's text:
-// those tests hold it. Only HideValue and AutoFormatType are measured there (TestCueHideValue.al), the rest is not.
+// Cues over no table field, with a number format of their own, with HideValue and with a long Option, on a Card and a List. Corpus PR 3315
+// measures them (TestCuePageKinds.al NoSource_*, TestCueNumberFormats.al, TestCueSources.al, TestCueHideValue.al and TestCuePlaces.al): a
+// long number shows 999+ whatever the source or the format, and a hidden number its text. Only the label on a List without a source
+// table is not measured.
 table 60100 "LT CUN Row"
 {
     fields
@@ -278,38 +278,37 @@ codeunit 60100 "LT CUN Tests"
     end;
 
     [Test]
-    procedure List_LongIntegers_KeepMainsText()
+    procedure List_LongIntegers()
     var
         Pg: TestPage "LT CUN List";
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.ListVar.Value(), 'variable');
-        Assert.AreEqual('1000', Pg.ListExpr.Value(), 'expression');
-        Assert.AreEqual('1000', Pg.ListBlankZero.Value(), 'blank zero');
-        Assert.AreEqual('', Pg.ListBlankPos.Value(), 'blank positive');
+        Assert.AreEqual('999+', Pg.ListVar.Value(), 'variable');
+        Assert.AreEqual('999+', Pg.ListExpr.Value(), 'expression');
+        Assert.AreEqual('999+', Pg.ListBlankZero.Value(), 'blank zero');
+        Assert.AreEqual('999+', Pg.ListBlankPos.Value(), 'blank positive');
     end;
 
     [Test]
-    procedure List_LongOption_KeepsMainsText()
+    procedure List_LongOption()
     var
         Pg: TestPage "LT CUN List";
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.ListOption.Value(), 'option');
+        Assert.AreEqual('999+', Pg.ListOption.Value(), 'option');
     end;
 
-    // BC shows 999+, 999+ and 1,000.50 here (corpus PR 3315, TestCueHideValue.al List_HideTrue_Plain_1000 and List_AutoFormat_Plain_1000).
     [Test]
-    procedure List_HiddenAndFormattedNumbers_KeepMainsText()
+    procedure List_HiddenAndFormattedNumbers()
     var
         Pg: TestPage "LT CUN List";
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('', Pg.ListHidden.Value(), 'hidden');
-        Assert.AreEqual('1000', Pg.ListAutoFormat.Value(), 'auto format');
-        Assert.AreEqual('', Pg.ListHiddenDecimal.Value(), 'hidden decimal');
+        Assert.AreEqual('999+', Pg.ListHidden.Value(), 'hidden');
+        Assert.AreEqual('999+', Pg.ListAutoFormat.Value(), 'auto format');
+        Assert.AreEqual('1,000.50', Pg.ListHiddenDecimal.Value(), 'hidden decimal');
     end;
 }

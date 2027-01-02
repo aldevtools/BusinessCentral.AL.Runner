@@ -1,5 +1,5 @@
 //! The Value a TestPage reads from a field control in a cuegroup, by its name and through `TestPage.GetField` (al-runner issue
-//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, `999+` for
+//! 8845): a Decimal its value with its decimal places, an Integer its value and an Option or an Enum its ordinal, `999+` for
 //! either when the text is longer than three characters, a label its caption, and any other measured type `0`.
 //!
 //! Pinned by testpage/GetFieldByControlId.al for a control that shows a Normal field of the source table without a number
@@ -17,9 +17,11 @@
 //! (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows) and a Text in a wide cuegroup on a Card (pages/properties/ABLayouts.al:68, :70).
 //!
 //! On a RoleCenter BC finds no field there, by its name or its id (GetFieldByControlId.al:1076): a Text in a plain cuegroup and an
-//! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. On the
-//! other page kinds and in other parts a Decimal and an Integer outside a wide cuegroup read as anywhere else (pinned for
-//! short numbers; a long one shows `999+` in the places of `shows_a_long_integer_short` and `has_measured_cue_parts`), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
+//! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. Elsewhere, on the
+//! page kinds of `is_measured_page` and in the parts of `has_measured_cue_parts`, the type and the value alone decide: what the control
+//! shows, its number format, HideValue and the layout of the cuegroup change nothing (corpus-pr3315:"TP Cue Place Tests"). In any other
+//! place a Decimal and an Integer outside a wide cuegroup read as anywhere else, and every other type refuses. Entry point:
+//! `cue_value_shown` (by `controls.rs`).
 
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
@@ -170,12 +172,29 @@ impl Session {
                 ),
             };
         }
+        // Off a Card no cell has a page without a source table: a number keeps the control's own text there.
+        let sourced = place.card || self.has_source(st);
+        if !sourced
+            && (place.kind.is_none() || matches!(v, Value::Decimal(_)) || matches!(v, Value::Integer(_)) && !wide)
+        {
+            return match v {
+                Value::Decimal(_) => Ok(None),
+                Value::Integer(_) if !wide => Ok(None),
+                _ => unsupported(
+                    "Value of a field control in a cuegroup on a page without a source table (not measured)",
+                ),
+            };
+        }
         let number = match v {
             Value::Decimal(_) => {
                 let text = self.cue_decimal_text(st, idx, v, ControlRead::Value)?;
                 return Ok(text.map(|t| Value::Text(t.into())));
             }
             Value::Integer(n) if !is_longer_than_a_cue_shows(*n) => {
+                // A plain one reads as anywhere else.
+                if wide && !self.cue_value_in_pinned_place(st, idx, v, &place, wide, false) {
+                    assume(Assumption::CuegroupValueOtherSource);
+                }
                 return self.cue_integer_in_full(st, idx, *n, ControlRead::Value);
             }
             Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => *n,
@@ -190,14 +209,14 @@ impl Session {
         }
         // The label on a page without a source table is measured on a Card only
         // (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_Value, corpus-pr3315:"TP Cue Page Kinds"/NoSource_Wide_Value).
-        let label_shows_caption = (place.card || self.has_source(st))
-            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        let label_shows_caption =
+            sourced && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
         if !self.cue_value_in_pinned_place(st, idx, v, &place, wide, label_shows_caption) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Ok(match v {
             Value::Text(_) if label_shows_caption => None,
-            _ if is_longer_than_a_cue_shows(number) => Some(Value::Text("999+".into())),
+            _ if sourced && is_longer_than_a_cue_shows(number) => Some(Value::Text("999+".into())),
             _ => Some(Value::Text(number.to_string().into())),
         })
     }
