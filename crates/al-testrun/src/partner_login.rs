@@ -36,9 +36,10 @@
 //! session language and WorkDate refuse the codeunit, and so do the manual bindings, except new ones of instances that a
 //! SingleInstance codeunit keeps (al-vm `partner_bindings.rs`), session-open code after them that
 //! reads a table they wrote or filtered refuses it (`watch_after`, `after_open`; a read of the holder itself is served
-//! only in the pinned shape of `binding_holder`), number sequences,
-//! isolated storage and Random (al-vm `LeftChange`) refuse a test codeunit whose reach can see them,
-//! `seen_by_test` through `login::ask_test_reach`). Entry points: `subscribers`, `steps`, `raise`,
+//! only in the pinned shape of `binding_holder`), number sequences and Random (al-vm `LeftChange`) refuse a test codeunit
+//! whose reach can see them (`seen_by_test` through `login::ask_test_reach`), and isolated storage is kept as they left it:
+//! a test that reads an entry they changed is flagged, or refused where the value depends on how many logins ran (al-vm
+//! `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points: `subscribers`, `steps`, `raise`,
 //! `PartnerLogin`.
 
 use crate::login::OwnEvent;
@@ -360,7 +361,11 @@ pub(crate) fn raise(
         let mut at = s.left_stamp();
         for sub in order {
             s.watch_global_trigger_changes(watched.clone());
+            // What it writes to isolated storage stays; a test, or a later subscriber, that reads a change is flagged
+            // (al-vm `login_left_storage.rs`).
+            s.begin_login_storage();
             let raised = s.raise_to(po, pr, &[sub]);
+            s.watch_login_storage();
             let raises = s.take_global_trigger_changes();
             raised?;
             let end = s.left_stamp();
@@ -658,7 +663,6 @@ fn binding_holder(lowered: &Lowered, session: &Session, memo: usize, changed: &B
 #[derive(Clone, Copy)]
 enum Left {
     NumberSequences,
-    IsolatedStorage,
     Random,
 }
 
@@ -666,7 +670,6 @@ impl Left {
     /// The kinds `change` holds.
     fn of(change: &al_vm::LeftChange) -> Vec<Left> {
         (change.number_sequences.then_some(Left::NumberSequences).into_iter())
-            .chain(change.isolated_storage.then_some(Left::IsolatedStorage))
             .chain(change.random.then_some(Left::Random))
             .collect()
     }
@@ -676,7 +679,6 @@ impl Left {
         use crate::runtime::written::state;
         match self {
             Left::NumberSequences => mine.uses_state(state::NUMBER_SEQUENCE),
-            Left::IsolatedStorage => mine.uses_state(state::ISOLATED_STORAGE),
             Left::Random => mine.random(),
         }
     }
@@ -685,7 +687,6 @@ impl Left {
     fn what(self) -> String {
         match self {
             Left::NumberSequences => "a number sequence".into(),
-            Left::IsolatedStorage => "isolated storage".into(),
             Left::Random => "the Random sequence".into(),
         }
     }
@@ -693,17 +694,36 @@ impl Left {
 
 /// What of `change` other than SingleInstance globals ([`kept`]) the static reach of the session's test
 /// codeunit can see, for a reason text ([`Left::seen_by`]). When part of the reach is not known, or the session has
-/// no test codeunit, every change counts. Changed state no test of the codeunit can see stays as the subscribers left it.
+/// no test codeunit, every change counts, one of isolated storage too. Changed state no test of the codeunit can see stays
+/// as the subscribers left it.
 fn seen_by_test(lowered: &Lowered, session: &Session, change: &al_vm::LeftChange) -> Option<String> {
     let left = Left::of(change);
-    let first = *left.first()?;
+    // In a test codeunit's session a change of isolated storage alone is none, whichever the codeunit is: it is not asked,
+    // so the logins one codeunit's session ran aside count for the others (`runtime/login_settled.rs`).
+    if left.is_empty() && (!change.isolated_storage || session.in_test_codeunit) {
+        return None;
+    }
     let Some(test) = session.test_object() else {
-        return Some(first.what());
+        return Some(left.first().map_or_else(|| "isolated storage".into(), |l| l.what()));
     };
+    let first = *left.first()?;
     crate::login::ask_test_reach(&session.engine, lowered, test, |mine| {
         if let Some(why) = mine.unknown() {
             return Some(format!("{} (part of its reach is not known: {why})", first.what()));
         }
         (left.iter()).find(|l| l.seen_by(mine)).map(|l| l.what())
     })
+}
+
+/// Whether the login is to run again aside (`runtime/login_settled.rs`): a partner login subscriber changed an isolated
+/// storage entry, and the static reach of the session's codeunit is not known or uses isolated storage. Another codeunit
+/// runs on what the one login left, unmarked: it reads a copy as any stored value (corpus PR 3147, codeunit 98180).
+pub(crate) fn login_storage_unsettled(lowered: &Lowered, session: &Session) -> bool {
+    use crate::runtime::written::state;
+    session.login_storage_unsettled()
+        && session.test_object().is_none_or(|test| {
+            crate::login::ask_test_reach(&session.engine, lowered, test, |mine| {
+                mine.unknown().is_some() || mine.uses_state(state::ISOLATED_STORAGE)
+            })
+        })
 }
