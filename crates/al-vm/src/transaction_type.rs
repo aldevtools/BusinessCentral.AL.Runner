@@ -15,10 +15,10 @@ use al_builtins::value::Value;
 /// (corpus:"Probe System Enum Members").
 pub(crate) const TRANSACTION_TYPE_UPDATE_NO_LOCKS: i32 = 0;
 /// The other members of TransactionType (corpus:"Probe System Enum Members"/TransactionType_MembersAndOrdinals).
-const UPDATE: i32 = 1;
-const SNAPSHOT: i32 = 2;
-const BROWSE: i32 = 3;
-const REPORT: i32 = 4;
+pub(crate) const UPDATE: i32 = 1;
+pub(crate) const SNAPSHOT: i32 = 2;
+pub(crate) const BROWSE: i32 = 3;
+pub(crate) const REPORT: i32 = 4;
 
 /// The members of the TransactionType option, by ordinal.
 fn type_members() -> std::sync::Arc<[String]> {
@@ -225,26 +225,39 @@ impl Session {
     fn company_open_set(&mut self, new: i32) -> Option<Result<(), Signal>> {
         let open = &self.tx.open;
         let pending = self.tx.phase == TxPhase::Read || (self.tx.phase == TxPhase::Fresh && open.locks.any());
-        if !(self.opening_company && pending) {
+        if !(self.in_open_world() && pending) {
             return None;
         }
         let from = self.tx.transaction_type;
         let started = open.locks.any() || open.read_started;
+        let raises_once_started = |from: i32| {
+            matches!(
+                (from, new),
+                (TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+                    | (BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE)
+            )
+        };
         let done = match (started, from, new) {
             (false, ..) => {
+                // In a TryFunction or a guarded run too: whether its caller reads the result is not known here.
+                self.started_open.kept_by_cache |= open.listed_read_decided.is_some_and(raises_once_started);
                 self.set_company_open_type(new);
                 Ok(())
             }
-            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
-            | (true, BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE) => {
-                Err(cannot_change_type(from, new))
-            }
+            (true, ..) if raises_once_started(from) => Err(cannot_change_type(from, new)),
             (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
             | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
             _ => return None,
         };
         al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
         Some(done)
+    }
+
+    /// Whether the rules of the company open decide a set: while the session opens its company, and in the codeunit of a session a
+    /// company-open subscriber started (corpus-pr2655:"LT CTX Tests", the CHILD part of the Session_ cells: a set to Update after a FindSet
+    /// of a row and after a FindSet under UpdLock raises).
+    fn in_open_world(&self) -> bool {
+        self.opening_company || (self.background_session && self.started_open.chain.from_open)
     }
 
     /// The type the company open sets or resets to: only a reader of the type is flagged.
@@ -256,19 +269,37 @@ impl Session {
     /// After a read of a database table while the test session opens the company: whether it started the transaction.
     /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
     /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
-    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
-    /// with the server's data cache, and the runner has none: they start nothing here.
-    pub(crate) fn note_company_open_read(&mut self, method: RecordOp, args: &[Value], read: &Result<Value, Signal>) {
-        if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
+    /// or Report and an IsEmpty never did there. Whether another read did depends on what the server's data cache holds: in a
+    /// started session [`Self::server_read_starts`] knows it (`server`: the call began), here such a read starts nothing.
+    pub(crate) fn note_company_open_read(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        server: Option<al_data::memory::ServerCall>,
+        read: &Result<Value, Signal>,
+    ) {
+        let decided = server.is_some_and(|call| self.server_read_starts(method, t, rec, args, call, read));
+        if !self.in_open_world() || !matches!(read, Ok(Value::Boolean(true))) {
             return;
         }
         let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");
-        self.tx.open.read_started |= match (method, self.tx.transaction_type) {
+        let listed = match (method, self.tx.transaction_type) {
             (RecordOp::FindSet, _) => true,
             (RecordOp::Find, _) => first,
             (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
             _ => false,
         };
+        let from = self.tx.transaction_type;
+        let open = &mut self.tx.open;
+        match decided {
+            true if listed => {
+                open.listed_read_decided.get_or_insert(from);
+            }
+            true => {}
+            false => open.read_started |= listed,
+        }
     }
 
     /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot

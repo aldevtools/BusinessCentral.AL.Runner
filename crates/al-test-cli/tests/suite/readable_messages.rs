@@ -65,6 +65,11 @@ const KEPT: &[(&str, &str, &str)] = &[
         "a row text written as a Rust string literal into the generated windows_language_rows.rs, never shown",
     ),
     (
+        "al-vm/src/server_reads.rs",
+        r#"View::Filter => format!("{:?}", rec.borrow().filters),"#,
+        "the filters of a read at company open, compared for equality with an earlier read's, never shown",
+    ),
+    (
         "al-vm/src/xmlports/pass.rs",
         r#"format!("{:?}", r.filters)"#,
         "the filters of a table element record at the end of an XmlPort pass, compared for equality with the next pass's, never shown",

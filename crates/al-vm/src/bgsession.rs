@@ -121,13 +121,15 @@ fn ended_chain(end: ChainEnd) -> RaisedBy {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Chain {
     /// The test session is 0, a session it starts 1, and so on.
-    depth: u32,
+    pub(crate) depth: u32,
     /// The id of the session that started the first of them (`None`: the running session is that one): the ids of all of them
     /// count from it ([`Session::next_background_session_id`]).
     first: Option<i32>,
     /// The AL calls its starters have open (`Session::depth` at its start): a session has the call depth `MAX_CALL_DEPTH` of its
     /// own (corpus-pr2924:"LT SCH Tests"/StartSession_SessionTwelve_Recurses900).
     pub(crate) calls_before: usize,
+    /// A company-open subscriber of a started session started this session or one above it.
+    pub(crate) from_open: bool,
 }
 
 /// What the starting session keeps aside while the new one runs ([`Session::park_session`]).
@@ -284,7 +286,7 @@ impl Session {
                 return refuse(&format!("a {} handed to the session", crate::value_kind(&other)));
             }
         };
-        let id = self.next_background_session_id();
+        let id = (self.started_open.again.take()).unwrap_or_else(|| self.next_background_session_id());
         let first = self.first_session_id();
         let starter_step_open = self.sequence_step_open();
         let in_test_method = self.ui_state.scope.is_some();
@@ -295,6 +297,7 @@ impl Session {
             depth: starter_chain.depth + 1,
             first: Some(first),
             calls_before: self.depth,
+            from_open: starter_chain.from_open || from_open,
         };
         let starter_notes = std::mem::take(&mut self.background_notes);
         let starter_asks = self.started_open.asks;
@@ -310,7 +313,7 @@ impl Session {
             (false, true) if !from_open => StartForm::OfCodeunit,
             (false, _) => StartForm::ChainEndOnly,
         };
-        let opened = self.run_started_open(form);
+        let opened = self.run_started_open(form, timeout_ms.is_some());
         self.started_codeunit_language();
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
@@ -349,8 +352,11 @@ impl Session {
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
         let held_measured = held.is_none_or(|h| {
-            self.put_back_open_tx(h) && opened == Opened::Ran && matches!(ran, Ok(Value::Boolean(true)))
+            self.put_back_open_tx(h)
+                && opened == Opened::Ran
+                && (self.started_open.waits || matches!(ran, Ok(Value::Boolean(true))))
         });
+        let waits = std::mem::take(&mut self.started_open.waits);
         self.background_session = starter_in_background;
         self.started_open.chain = starter_chain;
         // Its codeunit may have started one that did not open.
@@ -402,6 +408,10 @@ impl Session {
                 true => "a session in another company whose company open is not served",
                 false => "a session inside a chain of started sessions whose company open is not served",
             });
+        }
+        if waits && held_measured {
+            self.wait_for_open_tx(id, codeunit);
+            return Ok(id);
         }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);

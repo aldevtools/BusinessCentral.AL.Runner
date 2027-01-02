@@ -335,6 +335,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `login_touched.rs`: Allowlist of what a settled login may touch. Entry: `login_touched_other`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `server_reads.rs`: Which read of a company-open subscriber starts its transaction. Entry: `server_read_starts`.
 - `started_elsewhere.rs`: `StartSession` into another company. Entry: `start_session`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.

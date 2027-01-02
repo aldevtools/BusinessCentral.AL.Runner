@@ -22,6 +22,7 @@ mod chain_numbers_handed_on;
 mod chain_reach_per_test;
 mod chain_singles;
 mod code_coverage_refresh;
+mod company_open_platform_reads;
 mod compile_cache;
 mod crm_record_by_value;
 mod datatransfer_at_sign;

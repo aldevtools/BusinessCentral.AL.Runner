@@ -129,17 +129,22 @@ pub(crate) type Rec = Rc<RefCell<RecordState>>;
 /// Whether nothing but filters is set on a database record of the session's company: no mark, key, order, load fields,
 /// auto-calculated fields, isolation or security filtering.
 pub(crate) fn plain_view(s: &RecordState) -> bool {
+    plain_but_a_server_view(s)
+        && !s.marked_only
+        && s.read_isolation.assigned() == 0
+        && s.key == 0
+        && s.adhoc.is_none()
+        && s.load.list.request().is_none()
+}
+
+/// [`plain_view`], whatever the marks, the key, the isolation and the load fields are (`server_reads.rs` tells them apart).
+pub(crate) fn plain_but_a_server_view(s: &RecordState) -> bool {
     !s.temporary
         && !s.crm
         && s.company.is_none()
-        && !s.marked_only
-        && s.read_isolation.assigned() == 0
         && s.security_filtering == 0
-        && s.key == 0
-        && s.adhoc.is_none()
         && s.ascending
         && s.field_descending == 0
-        && s.load.list.request().is_none()
         && s.auto_calc.is_empty()
         && s.run_page_link.is_none()
         && s.unpinned_buffer.is_none()

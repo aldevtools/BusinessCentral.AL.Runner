@@ -210,6 +210,7 @@ impl crate::Session {
             runner_tx,
             // Set by a database read only, as the count of reads is.
             read_started: _,
+            listed_read_decided: _,
             // A database read sets it too, and every write shows in `writes` or the isolated storage.
             calls: _,
         } = &self.tx.open;

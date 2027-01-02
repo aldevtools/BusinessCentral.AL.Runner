@@ -209,6 +209,7 @@ impl MemStore {
             collation_verdicts: _,
             modify_runs: _,
             watch: _,
+            first_reads: _,
             counts: _,
             database: _,
             connection: _,

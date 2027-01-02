@@ -21,6 +21,7 @@ mod band;
 #[cfg(test)]
 mod collation_read_tests;
 mod export;
+mod first_reads;
 mod frozen;
 mod held_cols;
 mod key;
@@ -34,6 +35,8 @@ mod ordered_tests;
 mod replace;
 mod row_changes;
 mod row_marks;
+pub mod server_cache;
+pub use first_reads::{Reached, ServerCall};
 pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
@@ -263,6 +266,8 @@ pub struct MemStore {
     /// While set, the tables whose access is watched and the first one that was read or written ([`MemStore::watch`]).
     /// Shared by the clones of the store, so a snapshot, a restore or a rollback does not lose it.
     watch: Option<std::rc::Rc<std::cell::RefCell<Watch>>>,
+    /// `first_reads.rs`: shared by the clones as `watch` is.
+    first_reads: Option<std::rc::Rc<first_reads::FirstReads>>,
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
@@ -1054,25 +1059,6 @@ impl MemStore {
             .unwrap_or_default()
     }
 
-    /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
-    /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
-    /// Windows nest: an access counts for every open one.
-    pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
-        let watch = self.watch.get_or_insert_default();
-        watch.borrow_mut().windows.push((tables, None));
-    }
-
-    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
-    /// A watch that only held windows ends with the last one.
-    pub fn watch_window_end(&mut self) -> Option<u32> {
-        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
-        let ended = |w: &Watch| w.tables.is_empty() && w.windows.is_empty();
-        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
-            self.watch = None;
-        }
-        hit
-    }
-
     /// How many reads and writes of a table this store and its clones took so far (al-testrun `isolation/failed_test.rs`:
     /// what a failed test reached of the tables).
     pub fn accesses(&self) -> u64 {
@@ -1141,6 +1127,9 @@ impl MemStore {
     fn seen(&self, object: u32) {
         self.raise_row_marks(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
+        if let Some(f) = &self.first_reads {
+            f.accessed(Some(object));
+        }
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.tables.contains(&object) {
@@ -1162,6 +1151,9 @@ impl MemStore {
     /// Notes an access to every watched table (a read of the whole store).
     fn seen_all(&self) {
         self.counts.accesses.set(self.counts.accesses.get() + 1);
+        if let Some(f) = &self.first_reads {
+            f.accessed(None);
+        }
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();
             if w.hit.is_none() {
@@ -1187,6 +1179,11 @@ impl MemStore {
     /// Whether table object `object` holds a row now (committed or not) in any company.
     pub fn has_rows(&self, object: u32) -> bool {
         self.seen(object);
+        self.holds_rows(object)
+    }
+
+    /// [`MemStore::has_rows`], not counted as an access.
+    fn holds_rows(&self, object: u32) -> bool {
         if self.tables.iter().any(|((_, o), t)| *o == object && !t.is_empty()) {
             return true;
         }
@@ -1557,16 +1554,21 @@ impl Store for MemStore {
         }
         let k = Key::of(t, t.primary_key(&row));
         let carry = self.has_orders(&slot(cx, t), t);
+        let first = self.takes_first_row(&slot(cx, t));
         let table = self.table_mut(cx, t);
         if table.contains_key(&k) {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
+        let first = first.then(|| k.clone());
         table.insert(k, row_writes::Stored::marked(row, mark));
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
         if let Some(k) = kept {
             self.carry_orders(cx, t, &k, order_carry::Change::Insert, from);
+        }
+        if let Some(k) = first {
+            self.first_row_taken(t.object, k);
         }
         Ok(InsertOutcome::Inserted)
     }
@@ -1808,6 +1810,7 @@ impl Store for MemStore {
         self.committed_emptied = self.emptied.clone();
         self.committed_written = self.written.clone();
         self.committed_written_stamps = self.written_stamps.clone();
+        self.first_reads.iter().for_each(|f| f.committed());
     }
 
     fn rollback(&mut self) {
@@ -1823,10 +1826,27 @@ impl Store for MemStore {
         self.emptied = self.committed_emptied.clone();
         self.written = self.committed_written.clone();
         self.written_stamps = self.committed_written_stamps.clone();
+        self.first_reads.iter().for_each(|f| f.rolled_back());
     }
 }
 
 impl MemStore {
+    /// [`SnapshotStore::restore`] of the rows the store held a moment ago: what the server read of them stands.
+    pub fn put_back(&mut self, s: MemStore) {
+        bump();
+        let counter = self.counter.max(s.counter);
+        // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds,
+        // and so is what is known of the reads.
+        let (database, connection, first_reads) = (self.database, self.connection, self.first_reads.take());
+        let asked = std::mem::take(&mut self.asked);
+        *self = s;
+        self.asked = asked;
+        self.counter = counter;
+        self.database = database;
+        self.connection = connection;
+        self.first_reads = first_reads;
+    }
+
     /// Whether a DeleteAll without filters emptied table `t` and still stands: the rows it held before (rows of the tenant
     /// the store does not hold) are gone, and what it holds now is what was written since.
     pub fn emptied(&self, cx: &AccessContext, t: &TableDef) -> bool {
@@ -1850,16 +1870,8 @@ impl SnapshotStore for MemStore {
         self.clone()
     }
     fn restore(&mut self, s: MemStore) {
-        bump();
-        let counter = self.counter.max(s.counter);
-        // Whether the store stands for the database or a table connection is its role, not part of the rows a snapshot holds.
-        let (database, connection) = (self.database, self.connection);
-        let asked = std::mem::take(&mut self.asked);
-        *self = s;
-        self.asked = asked;
-        self.counter = counter;
-        self.database = database;
-        self.connection = connection;
+        self.put_back(s);
+        self.first_reads.iter().for_each(|f| f.restored());
     }
 }
 

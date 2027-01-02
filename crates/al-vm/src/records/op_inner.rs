@@ -44,7 +44,7 @@ impl Session {
 
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
-    pub(super) fn is_read_call(method: RecordOp) -> bool {
+    pub(crate) fn is_read_call(method: RecordOp) -> bool {
         matches!(
             method,
             RecordOp::Get
@@ -190,14 +190,22 @@ impl Session {
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
         let walk = self.lookup_walk_before(method, rec, &t, args)?;
+        let held = self.held_read_begins(method, &table, rec)?;
+        let server = match temporary {
+            true => None,
+            false => self.store.server_call_begins(table.object),
+        };
         let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        if let Some(watch) = held {
+            self.store.watch_put_back(watch);
+        }
         self.lookup_walk_after(method, rec, &table, args, (walk, &done));
         self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
-            self.note_company_open_read(method, args, &done);
+            self.note_company_open_read(method, &table, rec, args, server, &done);
         }
         done
     }

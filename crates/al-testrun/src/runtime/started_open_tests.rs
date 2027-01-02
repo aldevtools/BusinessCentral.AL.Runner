@@ -10,6 +10,7 @@ const BASE: &str = r#"
 table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[250]) { } } keys { key(PK; Id) { } } }
 table 50901 Other { fields { field(1; Id; Integer) { } field(2; N; Integer) { } } keys { key(PK; Id) { } } }
 table 50942 Arm { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 2000000026 Integer { fields { field(1; Number; Integer) { } } keys { key(PK; Number) { } } }
 codeunit 50945 Nothing { trigger OnRun() begin end; }
 codeunit 50946 ReadsOther { trigger OnRun() var O: Record Other; begin if O.FindFirst() then; end; }
 codeunit 50904 Started { trigger OnRun() var S: Record Seen; begin S.E := 'run'; S.Insert(); end; }
@@ -179,6 +180,41 @@ fn the_open_marks_the_tests_that_see_what_it_left() {
     assert!(marked());
 }
 
+/// A key of isolated storage and a number sequence the open made mark the test that names one, as a row does, not the one that
+/// starts the session and names none.
+#[test]
+fn the_open_marks_the_tests_that_use_the_storage_it_changed() {
+    let base = BASE.replace(
+        "procedure ReadSeen()",
+        "procedure Key(): Text begin exit(Format(IsolatedStorage.Contains('K'))); end;
+        procedure Sequence(): Text begin exit(Format(NumberSequence.Exists('Q'))); end; procedure ReadSeen()",
+    );
+    let mut found = Vec::new();
+    for (open, read, other) in [
+        ("IsolatedStorage.Set('K', 'x');", "Key", "Sequence"),
+        ("NumberSequence.Insert('Q');", "Sequence", "Key"),
+    ] {
+        let row = sub(50920, "OnCompanyOpen", open);
+        let mut s = session(&[("A", &[], &format!("{base} {row}"), true)]);
+        for step in ["Start", other, read] {
+            take_hit_bits();
+            found.push((step, call(&mut s, step), marked()));
+        }
+    }
+    let run = |step, answer: &str, mark| (step, answer.to_string(), mark);
+    assert_eq!(
+        found,
+        [
+            run("Start", "true:run;", false),
+            run("Sequence", "No", false),
+            run("Key", "Yes", true),
+            run("Start", "true:run;", false),
+            run("Key", "No", false),
+            run("Sequence", "Yes", true),
+        ]
+    );
+}
+
 /// What the open left in the started session only, a SingleInstance codeunit's global and a filter in filter group 1, marks the test
 /// whose started codeunit reads it, not one that starts a session which does not (corpus codeunit 88510, RQ_D03_StartSession).
 #[test]
@@ -294,7 +330,8 @@ fn a_trigger_setup_asked_in_the_open_ends_with_the_started_session() {
 /// The answers a subscriber of an undone open got are gone: the started codeunit asks as if no subscriber had run.
 #[test]
 fn an_undone_open_leaves_no_trigger_setup() {
-    let mut s = asking("M.Put(); L.Insert(); Sleep(2000);", "M.Get() = 7");
+    // The WorkDate call is refused, as in `a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run`.
+    let mut s = asking("M.Put(); L.Insert(); WorkDate(ClosingDate(Today()));", "M.Get() = 7");
     assert_eq!(call(&mut s, "Start"), "true:run;");
     assert_eq!(call(&mut s, "ReadArm"), "0");
     assert!(!marked());
@@ -323,10 +360,14 @@ const SYSTEM_INITIALIZATION: &str = "codeunit 150 \"System Initialization\" { [I
 
 /// What `Starter.Start` answers in an app under test with `subs`, which depends on System Application.
 fn started_after_microsoft(subs: &[String]) -> String {
-    let src = format!("{BASE} {}", subs.concat());
+    call(&mut session_after_microsoft(BASE, subs), "Start")
+}
+
+fn session_after_microsoft(base: &str, subs: &[String]) -> Session {
+    let src = format!("{base} {}", subs.concat());
     let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
     let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
-    call(&mut session_of(program_with_ids(&ids, &apps)), "Start")
+    session_of(program_with_ids(&ids, &apps))
 }
 
 fn initialization_sub(event: &str, body: &str) -> String {
@@ -812,6 +853,10 @@ fn the_stack_of_a_test_holds_the_calls_of_a_chain() {
 
 /// A session further inside a chain whose company open is not served, at the limit of calls and in each other shape: the open of
 /// the session that the test starts is given back as a whole, and that session runs as if it had no subscriber.
+/// A `Sleep` there is served unless the call has a Timeout: two measured steps, the `Sleep` of a company-open subscriber
+/// (corpus-pr2655:"LT CTX Tests"/Session_None_ReadSet, Session_Compl_ReadSet; 2000 ms is inside the 0 to 3000 ms of the entry)
+/// and an open inside an open (corpus pull request 2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse,
+/// StartSession_ChainOnCompleted_Twelve).
 #[test]
 fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
     on_test_stack(|| {
@@ -819,12 +864,15 @@ fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
         let open = sub(50920, "OnCompanyOpen", "D.Left := 800; D.Insert();");
         let past_the_calls = vec![deep, open.replace("I: Integer;", "D: Record Deep temporary;")];
         let inside = |event: &str, act: &str| vec![chain(event, 2, &asked()), sub(50921, event, act)];
+        let timed = asked().replace("Codeunit::Started)", "Codeunit::Started, CompanyName(), L, 60000)");
         let shapes = [
             ("calls", past_the_calls),
-            ("sleep", inside("OnCompanyOpen", "if L.Count() = 2 then Sleep(2000);")),
             (
-                "sleep at the end",
-                inside("OnCompanyOpenCompleted", "if L.Count() = 2 then Sleep(2000);"),
+                "sleep with a timeout",
+                vec![
+                    chain("OnCompanyOpen", 2, &timed),
+                    sub(50921, "OnCompanyOpen", "if L.Count() = 2 then Sleep(2000);"),
+                ],
             ),
             (
                 "statement form",
@@ -841,14 +889,25 @@ fn an_open_that_is_not_served_inside_a_chain_gives_back_the_whole_chain() {
                 ),
             ),
         ];
-        let answers = shapes.map(|(shape, subs)| {
+        let outcome = |subs: &[String]| {
             take_hit_bits();
-            let answer = started(&subs);
-            let assumed = marked() || hit_bits().has(Assumption::StartedSessionChain);
+            let answer = started(subs);
+            (answer, marked() || hit_bits().has(Assumption::StartedSessionChain))
+        };
+        let answers = shapes.map(|(shape, subs)| {
+            let (answer, assumed) = outcome(&subs);
             (shape, answer, assumed)
         });
         let given_back = |(shape, ..): &(&'static str, String, bool)| (*shape, "true:run;".to_string(), false);
         assert_eq!(answers, answers.each_ref().map(given_back));
+        for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+            let answer = outcome(&inside(event, "if L.Count() = 2 then Sleep(2000);"));
+            assert_eq!(
+                answer,
+                ("true:open;open;run;yes;run;yes;run;".to_string(), true),
+                "{event}"
+            );
+        }
     });
 }
 
@@ -889,15 +948,16 @@ fn a_session_a_started_session_starts_has_host_values_too() {
     }
 }
 
-/// A subscriber that sleeps, in each of the events: not measured, so the session opens as if it had no subscriber.
+/// A subscriber that sleeps, in each of the events: the open goes on after it, and what the subscriber writes then stays
+/// (corpus-pr2655:"LT CTX Tests"/Session_None_ReadSet in OnCompanyOpen, Session_Compl_ReadSet in OnCompanyOpenCompleted).
 #[test]
-fn a_subscriber_that_sleeps_leaves_the_session_as_if_none_had_run() {
+fn a_subscriber_that_sleeps_goes_on_after_it() {
     for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
         assert_eq!(
             started(&[sub(50920, event, "Sleep(2000); L.E := 'open'; L.Insert();")]),
-            "true:run;"
+            "true:open;run;"
         );
-        assert!(!marked(), "{event}");
+        assert!(marked(), "{event}");
     }
 }
 
@@ -1101,19 +1161,186 @@ fn a_subscriber_starts_a_session_while_its_transaction_holds_rows_or_locks() {
     assert_eq!(failed, own("false:", "0"));
 }
 
-/// Not measured, so the session opens as if no subscriber had run: a session that reads a held table or writes a row, and a pending
-/// write that is no Insert.
+/// A session that writes a row of a table its starter does not hold: the row is committed, and the starter's pending row stays
+/// (corpus-pr2655:"LT CTX Tests"/Session_Insert_ReadSet, whose child writes its log while the Insert is pending).
+#[test]
+fn a_session_started_in_an_open_transaction_writes_its_own_rows() {
+    let done = started_in_open_tx("O.Id := 7; O.Insert();", "Started", "");
+    assert_eq!(done, ("true:run;true;run;".to_string(), "1".to_string()));
+}
+
+/// Not measured, so the session opens as if no subscriber had run: a session that reads a held table in another way than the cells,
+/// and a pending write that is no Insert.
 #[test]
 fn a_session_started_in_an_open_transaction_keeps_mains_answer_where_no_cell_is() {
     let insert = "O.Id := 7; O.Insert();";
     for (act, runs) in [
         (insert, "ReadsOther"),
         ("O.LockTable();", "ReadsOther"),
-        (insert, "Started"),
         ("O.Id := 7; O.Insert(); O.Rename(8);", "Nothing"),
     ] {
         let (answer, other) = started_in_open_tx(act, runs, "");
         assert_eq!((answer.as_str(), other.as_str()), ("true:run;", "0"), "{act} {runs}");
+    }
+}
+
+/// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts sets the type to Update after
+/// `read` of the armed table, and `Prepare` ran `before` first: `false:` when the set raises.
+fn set_after_read(before: &str, read: &str) -> String {
+    subscriber_after(
+        before,
+        &format!("{read} CurrentTransactionType(TransactionType::Update);"),
+    )
+}
+
+/// What `Starter.StartArmed` answers when an OnCompanyOpen subscriber of the session it starts runs `body`.
+fn subscriber_after(before: &str, body: &str) -> String {
+    subscriber_after_with(before, body, "")
+}
+
+/// The base objects, whose Starter has a `Prepare` that runs `before`.
+fn base_with_prepare(before: &str) -> String {
+    BASE.replace(
+        "procedure ReadSeen()",
+        &format!("procedure Prepare(): Text var A: Record Arm; O: Record Other; N: Record Integer; I: Integer; begin {before} end; procedure ReadSeen()"),
+    )
+}
+
+/// [`subscriber_after`] with the objects `other` in an app that depends on the one under test.
+fn subscriber_after_with(before: &str, body: &str, other: &str) -> String {
+    let base = base_with_prepare(before);
+    let src = format!(
+        "{base} table 50952 Counts {{ fields {{ field(1; Id; Integer) {{ }} field(2; Arms; Integer) {{ FieldClass = FlowField; CalcFormula = count(Arm); }}
+        field(3; HasArm; Boolean) {{ FieldClass = FlowField; CalcFormula = exist(Arm); }} }} keys {{ key(PK; Id) {{ }} }} }}
+        codeunit 50951 Sets {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpen', '', false, false)]
+        local procedure S() var A: Record Arm; O: Record Other; C: Record Counts; L: Record Seen; N: Record Integer; begin {body} end; }}"
+    );
+    let mut s = session(&[("A", &[], &src, true), ("X", &[0], other, false)]);
+    call(&mut s, "Prepare");
+    call(&mut s, "StartArmed")
+}
+
+/// A first plain Count, FindFirst or FindLast of a table by a started session goes past the server's data cache and starts the
+/// transaction, so a set to Update raises (corpus-pr2939:"LT CTX First Read Tests"; assumption `company-open-pending-transaction`).
+/// An insert and a delete are no read: a first Count after them raises (BC 28.5, a standalone probe). The set takes effect,
+/// main's answer, where no cell covers the read: CalcFields, and a table never written.
+#[test]
+fn a_set_raises_only_after_a_read_known_to_be_the_first() {
+    let opens = "true:run;";
+    for (before, read, answer) in [
+        ("", "if A.Count() = 1 then;", "false:"),
+        ("", "if A.FindFirst() then;", "false:"),
+        ("", "if A.FindLast() then;", "false:"),
+        ("if A.IsEmpty() then;", "if A.Count() = 1 then;", "false:"),
+        ("A.Insert(); A.Delete(); Commit();", "if A.Count() = 1 then;", "false:"),
+        ("", "C.CalcFields(Arms);", opens),
+        ("", "C.CalcFields(HasArm); if A.Count() = 1 then;", opens),
+        ("", "if O.FindSet() then;", opens),
+    ] {
+        let got = set_after_read(before, read);
+        assert!(got.starts_with(answer), "{before} | {read}: {got}");
+    }
+}
+
+/// A read no cell measured keeps main's answer: the set takes effect and the subscriber goes on (corpus-pr2655:"LT COS Tests"). A filtered
+/// Count is such a read, and so is `Get()` of a table nothing wrote.
+#[test]
+fn a_set_after_a_read_no_cell_measured_takes_effect() {
+    for read in [
+        "A.SetRange(Id, 0); if A.Count() = 1 then;",
+        "if O.Get() then;",
+        "C.CalcFields(Arms);",
+    ] {
+        let read = format!(
+            "{read} CurrentTransactionType(TransactionType::Update); \
+             if CurrentTransactionType() = TransactionType::Update then begin L.E := 'open'; L.Insert(); Commit(); end;"
+        );
+        let got = subscriber_after("", &read);
+        assert_eq!(got, "true:open;run;", "{read}");
+    }
+}
+
+/// `n` rows of `Other`, committed, and then `read`.
+fn rows_and(n: u32, read: &str) -> String {
+    format!("for I := 1 to {n} do begin O.Id := I; O.Insert(); end; Commit(); {read}")
+}
+
+/// A read the test session made decides what a later one of the same table does, by the view of the later one and by the rows a
+/// FindSet read (corpus PR 2939, assumption `company-open-pending-transaction`: Mixed_*, FindSetToEnd_*, FindSetHalf_1000Rows).
+/// Where no cell is, the set takes effect.
+#[test]
+fn a_set_after_a_read_in_another_view_or_of_many_rows() {
+    let opens = "true:run;";
+    let to_end = "if O.FindSet() then repeat until O.Next() = 0;";
+    let one = "O.SetRange(Id, 1);";
+    for (n, before, read, answer) in [
+        (1, "if O.Count() = 1 then;", "if O.IsEmpty() then;", "false:"),
+        (1, "if O.Get(1) then;", "if O.Count() = 1 then;", "false:"),
+        (1, "if O.Get(1) then;", "if O.FindFirst() then;", opens),
+        (2, "if O.Get(2) then;", "if O.FindFirst() then;", opens),
+        (3, to_end, "O.Reset(); if O.FindFirst() then;", opens),
+        (
+            3,
+            "O.FindSet(); O.Next();",
+            "O.Reset(); if O.FindFirst() then;",
+            "false:",
+        ),
+        (1024, to_end, "O.Reset(); if O.FindFirst() then;", opens),
+        (1025, to_end, "O.Reset(); if O.FindFirst() then;", "false:"),
+        (1025, to_end, "O.Reset(); if O.Count() = 1025 then;", opens),
+        (
+            1,
+            "if O.Count() = 1 then;",
+            "O.ReadIsolation := IsolationLevel::UpdLock; if O.Count() = 1 then;",
+            "false:",
+        ),
+    ] {
+        let got = set_after_read(&rows_and(n, before), &format!("{one} {read}"));
+        assert!(got.starts_with(answer), "{n} rows, {before} | {read}: {got}");
+    }
+}
+
+/// No read of a platform table is judged by the cells of the app tables (corpus PR 2939, Table_INT and Table_USER): the server
+/// computes the rows of a virtual table, and others use the system tables too. Nor is one of a table that another app extends.
+#[test]
+fn a_set_after_a_read_of_another_kind_of_table() {
+    let virtual_table = ["Count() = 1", "FindFirst()", "IsEmpty()", "Get(5)"];
+    for read in virtual_table {
+        let before = "if N.FindFirst() then; if N.IsEmpty() then; if N.Get(5) then;";
+        let got = set_after_read(before, &format!("N.SetRange(Number, 5); if N.{read} then;"));
+        assert_eq!(got, "true:run;", "{read}");
+    }
+    let extension = "tableextension 50990 OtherExt extends Other { fields { field(50990; X; Integer) { } } }";
+    let set = "if O.Count() = 1 then; CurrentTransactionType(TransactionType::Update);";
+    let own_app = subscriber_after(&rows_and(1, ""), set);
+    let other_app = subscriber_after_with(&rows_and(1, ""), set, extension);
+    assert_eq!((&own_app[..6], other_app.as_str()), ("false:", "true:run;"));
+}
+
+/// A read in OnAfterInitialization of System Application starts the transaction as one in OnCompanyOpen does (corpus PR 2939,
+/// AfterInit_SAMEEVENT and AfterInit_COMPANYOPEN).
+#[test]
+fn a_set_after_a_read_in_on_after_initialization() {
+    let set = "CurrentTransactionType(TransactionType::Update);";
+    let read = "if O.Count() = 1 then;";
+    for (before, first, later, opens) in [
+        ("", format!("{read} {set}"), "", false),
+        ("", read.to_string(), set, false),
+        ("", String::new(), set, true),
+        (read, read.to_string(), set, true),
+        (read, format!("{read} {set}"), "", true),
+    ] {
+        let subs = [
+            initialization_sub("OnAfterInitialization", &first),
+            sub(50920, "OnCompanyOpen", later),
+        ];
+        let mut s = session_after_microsoft(&base_with_prepare(&rows_and(1, before)), &subs);
+        call(&mut s, "Prepare");
+        assert_eq!(
+            call(&mut s, "Start").starts_with("true:"),
+            opens,
+            "{before} | {first} | {later}"
+        );
     }
 }
 

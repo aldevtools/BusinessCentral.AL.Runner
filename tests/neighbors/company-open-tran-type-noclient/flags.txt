@@ -1,0 +1,4 @@
+# A test session without a client: the started session keeps the application areas it has.
+--isolation
+required
+--no-client

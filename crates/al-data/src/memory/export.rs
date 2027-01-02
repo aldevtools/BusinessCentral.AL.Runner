@@ -165,6 +165,34 @@ impl MemStore {
         ))
     }
 
+    /// Puts the open change of `held` on top of what this store committed since `held` was cloned from it. False, and nothing is
+    /// done: this store has a change open itself, or committed one to a table `held` changed.
+    pub fn put_open_change(&mut self, held: &MemStore) -> bool {
+        let open: Vec<Slot> = (held.versions.keys())
+            .filter(|s| held.versions.get(*s) != held.committed_versions.get(*s))
+            .cloned()
+            .collect();
+        let same = |s: &Slot| self.committed_versions.get(s) == held.committed_versions.get(s);
+        if self.has_uncommitted() || !open.iter().all(same) {
+            return false;
+        }
+        for s in open {
+            if let Some(t) = held.tables.get(&s) {
+                self.tables.insert(s.clone(), t.clone());
+            }
+            for (to, from) in [(&mut self.versions, &held.versions), (&mut self.shapes, &held.shapes)] {
+                if let Some(v) = from.get(&s) {
+                    to.insert(s.clone(), *v);
+                }
+            }
+            self.written.insert(s.1);
+            if let Some(v) = held.written_stamps.get(&s.1) {
+                self.written_stamps.insert(s.1, *v);
+            }
+        }
+        true
+    }
+
     /// This store, with no change open, holding `tables` (each with whether a DeleteAll emptied it) in place of what it
     /// held for them and nothing for `gone`; the other tables keep their rows and stamps. The replaced tables get new
     /// stamps, as a write gives them.

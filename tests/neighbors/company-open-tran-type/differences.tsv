@@ -1,0 +1,44 @@
+# key	entry
+# On the 27 series runner 130450 starts no session, so these differ from 28 on only.
+CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
+CT Tests::A_Get_Of_Integer_At_Browse_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 3202)	28
+CT Tests::A_Get_Of_Integer_At_Browse_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 3202)	29
+CT Earlier Tests::Writes_A_Row_And_Reads_It_Before_A_Later_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Earlier Tests::Writes_A_Row_And_Reads_It_Before_A_Later_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Count_After_A_Committed_Modify_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Count_After_A_Committed_Modify_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Count_After_A_Get_Of_No_Row_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Count_After_A_Get_Of_No_Row_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Filtered_Count_After_A_Plain_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Filtered_Count_After_A_Plain_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Write_Is_No_Read_So_The_First_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Write_Is_No_Read_So_The_First_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::FindFirst_After_A_FindSet_With_No_Next_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::FindFirst_After_A_FindSet_With_No_Next_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_FindFirst_With_No_Count_Before	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_FindFirst_With_No_Count_Before	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_FindLast_With_No_Count_Before	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_FindLast_With_No_Count_Before	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_First_FindSet_Of_A_Virtual_Table_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_First_FindSet_Of_A_Virtual_Table_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_First_Count_Then_FindFirst_Then_FindLast_Raise_And_Count_Again_Does_Not	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_First_Count_Then_FindFirst_Then_FindLast_Raise_And_Count_Again_Does_Not	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_Read_Of_The_Empty_Table_Before_Its_First_Row	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_Read_Of_The_Empty_Table_Before_Its_First_Row	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_RecordRef_Count_As_The_First_Read	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_RecordRef_Count_As_The_First_Read	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Served_Sleep_Without_Timeout_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Served_Sleep_Without_Timeout_Goes_On	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Filtered_IsEmpty_After_A_Plain_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Filtered_IsEmpty_After_A_Plain_Count_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_First_Count_In_OnAfterInitialization_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_First_Count_In_OnAfterInitialization_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Table_With_AutoIncrement_Is_Read_Like_Any_Other	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Table_With_AutoIncrement_Is_Read_Like_Any_Other	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::Every_Read_Of_Active_Session_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::Every_Read_Of_Active_Session_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::FindFirst_After_A_FindSet_Of_1025_Rows_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::FindFirst_After_A_FindSet_Of_1025_Rows_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Set_Caught_By_A_Try_Function_Is_Flagged	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Set_Caught_By_A_Try_Function_Is_Flagged	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29

@@ -69,4 +69,23 @@ impl MemStore {
             .map(|w| w.borrow().reads.clone())
             .unwrap_or_default()
     }
+
+    /// Opens a window on `tables`: [`MemStore::watch_window_end`] says which of them was accessed first while it is
+    /// open. The watch ([`MemStore::watch`]) goes on as it was, and an access the watch noted before does not count.
+    /// Windows nest: an access counts for every open one.
+    pub fn watch_window(&mut self, tables: std::collections::BTreeSet<u32>) {
+        let watch = self.watch.get_or_insert_default();
+        watch.borrow_mut().windows.push((tables, None));
+    }
+
+    /// Closes the innermost window of [`MemStore::watch_window`]: the first of its tables accessed while it was open, if any.
+    /// A watch that only held windows ends with the last one.
+    pub fn watch_window_end(&mut self) -> Option<u32> {
+        let hit = self.watch.as_ref()?.borrow_mut().windows.pop()?.1;
+        let ended = |w: &super::Watch| w.tables.is_empty() && w.windows.is_empty();
+        if self.watch.as_ref().is_some_and(|w| ended(&w.borrow())) {
+            self.watch = None;
+        }
+        hit
+    }
 }
