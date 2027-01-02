@@ -11,8 +11,6 @@
 //! Pin: corpus:"RecRef Get Caller Classic" (the file header of RecRefGetCallerReads.Codeunit.al: the comment naming the
 //! codeunit routes it to the classic runner on the 28 series and later).
 
-use super::*;
-
 use al_syntax::SyntaxKind;
 use al_syntax::ast::Object;
 
