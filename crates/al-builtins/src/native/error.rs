@@ -90,8 +90,43 @@ pub struct RaisedBy {
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
+    /// Which raise site raised it as a [`Signal::Uncatchable`], set by that site.
+    pub uncatchable: Option<UncatchableSite>,
     /// Which end of a chain of sessions a StartSession statement raised it for (al-vm `bgsession.rs`).
     pub chain_end: Option<ChainEnd>,
+}
+
+/// The raise site of a [`Signal::Uncatchable`] ([`RaisedBy::uncatchable`]). What BC does with its error at a boundary is
+/// measured per site, so a new site states its own answer in [`UncatchableSite::ends_started_session`]. Every other
+/// boundary passes the error on, as AL code cannot catch it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UncatchableSite {
+    /// A member read of the `ModuleInfo` a failed lookup left (`moduleinfo.rs`).
+    ModuleInfoRead,
+    /// `AddNamespace` of the prefix `xmlns` (`xml/manager.rs`).
+    ReservedPrefixXmlns,
+    /// `CopyArray` reading a dead Record element (al-vm `returned_array.rs`).
+    CopyOfDeadRecord,
+}
+
+impl UncatchableSite {
+    /// The [`AlError::raised_by`] of an error this site raises.
+    pub fn raised(self) -> RaisedBy {
+        RaisedBy {
+            uncatchable: Some(self),
+            ..Default::default()
+        }
+    }
+
+    /// Whether a session `StartSession` started ends with this error as with `Error` (al-vm `bgsession.rs`
+    /// `failed_session_served`): `ModuleInfoRead` by the cells of corpus-pr2618:"LT MIU ModuleInfo Error Tests",
+    /// `ReservedPrefixXmlns` by corpus-pr3241:"LT UXS Xmlns Session Tests". `CopyOfDeadRecord` is not measured there and
+    /// keeps the answer the runner gave before sites were told apart.
+    pub fn ends_started_session(self) -> bool {
+        match self {
+            Self::ModuleInfoRead | Self::ReservedPrefixXmlns | Self::CopyOfDeadRecord => true,
+        }
+    }
 }
 
 /// [`RaisedBy::chain_end`].
@@ -155,6 +190,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("collection", &self.collection)
             .field("handler", &self.handler)
             .field("query_message", &self.query_message.is_some())
+            .field("uncatchable", &self.uncatchable)
             .field("chain_end", &self.chain_end)
             .finish()
     }

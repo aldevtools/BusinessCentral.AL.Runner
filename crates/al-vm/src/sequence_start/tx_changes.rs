@@ -154,6 +154,7 @@ impl Session {
         let by = self.access_notes.rollback_by.take();
         if !commit {
             self.note_restarts_rolled_back();
+            self.bg_rolled_back(by);
         }
         let changes = std::mem::take(&mut self.access_notes.tx_changes);
         let notes = &mut self.access_notes;

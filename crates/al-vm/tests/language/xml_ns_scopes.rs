@@ -1,5 +1,6 @@
 //! XmlNamespaceManager scopes, RemoveNamespace and LookupPrefix (corpus:"LT P104 NsManager").
 
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -56,8 +57,62 @@ codeunit 69799 C
         T += Has(M, 'p') + Lk(M, 'urn:outer');
         exit(T);
     end;
+
+    local procedure Xmlns(var M: XmlNamespaceManager): Text
+    var U: Text; F: Boolean;
+    begin
+        F := M.LookupNamespace('xmlns', U);
+        exit(Format(F) + ':[' + U + '];');
+    end;
+
+    procedure DeclaresXmlns(): Text
+    var M: XmlNamespaceManager;
+    begin
+        M.AddNamespace('xmlns', 'urn:own');
+        exit('ran');
+    end;
+
+    procedure DeclaresXmlnsThroughAnElement(): Text
+    var A: array[2] of XmlNamespaceManager;
+    begin
+        asserterror A[1].AddNamespace('xmlns', '');
+        exit('ran');
+    end;
+
+    procedure KnowsXmlnsOnEveryManager(): Text
+    var A: array[2] of XmlNamespaceManager; M: XmlNamespaceManager; Other: XmlNamespaceManager;
+    begin
+        Other := A[1];
+        M.AddNamespace('XMLNS', 'urn:upper');
+        A[1] := M;
+        exit(Xmlns(M) + Xmlns(A[1]) + Xmlns(A[2]) + Xmlns(Other));
+    end;
 }
 "#;
+
+// BC raises a System.ArgumentException AL cannot catch, so the test fails with it and no manager ever declared
+// `xmlns`. Measured with asserterror and a TryFunction on a local service tier (al-runner issue 10605).
+#[test]
+fn a_declaration_of_xmlns_raises_what_al_cannot_catch() {
+    for routine in ["DeclaresXmlns", "DeclaresXmlnsThroughAnElement"] {
+        let Err(Signal::Uncatchable(e)) = al_testkit::run_in(SRC, "C", routine) else {
+            panic!("{routine} did not raise the uncatchable error");
+        };
+        assert_eq!(
+            e.message.to_string(),
+            "Unexpected CLR exception thrown.: System.ArgumentException: Prefix \"xmlns\" is reserved for use by XML.",
+            "{routine}"
+        );
+    }
+}
+
+#[test]
+fn every_manager_knows_xmlns() {
+    assert_eq!(
+        text(al_testkit::run_in(SRC, "C", "KnowsXmlnsOnEveryManager")),
+        "Yes:[http://www.w3.org/2000/xmlns/];".repeat(4)
+    );
+}
 
 #[test]
 fn lookup_prefix_gives_the_newest_prefix_still_standing_for_the_namespace() {

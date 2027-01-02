@@ -40,12 +40,12 @@ pub(crate) struct SaveRead {
 
 impl Session {
     /// Whether an app's install runs now.
-    fn runs_in_an_install(&self) -> bool {
+    pub(crate) fn runs_in_an_install(&self) -> bool {
         self.in_install_scope() || self.installing_app().is_some()
     }
 
     /// Whether code around the tests runs now: the company opens, or a step of the test runner.
-    fn runs_around_the_tests(&self) -> bool {
+    pub(crate) fn runs_around_the_tests(&self) -> bool {
         self.opening_company || self.runner_steps > 0
     }
 

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
+use crate::native::AlError;
 
 /// One namespace declaration of an `XmlNamespaceManager`: its prefix, its namespace (None once RemoveNamespace dropped it) and
 /// the scope it was made in.
@@ -240,12 +241,32 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     })
 }
 
+/// What BC raises for `AddNamespace` of the prefix `xmlns`: a .NET exception that neither `asserterror` nor a
+/// TryFunction catches, so no test that declares it passes there and no manager has ever declared it. Measured with this
+/// text on a local service tier of the 28 series (al-runner issue 10605; no corpus case can pin an uncatchable error).
+fn reserved_prefix_xmlns() -> Signal {
+    assume(Assumption::XmlNamespaceManagerKnowsXmlns);
+    Signal::Uncatchable(Box::new(AlError {
+        message:
+            "Unexpected CLR exception thrown.: System.ArgumentException: Prefix \"xmlns\" is reserved for use by XML."
+                .into(),
+        raised_by: crate::native::UncatchableSite::ReservedPrefixXmlns.raised(),
+        ..Default::default()
+    }))
+}
+
 /// `AddNamespace(Prefix, Uri)`: a prefix the current scope already declares gets the new namespace in place, so a lookup of
 /// the old namespace finds the next prefix that still stands for it (corpus:"LT P104 NsManager"/P104_LookupPrefix `redefined_old`
 /// `q`, `redefined_new` `p`; P104_RemoveNamespace_InScope `p_redefined_remove_old`); otherwise it is a new declaration of the
 /// current scope.
-pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+///
+/// The prefix `xmlns` is reserved ([`reserved_prefix_xmlns`]). Where BC's end of the running code is not served
+/// ([`Ctx::reserved_prefix_end_served`]) it is declared as any other prefix.
+pub(super) fn manager_add_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
+    if prefix == "xmlns" && c.reserved_prefix_end_served() {
+        return Err(reserved_prefix_xmlns());
+    }
     with_manager(r, |m| {
         let scope = m.scope;
         m.change();
@@ -274,9 +295,16 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     let found = with_manager(r, |m| {
-        let found = m.lookup(&prefix)?;
+        // Every manager knows `xmlns`. One that declared it did so where BC's error is not served
+        // ([`manager_add_namespace`]), and answers with its declaration.
+        let found = if prefix == "xmlns" && !m.decls.iter().any(|d| d.prefix == prefix) {
+            assume(Assumption::XmlNamespaceManagerKnowsXmlns);
+            Some(XMLNS_URI.to_string())
+        } else {
+            m.lookup(&prefix)?
+        };
         // The pinned read finds nothing; `xml`, `xmlns` and the empty prefix are not what it asks for.
-        if found.is_some() || prefix == "xmlns" {
+        if found.is_some() {
             m.assume_if_dropped();
         } else {
             m.assume_unless_pinned();

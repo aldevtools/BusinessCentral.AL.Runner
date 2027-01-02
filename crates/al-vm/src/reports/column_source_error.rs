@@ -106,6 +106,8 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         interface_use: _,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
+        // Not read: an uncatchable error does not become a column's error.
+        uncatchable: _,
         // Not read: the codes of a chain end, 19@1439 and the unpinned mark, are not listed either.
         chain_end: _,
     } = e.raised_by

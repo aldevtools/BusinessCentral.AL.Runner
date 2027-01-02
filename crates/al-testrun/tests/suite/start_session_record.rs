@@ -86,6 +86,38 @@ codeunit 50787 "SR Read"
         if Info.Name() = '' then;
     end;
 }
+codeunit 50792 "SR Restart Then Xmlns"
+{
+    trigger OnRun()
+    var
+        Names: XmlNamespaceManager;
+    begin
+        NumberSequence.Restart('SR-NUMBERS', 5);
+        Names.AddNamespace('xmlns', 'urn:own');
+    end;
+}
+codeunit 50793 "SR Xmlns"
+{
+    TableNo = "SR Row";
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+        Names: XmlNamespaceManager;
+    begin
+        Names.AddNamespace('xmlns', 'urn:own');
+        Res.Name := 'after';
+        Res.Insert();
+    end;
+}
+codeunit 50794 "SR Starts Xmlns"
+{
+    trigger OnRun()
+    var
+        Sid: Integer;
+    begin
+        if StartSession(Sid, Codeunit::"SR Xmlns") then;
+    end;
+}
 codeunit 50790 "SR Number Then Error"
 {
     TableNo = "SR Row";
@@ -112,6 +144,31 @@ codeunit 50791 "SR Number Then Read"
         if NumberSequence.Next('SR-NUMBERS') = 0 then;
         if NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info) then;
         if Info.Name() = '' then;
+    end;
+}
+codeunit 50795 "SR Numbers Then Xmlns"
+{
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+    begin
+        if NumberSequence.Exists('SR-NUMBERS') then;
+        if NumberSequence.Range('SR-NUMBERS', 3) = 0 then;
+        Commit();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        if NumberSequence.Current('SR-NUMBERS') = 0 then;
+        Res.Name := 'number';
+        Res.Insert();
+        asserterror Codeunit.Run(Codeunit::"SR Declares");
+    end;
+}
+codeunit 50796 "SR Declares"
+{
+    trigger OnRun()
+    var
+        Names: XmlNamespaceManager;
+    begin
+        Names.AddNamespace('xmlns', 'urn:own');
     end;
 }
 codeunit 50785 "SR Tests"
@@ -232,6 +289,70 @@ codeunit 50785 "SR Tests"
         Row.Get(10);
         if not StartSession(Sid, Codeunit::"SR Number Then Error", CompanyName(), Row) then Error('not started');
     end;
+    [Test] procedure NumbersThenXmlns()
+    var
+        Sid: Integer;
+    begin
+        Sequence();
+        if not StartSession(Sid, Codeunit::"SR Numbers Then Xmlns") then Error('not started');
+        Expect('');
+        if NumberSequence.Next('SR-NUMBERS') <> 5 then Error('a number came back');
+    end;
+    [Test] procedure RestartThenXmlns()
+    var
+        Sid: Integer;
+    begin
+        Sequence();
+        if not StartSession(Sid, Codeunit::"SR Restart Then Xmlns") then Error('not started');
+    end;
+    [Test] procedure XmlnsTimeout()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Seed();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Xmlns", CompanyName(), Row, 60000) then Error('not started');
+        Expect('after= ');
+    end;
+    [Test] procedure XmlnsFiltered()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Seed();
+        Row.SetRange(Id, 11, 12);
+        if not StartSession(Sid, Codeunit::"SR Xmlns", CompanyName(), Row) then Error('not started');
+        Expect('after= ');
+    end;
+    [Test] procedure XmlnsTemporary()
+    var
+        TempRow: Record "SR Row" temporary;
+        Sid: Integer;
+    begin
+        Seed();
+        TempRow.Insert();
+        if not StartSession(Sid, Codeunit::"SR Xmlns", CompanyName(), TempRow) then Error('not started');
+        Expect('after= ');
+    end;
+    [Test] procedure XmlnsInAChain()
+    var
+        Sid: Integer;
+    begin
+        Seed();
+        if not StartSession(Sid, Codeunit::"SR Starts Xmlns") then Error('not started');
+        Expect('after= ');
+    end;
+    [Test] procedure XmlnsMeasured()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Seed();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Xmlns", CompanyName(), Row) then Error('not started');
+        Expect('');
+    end;
     [Test] procedure NumberThenRead()
     var
         Row: Record "SR Row";
@@ -268,6 +389,10 @@ codeunit 50785 "SR Tests"
 "#;
 
 fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
+    results_of(OBJECTS)
+}
+
+fn results_of(source: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
     let opts = RunOptions {
         isolation: Some(TestIsolation::Disabled),
         ..Default::default()
@@ -279,7 +404,7 @@ fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
             id: "a".into(),
             name: "a".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), OBJECTS.to_string())],
+            files: vec![("main.al".into(), source.to_string())],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -357,12 +482,89 @@ fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
     assert!(same_text.2.contains(&"failed-session-rolls-back"), "{same_text:?}");
 }
 
-/// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error
-/// (assumption `failed-session-number-stays`).
+/// A session whose failed end is not served still goes on over `AddNamespace('xmlns', ...)`: the test is not refused.
 #[test]
-fn a_number_taken_in_a_session_stays_taken_for_both_endings() {
+fn a_session_of_an_unmeasured_shape_goes_on_over_the_reserved_prefix() {
     let r = results();
-    for test in ["NumberThenError", "NumberThenRead"] {
+    for test in [
+        "RestartThenXmlns",
+        "XmlnsTimeout",
+        "XmlnsFiltered",
+        "XmlnsTemporary",
+        "XmlnsInAChain",
+    ] {
+        let run = of(&r, test);
+        assert_eq!(run.1, Outcome::Pass, "{r:?}");
+        assert!(!run.2.contains(&"failed-session-rolls-back"), "{run:?}");
+    }
+    let measured = of(&r, "XmlnsMeasured");
+    assert_eq!(measured.1, Outcome::Pass, "{r:?}");
+    assert!(measured.2.contains(&"failed-session-rolls-back"), "{measured:?}");
+}
+
+/// An install and a company-open subscriber go on over `AddNamespace('xmlns', ...)`: one error there would stop every test.
+#[test]
+fn an_install_and_the_company_open_go_on_over_the_reserved_prefix() {
+    let src = r#"
+table 50780 "SR Around" { fields { field(1; Name; Code[20]) { } } keys { key(PK; Name) { Clustered = true; } } }
+codeunit 50781 "SR Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        Open: Codeunit "SR Open";
+    begin
+        Open.DeclareThenAdd('INSTALL');
+    end;
+}
+codeunit 50782 "SR Open"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure OnOpen()
+    begin
+        DeclareThenAdd('OPEN');
+    end;
+    procedure DeclareThenAdd(Name: Code[20])
+    var
+        Around: Record "SR Around";
+        Names: XmlNamespaceManager;
+    begin
+        Names.AddNamespace('xmlns', 'urn:own');
+        Around.Name := Name;
+        if Around.Insert() then;
+    end;
+}
+codeunit 50785 "SR Around Tests"
+{
+    Subtype = Test;
+    [Test] procedure Installed()
+    var
+        Around: Record "SR Around";
+    begin
+        Around.Get('INSTALL');
+    end;
+    [Test] procedure Opened()
+    var
+        Around: Record "SR Around";
+    begin
+        Around.Get('OPEN');
+    end;
+}
+"#;
+    let r = results_of(src);
+    for test in ["Installed", "Opened"] {
+        let run = of(&r, test);
+        assert_eq!(run.1, Outcome::Pass, "{r:?}");
+        assert!(run.2.is_empty(), "{run:?}");
+    }
+}
+
+/// A number taken in a session stays taken whether the session ends with `Error`, with the `ModuleInfo` read's error or with
+/// the reserved-prefix error, wherever the call stands (assumption `failed-session-number-stays`).
+#[test]
+fn a_number_taken_in_a_session_stays_taken_for_every_ending() {
+    let r = results();
+    for test in ["NumberThenError", "NumberThenRead", "NumbersThenXmlns"] {
         let run = of(&r, test);
         assert_eq!(run.1, Outcome::Pass, "{r:?}");
         assert!(run.2.contains(&"failed-session-number-stays"), "{run:?}");
