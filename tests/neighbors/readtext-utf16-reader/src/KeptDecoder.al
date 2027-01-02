@@ -35,6 +35,81 @@ codeunit 78621 "KD Tests"
         Same('ERR|ERR|', Chain('65D67878', '8T6N'));
     end;
 
+    // A read whose data or length no case measures ends the keeping: the reads after it get main's answer, here on a
+    // saved and fetched Blob. The Refused_After tests at the end are the same chains on a written Blob.
+    [Test]
+    procedure Main_AfterCutRead_8T6S6T()
+    begin
+        Same('8:97 98 99 100 101 102 103 104 |6:25185 25699 |8:25185 25699 26213 26727 |', StoredChain('6162636465666768', '8T6S6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterCutRead_8T6ST()
+    begin
+        Same('8:97 98 99 100 101 102 103 104 |6:25185 25699 |4:26213 26727 |', StoredChain('6162636465666768', '8T6ST'));
+    end;
+
+    [Test]
+    procedure Main_AfterCutRead_8T8S6T()
+    begin
+        Same('8:97 98 99 100 101 102 103 104 |3:97 98 |8:25185 25699 26213 26727 |', StoredChain('6162636465666768', '8T8S6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterCutRead_6T8S8T()
+    begin
+        Same('8:25185 25699 26213 26727 |3:97 98 |8:97 98 99 100 101 102 103 104 |', StoredChain('6162636465666768', '6T8S8T'));
+    end;
+
+    [Test]
+    procedure Main_AfterZeroByteRead_8T6R6T()
+    begin
+        Same('1:97 |10:97 98 99 100 |8:97 98 99 100 |', StoredChain('6100620063006400', '8T6R6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterZeroByteRead_8T8R6T()
+    begin
+        Same('1:97 |2:97 |8:97 98 99 100 |', StoredChain('6100620063006400', '8T8R6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterMovedStream_8T6PT6T()
+    begin
+        Same('4:97 98 99 100 |4:25185 25699 |4:25185 25699 |', StoredChain('61626364', '8T6PT6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterSwitchedReadIntoCode_8T6K6T()
+    begin
+        Same('8:97 98 99 100 101 102 103 104 |10:25185 25699 26213 26727 |8:25185 25699 26213 26727 |', StoredChain('6162636465666768', '8T6K6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterRaisingSwitchedRead_8T6RT()
+    begin
+        Same('ERR|6:54885 30840 |0:|', StoredChain('65D67878', '8T6RT'));
+    end;
+
+    [Test]
+    procedure Main_AfterRaisingSwitchedRead_8T6NT()
+    begin
+        Same('ERR|6:54885 30840 |0:|', StoredChain('65D67878', '8T6NT'));
+    end;
+
+    // Through UTF-16 by a variable that keeps UTF-16, a zero byte is half of a character.
+    [Test]
+    procedure Served_AfterReadOfKeptUtf16Text()
+    begin
+        Same('8:97 98 99 100 |10:97 98 99 100 |4:97 98 99 100 |', StoredChain('6100620063006400', '6T6R8T'));
+    end;
+
+    [Test]
+    procedure Main_AfterReadWithALengthOfKeptUtf16Text()
+    begin
+        Same('8:97 98 99 100 |10:97 98 99 100 |1:97 |', StoredChain('6100620063006400', '6T6N8T'));
+    end;
+
     // BC is measured only for a BigText.Read that raises between two text reads, so the call takes the stream.
     [Test]
     procedure Main_BigTextReadTakesTheStream()
@@ -496,6 +571,66 @@ codeunit 78621 "KD Tests"
         Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6GT'));
         Same('ERR|ERR|120:|', Chain('65D67878', '8T6GE'));
         Same('ERR|ERR|8:100 101 102 103 |', Chain('6162E96364656667', '8T6GT'));
+    end;
+
+    [Test]
+    procedure Refused_AfterCutRead_8T6S6T()
+    begin
+        Same('refused', Chain('6162636465666768', '8T6S6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterCutRead_8T6ST()
+    begin
+        Same('refused', Chain('6162636465666768', '8T6ST'));
+    end;
+
+    [Test]
+    procedure Refused_AfterCutRead_8T8S6T()
+    begin
+        Same('refused', Chain('6162636465666768', '8T8S6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterCutRead_6T8S8T()
+    begin
+        Same('refused', Chain('6162636465666768', '6T8S8T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterZeroByteRead_8T6R6T()
+    begin
+        Same('refused', Chain('6100620063006400', '8T6R6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterZeroByteRead_8T8R6T()
+    begin
+        Same('refused', Chain('6100620063006400', '8T8R6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterMovedStream_8T6PT6T()
+    begin
+        Same('refused', Chain('61626364', '8T6PT6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterSwitchedReadIntoCode_8T6K6T()
+    begin
+        Same('refused', Chain('6162636465666768', '8T6K6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterRaisingSwitchedRead_8T6RT()
+    begin
+        Same('refused', Chain('65D67878', '8T6RT'));
+    end;
+
+    [Test]
+    procedure Refused_AfterRaisingSwitchedRead_8T6NT()
+    begin
+        Same('refused', Chain('65D67878', '8T6NT'));
     end;
 
     // A saved and fetched Blob: main refuses a switch on one a stream just wrote.

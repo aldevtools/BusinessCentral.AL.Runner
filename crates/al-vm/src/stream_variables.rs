@@ -62,7 +62,8 @@ impl StreamVariables {
 /// The builtin calls that the cells make on an InStream variable between two text reads, by id, the declared type of the
 /// first by-reference argument and the number of arguments. Any other call that gets the stream (a reader of XML, JSON or
 /// an XMLport, `HttpContent.WriteFrom`, `CopyStream`, `Length`) is not measured there and gets main's answer for the variable
-/// from then on. A DotNet member with the stream as an argument is none of these either (`Session::run_dotnet`).
+/// from then on. A DotNet member with the stream as an argument is none of these either (`Session::run_dotnet`). The data
+/// and the length of a read are checked in `InState::read_text_as` (al-builtins).
 fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
     match id {
         // corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead

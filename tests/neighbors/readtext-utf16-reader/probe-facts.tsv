@@ -21,8 +21,13 @@ data left	none after a read	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderM
 data left	empty Blob	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
 text under both decoders	different	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 text under both decoders	one ASCII character as UTF16	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
-zero byte for Read and BigText	absent	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
-zero byte for Read and BigText	present	NOT MEASURED Read into Text and BigText.Read over data with a zero byte
+zero byte for Read	absent	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+zero byte for Read	present	NOT MEASURED Read into Text over data with a zero byte
+zero byte in a Read without a maximum of kept UTF16 through UTF16	no zero character	corpus:"LT P175 Stream Written"/P175_Written_Utf16
+later text read that no kept decoder serves	at the end of the data	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+later text read that no kept decoder serves	one ASCII character as UTF16	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+later text read that no kept decoder serves	measured data in the kept encoding	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+later text read that no kept decoder serves	any other	NOT MEASURED a text read after a cut Read, a Read over a zero byte, a moved stream, a switched Read into a Code or a switched read that the kept decoder refuses
 maximum of Read into Text	above the bytes left	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
 maximum of Read into Text	cuts the text	NOT MEASURED Read(Text, Length) that cuts the text
 ReadText maximum	none	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
@@ -70,7 +75,7 @@ call between two text reads	ReadText into Text	corpus-pr3271:"LT ISR Tests"/Read
 call between two text reads	Read into Text	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
 call between two text reads	Read into Code without a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
 call between two text reads	Read into Byte	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
-call between two text reads	BigText.Read	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+call between two text reads	BigText.Read	NOT MEASURED BigText.Read that succeeds between two text reads; corpus PR 3271 measures only one that raises
 call between two text reads	ResetPosition or an assignment to Position	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
 call between two text reads	XML or DotNet reader	NOT MEASURED XmlDocument.ReadFrom or a DotNet reader on the stream between two text reads
 call between two text reads	JSON reader	NOT MEASURED JsonObject.ReadFrom on the stream between two text reads

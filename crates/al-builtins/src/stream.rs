@@ -2360,7 +2360,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             Ok((s.decode(body), counted))
         };
         let (taken, count) = with_in(r.as_deref_mut(), |s| {
-            s.read_counted_as(s.no_zero_byte_left(), !s.into_text, read)
+            s.read_counted_as(s.whole_read_measured(), !s.into_text, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;

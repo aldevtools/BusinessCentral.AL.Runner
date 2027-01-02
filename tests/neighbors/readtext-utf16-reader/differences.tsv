@@ -1,5 +1,6 @@
 KD Tests::Served_FirstDecoderWins_Chains	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_ReadTextLength1	ASSUMED instream-unicode-reader-kept
+KD Tests::Served_AfterReadOfKeptUtf16Text	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_ReadText_Length	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_Utf16_Read	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_GlobalVariable	ASSUMED instream-unicode-reader-kept

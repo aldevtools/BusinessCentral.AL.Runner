@@ -5,7 +5,7 @@ kept encoding	cells	UTF8|UTF16
 stream source	cells	Blob field
 data left	cells	some|none after a read
 text under both decoders	cells	different|one ASCII character as UTF16
-zero byte for Read and BigText	cells	absent
+zero byte for Read	cells	absent
 maximum of Read into Text	cells	above the bytes left
 ReadText maximum	cells	none|one|above one
 mark at the start	cells	none
@@ -19,4 +19,6 @@ switched Read into Text, bytes under the kept decoder	cells	UTF8
 variable scope	cells	local of a codeunit procedure|parameter|only global of a test codeunit without ClearAll
 record of the Blob	rule
 read errors	rule
+later text read that no kept decoder serves	cells	at the end of the data|one ASCII character as UTF16|measured data in the kept encoding
+zero byte in a Read without a maximum of kept UTF16 through UTF16	cells	no zero character
 call between two text reads	cells	CreateInStream on a Blob|ReadText into Text|Read into Text|Read into Code without a maximum|Read into Byte|ResetPosition or an assignment to Position|EOS|the value of Position

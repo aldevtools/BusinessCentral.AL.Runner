@@ -103,6 +103,16 @@ impl InState {
         self.with_data(|d| !d[self.pos.get().min(d.len())..].contains(&0))
     }
 
+    /// Whether the data of a `Read` without a length is measured: no zero byte. Where a variable that keeps UTF-16 reads
+    /// into a Text through UTF-16, a zero byte is half of a character and only a zero character counts
+    /// (corpus:"LT P175 Stream Written"/P175_Written_Utf16).
+    pub(crate) fn whole_read_measured(&self) -> bool {
+        let kept_utf16 =
+            self.into_text && self.enc == Encoding::Utf16 && self.reader == TextReader::Of(Encoding::Utf16);
+        self.no_zero_byte_left()
+            || (kept_utf16 && self.with_data(|d| d[self.pos.get().min(d.len())..].chunks(2).all(|u| u != [0, 0])))
+    }
+
     /// The other Unicode decoder, when the variable keeps one and the stream's encoding is UTF-8 or UTF-16.
     fn switched_from(&self) -> Option<Encoding> {
         match self.reader {
@@ -116,15 +126,17 @@ impl InState {
         self.with_data(|d| matches!(d.get(self.pos.get()..), Some([1..=0x7F, 0])))
     }
 
-    /// Where no decoder is kept for a `ReadText` after a switch and both give the same answer (the end of data, or one ASCII
-    /// character as UTF-16), the switch refusal is lifted: the measured chains hold such reads. Only a read that would be
-    /// refused is marked.
-    pub(crate) fn lift_switch_refusal(&self, refusal: Signal) -> Result<(), Signal> {
+    /// Both Unicode decoders give the same answer for the text read that starts here: at the end of the data, and on one
+    /// ASCII character as UTF-16.
+    fn decoders_agree(&self) -> bool {
         let pos = self.pos.get();
-        let same_answer = self.switched_from().is_some()
-            && self.followed()
-            && (self.same_text() || (pos > 0 && self.with_data(|d| pos == d.len())));
-        if !same_answer {
+        self.followed() && (self.same_text() || (pos > 0 && self.with_data(|d| pos == d.len())))
+    }
+
+    /// Where no decoder is kept for a `ReadText` after a switch and both give the same answer, the switch refusal is lifted:
+    /// the measured chains hold such reads. Only a read that would be refused is marked.
+    pub(crate) fn lift_switch_refusal(&self, refusal: Signal) -> Result<(), Signal> {
+        if self.switched_from().is_none() || !self.decoders_agree() {
             return Err(refusal);
         }
         crate::assumptions::assume(crate::assumptions::Assumption::InstreamUnicodeReaderKept);
@@ -140,6 +152,9 @@ impl InState {
     /// Runs the text read `read` with the decoder the variable keeps, and remembers the decoder of a first read. `call_measured`
     /// says whether the method, its length and the data it meets are measured together. `read` is told whether a kept decoder serves it. Answers the read's
     /// result and, when a kept decoder served it, the stream's own encoding, which counts the bytes.
+    ///
+    /// A UTF-8 or UTF-16 read that no kept decoder serves keeps the decoder only when it is measured: where both decoders
+    /// agree, or on measured data in the kept encoding. After any other one the variable is not followed.
     pub(crate) fn read_text_as<T>(
         &mut self,
         call_measured: bool,
@@ -165,6 +180,12 @@ impl InState {
             self.pos.set(pos);
             self.hit_end = hit_end;
         }
+        let keeps = match self.reader {
+            TextReader::Of(kept) if unicode(self.enc) => {
+                call_measured && (self.decoders_agree() || (kept == self.enc && self.measured(kept)))
+            }
+            _ => true,
+        };
         if unicode(self.enc) && self.reader == TextReader::Unset {
             self.reader = if call_measured && self.measured(self.enc) {
                 TextReader::Of(self.enc)
@@ -172,7 +193,12 @@ impl InState {
                 TextReader::Unknown
             };
         }
-        read(self, false).map(|v| (v, None))
+        // `read` still sees the kept decoder: the lifted switch refusal asks it.
+        let got = read(self, false);
+        if !keeps {
+            self.reader = TextReader::Unknown;
+        }
+        got.map(|v| (v, None))
     }
 
     /// [`InState::read_text_as`] for `Read` into a Text or, with `code`, a Code, whose `read` answers the text and its count.
