@@ -109,7 +109,7 @@ impl Session {
     fn transaction_line(&self) -> String {
         let tx = &self.tx;
         format!(
-            "transaction commits {} last commit wrote {} type {} {} of None {} as one {} phase {} plain reports {} lock timeout {} {} rolled back {} changed since {}",
+            "transaction commits {} last commit wrote {} type {} {} of None {} as one {} phase {} report ran {} lock timeout {} {} rolled back {} changed since {}",
             self.commits,
             tx.last_commit_wrote,
             tx.transaction_type,
@@ -117,7 +117,7 @@ impl Session {
             content(&tx.none_type),
             tx.one_type,
             content(&tx.phase),
-            content(&tx.plain_reports),
+            tx.report_ran,
             tx.lock_timeout,
             tx.lock_timeout_duration,
             tx.rolled_back,

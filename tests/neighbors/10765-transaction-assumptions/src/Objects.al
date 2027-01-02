@@ -242,3 +242,13 @@ report 50115 "NB TT Sequence Report"
         if NumberSequence.Exists('NBTT') then;
     end;
 }
+
+codeunit 50109 "NB TT Runs Report"
+{
+    trigger OnRun()
+    var
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        PlainReport.Run();
+    end;
+}

@@ -214,6 +214,7 @@ impl crate::Session {
             calls: _,
             // Tells apart the calls `TxState::steps` is made of.
             own_calls: _,
+            quiet_since: _,
         } = &self.tx.open;
         // The reads of an open transaction that began at a rollback that main's rollback rule saw, as before the reads of every
         // open transaction were noted: a read the rule did not see changes nothing here.

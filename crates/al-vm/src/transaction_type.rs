@@ -4,6 +4,7 @@
 //! Entry points: `current_transaction_type` (from `sessionops.rs`), `transaction_type_seen` (every reader of the type).
 
 use crate::globaltriggers::GlobalOp;
+use crate::reports::transaction_world::Moment;
 use crate::transactions::{TxPhase, al_error_code};
 use crate::{Session, Signal, TxModel};
 use al_builtins::assumptions::Assumption;
@@ -102,7 +103,7 @@ pub(crate) enum TxSteps {
     Delete,
     /// An Update report that entered no transaction world, with nothing before it.
     UpdateReport,
-    /// A run of [`AfterReport::Plain`] that has made no step yet.
+    /// A run of [`AfterReport::Later`] that has made no step yet.
     InPlainReport,
 }
 
@@ -128,13 +129,14 @@ impl TxSteps {
     }
 }
 
-/// What a report that runs does to the type and the steps when it ends without an error (`TxState::after_report`).
+/// What a report that runs does to the type, the steps and the moment (`TxState::after_report`, [`Session::with_type_of_report`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum AfterReport {
     #[default]
     Nothing,
-    /// A run of the measured kind; `resets`: it leaves UpdateNoLocks ([`Session::note_type_at_report`]).
-    Plain { object: usize, resets: bool },
+    /// A report that sets the type ([`Session::later_report_sets_type`]), with the moment it runs at when it is the first step
+    /// of the code of the test there.
+    Later(Option<Moment>),
     /// [`TxSteps::UpdateReport`].
     UpdateReport,
 }
@@ -205,15 +207,22 @@ impl Session {
     /// Something that is not the call of the cells of corpus:"TxS Set After Call" ran and may have reached the database.
     pub(crate) fn note_other_tx_call(&mut self) {
         self.tx.open.calls = TxCalls::Other;
+        self.tx.open.quiet_since = None;
         self.tx.steps = TxSteps::Other;
     }
 
     /// A builtin that needs the session runs: a step of no cell but for CompanyName after an Insert under AutoRollback
     /// (corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and TxAutoRollback_SqlRangeDateThenCommit).
     pub(crate) fn note_session_step(&mut self, id: al_ir::BuiltinId) {
-        let steps = self.tx_steps();
+        use al_builtins::builtin_id::ids::{DATABASE_COMPANYNAME_1, DATABASE_USERID_1};
+        let (steps, quiet_since) = (self.tx_steps(), self.tx.open.quiet_since);
         self.note_other_tx_call();
-        if id == al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1
+        if matches!(id, DATABASE_COMPANYNAME_1 | DATABASE_USERID_1)
+            || crate::sessionops::number_sequence_method(id).is_some()
+        {
+            self.tx.open.quiet_since = quiet_since;
+        }
+        if id == DATABASE_COMPANYNAME_1
             && self.tx_model == TxModel::AutoRollback
             && matches!(steps, TxSteps::Insert | TxSteps::TwoInserts)
         {
@@ -244,6 +253,7 @@ impl Session {
 
     /// A method of a page or a test page, or an XmlPort call, runs: a step of no cell, whatever it asks the database.
     pub(crate) fn note_page_or_xmlport_step(&mut self) {
+        self.tx.open.quiet_since = None;
         self.tx.steps = TxSteps::Other;
     }
 
@@ -465,35 +475,41 @@ impl Session {
         self.tx.one_type = new;
     }
 
-    /// A report runs (`report_enter_world`). `plain`: the object of a ProcessingOnly report without a data item and a TransactionType
-    /// that Run or RunModal of a report variable or the static Run starts without a request page as the first report after a Commit,
-    /// and whether a set came between. Such a run leaves UpdateNoLocks when it follows the set with no step between, an earlier test
-    /// method of the codeunit ran the same report right after a Commit, and neither run made a step
-    /// ([`TxSteps::InPlainReport`]: a store operation, a session builtin as the isolated storage or a number sequence, a Commit, a set) or
-    /// failed (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, "TxO Plain Report" and "TxO Plain
-    /// Report NoLocks"). Everywhere else the type stays.
-    pub(crate) fn note_type_at_report(&mut self, plain: Option<(usize, bool)>) {
-        let measured =
+    /// A report runs (`report_enter_world`). `plain`: it declares no TransactionType and runs without its request page, and the
+    /// moment it runs at. The first report of any kind that runs in a test codeunit starts the transaction itself and keeps the
+    /// type; a later one sets it as it begins ([`Self::later_report_sets_type`]). OnInitReport has run.
+    pub(crate) fn note_type_at_report(&mut self, plain: Option<Option<Moment>>) {
+        // Install and login code leaves no mark: each test codeunit has its own first report.
+        let first = self.frames_after_test().is_some() && !std::mem::replace(&mut self.tx.report_ran, true);
+        let sets_type = !first && self.later_report_sets_type();
+        if first {
+            self.tx.open.quiet_since = None;
+        }
+        let own_first_step =
             self.tx_steps() == TxSteps::Nothing && self.tx_model == TxModel::AutoCommit && self.outside_asserterror();
-        self.tx.after_report = match plain.filter(|_| measured) {
-            Some((object, set)) => AfterReport::Plain {
-                object,
-                resets: set && self.tx.plain_reports.contains(&(object, true)),
-            },
+        self.tx.after_report = match plain.filter(|_| sets_type) {
+            Some(moment) => AfterReport::Later(moment.filter(|_| own_first_step)),
             None => AfterReport::Nothing,
         };
-        self.set_tx_steps(match self.tx.after_report {
-            AfterReport::Plain { .. } => TxSteps::InPlainReport,
-            _ => TxSteps::Other,
-        });
+        self.tx.steps = TxSteps::Other;
     }
 
-    /// Runs the report `report_enter_world` decided on, and what its end does to the type (`TxState::after_report`).
-    pub(crate) fn with_type_after_report<T>(
+    /// Runs the report `report_enter_world` decided on, and what it does to the type and the moment.
+    pub(crate) fn with_type_of_report<T>(
         &mut self,
         run: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let after = std::mem::take(&mut self.tx.after_report);
+        let moment = match after {
+            AfterReport::Later(moment) => {
+                self.set_type_of_report();
+                moment
+            }
+            _ => None,
+        };
+        if moment.is_some() {
+            self.set_tx_steps(TxSteps::InPlainReport);
+        }
         let ran = run(self);
         let no_step = self.tx_steps() == TxSteps::InPlainReport;
         if no_step {
@@ -501,24 +517,52 @@ impl Session {
         }
         let ran = ran?;
         match after {
-            AfterReport::Plain { object, resets } if no_step => {
-                if !self.tx.plain_reports.iter().any(|&(o, _)| o == object) {
-                    self.tx.plain_reports.push((object, false));
-                }
-                if resets && self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS {
-                    let one_type = self.tx.one_type;
-                    let marks = al_builtins::assumptions::HitBits::default();
-                    self.set_type(
-                        TRANSACTION_TYPE_UPDATE_NO_LOCKS,
-                        marks.with(Assumption::PlainReportResetsTransactionType),
-                    );
-                    self.tx.one_type = one_type;
-                }
-            }
             AfterReport::UpdateReport => self.set_tx_steps(TxSteps::UpdateReport),
+            // An Update report right after it runs at the type it set (ReportStartType.al, `ReportType_ThenUpdateReport_AtUpdate_CommitsItsRow`).
+            _ if no_step => self.tx.open.moment = moment.map(Moment::at_type_of_report),
             _ => {}
         }
         Ok(ran)
+    }
+
+    /// Whether the open transaction has started, or something ran in it that no cell tells it of.
+    fn transaction_may_have_started(&self) -> bool {
+        let open = &self.tx.open;
+        self.tx.phase != TxPhase::Fresh
+            || open.locks.any()
+            || open.runner_tx
+            || open.quiet_since != Some(al_data::memory::store_ops())
+    }
+
+    /// A later report without a TransactionType begins, before its OnPreReport: it sets UpdateNoLocks while the open transaction has
+    /// not started. What it contains and what starts it do not matter: Run and RunModal of a variable, the static forms, Execute
+    /// and a SaveAs as Xml, in a procedure, a TryFunction, an asserterror, a table trigger, an event subscriber or a Codeunit.Run
+    /// that is not guarded, under AutoCommit and AutoRollback. A database call, a lock, a query, a test page or an isolated
+    /// storage call before it starts the transaction, and the type stays; a number sequence call, CompanyName and UserId do not
+    /// (session-system/transaction-type/ReportStartType.al, branch `10765-report-start-type` of the corpus fork). Main's type stays
+    /// where a cell says so or no cell could be read: under TransactionModel None and in a guarded Codeunit.Run, in a report, after
+    /// any other session call, and outside a test.
+    fn later_report_sets_type(&self) -> bool {
+        self.tx.transaction_type != TRANSACTION_TYPE_UPDATE_NO_LOCKS
+            && !self.transaction_may_have_started()
+            && self.tx_model != TxModel::None
+            && self.tx.guarded_runs.is_empty()
+            && self.report.report_running.is_empty()
+            && self.frames_after_test().is_some()
+    }
+
+    fn set_type_of_report(&mut self) {
+        let (from, one_type) = (self.tx.transaction_type, self.tx.one_type);
+        let marks = al_builtins::assumptions::HitBits::default();
+        self.set_type(
+            TRANSACTION_TYPE_UPDATE_NO_LOCKS,
+            marks.with(Assumption::PlainReportResetsTransactionType),
+        );
+        self.tx.one_type = one_type;
+        // A write raises at the other types, so what the report does there rests on the new type even when no code reads it.
+        if from != UPDATE {
+            al_builtins::assumptions::assume(Assumption::PlainReportResetsTransactionType);
+        }
     }
 
     /// The running code is the code of the test ([`Self::in_own_code_of_test`]), in no asserterror.
@@ -982,6 +1026,7 @@ impl Session {
         self.tx.type_origin.way = TypeWay::Started;
         self.tx.open.locks = Default::default();
         self.tx.open.calls = TxCalls::started();
+        self.tx.open.quiet_since = Some(al_data::memory::store_ops());
         self.moment_at_test_start();
     }
 
@@ -995,7 +1040,7 @@ impl Session {
             *origin = TypeOrigin::default();
             self.tx.none_type = Default::default();
             self.tx.one_type = TRANSACTION_TYPE_UPDATE_NO_LOCKS;
-            self.tx.plain_reports.clear();
+            self.tx.report_ran = false;
             self.tx.runner_tx_rolled_back = false;
         }
         // Before the first test method the runner's own transaction has started (`OpenTx::runner_tx`).
@@ -1032,10 +1077,6 @@ impl Session {
     pub fn test_method_ended(&mut self) {
         let TypeLeft { model, pinned } = std::mem::take(&mut self.tx.left);
         self.tx.test_ended = true;
-        self.tx
-            .plain_reports
-            .iter_mut()
-            .for_each(|(_, earlier)| *earlier = true);
         match pinned {
             // What the runner's step did to the type (a Commit of its own) is part of the cells.
             Some((ty, origin)) if ty == self.tx.transaction_type && ty != TRANSACTION_TYPE_UPDATE_NO_LOCKS => {

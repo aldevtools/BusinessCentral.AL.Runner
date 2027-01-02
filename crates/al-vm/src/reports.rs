@@ -1290,7 +1290,7 @@ impl Session {
             Entry::Print => UnshownStart::First,
         };
         self.report_in_setup(inst, schema, entry, window, enters, |s, shows_page| {
-            s.with_type_after_report(|s| {
+            s.with_type_of_report(|s| {
                 s.report_in_world(enters, |s| {
                     s.report_body(inst, schema, shows_page, None, record_ref, start)
                 })
@@ -2394,6 +2394,10 @@ impl Session {
         };
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
+        if format != "Xml" {
+            // No cell has the transaction type after a SaveAs in another format.
+            self.tx.after_report = Default::default();
+        }
         let plain = parameters.is_empty() && record_ref.is_none();
         let mut kind = dataset::SaveKind::of(schema.report(), id, &format, &target, &parameters, record_ref.is_some());
         if matches!(kind, dataset::SaveKind::WordPdfRecordRef)

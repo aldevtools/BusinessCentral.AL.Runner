@@ -33,10 +33,9 @@ pub(crate) struct TxState {
     pub(crate) steps: crate::transaction_type::TxSteps,
     /// `steps` where the outermost asserterror that runs, or ended last, began.
     pub(crate) assert_entry_steps: crate::transaction_type::TxSteps,
-    /// The reports of the measured kind that ran in this codeunit, by object index, and whether a test method before the running
-    /// one ran it (`Session::note_type_at_report`).
-    pub(crate) plain_reports: Vec<(usize, bool)>,
-    /// What the report that starts now does to the type when it ends.
+    /// A report of any kind ran in this test codeunit (`Session::note_type_at_report`).
+    pub(crate) report_ran: bool,
+    /// What the report that starts now does to the type.
     pub(crate) after_report: crate::transaction_type::AfterReport,
     /// `Database.CurrentTransactionType`: a member index of the TransactionType option. A session starts at 0, UpdateNoLocks,
     /// and so does the first test method of a codeunit; a later test method starts with the type the one before it left
@@ -212,6 +211,9 @@ pub(crate) struct OpenTx {
     pub(crate) calls: crate::transaction_type::TxCalls,
     /// Which record calls the test wrote itself (`transaction_type.rs`).
     pub(crate) own_calls: crate::transaction_type::OwnCalls,
+    /// The count of store operations where it began, while nothing ran that may have started it beside a store operation
+    /// (`Session::later_report_sets_type`). `None`: something did, or its start was not seen.
+    pub(crate) quiet_since: Option<u64>,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -642,7 +644,7 @@ impl TxState {
             phase: crate::transactions::TxPhase::Fresh,
             steps: Default::default(),
             assert_entry_steps: Default::default(),
-            plain_reports: Vec::new(),
+            report_ran: false,
             after_report: Default::default(),
             transaction_type: 0,
             type_origin: Default::default(),
@@ -1565,6 +1567,7 @@ impl OpenTx {
             runner_tx: _,
             calls: _,
             own_calls: _,
+            quiet_since: _,
             read_started,
         } = self;
         !read_started

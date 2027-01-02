@@ -65,23 +65,25 @@ report 50800 "Plain Report"
     ProcessingOnly = true;
     UseRequestPage = false;
 }
-report 50801 "Other Plain Report"
-{
-    ProcessingOnly = true;
-    UseRequestPage = false;
-}
-report 50803 "Early Report"
-{
-    ProcessingOnly = true;
-    UseRequestPage = false;
-}
-report 50804 "Storage Report"
+report 50804 "Writing Report"
 {
     ProcessingOnly = true;
     UseRequestPage = false;
     trigger OnPreReport()
+    var
+        Suite: Record "AL Test Suite";
     begin
-        IsolatedStorage.Set('R8', '1');
+        Suite.Name := 'R9';
+        Suite.Insert();
+    end;
+}
+codeunit 50805 "Runs The Report"
+{
+    trigger OnRun()
+    var
+        Plain: Report "Plain Report";
+    begin
+        Plain.Run();
     end;
 }
 report 50802 "Reading Report"
@@ -200,14 +202,12 @@ codeunit 50812 "Report Tests"
     procedure R1_First()
     var
         Plain: Report "Plain Report";
-        Reading: Report "Reading Report";
-        Early: Report "Early Report";
     begin
-        Early.Run();
-        RunAtUpdate(Plain);
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Plain.Run();
         Check.TypeIs('Update');
         Check.SetBack();
-        Reading.Run();
     end;
     [Test]
     procedure R2_Later()
@@ -218,30 +218,21 @@ codeunit 50812 "Report Tests"
         CurrentTransactionType(TransactionType::Update);
         Plain.Run();
         Check.TypeIs('UpdateNoLocks');
-        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Check.SetBack();
     end;
     [Test]
     procedure R3_LaterStatic()
+    var
+        Plain: Report "Plain Report";
     begin
         Commit();
         CurrentTransactionType(TransactionType::Browse);
         Report.Run(Report::"Plain Report");
         Check.TypeIs('UpdateNoLocks');
-        CurrentTransactionType(TransactionType::UpdateNoLocks);
-    end;
-    [Test]
-    procedure R4_LaterButFirstOfThatReport()
-    var
-        Other: Report "Other Plain Report";
-    begin
-        Commit();
-        CurrentTransactionType(TransactionType::Update);
-        Other.Run();
-        Check.TypeIs('Update');
         Check.SetBack();
     end;
     [Test]
-    procedure R5_LaterAfterARead()
+    procedure R4_LaterAfterARead()
     var
         Plain: Report "Plain Report";
         Line: Record "Test Method Line";
@@ -254,51 +245,63 @@ codeunit 50812 "Report Tests"
         Check.SetBack();
     end;
     [Test]
-    procedure R6_LaterThatReads()
+    procedure R5_LaterThatReads()
     var
+        Plain: Report "Plain Report";
         Reading: Report "Reading Report";
     begin
         Commit();
         CurrentTransactionType(TransactionType::Update);
         Reading.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
     [Test]
-    procedure R7_LaterAfterOneWithoutACommit()
+    procedure R6_LaterAfterTheStorage()
     var
-        Early: Report "Early Report";
+        Plain: Report "Plain Report";
     begin
         Commit();
         CurrentTransactionType(TransactionType::Update);
-        Early.Run();
-        Check.TypeIs('Update');
-        Check.SetBack();
-    end;
-    [Test]
-    procedure R8_EarlierThatWritesTheStorage()
-    var
-        Storing: Report "Storage Report";
-    begin
-        Commit();
-        Storing.Run();
-    end;
-    [Test]
-    procedure R9_LaterThatWritesTheStorage()
-    var
-        Storing: Report "Storage Report";
-    begin
-        Commit();
-        CurrentTransactionType(TransactionType::Update);
-        Storing.Run();
-        Check.TypeIs('Update');
-        Check.SetBack();
-    end;
-    local procedure RunAtUpdate(var Plain: Report "Plain Report")
-    begin
-        Commit();
-        CurrentTransactionType(TransactionType::Update);
+        IsolatedStorage.Set('R6', '1');
         Plain.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+    [Test]
+    procedure R7_LaterAfterASequence()
+    var
+        Plain: Report "Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if NumberSequence.Exists('R7') then;
+        Plain.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+    [Test]
+    procedure R8_LaterInAGuardedRun()
+    var
+        Plain: Report "Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if Codeunit.Run(Codeunit::"Runs The Report") then;
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+    [Test]
+    procedure R9_LaterThatWritesAtBrowse()
+    var
+        Plain: Report "Plain Report";
+        Storing: Report "Writing Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        Storing.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
     end;
 }
 codeunit 50813 "Handler Tests"
@@ -400,7 +403,7 @@ fn a_skipped_test_under_model_none_leaves_the_types() {
 }
 
 #[test]
-fn a_later_run_of_a_plain_report_leaves_update_no_locks() {
+fn a_later_report_sets_update_no_locks_as_it_starts() {
     passes(
         50812,
         TestRunner::default(),
@@ -408,11 +411,12 @@ fn a_later_run_of_a_plain_report_leaves_update_no_locks() {
             ("R1_First", &[]),
             ("R2_Later", &[RESETS]),
             ("R3_LaterStatic", &[RESETS]),
-            ("R4_LaterButFirstOfThatReport", &[]),
-            ("R5_LaterAfterARead", &[]),
-            ("R6_LaterThatReads", &[]),
-            ("R7_LaterAfterOneWithoutACommit", &[]),
-            ("R9_LaterThatWritesTheStorage", &[]),
+            ("R4_LaterAfterARead", &[]),
+            ("R5_LaterThatReads", &[RESETS]),
+            ("R6_LaterAfterTheStorage", &[]),
+            ("R7_LaterAfterASequence", &[RESETS]),
+            ("R8_LaterInAGuardedRun", &[]),
+            ("R9_LaterThatWritesAtBrowse", &[RESETS]),
         ],
     );
 }

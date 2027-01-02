@@ -105,9 +105,7 @@ pub(crate) enum ReportCall {
     RequestPage,
     /// The static `Report.RunModal(Id)`, with the id alone.
     StaticRunModal,
-    /// The static `Report.Run(Id)`, with the id alone.
-    StaticRun,
-    /// Any other call: a static Run or a static RunModal with more arguments, Execute, SaveAs or Print.
+    /// Any other call: a static Run, a static RunModal with more arguments, Execute, SaveAs or Print.
     Other,
 }
 
@@ -116,7 +114,6 @@ impl ReportCall {
     pub(crate) fn of_static(modal: bool, id_alone: bool) -> Self {
         match (modal, id_alone) {
             (true, true) => ReportCall::StaticRunModal,
-            (false, true) => ReportCall::StaticRun,
             _ => ReportCall::Other,
         }
     }
@@ -138,6 +135,14 @@ pub(crate) enum MomentStart {
 }
 
 impl Moment {
+    /// The moment after a report that set the type as its first step and made no other.
+    pub(crate) fn at_type_of_report(self) -> Moment {
+        Moment {
+            set: Some(UPDATE_NO_LOCKS),
+            ..self
+        }
+    }
+
     pub(crate) fn at(start: MomentStart) -> Self {
         Moment {
             start,
@@ -324,11 +329,8 @@ impl Session {
             }
         };
         if shows_page || !update_report {
-            use ReportCall::{StaticRun, VariableRun, VariableRunModal};
-            let measured = matches!(call, VariableRun | VariableRunModal | StaticRun) && report.processing_only;
-            let plain = measured && !shows_page && report.transaction_type.is_none() && report.items.is_empty();
-            let after_commit = moment.filter(|m| plain && m.start == MomentStart::Commit && m.runs == 0);
-            self.note_type_at_report(after_commit.map(|m| (schema.object, m.set.is_some())));
+            let plain = !shows_page && report.transaction_type.is_none();
+            self.note_type_at_report(plain.then_some(moment));
         }
         if !(shows_page || differs) {
             return Ok(false);

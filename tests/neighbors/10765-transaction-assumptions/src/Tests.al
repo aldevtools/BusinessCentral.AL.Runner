@@ -1783,7 +1783,7 @@ codeunit 50123 "NB TT Plain Report"
     end;
 }
 
-// The earlier run is not the measured one: the later one keeps the type, which no cell reads.
+// What the earlier run did and where it ran does not matter: the later one sets UpdateNoLocks.
 codeunit 50126 "NB TT Earlier Report"
 {
     Subtype = Test;
@@ -1806,7 +1806,7 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 
@@ -1830,7 +1830,7 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 
@@ -1853,7 +1853,7 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 
@@ -1875,7 +1875,7 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 
@@ -1897,7 +1897,7 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
-        Check.TypeIs('Update');
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 
@@ -1919,7 +1919,263 @@ codeunit 50126 "NB TT Earlier Report"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         LaterReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+}
+
+// What starts the later report, and what ran before it in its transaction.
+codeunit 50128 "NB TT Report Start"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure First()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
         Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AtSnapshot()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Snapshot);
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AtBrowse()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AtReport()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure ByExecute()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Report.Execute(Report::"NB TT Plain Report", '');
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure ByAssertError()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        asserterror
+        begin
+            PlainReport.Run();
+            Error('trapped');
+        end;
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure ByCodeunitRun()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Codeunit.Run(Codeunit::"NB TT Runs Report");
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure ByGuardedCodeunitRun()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if Codeunit.Run(Codeunit::"NB TT Runs Report") then;
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure UnderAutoRollback()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure UnderNone()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+    end;
+
+    [Test]
+    procedure AfterInsert()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Row."Entry No." := 95;
+        Row.Insert();
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterLockTable()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Row.LockTable();
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterStorage()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if IsolatedStorage.Contains('NBTT') then;
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterSequence()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if NumberSequence.Exists('NBTT') then;
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterCompanyName()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if CompanyName() = '' then;
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterSessionId()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if SessionId() = 0 then;
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterRollback()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        asserterror Error('trapped');
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure AfterReadAtBrowse()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.FindFirst() then;
+        PlainReport.Run();
+        Check.TypeIs('Browse');
         Check.SetBack();
     end;
 }

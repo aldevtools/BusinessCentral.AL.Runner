@@ -279,6 +279,7 @@ impl Session {
         self.tx.type_origin.way = way;
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
+        self.tx.open.quiet_since = Some(al_data::memory::store_ops());
         self.set_tx_steps(TxSteps::Nothing);
         Ok(())
     }
