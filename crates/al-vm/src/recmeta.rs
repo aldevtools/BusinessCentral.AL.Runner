@@ -2650,7 +2650,7 @@ impl Session {
             return refuse("a caption in another case");
         }
         if measured && written != v && written.trim_matches(BLANKS) == v && self.plain_option(t, p) {
-            // The blanks inside the quotes stay in the error (RecordId_Blanks_Option_More, corpus PR NEWPR).
+            // The blanks inside the quotes stay in the error (RecordId_Blanks_Option_More, corpus PR 3345).
             return not_an_option(written, &captions).map_err(|e| match e {
                 Signal::Error(mut e) => {
                     mark_rejection(&mut e);

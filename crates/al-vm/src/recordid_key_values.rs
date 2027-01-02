@@ -30,12 +30,12 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
     split(k, false)
 }
 
-/// A blank Evaluate drops around a key value: a space or a tab (corpus PR NEWPR, the `Blanks` and `Tabs` tests). Another
+/// A blank Evaluate drops around a key value: a space or a tab (corpus PR 3345, the `Blanks` and `Tabs` tests). Another
 /// white space character is not measured.
 pub(crate) const BLANKS: [char; 2] = [' ', '\t'];
 
 /// `split_key_text`; `trim`: [`BLANKS`] around a value are dropped, outside its quotes only, and a value of blanks alone counts
-/// as quoted: it stands for a value as `""` does (`A, ` and `A,` differ, corpus PR NEWPR, the `Blanks` tests).
+/// as quoted: it stands for a value as `""` does (`A, ` and `A,` differ, corpus PR 3345, the `Blanks` tests).
 fn split(k: &str, trim: bool) -> KeyText {
     let outer = |v: &'_ str| -> usize {
         if trim {
@@ -159,7 +159,7 @@ fn measured_layout(kinds: &[Kind]) -> bool {
     }
 }
 
-/// The primary keys besides those of `measured_layout` that corpus PR NEWPR measures: EvaluateRecordIdKeyErrors.al
+/// The primary keys besides those of `measured_layout` that corpus PR 3345 measures: EvaluateRecordIdKeyErrors.al
 /// (RecordId_IntegerText_BothValues, RecordId_TextInteger_BothValues, RecordId_ThreeCodes_AllValues and their neighbors) and
 /// EvaluateRecordIdValueForms.al (the `_Values`, `_EmptyValues`, `_Rejected` and `_Blanks` test of each other one).
 const ASSUMED_KEYS: [&[Kind]; 13] = {
@@ -310,7 +310,7 @@ impl Session {
                 return Some(Evidence::Pinned);
             }
             // Blanks alone read as an empty key text (a Code key: corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey;
-            // each other kind and tabs: RecordId_Blanks_Integer_More, RecordId_Tabs_Integer and their neighbors, corpus PR NEWPR,
+            // each other kind and tabs: RecordId_Blanks_Integer_More, RecordId_Tabs_Integer and their neighbors, corpus PR 3345,
             // one-field keys).
             return match kinds.as_slice() {
                 [Kind::Code] if k.chars().all(|c| c == ' ') => Some(Evidence::Pinned),
@@ -388,14 +388,14 @@ impl Session {
     }
 
     /// The key values of `k`, when `measured_key_text` gives an evidence (the caller checks it). Blanks around a value are
-    /// dropped outside its quotes, so that blanks alone are an empty value (corpus PR NEWPR, the `Blanks` tests), but not the
+    /// dropped outside its quotes, so that blanks alone are an empty value (corpus PR 3345, the `Blanks` tests), but not the
     /// trailing one that is dropped: `A, ` of a Code and an Integer field fails.
     /// - a quote not closed and characters after a closing quote: `Ok(None)`, the RecordID error
     ///   (corpus:"ERK Key Errors"/RecordId_Quote_1 to `_9`,
     ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Number_AssertError,
     ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Name_AssertError);
     /// - a key text of blanks only: no key values, as an empty key text (an Option key whose first member is blank:
-    ///   corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `; any other one-field key: corpus PR NEWPR);
+    ///   corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `; any other one-field key: corpus PR 3345);
     /// - one trailing empty value that is not quoted is dropped (`A,5,` reads `A,5`,
     ///   corpus:"ERK Empty Values B"/RecordId_EmptyValues_CodeInteger);
     ///   then more values than fields: `Ok(None)` (corpus:"ERK Key Errors"/RecordId_RejectedKey_30);
@@ -473,7 +473,7 @@ impl Session {
 
     /// The value `v` of a key field of type `ty`, as Evaluate reads it. Where that rejects or refuses a value with [`BLANKS`]
     /// around it (it was quoted, `split` drops the others), BC reads it without them, and a rejected Code or Boolean value is
-    /// named without them (the `Blanks` and `Tabs` tests, corpus PR NEWPR: `" true "` with format number 9, a tab beside an
+    /// named without them (the `Blanks` and `Tabs` tests, corpus PR 3345: `" true "` with format number 9, a tab beside an
     /// Integer, Date or Guid). A Text value keeps them.
     fn measured_key_value(&mut self, ty: &RtType, kind: Kind, v: &str, number: i64) -> Result<Value, Signal> {
         let used = std::mem::replace(&mut self.ret_used, false);
