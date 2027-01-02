@@ -1,5 +1,5 @@
-//! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read, leaving Rec past the first row
-//! (al-runner issue 12634). The open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
+//! A ListPart that its host's OnAfterGetRecord or OnAfterGetCurrRecord filled before its first read (al-runner issues 12634 and
+//! 12695). Where that left Rec past the first row, the open read steps back to the first row (`rows.rs` `read_rows_before_the_first`); this module owns
 //! what tells the served shape apart and what the page does afterwards. Pinned by corpus PR 3127 (merged, not at the pin yet),
 //! pages/parts/PartHostFilledOpenTests.al, codeunit 68822 "PHF Part Open Tests" (the close cells: corpus PRs 3146, 3179 and 3234), assumption `part-open-rows-before-first`.
 
@@ -21,11 +21,38 @@ impl Session {
     pub(super) fn first_read_of_a_filled_part(&mut self, st: &St) -> Option<RecordState> {
         let mut s = st.borrow_mut();
         s.filled_part_reread |= std::mem::take(&mut s.filled_part_read);
+        s.filled_on_first_row = false;
         let first = !std::mem::replace(&mut s.window_was_read, true);
-        let filled =
-            first && s.stood_before_first_find == Some(true) && !s.positioned_at_part_open && !s.open_reads_above;
-        drop(s);
-        filled.then(|| self.page_rec(st).borrow().working_copy())
+        if !first || s.positioned_at_part_open || s.open_reads_above {
+            return None;
+        }
+        (s.stood_before_first_find.as_ref())
+            .and_then(Option::as_ref)
+            .map(RecordState::working_copy)
+    }
+
+    /// The end of an open read that stepped back over no row: a part its host filled on the first row of the view. Its close
+    /// reads the cursor row after a move off that row (Card_PartFilledOnRowOne_AsksOnePreviousAnswerZero `close` `R3;`) and
+    /// nothing with no move (Card_PartFilledOnRowOne_CloseReadsNothing).
+    pub(super) fn note_filled_on_first_row(
+        &mut self,
+        st: &St,
+        view: Option<RecordState>,
+        rows: &[crate::pages::WindowRow],
+    ) {
+        let (Some(view), Some(first)) = (view, rows.first()) else {
+            return;
+        };
+        if !view.ascending || st.borrow().host.is_none() || !self.filled_part_is_measured(st) {
+            return;
+        }
+        let rec = self.page_rec(st);
+        let start = self.table(&rec).map(|t| t.primary_key(&view.fields));
+        if start.is_ok_and(|k| Self::same_key(&k, &first.key)) && Self::same_view(&rec.borrow(), &view) {
+            let mut s = st.borrow_mut();
+            s.filled_on_first_row = true;
+            s.filled_cursor_key = first.key.clone();
+        }
     }
 
     /// Whether the part and its host are of the measured kinds. Every cell's part declares OnAfterGetRecord and none
@@ -75,7 +102,7 @@ impl Session {
         Ok(())
     }
 
-    /// Notes, before the part's first OnFindRecord, whether Rec already stands on a row: the host filled it
+    /// Notes, before the part's first OnFindRecord, whether Rec already stands on a row (the host filled it) and the view it has
     /// (Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree `filled@3` before `F=><`). A row OnFindRecord itself
     /// positions is not the measured shape.
     pub(super) fn note_part_rec_before_find(&mut self, st: &St) -> Result<(), Signal> {
@@ -87,7 +114,8 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let stood = !self.on_blank_key(&rec)? && self.row_exists(&rec)?;
-        st.borrow_mut().stood_before_first_find = Some(stood);
+        let view = stood.then(|| rec.borrow().working_copy());
+        st.borrow_mut().stood_before_first_find = Some(view);
         Ok(())
     }
 
@@ -119,25 +147,38 @@ impl Session {
         handler_end: bool,
     ) -> Result<(), Signal> {
         let served = |c: &St| c.borrow().filled_part_read || c.borrow().filled_part_reread;
+        // A part filled on the first row that a test moved off it. Where its read at close is not measured, the close goes on
+        // as for any other part: nothing is read.
+        let moved_off_first = |c: &St| {
+            let s = c.borrow();
+            let first = s.window.first();
+            s.filled_on_first_row && first.is_some_and(|w| !Self::same_key(&w.key, &s.filled_cursor_key))
+        };
         let (parts, hidden, modal) = {
             let s = st.borrow();
-            let parts: Vec<(usize, St)> = s.parts.iter().filter(|(_, c)| served(c)).cloned().collect();
+            let parts = s.parts.iter().filter(|(_, c)| served(c) || moved_off_first(c));
+            let parts: Vec<(usize, St)> = parts.cloned().collect();
             (parts, s.hidden_parts.iter().any(|(_, c)| served(c)), s.modal)
         };
         // A part hidden after the open stays in `parts`: its visibility now is what counts.
         let mut hidden = hidden;
-        for (control, _) in &parts {
-            hidden |= !self.control_visible(st, *control)?;
+        let mut seen = Vec::new();
+        for (control, child) in &parts {
+            match (self.control_visible(st, *control)?, served(child)) {
+                (true, _) => seen.push(child.clone()),
+                (false, was_served) => hidden |= was_served,
+            }
         }
         if hidden {
             return unsupported("closing a page whose hidden part was filled before its first read (not pinned)");
         }
-        if parts.is_empty() {
+        if seen.is_empty() {
             return Ok(());
         }
         // A page handler does not set the dialog scope's `in_handler`: it raises `page_handler_depth`.
-        let pages = self.ui_state.page_handler_depth;
-        let in_handler = pages > 0;
+        let in_handler = self.ui_state.page_handler_depth > 0;
+        // A request page handler raises `page_handler_depth` too: no cell closes a page inside one.
+        let pages = self.ui_state.page_handler_depth - self.ui_state.request_handler_depth;
         // Handler functions running other than the page handlers: a dialog handler, a report handler, any other kind.
         // Measured among them is only a test `Close()` in a Confirm or Message handler (corpus PR 3234).
         let other_handlers = self.ui_state.handler_depth.saturating_sub(pages);
@@ -154,49 +195,55 @@ impl Session {
         } else {
             handler_end || (test_close && !modal && !in_handler)
         } && (other_handlers == 0 || closes_in_dialog);
-        if !measured {
+        if !measured && seen.iter().any(served) {
             return unsupported(
                 "closing a page whose part was filled before its first read, other than by OK, a handler end or Close() on a page that is not modal, outside any handler function but a page handler, or (Close() only) in a Confirm or Message handler (not pinned)",
             );
         }
-        for (_, child) in parts.iter().rev() {
-            let (changed, reread, on_row, on_first) = {
-                let c = child.borrow();
-                let first = c
-                    .window
-                    .first()
-                    .is_some_and(|w| Self::same_key(&w.key, &c.filled_cursor_key));
-                (
-                    c.dirty || c.draft || c.stale,
-                    c.filled_part_reread,
-                    c.cursor == Cursor::Row,
-                    first,
-                )
-            };
-            if reread {
-                return unsupported("closing a page whose filled part was read again or closed before (not pinned)");
-            }
-            if changed {
-                return unsupported(
-                    "closing a page with a changed row in a part that was filled before its first read (not pinned)",
-                );
-            }
-            if !on_row || on_first {
-                return unsupported(
-                    "closing a page whose filled part has its cursor on the first row or off a row (not pinned)",
-                );
-            }
-            if !Self::same_key(&self.row_key(&self.page_rec(child))?, &child.borrow().filled_cursor_key) {
-                return unsupported(
-                    "closing a page whose filled part has its Rec moved off the cursor row by AL (not pinned)",
-                );
+        for child in seen.iter().rev().filter(|_| measured) {
+            let refusal = self.filled_part_close_refusal(child)?;
+            if let Some(why) = refusal {
+                if served(child) {
+                    return unsupported(why);
+                }
+                continue;
             }
             assume(Assumption::PartOpenRowsBeforeFirst);
             self.populate_current(child)?;
             // A close that is vetoed and tried again is not measured: one close read per part.
-            child.borrow_mut().filled_part_reread = true;
+            let mut c = child.borrow_mut();
+            c.filled_part_reread |= c.filled_part_read;
+            c.filled_on_first_row = false;
         }
         Ok(())
+    }
+
+    /// Why the cursor row of `child` is not read at the close, or None where that read is the measured one.
+    fn filled_part_close_refusal(&mut self, child: &St) -> Result<Option<&'static str>, Signal> {
+        let (changed, reread, on_row, on_first) = {
+            let c = child.borrow();
+            let first = c
+                .window
+                .first()
+                .is_some_and(|w| Self::same_key(&w.key, &c.filled_cursor_key));
+            (
+                c.dirty || c.draft || c.stale,
+                c.filled_part_reread,
+                c.cursor == Cursor::Row,
+                first,
+            )
+        };
+        Ok(if reread {
+            Some("closing a page whose filled part was read again or closed before (not pinned)")
+        } else if changed {
+            Some("closing a page with a changed row in a part that was filled before its first read (not pinned)")
+        } else if !on_row || on_first {
+            Some("closing a page whose filled part has its cursor on the first row or off a row (not pinned)")
+        } else if !Self::same_key(&self.row_key(&self.page_rec(child))?, &child.borrow().filled_cursor_key) {
+            Some("closing a page whose filled part has its Rec moved off the cursor row by AL (not pinned)")
+        } else {
+            None
+        })
     }
 
     /// The part `recv` names, where it was served as filled and `method` is a test's move of its cursor. A `CurrPage` call
@@ -220,7 +267,10 @@ impl Session {
             return None;
         }
         match recv {
-            Some(Value::TestPage(h)) => Some(st_of(h).clone()).filter(|st| st.borrow().filled_part_read),
+            Some(Value::TestPage(h)) => Some(st_of(h).clone()).filter(|st| {
+                let s = st.borrow();
+                s.filled_part_read || s.filled_on_first_row
+            }),
             _ => None,
         }
     }

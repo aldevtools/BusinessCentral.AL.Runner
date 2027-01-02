@@ -639,8 +639,11 @@ pub struct PageState {
     pub filled_cursor_key: Vec<Value>,
     /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
     pub positioned_at_part_open: bool,
-    /// Whether Rec stood on a row when this part's first OnFindRecord was asked (`part_filled_before_read.rs`).
-    pub stood_before_first_find: Option<bool>,
+    /// Set when this part's first OnFindRecord is asked: where Rec stood on a row then, the view it had before the trigger ran
+    /// (`part_filled_before_read.rs`).
+    pub stood_before_first_find: Option<Option<al_builtins::value::RecordState>>,
+    /// The open read found this part filled by its host on the first row of its view: `filled_cursor_key` is that row's key.
+    pub filled_on_first_row: bool,
     /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
     pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts

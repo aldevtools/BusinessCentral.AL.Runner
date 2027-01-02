@@ -101,6 +101,7 @@ closed_check! {
     filled_cursor_key: filled_cursor_key.is_empty(),
     positioned_at_part_open: !*positioned_at_part_open,
     stood_before_first_find: stood_before_first_find.is_none(),
+    filled_on_first_row: !*filled_on_first_row,
     first_row_landing: untouched(first_row_landing),
     landed_from_view_start: !*landed_from_view_start,
     find_window_at_view_start: !*find_window_at_view_start,

@@ -907,3 +907,125 @@ report 54000 "NB34 Report"
     dataset { dataitem(Head; "NB34 Head") { column(No; "No.") { } } }
     requestpage { layout { area(Content) { } } }
 }
+
+codeunit 54003 "NB34 Reads"
+{
+    SingleInstance = true;
+    var
+        Count: Integer;
+
+    procedure Add()
+    begin
+        Count += 1;
+    end;
+
+    procedure Total(): Integer
+    begin
+        exit(Count);
+    end;
+}
+
+page 54017 "NB34 Counted Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    var
+        Reads: Codeunit "NB34 Reads";
+    begin
+        Reads.Add();
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54044 "NB34 Counted Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Counted Lines") { } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54018 "NB34 Filtering Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB34 Row";
+    SourceTableTemporary = true;
+    layout { area(Content) { repeater(Rows) { field(LineNo; Rec."Line No.") { } } } }
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Rec.SetRange("Line No.", 1, 3);
+        exit(Rec.Find(Which));
+    end;
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+    trigger OnAfterGetRecord()
+    var
+        Reads: Codeunit "NB34 Reads";
+    begin
+        Reads.Add();
+    end;
+
+    procedure Fill()
+    var
+        Setup: Codeunit "NB34 Setup";
+        LineNo: Integer;
+    begin
+        Rec.DeleteAll();
+        for LineNo := 1 to Setup.RowCount() do begin
+            Rec."Line No." := LineNo;
+            Rec.Insert();
+        end;
+        Rec.Get(Setup.Position());
+    end;
+}
+
+page 54045 "NB34 Filtering Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Filtering Lines") { } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P.Page.Fill();
+    end;
+}
+
+page 54046 "NB34 Outside Host"
+{
+    PageType = Card;
+    SourceTable = "NB34 Head";
+    layout { area(Content) { field(No; Rec."No.") { } part(P; "NB34 Counted Lines") { SubPageView = where("Line No." = filter(1 .. 3)); } } }
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.P.Page.Fill();
+    end;
+}
+

@@ -543,7 +543,109 @@ codeunit 54040 "NB34 Tests"
         ReportCard.Close();
     end;
 
+    [Test]
+    procedure RowOneMovedThenCloseReads()
+    var
+        Card: TestPage "NB34 Counted Host";
+        Reads: Codeunit "NB34 Reads";
+        Before: Integer;
+    begin
+        Seed(3, 1, false);
+        Card.OpenView();
+        Card.P.Next();
+        Card.P.Next();
+        Before := Reads.Total();
+        Card.Close();
+        if Reads.Total() <> Before + 1 then
+            Error('close read %1 rows', Reads.Total() - Before);
+    end;
+
+    [Test]
+    procedure RowOneNoMoveCloseReadsNothing()
+    var
+        Card: TestPage "NB34 Counted Host";
+        Reads: Codeunit "NB34 Reads";
+        Before: Integer;
+    begin
+        Seed(3, 1, false);
+        Card.OpenView();
+        Before := Reads.Total();
+        Card.Close();
+        if Reads.Total() <> Before then
+            Error('close read %1 rows', Reads.Total() - Before);
+    end;
+
+    [Test]
+    [HandlerFunctions('RowOneCloseInStrMenu')]
+    procedure RowOneCloseInStrMenuStaysAsBefore()
+    var
+        Reads: Codeunit "NB34 Reads";
+        Before: Integer;
+    begin
+        Seed(3, 1, false);
+        CountedCard.OpenView();
+        CountedCard.P.Next();
+        Before := Reads.Total();
+        if StrMenu('close') = 0 then;
+        if Reads.Total() <> Before then
+            Error('close read %1 rows', Reads.Total() - Before);
+    end;
+
+    [StrMenuHandler]
+    procedure RowOneCloseInStrMenu(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
+    begin
+        CountedCard.Close();
+        Choice := 1;
+    end;
+
+    [Test]
+    procedure FirstFindSetsAFilter()
+    var
+        Card: TestPage "NB34 Filtering Host";
+    begin
+        Seed(5, 3, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    procedure RecOutsideViewBeforeFirstFind()
+    var
+        Card: TestPage "NB34 Outside Host";
+    begin
+        Seed(5, 5, false);
+        Card.OpenView();
+        Card.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('RunModalFromRequestPage,RequestOkHandler')]
+    procedure ModalOkInsideRequestPageHandler()
+    var
+    begin
+        Seed(3, 3, false);
+        Commit();
+        Report.RunRequestPage(Report::"NB34 Report");
+    end;
+
+    [RequestPageHandler]
+    procedure RunModalFromRequestPage(var Request: TestRequestPage "NB34 Report")
+    var
+        Head: Record "NB34 Head";
+    begin
+        Head.Get('A');
+        Page.RunModal(Page::"NB34 Lines Host", Head);
+        Request.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure RequestOkHandler(var Card: TestPage "NB34 Lines Host")
+    begin
+        Card.OK().Invoke();
+    end;
+
     var
         GlobalCard: TestPage "NB34 Lines Host";
         ReportCard: TestPage "NB34 Lines Host";
+        CountedCard: TestPage "NB34 Counted Host";
 }

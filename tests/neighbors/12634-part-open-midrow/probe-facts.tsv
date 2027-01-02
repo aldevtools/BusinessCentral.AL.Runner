@@ -92,3 +92,5 @@ part Provider	false	corpus-pr3146:"PHF Part Open Tests"/TwoParts_CloseReadsTheSe
 part Provider	true	corpus-pr3234:"PHF Part Open Tests"/ProviderLinkedFilledPart_CloseReadsBothParts
 close vetoed	false	corpus-pr3146:"PHF Part Open Tests"/Card_OkReadsThePartRow
 close vetoed	true	corpus-pr3234:"PHF Part Open Tests"/VetoedClose_TheTestPageIsNotOpenAfterwards
+filled on the first row, moved before the close	false	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowOne_CloseReadsNothing
+filled on the first row, moved before the close	true	corpus-pr3127:"PHF Part Open Tests"/Card_PartFilledOnRowOne_AsksOnePreviousAnswerZero

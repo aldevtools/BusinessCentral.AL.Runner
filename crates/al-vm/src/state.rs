@@ -666,6 +666,8 @@ pub(crate) struct UiState {
     pub(crate) scope: Option<ui::UiScope>,
     /// Page handler functions running right now (`[PageHandler]`, `[ModalPageHandler]`).
     pub(crate) page_handler_depth: usize,
+    /// The `[RequestPageHandler]` functions among `page_handler_depth`.
+    pub(crate) request_handler_depth: usize,
     /// Handler functions of any kind running now, counted where the runtime starts one (`Session::call_as`), so that a
     /// new handler path cannot miss the count as it can a mark per kind.
     pub(crate) handler_depth: usize,

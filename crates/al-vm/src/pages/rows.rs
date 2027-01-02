@@ -588,7 +588,6 @@ impl Session {
             // OnAfterGetRecord; corpus:"LT AI List Paging Order"/Paging_Open_Nav, 25 rows: the same end after
             // a full window; corpus:"LT F3 Part Reads"/FilterView_OneHost_OpenAndMoves, a part of 3 rows).
             let with_current = self.declares(st, "onaftergetcurrrecord");
-            let reread = with_current;
             if !with_current && stepped_back {
                 // A full window and rows before its first one ends the same way, no OnFindRecord('=') and no read of the first
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
@@ -596,7 +595,8 @@ impl Session {
                 let full = fills_a_load(keys.len());
                 return self.read_rows_before_the_first(st, keys, full, filled_before);
             }
-            if reread && self.declares(st, "onfindrecord") {
+            self.note_filled_on_first_row(st, filled_before, &keys);
+            if with_current && self.declares(st, "onfindrecord") {
                 self.nav_find(st, "=")?;
             }
             if let Some(row) = keys.first() {
@@ -605,10 +605,10 @@ impl Session {
             }
             above.extend(keys);
             st.borrow_mut().window.set_rows(above);
-            if reread {
+            if with_current {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
-            if reread && self.temp_worksheet_next_in_key(st) {
+            if with_current && self.temp_worksheet_next_in_key(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
                 let at = (rec.borrow().key, rec.borrow().ascending);
                 st.borrow_mut().reads_once_more_in = Some(at);
