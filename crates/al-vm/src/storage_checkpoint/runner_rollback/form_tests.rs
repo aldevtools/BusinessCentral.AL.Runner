@@ -10,6 +10,9 @@ const FAILED_TEST: Assumption = Assumption::RunnerFunctionFailedTest;
 const STEPS: Assumption = Assumption::RunnerFunctionReportSteps;
 const ROW: Assumption = Assumption::RunnerFunctionAutoRollbackRow;
 
+/// What a test does, on its log.
+type Step<'a> = &'a dyn Fn(&mut Log);
+
 /// A log in its first test, with `key("c")` kept by an earlier one.
 fn log() -> Log {
     let mut log = Log::default();
@@ -180,7 +183,7 @@ fn a_run_that_leaves_a_test_out_marks_every_draw_and_has_no_other_step() {
     let marks = log.forms_with(&test, TestEnd::Passed).into_iter().collect::<Vec<_>>();
     assert_eq!(marks, sorted(&[RULE, Assumption::RunnerFunctionLeftOutTest]));
     assert_eq!(log.note_ended(Some(test), Some(TestEnd::Passed)), None);
-    let steps: [(&dyn Fn(&mut Log), NotKept); 4] = [
+    let steps: [(Step, NotKept); 4] = [
         (&|log| log.went_beyond(Beyond::Run), NotKept::BesideLeftOut),
         (&|log| log.went_beyond(Beyond::TrappedError), NotKept::BesideLeftOut),
         (&|log| report(log, true, &|_| {}), NotKept::BesideLeftOut),
