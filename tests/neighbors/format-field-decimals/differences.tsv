@@ -10,3 +10,6 @@ FFN Code Tests::ConstantCodeBesidePlaces	ASSUMED decimal-field-places-source
 FFN Length Tests::TwoPlaces_Lengths	ASSUMED decimal-field-places-source
 FFN Type Tests::TypeZeroConstant	ASSUMED decimal-field-places-source
 FFN Currency Tests::TypeFourExistingCurrency	ASSUMED decimal-field-places-source
+FFN Code Number Two Tests::ConstantCodeBesidePlaces_NumberTwoInLength	REFUSED with the format string `<Standard Format,2>` (not pinned)
+FFN Code Number Three Tests::ConstantCodeBesidePlaces_NumberThreeInLength	REFUSED with the format string `<Standard Format,3>` (not pinned)
+FFN Proc Refusing Tests::ProcedureFormatString_Refusing	REFUSED with the format string `<Standard Format,3>` (not pinned)

@@ -857,7 +857,7 @@ impl Lowerer<'_> {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
-                } else if (id == "System.Format#1" || id == "System.Format#2") && decimal_field_places.is_some() {
+                } else if decimal_field_places.is_some() {
                     "System.FormatDecimalField#1".to_string()
                 } else if auto_format_field.is_some() {
                     "System.FormatAutoFormatField#1".to_string()
