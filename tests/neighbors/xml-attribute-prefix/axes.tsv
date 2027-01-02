@@ -1,0 +1,16 @@
+# gate: al-builtins/src/xml/write/attribute_prefix.rs, Writer::attribute_prefix and Writer::tag
+element name	cells	default namespace|no namespace|prefixed|loaded default namespace
+attribute namespace	cells	other than element|of the element
+ancestor declaration	cells	none|prefix for the namespace|prefix for another namespace|default namespace|the made-up prefix|two levels up
+declaration on element	cells	none|takes the number|of the namespace
+namespaced attribute count	rule	1|2|5
+element depth	rule	1|2|3
+write target	cells	Text|OutStream|InnerXml|XmlWriteOptions
+InnerXml element depth	rule	1|2|3
+InnerXml made-up prefix count	rule	1|2|3
+InnerXml declaration above the element	cells	none|on the receiver|above the receiver|two for one namespace|rebound
+InnerXml made-up name	cells	not declared|declared
+# gate: al-builtins/src/xml/attrs.rs, add_namespaced_attribute
+set route	cells	SetAttribute|Create and Add|ReadFrom of the written text
+order with Add	cells	set before Add|set after Add
+other change	cells	set again|Remove|parent attribute|two siblings

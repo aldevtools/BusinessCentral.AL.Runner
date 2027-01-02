@@ -223,6 +223,25 @@ pub(super) fn attrs_remove_all(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
     Ok(Value::Null)
 }
 
+/// Whether `owner` or an ancestor has a namespace, or an ancestor has an attribute in one (a declaration is one).
+fn namespace_in_scope(owner: &Handle) -> bool {
+    let mut at = Some(owner.clone());
+    let mut ancestor = false;
+    while let Some(h) = at {
+        if with(&h, |d| matches!(d, XData::Element { ns, .. } if !ns.is_empty()))
+            || ancestor
+                && attrs_of(&h)
+                    .iter()
+                    .any(|x| with(x, |d| matches!(d, XData::Attribute { ns, .. } if !ns.is_empty())))
+        {
+            return true;
+        }
+        ancestor = true;
+        at = parent_of(&h);
+    }
+    false
+}
+
 /// `by_set_attribute`: called for `XmlElement.SetAttribute`, whose attribute keeps that origin (`set_by_set_attribute`).
 pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_attribute: bool) -> NResult {
     let (name, ns, value) = (arg_text(a, 0)?, arg_text(a, 1)?, arg_txt(a, 2)?);
@@ -231,34 +250,38 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     if ns.is_empty() {
         return unsupported("XmlAttributeCollection.Set with an empty namespace URI (not pinned)");
     }
-    // On the element itself other attributes and declarations are fine: the writer resolves them as it does for `Create` and
-    // `Add` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering `setattribute_ns`). The same name again replaces the value
-    // and is not pinned. An element with a namespace, or an ancestor with a namespace or declaration, is not pinned either.
-    if attrs_of(&owner).iter().any(|x| {
+    // The prefix is decided when the element is written (`Writer::element`), so an attribute is made the same way everywhere.
+    let prefix = reserved_prefix(&ns);
+    let measured = by_set_attribute && prefix.is_none();
+    // The same name in the same namespace takes the new value in place (assumed `xml-made-up-prefix`, corpus PR 3069,
+    // X18_Overwrite), for an attribute `SetAttribute` made.
+    let existing = attrs_of(&owner).into_iter().find(|x| {
         with(
             x,
             |d| matches!(d, XData::Attribute { local, ns: n, .. } if *local == name && *n == ns),
         )
-    }) {
-        return unsupported("XmlElement.SetAttribute with a namespace for an attribute that exists (not pinned)");
+    });
+    if let Some(x) = existing {
+        if !measured || origin_of(&x) != Origin::SetAttribute {
+            return unsupported("XmlElement.SetAttribute with a namespace for an attribute that exists (not pinned)");
+        }
+        assume(Assumption::XmlMadeUpPrefix);
+        with(&x, |d| {
+            if let XData::Attribute { value: v, .. } = d {
+                lone_halves::replace(v, value);
+            }
+        });
+        return Ok(Value::Null);
     }
-    let mut at = Some(owner.clone());
-    let mut first = true;
-    while let Some(h) = at {
-        let in_ns = with(&h, |d| matches!(d, XData::Element { ns, .. } if !ns.is_empty()));
-        let declares = !first
-            && attrs_of(&h)
-                .iter()
-                .any(|x| with(x, |d| matches!(d, XData::Attribute { ns, .. } if !ns.is_empty())));
-        if in_ns || declares {
+    if namespace_in_scope(&owner) {
+        // Corpus PR 3069 sets with `SetAttribute` (and `Create` with `Add`, which needs no check here).
+        if !measured {
             return unsupported(
                 "XmlAttributeCollection.Set with a namespace on an element with a namespace or a namespaced attribute in scope (the prefix it gets is not pinned)",
             );
         }
-        first = false;
-        at = parent_of(&h);
+        assume(Assumption::XmlMadeUpPrefix);
     }
-    let prefix = reserved_prefix(&ns);
     if prefix.is_some() {
         assume(Assumption::XmlCreatedAttributePrefix);
         if ns == XMLNS_URI && !is_declarable(&name, &value) {

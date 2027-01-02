@@ -1,0 +1,14 @@
+# main writes p1 in InnerXml; no measured InnerXml cell has p1 (corpus PR 3069, X26-X37).
+NB Xml Prefix Main Answers::InnerXmlCreateAndAddDirectChild	ASSUMED xml-made-up-prefix
+NB Xml Prefix Main Answers::InnerXmlTwoAncestorDeclarations	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::InnerXmlDirectChild	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::InnerXmlNestedElement	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::InnerXmlReboundPrefix	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::InnerXmlTakenPrefix	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::InnerXmlTwoOnOneElement	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::WriteToOfSelectedNode	ASSUMED xml-made-up-prefix
+NB Xml Prefix Served::WriteToWithWriteOptions	ASSUMED xml-made-up-prefix
+NB Xml Made Up Prefix::AloneChildNamespaceDeclaredFurtherUp	REFUSED serialising a namespaced attribute without a declared prefix
+NB Xml Made Up Prefix::NumberAfterReusedAncestorPrefix	REFUSED serialising a namespaced attribute without a declared prefix
+NB Xml Made Up Prefix::NumberDeclaredByTheElement	REFUSED a made-up prefix that is already taken
+NB Xml Made Up Prefix::FormatOfElement	REFUSED Format of a XmlElement

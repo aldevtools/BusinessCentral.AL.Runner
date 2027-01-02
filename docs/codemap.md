@@ -155,6 +155,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `xml/read_stream_states.rs`: Stream ReadFrom. Entry: `never_opened`.
 - `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
 - `xml/lone_halves.rs`: half of a surrogate pair in a node. Entries: `value_arg`, `write_to`.
+- `xml/write/attribute_prefix.rs`: The prefix an attribute in a namespace is written with. Entry: `Writer::attribute_prefix`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes. Entry: `write_at_position`.
 - `xmlport.rs`: XmlPort document side. Entry: `Elem`.
 - `xport_view.rs`: Start view of a linked export pass. Entry: `ViewStart`.

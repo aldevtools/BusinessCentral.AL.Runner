@@ -95,8 +95,79 @@ pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: b
 /// (corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes `two_ns_names`, `declared_name`, `declared_get`); one added after it,
 /// two, or one of another namespace is measured by corpus PR 2676, XmlAttribute_NamespacePrefix_IsTheFirstDeclarationOfItsNamespace.
 ///
-/// `None` for every other shape.
+/// Every other shape of an attribute `Create` or `SetAttribute` made is named by the declarations in scope, as it is written
+/// ([`looked_up_prefix`]). `None` for the rest.
 pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
+    create_on_bare_element(h).or_else(|| looked_up_prefix(h))
+}
+
+/// What the declarations of an element and its ancestors give an attribute in the namespace `uri`.
+pub(super) enum Declared {
+    /// No prefix is declared for it; a default namespace declaration never names an attribute.
+    No,
+    /// One prefix, not bound again closer to the element.
+    One(String),
+    /// Two declarations, or one whose prefix is bound again closer: not measured.
+    Unclear,
+}
+
+/// The prefix declared for an attribute in `uri` on `from` or an ancestor (assumed `xml-made-up-prefix`, corpus PR 3069,
+/// X10, X12, X13).
+pub(super) fn declared_for_attribute(from: &Handle, uri: &str) -> Declared {
+    match &declarations_of(from, uri)[..] {
+        [] => Declared::No,
+        [(prefix, false)] => Declared::One(prefix.clone()),
+        _ => Declared::Unclear,
+    }
+}
+
+/// The prefixes declared for `uri` on `from` and its ancestors, the nearest element's first and on one element in the
+/// order they were added; each with whether its prefix is bound again closer to `from`.
+pub(super) fn declarations_of(from: &Handle, uri: &str) -> Vec<(String, bool)> {
+    let (mut bound, mut found) = (Vec::<String>::new(), Vec::new());
+    let mut cur = Some(from.clone());
+    while let Some(e) = cur {
+        for at in attrs_of(&e) {
+            let declaration = with(&at, |d| match d {
+                XData::Attribute {
+                    prefix,
+                    local,
+                    ns,
+                    value,
+                } if ns == XMLNS_URI && prefix == "xmlns" => Some((local.clone(), value == uri)),
+                _ => None,
+            });
+            let Some((p, ours)) = declaration else { continue };
+            if ours {
+                found.push((p.clone(), bound.contains(&p)));
+            }
+            bound.push(p);
+        }
+        cur = parent_of(&e);
+    }
+    found
+}
+
+/// The prefix of an attached attribute that has none of its own, looked up when it is read: the declared one, else empty
+/// (assumed `xml-made-up-prefix`, corpus PR 3069, X01, X03, X06, X10, X20).
+fn looked_up_prefix(h: &Handle) -> Option<String> {
+    if !matches!(origin_of(h), Origin::Create | Origin::SetAttribute) {
+        return None;
+    }
+    let uri = with(h, |d| match d {
+        XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() => Some(ns.clone()),
+        _ => None,
+    })?;
+    let prefix = match declared_for_attribute(&parent_of(h)?, &uri) {
+        Declared::No => String::new(),
+        Declared::One(p) => p,
+        Declared::Unclear => return None,
+    };
+    assume(Assumption::XmlMadeUpPrefix);
+    Some(prefix)
+}
+
+fn create_on_bare_element(h: &Handle) -> Option<String> {
     if origin_of(h) != Origin::Create {
         return None;
     }

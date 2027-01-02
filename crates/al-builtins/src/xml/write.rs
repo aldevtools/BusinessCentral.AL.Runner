@@ -2,6 +2,9 @@
 
 use super::*;
 
+mod attribute_prefix;
+use attribute_prefix::Path;
+
 // ---------------------------------------------------------- serialising
 
 pub(crate) fn escape_text(s: &str, out: &mut String) {
@@ -82,6 +85,8 @@ pub(super) struct Writer {
     /// Where the last text ended; a markup node starts on a new line when more was written since.
     text_end: usize,
     scope: Scope,
+    /// What the elements around the current one mean for a made-up prefix.
+    path: Path,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
     /// Which characters are written as references.
@@ -206,6 +211,7 @@ impl Writer {
             saved: Vec::new(),
             text_end: 0,
             scope: Vec::new(),
+            path: Path::default(),
             crlf: true,
             char_refs: CharRefs::No,
             check: false,
@@ -501,8 +507,6 @@ impl Writer {
             spaces.push(space::written_value(a, self.crlf)?);
         }
         let mark = self.scope.len();
-        // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
-        let outermost = self.level == 0;
         let items: Vec<(String, String, String, Txt)> = attrs // prefix, local, ns, value
             .iter()
             .zip(spaces)
@@ -557,18 +561,15 @@ impl Writer {
             self.scope.push((eff.clone(), ns.to_string()));
         }
         // Attributes and declarations in the order they were added; prefixes the writer makes up come after them, the last
-        // made first (Attribute_PrefixNumbering `four_on_element`). A made-up prefix is `p` and the number of prefixes bound
-        // so far (the element's own counts), as .NET's writer does.
-        let mut bound: Vec<String> = vec![eff.clone()];
-        let mut generated: Vec<(String, String)> = Vec::new();
+        // made first (Attribute_PrefixNumbering `four_on_element`).
+        let names = items.iter().map(|(ap, _, ans, _)| (ap.as_str(), ans.as_str()));
+        let mut tag = self.tag(attrs.first().and_then(parent_of), mark, &eff, names);
         let mut attr_text = String::new();
         for (ap, al, ans, av) in &items {
             let s = self.char_refs.attribute(av, prefix, attrs, children);
             if ans == XMLNS_URI {
                 let declared = if ap == "xmlns" { al.clone() } else { String::new() };
-                if !bound.contains(&declared) {
-                    bound.push(declared.clone());
-                }
+                Self::declared_on(&mut tag, &declared);
                 attr_text.push_str(&if declared.is_empty() {
                     format!(" xmlns=\"{s}\"")
                 } else {
@@ -596,32 +597,13 @@ impl Writer {
             } else {
                 let use_prefix = if ans.is_empty() {
                     String::new()
-                } else if !ap.is_empty() && mapped(&self.scope, ap).as_deref() == Some(ans.as_str()) {
-                    ap.clone()
-                } else if ap == "xml" && ans == XML_URI {
-                    // The `xml` prefix is bound without a declaration and written as it is (corpus:"LT XmT Doc ReadWrite"/ReadFrom_Whitespace_TextNode
-                    // ReadFrom_Whitespace_TextNode `xmlspace`: `<a xml:space="preserve">` is written back unchanged).
-                    ap.clone()
-                } else if let Some(p) = scope_prefix(&self.scope, ans) {
-                    p
-                } else if ap.is_empty() && outermost && eff.is_empty() {
-                    // The writer makes up `p1` and declares it after the attributes (corpus:"LT XmT Attributes"/Collection_Set
-                    // `<e a="2" p1:a="3" xmlns:p1="urn:x" />`; Attribute_PrefixNumbering). A number that is taken is not pinned.
-                    let made = format!("p{}", bound.len());
-                    if mapped(&self.scope, &made).is_some() {
-                        return unsupported("a made-up prefix that is already taken (not pinned)");
-                    }
-                    bound.push(made.clone());
-                    self.scope.push((made.clone(), ans.clone()));
-                    generated.push((made.clone(), ans.clone()));
-                    made
                 } else {
-                    return unsupported("serialising a namespaced attribute without a declared prefix");
+                    self.attribute_prefix(&mut tag, &eff, ap, ans)?
                 };
                 attr_text.push_str(&format!(" {}=\"{s}\"", qname(&use_prefix, al)));
             }
         }
-        for (p, uri) in generated.iter().rev() {
+        for (p, uri) in tag.generated.iter().rev() {
             let mut s = String::new();
             escape_attr(uri, &mut s);
             attr_text.push_str(&format!(" xmlns:{p}=\"{s}\""));
@@ -643,9 +625,11 @@ impl Writer {
             let content_start = self.out.len();
             let outside = self.char_refs;
             self.char_refs = outside.inside(prefix, attrs);
+            let around = self.enter(&tag);
             for c in children {
                 self.node(c)?;
             }
+            self.path = around;
             self.char_refs = outside;
             self.level -= 1;
             if self.out.len() != content_start {
@@ -775,6 +759,9 @@ fn write_tree(h: &Handle, w: &mut Writer) -> Result<(), Signal> {
         return Ok(());
     }
     let is_doc = with(h, |d| matches!(d, XData::Document { .. }));
+    let is_element = |n: &Handle| with(n, |d| matches!(d, XData::Element { .. }));
+    w.path.whole = true;
+    w.path.root = (is_element(h) && parent_of(h).is_some_and(|p| is_element(&p))).then_some(h.clone());
     if is_doc {
         let decl = with(h, |d| match d {
             XData::Document { decl, .. } => decl.clone(),
@@ -926,6 +913,7 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
     w.char_refs = CharRefs::of_inner(h);
+    w.path.root = Some(h.clone());
     for c in children_of(h) {
         w.node(&c)?;
     }

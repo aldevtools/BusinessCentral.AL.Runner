@@ -1,0 +1,12 @@
+{
+  "id": "7a3c1d52-8e44-4b19-a0c6-12492a0b9c31",
+  "name": "Neighbors XML made-up prefix",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [
+    { "from": 50321, "to": 50340 }
+  ],
+  "dependencies": []
+}
