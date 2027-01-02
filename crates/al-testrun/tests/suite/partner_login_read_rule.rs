@@ -81,6 +81,65 @@ fn a_table_that_another_login_writes() {
     assert_refused(login, "if R.Get('LOG') then Error('there');", "Row");
 }
 
+/// No login these runs make reaches the tenth, but the login code names the table it then writes.
+#[test]
+fn a_table_that_only_an_unseen_login_writes() {
+    let login =
+        "if IsolatedStorage.Get('Count', T) then Evaluate(N, T); N += 1; IsolatedStorage.Set('Count', Format(N));
+        if N >= 10 then begin R.K := 'TEN'; if R.Insert() then; end;";
+    assert_refused(login, "if R.Get('TEN') then Error('there');", "table Row");
+}
+
+/// A row an unseen login wrote through a RecordRef is not detected, so no pass of such a codeunit is a clean one.
+#[test]
+fn every_test_of_the_codeunit_is_marked() {
+    let rt = run_body("", "", UNLISTED, NO_READ, &RunOptions::default());
+    let ids: Vec<_> = rt.results()[0].assumptions.iter().map(|a| a.info().id).collect();
+    assert_eq!(ids, ["partner-login-isolated-storage"]);
+}
+
+/// What only a later login leaves, each read by a test that reads no key (`partner_login_later_branch.rs` has the same
+/// shapes behind the read of a key).
+#[test]
+fn what_else_a_later_login_leaves_is_refused_by_itself() {
+    let shapes = [
+        (
+            "R.K := 'NEW'; if R.Insert() then;",
+            "if not R.Get('NEW') then Error('no row');",
+        ),
+        ("H.Bind();", "if Pub.Raise() <> 'x' then Error('not bound');"),
+        (
+            "R.FilterGroup(1); R.SetRange(V, 1); R.FilterGroup(0);",
+            "R.FilterGroup(1); if R.GetFilter(V) <> '1' then Error('no filter');",
+        ),
+        ("Randomize(5);", "N := Random(10);"),
+    ];
+    let ran: Vec<_> = shapes
+        .into_iter()
+        .filter_map(|(later, test)| {
+            let login = format!(
+                "if IsolatedStorage.Contains('Init') then begin {later} end else IsolatedStorage.Set('Init', '1');"
+            );
+            let got = outcome(&login, test);
+            let by_itself = matches!(&got, Outcome::NotRun(why) if !why.contains(UNSURE));
+            (!by_itself).then(|| format!("{later}: {got:?}"))
+        })
+        .collect();
+    assert_eq!(ran, Vec::<String>::new());
+}
+
+#[test]
+fn a_table_whose_row_a_later_login_deletes() {
+    let login = "if IsolatedStorage.Contains('Init') then R.DeleteAll()
+        else begin IsolatedStorage.Set('Init', '1'); R.K := 'OLD'; R.Insert(); end;";
+    // The whole codeunit is not run, as before the rule of the read.
+    assert_refused(
+        login,
+        "if R.Get('OLD') then Error('there');",
+        "not a row the run can watch",
+    );
+}
+
 /// The binding may hang on what an earlier login stored.
 #[test]
 fn a_binding_of_a_login_that_read_storage() {

@@ -166,8 +166,8 @@ impl PartnerLogin {
         &self.bound
     }
 
-    /// What the earlier logins left in isolated storage is unsure (`runtime/login_settled.rs`), and so are `tables`: they
-    /// refuse their readers from now on, and where a partner subscriber read isolated storage, so does each SingleInstance
+    /// What the earlier logins left in isolated storage is unsure (`runtime/login_settled.rs`), and so are `tables` and every
+    /// table the partner apps' login code names in a write ([`named_writes`]): they refuse their readers from now on, and where a partner subscriber read isolated storage, so does each SingleInstance
     /// codeunit one changed. Returns whether more than that may be made from the storage: session-open code read it, or a
     /// subscriber that may have read it left a binding or a group 1 filter.
     pub fn made_from_unsure_storage(
@@ -181,6 +181,7 @@ impl PartnerLogin {
             return true;
         }
         self.tables.extend(tables);
+        self.tables.extend(named_writes(lowered, &session.engine));
         for &changed in self.changed_by.keys().filter(|_| read) {
             refuse_reads(
                 lowered,
@@ -280,6 +281,17 @@ pub(crate) fn subscribers(
     (crate::login::after_login_subscribers(lowered, events).iter().copied())
         .filter(|&(o, _)| lowered.dependency[o] && crate::install_orders::is_partner(lowered, objs[o].app))
         .collect()
+}
+
+/// The tables the `OnAfterLogin` subscribers of the partner apps, the apps under test too, and what they call name in a
+/// write, whether or not the test session's login wrote them: an earlier login may have. Not the event subscribers they
+/// set off: through a call of Microsoft's code those name tables that unrelated tests read.
+fn named_writes(lowered: &Lowered, engine: &al_vm::Engine) -> BTreeSet<u32> {
+    let objs = &lowered.program.objects;
+    let subscribers = crate::login::after_login_subscribers(lowered, &engine.events);
+    let partner =
+        (subscribers.iter().copied()).filter(|&(o, _)| crate::install_orders::is_partner(lowered, objs[o].app));
+    crate::write_reach::tables_named(lowered, &engine.derived(crate::write_reach::Bodies::default), partner)
 }
 
 /// One raise of a login event to some of its subscribers (`install::own_login`).

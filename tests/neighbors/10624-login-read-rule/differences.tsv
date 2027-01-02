@@ -1,0 +1,6 @@
+# key	entry
+LRR Open Reach::BesideAnIdKnownAtRunTime	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+LRR Open Reach::RowsOfATableNoLoginWrites	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+LRR Storage::ReadsNothing	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+LRR Storage::SetThenGet_OwnKey	ASSUMED partner-login-isolated-storage,ran-after-refused-step (corpus PR 3147)
+LRR Storage::SetThenDelete_LoginKey	ASSUMED partner-login-isolated-storage,ran-after-refused-step (corpus PR 3147)

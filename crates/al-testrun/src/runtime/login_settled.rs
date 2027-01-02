@@ -193,8 +193,11 @@ impl Data {
         if self.stamp.changed(&other.stamp).number_sequences || self.marks != other.marks {
             return None;
         }
-        let rows = (self.rows.iter().filter(|(table, rows)| other.rows.get(*table) != Some(*rows)))
-            .chain(other.rows.iter().filter(|(table, _)| !self.rows.contains_key(*table)));
+        let rows = (self
+            .rows
+            .iter()
+            .filter(|(table, rows)| other.rows.get(*table) != Some(*rows)))
+        .chain(other.rows.iter().filter(|(table, _)| !self.rows.contains_key(*table)));
         let mut tables = self.auto_increment.tables_differing(&other.auto_increment);
         tables.extend(rows.map(|((_, table), _)| *table));
         Some(tables)
@@ -324,7 +327,8 @@ impl Before {
                 true => Err(not_run()),
                 false => {
                     session.login_storage_is_unsure();
-                    Ok(HitBits::default())
+                    // Every test: a row that only an earlier login wrote, in a table no login code names, is not detected.
+                    Ok(others.hits.with(Assumption::PartnerLoginIsolatedStorage))
                 }
             };
         }
