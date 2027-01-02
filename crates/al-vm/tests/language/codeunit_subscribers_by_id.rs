@@ -30,10 +30,13 @@ fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value:
     for (info, app) in std::sync::Arc::make_mut(&mut l.program).apps.iter_mut().zip(apps) {
         info.publisher = app.1.to_string();
     }
-    // As a test raises them: some shapes run during a test only (`events/during_test.rs`).
+    // As a test method raises them: some shapes run during one only (`events/during_test.rs`).
     let mut built = al_testkit::Built::new(l);
-    built.session.in_test_codeunit = true;
-    built.run_in(object, proc)
+    let (oi, ri) = built.routine_in(object, proc);
+    let instance = built.session.instance(oi);
+    built
+        .session
+        .calling_test_method(|s| s.call(oi, ri, instance, Vec::new()).map(|(value, _)| value))
 }
 
 fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
