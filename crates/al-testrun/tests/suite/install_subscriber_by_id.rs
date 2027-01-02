@@ -116,7 +116,9 @@ fn result_in(
         manifests,
         &Default::default(),
         // Data-driven tests need the 29 series.
-        Some(&al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap())),
+        Some(&al_version::Target::for_bc(
+            al_version::BcVersion::parse("29.0").unwrap(),
+        )),
         Default::default(),
         &[SuiteRun::everything()],
         options,
@@ -125,7 +127,12 @@ fn result_in(
     rt.results()
         .iter()
         .find(|t| t.test == test)
-        .unwrap_or_else(|| panic!("no {test} in {:?}", rt.results().iter().map(|t| &t.test).collect::<Vec<_>>()))
+        .unwrap_or_else(|| {
+            panic!(
+                "no {test} in {:?}",
+                rt.results().iter().map(|t| &t.test).collect::<Vec<_>>()
+            )
+        })
         .clone()
 }
 
@@ -460,7 +467,11 @@ codeunit 50286 "BI Later Tests"
     );
     let (apps, kinds, manifests) = in_dependency(fixture, chain, later_test);
     let later = result_with(apps, kinds, &manifests, "Later");
-    assert!(matches!(later.outcome, Outcome::Pass), "rolled back: {:?}", later.outcome);
+    assert!(
+        matches!(later.outcome, Outcome::Pass),
+        "rolled back: {:?}",
+        later.outcome
+    );
 }
 
 /// [`base_application_raise`] with its table, raiser and subscriber (and `lib_extra`) in a dependency app "lib", and `tests`
@@ -480,7 +491,11 @@ fn in_dependency(
     };
     (
         vec![app("test", &["lib", base], tests.into()), lib, apps.remove(1)],
-        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency, al_sema::AppKind::Dependency],
+        vec![
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Dependency,
+            al_sema::AppKind::Dependency,
+        ],
         vec![Manifest::default(), Manifest::default(), microsoft],
     )
 }
@@ -569,7 +584,9 @@ codeunit 50280 "BI Data Tests"
         if name == "GetTestCase" {
             let mark = r#"var M: Codeunit "BI Mark"; begin M.Set(); end;"#;
             let src = &mut apps[0].files[0].1;
-            let (head, tail) = src.split_once("var R: Record \"BI Ping Row\";\n    begin").expect("the subscriber");
+            let (head, tail) = src
+                .split_once("var R: Record \"BI Ping Row\";\n    begin")
+                .expect("the subscriber");
             let (_, rest) = tail.split_once("if R.Insert() then;\n    end;").expect("its insert");
             *src = format!("{head}{mark}{rest}");
         }

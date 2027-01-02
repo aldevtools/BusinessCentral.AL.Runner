@@ -393,7 +393,8 @@ pub struct Engine {
     /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
     pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
     /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none, a test method runs).
-    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool, bool), effects::Walked>>,
+    pub(crate) lasting_effects:
+        std::sync::Mutex<std::collections::HashMap<(usize, usize, bool, bool), effects::Walked>>,
     pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
     /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine, a test method runs).
     pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), Option<String>>>,

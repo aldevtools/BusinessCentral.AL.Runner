@@ -408,7 +408,8 @@ impl Session {
         exprs.iter().find_map(|(pos, _)| {
             let (object, routine) = table.fields.get(*pos)?.caption_class?;
             let in_a_test = self.runs_a_test_method();
-            let crate::effects::Effect::Refused(effect) = self.engine.lasting_effect(in_a_test, object, routine)? else {
+            let crate::effects::Effect::Refused(effect) = self.engine.lasting_effect(in_a_test, object, routine)?
+            else {
                 return None;
             };
             Some(caption_count_refusal(

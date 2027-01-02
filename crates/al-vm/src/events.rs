@@ -942,7 +942,8 @@ impl Registry {
                             }
                             if let Some(id) = by_id {
                                 if let Some(ByIdPin::Assumed(entry)) = measured {
-                                    if let Some(t) = found.filter(|_| by_id_codeunit::served_during_a_test_only(entry)) {
+                                    if let Some(t) = found.filter(|_| by_id_codeunit::served_during_a_test_only(entry))
+                                    {
                                         let s = Subscriber {
                                             object: oi,
                                             routine: ri,
