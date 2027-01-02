@@ -64,7 +64,7 @@ struct Rebuild<'a> {
     host_get: bool,
     /// The part's SubPageLink is `field()` entries only, without the bundle of `linked`.
     field_linked: bool,
-    /// The OnValidate is a Lookup()'s.
+    /// The test called Lookup() on the host: this OnValidate's or an earlier one's.
     lookup: bool,
 }
 
@@ -281,7 +281,11 @@ impl Session {
             host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
             field_linked: Self::field_linked(&engine, host, b.index),
-            lookup: host.borrow().lookup_setting_value,
+            lookup: host
+                .borrow()
+                .tree_calls
+                .iter()
+                .any(|c| c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup)),
         };
         // More rows than one read of the client holds, from none: which further rows it reads was not settled.
         if keys_before.is_empty() && keys_after.len() > CLIENT_ROWS {
@@ -442,25 +446,17 @@ impl Session {
         let stored = self.has_source(host) && !self.page_rec(host).borrow().temporary;
         let variable = matches!(page_of(&engine, host).controls[idx].binding, ir::Binding::Var(_));
         let h = host.borrow();
-        // The Lookup() whose OnValidate runs is the last call (`*_Lookup_PartRows`); an earlier one was not measured.
-        let running = usize::from(
-            h.lookup_setting_value
-                && h.tree_calls
-                    .last()
-                    .is_some_and(|c| c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup)),
-        );
         let calls = super::pinned_shape::tree_calls_all_kept(&h)
-            && h.tree_calls[..h.tree_calls.len() - running]
-                .iter()
-                .all(|c| match (c.part, c.call) {
-                    (None, TestCall::Write(_) | TestCall::Read) => true,
-                    (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
-                    (None, TestCall::Other(PageMethod::Invoke)) => true,
-                    // An assertion on a value reads it (the issue's repro reads the part this way before the change).
-                    (_, TestCall::Other(PageMethod::AssertEquals)) => true,
-                    (_, TestCall::Other(m)) => Self::field_read(m),
-                    _ => false,
-                });
+            && h.tree_calls.iter().all(|c| match (c.part, c.call) {
+                (None, TestCall::Write(_) | TestCall::Read) => true,
+                (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                // A Lookup() is served by `Rebuild::refilled` alone, as the running call or an earlier step.
+                (None, TestCall::Other(PageMethod::Invoke | PageMethod::Lookup)) => true,
+                // An assertion on a value reads it (the issue's repro reads the part this way before the change).
+                (_, TestCall::Other(PageMethod::AssertEquals)) => true,
+                (_, TestCall::Other(m)) => Self::field_read(m),
+                _ => false,
+            });
         // A host page extension's triggers and subscribers to the host were not measured (`host_curr` reads the page's own).
         card && stored
             && page_of(&engine, host).ext_triggers.is_empty()

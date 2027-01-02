@@ -5,3 +5,5 @@ NB Tests::Served_ReadHost_NoneThenTwo	ASSUMED part-refill-rows-after-host-valida
 NB Tests::Served_Linked_Fewer	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
 NB Tests::Served_Linked_Many	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
 NB Tests::Served_Bare_Lookup	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_LookupThenSet	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Chain_NoneThenMany	ASSUMED part-refill-rows-after-host-validate the first step is served; 25 rows after none takes the main path, which reads the emptied part again

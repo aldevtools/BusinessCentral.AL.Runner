@@ -82,7 +82,7 @@ codeunit 50110 "NB Tests"
     end;
 
     [Test]
-    procedure Kept_NoneThenMany()
+    procedure Chain_NoneThenMany()
     var
         Card: TestPage "NB Read Card";
     begin
@@ -140,7 +140,7 @@ codeunit 50110 "NB Tests"
     end;
 
     [Test]
-    procedure Kept_LookupThenSet()
+    procedure Served_LookupThenSet()
     var
         Card: TestPage "NB Bare Card";
     begin
