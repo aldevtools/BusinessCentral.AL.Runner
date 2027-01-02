@@ -13,6 +13,7 @@ use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
 use crate::permission_temporary_flowfield::temporary_field_ref_asked;
+use crate::recordid_key_values::KeyPlace;
 use crate::state::UnpinnedLock;
 use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
@@ -576,7 +577,12 @@ impl Session {
             _ => return unsupported("Evaluate into a RecordId of a table name that two tables share (not pinned)"),
         };
         if !from_number {
-            return self.record_id_of_table(object, key_text, number, into_variable);
+            let place = if into_variable {
+                KeyPlace::VariableByName
+            } else {
+                KeyPlace::Other
+            };
+            return self.record_id_of_table(object, key_text, number, place);
         }
         // A table the number names. A key the table rejects is false
         // (corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_OneFieldKey `int key table number bad key`,
@@ -584,10 +590,10 @@ impl Session {
         // corpus:"SSX Evaluate RecordId Readers"/RecordId_ExistingTable_BadKeys_A, `_B`). A key text `recordid_key_values`
         // reads keeps the error of a value it rejects (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`); an error whose
         // text is not pinned is false alone. A key text the reader refuses is false too, where the table name refuses: a key layout
-        // no test pins, an empty value, an open quote or characters after a closing quote there or beside a value with blanks
-        // around it, a value the reader of its type refuses, and a table of an app that is not compiled. No test pins that false.
+        // no test measures, with an empty value, an open quote or characters after a closing quote, a value the reader of its type
+        // refuses, and a table of an app that is not compiled. No test pins that false.
         let measured = self.measured_key_text_of(object, key_text, number);
-        match self.record_id_of_table(object, key_text, number, into_variable) {
+        match self.record_id_of_table(object, key_text, number, KeyPlace::VariableByNumber) {
             Ok(Some(id)) => Ok(Some(id)),
             Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => Err(Signal::Error(e)),
             Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(_)) => Ok(None),
@@ -607,17 +613,17 @@ impl Session {
         let compiled = !self.engine.program.objects[object].uncompiled;
         compiled
             && (self.engine.tables.get(object))
-                .is_some_and(|t| t.as_ref().is_some_and(|t| self.measured_key_text(t, k, number)))
+                .is_some_and(|t| (t.as_ref()).is_some_and(|t| self.measured_key_text(t, k, number).is_some()))
     }
 
     /// The RecordId of the table with object index `object` and the key `key_text` reads, for `evaluate_record_id_text`;
-    /// `None` when the key is rejected. `into_variable`: see `evaluate_record_key`.
+    /// `None` when the key is rejected. `place`: see `evaluate_record_key`.
     fn record_id_of_table(
         &mut self,
         object: usize,
         key_text: Option<&str>,
         number: i64,
-        into_variable: bool,
+        place: KeyPlace,
     ) -> Result<Option<LibraryValue>, Signal> {
         self.note_login_object(object);
         let o = &self.engine.program.objects[object];
@@ -639,7 +645,7 @@ impl Session {
                 if k.is_empty() {
                     Vec::new()
                 } else {
-                    match self.evaluate_record_key(&t, k, number, into_variable)? {
+                    match self.evaluate_record_key(&t, k, number, place)? {
                         Some(v) => v,
                         None => return Ok(None),
                     }

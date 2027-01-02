@@ -1,0 +1,18 @@
+# corpus PR 3345: refused or answered otherwise on main
+NBR Key New::Name_Bool_QuotedBlanks_Text	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_CodeInt_BlankInteger_Statement	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_CodeInt_TabBeforeQuote	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_IntText	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_IntText_Number1	ASSUMED evaluate-format-one-two,evaluate-record-id-key-layouts
+NBR Key New::Name_IntText_Number9	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_IntText_OpenQuote_Statement	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_Int_OnlyBlanks	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_Opt_QuotedBlanks_Text	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_ThreeCode_EmptyFirst	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_ThreeInt_EmptyMiddle	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_ThreeInt_TrailingComma	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Number_CodeInt_BlankBeforeQuote	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Number_IntText	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Number_IntText_BadInteger_StatementText	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Number_IntText_BadInteger_Text	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_Code_OnlySpaces	PINNED corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey

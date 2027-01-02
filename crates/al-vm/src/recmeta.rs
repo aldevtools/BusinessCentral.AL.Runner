@@ -15,7 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::globaltriggers::GlobalOp;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::{KeyText, split_key_text};
+use crate::recordid_key_values::{BLANKS, KeyPlace, KeyText, mark_rejection, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use crate::refs::FieldMembers;
@@ -2442,18 +2442,27 @@ impl Session {
     /// and Date key field is pinned (RoundTrip_CodeCode, _EnumCode, _IntCodeCode, _DateCode); another type of a composite key is
     /// refused, a one-field key of another type reads as Evaluate reads it (corpus:"LT P128 Eval RecordId").
     ///
-    /// `into_variable`: Evaluate into a RecordId variable. There a text of a layout `recordid_key_values` lists reads as
-    /// `Session::measured_key_values` says; every other text, and every other place, reads by the rules above.
+    /// `place`: Evaluate into a RecordId variable reads a text `recordid_key_values` measures as
+    /// `Session::variable_key_values` says; every other text, and every other place, reads by the rules above.
     pub(crate) fn evaluate_record_key(
         &mut self,
         t: &TableDef,
         k: &str,
         number: i64,
-        into_variable: bool,
+        place: KeyPlace,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if into_variable && self.measured_key_text(t, k, number) {
-            return self.measured_key_values(t, k, number);
+        match self.measured_key_text(t, k, number) {
+            Some(evidence) if place != KeyPlace::Other => {
+                self.variable_key_values((t, k, number), evidence, place, |s| {
+                    s.unmeasured_record_key(t, k, number)
+                })
+            }
+            _ => self.unmeasured_record_key(t, k, number),
         }
+    }
+
+    /// `evaluate_record_key` by its own rules, for every text and place `recordid_key_values` does not read.
+    fn unmeasured_record_key(&mut self, t: &TableDef, k: &str, number: i64) -> Result<Option<Vec<Value>>, Signal> {
         let fields = &t.keys[0];
         let parts = match split_key_text(k) {
             KeyText::Parts(parts) => parts,
@@ -2639,6 +2648,16 @@ impl Session {
         }
         if captions.iter().any(|c| c.eq_ignore_ascii_case(v)) {
             return refuse("a caption in another case");
+        }
+        if measured && written != v && written.trim_matches(BLANKS) == v && self.plain_option(t, p) {
+            // The blanks inside the quotes stay in the error (RecordId_Blanks_Option_More, corpus PR 3345).
+            return not_an_option(written, &captions).map_err(|e| match e {
+                Signal::Error(mut e) => {
+                    mark_rejection(&mut e);
+                    Signal::Error(e)
+                }
+                other => other,
+            });
         }
         not_an_option(v, &captions)
     }

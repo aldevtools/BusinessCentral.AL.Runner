@@ -1,12 +1,16 @@
 //! The key text of `Evaluate(RecordId, '<table>: <key>')`: its split into values (`split_key_text`, every place), and the
 //! reader of the pinned key layouts for Evaluate into a RecordId variable, by table name and by number (codeunits "ERK Empty
 //! Values A", "ERK Empty Values B", "ERK Key Errors", "ERK Value Forms", "ERK Value Forms AssertError", "ERK Format 9 Empty
-//! Values" and "ERK Format 9 Key Errors" of the corpus). Entry points: `split_key_text`, `Session::measured_key_values`,
-//! `Session::measured_key_text`.
+//! Values" and "ERK Format 9 Key Errors" of the corpus). Blanks around a value that is not quoted, and the layouts of
+//! [`ASSUMED_KEYS`], run through assumption `evaluate-record-id-key-layouts` where main's rules
+//! (`Session::evaluate_record_key`) answer otherwise. Entry points: `split_key_text`, `Session::measured_key_text`,
+//! `Session::variable_key_values`, `mark_rejection`.
 
 use crate::Session;
-use al_builtins::native::Signal;
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
+use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{RtType, Value};
+use al_builtins::value_codec::same_stored;
 use al_data::TableDef;
 
 /// A key text split at its commas outside double quotes.
@@ -23,9 +27,28 @@ pub(crate) enum KeyText {
 /// RoundTrip_KeyValueWithComma). A quote inside a value that does not start with one is a character (`A"B` reads `A"B`,
 /// corpus:"ERK Key Errors"/RecordId_Quote_2).
 pub(crate) fn split_key_text(k: &str) -> KeyText {
+    split(k, false)
+}
+
+/// A blank Evaluate drops around a key value: a space or a tab (corpus PR 3345, the `Blanks` and `Tabs` tests). Another
+/// white space character is not measured.
+pub(crate) const BLANKS: [char; 2] = [' ', '\t'];
+
+/// `split_key_text`; `trim`: [`BLANKS`] around a value are dropped, outside its quotes only, and a value of blanks alone counts
+/// as quoted: it stands for a value as `""` does (`A, ` and `A,` differ, corpus PR 3345, the `Blanks` tests).
+fn split(k: &str, trim: bool) -> KeyText {
+    let outer = |v: &'_ str| -> usize {
+        if trim {
+            v.len() - v.trim_start_matches(BLANKS).len()
+        } else {
+            0
+        }
+    };
     let mut parts = Vec::new();
     let mut rest = k;
     loop {
+        let raw = rest;
+        rest = &rest[outer(rest)..];
         if let Some(q) = rest.strip_prefix('"') {
             let mut value = String::new();
             let mut chars = q.char_indices();
@@ -43,6 +66,7 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
                     None => return KeyText::Unclosed,
                 }
             };
+            let tail = &tail[outer(tail)..];
             parts.push((value, true));
             match tail.strip_prefix(',') {
                 Some(more) => rest = more,
@@ -50,15 +74,16 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
                 None => return KeyText::AfterQuote,
             }
         } else {
-            match rest.split_once(',') {
-                Some((v, more)) => {
-                    parts.push((v.to_string(), false));
-                    rest = more;
-                }
-                None => {
-                    parts.push((rest.to_string(), false));
-                    break;
-                }
+            let (v, more) = match rest.split_once(',') {
+                Some((v, more)) => (v, Some(more)),
+                None => (rest, None),
+            };
+            let v = if trim { v.trim_end_matches(BLANKS) } else { v };
+            let only_blanks = v.is_empty() && rest.len() != raw.len();
+            parts.push((v.to_string(), only_blanks));
+            match more {
+                Some(more) => rest = more,
+                None => break,
             }
         }
     }
@@ -134,6 +159,64 @@ fn measured_layout(kinds: &[Kind]) -> bool {
     }
 }
 
+/// The primary keys besides those of `measured_layout` that corpus PR 3345 measures: EvaluateRecordIdKeyErrors.al
+/// (RecordId_IntegerText_BothValues, RecordId_TextInteger_BothValues, RecordId_ThreeCodes_AllValues and their neighbors) and
+/// EvaluateRecordIdValueForms.al (the `_Values`, `_EmptyValues`, `_Rejected` and `_Blanks` test of each other one).
+const ASSUMED_KEYS: [&[Kind]; 13] = {
+    use Kind::*;
+    [
+        &[Integer, Text],
+        &[Text, Integer],
+        &[Code, Code, Code],
+        &[Enum, Code, Integer],
+        &[Option, Code, Integer],
+        &[Integer, Integer, Integer],
+        &[Guid, Integer],
+        &[Option, Integer],
+        &[Enum, Integer],
+        &[Code, Code, Code, Integer],
+        &[Text, Text],
+        &[Integer, Date],
+        &[Integer, Integer, Text],
+    ]
+};
+
+/// What the answer of `measured_key_values` rests on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Evidence {
+    /// Pinned corpus tests.
+    Pinned,
+    /// Assumption `evaluate-record-id-key-layouts`.
+    Assumed,
+}
+
+/// The place whose key text is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyPlace {
+    /// Evaluate into a RecordId variable of a text that names the table.
+    VariableByName,
+    /// Evaluate into a RecordId variable of a text with the table's number.
+    VariableByNumber,
+    /// A filter text, a FieldRef.
+    Other,
+}
+
+/// The entry whose answer is the error `e` of a rejected key text, where main rejects the text too: each reader of the error
+/// marks it, and a test that reads only the rejection keeps main's clean result.
+pub(crate) fn mark_rejection(e: &mut AlError) {
+    e.read_hits = e.read_hits | HitBits::EMPTY.with(Assumption::EvaluateRecordIdKeyLayouts);
+}
+
+/// Whether main's rules and the measured ones give the same key values, or the same error.
+fn same_answer(main: &Result<Option<Vec<Value>>, Signal>, measured: &Result<Option<Vec<Value>>, Signal>) -> bool {
+    match (main, measured) {
+        (Ok(None), Ok(None)) => true,
+        (Ok(Some(a)), Ok(Some(b))) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_stored(a, b)),
+        (Err(Signal::Error(a)), Err(Signal::Error(b))) => a.code == b.code && a.message == b.message,
+        _ => false,
+    }
+}
+
 /// How an Option key field is declared, among the pinned declarations.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OptionShape {
@@ -169,7 +252,7 @@ impl Session {
     /// The kinds of `t`'s primary key fields when the layout is measured and each Option field is declared as in the corpus:
     /// [`OptionShape::Plain`] in any measured layout, the other shapes as the only key field (the corpus has
     /// them in one-field keys only); `None` otherwise.
-    fn measured_kinds(&self, t: &TableDef) -> Option<Vec<Kind>> {
+    fn measured_kinds(&self, t: &TableDef) -> Option<(Vec<Kind>, Evidence)> {
         let mut kinds = Vec::new();
         for &p in &t.keys[0] {
             let ty = &t.fields[p].ty;
@@ -182,7 +265,24 @@ impl Session {
             }
             kinds.push(kind(ty)?);
         }
-        measured_layout(&kinds).then_some(kinds)
+        let evidence = match kinds.as_slice() {
+            k if measured_layout(k) => Evidence::Pinned,
+            k if ASSUMED_KEYS.contains(&k) => Evidence::Assumed,
+            _ => return None,
+        };
+        Some((kinds, evidence))
+    }
+
+    /// Whether the Option key field at `p` is declared with its members only ([`OptionShape::Plain`]); true for another type.
+    pub(crate) fn plain_option(&self, t: &TableDef, p: usize) -> bool {
+        match &t.fields[p].ty {
+            RtType::Option(members) => self.option_shape(t, p, members) == Some(OptionShape::Plain),
+            _ => true,
+        }
+    }
+
+    fn plain_options(&self, t: &TableDef) -> bool {
+        t.keys[0].iter().all(|&p| self.plain_option(t, p))
     }
 
     /// Whether the one key field of `t` is an Option field whose first member is blank ([`OptionShape::BlankFirst`]).
@@ -194,52 +294,125 @@ impl Session {
         }
     }
 
-    /// Whether `measured_key_values` reads the key text `k` of table `t` with format number `number`: number 0 or 9
-    /// (codeunits "ERK Format 9 Empty Values" and "ERK Format 9 Key Errors" pin 9 on every key text; no other number is
-    /// pinned), a pinned layout, and no value that is not quoted has blanks around it (not pinned), but for a key text of
-    /// blanks only of a one-field Option key whose first member is blank
-    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `, `name  `).
-    pub(crate) fn measured_key_text(&self, t: &TableDef, k: &str, number: i64) -> bool {
-        (number == 0 || number == 9)
-            && self.measured_kinds(t).is_some()
-            && match split_key_text(k) {
-                KeyText::Parts(parts) => {
-                    parts.iter().all(|(v, quoted)| *quoted || v.trim() == v.as_str())
-                        || (k.trim().is_empty() && self.blank_first_option_key(t))
-                }
-                KeyText::Unclosed | KeyText::AfterQuote => true,
+    /// What the reading of the key text `k` of table `t` with format number `number` by `measured_key_values` rests on, `None`
+    /// where nothing measures it. Number 0 or 9 (codeunits "ERK Format 9 Empty Values" and "ERK Format 9 Key Errors" pin 9 on
+    /// every key text; no other number is measured). Pinned: a pinned layout, and no blanks around a value that is not quoted,
+    /// but for a key text of blanks only of a one-field Option key whose first member is blank
+    /// (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `, `name  `). Assumed: such blanks, and the layouts of
+    /// [`ASSUMED_KEYS`], and a key text of blanks only for a one-field key. Blanks only for a longer key are not measured.
+    pub(crate) fn measured_key_text(&self, t: &TableDef, k: &str, number: i64) -> Option<Evidence> {
+        if number != 0 && number != 9 {
+            return None;
+        }
+        let (kinds, layout) = self.measured_kinds(t)?;
+        if k.trim().is_empty() {
+            if self.blank_first_option_key(t) {
+                return Some(Evidence::Pinned);
             }
+            // Blanks alone read as an empty key text (a Code key: corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey;
+            // each other kind and tabs: RecordId_Blanks_Integer_More, RecordId_Tabs_Integer and their neighbors, corpus PR 3345,
+            // one-field keys).
+            return match kinds.as_slice() {
+                [Kind::Code] if k.chars().all(|c| c == ' ') => Some(Evidence::Pinned),
+                [_] if k.chars().all(|c| BLANKS.contains(&c)) && self.plain_options(t) => Some(Evidence::Assumed),
+                _ => None,
+            };
+        }
+        let outer_blanks = match split_key_text(k) {
+            KeyText::Parts(parts) => parts.iter().any(|(v, quoted)| !quoted && v.trim() != v.as_str()),
+            // `A, "5` and `"A" ,5` split here at the blank; `split` without the blanks reads them.
+            KeyText::Unclosed | KeyText::AfterQuote if !self.plain_options(t) => return Some(layout),
+            KeyText::Unclosed | KeyText::AfterQuote => !matches!(
+                (split_key_text(k), split(k, true)),
+                (KeyText::Unclosed, KeyText::Unclosed) | (KeyText::AfterQuote, KeyText::AfterQuote)
+            ),
+        };
+        // No test measures blanks around the value of an Option field with a caption or a blank member.
+        if outer_blanks && !self.plain_options(t) {
+            return None;
+        }
+        // Another white space character than those of `BLANKS` around a value is not measured.
+        if let KeyText::Parts(parts) = split(k, true)
+            && parts.iter().any(|(v, quoted)| !quoted && v.trim() != v.as_str())
+        {
+            return None;
+        }
+        Some(if outer_blanks { Evidence::Assumed } else { layout })
     }
 
-    /// The key values of `k` for Evaluate into a RecordId variable, when `measured_key_text` holds (the caller checks it):
+    /// The key values of `k` for Evaluate into a RecordId variable, where `evidence` is what `measured_key_text` gives. An
+    /// assumed text keeps main's answer, unmarked, where main's rules (`main`) give the same; where both reject it, only the
+    /// error is the assumption's ([`mark_rejection`]). By number main's rules reject every key text
+    /// they refuse or fail on, with the RecordID error (`refs.rs` `evaluate_record_id_text`).
+    pub(crate) fn variable_key_values(
+        &mut self,
+        (t, k, number): (&TableDef, &str, i64),
+        evidence: Evidence,
+        place: KeyPlace,
+        main: impl FnOnce(&mut Self) -> Result<Option<Vec<Value>>, Signal>,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        // A quote not closed and characters after a closing quote are rejected in the pinned layouts, whatever the blanks.
+        let pinned_layout = matches!(self.measured_kinds(t), Some((_, Evidence::Pinned)));
+        let rejected = pinned_layout && !matches!(split_key_text(k), KeyText::Parts(_));
+        match (evidence, rejected) {
+            (Evidence::Pinned, true) => return Ok(None),
+            (Evidence::Pinned, false) => return self.measured_key_values(t, k, number),
+            (Evidence::Assumed, _) => {}
+        }
+        let (main, marks) = with_marks_apart(|| {
+            if rejected {
+                return Ok(None);
+            }
+            match main(self) {
+                Err(Signal::Error(_) | Signal::Unsupported(_)) if place == KeyPlace::VariableByNumber => Ok(None),
+                answer => answer,
+            }
+        });
+        let (measured, value_marks) = with_marks_apart(|| self.measured_key_values(t, k, number));
+        // Where the measured reader refuses a value, main's answer stays.
+        if same_answer(&main, &measured) || matches!(measured, Err(Signal::Unsupported(_))) {
+            add_hit_bits(marks);
+            return main;
+        }
+        add_hit_bits(value_marks);
+        match measured {
+            Err(Signal::Error(mut e)) if matches!(main, Ok(None) | Err(Signal::Error(_))) => {
+                mark_rejection(&mut e);
+                Err(Signal::Error(e))
+            }
+            other => {
+                assume(Assumption::EvaluateRecordIdKeyLayouts);
+                other
+            }
+        }
+    }
+
+    /// The key values of `k`, when `measured_key_text` gives an evidence (the caller checks it). Blanks around a value are
+    /// dropped outside its quotes, so that blanks alone are an empty value (corpus PR 3345, the `Blanks` tests), but not the
+    /// trailing one that is dropped: `A, ` of a Code and an Integer field fails.
     /// - a quote not closed and characters after a closing quote: `Ok(None)`, the RecordID error
     ///   (corpus:"ERK Key Errors"/RecordId_Quote_1 to `_9`,
     ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Number_AssertError,
     ///   corpus:"ERK Key Errors"/RecordId_UnclosedQuote_Name_AssertError);
-    /// - a key text of blanks only (a one-field Option key whose first member is blank): no key values, as an empty key text
-    ///   (corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `);
+    /// - a key text of blanks only: no key values, as an empty key text (an Option key whose first member is blank:
+    ///   corpus:"ERK Value Forms"/RecordId_ValueForms_OptionBlank `num  `; any other one-field key: corpus PR 3345);
     /// - one trailing empty value that is not quoted is dropped (`A,5,` reads `A,5`,
     ///   corpus:"ERK Empty Values B"/RecordId_EmptyValues_CodeInteger);
     ///   then more values than fields: `Ok(None)` (corpus:"ERK Key Errors"/RecordId_RejectedKey_30);
     /// - each value as `measured_parts` reads it; an error is the caller's to turn into the last error when the result is
     ///   used, and is raised as a statement (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`;
     ///   corpus:"ERK Value Forms AssertError"/RecordId_AssertError_Integer_One and its neighbors).
-    pub(crate) fn measured_key_values(
-        &mut self,
-        t: &TableDef,
-        k: &str,
-        number: i64,
-    ) -> Result<Option<Vec<Value>>, Signal> {
-        let Some(kinds) = self.measured_kinds(t) else {
+    fn measured_key_values(&mut self, t: &TableDef, k: &str, number: i64) -> Result<Option<Vec<Value>>, Signal> {
+        let Some((kinds, _)) = self.measured_kinds(t) else {
             return Err(Signal::unsupported(
                 "Evaluate into a RecordId of a key layout that is not pinned",
             ));
         };
-        match split_key_text(k) {
+        match split(k, true) {
             KeyText::Unclosed | KeyText::AfterQuote => Ok(None),
             KeyText::Parts(_) if k.trim().is_empty() => Ok(Some(Vec::new())),
             KeyText::Parts(mut parts) => {
-                if parts.len() > 1 && parts.last().is_some_and(|(v, quoted)| !quoted && v.is_empty()) {
+                if parts.len() > 1 && k.ends_with(',') {
                     parts.pop();
                 }
                 self.measured_parts(t, &kinds, &parts, number)
@@ -292,15 +465,44 @@ impl Session {
                 key.push(self.option_key_part(t, p, members, v, true)?);
                 continue;
             }
-            let v = match kind {
-                Kind::Boolean if empty => "",
-                _ => v.as_str(),
-            };
-            let used = std::mem::replace(&mut self.ret_used, false);
-            let r = al_builtins::evaluate::evaluate_key_part(self, ty, v, number);
-            self.ret_used = used;
-            key.push(r?);
+            let v = if kind == Kind::Boolean && empty { "" } else { v.as_str() };
+            key.push(self.measured_key_value(ty, kind, v, number)?);
         }
         Ok(Some(key))
+    }
+
+    /// The value `v` of a key field of type `ty`, as Evaluate reads it. Where that rejects or refuses a value with [`BLANKS`]
+    /// around it (it was quoted, `split` drops the others), BC reads it without them, and a rejected Code or Boolean value is
+    /// named without them (the `Blanks` and `Tabs` tests, corpus PR 3345: `" true "` with format number 9, a tab beside an
+    /// Integer, Date or Guid). A Text value keeps them.
+    fn measured_key_value(&mut self, ty: &RtType, kind: Kind, v: &str, number: i64) -> Result<Value, Signal> {
+        let used = std::mem::replace(&mut self.ret_used, false);
+        let written = al_builtins::evaluate::evaluate_key_part(self, ty, v, number);
+        let bare = v.trim_matches(BLANKS);
+        let value = match written {
+            Err(written) if bare != v && kind != Kind::Text => {
+                match (
+                    al_builtins::evaluate::evaluate_key_part(self, ty, bare, number),
+                    written,
+                ) {
+                    (Ok(value), _) => {
+                        assume(Assumption::EvaluateRecordIdKeyLayouts);
+                        Ok(value)
+                    }
+                    (Err(Signal::Error(mut e)), written) if matches!(kind, Kind::Code | Kind::Boolean) => {
+                        if matches!(written, Signal::Error(_)) {
+                            mark_rejection(&mut e);
+                        } else {
+                            assume(Assumption::EvaluateRecordIdKeyLayouts);
+                        }
+                        Err(Signal::Error(e))
+                    }
+                    (Err(_), written) => Err(written),
+                }
+            }
+            written => written,
+        };
+        self.ret_used = used;
+        value
     }
 }

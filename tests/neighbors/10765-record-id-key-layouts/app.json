@@ -1,0 +1,16 @@
+{
+  "publisher": "AL Language",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "id": "0e2b50cb-f9b9-4350-960b-3cd0ce776545",
+  "name": "Neighbor Record Id Key Layouts",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50199
+    }
+  ],
+  "dependencies": []
+}
