@@ -655,30 +655,24 @@ impl Session {
         let only = self.events.only_targets.take();
         // A binding only a gone page held ends before the event picks its targets (page_held_bindings.rs).
         self.prune_page_held();
+        let in_a_test = self.runs_a_test_method();
         if only.is_none() {
             // A manual subscriber with no bound instance receives nothing (the manual arm below), so a refusal held for one
             // only while bound does not hold then (`Missing::bound_only`).
             let refusal = (engine.events.missing_at(object, event).iter())
+                .filter(|m| !(in_a_test && m.in_a_test))
                 .find(|m| m.reaches(element) && m.bound_only().is_none_or(|c| !self.bound_instances(c).is_empty()));
             if let Some(m) = refusal {
                 return unsupported(m.refusal(event));
             }
         }
-        let Some(subs) = engine.events.subscribers_at(object, event) else {
+        engine.events.note_raise(in_a_test, object, event);
+        let Some(subs) = engine.events.subscribers_now(in_a_test, object, event) else {
             return Ok(Vec::new());
         };
         let mut targets = Vec::new();
-        let outside_a_test = !self.runs_a_test_method();
         for s in subs {
             if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {
-                continue;
-            }
-            // A shape served during a test method only is not there outside one: a raise refuses (`events/during_test.rs`), and
-            // a raise to some subscribers only does not reach it, as one that has no code.
-            if let Some(m) = outside_a_test.then(|| engine.events.outside_test_refusal(s)).flatten() {
-                if only.is_none() {
-                    return unsupported(m.refusal(event));
-                }
                 continue;
             }
             if self

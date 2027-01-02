@@ -555,7 +555,7 @@ codeunit 50279 "BI Source" implements ITestDataSource
 codeunit 50280 "BI Data Tests"
 {{
     Subtype = Test;
-    [Test] [TestDataSource(50279, 'Set')] procedure Row(Context: Interface ITestContext)
+    [TestDataSource(50279, 'Set')] procedure Row(Context: Interface ITestContext)
     var M: Codeunit "BI Mark";
     begin if not M.Get() then Error('not marked'); end;
 }}"#

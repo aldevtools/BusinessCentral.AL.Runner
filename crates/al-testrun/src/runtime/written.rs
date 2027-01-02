@@ -373,8 +373,11 @@ pub(crate) fn test_reach_facts(
     object: usize,
     routine: usize,
 ) -> ReachFacts {
-    let roots = super::handlers::test_roots(lowered, object, routine);
-    walk_reach(events, lowered, index, &roots, &|_| false)
+    let mut walk = Walk::new(events, lowered, index);
+    walk.in_a_test = true;
+    (walk.stack).extend(super::handlers::test_roots(lowered, object, routine).iter().rev());
+    walk.run(&|_| false);
+    walk.out
 }
 
 /// The reach facts of routine `routine` of `object`.
@@ -804,6 +807,9 @@ struct Walk<'a> {
     /// Whether a walk of calls only also enters the table triggers, without the table's events, and the subscribers in
     /// apps under test of the events raised ([`login_subscriber_reach_facts`]).
     login: bool,
+    /// Whether the walk also enters the subscribers that only a test method's raise calls (al-vm `events/during_test.rs`): the
+    /// reach of a test ([`test_reach_facts`]). Every other walk, install code's among them, leaves them out.
+    in_a_test: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
 }
@@ -826,6 +832,7 @@ impl<'a> Walk<'a> {
             calls_only: false,
             runs_in_calls: false,
             login: false,
+            in_a_test: false,
             visited: None,
         }
     }
@@ -1044,6 +1051,10 @@ impl<'a> Walk<'a> {
                 }
                 return;
             }
+        }
+        if self.in_a_test {
+            let served = self.events.served_in_a_test((o, r));
+            self.stack.extend(served.iter().map(|s| (s.object, s.routine)));
         }
         let index = self.index;
         let fresh;

@@ -422,6 +422,7 @@ impl Graph {
                 .get(&(*object, event.clone()))
                 .into_iter()
                 .flatten()
+                .chain(registry.called_in_a_test(*object, event))
             {
                 if s.object < objs.len() && s.routine < objs[s.object].routines.len() {
                     edges[node].push((g.base[s.object] + s.routine) as u32);

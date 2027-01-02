@@ -885,8 +885,7 @@ impl crate::Session {
         let mut taken: Option<&RtType> = None;
         // A `Manual` subscriber that is not bound hears nothing (`publisher_heard`).
         let subscribers_measured = events
-            .subscribers
-            .get(&(publisher.object, publisher.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), publisher.object, &publisher.event)
             .is_some_and(|subs| {
                 let mut live = subs
                     .iter()
@@ -1155,8 +1154,7 @@ impl crate::Session {
             return false;
         };
         events
-            .subscribers
-            .get(&(p.object, p.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), p.object, &p.event)
             .is_some_and(|subs| {
                 let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
                 matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
@@ -1171,8 +1169,7 @@ impl crate::Session {
         };
         let program = &self.engine.program;
         events
-            .subscribers
-            .get(&(p.object, p.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), p.object, &p.event)
             .is_some_and(|subs| {
                 subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o))).any(|s| {
                     let r = &program.objects[s.object].routines[s.routine];

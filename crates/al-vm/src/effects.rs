@@ -359,7 +359,9 @@ impl Walk<'_> {
         // An event publisher also runs its subscribers, each on its own instance: the session's one instance of a
         // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
         if let Some(p) = self.engine.events.publishers.get(&at) {
-            if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
+            self.engine.events.note_assumed_event(p.object, &p.event);
+            let in_a_test = self.runs_a_test_method();
+            if let Some(subs) = (self.engine.events).subscribers_now(in_a_test, p.object, &p.event) {
                 for s in subs.clone() {
                     let on = if self.single_instance(s.object) {
                         Inst::Single
@@ -767,10 +769,8 @@ impl Walk<'_> {
         }
         let silent_publisher = |object: usize, routine: usize| {
             self.engine.events.publishers.get(&(object, routine)).is_some_and(|p| {
-                self.engine
-                    .events
-                    .subscribers
-                    .get(&(p.object, p.event.clone()))
+                (self.engine.events)
+                    .subscribers_now(self.runs_a_test_method(), p.object, &p.event)
                     .is_none_or(|subs| subs.is_empty())
             })
         };

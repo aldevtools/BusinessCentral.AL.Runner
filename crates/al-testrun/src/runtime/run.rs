@@ -1299,7 +1299,7 @@ fn run_codeunit_inner(
                                     |session| {
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
                                             session.profile_test(Some(&name));
-                                            let result = session.calling_test_method(|session| match &case {
+                                            let result = match &case {
                                                 None => data_driven::run_plain(session, object, r, instance.clone()),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
@@ -1311,7 +1311,7 @@ fn run_codeunit_inner(
                                                     *index,
                                                     id,
                                                 ),
-                                            });
+                                            };
                                             session.profile_test(None);
                                             result
                                         })
