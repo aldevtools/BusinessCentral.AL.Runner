@@ -847,6 +847,7 @@ impl Session {
             Ok(v) => self.settle_rows_after_action(st, view_before).map(|()| v),
             e => e,
         };
+        let r = Self::end_part_rows_at_action(st, r);
         let r = self.journal_part_after_action_refresh(st, r);
         let held = {
             let mut s = st.borrow_mut();
@@ -1037,6 +1038,7 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        self.read_part_rows_before_action(st, idx)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1209,6 +1211,7 @@ impl Session {
             }
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
             self.page_code_ran(st)?;
+            self.keep_part_rows_after_action(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
                 return Ok(Value::Null);

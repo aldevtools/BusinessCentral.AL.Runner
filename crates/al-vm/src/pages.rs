@@ -464,6 +464,7 @@ mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
 mod part_reread_after_host_rebuild;
+mod part_row_at_host_action;
 mod part_save_swallowed;
 pub(crate) mod part_shown_vars;
 mod part_update_left_view;
