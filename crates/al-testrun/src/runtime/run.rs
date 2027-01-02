@@ -1847,7 +1847,10 @@ fn carry_disabled(
     let storage = super::carry_after::widen_changed(own, changed);
     let changeable = changeable | opened;
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    // An undone open that can change isolated storage: BC's run of it may have set or deleted any key. No key is followed,
+    // of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
+    let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
+    let keys = !open_may_have_set_keys;    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1879,6 +1882,7 @@ fn carry_disabled(
         after_refused,
         followed: left.followed,
         followed_keys: left.followed_keys,
+        open_may_have_set_keys,
         changeable,
         guard,
         ..Carried::nothing()
@@ -2291,6 +2295,8 @@ pub(crate) struct Carried {
     pub followed: BTreeSet<(String, String)>,
     /// The isolated storage slots `unpinned` leaves out, followed by key (`numbers_taken.rs` `disabled_unpinned`).
     pub followed_keys: BTreeSet<(String, String)>,
+    /// A company open undone in this link may have set or deleted a key: none of the links before it is followed on.
+    pub open_may_have_set_keys: bool,
     /// The stores a link of the carry without a complete result ([`Carried::partial`]), or one whose run read what such a
     /// link left, can have changed otherwise than BC's run of it did: what it changed here and what its static reach can
     /// change (`not_run_link::changeable_storage`). Nothing is known of these stores once a link changed one
@@ -2319,6 +2325,7 @@ impl Carried {
             hub_disabled: false,
             followed: BTreeSet::new(),
             followed_keys: BTreeSet::new(),
+            open_may_have_set_keys: false,
             changeable: al_vm::StorageKinds::NONE,
             guard: Default::default(),
         }

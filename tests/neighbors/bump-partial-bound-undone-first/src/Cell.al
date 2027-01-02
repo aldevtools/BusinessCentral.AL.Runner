@@ -22,11 +22,145 @@ codeunit 50151 "UF Open"
         if CurrentClientType() <> ClientType::Background then
             exit;
         if Flag.FindFirst() then begin
+            // The whole starters: al-runner refuses the Contains (a stored key with a trailing space), so the statement
+            // after it never runs here. BC runs it.
+            if Flag.K in ['WS', 'WD', 'WO'] then begin
+                if IsolatedStorage.Contains('UF_' + Flag.K + ' ') then;
+                case Flag.K of
+                    'WS':
+                        IsolatedStorage.Set('UF_WS', 'b');
+                    'WD':
+                        if IsolatedStorage.Delete('UF_WD') then;
+                    'WO':
+                        IsolatedStorage.Set('UF_WO_OTHER', 'b');
+                end;
+                exit;
+            end;
             R.K := Flag.K;
             if R.Insert() then;
             IsolatedStorage.Set('UF_' + Flag.K, 'x');
             Sleep(1);
         end;
+    end;
+}
+
+// Whole starters, each before the failing ones: it sets a key, and the open of its session would change that key or
+// another one. The values the readers expect are what BC's run of those statements leaves; not measured on BC.
+codeunit 50152 "UF Whole Set Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure SetsTheKeyAndStarts()
+    var
+        Flag: Record "UF Flag";
+        Id: Integer;
+    begin
+        IsolatedStorage.Set('UF_WS', 'a');
+        Flag.K := 'WS';
+        Flag.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"UF Quiet");
+        Sleep(5000);
+        Flag.Delete();
+        Commit();
+    end;
+}
+
+codeunit 50153 "UF Whole Set Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure TheOpenSetTheKey()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('UF_WS', V);
+        if V <> 'b' then
+            Error('the value is %1', V);
+    end;
+}
+
+codeunit 50154 "UF Whole Delete Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure SetsTheKeyAndStarts()
+    var
+        Flag: Record "UF Flag";
+        Id: Integer;
+    begin
+        IsolatedStorage.Set('UF_WD', 'a');
+        Flag.K := 'WD';
+        Flag.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"UF Quiet");
+        Sleep(5000);
+        Flag.Delete();
+        Commit();
+    end;
+}
+
+codeunit 50155 "UF Whole Delete Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure TheOpenDeletedTheKey()
+    begin
+        if IsolatedStorage.Contains('UF_WD') then
+            Error('the key is there');
+    end;
+}
+
+codeunit 50156 "UF Whole Other Starter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure SetsTheKeyAndStarts()
+    var
+        Flag: Record "UF Flag";
+        Id: Integer;
+    begin
+        IsolatedStorage.Set('UF_WO', 'a');
+        Flag.K := 'WO';
+        Flag.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"UF Quiet");
+        Sleep(5000);
+        Flag.Delete();
+        Commit();
+    end;
+}
+
+// BC keeps 'a' here: al-runner holds the key back, as main does, because it can not tell which key the open changes.
+codeunit 50157 "UF Whole Other Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure TheKeyKeepsItsValue()
+    var
+        V: Text;
+    begin
+        IsolatedStorage.Get('UF_WO', V);
+        if V <> 'a' then
+            Error('the value is %1', V);
     end;
 }
 

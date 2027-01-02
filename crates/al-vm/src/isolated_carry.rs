@@ -2,7 +2,7 @@
 //! keys its tests only set ([`Session::isolated_keys_only_set`], `al-testrun` `numbers_taken.rs` `disabled_unpinned`),
 //! and the flag of every later call that names one (`Baseline::isolated_from_disabled`).
 
-use crate::{Baseline, SequenceSite, Session};
+use crate::{Baseline, SequenceSite, Session, Signal};
 use al_builtins::assumptions::{Assumption, assume};
 use std::collections::BTreeSet;
 
@@ -23,12 +23,19 @@ impl Session {
     }
 
     /// A call names the slot of `scope` and `key`: what it finds there is assumed when an earlier codeunit under Disabled
-    /// isolation set it.
-    pub(crate) fn check_isolated_from_disabled(&self, scope: &str, key: &str) {
+    /// isolation set it. After a company open this session undid, what BC holds there is not known: refused.
+    pub(crate) fn check_isolated_from_disabled(&self, scope: &str, key: &str) -> Result<(), Signal> {
         let set = &self.access_notes.isolated_from_disabled;
         if !set.is_empty() && set.contains(&crate::storage_kind::iso_slot(scope, key)) {
+            if self.undid_started_open() {
+                return Err(Signal::unsupported(
+                    "an isolated storage key an earlier codeunit under RequiredTestIsolation = Disabled set, after a \
+                     company open of a started session that was undone here and may have changed it",
+                ));
+            }
             assume(Assumption::DisabledTestIsolatedKeyNextCodeunit);
         }
+        Ok(())
     }
 
     /// The Module scope keys that `start` did not hold and whose one change since the baseline was a `Set` (not

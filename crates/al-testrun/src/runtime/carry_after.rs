@@ -293,9 +293,10 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
-    // A link that is not a known run and can change isolated storage may have changed a followed key differently on BC:
-    // main's answer.
-    if changes(al_vm::StorageKind::IsolatedStorage) && !before.followed_keys.is_empty() {
+    // A link that is not a known run and can change isolated storage, or one whose undone company open can have, may have
+    // changed a followed key differently on BC: main's answer.
+    let keys_changed = changes(al_vm::StorageKind::IsolatedStorage) || left.open_may_have_set_keys;
+    if keys_changed && !before.followed_keys.is_empty() {
         left.unpinned.merge(&al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage),
             Default::default(),

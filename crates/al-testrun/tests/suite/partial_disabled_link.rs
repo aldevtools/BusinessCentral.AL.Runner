@@ -757,3 +757,73 @@ fn a_sequence_a_partial_codeunit_only_reads_and_a_company_open_can_take_stays_un
         not_run(&o, "ReadsTheOpenedKey");
     }
 }
+
+/// A codeunit that ran whole set `KEPT_K`, which is followed to the next codeunit. `{open}` is the company open of the
+/// sessions, which al-runner undoes; `{own}`, `{later}` and `{reader}` place the StartSession.
+const FOLLOWED_KEY: &str = r#"
+table 51860 "Kept Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51860 "Kept Quiet" { trigger OnRun() begin end; }
+codeunit 51861 "Kept Open"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Opened() var R: Record "Kept Row";
+    begin
+        if CurrentClientType() <> ClientType::Background then exit;
+        {open}
+    end;
+}
+codeunit 51862 "Kept Setter"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Sets() var Id: Integer; begin IsolatedStorage.Set('KEPT_K', 'a'); Commit(); {own} end;
+}
+codeunit 51863 "Kept Later"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Later() var Id: Integer; begin {later} end;
+}
+codeunit 51864 "Kept Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Reads() var Id: Integer; begin {reader} if IsolatedStorage.Contains('KEPT_K') then; end;
+}
+"#;
+
+/// An undone open that can change isolated storage leaves no key followed: BC's run of it kept what it set, also where
+/// the open stopped before the statement (the 28 series, tests/neighbors/bump-partial-bound-undone-first). The start
+/// is in the codeunit that set the key, in a later one, and in the reader itself. Only a codeunit under Disabled
+/// isolation can start a session.
+#[test]
+fn an_undone_open_that_can_change_isolated_storage_leaves_no_key_followed() {
+    const STARTS: &str = "StartSession(Id, Codeunit::\"Kept Quiet\");";
+    // The open stops at a key with a trailing space beside a stored one, which al-runner refuses: its Set never runs here.
+    const SETS_THE_KEY: &str = "if IsolatedStorage.Contains('KEPT_K ') then; IsolatedStorage.Set('KEPT_K', 'b');";
+    let reads = |open: &str, own: &str, later: &str, reader: &str| {
+        let app = FOLLOWED_KEY.replace("{open}", open).replace("{own}", own);
+        let o = outcomes_in(app.replace("{later}", later).replace("{reader}", reader));
+        assert_eq!(outcome(&o, "Sets"), &Outcome::Pass, "{o:?}");
+        assert_eq!(outcome(&o, "Later"), &Outcome::Pass, "{o:?}");
+        outcome(&o, "Reads").clone()
+    };
+    for (own, later, reader) in [(STARTS, "", ""), ("", STARTS, ""), ("", "", STARTS)] {
+        let read = reads(SETS_THE_KEY, own, later, reader);
+        assert!(
+            matches!(read, Outcome::NotRun(_)),
+            "own {own:?}, later {later:?}, reader {reader:?}: {read:?}"
+        );
+        // An open that can not change isolated storage, undone too, leaves the key followed to the later codeunits. In the
+        // reader itself any undone open refuses the key: there the reach is not asked.
+        let read = reads("Sleep(1); if R.IsEmpty() then R.Insert();", own, later, reader);
+        assert_eq!(
+            matches!(read, Outcome::NotRun(_)),
+            !reader.is_empty(),
+            "own {own:?}, later {later:?}, reader {reader:?}: {read:?}"
+        );
+    }
+}
