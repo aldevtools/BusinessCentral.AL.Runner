@@ -10,4 +10,4 @@ NB92 Tests::TestPageSetValueOneCharLongControlName	ASSUMED one-char-field-valida
 NB92 Shape Tests::TypesAndNameCharactersOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
 NB92 Shape Tests::LookupFlowFieldOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
 NB92 Shape Tests::FilledKeyFieldOfOneCharacterOnANewPageRow	ASSUMED one-char-field-validate-events (corpus PR 3308)
-NB92 Shape Tests::WholeSumFlowFieldOneChar	ASSUMED flowfield-sum-validate-rules, one-char-field-validate-events (corpus PR 3308)
+NB92 Shape Tests::WholeSumFlowFieldOneChar	ASSUMED flowfield-sum-validate-rules,one-char-field-validate-events (corpus PR 3308)
