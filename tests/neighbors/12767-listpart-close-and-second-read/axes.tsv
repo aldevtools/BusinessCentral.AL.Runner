@@ -2,3 +2,5 @@
 second read: open route	cells	RunModal|OpenEdit
 calls before close	cells	none|part Previous|part Next|part First|host Next|host First
 second read: host	cells	XA RFW Host
+call between the part moves and close	cells	AssertEquals on the part|P.OK() read, not invoked
+close call	cells	OpenEdit: OK().Invoke()|RunModal: P.Close()

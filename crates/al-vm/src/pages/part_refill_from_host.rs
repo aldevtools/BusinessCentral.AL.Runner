@@ -1049,9 +1049,9 @@ impl Session {
     }
 
     /// A call the test starts on the page or its part, against the calls of the `Close_*` cells (corpus PR 3228): value
-    /// reads, the host's Next and First, part moves (none to many, so no count of calls bounds this) and the host's
-    /// `OK().Invoke()` (`RunModal`) or Close (`OpenEdit`). `written_unmeasured`: the store was written since the call before
-    /// it, or since the open before the first call.
+    /// reads and `AssertEquals`, the host's Next and First, part moves (none to many, so no count of calls bounds this)
+    /// and the host's `OK().Invoke()` or Close on both routes, and on `RunModal` an `OK()` the handler does not invoke.
+    /// `written_unmeasured`: the store was written since the call before it, or since the open before the first call.
     pub(super) fn note_close_call(
         root: &mut PageState,
         part: Option<usize>,
@@ -1062,25 +1062,27 @@ impl Session {
         use TestCall::{Other, Page};
         let host = part.is_none() && control.is_none();
         let on_host = |m: PageMethod| host && matches!(call, Page(c) | Other(c) if c == m);
-        // The cells end `Page.RunModal` by `OK().Invoke()` (corpus PR 3228 `CallsRunModal`) and `OpenEdit` by `Close`
-        // (`CallsOpenEdit`); a bare `OK()` and the other command of each route are no cell.
+        // The cells end both routes by `OK().Invoke()` and `Close`, and `Page.RunModal` also by a handler that reads
+        // `OK().Visible()` and returns (`_OKNotInvoked_`); an `OpenEdit` that never closes is no cell.
         let (ok, invoke, close) = (
             on_host(PageMethod::OK),
             on_host(PageMethod::Invoke),
             on_host(PageMethod::Close),
         );
+        let (edit, modal) = (root.test_open_edit(), root.static_run_modal_with_record());
+        // `_OKNotInvoked_` reads `Visible` of the `OK()` it does not invoke.
+        let read_ok = on_host(PageMethod::Visible) && root.close_calls.ok_called && modal;
         let measured = match (part, call) {
-            // `AssertEquals` has no cell yet, so it keeps main's result (corpus PR 3228 measures `Value()`).
             _ if ok || invoke || close => true,
-            (_, Page(PageMethod::AssertEquals) | Other(PageMethod::AssertEquals)) => false,
+            _ if read_ok => true,
             _ if Self::call_reads_row(call) => true,
             (Some(_), Page(PageMethod::Previous | PageMethod::Next | PageMethod::First | PageMethod::Last)) => true,
             (None, Page(m) | Other(m)) => host && matches!(m, PageMethod::Next | PageMethod::First),
             _ => false,
         };
         root.close_calls.unmeasured |= !measured || written_unmeasured;
-        root.close_calls.ok |= (close && root.test_open_edit())
-            || (invoke && root.close_calls.ok_called && root.static_run_modal_with_record());
+        root.close_calls.ok |=
+            (close && (edit || modal)) || read_ok || (invoke && root.close_calls.ok_called && (edit || modal));
         root.close_calls.ok_called |= ok;
     }
 
