@@ -1,0 +1,29 @@
+# axis	value	cell
+publisher app	Base Application	corpus-pr3273:"LT SBR Release Tests"/Purchase_BeforeReopen_AllSubscribersOnce
+publisher codeunit id	365	corpus-pr3273:"LT SBR Release Tests"/FormatAddress_Before_AllSubscribersOnce
+publisher codeunit id	414	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+publisher codeunit id	415	corpus-pr3273:"LT SBR Release Tests"/Purchase_BeforeReopen_AllSubscribersOnce
+event attribute	IntegrationEvent(false,false)	corpus-pr3273:"LT SBR Release Tests"/Sales_AfterRelease_AllSubscribersOnce
+SkipOnMissingLicense	true	corpus-pr3273:"LT SBR Release Tests"/Purchase_AfterRelease_AllSubscribersOnce
+SkipOnMissingLicense	false	corpus-pr3273:"LT SBR Release Tests"/Purchase_AfterRelease_AllSubscribersOnce
+SkipOnMissingPermission	true	corpus-pr3273:"LT SBR Release Tests"/Purchase_AfterRelease_AllSubscribersOnce
+SkipOnMissingPermission	false	corpus-pr3273:"LT SBR Release Tests"/Purchase_AfterRelease_AllSubscribersOnce
+publisher form	id	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+publisher form	name	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+subscriber app	dependency	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+subscriber app	app under test	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+subscriber instance	static	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+missing permission	refused execute	NOT MEASURED not in corpus PR 3273
+missing license	no license	NOT MEASURED not in corpus PR 3273
+raised from	a test method	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+raised from	test codeunit OnRun	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	WorkDate code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	test runner trigger	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	test data source	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	started session	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	install code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	company-open code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	CaptionClass	NOT MEASURED (table field or page control) not in corpus PR 3273, al-runner issue 12997
+raised from	DataCaptionExpression	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	refresh of an empty new-row line	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	OnDelete of a DeleteAll with the media rule	NOT MEASURED not in corpus PR 3273, al-runner issue 12997

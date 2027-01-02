@@ -268,7 +268,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `permissions/`: Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`, `bulk_by_row.rs`
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
-- `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
+- `permission_temporary_flowfield.rs`: FlowField reads BC makes unchecked… Entry: `temporary_holder_reads`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License permission ceiling. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.

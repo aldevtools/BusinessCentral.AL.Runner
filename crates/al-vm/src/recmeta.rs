@@ -437,7 +437,9 @@ impl Session {
                 t.fields[pos].name
             ));
         }
-        let class = self.call_on_record(object, routine, rec.clone(), None, Vec::new())?.0;
+        let class = self
+            .run_walked_code(|s| s.call_on_record(object, routine, rec.clone(), None, Vec::new()))?
+            .0;
         Self::refuse_rendered_caption_class(&class)?;
         match class {
             Value::Text(c) | Value::Code(c) => Ok(c.into_string()),

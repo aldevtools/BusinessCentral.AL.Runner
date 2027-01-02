@@ -3245,6 +3245,7 @@ impl Session {
             }
             r => r?,
         };
+        let value = al_builtins::conv::text_constant::as_before(value);
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
             self.evaluate_column_format(c, &name, object, format, owner)?;
         }

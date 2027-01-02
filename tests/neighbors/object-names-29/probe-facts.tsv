@@ -1,0 +1,24 @@
+# axis	value	cell
+BC series	27	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+BC series	28	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+BC series	29	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object kind	Enum	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object kind	EnumExtension	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object kind	PermissionSetExtension	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+object kind	Interface	corpus-pr3162:"Test Long Object Names"/ControlAddInAndInterfaceHaveNoRow
+object kind	ControlAddIn	corpus-pr3162:"Test Long Object Names"/ControlAddInAndInterfaceHaveNoRow
+name length	30	corpus-pr3162:"Test Long Object Names"/NameFilterOfExactly30CharactersTakesTheName
+name length	31	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+name length	99	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+name characters	ASCII	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+name characters	non-ASCII	NOT MEASURED the probe header lists non-ASCII names
+declared Caption	none	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+declared Caption	on a long name	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+declared Caption	on a short name	NOT MEASURED by a corpus probe; local BC 27.5, 28.5 and 29.0: the name, not the Caption; the runner keeps main's answer (al-runner issue 13027)
+app of the object	the reader app	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+app of the object	another app	NOT MEASURED by a corpus probe; local BC 29.0, result standalone-on29-other-app-reader-bacec82b78e7: enum, enum extension, permission set extension of a dependency app: whole name
+app of the object	a Microsoft app	NOT MEASURED by a corpus probe; local BC 29.0, same result: enums 1022 and 1993 whole name; of every installed object whose Object Name has 30 characters, no longer caption differs from the name in its first 30
+caption filter	the cut value	corpus-pr3162:"Test Long Object Names"/NameFilterTakesOnlyTheCutName
+caption filter	the whole name	corpus-pr3162:"Test Long Object Names"/NameFilterTakesOnlyTheCutName
+rows with the same first 30 characters	1	corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30
+rows with the same first 30 characters	2	corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames

@@ -13,7 +13,7 @@
 #       tools/corpus_tables.sh, so the diff run measures with the new pin's tables), then one run on the new pin that writes the two
 #       kinds of list change a bump may make (ADR-065: lines for new cases that do not pass, `--list-new-cases HEAD`;
 #       deletion of stale lines, `--prune-not-passing`) and prints --baseline-diff with the pass-loss table (ADR-081;
-#       after the awaiting check, whose BLOCK verdicts the table reads), the awaiting assumptions (rewriting
+#       after the awaiting check), the awaiting assumptions (rewriting
 #       metrics/awaiting-pending.txt (serving ids and pending-removal rows), removing the entries whose removal is automatic; the workflow opens and updates
 #       one runner issue per area of tests not run yet once the pull request is open), the
 #       gate, harness and golden-file tests. Writes the pull request body to OUT/body.md
@@ -187,7 +187,7 @@ commit_bump() { # repository, commit, run
   local cli="${CORPUS_BUMP_BOT_CLI:-$r/target/release/al-test-cli}" changes
   local loss=()
   if [ -n "${out:-}" ]; then
-    # Owner rule (ADR-081): a true pass never becomes failed or not run in a bump. `keep` lets the diff run end in any
+    # Owner rule (ADR-081): a pass, true or flagged, never becomes failed or not run in a bump. `keep` lets the diff run end in any
     # exit code (a plain regression is reported in the body), so the blocking losses of its pass-loss table stop the
     # commit here, and so does a run without the old pin's report (--all-versions names it pass-rate-<major>.json):
     # without it the pass-loss check would silently not run.
@@ -203,14 +203,14 @@ commit_bump() { # repository, commit, run
     python3 "$here/pass_loss_gate.py" "$out/diff.txt" 27 28 29 || gate_rc=$?
     case "$gate_rc" in
       0) ;;
-      1) die "a pass the pin does not show wrong became failed or not run (table above): a bump never takes one; nothing committed" ;;
+      1) die "a pass of the old pin became failed or not run (table above): a bump never takes one; nothing committed" ;;
       *) die "the pass-loss tables of BC 27, 28 and 29 are not all in $out/diff.txt (above); nothing committed" ;;
     esac
-    loss=(--pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt")
+    loss=(--pass-loss-before "$out/before/pass-rate.json")
   fi
   changes="$("$cli" --root "$r" --list-changes HEAD "${loss[@]}" 2>&1)" || {
     printf '%s\n' "$changes" >&2
-    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass the pin does not show wrong, ADR-081), a strict-order list gained a line, or the rename map sends a passing case to no oracle; nothing committed"
+    die "a not-passing list gained a line for a case the base oracle had (a regression; exit 6 with the pin moved, 5: a pass of the old pin, ADR-081), a strict-order list gained a line, or a passing case cannot pass any more (the rename map sends it to no oracle, or real BC skips or fails it, ADR-081 amendment 2); nothing committed"
   }
   local now
   now="$(git -C "$r/corpus" rev-parse HEAD)"
@@ -269,12 +269,13 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
     "$sha" "$old" "$run" "$repo" "$out/meta.json"
   git -C corpus log --first-parent --format='%h %s' "$old..$sha" > "$out/corpus-log.txt" || true
   cargo build --release -q -p al-test-cli
-  # ADR-081: wrong values block, landed entries whose tests all pass are removed by the tool when that is automatic
+  # ADR-081: a contradicted assumption needs its list lines and a `wrong-result` issue (amendment 2, point 3); landed
+  # entries whose tests all pass are removed by the tool when that is automatic
   # (else their edits are printed), tests not run yet are serving pending (per area, kept in
   # metrics/awaiting-pending.txt, which this new pin may extend; the workflow updates one runner issue per area from
   # OUT/awaiting.txt once the bump pull request is open).
-  # It runs before the diff: the pass-loss table reads its BLOCK verdicts, the assumptions the new pin contradicts
-  # (--pass-loss-awaiting, ADR-081 decision 1).
+  # It runs before the diff: a removal it applies can change what the diff records. The lists are written after it, so
+  # the pull request's CI, not this run, is the check of a contradicted case without a list line.
   keep awaiting ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals
   if grep -q "^  applied: " "$out/awaiting.txt"; then
     # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md.
@@ -285,7 +286,7 @@ json.dump({"sha": sys.argv[1], "old": sys.argv[2], "run": sys.argv[3], "repo": s
   # pass and deletes the stale lines; a regression exits 1, stays out of the lists and is reported in the body.
   keep diff ./target/release/al-test-cli --root . --all-versions --require-dotnet --baseline-diff \
     --list-new-cases HEAD --prune-not-passing --junit "$out/after/runtime-junit.xml" \
-    --pass-loss-before "$out/before/pass-rate.json" --pass-loss-awaiting "$out/awaiting.txt"
+    --pass-loss-before "$out/before/pass-rate.json"
   keep gates cargo test -q -p al-test-cli --test gate_completeness
   keep harness cargo test -q --release -p al-test-cli --test corpus_harness
   keep golden cargo test -q --release -p al-test-cli --test corpus_resolve_deps -- --ignored

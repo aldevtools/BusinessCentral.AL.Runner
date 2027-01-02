@@ -46,9 +46,8 @@ text "None: this marks a gap in what the runtime ran, not a behavior of BC". Its
   report (`al-test-cli/src/output.rs:175`, test `markdown_counts_flagged_passes_inside_the_passed_number`).
 - In the ratchet (ADR-065) a flagged pass is a pass: an unlisted case may pass flagged, a listed case that passes
   flagged is a stale line.
-- In a bump (ADR-081, `al-test-cli/src/pass_loss.rs`) a lost flagged pass blocks unless one of its assumptions has a
-  BLOCK verdict in the bump's awaiting run. ADR-081 amendment 2 removes that exception: every
-  lost pass blocks.
+- In a bump (ADR-081, `al-test-cli/src/pass_loss.rs`) every lost pass blocks, flagged
+  or not (ADR-081 amendment 2).
 
 ### Measured (read-only, no new run)
 

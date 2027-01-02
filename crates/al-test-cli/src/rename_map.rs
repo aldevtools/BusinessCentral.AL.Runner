@@ -11,15 +11,15 @@
 //! a gone key goes to its new keys, following a chain through new keys that are gone too (a bump can span several
 //! corpus pull requests; a key already on the way is a dead end, so a rename back and a rename again reach the last
 //! key, and only lines that run nowhere but round a cycle are an error: `walk`). A split sends one key to many, a merge
-//! many keys to one. A gone key without a line is a removed case (ADR-065 section 3); a gone key whose only line is a
+//! many keys to one. A gone key without a line is a removed case (`Carry::removed`); a gone key whose only line is a
 //! self line is a dead target, as is a new key no head oracle has; a must-not-compile key (`mnc/<stem>`) is in no list
 //! and is skipped. A codeunit-name line (`codeunit-name/<id>/<old name>` to `codeunit-name/<id>/<new name>`, the same
 //! id; corpus PR 1728) is no case key: `codeunit_name` alone reads it, for a citation of a renamed codeunit
 //! (`citation.rs`).
 //!
 //! `carry` gives, per list of the major, the base cases in head keys: the moved list lines, and the new keys whose old key
-//! passed on the old pin, which must pass on the new one. Pure; `base_oracle.rs` reads the files. Entry points:
-//! `RenameMap`, `carry`, `bump_lines`, `rewrite_list`. A citation by name follows the map through `citation.rs`.
+//! passed on the old pin, which must pass on the new one; the passing cases no run at head can pass (`Lost`); and the
+//! passing cases the corpus removed, as information. Pure; `base_oracle.rs` reads the files. Entry points: `RenameMap`, `carry`, `bump_lines`, `rewrite_list`. A citation by name follows the map through `citation.rs`.
 
 use crate::oracle::CaseId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -268,6 +268,24 @@ pub struct HeadOracle {
     pub app: String,
     /// Every case of the oracle, real BC's failures too.
     pub cases: BTreeSet<CaseId>,
+    /// Those of `cases` that real BC skips or fails (`Cause::BcSkips`, `Cause::BcFails`).
+    pub unpassed: BTreeMap<CaseId, Cause>,
+}
+
+impl HeadOracle {
+    pub fn new(suite: Option<&str>, app: &str, oracle: &[crate::oracle::OracleCase]) -> HeadOracle {
+        let cause = |c: &crate::oracle::OracleCase| match (c.bc_skipped, c.bc_failed) {
+            (true, _) => Some(Cause::BcSkips),
+            (false, true) => Some(Cause::BcFails),
+            (false, false) => None,
+        };
+        HeadOracle {
+            suite: suite.map(str::to_string),
+            app: app.to_string(),
+            cases: oracle.iter().map(|c| c.id.clone()).collect(),
+            unpassed: oracle.iter().filter_map(|c| Some((c.id.clone(), cause(c)?))).collect(),
+        }
+    }
 }
 
 /// A base case that reaches a head list under another key or from another app.
@@ -293,12 +311,26 @@ pub struct Carried {
     pub renamed: Vec<Renamed>,
 }
 
-/// A base case that passed and that the map sends to a key no head oracle of the major has.
+/// Why no run at head can pass a base case that passed (ADR-081 amendment 2, points 2 and 7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// The map sends it to a key no head oracle of the major has.
+    DeadTarget,
+    /// Real BC skips it in the head oracle.
+    BcSkips,
+    /// Real BC fails it in the head oracle.
+    BcFails,
+}
+
+/// A base case that passed and that no run at head can pass: nothing else reports it, because the not-passing lists
+/// and the run's outcomes hold only the cases real BC passes at head.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lost {
     pub old: CaseId,
     pub old_suite: Option<String>,
+    /// Its head key; `old` itself when it was not renamed.
     pub new: CaseId,
+    pub cause: Cause,
 }
 
 /// The base cases of a BC major in head keys, per head list (`None` key: the main app).
@@ -306,6 +338,9 @@ pub struct Lost {
 pub struct Carry {
     pub lists: BTreeMap<Option<String>, Carried>,
     pub lost: Vec<Lost>,
+    /// The passing cases (old key, suite) the oracle of their list has no more and no map line names. The corpus removed
+    /// them, or only another suite of the same app runs them: allowed (ADR-065 section 3).
+    removed: Vec<(CaseId, Option<String>)>,
     map: RenameMap,
     /// Every case of the major's head oracles.
     head: BTreeSet<CaseId>,
@@ -314,6 +349,21 @@ pub struct Carry {
 impl Carry {
     pub fn of(&self, suite: Option<&str>) -> Option<&Carried> {
         self.lists.get(&suite.map(str::to_string))
+    }
+
+    /// The removed passing cases with their number, one per line; nothing when there is none.
+    pub fn removed_note(&self, label: &str) -> String {
+        if self.removed.is_empty() {
+            return String::new();
+        }
+        let mut out = format!(
+            "note: BC {label}: {} passing case(s) removed from the corpus (ADR-065 section 3)\n",
+            self.removed.len()
+        );
+        for (c, suite) in &self.removed {
+            out += &format!("  {} {}{}\n", c.codeunit, c.name, suite_part(suite));
+        }
+        out
     }
 
     /// `rewrite_list` with this pin move's map and head cases.
@@ -363,23 +413,32 @@ pub fn carry(map: &RenameMap, base: &[BaseList], head: &[HeadOracle]) -> Result<
     let at_head = |k: &CaseId| head.iter().any(|h| h.cases.contains(k));
     // Per head list and head key: (old key, old suite, passed) of each base case that reached it.
     let mut sources: Sources = BTreeMap::new();
-    let mut lost = Vec::new();
+    let (mut lost, mut removed) = (Vec::new(), Vec::new());
+    let reaches =
+        |b: &BaseList, h: &HeadOracle, new: &CaseId| h.cases.contains(new) && (h.suite == b.suite || h.app != b.app);
     for b in base {
         for old in &b.oracle {
             let passed = !b.list.contains(old);
             let t = map.translate(old, &at_head)?;
-            if passed {
-                lost.extend(t.dead.iter().map(|new| Lost {
-                    old: old.clone(),
-                    old_suite: b.suite.clone(),
-                    new: new.clone(),
-                }));
+            let mut lose = |new: &CaseId, cause: Cause| {
+                if passed {
+                    lost.push(Lost {
+                        old: old.clone(),
+                        old_suite: b.suite.clone(),
+                        new: new.clone(),
+                        cause,
+                    });
+                }
+            };
+            t.dead.iter().for_each(|new| lose(new, Cause::DeadTarget));
+            if passed && t.dead.is_empty() && !t.keys.iter().any(|new| head.iter().any(|h| reaches(b, h, new))) {
+                removed.push((old.clone(), b.suite.clone()));
             }
             for new in &t.keys {
-                for h in head
-                    .iter()
-                    .filter(|h| h.cases.contains(new) && (h.suite == b.suite || h.app != b.app))
-                {
+                for h in head.iter().filter(|h| reaches(b, h, new)) {
+                    if let Some(cause) = h.unpassed.get(new) {
+                        lose(new, *cause);
+                    }
                     sources
                         .entry(h.suite.clone())
                         .or_default()
@@ -392,6 +451,7 @@ pub fn carry(map: &RenameMap, base: &[BaseList], head: &[HeadOracle]) -> Result<
     }
     let mut c = Carry {
         lost,
+        removed,
         map: map.clone(),
         head: head.iter().flat_map(|h| h.cases.iter().cloned()).collect(),
         ..Carry::default()
@@ -513,17 +573,17 @@ pub fn bump_lines(
         .iter()
         .filter(|r| r.passed)
         .filter_map(|r| {
-            let why = if !bc_passed.contains(&r.new) {
-                "real BC fails the new key".to_string()
-            } else {
-                match recorded(&r.new) {
-                    Some(Outcome::Pass) => return None,
-                    Some(Outcome::Fail(why)) => crate::not_passing::fail_reason(&why),
-                    Some(Outcome::NotRun(why) | Outcome::Skipped(why)) => {
-                        format!("not run: {}", al_testrun::refusals::clip(&why, 120))
-                    }
-                    None => "no outcome".to_string(),
+            if !bc_passed.contains(&r.new) {
+                // `Carry::lost` has it (`Cause::BcSkips`, `Cause::BcFails`).
+                return None;
+            }
+            let why = match recorded(&r.new) {
+                Some(Outcome::Pass) => return None,
+                Some(Outcome::Fail(why)) => crate::not_passing::fail_reason(&why),
+                Some(Outcome::NotRun(why) | Outcome::Skipped(why)) => {
+                    format!("not run: {}", al_testrun::refusals::clip(&why, 120))
                 }
+                None => "no outcome".to_string(),
             };
             Some((r.clone(), why))
         })
@@ -544,17 +604,26 @@ pub fn lost_pass_line(label: &str, r: &Renamed, why: &str) -> String {
     )
 }
 
-/// The error line of a passing case the map sends to a key no head oracle of the major has.
+/// The error line of a lost case.
 pub fn lost_line(label: &str, l: &Lost) -> String {
-    format!(
-        "error: BC {label}: the rename map sends the passing case {} {}{} to {} {}, which no oracle of this version \
-         has (ADR-065 amendment 1)",
-        l.old.codeunit,
-        l.old.name,
-        suite_part(&l.old_suite),
-        l.new.codeunit,
-        l.new.name
-    )
+    let old = format!("{} {}{}", l.old.codeunit, l.old.name, suite_part(&l.old_suite));
+    let new = format!("{} {}", l.new.codeunit, l.new.name);
+    match l.cause {
+        Cause::DeadTarget => format!(
+            "error: BC {label}: the rename map sends the passing case {old} to {new}, which no oracle of this version \
+             has (ADR-065 amendment 1)"
+        ),
+        Cause::BcSkips | Cause::BcFails => {
+            let does = match l.cause {
+                Cause::BcSkips => "skips",
+                _ => "fails",
+            };
+            format!(
+                "error: BC {label}: real BC {does} the case {new} in the new oracle, and the old case {old} passed \
+                 (ADR-081 amendment 2)"
+            )
+        }
+    }
 }
 
 /// ` (suite <name>)` after an old key of a suite's base list; nothing for the main app's.
@@ -592,7 +661,77 @@ mod tests {
             suite: suite.map(str::to_string),
             app: app.into(),
             cases: set(cases),
+            unpassed: BTreeMap::new(),
         }
+    }
+
+    /// ADR-081 amendment 2, points 2 and 7: a case that passed on the old pin is lost when its head oracle skips it or
+    /// fails it; a listed one and one that still passes are not. One the oracle of its list has no more, without a map
+    /// line, is a note (ADR-065 section 3).
+    #[test]
+    fn a_passing_case_the_head_oracle_skips_or_fails_is_lost_and_a_dropped_one_is_a_note() {
+        let m = map(&["a/1/Old\ta/1/New"]);
+        let cases = &[
+            (1, "Stays"),
+            (1, "Skip"),
+            (1, "Fail"),
+            (1, "Gone"),
+            (1, "Old"),
+            (1, "L"),
+        ];
+        let b = [
+            base(None, "app", cases, &[(1, "L")]),
+            base(Some("iso-f"), "iso", &[(9, "T")], &[]),
+            base(Some("iso-c"), "iso", &[(9, "T")], &[]),
+        ];
+        let case = |n: &str, bc_skipped: bool, bc_failed: bool| crate::oracle::OracleCase {
+            id: id(1, n),
+            bc_failed: bc_failed || bc_skipped,
+            bc_skipped,
+        };
+        let h = [
+            HeadOracle::new(
+                None,
+                "app",
+                &[
+                    case("Stays", false, false),
+                    case("Skip", true, false),
+                    case("Fail", false, true),
+                    case("New", false, true),
+                ],
+            ),
+            // Only another suite of the same app still has the case of iso-c.
+            head(Some("iso-f"), "iso", &[(9, "T")]),
+            head(Some("iso-c"), "iso", &[]),
+        ];
+        let c = carry(&m, &b, &h).unwrap();
+        let got: Vec<_> = c
+            .lost
+            .iter()
+            .map(|l| {
+                (
+                    l.old.name.as_str(),
+                    l.old_suite.as_deref(),
+                    l.new.name.as_str(),
+                    l.cause,
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Fail", None, "Fail", Cause::BcFails),
+                ("Old", None, "New", Cause::BcFails),
+                ("Skip", None, "Skip", Cause::BcSkips),
+            ]
+        );
+        let lines: Vec<String> = c.lost.iter().map(|l| lost_line("29.0", l)).collect();
+        assert!(lines[2].contains("real BC skips the case 1 Skip"), "{lines:?}");
+        assert_eq!(
+            c.removed_note("29.0"),
+            "note: BC 29.0: 2 passing case(s) removed from the corpus (ADR-065 section 3)\n  1 Gone\n  9 T (suite \
+             iso-c)\n"
+        );
     }
 
     #[test]
@@ -811,7 +950,8 @@ mod tests {
             vec![Lost {
                 old: id(1, "Old"),
                 old_suite: None,
-                new: id(1, "Nowhere")
+                new: id(1, "Nowhere"),
+                cause: Cause::DeadTarget,
             }]
         );
         let two = [
@@ -860,7 +1000,8 @@ mod tests {
             vec![Lost {
                 old: id(1, "A"),
                 old_suite: None,
-                new: id(1, "B")
+                new: id(1, "B"),
+                cause: Cause::DeadTarget,
             }]
         );
     }

@@ -33,18 +33,18 @@ const PRESENT_FILE: &str = "tests/al-language/types/TestDurationContracts.al";
 /// The fixture root (`tests/fixtures/awaiting-root`): a test codeunit that runs on the platform layer only (two
 /// tests), one that needs Base Application and so does not run under `--no-deps` (three tests), and a codeunit of a
 /// suite recorded on BC 28 only (two tests).
-const FX_PRESENT: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Tests""#);
-const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
+pub(super) const FX_PRESENT: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Tests""#);
+pub(super) const FX_NOT_RUN: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Needs App""#);
 const MISSING_FX: &str = concat!("corpus", r#"-pr1:"No Such Awaited Codeunit""#);
 const FX_BC28_ONLY: &str = concat!("corpus", r#"-pr1:"Awaiting Fixture Isolation""#);
 
 /// A copy of the fixture root in a temporary folder, its `corpus` a git checkout whose commit is the oracle's pin.
-struct Fixture {
+pub(super) struct Fixture {
     dir: tempfile::TempDir,
 }
 
 impl Fixture {
-    fn new() -> Fixture {
+    pub(super) fn new() -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/awaiting-root");
         copy_tree(&from, dir.path());
@@ -76,7 +76,7 @@ impl Fixture {
         Fixture { dir }
     }
 
-    fn root(&self) -> &Path {
+    pub(super) fn root(&self) -> &Path {
         self.dir.path()
     }
 }
@@ -106,7 +106,12 @@ fn cli_fx(fx: &Fixture, args: &[&str], extra: Option<&str>) -> (i32, String, Str
 /// `cli` with `metrics/awaiting-pending.txt` replaced by `pending` (`AL_AWAITING_PENDING_FILE`); with `None`, by a
 /// file that lists no id at this pin, because the real file lists the real registry's pending ids, which an injecting
 /// call does not have (they would be stale lines).
-fn cli_pending(root: &Path, args: &[&str], extra: Option<&str>, pending: Option<&Path>) -> (i32, String, String) {
+pub(super) fn cli_pending(
+    root: &Path,
+    args: &[&str],
+    extra: Option<&str>,
+    pending: Option<&Path>,
+) -> (i32, String, String) {
     let empty = tempfile::tempdir().unwrap();
     let pending = pending.map_or_else(
         || {
@@ -185,7 +190,7 @@ fn a_test_real_bc_skipped_is_not_measured_on_that_version() {
     let (code, out, err) = cli_fx(&fx, &["--awaiting-assumptions"], Some(&extra));
     assert_eq!(code, 1, "{out}{err}");
     assert!(
-        out.contains("Awaited test(s) that end otherwise than on real BC: ")
+        out.contains("1 awaited test(s) end otherwise than on real BC.")
             && out.contains("Fixture_AlsoPasses on BC 27.5"),
         "{out}{err}"
     );
@@ -692,7 +697,7 @@ fn a_failed_list_write_leaves_the_old_list_whole() {
 }
 
 /// The corpus pin of `oracle/oracle.toml` of the root.
-fn pin(root: &Path) -> String {
+pub(super) fn pin(root: &Path) -> String {
     let toml = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
     let line = toml.lines().find(|l| l.starts_with("corpus_commit")).unwrap();
     line.split('"').nth(1).unwrap().to_string()

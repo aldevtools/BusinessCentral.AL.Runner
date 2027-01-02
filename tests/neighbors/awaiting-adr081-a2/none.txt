@@ -1,0 +1,1 @@
+Tooling of the corpus bump and the CI check only, no AL code sees it: the awaiting check, the pass-loss table, `--passes-through` and one CI script. No run of a test changes its result. Covered by the al-test-cli suite tests contradicted_assumptions and awaiting_assumptions and by pass_loss.rs.
