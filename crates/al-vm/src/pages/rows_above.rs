@@ -217,14 +217,19 @@ impl Session {
             None => false,
         };
         let mut s = st.borrow_mut();
+        // Only an action that left Rec further down leaves such a list with rows unread above.
+        let mut above = false;
         if let Some(e) = s.moved_rec_open_partial.as_mut() {
             e.go_to_record = call == TestCall::Page(M::GoToRecord);
+            above = e.above;
         }
         let measured = match call {
             TestCall::Read => true,
             TestCall::Write(_) => false,
             TestCall::Page(m) | TestCall::Other(m) => match m {
-                M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord => true,
+                M::First | M::Last | M::Next | M::GoToKey | M::GoToRecord => true,
+                // No cell runs Previous() over the rows such a read left unread.
+                M::Previous => !above,
                 M::Invoke => action,
                 M::Visible | M::Enabled | M::Editable => true,
                 // Right after the open a Caption read reads the next block (`A_65_Opened_Caption_*`), which is not served.
@@ -270,7 +275,8 @@ impl Session {
         let object = &engine.program.objects[st.borrow().object as usize];
         let on_rec = |r: &Option<Box<ir::Arg>>| matches!(r.as_deref(), Some(ir::Arg::Ref(ir::Place::Global(g))) if Some(*g) == object.rec_slot);
         let constant = |a: &ir::Arg| matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(), ir::Expr::Const(_)));
-        let (adds, modifies) = (Cell::new(false), Cell::new(false));
+        // A field added to and not yet written by a `Modify()`.
+        let unsaved = Cell::new(false);
         let measured = |s: &ir::Stmt| match s {
             ir::Stmt::Pos(_) => true,
             ir::Stmt::Assign(ir::Place::Local(_), v) => {
@@ -279,7 +285,7 @@ impl Session {
             // `Rec.Amount += 1`.
             ir::Stmt::Assign(target @ ir::Place::Field(base, _), v) if matches!(**base, ir::Place::Global(g) if Some(g) == object.rec_slot) =>
             {
-                adds.set(true);
+                unsaved.set(true);
                 matches!(v.unconverted(), ir::Expr::Binary(ir::BinOp::Add, l, r)
                     if matches!(l.unconverted(), ir::Expr::Load(p) if p == target)
                         && matches!(r.unconverted(), ir::Expr::Const(_)))
@@ -287,8 +293,13 @@ impl Session {
             ir::Stmt::Expr(ir::Expr::Builtin { id, receiver, args, .. }) => {
                 let name = id.name();
                 let (get, modify) = (name.starts_with("Record.Get#"), name.starts_with("Record.Modify#"));
-                modifies.set(modifies.get() || modify);
-                (get || modify) && on_rec(receiver) && args.iter().all(constant)
+                if get && unsaved.get() {
+                    return false;
+                }
+                if modify {
+                    unsaved.set(false);
+                }
+                (get || modify) && on_rec(receiver) && args.iter().all(constant) && (get || args.is_empty())
             }
             ir::Stmt::Expr(ir::Expr::Call {
                 object: o,
@@ -304,7 +315,7 @@ impl Session {
             && c.trigger("onaction")
                 .and_then(|r| object.routines.get(r))
                 .is_some_and(|r| r.body.stmts().iter().all(measured))
-            && (!adds.get() || modifies.get())
+            && !unsaved.get()
     }
 
     /// A GoToKey or GoToRecord on such a list with rows unread above the ones it holds (an action left it further down) reads
