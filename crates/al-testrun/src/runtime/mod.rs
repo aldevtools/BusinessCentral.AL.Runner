@@ -1424,6 +1424,7 @@ mod install_unknown_tests;
 #[cfg(test)]
 mod install_writes_tests;
 mod internals_grant;
+mod listed_order;
 #[cfg(test)]
 mod login_enum_list_cache_tests;
 #[cfg(test)]

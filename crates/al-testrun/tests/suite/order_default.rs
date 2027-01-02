@@ -420,6 +420,220 @@ fn strict_after_runs_the_listed_codeunits_again_over_the_same_compile() {
     assert_eq!(rt.phases.compiles, 1);
 }
 
+/// Three codeunits under RequiredTestIsolation = Disabled: the second needs the single instance the first left
+/// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft) and commits a row that shows what it read; the
+/// third reads the row.
+const DISABLED_LINKS: &str = r#"
+table 60490 "Order Link Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 60491 "Order Link Setter"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkSets() var S: Codeunit "Order State"; begin S.SetFlag('left'); end;
+}
+codeunit 60492 "Order Link Reader"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkReads()
+    var S: Codeunit "Order State"; R: Record "Order Link Row";
+    begin
+        R.K := CopyStr('K' + S.GetFlag(), 1, 20);
+        R.Insert();
+        Commit();
+        if S.GetFlag() <> 'left' then Error('flag is %1', S.GetFlag());
+    end;
+}
+codeunit 60493 "Order Link After"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkAfter()
+    var R: Record "Order Link Row";
+    begin
+        if R.Count() <> 1 then Error('%1 rows', R.Count());
+        R.FindFirst();
+        if R.K <> 'KLEFT' then Error('row %1', R.K);
+    end;
+}
+"#;
+
+fn run_links(listed: &[u32]) -> CorpusRuntime {
+    run_listed(DISABLED_LINKS, listed)
+}
+
+fn run_listed(src: &str, listed: &[u32]) -> CorpusRuntime {
+    let opts = RunOptions {
+        required_isolation: true,
+        strict_after: Some(al_testrun::runtime::StrictAfter {
+            only: listed.iter().map(|id| (0, *id)).collect(),
+            listed: listed.iter().map(|id| (String::new(), *id)).collect(),
+        }),
+        ..Default::default()
+    };
+    run(src, &opts)
+}
+
+/// A listed codeunit under RequiredTestIsolation = Disabled hands on what it leaves in BC's order, not what it leaves
+/// with fresh single instances: the default order's failure is no failure on BC, so the later
+/// codeunits read its rows. Its default-order outcome stays the one with fresh single instances (ADR-070 decision 5
+/// compares it with the strict one).
+#[test]
+fn a_listed_disabled_codeunit_hands_on_what_it_leaves_in_bcs_order() {
+    let rt = run_links(&[60491, 60492]);
+    let case = |name: &str, codeunit| al_testrun::CaseId {
+        codeunit,
+        name: name.into(),
+    };
+    assert_eq!(rt.outcome_in("", &case("LinkReads", 60492)), Outcome::Pass);
+    assert!(matches!(
+        rt.default_order_recorded(None, &case("LinkReads", 60492)),
+        Some(Outcome::Fail(_))
+    ));
+    assert_eq!(rt.outcome_in("", &case("LinkAfter", 60493)), Outcome::Pass);
+}
+
+/// The control: a codeunit that fails in the order its list gives too (its setter is not listed), or that is not
+/// listed, left rows that are not BC's. The reader after it is not run.
+#[test]
+fn a_disabled_codeunit_that_fails_in_the_listed_order_still_stops_the_later_readers() {
+    for listed in [&[60492][..], &[]] {
+        let rt = run_links(listed);
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "{listed:?}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
+/// The single instances of a listed codeunit with a test that is refused while it runs (`Sleep(-1)`) or that fails are
+/// not known to be BC's. The listed codeunit after it starts fresh, as by default, so the rows it writes stop the later
+/// reader.
+#[test]
+fn a_listed_codeunit_that_did_not_pass_hands_no_single_instances_on() {
+    for body in ["Sleep(-1);", "Error('no');"] {
+        let second = format!("S.SetFlag('left'); end;\n    [Test] procedure LinkStops() begin {body} end;");
+        let src = DISABLED_LINKS.replacen("S.SetFlag('left'); end;", &second, 1);
+        let rt = run_listed(&src, &[60491, 60492]);
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "{body}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
+/// [`DISABLED_LINKS`] with the setter at a lower id and `between` at the ids left free before the reader.
+fn run_links_around(between: &str) -> CorpusRuntime {
+    let src = DISABLED_LINKS.replacen("codeunit 60491", "codeunit 60481", 1) + between;
+    run_listed(&src, &[60481, 60492])
+}
+
+/// A test codeunit that is not listed, under Disabled isolation (a link of the chain) or not, with test body `body`.
+fn between(id: u32, disabled: bool, body: &str) -> String {
+    let isolation = if disabled {
+        "RequiredTestIsolation = Disabled;"
+    } else {
+        ""
+    };
+    format!(
+        "codeunit {id} \"Order Link Between {id}\"\n{{\n    Subtype = Test;\n    {isolation}\n    [Test] procedure Between{id}()\n    var S: Codeunit \"Order State\";\n    begin\n        {body}\n    end;\n}}\n"
+    )
+}
+
+/// The control of the two tests below: free ids between two listed codeunits are no codeunit.
+#[test]
+fn a_gap_in_the_ids_hands_the_single_instances_on() {
+    let rt = run_links_around("");
+    assert_eq!(result(&rt, "LinkAfter").outcome, Outcome::Pass);
+}
+
+/// BC runs every codeunit of the suite in id order in one session, so one that is not listed and comes between two listed
+/// ones can change a single instance: a link of the chain, a codeunit outside it, or several. What the earlier listed
+/// codeunit left is not handed on, so the later one starts fresh, as by default, and its rows stop the later reader.
+#[test]
+fn a_codeunit_between_two_listed_ones_drops_the_single_instances() {
+    let set = "S.SetFlag('other');";
+    let cases = [
+        between(60485, true, set),
+        between(60485, false, set),
+        between(60484, true, "") + &between(60485, true, set),
+        between(60484, false, "") + &between(60485, false, set),
+        between(60484, true, "") + &between(60485, false, set),
+    ];
+    for src in cases {
+        let rt = run_links_around(&src);
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "{src}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
+/// The same for a codeunit in between that is refused while it runs (`Sleep(-1)`): BC runs it, and what it leaves is
+/// not known.
+#[test]
+fn a_refused_codeunit_between_two_listed_ones_drops_the_single_instances() {
+    for disabled in [true, false] {
+        let rt = run_links_around(&between(60485, disabled, "Sleep(-1);"));
+        assert!(matches!(result(&rt, "Between60485").outcome, Outcome::NotRun(_)));
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "disabled {disabled}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
+/// Another suite is another BC session: its first listed codeunit starts fresh, whatever the last listed codeunit of the
+/// suite before it left.
+#[test]
+fn a_listed_codeunit_of_another_suite_starts_fresh() {
+    let (table_and_setter, readers) =
+        DISABLED_LINKS.split_at(DISABLED_LINKS.find("codeunit 60492").expect("the reader"));
+    let (table, setter) = table_and_setter.split_at(table_and_setter.find("codeunit 60491").expect("the setter"));
+    let suite = |name: &str, app: usize| SuiteRun {
+        name: name.into(),
+        apps: Some(vec![app]),
+        ..SuiteRun::everything()
+    };
+    let opts = RunOptions {
+        required_isolation: true,
+        strict_after: Some(al_testrun::runtime::StrictAfter {
+            only: vec![(0, 60491), (2, 60492)],
+            listed: [("one".into(), 60491), ("two".into(), 60492)].into(),
+        }),
+        ..Default::default()
+    };
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("main", &["base"], setter),
+            app("base", &[], BASE),
+            app("second", &["base"], &format!("{table}{readers}")),
+        ],
+        vec![
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Dependency,
+            al_sema::AppKind::Workspace,
+        ],
+        &[manifest("Me"), manifest("Base Publisher"), manifest("Me")],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[suite("one", 0), suite("two", 2)],
+        &opts,
+    )
+    .expect("the run starts");
+    assert_eq!(result(&rt, "LinkSets").outcome, Outcome::Pass);
+    assert!(
+        matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+        "{:?}",
+        result(&rt, "LinkAfter")
+    );
+}
+
 /// al-runner issue 8247: under `--strict-order` with Codeunit isolation a later codeunit reads the numbers an earlier
 /// codeunit took (the file header of corpus:"LT Y35 A0 Prepare") also in a message handler of its test and in a table event behind a RecordRef
 /// insert: the codeunit joins the chain whichever of its routines reads the sequence.

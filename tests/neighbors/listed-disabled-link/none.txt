@@ -1,0 +1,1 @@
+Only al-test-cli sets the list this change reads (RunOptions::strict_after, from metrics/strict-order-codeunits.txt); al-runner has no such list, so its output cannot change. The cells are Rust tests in crates/al-testrun/tests/suite/order_default.rs.
