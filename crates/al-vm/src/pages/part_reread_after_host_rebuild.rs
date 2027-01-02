@@ -646,7 +646,7 @@ impl Session {
         self.populate_window(part)?;
         if below_first && self.nav_next(part, -1)? {
             let forward = part.borrow_mut().window.take();
-            self.read_rows_before_the_first(part, forward, false)?;
+            self.read_rows_before_the_first(part, forward, false, None)?;
         }
         Ok(())
     }

@@ -57,7 +57,11 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
+        let served = Self::filled_part_moved(recv.as_deref(), method);
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
+        if let Some(st) = served.filter(|_| r.is_ok()) {
+            self.note_filled_part_cursor(&st)?;
+        }
         self.save_abort_swallowed(method, r)
     }
 

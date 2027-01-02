@@ -176,6 +176,7 @@ impl Session {
             }
             let writes = self.tx.write_counts.all;
             self.open_page_as(&child, mode, None, None, true)?;
+            self.note_part_positioned_at_open(&child)?;
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
             self.note_part_open_row(&child);
