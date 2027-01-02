@@ -83,7 +83,8 @@ impl Session {
             },
             Err(_) => None,
         };
-        let in_cells = cell_method(method, args, key) && !temporary && self.cell_holder(table);
+        // The written tables of the cells have a one-field primary key.
+        let in_cells = cell_method(method, args, key) && key.is_some() && !temporary && self.cell_holder(table);
         self.note_write_cell_use(rec, in_cells);
     }
 

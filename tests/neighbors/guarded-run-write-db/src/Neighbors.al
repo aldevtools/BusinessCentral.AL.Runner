@@ -216,6 +216,22 @@ codeunit 78423 "NB GL"
     end;
 }
 
+table 78428 "NB K"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; A; Integer) { }
+        field(2; B; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; A, B) { Clustered = true; }
+    }
+}
+
 codeunit 78427 "NB Single"
 {
     SingleInstance = true;
@@ -299,6 +315,8 @@ codeunit 78424 "NB Inner"
                     GL.ModifyAllV();
                 'nonkey':
                     NonKeyFilter();
+                'compkey':
+                    CompositeKeyDeleteAll();
                 'single':
                     Single.DeleteAllV();
                 else begin
@@ -314,6 +332,13 @@ codeunit 78424 "NB Inner"
                     end;
                 end;
             end;
+    end;
+
+    local procedure CompositeKeyDeleteAll()
+    var
+        K: Record "NB K";
+    begin
+        K.DeleteAll();
     end;
 
     local procedure NonKeyFilter()
@@ -920,6 +945,13 @@ codeunit 78425 "NB Tests"
     procedure Before_SingleInstanceGlobal()
     begin
         Run('invoice', 'Post', false, 'commit,single,mf,mf,err');
+    end;
+
+    // A written table with a two-field primary key: no cell.
+    [Test]
+    procedure Before_CompositeKey()
+    begin
+        Run('invoice', 'Post', false, 'commit,compkey,mf,mf,err');
     end;
 
     // Number sequences (MED 1).
