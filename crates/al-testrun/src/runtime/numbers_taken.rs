@@ -31,7 +31,6 @@ pub(super) fn onrun_left(
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
         // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
         // starts from this baseline (`corpus.rs`, `Carried::storage`).
-        storage_why: None,
         storage,
         as_started,
         ..Carried::nothing()
@@ -140,7 +139,8 @@ pub(super) struct DisabledLeft {
 /// commits, and the next codeunit's first `Next` returns the seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value
 /// asserted by its Z_Report as `a:seedoff=S+0`). With both in one test method body: corpus-pr2492:"SQDN R W2", assumed. An
 /// Insert and a Commit at two sites, an Insert without that Commit, numbers taken (from an older sequence or an inserted
-/// one), a Restart and a Delete stay as they are. `keys`: isolated storage keys are followed too.
+/// one), a Restart and a Delete stay as they are. `keys`: isolated storage keys are followed too; never after an undone
+/// company open that may have set or deleted one.
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,

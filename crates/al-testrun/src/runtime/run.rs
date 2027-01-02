@@ -878,8 +878,7 @@ fn run_codeunit_inner(
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
-    // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
-    // then runs again from what that codeunit left (`corpus.rs`).
+    // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted in `leak_hits`.
     let leak: BTreeSet<u32> = super::carry_after::watch_left(&mut session, &scratch.leak, &company_open);
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
@@ -1613,7 +1612,6 @@ fn run_codeunit_inner(
     };
     // What BC's AL test runner does around the codeunit and each test method: al-runner's own steps (runner_reset.rs), or
     // the triggers of the test runner codeunit whose OnRun runs this codeunit (al_runner.rs). A scratch run has no runner.
-    let refuse = |why| all(Outcome::NotRun(why));
     let ran = run_unit(
         &mut session,
         engine,
@@ -1621,7 +1619,7 @@ fn run_codeunit_inner(
         object,
         al_runner_object,
         &tests,
-        &refuse,
+        &|why| all(Outcome::NotRun(why)),
         &mut inner,
     );
     scratch.note_ended(ends.get());
@@ -1791,6 +1789,17 @@ fn carry_disabled(
     // held back almost every later codeunit. A test runner's triggers run code that this reach does not name, so then every
     // table the tests name counts.
     let partial = unfinished.is_some() || after_refused.is_some();
+    // BC's run may have kept what a company open changed and this one did not: behind a test that was not run or ran after a
+    // refused step, or behind an open that was undone here (measured on the 28 series,
+    // tests/neighbors/bump-partial-bound-undone). What those opens can change counts with another link of the chain
+    // (`Carried::guard`).
+    let missed_open = session.undid_started_open()
+        || after_refused.is_some()
+        || (out.iter()).any(|(_, o)| !matches!(o, Outcome::Pass | Outcome::Fail(_)));
+    let reach = (partial || missed_open).then(|| super::not_run_link::full_reach(engine, lowered, object));
+    let (mut guard, opened) = (reach.as_ref().filter(|_| missed_open))
+        .map(|reach| super::not_run_link::opens_of(engine, lowered, reach))
+        .unwrap_or_default();
     // The rest is what BC's run can have done otherwise: from the first routine in run order that did not run to its end,
     // or ran after a refused step, every routine that runs after it. A routine that ran to its end before that one did on
     // BC what it did here. A run after a refused step with every test at its end keeps main's rule, every routine: the
@@ -1828,30 +1837,59 @@ fn carry_disabled(
     let rest = roots
         .as_deref()
         .map(|roots| super::not_run_link::can_leave(engine, lowered, object, roots));
+    // The same routines with the subscribers of the rows a Rename rewrites: they only add to what can have changed.
+    let rows = roots
+        .as_deref()
+        .map(|roots| super::not_run_link::related_rows_reach(engine, lowered, roots));
     if let Some(rest) = &rest {
         let named: BTreeSet<u32> = (tests.iter().chain(data_driven))
             .flat_map(|&r| tables_touched(lowered, object, r))
             .collect();
         // An unbounded rest can write any of them, so `rest.tables` does not list all that it writes.
         let all = runner_disabled || rest.unbounded;
-        tables.extend(named.iter().filter(|t| all || rest.tables.contains(t)));
+        let related = (rows.as_ref()).map(|rows| super::not_run_link::tables_changeable(engine, lowered, rows));
+        let related = |t: &u32| match &related {
+            Some(Some(tables)) => tables.contains(t),
+            Some(None) => true,
+            None => false,
+        };
+        tables.extend(named.iter().filter(|t| all || rest.tables.contains(t) || related(t)));
+        // Those that a company open the codeunit can start can change count too.
+        if let Some(reach) = &reach {
+            let (open, _) = super::not_run_link::opens_of(engine, lowered, reach);
+            tables.extend(open.met(&named));
+        }
+        guard.named.extend(&named);
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
+    // An undone open that can change isolated storage: BC's run of it may have set or deleted any key. No key is followed,
+    // of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
+    let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);
-    let onrun_end = super::onrun::served_end(session, scratch)
-        .filter(|end| twice && !runner_disabled && end.rollbacks == rollbacks_at_start);
-    let keys_followed = onrun_end.is_some() || followed && !twice;
-    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
-    let mut changeable = match &rest {
+    let onrun_end = super::onrun::served_end(session, scratch).filter(|end| {
+        twice && !runner_disabled && !open_may_have_set_keys && end.rollbacks == rollbacks_at_start
+    });
+    let keys_followed = onrun_end.is_some() || followed && !twice && !open_may_have_set_keys;
+    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers. What the company open of a
+    // started session changed is in `changed` by name, and widens nothing (issue 12163).
+    let changeable = match &rest {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some(rest) => changed.kinds | rest.changeable,
+        Some(rest) => {
+            let related = rows.as_ref().map(|rows| super::not_run_link::storage_changeable(engine, lowered, rows));
+            rest.changeable | related.unwrap_or(al_vm::StorageKinds::NONE)
+        }
     };
+    // Also the stores of the opens, which count only where the chain holds the stores back: this link when it ran in part and
+    // changed one itself (measured on the 28 series, tests/neighbors/bump-partial-bound-undone-first), or a link with
+    // it (`carry_after.rs` `follow`).
+    let own = if partial { changeable | opened } else { changeable };
+    let mut changeable = changeable | opened;
     // A store that the calls of the rest change counts as changed before its first change here. One that only an event or
     // code that is not known can reach counts for none: then a run that changed none leaves both as they were.
     let verb = if changed.is_empty() { "can change" } else { "changed" };
@@ -1859,7 +1897,7 @@ fn carry_disabled(
     if let Some(roots) = roots.as_ref().filter(|_| unfinished.is_some()) {
         storage.widen(super::not_run_link::stores_by_calls(engine, lowered, object, roots));
     }
-    let mut storage = super::carry_after::widen_changed(changeable, storage);
+    let mut storage = super::carry_after::widen_changed(own, storage);
     let changes = !storage.is_empty();
     let undone = onrun_end.map(|end| end.undo_tests(session, &start, &mut storage, &mut changeable));
     let storage_why = (changes || !storage.is_empty()).then(|| {
@@ -1877,13 +1915,14 @@ fn carry_disabled(
     let followed_keys = al_vm::IsoScope::Keys(left.followed_keys.clone());
     baseline.isolated_from_disabled.merge(&undone.unwrap_or_default());
     baseline.isolated_from_disabled.merge(&followed_keys);
+    let mut unknown = BTreeSet::new();
+    if unfinished.is_some() {
+        unknown.clone_from(&tables);
+        guard.unknown.clone_from(&guard.named);
+    }
     let carried = Carried {
         baseline: Some(baseline),
-        unknown: if unfinished.is_some() {
-            tables.clone()
-        } else {
-            BTreeSet::new()
-        },
+        unknown,
         tables,
         unbounded,
         unfinished,
@@ -1893,7 +1932,9 @@ fn carry_disabled(
         after_refused,
         followed: left.followed,
         followed_keys: left.followed_keys,
+        open_may_have_set_keys,
         changeable,
+        guard,
         ..Carried::nothing()
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
@@ -2304,6 +2345,8 @@ pub(crate) struct Carried {
     pub followed: BTreeSet<(String, String)>,
     /// The isolated storage slots `unpinned` leaves out, followed by key (`numbers_taken.rs` `disabled_unpinned`).
     pub followed_keys: BTreeSet<(String, String)>,
+    /// A company open undone in this link may have set or deleted a key: none of the links before it is followed on.
+    pub open_may_have_set_keys: bool,
     /// The stores a link of the carry without a complete result ([`Carried::partial`]), or one whose run read what such a
     /// link left, can have changed otherwise than BC's run of it did: what it changed here and what its static reach can
     /// change (`not_run_link::changeable_storage`). Nothing is known of these stores once a link changed one
@@ -2314,6 +2357,8 @@ pub(crate) struct Carried {
     /// holds rests on an assumption (`carry_after.rs` `After::mark_read`). Under Disabled the keys are marked one by one
     /// (`Baseline::isolated_from_disabled`).
     pub onrun_named_changed: bool,
+    /// The tables that count only once a company open can have changed them (`carry_after.rs` `follow`).
+    pub guard: super::not_run_link::OpenGuard,
 }
 
 impl Carried {
@@ -2335,8 +2380,10 @@ impl Carried {
             hub_disabled: false,
             followed: BTreeSet::new(),
             followed_keys: BTreeSet::new(),
+            open_may_have_set_keys: false,
             changeable: al_vm::StorageKinds::NONE,
             onrun_named_changed: false,
+            guard: Default::default(),
         }
     }
 

@@ -246,6 +246,9 @@ pub struct StorageCalls {
     pub isolated_looked: bool,
     /// The slots its `Get` and `Contains` calls named (al-testrun `onrun.rs` `served_end`).
     pub isolated_read: IsoScope,
+    /// An IsolatedStorage call named a key an earlier codeunit under Disabled isolation set, after the session undid a company
+    /// open that may have changed it (`isolated_carry.rs`).
+    pub unknown_key: bool,
 }
 
 impl StorageCalls {
@@ -256,6 +259,7 @@ impl StorageCalls {
         self.isolated.merge(&other.isolated);
         self.isolated_looked |= other.isolated_looked;
         self.isolated_read.merge(&other.isolated_read);
+        self.unknown_key |= other.unknown_key;
     }
 
     /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).

@@ -55,7 +55,7 @@ pub use isolated_carry::{IsolatedLeft, LastingMark};
 pub use login_left_storage::COUNTS_LOGINS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
-pub use rename::tables_a_rename_rewrites;
+pub use rename::{events_a_rename_raises, tables_a_rename_rewrites};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};

@@ -157,6 +157,8 @@ pub(crate) struct Notes {
     isolated_looked: bool,
     /// [`crate::StorageCalls::isolated_read`] of those calls.
     isolated_read: crate::IsoScope,
+    /// One of those calls named a followed key after an undone company open ([`crate::StorageCalls::unknown_key`]).
+    pub(crate) isolated_unknown_key: bool,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -558,6 +560,7 @@ impl Session {
         self.access_notes.isolated_calls = Default::default();
         self.access_notes.isolated_looked = false;
         self.access_notes.isolated_read = Default::default();
+        self.access_notes.isolated_unknown_key = false;
     }
 
     /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
@@ -570,6 +573,7 @@ impl Session {
             isolated: std::mem::take(&mut self.access_notes.isolated_calls),
             isolated_looked: std::mem::take(&mut self.access_notes.isolated_looked),
             isolated_read: std::mem::take(&mut self.access_notes.isolated_read),
+            unknown_key: std::mem::take(&mut self.access_notes.isolated_unknown_key),
         }
     }
 
@@ -580,6 +584,7 @@ impl Session {
         self.access_notes.isolated_calls.merge(&calls.isolated);
         self.access_notes.isolated_looked |= calls.isolated_looked;
         self.access_notes.isolated_read.merge(&calls.isolated_read);
+        self.access_notes.isolated_unknown_key |= calls.unknown_key;
     }
 
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call

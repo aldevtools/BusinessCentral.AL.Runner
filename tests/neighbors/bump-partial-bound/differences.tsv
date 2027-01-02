@@ -1,0 +1,4 @@
+# key	entry
+PB Sequence Reader::ReaderOfALaterWholeCodeunitsSequence	ASSUMED disabled-test-sequence-next-codeunit
+# No row for the "PB Undone" readers: BC 28.5 leaves the row, the sequence and the key of the open al-runner undoes, so the
+# sequence and the key reader stay not run, as on main.

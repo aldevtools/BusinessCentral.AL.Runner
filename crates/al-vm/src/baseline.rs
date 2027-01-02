@@ -599,6 +599,11 @@ impl Session {
     /// The stores of the session (isolated storage, number sequences) that now differ from those of `start`: state a
     /// later session sees besides the tables, kept per kind ([`StorageKinds`]).
     pub fn storage_kinds_differ(&self, start: &Baseline) -> StorageKinds {
+        self.storage_set_differ(start).kinds
+    }
+
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
         let mut kinds = StorageKinds::NONE;
         if self.isolated_storage != start.isolated_storage {
             kinds = kinds.with(StorageKind::IsolatedStorage);
@@ -606,13 +611,8 @@ impl Session {
         if self.sequences != start.sequences {
             kinds = kinds.with(StorageKind::Sequences);
         }
-        kinds
-    }
-
-    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
-    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
         crate::StorageSet::new(
-            self.storage_kinds_differ(start),
+            kinds,
             crate::SeqScope::Keys(self.sequence_keys_differ(start)),
             crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
         )
@@ -621,20 +621,9 @@ impl Session {
     /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
     /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
     pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
-        let mut keys = std::collections::BTreeSet::new();
-        for (k, v) in &self.sequences {
-            if start.sequences.get(k) != Some(v) {
-                keys.insert(k.clone());
-            }
-        }
-        keys.extend(
-            start
-                .sequences
-                .keys()
-                .filter(|k| !self.sequences.contains_key(*k))
-                .cloned(),
-        );
-        keys
+        let changed = (self.sequences.iter()).filter(|(k, v)| start.sequences.get(*k) != Some(*v));
+        let removed = (start.sequences.keys()).filter(|k| !self.sequences.contains_key(*k));
+        changed.map(|(k, _)| k).chain(removed).cloned().collect()
     }
 
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one

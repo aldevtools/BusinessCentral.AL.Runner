@@ -160,7 +160,8 @@ impl<'c> After<'c> {
         // The reason covers only what the link that gave it changed (`Carried::unpinned`); a run that read what another link
         // changed, pinned, has no reason of its own, and a link that did not pass has set its own (`Carried::storage_why`).
         let by_reach = self.storage_by_reach && !self.storage.is_empty();
-        if by_reach || calls.read(self.unpinned) {
+        // A followed key named after an undone company open counts as unpinned (`al_vm::StorageCalls::unknown_key`).
+        if by_reach || calls.unknown_key || calls.read(self.unpinned) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
         if tables.iter().any(|t| self.unknown.contains(t)) {
@@ -399,9 +400,9 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
-    // A link that is not a known run and can change isolated storage may have changed a followed key differently on BC:
-    // main's answer.
-    if changes(al_vm::StorageKind::IsolatedStorage) {
+    // A link that is not a known run and can change isolated storage, or one whose undone company open can have, may have
+    // changed a followed key differently on BC: main's answer.
+    if changes(al_vm::StorageKind::IsolatedStorage) || left.open_may_have_set_keys {
         left.unpinned.merge(&followed_isolated(before));
     } else {
         left.followed_keys.extend(before.followed_keys.iter().cloned());
@@ -420,6 +421,10 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     }
     left.storage_by_reach |= before.storage_by_reach;
     left.onrun_named_changed |= before.onrun_named_changed;
+    left.guard
+        .follow(&before.guard, before.unfinished.is_some() && !known_run);
+    left.tables.extend(left.guard.met(&left.guard.named));
+    left.unknown.extend(left.guard.met(&left.guard.unknown));
     if left.baseline.is_none() {
         left.baseline = before.baseline.clone();
     }
@@ -749,9 +754,7 @@ mod tests {
         let seq = |name: &str| al_vm::StorageCalls {
             kinds: StorageKinds::only(StorageKind::Sequences),
             sequences: [("CRONUS".to_string(), name.to_string())].into(),
-            isolated: Default::default(),
-            isolated_looked: false,
-            isolated_read: Default::default(),
+            ..Default::default()
         };
         let none = || al_vm::StorageCalls::default();
         let outcomes = |mut r: UnitResult| -> Vec<bool> {

@@ -77,6 +77,7 @@ mod order_default;
 mod page_insert_by_code;
 mod page_run_view;
 mod page_variable_control_no_insert;
+mod partial_disabled_link;
 mod partner_login_bindings;
 mod partner_login_later_branch;
 mod partner_login_memos;

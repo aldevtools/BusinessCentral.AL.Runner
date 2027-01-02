@@ -14,7 +14,7 @@
 //! Rename rewrites the related rows first and raises no event for them.
 //!
 //! Rename propagation to related tables. Entry points: `rename_references`, `rename_related_rows_first`,
-//! `ext_after_rename_then_related_rows`, `tables_a_rename_rewrites`.
+//! `ext_after_rename_then_related_rows`, `tables_a_rename_rewrites`, `events_a_rename_raises`.
 
 use crate::records::{Rec, row_record};
 use crate::rename_blank_key::changes_to_or_from_blank;
@@ -211,19 +211,55 @@ fn relations_to(program: &ir::Program, table: u32, name: &str) -> References {
     refs
 }
 
+/// The schema of the related table of `r`, when a Rename follows that relation: its field validates it.
+fn followed_schema<'a>(program: &'a ir::Program, r: &RenameRef) -> Option<&'a ir::Table> {
+    let schema = program.objects.heads()[r.table].table.as_ref()?;
+    let follows = ir::FieldFacts::of(&schema.fields[r.pos]).validate_relation;
+    follows.then_some(schema)
+}
+
 /// The tables whose rows the Rename of a row of table object `table` can rewrite ([`relations_to`], the fields that
 /// [`Session::propagate_rename`] follows, and those whose relation the runner cannot read): for a static reach.
 pub fn tables_a_rename_rewrites(program: &ir::Program, table: usize) -> BTreeSet<u32> {
     let objects = program.objects.heads();
     let refs = relations_to(program, table as u32, &objects[table].name);
-    let followed = |r: &&RenameRef| {
-        let schema = objects[r.table].table.as_ref();
-        schema.is_some_and(|s| ir::FieldFacts::of(&s.fields[r.pos]).validate_relation)
-    };
     (refs.read.iter().chain(refs.earlier.iter().map(|e| &e.arm)))
-        .filter(followed)
+        .filter(|r| followed_schema(program, r).is_some())
         .map(|r| r.table as u32)
         .chain(refs.unread.iter().map(|u| u.table))
+        .collect()
+}
+
+/// Whether a Rename in another company raises the events of the related rows in `program`: it compiles the Record Link
+/// table ([`Session::renames_in_another_company`]).
+fn raises_related_row_events(program: &ir::Program) -> bool {
+    program.objects.table(RECORD_LINK).is_some()
+}
+
+/// The events of a related row that follows a rename, before and after its write: of a rename when the relation field is
+/// in the row's primary key, else of a modify.
+fn related_row_events(in_key: bool) -> (&'static str, &'static str) {
+    if in_key {
+        ("onbeforerenameevent", "onafterrenameevent")
+    } else {
+        ("onbeforemodifyevent", "onaftermodifyevent")
+    }
+}
+
+/// The events the Rename of a row of table object `table` raises when the record names another company, as related table
+/// and event ([`Session::follow_rows`]): for a static reach. In the session company it raises none.
+pub fn events_a_rename_raises(program: &ir::Program, table: usize) -> BTreeSet<(u32, &'static str)> {
+    if !raises_related_row_events(program) {
+        return BTreeSet::new();
+    }
+    let objects = program.objects.heads();
+    let refs = relations_to(program, table as u32, &objects[table].name);
+    (refs.read.iter())
+        .filter_map(|r| {
+            let schema = followed_schema(program, r)?;
+            let in_key = schema.keys.first().is_some_and(|k| k.contains(&r.pos));
+            Some((r.table as u32, related_row_events(in_key).1))
+        })
         .collect()
 }
 
@@ -431,7 +467,7 @@ impl Session {
     /// program that compiles the Record Link table. Every other Rename rewrites them first, with no event of theirs.
     pub(crate) fn renames_in_another_company(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
-        r.company.is_some() && !r.temporary && self.compiled_table(RECORD_LINK).is_some()
+        r.company.is_some() && !r.temporary && raises_related_row_events(&self.engine.program)
     }
 
     /// The related rows of a Rename from `old` to `new`, read before the view comes back: they are those of the company
@@ -590,11 +626,7 @@ impl Session {
         // The company of a row as a record variable holds it: none for the session's.
         let company = (cx.company != self.cx.company).then(|| cx.company.to_string());
         let in_key = child.keys[0].contains(&r.pos);
-        let (before, after_event) = if in_key {
-            ("onbeforerenameevent", "onafterrenameevent")
-        } else {
-            ("onbeforemodifyevent", "onaftermodifyevent")
-        };
+        let (before, after_event) = related_row_events(in_key);
         let raises = other_company && self.listened(child, after_event, None)?;
         // The Before events are not measured and are not raised: a subscriber of one flags the pass too.
         let flagged = raises || other_company && self.listened(child, before, None)?;

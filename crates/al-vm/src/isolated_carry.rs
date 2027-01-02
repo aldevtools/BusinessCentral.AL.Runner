@@ -85,10 +85,14 @@ impl Session {
     }
 
     /// A call names the slot of `scope` and `key`: what it finds there is assumed when an earlier codeunit under Disabled
-    /// isolation set it.
-    pub(crate) fn check_isolated_from_disabled(&self, scope: &str, key: &str) {
+    /// isolation set it. After a company open this session undid, what BC holds there is not known: the call is noted
+    /// ([`crate::StorageCalls::unknown_key`]), and the test is refused when the codeunit has run to its end.
+    pub(crate) fn note_isolated_from_disabled(&mut self, scope: &str, key: &str) {
         let set = &self.access_notes.isolated_from_disabled;
         if !set.is_none() && set.reads(&[crate::storage_kind::iso_slot(scope, key)].into()) {
+            if self.undid_started_open() && self.outside_uncounted_step() {
+                self.access_notes.isolated_unknown_key = true;
+            }
             assume(Assumption::DisabledTestIsolatedKeyNextCodeunit);
         }
     }
