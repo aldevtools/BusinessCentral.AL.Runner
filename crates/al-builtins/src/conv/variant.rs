@@ -142,7 +142,7 @@ pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 pub const AS_CONDITION: i32 = 1 << 13;
 
 fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let v = a.first().cloned().unwrap_or(Value::Null);
+    let v = super::text_constant::as_before(a.first().cloned().unwrap_or(Value::Null));
     let held = matches!(v, Value::CaptionedOption(_));
     let Some(&Value::Integer(code)) = a.get(1) else {
         return Ok(v);

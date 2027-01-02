@@ -44,7 +44,7 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
-        if matches!(ty, Ty::Variant) {
+        if matches!(ty, Ty::Variant) || matches!(ty, Ty::Array(d, e) if d.len() == 1 && matches!(**e, Ty::Variant)) {
             self.local_variant_vars.insert(key.clone());
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
@@ -1271,9 +1271,10 @@ impl Lowerer<'_> {
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
+                    let mut v = v;
                     if let Some(decl) = self.ret_decl.clone() {
                         self.refuse_session_ending_ternary(&decl, e)?;
-                        self.text_constant_into_variant(&decl, e, super::convert::TextConstantSite::Other)?;
+                        v = self.text_constant_exit(&decl, e, v)?;
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
                     // result takes what an interface variable takes: a codeunit that implements
