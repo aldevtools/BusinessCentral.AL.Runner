@@ -1,0 +1,13 @@
+# gate: al-vm/src/records/member_filter_text.rs (written_member_text, operand_text, set_member_or, view_member_or, typed_sets_no_filter)
+# gate: al-builtins/src/filter_member_text.rs, member_text_error; al-vm/src/recmeta.rs, CopyFilter to a Text field
+# The cells are in corpus pull request 2963 and corpus pull request 2997. A leading-blank caption beside an operator has
+# no cell: operand_text keeps main's quoted text there.
+field type	rule
+caption holds	rule
+reader	rule
+caption shared with	rule
+rejected SetFilter text	cells	word with parentheses|word with parentheses before a list|at sign before a quoted caption with parentheses
+TestFilter text	cells	quoted caption|Enum caption with a comma|Option caption with a leading blank
+page kind	rule
+CopyFilter source	rule
+session language	cells	English

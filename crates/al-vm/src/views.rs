@@ -14,6 +14,7 @@
 
 use crate::Session;
 use crate::filter_order::BareFind;
+use crate::records::member_filter_text::{blank_quoted, member_filter_text};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
@@ -41,6 +42,17 @@ fn equal_sign(v: &Value) -> &'static str {
         }
         _ => "",
     }
+}
+
+/// Which reader writes a filter's text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FilterForm {
+    /// Error texts, request and TestPage filters, queries: an Enum or Option value is written as `Format` writes it.
+    Plain,
+    /// `GetFilter` and `GetFilters` of a Record, a RecordRef or a FieldRef.
+    Read,
+    /// `GetView` of a Record, a RecordRef or a FilterPageBuilder.
+    View,
 }
 
 /// Whether `ordered` lists the fields in another order than `positions`.
@@ -200,9 +212,9 @@ impl Session {
         parse(text, &[], ty, &enums)
     }
 
-    /// `filter_value`; with `iso` a Date reads `yyyy-mm-dd`, as a view writes it (record/crud/RcAMisc.al:
-    /// GetView_Field_Types `date`).
-    fn filter_value_with(&self, v: &Value, iso: bool) -> Result<String, Signal> {
+    /// `filter_value`; in a view a Date reads `yyyy-mm-dd` (record/crud/RcAMisc.al: GetView_Field_Types `date`).
+    pub(crate) fn filter_value_with(&self, v: &Value, form: FilterForm) -> Result<String, Signal> {
+        let iso = form == FilterForm::View;
         // An enum value with a `CaptionML` shows its caption in the session language, as Format does
         // (corpus:"LT ECR Enum Readers" ECR_FilterTexts_1033, _2067), when the filter was set under that language
         // (`Session::enum_ml_filter_check`, called by the readers of a filter entry).
@@ -364,15 +376,15 @@ impl Session {
             ));
         }
         let text = self.message_value(v)?;
+        if form != FilterForm::Plain && matches!(v, Value::Enum(..) | Value::Option(..)) {
+            return Ok(member_filter_text(text));
+        }
         // A value that is only blank space is shown in single quotes (corpus
         // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
         // option member: `Status: <>' '`).
         // A value with a leading space too (corpus:"W4 Filter Tests"/BlankOnlyFilterValues_MatchOnlyBlankRows:
         // `SetRange(Txt, ' a')` shows `Txt: ' a'`).
-        if !text.is_empty() && (text.trim().is_empty() || text.starts_with(' ')) {
-            return Ok(format!("'{text}'"));
-        }
-        Ok(text)
+        Ok(blank_quoted(text))
     }
 
     /// A call of a report builtin runs (with all it raises: events, handlers, the request page), a report was started another
@@ -389,45 +401,41 @@ impl Session {
     }
 
     pub(crate) fn filter_text(&self, e: &FilterExpr) -> Result<String, Signal> {
-        self.filter_text_with(e, false)
+        self.filter_text_with(e, FilterForm::Plain)
     }
 
-    /// `filter_text`; with `iso` the dates are written as a view writes them.
-    pub(crate) fn filter_text_with(&self, e: &FilterExpr, iso: bool) -> Result<String, Signal> {
+    /// `filter_text` as the reader `form` writes it.
+    pub(crate) fn filter_text_with(&self, e: &FilterExpr, form: FilterForm) -> Result<String, Signal> {
         Ok(match e {
             FilterExpr::Range(Some(a), Some(b)) => {
                 if al_builtins::ops::compare(a, b).ok() == Some(std::cmp::Ordering::Equal) {
                     // SetRange of one wildcard text reads back as `='A*B'` (corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues, corpus:"REC PhWild Tests"/Code_SetRange_WildcardValues).
-                    format!("{}{}", equal_sign(a), self.filter_value_with(a, iso)?)
+                    format!("{}{}", equal_sign(a), self.filter_value_with(a, form)?)
                 } else {
-                    format!(
-                        "{}..{}",
-                        self.filter_value_with(a, iso)?,
-                        self.filter_value_with(b, iso)?
-                    )
+                    format!("{}..{}", self.operand_text(a, form)?, self.operand_text(b, form)?)
                 }
             }
-            FilterExpr::Range(Some(a), None) => format!("{}..", self.filter_value_with(a, iso)?),
-            FilterExpr::Range(None, Some(b)) => format!("..{}", self.filter_value_with(b, iso)?),
+            FilterExpr::Range(Some(a), None) => format!("{}..", self.operand_text(a, form)?),
+            FilterExpr::Range(None, Some(b)) => format!("..{}", self.operand_text(b, form)?),
             FilterExpr::Range(None, None) => return unsupported("an unbounded range filter"),
             // A literal wildcard text is shown after `=`: the text `*` from `SetFilter(F, '%1', '*')` as `='*'` (record/filters/
             // corpus:"W4 Filter Tests" SetFilterPercent1_WildcardTogetherWithOperators `star_alone`), `?` and `=%1` with `A*B` as `='?'` and
             // `='A*B'` (corpus:"REC PhWild Tests"/Text_PlainPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues).
-            FilterExpr::Eq(v) => format!("{}{}", equal_sign(v), self.filter_value_with(v, iso)?),
+            FilterExpr::Eq(v) => format!("{}{}", equal_sign(v), self.filter_value_with(v, form)?),
             // The blank DateTime of a quoted empty text alone (see the parser) shows `''..''` in GetFilter(s) and in a view
             // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty' `empty`; corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or).
             FilterExpr::RangeSame(Value::DateTime(0)) => "''..''".to_string(),
             FilterExpr::RangeSame(v) => {
-                let t = self.filter_value_with(v, iso)?;
+                let t = self.filter_value_with(v, form)?;
                 format!("{t}..{t}")
             }
             // `<>%1` with the text `*` or `?` reads back quoted (corpus:"LT BL Wildcard GetFilter"/Placeholders;
             // corpus:"REC PhWild Tests"/Text_NotEqualPlaceholder_WildcardValues), as `filter_value_with` writes a literal wildcard text.
-            FilterExpr::Ne(v) => format!("<>{}", self.filter_value_with(v, iso)?),
-            FilterExpr::Lt(v) => format!("<{}", self.filter_value_with(v, iso)?),
-            FilterExpr::Le(v) => format!("<={}", self.filter_value_with(v, iso)?),
-            FilterExpr::Gt(v) => format!(">{}", self.filter_value_with(v, iso)?),
-            FilterExpr::Ge(v) => format!(">={}", self.filter_value_with(v, iso)?),
+            FilterExpr::Ne(v) => format!("<>{}", self.operand_text(v, form)?),
+            FilterExpr::Lt(v) => format!("<{}", self.operand_text(v, form)?),
+            FilterExpr::Le(v) => format!("<={}", self.operand_text(v, form)?),
+            FilterExpr::Gt(v) => format!(">{}", self.operand_text(v, form)?),
+            FilterExpr::Ge(v) => format!(">={}", self.operand_text(v, form)?),
             // With `>` too: `'@a>b@x.com'` (corpus:"LT Y14 SM Tests"/SetFilter_Percent_GreaterAndAt, corpus master).
             FilterExpr::Like(p, ci) if needs_quotes(p) && !p.contains('\'') => {
                 format!("'{}{p}'", if *ci { "@" } else { "" })
@@ -452,20 +460,20 @@ impl Session {
                 if *negated { "<>@" } else { "@" }.to_string()
             }
             FilterExpr::EmptyViewValue => "==".to_string(),
-            FilterExpr::UnpinnedMatch(inner, _) => self.filter_text_with(inner, iso)?,
+            FilterExpr::UnpinnedMatch(inner, _) => self.filter_text_with(inner, form)?,
             FilterExpr::UnpinnedText(_) => {
                 return unsupported(
                     "the text of a filter with a wildcard text written as a literal value (not pinned)",
                 );
             }
-            FilterExpr::NumCode(inner) => self.filter_text_with(inner, iso)?,
+            FilterExpr::NumCode(inner) => self.filter_text_with(inner, form)?,
             FilterExpr::TrimmedIn(_) => return unsupported("the text of a condition a query built for its own read"),
             // The parts of an OR list each show as alone: a quoted empty text on a DateTime field as `''..''` (record/views/
             // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_SystemCreatedAt sca_empty_or), the blank DateTime given as %1 as `''`
             // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty or arg' `empty or arg`); a Date stays `''` (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
             FilterExpr::Or(xs) => xs
                 .iter()
-                .map(|x| self.filter_text_with(x, iso))
+                .map(|x| self.filter_text_with(x, form))
                 .collect::<Result<Vec<_>, _>>()?
                 .join("|"),
             FilterExpr::And(xs) => {
@@ -473,7 +481,7 @@ impl Session {
                     return unsupported("an AND of OR filters");
                 }
                 xs.iter()
-                    .map(|x| self.filter_text_with(x, iso))
+                    .map(|x| self.filter_text_with(x, form))
                     .collect::<Result<Vec<_>, _>>()?
                     .join("&")
             }
@@ -493,7 +501,7 @@ impl Session {
     /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
     /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` of an Option field shows both ends,
     /// `SetRange(F, X, X)` one value.
-    fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+    fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter, form: FilterForm) -> Result<String, Signal> {
         let pos = f.field;
         let option = matches!(t.fields[pos].ty, RtType::Option(_));
         let both_ends = match (f.equal_ends, &f.expr) {
@@ -504,7 +512,7 @@ impl Session {
             _ => None,
         };
         let e = both_ends.as_ref().unwrap_or(&f.expr);
-        let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
+        let source = self.filter_text_with(&self.with_option_captions(t, pos, e), form)?;
         let id = self.engine.program.objects[t.object as usize].id;
         let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
         let Some(shown_captions) = numbers
@@ -513,7 +521,7 @@ impl Session {
         else {
             return Ok(source);
         };
-        let shown = self.filter_text(&Self::with_captions(&shown_captions.texts, e))?;
+        let shown = self.filter_text_with(&Self::with_captions(&shown_captions.texts, e), form)?;
         if shown != source {
             assume(Assumption::TranslatedOptionFieldrefValueText);
         }
@@ -527,7 +535,8 @@ impl Session {
         if (a.lang, a.equal_ends) == (b.lang, b.equal_ends) && a.expr.identical(&b.expr) {
             return true;
         }
-        match (self.filter_text_in_force(t, a), self.filter_text_in_force(t, b)) {
+        let text = |f| self.filter_text_in_force(t, f, FilterForm::Plain);
+        match (text(a), text(b)) {
             (Ok(a), Ok(b)) => a == b,
             _ => {
                 assume(Assumption::XmlportLinkedPassView);
@@ -603,7 +612,7 @@ impl Session {
             return Ok(format!("<>'{p}'"));
         }
         match in_force {
-            true => self.filter_text_in_force(table, f),
+            true => self.filter_text_in_force(table, f, FilterForm::Read),
             false => self.filter_text(&self.with_option_captions(table, f.field, &f.expr)),
         }
     }
@@ -711,7 +720,7 @@ impl Session {
     }
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
-    /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
+    /// (`reader`). The text of a Find error names fields by `field_caption`, not by `filter_field_caption`.
     pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
         let in_force = !matches!(reader, FiltersOf::FindError { .. });
         let filters = self.get_filters_order(rec, t, reader)?;
@@ -731,8 +740,9 @@ impl Session {
         for f in filters {
             self.enum_ml_filter_check(t, &f)?;
             let text = match in_force {
-                true => self.filter_text_in_force(t, &f)?,
-                false => self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+                true => self.filter_text_in_force(t, &f, FilterForm::Read)?,
+                // A Find error quotes a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
+                false => self.filter_text_with(&self.with_option_captions(t, f.field, &f.expr), FilterForm::Read)?,
             };
             let caption = match crate::filter_order::shown_row_version(t.fields[f.field].id) {
                 Some((name, _)) => name.to_string(),
@@ -932,10 +942,10 @@ impl Session {
                             t.fields[f.field].name
                         ));
                     }
-                    self.filter_text_with(&ordinals(&f.expr), true)?
+                    self.filter_text_with(&ordinals(&f.expr), FilterForm::View)?
                 } else {
                     self.enum_ml_filter_check(t, f)?;
-                    self.filter_text_with(&f.expr, true)?
+                    self.view_text_by_caption(t, f)?
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
                 items.push(if use_names || !record_form {
@@ -1136,7 +1146,11 @@ impl Session {
                                 } else {
                                     Self::parse_filter_text
                                 };
-                                al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty))
+                                // SetView reads back a caption GetView wrote (corpus PR 2963 FilterTextEnumReads.al).
+                                let written = runtime && kind == "FILTER";
+                                let parsed =
+                                    al_builtins::filter::with_date_context(date_ctx, || parse(self, value, &ty));
+                                self.view_member_or(parsed, written, t, pos, value)
                                     .map_err(|e| Signal::unsupported(format!("SetView: {e}")))?
                             }
                         };
