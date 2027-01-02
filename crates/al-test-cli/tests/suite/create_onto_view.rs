@@ -293,7 +293,7 @@ table 61211 "COP Doc"
 }
 page 61210 "COP Lines" { PageType = ListPart; SourceTable = "COP Doc"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
 page 61216 "COP Rows" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
-page 61211 "COP Info" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
+page 61211 "COP Info" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
 page 61212 "COP Host"
 {
     PageType = Card;
