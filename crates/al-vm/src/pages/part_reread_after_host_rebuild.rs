@@ -6,6 +6,10 @@
 //! BC 27.5, 28.5 and 29.0. `Shape` lists what the cells measured, and everything else keeps main's path. Assumption
 //! `part-reread-after-host-variable-rebuild` until that probe is pinned. A part with OnFindRecord and OnNextRecord is
 //! `part_refill_from_host.rs`'s.
+//!
+//! A second set of cells (corpus PR 3349, pages/parts/PartRefillByHostValidate.al, codeunit 52765 "PAG RF Tests", assumption
+//! `part-refill-rows-after-host-validate`) measures the same reread on a host with an OnAfterGetRecord, a part with a
+//! `field()` SubPageLink, and after a Lookup() (al-runner issue 13065): `Rebuild::refilled`.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::{TestCall, properties_within};
@@ -23,6 +27,8 @@ pub(super) struct PartBefore {
     index: usize,
     changes: u64,
     keys: Option<Vec<Vec<Value>>>,
+    /// The rows `keys` are of.
+    rows: Vec<Vec<Value>>,
     /// The key of the row the part stands on.
     standing: Vec<Value>,
     /// The change counter of the database's store: a write to a stored table was not measured.
@@ -56,10 +62,33 @@ struct Rebuild<'a> {
     host_curr: bool,
     /// The host declares OnAfterGetRecord.
     host_get: bool,
+    /// The part's SubPageLink is `field()` entries only, without the bundle of `linked`.
+    field_linked: bool,
+    /// The OnValidate is a Lookup()'s.
+    lookup: bool,
 }
 
 impl Rebuild<'_> {
+    /// The shapes of "PAG RF Tests" that `measured` does not hold: a host OnAfterGetRecord, a `field()` SubPageLink or a
+    /// Lookup(), one unextended part written, no `Update` asked, rows on both sides (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
+    /// `Bare_Lookup_PartRows`). The host's OnAfterGetRecord and the link make no difference there (the four hosts of each
+    /// change give the same rows).
+    fn refilled(&self) -> bool {
+        (self.host_get || self.field_linked || self.lookup)
+            && !self.host_curr
+            && !self.extended
+            && !self.linked
+            && self.open_edit
+            && self.written
+            && self.asks.is_empty()
+            && (1..=CLIENT_ROWS).contains(&self.before)
+            && (1..=CLIENT_ROWS).contains(&self.after)
+    }
+
     fn measured(&self) -> bool {
+        if self.field_linked || self.lookup {
+            return false;
+        }
         let plain = !self.linked && !self.extended;
         // With OnAfterGetCurrRecord on the host, only one written row on both sides without `Update(true)` was measured
         // (`CurrentCard_*`, `LinkedCard_*`, `Full_*`). A linked part was measured only there, an extended one only linked
@@ -113,12 +142,13 @@ impl Session {
             if !rec.borrow().temporary {
                 continue;
             }
-            let keys = if self.rebuild_part_measured(host, *index, part) {
+            let (keys, rows) = if self.rebuild_part_measured(host, *index, part) {
                 // A new line is measured only as the one line of a part without rows.
                 let new_line = part.borrow().draft;
-                Some(self.row_keys(&rec)?).filter(|k| !new_line || k.is_empty())
+                let (keys, rows) = self.rows_and_keys(&rec)?;
+                (Some(keys).filter(|k| !new_line || k.is_empty()), rows)
             } else {
-                None
+                (None, Vec::new())
             };
             let armed = {
                 let mut p = part.borrow_mut();
@@ -133,6 +163,7 @@ impl Session {
                 index: *index,
                 changes: self.store_changes(&rec),
                 keys,
+                rows,
                 standing: self.row_key(&rec)?,
                 database: self.store.change_counter(),
             });
@@ -140,12 +171,14 @@ impl Session {
         Ok(before)
     }
 
-    fn row_keys(&mut self, rec: &Rec) -> Result<Vec<Vec<Value>>, Signal> {
+    /// The rows of the view of `rec` and their primary keys.
+    #[allow(clippy::type_complexity)]
+    fn rows_and_keys(&mut self, rec: &Rec) -> Result<(Vec<Vec<Value>>, Vec<Vec<Value>>), Signal> {
         let used = self.ret_used;
         let rows = self.view_rows(rec, usize::MAX);
         self.ret_used = used;
-        let table = self.table(rec)?;
-        Ok(rows?.iter().map(|r| table.primary_key(r)).collect())
+        let (rows, table) = (rows?, self.table(rec)?);
+        Ok((rows.iter().map(|r| table.primary_key(r)).collect(), rows))
     }
 
     /// Whether the rebuild left the keys as the cells do: each row that stays keeps its key and place, and `Rec` stands on a
@@ -223,7 +256,7 @@ impl Session {
         }
         let rec = self.page_rec(part);
         let engine = self.engine();
-        let keys_after = self.row_keys(&rec)?;
+        let (keys_after, rows_after) = self.rows_and_keys(&rec)?;
         if !self.keys_as_measured(&rec, &b.standing, keys_before, &keys_after)? {
             return Ok(());
         }
@@ -242,18 +275,28 @@ impl Session {
             linked: page_of(&engine, host).controls[b.index]
                 .part_link
                 .as_ref()
-                .is_some_and(|l| !l.entries.is_empty()),
+                .is_some_and(|l| !l.entries.is_empty())
+                && !Self::field_linked(&engine, host, b.index),
             extended: !page_of(&engine, part).extensions.is_empty(),
             variable_run,
             host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
+            field_linked: Self::field_linked(&engine, host, b.index),
+            lookup: host.borrow().lookup_setting_value,
         };
         // More rows than one read of the client holds, from none: which further rows it reads was not settled.
         if keys_before.is_empty() && keys_after.len() > CLIENT_ROWS {
             return Ok(());
         }
         // The part may have left the shape during the OnValidate (an edit of its own).
-        if !shape.measured() || !self.rebuild_part_measured(host, b.index, part) {
+        // The cells of "PAG RF Tests" have one part standing on its first row, whose rows the OnValidate changed.
+        let refilled = shape.refilled()
+            && before.len() == 1
+            && host.borrow().parts.len() == 1
+            && host.borrow().hidden_parts.is_empty()
+            && keys_before.first().is_some_and(|k| Self::same_key(k, &b.standing))
+            && !(b.rows.len() == rows_after.len() && b.rows.iter().zip(&rows_after).all(|(x, y)| Self::same_key(x, y)));
+        if !(shape.measured() || refilled) || !self.rebuild_part_measured(host, b.index, part) {
             return Ok(());
         }
         // A further part was asked only on the Full card, whose rebuilt part is extended. The rebuilt part read first
@@ -268,7 +311,11 @@ impl Session {
         if !kept && keys_after.len() > 1 && !on_gone_or_first {
             return Ok(());
         }
-        assume(Assumption::PartRereadAfterHostVariableRebuild);
+        if refilled {
+            assume(Assumption::PartRefillRowsAfterHostValidate);
+        } else {
+            assume(Assumption::PartRereadAfterHostVariableRebuild);
+        }
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`).
         let stood_below = !keys_before.is_empty()
@@ -281,6 +328,12 @@ impl Session {
                 self.reread_rebuilt_part(part, stood_below, host.borrow().tree_calls.len())?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
+                }
+                // No cell of "PAG RF Tests" closes the host: the close keeps main's path.
+                if refilled {
+                    let mut p = part.borrow_mut();
+                    p.host_refill = HostRefill::None;
+                    p.reread_at_changes = None;
                 }
             // A further part only asked reads its rows again, up to one read of them, when it has rows and stands on the first,
             // unlinked, unextended and of the measured shape (`Many_TwentyRowFurtherPartAsked_ReadsTwentyRowsThenTheFirst`,
@@ -390,16 +443,25 @@ impl Session {
         let stored = self.has_source(host) && !self.page_rec(host).borrow().temporary;
         let variable = matches!(page_of(&engine, host).controls[idx].binding, ir::Binding::Var(_));
         let h = host.borrow();
+        // The Lookup() whose OnValidate runs is the last call (`*_Lookup_PartRows`); an earlier one was not measured.
+        let running = usize::from(
+            h.lookup_setting_value
+                && h.tree_calls
+                    .last()
+                    .is_some_and(|c| c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup)),
+        );
         let calls = super::pinned_shape::tree_calls_all_kept(&h)
-            && h.tree_calls.iter().all(|c| match (c.part, c.call) {
-                (None, TestCall::Write(_) | TestCall::Read) => true,
-                (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
-                (None, TestCall::Other(PageMethod::Invoke)) => true,
-                // An assertion on a value reads it (the issue's repro reads the part this way before the change).
-                (_, TestCall::Other(PageMethod::AssertEquals)) => true,
-                (_, TestCall::Other(m)) => Self::field_read(m),
-                _ => false,
-            });
+            && h.tree_calls[..h.tree_calls.len() - running]
+                .iter()
+                .all(|c| match (c.part, c.call) {
+                    (None, TestCall::Write(_) | TestCall::Read) => true,
+                    (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                    (None, TestCall::Other(PageMethod::Invoke)) => true,
+                    // An assertion on a value reads it (the issue's repro reads the part this way before the change).
+                    (_, TestCall::Other(PageMethod::AssertEquals)) => true,
+                    (_, TestCall::Other(m)) => Self::field_read(m),
+                    _ => false,
+                });
         // A host page extension's triggers and subscribers to the host were not measured (`host_curr` reads the page's own).
         card && stored
             && page_of(&engine, host).ext_triggers.is_empty()
@@ -439,6 +501,7 @@ impl Session {
             l.provider.is_none()
                 && l.view.is_none()
                 && (l.entries.is_empty()
+                    || Self::field_linked(&engine, host, part_idx)
                     || l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..)))
                         && !l.consts.is_empty()
                         && l.entries.iter().enumerate().all(|(n, e)| match e {
@@ -447,10 +510,8 @@ impl Session {
                             ir::LinkEntry::FieldFilter(..) => false,
                         }))
         });
-        let linked = page_of(&engine, host).controls[part_idx]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| !l.entries.is_empty());
+        let linked = control.part_link.as_ref().is_some_and(|l| !l.entries.is_empty())
+            && !Self::field_linked(&engine, host, part_idx);
         let object = part.borrow().object as usize;
         let page = page_of(&engine, part);
         let list_part = engine.object_facts[object]
@@ -489,6 +550,21 @@ impl Session {
         let parts = host.borrow().parts.clone();
         let extended = parts.iter().any(|(_, p)| !page_of(engine, p).extensions.is_empty());
         properties_within(engine, object, if extended { &FULL } else { &[] })
+    }
+
+    /// The part's SubPageLink has entries, each `PartField = field(HostField)`, and no Provider or SubPageView
+    /// ("PAG RF Linked Card").
+    fn field_linked(engine: &crate::Engine, host: &St, part_idx: usize) -> bool {
+        page_of(engine, host).controls[part_idx]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| {
+                l.provider.is_none()
+                    && l.view.is_none()
+                    && l.consts.is_empty()
+                    && !l.entries.is_empty()
+                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+            })
     }
 
     /// The part's properties are one of the two measured bundles: beside those that change no read, none for an unlinked
