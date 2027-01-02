@@ -270,7 +270,7 @@ impl Session {
             return false;
         }
         let objects = &self.engine.program.objects;
-        for(depth, (&object_at, call)) in self.frames.iter().zip(&self.call_stack).enumerate().rev() {
+        for (depth, (&object_at, call)) in self.frames.iter().zip(&self.call_stack).enumerate().rev() {
             let object = &objects[object_at];
             let routine = &object.routines[call.routine];
             let slots = table_slots(object, routine, table);

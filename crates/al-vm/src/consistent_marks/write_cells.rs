@@ -35,7 +35,8 @@ impl WriteCells {
     /// Every use was one the cells run, and none was made by a variable that set one of `marks` later: the variable that
     /// marks in the cells ("GWM GL Post".Mark) runs nothing but `Consistent`.
     pub(crate) fn only(&self, marks: &[ConsistentMark]) -> bool {
-        let marker_used = |m: &ConsistentMark| m.markers().any(|at| self.users.contains_key(&(at as usize)));        !self.outside && !marks.iter().any(marker_used)
+        let marker_used = |m: &ConsistentMark| m.markers().any(|at| self.users.contains_key(&(at as usize)));
+        !self.outside && !marks.iter().any(marker_used)
     }
 }
 
@@ -130,8 +131,14 @@ mod tests {
     fn only_the_method_shapes_of_the_write_cells_are_served() {
         let (field, yes, no) = (Value::Integer(2), Value::Boolean(true), Value::Boolean(false));
         assert!(cell_method(RecordOp::ModifyAll, &[field.clone(), field.clone()]));
-        assert!(cell_method(RecordOp::ModifyAll, &[field.clone(), field.clone(), yes.clone()]));
-        assert!(!cell_method(RecordOp::ModifyAll, &[field.clone(), field.clone(), no.clone()]));
+        assert!(cell_method(
+            RecordOp::ModifyAll,
+            &[field.clone(), field.clone(), yes.clone()]
+        ));
+        assert!(!cell_method(
+            RecordOp::ModifyAll,
+            &[field.clone(), field.clone(), no.clone()]
+        ));
         assert!(cell_method(RecordOp::DeleteAll, &[]));
         assert!(cell_method(RecordOp::DeleteAll, &[yes.clone()]));
         assert!(!cell_method(RecordOp::DeleteAll, &[no]));
