@@ -254,6 +254,10 @@ pub enum Gate {
     /// case 0451). The conversion matrix holds its BigInteger and Enum pairs back the same way (types/operators-expressions/,
     /// Y31ConvCd.al, Y31ConvCmp.al, Y31ConvCv.al, Y31ConvSus.al). Not consumed yet.
     BigIntegerToEnumVariableFrom29,
+    /// From BC 29 AllObjWithCaption holds the full name in "Object Caption" of an enum kind, and an interface has a row in
+    /// AllObj and in AllObjWithCaption (corpus PR 3162, open). Consumed by `al-vm` platform/object_names.rs, on assumption
+    /// `long-object-name`.
+    ObjectCaptionFullAndInterfaceRowsFrom29,
     /// `Base64Convert.FromBase64` of text that is not Base64 raises from BC 28 (corpus:"PV Base64 Probe", corpus bump 9).
     /// Not consumed yet.
     FromBase64InvalidTextRaises,
@@ -540,6 +544,7 @@ impl Gate {
         Gate::IsolatedStorageIsolationLevelOverloadsFrom29,
         Gate::RecordIsDirtyFrom29,
         Gate::BigIntegerToEnumVariableFrom29,
+        Gate::ObjectCaptionFullAndInterfaceRowsFrom29,
         Gate::FromBase64InvalidTextRaises,
         Gate::MediaExportFirstBytesProbedFrom29,
         Gate::PlatformMetadataColumnsFrom29,
@@ -580,6 +585,7 @@ impl Gate {
             | Gate::ReportLayoutSelectionPartNamesFrom29
             | Gate::ReportPartNamePropertiesFrom29
             | Gate::BigIntegerToEnumVariableFrom29
+            | Gate::ObjectCaptionFullAndInterfaceRowsFrom29
             | Gate::MediaExportFirstBytesProbedFrom29
             | Gate::PlatformMetadataColumnsFrom29
             | Gate::InterfaceListCodeunitFrom29
@@ -717,6 +723,10 @@ impl Gate {
             Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
                 r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
             )],
+            Gate::ObjectCaptionFullAndInterfaceRowsFrom29 => &[
+                Evidence(r#"corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames"#),
+                Evidence(r#"corpus-pr3162:"Test Long Object Names"/ControlAddInAndInterfaceHaveNoRow"#),
+            ],
             Gate::BigIntegerToEnumVariableFrom29 => &[
                 Evidence(r#"corpus:"LT Y31 Cd Enum"/Enum_BigInteger"#),
                 Evidence(r#"corpus:"LT Y31 Cd Enum"/Try2"#),
