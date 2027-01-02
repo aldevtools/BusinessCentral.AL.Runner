@@ -19,7 +19,7 @@ pub(crate) fn field_number(name: &str) -> Option<u32> {
 }
 
 /// A name of a user-name system FlowField (2000000005 to 2000000008): its name or `Field<n>`.
-fn user_name_field(name: &str) -> bool {
+pub(crate) fn user_name_field(name: &str) -> bool {
     let name = name.trim().trim_matches('"');
     (2_000_000_005..=2_000_000_008).any(|no| {
         field_number(name) == Some(no)

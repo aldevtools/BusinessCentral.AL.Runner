@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Neighbors malformed SetView">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 3325720834 - Field 1936001480 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Supplier</source>
+          <target>Lieferant</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table SVM Names Row - Field Vendor - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
