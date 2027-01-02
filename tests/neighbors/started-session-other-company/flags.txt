@@ -1,6 +1,0 @@
-# Two companies: the sessions start in the second one.
---companies
-CRONUS International Ltd.,NB Other Co
-# Runner 130450 with each codeunit its required isolation: only Disabled starts a session, from the 28 series on.
---isolation
-required

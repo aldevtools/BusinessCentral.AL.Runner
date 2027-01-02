@@ -1,5 +1,0 @@
-# key	entry
-PFR Tests::DocumentHost_AsksForward	ASSUMED onopenpage-first-row-find-forward (corpus PR 2107)
-PFR Tests::ListPlusHost_AsksForward	ASSUMED onopenpage-first-row-find-forward (corpus PR 2107)
-PFR Tests::CardUpdateHost_AsksForward	ASSUMED onopenpage-first-row-find-forward (corpus PR 2072)
-PFR Tests::DocumentCurrRecordPart_AsksForward	ASSUMED onopenpage-first-row-find-forward (corpus PR 2151)

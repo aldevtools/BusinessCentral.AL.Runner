@@ -577,6 +577,14 @@ impl Session {
 }
 
 impl crate::TxState {
+    /// The transaction state of the first session over a database whose row version is `committed_row_version`.
+    pub(crate) fn of_first_session(committed_row_version: i64) -> crate::TxState {
+        crate::TxState {
+            committed_row_version,
+            ..crate::TxState::fresh()
+        }
+    }
+
     /// The transaction state a session started from `self` begins with: nothing open, the database's row version, and a
     /// transaction count of its own. `ended` never starts at 0 again, so that a record variable that was given an isolation
     /// level before (`ReadIsolation::assigned_in`) does not count as assigned in the new transaction.

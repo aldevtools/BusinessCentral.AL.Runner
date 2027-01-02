@@ -63,6 +63,8 @@ pub(crate) enum Asked {
     TemporaryHolder,
     /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
     TemporaryCall,
+    /// A filter of a stored record read by the AL call `Count` or `FindFirst` (`Session::temporary_filter_asked`).
+    StoredFilter,
     /// A lookup of the current key, for a walk of the rows: read without permission (`Session::lookup_walk_asked`).
     KeyWalk,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.

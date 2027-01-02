@@ -586,6 +586,7 @@ impl Session {
     /// currency code, and 2, 4 and 5 without an expression are pinned by corpus:"LT SA UA Tests"
     /// (1 and 4 amounts, 2 and 5 unit amounts). The lowering sends only those shapes here.
     pub(crate) fn auto_format_field_places_of(&mut self, record: &Value, field_no: usize) -> Result<String, Signal> {
+        self.auto_format_procedure_returned = None;
         let Value::Record(rec) = record else {
             return unsupported("Format of an AutoFormat field of something that is no record");
         };
@@ -644,12 +645,16 @@ impl Session {
             let code = text[1..text.len() - 1].replace("''", "'");
             // Types 4 and 5 with a code that is no currency take the places of an amount and a unit amount: `GBP` gives
             // `1,234.57` and `1,234.56789` (format-evaluate/AxFillerBuilderAutoFormat.al:193-260). A currency that
-            // exists is not pinned for them.
+            // exists gives type 4 its amount places (assumption `decimal-field-places-source`); for type 5, and under a
+            // format region, it is not pinned.
             if matches!(kind.as_str(), "4" | "5") && self.currency_row_exists(&code)? {
-                return unsupported(format!(
-                    "Format of field {} with AutoFormatType {kind} and the existing currency `{code}` (not pinned)",
-                    f.name
-                ));
+                if kind == "5" || al_builtins::format::region_set(self) {
+                    return unsupported(format!(
+                        "Format of field {} with AutoFormatType {kind} and the existing currency `{code}` (not pinned)",
+                        f.name
+                    ));
+                }
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DecimalFieldPlacesSource);
             }
             let (min, max) = self.auto_format_places(&kind, &code)?;
             return Ok(format!("{min}:{max}"));
@@ -682,7 +687,10 @@ impl Session {
         } else {
             Rc::new(RefCell::new(rec.borrow().working_copy()))
         };
-        let expr = match self.call_on_record(object, routine, on, None, Vec::new())?.0 {
+        let called = self.call_on_record(object, routine, on, None, Vec::new());
+        // Set after the call: a `Format` inside the procedure leaves its own answer here.
+        self.auto_format_procedure_returned = Some(called.is_ok());
+        let expr = match called?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),
             other => {
                 return unsupported(format!(
@@ -1096,7 +1104,7 @@ impl Session {
         // (corpus:"AFT Expression Timing Tests", WorkingCaptionClass_OpensAndReadsItsCaption).
         let class = match ctl.prop("captionclass") {
             Some(ir::PropVal::Lit(c)) => Some(unquote(c)),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(routine) => match self.expression_prop_value(st, idx, "captionclass", routine)? {
                 Some(v) => {
                     Self::refuse_rendered_caption_class(&v)?;
                     match v {
@@ -1259,7 +1267,7 @@ impl Session {
             let Some(routine @ (ir::PropVal::Routine(_) | ir::PropVal::Ext(..))) = c.prop("captionclass") else {
                 continue;
             };
-            let v = self.prop_routine_value(st, idx, routine)?;
+            let v = self.expression_prop_value(st, idx, "captionclass", routine)?;
             if let Some(v) = &v {
                 Self::refuse_rendered_caption_class(v)?;
             }
