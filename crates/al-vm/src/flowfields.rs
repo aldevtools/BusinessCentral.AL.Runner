@@ -504,7 +504,7 @@ impl Session {
         if self.permission_checks() {
             self.permission_gate_flowfield(rec, calc.table, &[])?;
         }
-        let cx = self.cx_for(rec, &src_t)?;
+        let cx = self.flowfield_source_cx(rec, &src_t)?;
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
         self.store
             .exists(&cx, &src_t, &filters)
@@ -575,12 +575,13 @@ impl Session {
         self.group1_table_read(src_t.object)?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
-        self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;
+        let company = self.flowfield_source_company(rec, &src_t);
+        self.note_indirect_read_of_queue(calc.table, company.as_deref(), true, "a FlowField read")?;
         // ADR-062: a FlowField reads its source table indirectly (corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock).
         if self.permission_checks() {
             self.permission_gate_flowfield(rec, calc.table, stack)?;
         }
-        let cx = self.cx_for(rec, &src_t)?;
+        let cx = self.flowfield_source_cx(rec, &src_t)?;
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
         let src_fields = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let (stored, flow): (Vec<FieldFilter>, Vec<FieldFilter>) = filters
@@ -588,7 +589,6 @@ impl Session {
             .cloned()
             .partition(|c| src_fields[c.field].stored || src_fields[c.field].flow_filter);
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
-        let company = rec.borrow().company.clone();
         let hidden = self.hide_queued_in_view(&[(&src_t, company, cx.clone())], "a FlowField read")?;
         let tally = if flow.is_empty() {
             self.tally_stored(&cx, &src_t, &filters, calc)
@@ -688,7 +688,7 @@ impl Session {
             {
                 let mut p = probe.borrow_mut();
                 p.fields = row.clone().into();
-                p.company = rec.borrow().company.clone();
+                p.company = self.flowfield_source_company(rec, src_t);
             }
             let mut pass = true;
             for c in flow {

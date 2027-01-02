@@ -2832,7 +2832,9 @@ pub(crate) fn keep_temp_table(old: &Value, new: &Value) {
         (Value::Record(old), Value::Record(new)) => {
             let id = old.borrow().temp_id.clone();
             if id.is_some() && old.borrow().temporary {
-                new.borrow_mut().temp_id = id;
+                let mut new = new.borrow_mut();
+                new.temp_id = id;
+                new.clear_temporary_company();
             }
         }
         (Value::Array(old), Value::Array(new)) => {

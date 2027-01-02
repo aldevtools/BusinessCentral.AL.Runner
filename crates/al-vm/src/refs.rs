@@ -1612,6 +1612,7 @@ impl Session {
         self.copied_crm_record_check(rec)?;
         let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
+        copy.temporary_copy_company();
         Ok(handle(
             "RecordRef",
             LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
@@ -2721,6 +2722,7 @@ pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) 
     }
     s.by_value_view_into_ref(src);
     let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
+    copy.temporary_copy_company();
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(VersionVia::GetTable);

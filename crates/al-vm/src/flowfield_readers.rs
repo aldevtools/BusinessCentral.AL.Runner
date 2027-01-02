@@ -226,7 +226,7 @@ impl Session {
         if source.fields[at].ty != *ty || !source.fields[at].stored {
             return Ok(None);
         }
-        let cx = self.cx_for(rec, &source)?;
+        let cx = self.flowfield_source_cx(rec, &source)?;
         self.store
             .exists(&cx, &source, &[FieldFilter::new(at, expr, 0)])
             .map(Some)

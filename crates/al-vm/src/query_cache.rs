@@ -809,6 +809,7 @@ impl Session {
             (!temp || shape == Shape::CalcFields)
                 && !r.crm
                 && r.company.is_none()
+                && r.temp_id.as_ref().is_none_or(|id| id.source_company().is_none())
                 && !r.change_company_called
                 && r.key == 0
                 && r.adhoc.is_none()
