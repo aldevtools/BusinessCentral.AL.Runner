@@ -9,10 +9,14 @@
 //! controls at its first repeated read (`part_window_read_starts`). Only on the pinned pages
 //! (`FIND_PAGES`, `find_list_part`) after the pinned calls of each rule (`find_part_calls`). Entry
 //! points: `find_list_part`, `find_part_calls`, `part_window_read_starts`, `open_read_steps_back`.
+//!
+//! Also the unlinked ListPart on a Card or Document page that the test filters on an OpenEdit page (al-runner issue 12840):
+//! `card_part_filter_lands_at_start`, `card_find_part`.
 
-use super::pinned_shape::{PartStep, PinnedPart, TestCall};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall, props_in};
 use super::*;
 use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
 
 /// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
 /// host whose only trigger is OnAfterGetRecord (:278), with fields of Rec and several parts (:261..:270); a ListPart with
@@ -38,10 +42,38 @@ const FIND_PAGES: PinnedPart = PinnedPart {
     unlinked: true,
     card_part: false,
     view_filter: false,
+    source_view_filter: false,
     sibling_parts: true,
     user_filter: true,
     host_temporary: false,
     part_temporary: false,
+};
+
+/// The pages of corpus PR 3216 (PartClearFilterFirst.al), see `card_find_part`, which sets the host's type and whether the
+/// part's Rec is temporary (both measured).
+const CARD_FIND_PAGES: PinnedPart = PinnedPart {
+    host_type: ir::PageType::Card,
+    host_triggers: &[],
+    part_triggers: &[
+        "onopenpage",
+        "onfindrecord",
+        "onnextrecord",
+        "onaftergetrecord",
+        "onaftergetcurrrecord",
+    ],
+    part_properties: &["sourcetabletemporary", "sourcetableview"],
+    part_variable_controls: false,
+    part_variable_validate: false,
+    part_field_validate_update: false,
+    part_expression_controls: false,
+    unlinked: true,
+    card_part: false,
+    view_filter: false,
+    source_view_filter: true,
+    sibling_parts: false,
+    user_filter: true,
+    host_temporary: false,
+    part_temporary: true,
 };
 
 /// The rule that asks `Session::find_part_calls`.
@@ -147,6 +179,217 @@ impl Session {
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
             && self.unextended_unsubscribed(&host)
             && self.unextended_unsubscribed(st)
+    }
+
+    /// A `Filter.SetFilter` of the test on the part of `card_find_part`, or on that part page opened as the page itself
+    /// (`card_find_page`), reads it again from the start of its view, OnFindRecord(`-`) and no step back, whatever row it
+    /// stood on: Business Central does not keep that row (al-runner issue 12840; assumption
+    /// testfilter-card-part-lands-at-start, corpus PR 3216 `TP PCF Part Clear Filter Tests` and corpus PR 3266
+    /// `TP PCF Filter History Tests`). `before` is the number of group 0 filters before the change. Measured, each into a
+    /// view that holds a row:
+    /// - the first call on the page sets its only filter, dropping the row or keeping it
+    ///   (Find_ClearedFilter_ReadShowsFirstRow); keeping the row, or from a later row, on the part of
+    ///   `card_keeping_row_part` alone (Find_FilteredToFirstRow_ClearedFilter_ReadsFromStart, Middle_KeepingFilter_ReadShowsBike);
+    /// - after that one, served, and a `First()`, the only filter is taken off (Find_ClearedFilter_FirstIsFirstRow and its
+    ///   siblings); on the part of `card_keeping_row_part` also without the `First()`, or with a `SetValue` after it
+    ///   (Find_SetValueUnderFilter_ClearedFilter_FirstIsFirstRow);
+    /// - after that one and a `First()`, the filter is set again, the same text too, on the part of `card_keeping_row_part`
+    ///   (Find_FilterChangedKeepingRow_ReadShowsFirstRow, Find_SameFilterAgain_ReadShowsWasher).
+    ///
+    /// Anything else, a filter that page code set in group 0 too, keeps `=><`.
+    pub(super) fn card_part_filter_lands_at_start(&mut self, st: &St, before: usize) -> Result<bool, Signal> {
+        use PageMethod as M;
+        use TestCall::{Other, Page, Write};
+        const FILTER: TestCall = Other(M::SetFilter);
+        const FIRST: TestCall = Page(M::First);
+        let after = self
+            .page_rec(st)
+            .borrow()
+            .filters
+            .iter()
+            .filter(|f| f.group == 0)
+            .count();
+        let part = st.borrow().host.is_some();
+        let Some(calls) = Self::card_filter_calls(st) else {
+            return Ok(false);
+        };
+        let first_filter = matches!(&calls[..], [FILTER]);
+        // `[FILTER, FIRST, FILTER]` is measured on every part; the other two histories only on the Find part's shape.
+        let every_part = matches!(&calls[..], [FILTER, FIRST, FILTER]);
+        let find_part_only = part && matches!(&calls[..], [FILTER, FILTER] | [FILTER, FIRST, Write(_), FILTER]);
+        let admitted = first_filter || every_part || find_part_only;
+        let page_ok = if part {
+            self.card_find_part(st)?
+        } else {
+            self.card_find_page(st)?
+        };
+        if !(admitted && page_ok) || self.first_view_row_key(st)?.is_none() {
+            return Ok(false);
+        }
+        // A later filter is measured only after a first one that this rule served.
+        if !first_filter && (!st.borrow().card_filter_landing || (find_part_only && !self.card_keeping_row_part(st))) {
+            return Ok(false);
+        }
+        Ok(match (first_filter, before, after) {
+            // A kept row, and a start on a later row, are measured on the part of `card_keeping_row_part` alone.
+            (true, 0, 1) => self.card_keeping_row_part(st) || self.filter_dropped_the_first_row(st)?,
+            (false, 1, 0) => true,
+            (false, 1, 1) => part && every_part && self.card_keeping_row_part(st),
+            _ => false,
+        })
+    }
+
+    /// Whether the part stands on the row that was first before the test's filter, and the filter left that row out.
+    fn filter_dropped_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        if self.row_in_view(&rec, &key)?.is_some() {
+            return Ok(false);
+        }
+        let mut unfiltered = rec.borrow().working_copy();
+        unfiltered.filters.retain(|f| f.group != 0);
+        let probe = Rc::new(RefCell::new(unfiltered));
+        self.ret_used = true;
+        match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
+            Value::Boolean(true) => Ok(Self::same_key(&self.row_key(&probe)?, &key)),
+            _ => Ok(false),
+        }
+    }
+
+    /// The test's calls that tell the history of `card_part_filter_lands_at_start`, the running one last, reads left out: on a
+    /// part the calls on that part alone (`None` after a call on the host or on another part), on a page opened as itself its
+    /// own calls without the open.
+    pub(super) fn card_filter_calls(st: &St) -> Option<Vec<TestCall>> {
+        if st.borrow().host.is_none() {
+            return super::pinned_shape::test_moves(&st.borrow());
+        }
+        Self::part_steps_past_reads(st)?
+            .into_iter()
+            .map(|step| match step {
+                PartStep::Own(call) => Some(call),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The shape of the part of `TP PCF Find Host`, among the parts `card_find_part` admits.
+    fn card_keeping_row_part(&self, st: &St) -> bool {
+        let (host, _) = Self::tree_root(st);
+        let object = host.borrow().object as usize;
+        self.engine().object_facts[object].page_type == Some(ir::PageType::Card)
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+            && !self.declares(st, "onaftergetrecord")
+            && self.page_rec(st).borrow().temporary
+            && self.view_filters_rows(st)
+    }
+
+    /// An unlinked ListPart with OnFindRecord or OnNextRecord, alone on a Card or Document page that has no source table and
+    /// no trigger, opened with OpenEdit by the test, in its primary key, ascending: the parts of corpus PR 3216
+    /// (`TP PCF Part Clear Filter Tests`, `CARD_FIND_PAGES`) and corpus PR 3266 (`TP PCF Filter History Tests`). A Document
+    /// host and a stored table are each measured with the part of `TP PCF Find Host` alone. The part control sets no property but ApplicationArea, its
+    /// controls none but ApplicationArea and Editable. Any other page keeps main's path.
+    pub(super) fn card_find_part(&self, st: &St) -> Result<bool, Signal> {
+        let [find, next, agr, agcr] = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .map(|t| self.declares(st, t));
+        // The row triggers were measured as a pair, beside both other triggers.
+        if Self::part_host_opened(st) != Some((true, PageMode::Edit, false, false))
+            || !(find || next)
+            || agr != agcr
+            || (agr && !(find && next))
+            || !self.card_part_properties_are_plain(st)
+        {
+            return Ok(false);
+        }
+        let (host, _) = Self::tree_root(st);
+        let (plain_order, part_temporary) = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            (r.key == 0 && r.ascending, r.temporary)
+        };
+        if !plain_order || self.has_source(&host) {
+            return Ok(false);
+        }
+        let find_shape = find && next && !agr && self.view_filters_rows(st);
+        for host_type in [ir::PageType::Card, ir::PageType::Document] {
+            let document = host_type == ir::PageType::Document;
+            if ((document || !part_temporary) && !find_shape) || (document && !part_temporary) {
+                continue;
+            }
+            let pin = PinnedPart {
+                host_type,
+                part_temporary,
+                ..CARD_FIND_PAGES
+            };
+            if self.part_pages_are(st, &pin)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The part page of `TP PCF Find Host` opened as the page itself with OpenEdit by the test
+    /// (PageItself_ClearedFilter_ReadShowsFirstRow, PageItself_ClearedFilter_FirstIsFirstRow): a ListPart with OnFindRecord
+    /// and OnNextRecord and no row trigger, a view with a `where`, over a temporary table, in its primary key, ascending.
+    fn card_find_page(&self, st: &St) -> Result<bool, Signal> {
+        let opened = {
+            let s = st.borrow();
+            s.open && s.opened_by_test && s.mode == PageMode::Edit && !s.modal && !s.lookup
+        };
+        let plain_order = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            r.key == 0 && r.ascending && r.temporary
+        };
+        let object = st.borrow().object as usize;
+        let list_part = self.engine().object_facts[object].page_type == Some(ir::PageType::Other("listpart".into()));
+        let plain_rec = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            !r.marked_only
+                && r.filters
+                    .iter()
+                    .all(|f| f.group == 0 || f.group == super::filter_enum::VIEW_GROUP)
+        };
+        Ok(opened
+            && plain_order
+            && plain_rec
+            && self.unextended_table(st)?
+            && list_part
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+            && !self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.view_filters_rows(st)
+            && self.page_declares_within(st, CARD_FIND_PAGES.part_triggers, CARD_FIND_PAGES.part_properties)
+            && page_of(&self.engine(), st).controls.iter().all(|c| {
+                let plain = match c.kind {
+                    ir::ControlKind::Repeater => true,
+                    ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
+                    _ => false,
+                };
+                plain && props_in(&c.props, &["applicationarea", "editable"])
+            }))
+    }
+
+    /// Whether the part control sets no property but ApplicationArea, and the controls of the part page none but
+    /// ApplicationArea and Editable: what the parts of `TP PCF Part Clear Filter Tests` set.
+    fn card_part_properties_are_plain(&self, st: &St) -> bool {
+        let (host, Some(idx)) = Self::tree_root(st) else {
+            return false;
+        };
+        let engine = self.engine();
+        let control = &page_of(&engine, &host).controls[idx];
+        props_in(&control.props, &["applicationarea"])
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .all(|c| props_in(&c.props, &["applicationarea", "editable"]))
     }
 
     /// `find_list_part` with a TestPart filter on the part (filter group 0, `filter.rs`): the open read after a host move then
