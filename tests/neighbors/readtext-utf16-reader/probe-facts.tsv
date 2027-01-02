@@ -37,11 +37,15 @@ character at the end	cut off	NOT MEASURED a character cut off at the end of the 
 variable history	stream after stream	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 variable history	Clear	corpus-pr3271:"LT ISR Tests"/ClearOfTheVariable
 variable history	assignment	corpus-pr3271:"LT ISR Tests"/AssignmentToAnotherVariable
-variable history	ClearAll	NOT MEASURED in a corpus case: a standalone probe on a 28 series tier shows the decoder is kept (issue 12981); the runner keeps main's answer
+variable history	ClearAll	NOT MEASURED in a corpus case: a standalone probe on a 28 series tier shows that globals can share a decoder after ClearAll (issue 12981); a codeunit with ClearAll keeps the answer of main
 stream moved by a call	no	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 stream moved by a call	ResetPosition or Position	NOT MEASURED InStream.Position or ResetPosition before the read
-variable scope	local	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
-variable scope	global	corpus-pr3271:"LT ISR Tests"/GlobalVariable_2_CreatesUtf16
+variable scope	local of a codeunit procedure	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+variable scope	local of a trigger or of another object kind	NOT MEASURED an InStream local of a trigger, a page, a table or a report
+variable scope	only global of a test codeunit without ClearAll	corpus-pr3271:"LT ISR Tests"/GlobalVariable_2_CreatesUtf16
+variable scope	several globals	NOT MEASURED two InStream globals of one codeunit (issue 12981)
+variable scope	array element	NOT MEASURED an element of an InStream array (issue 12981)
+variable scope	global of a held or SingleInstance codeunit	NOT MEASURED an InStream global of a codeunit variable or of a SingleInstance codeunit (issue 12981)
 variable scope	parameter	corpus-pr3271:"LT ISR Tests"/Parameters
 record of the Blob	database	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 record of the Blob	temporary	corpus-pr3271:"LT ISR Tests"/TemporaryRecordBlob

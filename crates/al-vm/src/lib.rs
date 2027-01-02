@@ -2559,8 +2559,8 @@ impl Session {
                 let v = self.slot_default(s);
                 if blob_transfer::measured_local(engine.program.objects[object].kind, r, i) {
                     blob_transfer::new_variable(&v, self.commits, &mut self.blob_sources);
+                    self.stream_variables.declared(&v);
                 }
-                self.stream_variables.declared(&v, r, i);
                 locals.push(v);
             }
         }

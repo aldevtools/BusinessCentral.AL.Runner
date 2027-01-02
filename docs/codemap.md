@@ -231,6 +231,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `lib.rs`: Engine and Session, construction…
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
+- `stream_variables.rs`: InStream variables whose kept decoder is followed. Entry: `StreamVariables::follows`.
 - `bulk_setup_ask.rs`: Setup ask of the first ModifyAll or DeleteAll. Entry: `Session::bulk_setup_asked`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
 - `table_keys.rs`: table keys and numbers. Entry: `TableKeys::of`.

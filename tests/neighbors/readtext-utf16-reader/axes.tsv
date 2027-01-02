@@ -1,4 +1,4 @@
-# gate: al-builtins/src/stream_text_reader.rs, InState::measured, followed, kept_decoder, lift_switch_refusal, carried
+# gate: al-builtins/src/stream_text_reader.rs, InState::measured, followed, kept_decoder, lift_switch_refusal, carried; al-vm/src/stream_variables.rs, declared, follow_global_stream; al-vm/src/blob_transfer.rs, measured_local
 read method	cells	ReadText|ReadText of one character|Read into Text|Read into Text with a maximum|BigText.Read|first Read into Code
 new encoding	cells	UTF8|UTF16
 kept encoding	cells	UTF8|UTF16
@@ -16,6 +16,6 @@ switched read into a Code	cells	no
 switched UTF16 read start	cells	not between surrogate halves
 earlier stream moved after its read	rule
 switched Read into Text, bytes under the kept decoder	cells	UTF8
-variable scope	rule
+variable scope	cells	local of a codeunit procedure|parameter|only global of a test codeunit without ClearAll
 record of the Blob	rule
 read errors	rule

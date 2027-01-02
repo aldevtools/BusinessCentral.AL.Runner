@@ -1,9 +1,44 @@
-// InStream globals whose kept decoder the runner does not follow: each test has main's answer on both sides. The bytes are
-// 65 CC 81 78: UTF-8 reads 101 769 120, UTF-16 reads 52325 30849.
-codeunit 78622 "KD Store"
+// InStream globals, and locals of triggers and tables, whose kept decoder the runner does not follow: each test has main's
+// answer on both sides. The bytes are 65 CC 81 78: UTF-8 reads 101 769 120, UTF-16 reads 52325 30849.
+tableextension 78624 "KD Blob Ext" extends "KD Blob"
 {
+    procedure Utf16ThenUtf8() Res: Text
     var
         In: InStream;
+    begin
+        Data.CreateInStream(In, TextEncoding::UTF16);
+        In.ReadText(Res);
+        CalcFields(Data);
+        Data.CreateInStream(In, TextEncoding::UTF8);
+        In.ReadText(Res);
+    end;
+}
+
+codeunit 78622 "KD Store"
+{
+    trigger OnRun()
+    var
+        Blob: Record "KD Blob";
+        Local: InStream;
+    begin
+        Blob.Get(1);
+        Blob.CalcFields(Data);
+        Blob.Data.CreateInStream(Local, TextEncoding::UTF16);
+        Local.ReadText(LastText);
+        Blob.Get(1);
+        Blob.CalcFields(Data);
+        Blob.Data.CreateInStream(Local, TextEncoding::UTF8);
+        Local.ReadText(LastText);
+    end;
+
+    var
+        In: InStream;
+        LastText: Text;
+
+    procedure Last(): Text
+    begin
+        exit(LastText);
+    end;
 
     procedure Read(Utf16: Boolean): Text
     var
@@ -70,6 +105,27 @@ codeunit 78623 "KD Global Tests"
         ClearAll();
         Same('52325 30849 ', Codes(Shared.Read(true)));
         Same('101 769 120 ', Codes(Shared.Read(false)));
+    end;
+
+    [Test]
+    procedure Main_LocalOfATrigger()
+    var
+        Runs: Codeunit "KD Store";
+    begin
+        Save();
+        Runs.Run();
+        Same('101 769 120 ', Codes(Runs.Last()));
+    end;
+
+    [Test]
+    procedure Main_LocalOfATableProcedure()
+    var
+        Blob: Record "KD Blob";
+    begin
+        Save();
+        Blob.Get(1);
+        Blob.CalcFields(Data);
+        Same('101 769 120 ', Codes(Blob.Utf16ThenUtf8()));
     end;
 
     [Test]
