@@ -6,4 +6,5 @@ other write	cells	Modify by another variable|Modify by a RecordRef made from B|R
 write of B	rule
 OnRename trigger	cells	no
 temporary table between	rule
-load fields	cells	all|N only, N changed, Modify
+load fields	cells	all|all, then SetLoadFields or AddLoadFields
+transfer of the buffer	cells	assignment back|Copy|RecordRef SetTable|RecordRef.Duplicate|TransferFields into a variable that read the row|TransferFields into a variable that read another row|Init after the unchanged Modify
