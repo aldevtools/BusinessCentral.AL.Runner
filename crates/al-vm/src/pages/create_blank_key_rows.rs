@@ -113,7 +113,7 @@ impl Session {
         self.leave_create(host, false)
     }
 
-    /// The test uses a part of the unsaved `host`: any call but a read (`part_read`). Every measured cell of such a call is on a
+    /// The test uses a part of `host`, unsaved or, for a write, stored: any call but a read (`part_read`). Every measured cell of such a call is on a
     /// page whose parts are all lists (corpus-pr3192:"RPM Create Part Other Calls", corpus-pr3214:"RPM Create Part Typed Later").
     /// On a page that also has another part the host is from this call on no page of a Create action, so a CardPart write that
     /// follows finds the rows, the line and the host any other new host has. Not after a step such a host refuses: the page

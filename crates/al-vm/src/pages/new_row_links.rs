@@ -140,6 +140,10 @@ impl Session {
         }
         let text_link = writes && self.links_text_key(host, control, child)?;
         if !unsaved_host(&host.borrow()) {
+            // The moves on a stored host are measured beside a CardPart too (corpus-pr3192:"RPM Create Part Insert"), a write is not.
+            if writes && self.leave_create_at_part_use(host, m, writes, stores)? {
+                return Ok(false);
+            }
             // A call passed on answers as any other part; a FactBox call kept here does too, unless the host holds an edit
             // that a part call would save.
             flag(!stores && host.borrow().dirty);
