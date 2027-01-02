@@ -1,0 +1,18 @@
+{
+  "id": "100920a0-0000-4000-8000-0000000000a1",
+  "name": "Neighbors 10092 One char field events",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 54930, "to": 54949 }],
+  "dependencies": [
+    {
+      "id": "100920a0-0000-4000-8000-0000000000c1",
+      "name": "NB92 Base App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    }
+  ]
+}

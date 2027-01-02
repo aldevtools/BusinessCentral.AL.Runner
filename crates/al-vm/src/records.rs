@@ -871,8 +871,21 @@ impl Session {
 
     /// Whether `event` of table `t` would reach a subscriber now (static ones, and
     /// manual ones with a bound instance).
+    ///
+    /// BC raises no OnBeforeValidateEvent and no OnAfterValidateEvent for a table field whose name has one character,
+    /// so no subscriber hears them (assumption `one-char-field-validate-events`). The length is counted in UTF-16 code
+    /// units, as .NET does: a name of one character outside that plane has no cell and keeps raising the events.
     pub(crate) fn listened(&mut self, t: &TableDef, event: &str, element: Option<&str>) -> Result<bool, Signal> {
-        self.has_listeners(t.object as usize, event, element)
+        let unraised = matches!(event, "onbeforevalidateevent" | "onaftervalidateevent")
+            && element.is_some_and(|name| name.encode_utf16().count() == 1);
+        if !unraised {
+            return self.has_listeners(t.object as usize, event, element);
+        }
+        // Only a test with a subscriber for the field reads a different result: it is the flagged one.
+        if !matches!(self.has_listeners(t.object as usize, event, element), Ok(false)) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OneCharFieldValidateEvents);
+        }
+        Ok(false)
     }
 
     /// A record handle holding `fields` and otherwise `rec`'s state: an `xRec`.

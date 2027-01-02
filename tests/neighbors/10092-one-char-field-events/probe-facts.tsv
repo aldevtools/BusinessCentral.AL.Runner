@@ -1,0 +1,24 @@
+# axis	value	cell
+field name length	1	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+field name length	2	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+event	OnBeforeValidateEvent	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+event	OnAfterValidateEvent	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+field type	Integer	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+field type	Code	corpus-pr3298:"VE One Char Name Tests"/Validate_ExtensionFieldOfOneCharacter_RaisesNoEvents
+field declared in	table	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+field declared in	table extension of the same app	corpus-pr3298:"VE One Char Name Tests"/Validate_ExtensionFieldOfOneCharacter_RaisesNoEvents
+field declared in	table extension of another app's table	corpus-pr3308:"VE One Char Other App Tests"/Validate_OneCharacterFieldOfAnotherAppsTable_RaisesNoEvents
+name character	letter	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+name character	underscore	corpus-pr3298:"VE One Char Name Tests"/Validate_UnderscoreFieldName_RaisesNoEvents
+name character	non-ASCII	corpus-pr3308:"VE One Char Other App Tests"/Validate_OneCharacterNameOutsideAscii_RaisesNoEvents
+route	Validate with a value	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+route	FieldRef.Validate with a value	corpus-pr3298:"VE One Char Name Tests"/FieldRefValidate_FieldOfOneCharacter_RaisesNoEvents
+route	TestPage SetValue	corpus-pr3298:"VE One Char Name Tests"/TestPageSetValue_FieldOfOneCharacter_RaisesNoEvents
+route	Validate and FieldRef.Validate without a value	corpus-pr3308:"VE One Char Other App Tests"/TemporaryAndNoValue_OneCharacterRaisesNoEvents
+route	XmlPort import	corpus-pr3308:"VE One Char Other App Tests"/XmlPortImport_OneCharacterRaisesNoEvents
+subscriber parameters	Rec	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+subscriber parameters	Rec, xRec, CurrFieldNo	corpus-pr3308:"VE One Char Other App Tests"/Validate_SubscribersWithCurrFieldNo_OneCharacterRaisesNoEvents
+subscriber instance	manual, bound	corpus-pr3298:"VE One Char Name Tests"/Validate_IntegerFieldOfOneCharacter_RaisesNoEvents
+subscriber instance	static	corpus-pr3308:"VE One Char Other App Tests"/Validate_SubscribersWithCurrFieldNo_OneCharacterRaisesNoEvents
+record	not temporary	corpus-pr3308:"VE One Char Other App Tests"/Validate_SubscribersWithCurrFieldNo_OneCharacterRaisesNoEvents
+record	temporary	corpus-pr3308:"VE One Char Other App Tests"/TemporaryAndNoValue_OneCharacterRaisesNoEvents

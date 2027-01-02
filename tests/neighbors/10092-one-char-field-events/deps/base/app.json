@@ -1,0 +1,11 @@
+{
+  "id": "100920a0-0000-4000-8000-0000000000c1",
+  "name": "NB92 Base App",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 54920, "to": 54929 }],
+  "dependencies": []
+}
