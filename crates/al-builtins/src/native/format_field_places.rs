@@ -162,9 +162,16 @@ mod tests {
     }
 
     /// `Format(Rec.Field, len, fmt)` of an AutoFormat field: `places` as `TestCtx::auto_format`, `sixth` the sixth argument.
-    fn auto(places: (bool, Result<&'static str, &'static str>), fmt: &str, len: i32, sixth: i32) -> Result<String, String> {
+    fn auto(
+        places: (bool, Result<&'static str, &'static str>),
+        fmt: &str,
+        len: i32,
+        sixth: i32,
+    ) -> Result<String, String> {
         let mut ctx = TestCtx::default();
-        ctx.target = Some(al_version::Target::for_bc(al_version::BcVersion::parse("28.0").unwrap()));
+        ctx.target = Some(al_version::Target::for_bc(
+            al_version::BcVersion::parse("28.0").unwrap(),
+        ));
         ctx.auto_format = Some(places);
         let mut args = vec![
             Value::Decimal(Decimal::new(12345, 1)),
