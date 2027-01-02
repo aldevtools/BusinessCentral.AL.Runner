@@ -650,9 +650,8 @@ impl Session {
                 && matches!(v, Value::DateTime(t) if *t != 0 && between(unix_millis_of_datetime(*t)))
         };
         for (&object, inst) in &moved.singletons {
-            let slots = &self.engine.program.objects[object].globals;
-            let holds = slots.iter().zip(&inst.borrow().globals).any(ahead);
-            if holds {
+            let slots = self.engine.program.objects.get(object).map(|o| o.globals.iter());
+            if slots.into_iter().flatten().zip(&inst.borrow().globals).any(ahead) {
                 let marks = moved.marks.entry(object).or_insert(HitBits::EMPTY);
                 *marks = marks.with(Assumption::HeldTimeNotAfterNextClock);
                 self.move_clock_to(moved.clock);
