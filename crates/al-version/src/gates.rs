@@ -678,7 +678,9 @@ impl Gate {
             | Gate::OtherRecordOptionCaptionFrom29
             | Gate::EmptyActionViewEveryRowFrom28
             | Gate::EmptyActionViewOneRowAgainFrom29
-            | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
+            | Gate::ReportSaveAsXmlHeaderHasCompanyBlock
+            | Gate::PermissionObjectNameLongerFrom29
+            | Gate::ObjectCaptionFullFrom29 => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
                 Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
                 Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session"#),
@@ -719,15 +721,6 @@ impl Gate {
             Gate::SuperPermissionSetIgnoresAppId => &[Evidence(
                 r#"corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey"#,
             )],
-            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
-                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
-            )],
-            Gate::ObjectCaptionFullFrom29 => &[
-                Evidence(
-                    r#"corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames"#,
-                ),
-                Evidence(r#"corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30"#),
-            ],
             Gate::BigIntegerToEnumVariableFrom29 => &[
                 Evidence(r#"corpus:"LT Y31 Cd Enum"/Enum_BigInteger"#),
                 Evidence(r#"corpus:"LT Y31 Cd Enum"/Try2"#),
@@ -1108,6 +1101,15 @@ impl Gate {
                 Evidence(r#"corpus:"LT AY JsonToken SelectTokens""#),
                 Evidence(r#"corpus:"LT S Array SelectTokens""#),
                 Evidence(r#"corpus:"LT DB JPath Leads"/Y47_TokenFilter"#),
+            ],
+            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
+                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
+            )],
+            Gate::ObjectCaptionFullFrom29 => &[
+                Evidence(
+                    r#"corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames"#,
+                ),
+                Evidence(r#"corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30"#),
             ],
             _ => unreachable!("evidence_of_first_gates: a gate its match does not list"),
         }
