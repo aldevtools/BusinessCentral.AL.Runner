@@ -1,0 +1,4 @@
+# key	entry
+RV Held Tests::ReadsNothing	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+RV Held Tests::SetThenGet_OwnKey	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+RV Held Tests::Get_LoginKey	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
