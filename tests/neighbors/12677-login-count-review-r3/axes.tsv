@@ -1,6 +1,0 @@
-# axis	kind	values
-# gate: al-testrun/src/runtime/login_settled.rs, settle
-value the login stores	cells	a constant|made from the session id
-what login code reads, after other logins	cells	alike
-name of a key the login stores	cells	a constant|made from the session id
-group 1 filter of the login, after other logins	cells	alike
