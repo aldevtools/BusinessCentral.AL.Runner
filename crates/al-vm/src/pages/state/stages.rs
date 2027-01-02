@@ -74,6 +74,8 @@ pub struct UnreadEdges {
     pub row_one: bool,
     /// A block of the rows above was read since the open (`moved_rec_walk.rs`, `read_a_block`).
     pub above_read: bool,
+    /// The test call running is a GoToRecord: its miss is not measured on a `row_one` list.
+    pub go_to_record: bool,
 }
 
 /// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it

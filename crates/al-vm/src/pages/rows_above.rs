@@ -85,6 +85,7 @@ impl Session {
             below: !end_reached,
             stood_first: false,
             above_read: false,
+            go_to_record: false,
             row_one: false,
         });
         drop(s);
@@ -194,6 +195,7 @@ impl Session {
             below,
             stood_first: true,
             above_read: false,
+            go_to_record: false,
             row_one: !finds && !s.window.holds_over_a_load(),
         });
         Ok(())
@@ -203,17 +205,22 @@ impl Session {
     /// Last, Next, Previous, value reads, the Visible, Enabled, Editable and Caption of a control, GoToKey, GoToRecord and an
     /// action of the page (the probe's `*_RecOnRow1_*`, `Call_*`, `Forget_*`, `Edge_*` and `LT TE Temp List Call Tests` cells).
     /// After any other test call the list runs as one without unread rows.
-    pub(super) fn note_row_one_call(&self, st: &St, call: TestCall) {
+    pub(super) fn note_row_one_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         use PageMethod as M;
-        let mut s = st.borrow_mut();
-        if !s.moved_rec_open_partial.is_some_and(|e| e.row_one) {
+        if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
             return;
+        }
+        let action = call == TestCall::Other(M::Invoke) && control.is_some_and(|i| self.row_one_action_measured(st, i));
+        let mut s = st.borrow_mut();
+        if let Some(e) = s.moved_rec_open_partial.as_mut() {
+            e.go_to_record = call == TestCall::Page(M::GoToRecord);
         }
         let measured = match call {
             TestCall::Read => true,
             TestCall::Write(_) => false,
             TestCall::Page(m) | TestCall::Other(m) => match m {
-                M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord | M::Invoke => true,
+                M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord => true,
+                M::Invoke => action,
                 M::Visible | M::Enabled | M::Editable => true,
                 // Right after the open a Caption read reads the next block (`A_65_Opened_Caption_*`), which is not served.
                 M::Caption => s.window.holds_over_a_load(),
@@ -232,12 +239,70 @@ impl Session {
         }
     }
 
+    /// Whether action `idx` (an actionref is read as its target) is one the cells ran: of the page, with no RunObject and no
+    /// extension trigger, whose OnAction only assigns variables, adds to a field of Rec, calls a codeunit with constants,
+    /// and does `Rec.Get` of constants or `Rec.Modify()` (the probe's `A_*`, `B_*` and `D_*` cells).
+    fn row_one_action_measured(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let idx = match page.controls[idx].action_ref {
+            Some(ir::ActionRef::Target(t)) => t,
+            _ => idx,
+        };
+        let c = &page.controls[idx];
+        let object = &engine.program.objects[st.borrow().object as usize];
+        let on_rec = |r: &Option<Box<ir::Arg>>| matches!(r.as_deref(), Some(ir::Arg::Ref(ir::Place::Global(g))) if Some(*g) == object.rec_slot);
+        let constant = |a: &ir::Arg| matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(), ir::Expr::Const(_)));
+        let measured = |s: &ir::Stmt| match s {
+            ir::Stmt::Pos(_) => true,
+            ir::Stmt::Assign(ir::Place::Local(_) | ir::Place::Global(_), v) => {
+                matches!(v.unconverted(), ir::Expr::Const(_))
+            }
+            // `Rec.Amount += 1`.
+            ir::Stmt::Assign(target @ ir::Place::Field(base, _), v) if matches!(**base, ir::Place::Global(g) if Some(g) == object.rec_slot) =>
+            {
+                matches!(v.unconverted(), ir::Expr::Binary(ir::BinOp::Add, l, r)
+                    if matches!(l.unconverted(), ir::Expr::Load(p) if p == target)
+                        && matches!(r.unconverted(), ir::Expr::Const(_)))
+            }
+            ir::Stmt::Expr(ir::Expr::Builtin { id, receiver, args, .. }) => {
+                let name = id.name();
+                (name.starts_with("Record.Get#") || name.starts_with("Record.Modify#"))
+                    && on_rec(receiver)
+                    && args.iter().all(constant)
+            }
+            ir::Stmt::Expr(ir::Expr::Call {
+                object: o,
+                instance: Some(_),
+                args,
+                ..
+            }) => engine.program.objects[*o].is_kind(ir::ObjKind::Codeunit) && args.iter().all(constant),
+            _ => false,
+        };
+        c.owner.is_none()
+            && c.ext_triggers.is_empty()
+            && c.run_object.is_none()
+            && c.trigger("onaction")
+                .and_then(|r| object.routines.get(r))
+                .is_some_and(|r| r.body.stmts().iter().all(measured))
+    }
+
     /// A GoToKey or GoToRecord on such a list with rows unread above the ones it holds (an action left it further down) reads
-    /// them first, as First does (the probe's `C_65_Get30_*` cells).
-    pub(super) fn row_one_list_before_goto(&mut self, st: &St) -> Result<(), Signal> {
+    /// them first, as First does (the probe's `C_65_Get30_*` cells, which all find their row).
+    pub(super) fn row_one_list_before_goto(&mut self, st: &St, want: &[Value]) -> Result<(), Signal> {
         let partial = st.borrow().moved_rec_open_partial;
-        if let Some(edges) = partial.filter(|e| e.row_one && e.above) {
+        let Some(edges) = partial.filter(|e| e.row_one && e.above) else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        self.ret_used = true;
+        let mut key = want.to_vec();
+        if matches!(self.record_op(RecordOp::Get, &probe, &mut key)?, Value::Boolean(true)) {
             self.move_after_long_moved_rec_open(st, PageMethod::First, edges)?;
+        } else {
+            // A miss is not measured: the list runs as one without unread rows.
+            st.borrow_mut().moved_rec_open_partial = None;
         }
         Ok(())
     }
@@ -289,6 +354,7 @@ impl Session {
             below,
             stood_first: true,
             above_read: false,
+            go_to_record: false,
             row_one: true,
         });
         Ok(())
