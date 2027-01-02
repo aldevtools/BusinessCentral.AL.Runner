@@ -515,7 +515,7 @@ impl Session {
     /// and a SaveAs as Xml, in a procedure, a TryFunction, an asserterror, a table trigger, an event subscriber or a Codeunit.Run
     /// that is not guarded, under AutoCommit and AutoRollback. A database call, a lock, a query, a test page or an isolated
     /// storage call before it starts the transaction, and the type stays; a number sequence call, CompanyName and UserId do not
-    /// (session-system/transaction-type/ReportStartType.al, branch `10765-report-start-type` of the corpus fork). Main's type stays
+    /// (session-system/transaction-type/ReportStartType.al, corpus pull request 3351). Main's type stays
     /// where a cell says so or no cell could be read: under TransactionModel None and in a guarded Codeunit.Run, in the subscriber of an isolated event, in a report, after
     /// any other session call, and outside a test.
     fn later_report_sets_type(&self) -> bool {
