@@ -351,10 +351,14 @@ pub(super) fn format_auto_format_field(
     }
     if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
         // A format string takes the field's places too (corpus PR 3244, "FFE Field Format Tests" P1_FormatStrings). Where
-        // they are refused before the AutoFormatExpression procedure runs, the plain Decimal's text stays, with no mark of
-        // the attempt. Once the procedure ran, its error or refusal is the Format's, and its marks stay.
+        // they are refused, the plain Decimal's text stays: with no mark of the attempt when the AutoFormatExpression
+        // procedure did not run, with its marks when it returned. Its own error or refusal is the Format's.
         let (places, marks) = with_marks_apart(|| ctx.auto_format_field_places(&record, pos as usize));
-        if !beside && places.is_err() && !ctx.auto_format_procedure_ran() {
+        let procedure = ctx.auto_format_procedure_returned();
+        if !beside && places.is_err() && procedure != Some(false) {
+            if procedure.is_some() {
+                add_hit_bits(marks);
+            }
             return format_2(ctx, r, &mut args[..3]);
         }
         add_hit_bits(marks);

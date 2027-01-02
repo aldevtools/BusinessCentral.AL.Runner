@@ -49,9 +49,9 @@ pub(crate) struct TestCtx {
     pub(crate) language: Option<i32>,
     /// What `region` answers: `None` as outside a report that set `CurrReport.FormatRegion`.
     pub(crate) region: Option<String>,
-    /// What `auto_format_field_places` answers (an error is a refusal), and whether the field's procedure ran for it. A
+    /// What `auto_format_field_places` answers (an error is a refusal), and what `auto_format_procedure_returned` says. A
     /// procedure that ran leaves the mark `decimal-field-format-string`. `None` as outside a session.
-    pub(crate) auto_format: Option<(bool, Result<&'static str, &'static str>)>,
+    pub(crate) auto_format: Option<(Option<bool>, Result<&'static str, &'static str>)>,
 }
 impl FormatCtx for TestCtx {
     fn enum_name(&self, _id: u32, o: i32) -> String {
@@ -79,13 +79,13 @@ impl Ctx for TestCtx {
         let Some((ran, answer)) = self.auto_format else {
             return Err(Signal::Unsupported("outside a session".into()));
         };
-        if ran {
+        if ran.is_some() {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldFormatString);
         }
         answer.map(String::from).map_err(|why| Signal::Unsupported(why.into()))
     }
-    fn auto_format_procedure_ran(&self) -> bool {
-        self.auto_format.is_some_and(|(ran, _)| ran)
+    fn auto_format_procedure_returned(&self) -> Option<bool> {
+        self.auto_format.and_then(|(ran, _)| ran)
     }
     fn held_by_temp_blob_impl(&self, _b: &crate::stream::BlobRef) -> bool {
         self.temp_blob_impl

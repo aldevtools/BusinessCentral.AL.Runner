@@ -163,7 +163,7 @@ mod tests {
 
     /// `Format(Rec.Field, len, fmt)` of an AutoFormat field: `places` as `TestCtx::auto_format`, `sixth` the sixth argument.
     fn auto(
-        places: (bool, Result<&'static str, &'static str>),
+        places: (Option<bool>, Result<&'static str, &'static str>),
         fmt: &str,
         len: i32,
         sixth: i32,
@@ -191,20 +191,23 @@ mod tests {
     #[test]
     fn beside_places_keeps_the_refusal_of_a_format_string() {
         for (fmt, len) in [("<Standard Format,2>", 10), ("<Standard Format,3>", 10)] {
-            let out = auto((false, Ok("2:2")), fmt, len, 1);
+            let out = auto((None, Ok("2:2")), fmt, len, 1);
             assert!(out.as_ref().is_err_and(|e| e.contains("Unsupported")), "{fmt}: {out:?}");
         }
     }
 
-    /// A refusal before the procedure keeps the plain Decimal's text; one raised after it ran is the Format's, and its
-    /// marks stay.
+    /// Places that are refused keep the plain Decimal's text, unless the procedure itself failed. A procedure that ran
+    /// leaves its marks in both cases.
     #[test]
-    fn a_refusal_from_a_procedure_that_ran_is_passed_on() {
+    fn a_refusal_is_passed_on_only_from_a_procedure_that_failed() {
         use crate::assumptions::{Assumption, take_hits};
         take_hits();
-        assert!(auto((false, Err("not pinned")), "<Standard Format,0>", 0, 0).is_ok());
+        assert!(auto((None, Err("not pinned")), "<Standard Format,0>", 0, 0).is_ok());
         assert!(take_hits().is_empty());
-        let out = auto((true, Err("in the procedure")), "<Standard Format,0>", 0, 0);
+        let out = auto((Some(true), Err("no currency")), "<Standard Format,0>", 0, 0);
+        assert!(out.is_ok(), "{out:?}");
+        assert!(take_hits().contains(&Assumption::DecimalFieldFormatString));
+        let out = auto((Some(false), Err("in the procedure")), "<Standard Format,0>", 0, 0);
         assert!(out.as_ref().is_err_and(|e| e.contains("in the procedure")), "{out:?}");
         assert!(take_hits().contains(&Assumption::DecimalFieldFormatString));
     }

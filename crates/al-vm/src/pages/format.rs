@@ -586,7 +586,7 @@ impl Session {
     /// currency code, and 2, 4 and 5 without an expression are pinned by corpus:"LT SA UA Tests"
     /// (1 and 4 amounts, 2 and 5 unit amounts). The lowering sends only those shapes here.
     pub(crate) fn auto_format_field_places_of(&mut self, record: &Value, field_no: usize) -> Result<String, Signal> {
-        self.auto_format_procedure_ran = false;
+        self.auto_format_procedure_returned = None;
         let Value::Record(rec) = record else {
             return unsupported("Format of an AutoFormat field of something that is no record");
         };
@@ -689,7 +689,7 @@ impl Session {
         };
         let called = self.call_on_record(object, routine, on, None, Vec::new());
         // Set after the call: a `Format` inside the procedure leaves its own answer here.
-        self.auto_format_procedure_ran = true;
+        self.auto_format_procedure_returned = Some(called.is_ok());
         let expr = match called?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),
             other => {

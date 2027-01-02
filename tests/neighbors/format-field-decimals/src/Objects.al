@@ -19,12 +19,24 @@ table 78920 "FFN Row"
         field(15; BlankCode; Decimal) { AutoFormatType = 1; AutoFormatExpression = ''; }
         field(16; Wide; Decimal) { DecimalPlaces = 3 : 28; }
         field(17; ProcRefusing; Decimal) { AutoFormatType = 1; AutoFormatExpression = CurRefusing(); }
+        field(18; ProcNoCurrency; Decimal) { AutoFormatType = 1; AutoFormatExpression = CurNone(); }
+        field(19; ProcBlank; Decimal) { AutoFormatType = 1; AutoFormatExpression = CurBlank(); }
     }
     keys { key(PK; PK) { Clustered = true; } }
 
     procedure Cur(): Code[10]
     begin
         exit('FFN');
+    end;
+
+    procedure CurNone(): Code[10]
+    begin
+        exit('NOCUR');
+    end;
+
+    procedure CurBlank(): Code[10]
+    begin
+        exit('');
     end;
 
     // The runner refuses this format string for DecimalPlaces beside a code, so the procedure stops in a refusal.

@@ -42,6 +42,8 @@ codeunit 78920 "FFN Setup"
         R.ProcFive := 1.5;
         R.BlankCode := 1.5;
         R.Wide := 1234.5;
+        R.ProcNoCurrency := 1.5;
+        R.ProcBlank := 1.5;
         R.Insert();
     end;
 }
@@ -487,5 +489,41 @@ codeunit 78942 "FFN Proc Refusing Tests"
     begin
         Data.Setup(R);
         Error('%1', Format(R.ProcRefusing, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78943 "FFN Proc No Currency Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_NoCurrencyNoSetup()
+    var
+        R: Record "FFN Row";
+        G: Record "General Ledger Setup";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        G.DeleteAll();
+        Error('%1', Format(R.ProcNoCurrency, 0, '<Standard Format,0>'));
+    end;
+}
+
+codeunit 78944 "FFN Proc Blank Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_BlankCodeOtherSetupPlaces()
+    var
+        R: Record "FFN Row";
+        G: Record "General Ledger Setup";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        G.Get();
+        G."Amount Decimal Places" := '3:4';
+        G.Modify();
+        Error('%1', Format(R.ProcBlank, 0, '<Standard Format,0>'));
     end;
 }

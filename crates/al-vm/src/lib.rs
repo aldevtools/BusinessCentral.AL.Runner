@@ -930,8 +930,8 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
-    /// `Ctx::auto_format_procedure_ran` (`pages/format.rs`).
-    pub(crate) auto_format_procedure_ran: bool,
+    /// `Ctx::auto_format_procedure_returned` (`pages/format.rs`).
+    pub(crate) auto_format_procedure_returned: Option<bool>,
     /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
     /// `DeleteAll(true)` row's xRec was served.
     pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
@@ -1578,7 +1578,7 @@ impl Session {
             engine,
             last_error: LastError::of_new_session(),
             caught_errors: 0,
-            auto_format_procedure_ran: false,
+            auto_format_procedure_returned: None,
             trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
