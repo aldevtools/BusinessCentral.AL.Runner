@@ -551,6 +551,12 @@ impl Session {
                 // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
                 if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                } else if self.application_areas.is_empty() && !self.has_login_list() {
+                    // BC answers the list the login set (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST, issue 12841).
+                    self.known_wrong_read("ApplicationArea() answered an empty text")?;
+                }
+                if let Some(marks) = self.served_areas() {
+                    crate::login_areas::mark_served(marks);
                 }
                 Ok(Value::Text(self.application_areas.clone().into()))
             }
@@ -572,7 +578,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
-                self.application_areas = t.to_string();
+                self.set_areas(t.to_string());
                 Ok(Value::Null)
             }
             Some(other) => Err(Signal::unsupported(format!("ApplicationArea({})", other.describe()))),
@@ -2105,7 +2111,7 @@ impl Session {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = match how {
                     Store::Move { .. } => self.out_of_variant(rc, true),
-                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::MoveBack => self.moved_record(&rc.borrow(), true),
                     Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
                     _ => {
                         let copy = self.record_into_variant(rc);
@@ -2157,11 +2163,13 @@ impl Session {
                         .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
                 }
             }
-            // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
-            // the Blob came from. A field read stored in another Variant is moved before it comes here
-            // (`blob_transfer::FieldRead`, `Op::BlobFieldRead`).
-            Value::Blob(_)
-                if assign && matches!(p, ir::Place::Local(_)) && matches!(self.place_type(p, f), RtType::Variant) =>
+            // A Blob assigned to a Variant: the Variant holds a copy (`blob_transfer::moved`), whatever Variant it is and
+            // whatever field or holder the Blob came from. A field read that `Op::BlobFieldRead` moved already
+            // (`blob_transfer::FieldRead`) has no other holder.
+            Value::Blob(b)
+                if assign
+                    && (matches!(p, ir::Place::Local(_)) || std::sync::Arc::strong_count(b) > 1)
+                    && matches!(self.place_type(p, f), RtType::Variant) =>
             {
                 let how = BlobMove::Variant;
                 crate::blob_transfer::moved(None, v, how, Holder::Other, || FieldKind::Plain)?

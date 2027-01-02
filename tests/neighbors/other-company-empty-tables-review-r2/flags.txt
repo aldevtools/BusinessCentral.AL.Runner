@@ -1,0 +1,6 @@
+--companies
+CRONUS International Ltd.,My Company
+--isolation
+required
+# No company data: the run models the corpus CI database.
+--no-test-data

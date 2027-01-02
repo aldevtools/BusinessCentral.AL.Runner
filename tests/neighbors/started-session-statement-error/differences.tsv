@@ -1,0 +1,30 @@
+# key	entry
+# Expected values: BC 28.5, standalone app, al-runner issue 12200. StartSession in a test needs the 28 series or later.
+# Uncaught fails in BC too, with the text the head gives.
+NB SE Tests::Try_Open_Error	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Init_Error	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_Division	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Init_Division	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_Get	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_TestField	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_Backslash	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_EmptyError	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_ErrorInfo	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_AfterInsert	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Open_AfterCommit	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Init_AfterCommit	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Company	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_Record	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Try_TwoProceduresAway	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::AssertError_Statement	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::AssertError_Statement_EmptyError	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::AssertError_Block	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::AssertError_Procedure	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::CodeunitRun	ASSUMED started-session-company-open (corpus PR 2924)	29
+NB SE Tests::Uncaught	ASSUMED started-session-company-open (corpus PR 2924)	29
+# Flag only: carried from the served errors before it (Disabled isolation keeps their state). Alone in an app it is clean on main and head.
+NB SE Tests::Statement_NoError	ASSUMED started-session-company-open (corpus PR 2924)	29
+# Not run on main (issue 12843): the session does not open, the statement with a Timeout raises.
+NB SE Tests::Try_Timeout	ASSUMED started-session-company-open,startsession-timeout-not-reached (corpus PR 3254)	29
+# Flag only: carried from the served errors before it, as above.
+NB SE Tests::Unmeasured_Readers	ASSUMED started-session-company-open (corpus PR 2924)	29

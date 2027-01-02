@@ -554,6 +554,45 @@ fn the_measured_insert_under_the_runners_sets_raises_the_denial() {
     );
 }
 
+/// The measured pairs of a Disabled codeunit and a method attribute that lowers the session
+/// (corpus:"LT BI TP DisMRestr"/BiTpDisMRestr_Insert, corpus:"LT BI TP DisMNonRestr"/BiTpDisMNonRestr_Insert). Such an
+/// attribute alone on its line also chooses the codeunit's leg on the corpus CI script's route (al-sema
+/// `lower/ci_script_leg.rs`), and that mark is not one of the declared properties the rule compares.
+#[test]
+fn a_method_attribute_that_lowers_a_disabled_codeunit_raises_the_denial() {
+    let test = |id: u32, value: &str| {
+        format!(
+            r#"
+codeunit {id} "RS Disabled {value}"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    [TestPermissions(TestPermissions::{value})]
+    procedure Insert{value}InDisabled()
+    var
+        Writer: Codeunit "RS Writer";
+    begin
+        Writer.InsertRow('Z');
+    end;
+}}
+"#
+        )
+    };
+    let extra = [test(50990, "Restrictive"), test(50991, "NonRestrictive")].concat();
+    let rt = run_with(BASE, &extra);
+    for name in ["InsertRestrictiveInDisabled", "InsertNonRestrictiveInDisabled"] {
+        assert_eq!(
+            result(&rt, name).outcome,
+            Outcome::Fail(
+                "Sorry, the current permissions prevented the action. (TableData 50970 RS Row Insert: main)".into()
+            ),
+            "{name}"
+        );
+    }
+}
+
 /// Neighbors of the measured cell keep main's answer: the insert in the test method itself, `Insert(true)`, a table that
 /// holds a row, an `[InherentPermissions]` letter no probe measures on the inserting procedure, a measured letter under
 /// another TestPermissions value than the measured Restrictive, and an attribute on the test method.

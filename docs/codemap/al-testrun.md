@@ -33,6 +33,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
 - `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
+- `login_areas.rs`: The login's application areas step. Entry: `set_up`.
 - `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
 - `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
 - `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
