@@ -155,7 +155,9 @@ impl Session {
     /// Whether the dirty stored row of `st` holds the values it was read with and no SetValue changed one in between, so that
     /// a part call has nothing to store (Same_*_Once_*; a value changed and set back is stored, Same_*_SetBack_*).
     fn holds_stored_values(&self, st: &St) -> bool {
-        !st.borrow().draft && !st.borrow().set_value_changed && self.shows_read_values(st)
+        let s = st.borrow();
+        let pending = s.set_value_changed || s.inserted_row_unsaved;
+        !s.draft && !pending && self.shows_read_values(st)
     }
 
     /// Whether the row `st` shows holds the values it was read with.
@@ -301,7 +303,7 @@ impl Session {
             && !Self::other_part_reached(host, child)
     }
 
-    fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
+    pub(super) fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
         let control = child.borrow().host.as_ref().map(|&(_, i)| i);
         control.is_some_and(|i| page_of(&self.engine(), host).controls[i].factbox)
     }

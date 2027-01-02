@@ -2,8 +2,8 @@
 //! `DB:NothingInsideFilter` and `DB:RecordNotFound`, for a Record and a RecordRef. The errors, their codes and their unflagged
 //! texts are the same for both (`op_inner.rs`); the flagged text was measured apart for each, so each rule names the variable.
 //!
-//! A RecordRef find goes through the Record's find; `recordref_record_op` marks it (`Session::find_through_recordref`), and the
-//! find takes the mark at its start (`FindVia::take`), so a find nested inside it is a Record's again.
+//! A RecordRef find goes through the Record's find; `recordref_record_op` marks it with its buffer while it runs
+//! (`Session::find_through_recordref`, read by `FindVia::of`), so a find nested inside it is a Record's again.
 //!
 //! what `GetLastErrorText(true)` answers after a find on an empty set (DB:TableIsEmpty,
 //! DB:NothingInsideFilter, DB:RecordNotFound), for a Record and a RecordRef, each by its own measured
@@ -21,9 +21,9 @@ pub(crate) enum FindVia {
 }
 
 impl FindVia {
-    /// The variable of the find that starts now; the mark is cleared for whatever runs inside it.
-    pub(crate) fn take(s: &mut Session) -> FindVia {
-        if std::mem::take(&mut s.find_through_recordref) {
+    /// The variable of the find that runs on `rec`; a find nested in a RecordRef's has its own `rec` and is a Record's.
+    pub(crate) fn of(s: &Session, rec: &Rec) -> FindVia {
+        if s.find_through_recordref == Some(Rc::as_ptr(rec) as usize) {
             FindVia::RecordRef
         } else {
             FindVia::Record
@@ -57,7 +57,7 @@ impl Session {
     /// A RecordRef method that forwards to the record method of the same name (`Find`, `FindFirst`, `Insert`, ...).
     pub(crate) fn recordref_record_op(&mut self, method: &str, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let op = RecordOp::from_name(method).expect("a RecordRef method that forwards to the record");
-        self.find_through_recordref = matches!(
+        let find = matches!(
             op,
             RecordOp::Find | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet
         );
@@ -74,9 +74,12 @@ impl Session {
             self.relation_field_no_recordref_scan(rec, op)?;
         }
         let outer = std::mem::replace(&mut self.through_recordref, true);
+        let running = std::mem::replace(
+            &mut self.find_through_recordref,
+            find.then_some(Rc::as_ptr(rec) as usize),
+        );
         let r = self.record_op_of_al(op, rec, args);
-        // A path that returned before the find took the mark leaves no mark behind.
-        self.find_through_recordref = false;
+        self.find_through_recordref = running;
         self.through_recordref = outer;
         r
     }
@@ -154,5 +157,17 @@ impl Session {
         } else {
             ErrorOrigin::Unknown
         }
+    }
+
+    /// The error of a find that lists no filter and reads as an empty table.
+    pub(super) fn table_is_empty_error(&self, t: &TableDef, f: EmptyFind) -> Signal {
+        let origin = self.table_is_empty_origin(f);
+        Signal::Error(Box::new(AlError {
+            message: format!("The {} table is empty.", self.caption(t)),
+            code: "DB:TableIsEmpty".into(),
+            call_stack: String::new(),
+            origin,
+            ..Default::default()
+        }))
     }
 }

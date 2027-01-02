@@ -322,6 +322,12 @@ impl Session {
     /// - From a ListPart field only OK writes (ListPartField_Lookup_HandlerOkFirstRow_NoError `value=C1`, _HandlerPicksC2Ok
     ///   `value=C2`; _HandlerReturns, _HandlerCancel, _HandlerClose `value=`).
     pub(super) fn relation_pick_written(&self, related: &St, outcome: &Value) -> Option<bool> {
+        // A part's error at the OK reached the handler: the field stays (corpus PR 2985, "LT MXS Close Matrix" Field_TS, Field_SA,
+        // Field_SR, a table field). A variable control's lookup never gets here: it takes no list with a part
+        // (`variable_lookup_list`).
+        if related.borrow().close.closed_by_part_raise() {
+            return Some(false);
+        }
         let origin = Self::pinned_origin(related)?;
         let s = related.borrow();
         let closed = matches!(outcome, Value::Option(..)) && !s.open;
@@ -396,7 +402,7 @@ impl Session {
             // What the last error is then is not pinned: every pin raises its own error right after the lookup. Measured on
             // the runner before this rule (PR 7816 review round 2): the message of OnQueryClosePage, or the error before the
             // lookup after an error of OnClosePage; neither is BC's, so the last error refuses to be read.
-            self.last_error = al_builtins::native::unpinned_error();
+            self.replace_last_error(al_builtins::native::unpinned_error());
             return Ok(Value::Null);
         }
         e.code = match e.code.as_str() {

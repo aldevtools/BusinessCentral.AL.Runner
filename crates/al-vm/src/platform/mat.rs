@@ -5,6 +5,7 @@
 use al_builtins::filter::{FieldFilter, key_cmp};
 use al_builtins::value::Value;
 use al_data::{Row, Scan, StoreError, TableDef, position, position_cmp};
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 /// One row of a listed table. A row that could not be worked out (the declaration says something
@@ -36,6 +37,8 @@ pub(crate) struct Entry {
     pub assumed_cols: Vec<usize>,
     /// Further columns that rest on an assumption ([`Entry::and_in`]).
     pub also_in: Vec<(al_builtins::assumptions::Assumption, Vec<usize>)>,
+    /// What columns would hold if a long name were not cut ([`Entry::with_uncut`]).
+    pub uncut: Vec<(usize, Value)>,
     /// The row is not listed, and a read that would have reached it marks ([`Entry::left_out`]).
     pub left_out: Option<al_builtins::assumptions::Assumption>,
     /// The row can sort anywhere among the keys with its known prefix ([`Entry::anywhere_in_prefix`]).
@@ -57,6 +60,7 @@ impl Entry {
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
+            uncut: Vec::new(),
             left_out: None,
             ranged: false,
         }
@@ -75,6 +79,7 @@ impl Entry {
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
+            uncut: Vec::new(),
             left_out: None,
             ranged: false,
         }
@@ -101,6 +106,7 @@ impl Entry {
             assumed_only_in_cols: false,
             assumed_cols: Vec::new(),
             also_in: Vec::new(),
+            uncut: Vec::new(),
             left_out: None,
             ranged: false,
         }
@@ -160,6 +166,12 @@ impl Entry {
     /// marks `a` here. Whoever reads one of them from the returned row marks `a` itself.
     pub(crate) fn and_in(mut self, a: al_builtins::assumptions::Assumption, cols: Vec<usize>) -> Entry {
         self.also_in.push((a, cols));
+        self
+    }
+    /// The other values of assumed columns, those of a long name that is not cut: a filter or an order on such a column
+    /// marks `long-object-name` only when it answers differently with them (`object_names::tells_apart`).
+    pub(crate) fn with_uncut(mut self, values: Vec<(usize, Value)>) -> Entry {
+        self.uncut = values;
         self
     }
     /// [`Entry::assuming_in`] for a row that a read can return without its assumed columns being looked at: only a scan that
@@ -265,6 +277,8 @@ pub(crate) struct Mat {
     unmarked_rows: Vec<u32>,
     /// The rows with columns that rest on their assumption ([`Entry::assuming_in`]), in key order, each with those columns.
     assumed_rows: Vec<ColumnMark>,
+    /// The uncut values ([`Entry::with_uncut`]) by row and column, in key order.
+    uncut: Vec<(u32, usize, Value)>,
     /// The rows left out on an assumption's word ([`Entry::left_out`]), each with it.
     left_out: Vec<(Row, al_builtins::assumptions::Assumption)>,
     /// The rows of [`Entry::anywhere_in_prefix`], ascending.
@@ -458,7 +472,9 @@ impl Mat {
         let mut unmarked_rows = Vec::new();
         let mut also_assumed = Vec::new();
         let mut ranged = Vec::new();
+        let mut uncut = Vec::new();
         for (i, (_, e)) in keyed.into_iter().enumerate() {
+            uncut.extend(e.uncut.into_iter().map(|(c, v)| (i as u32, c, v)));
             if e.ranged {
                 ranged.push(i);
             }
@@ -511,6 +527,7 @@ impl Mat {
             also_assumed,
             unmarked_rows,
             assumed_rows,
+            uncut,
             left_out,
             ranged,
             assumed_cols,
@@ -647,12 +664,49 @@ impl Mat {
             return;
         }
         let mut marked: Vec<al_builtins::assumptions::Assumption> = Vec::new();
+        if self.cut_names_tell(t, band.clone(), filters, order) {
+            marked.push(al_builtins::assumptions::Assumption::LongObjectName);
+        }
         self.scan_assumed_rows(t, band, filters, order, &mut marked);
         marked.iter().copied().for_each(al_builtins::assumptions::assume);
         let mut memo = self.memo.lock().unwrap_or_else(|e| e.into_inner());
         if memo.marked.len() < MEMO_MAX_SETS {
             memo.marked.insert(key, marked);
         }
+    }
+
+    /// The uncut values of row `i`, in the list sorted by row.
+    fn uncut_of(&self, i: usize) -> &[(u32, usize, Value)] {
+        let from = self.uncut.partition_point(|u| (u.0 as usize) < i);
+        let len = self.uncut[from..].partition_point(|u| u.0 as usize == i);
+        &self.uncut[from..from + len]
+    }
+
+    /// Whether a scan of the rows in `band` answers differently with the uncut values (`object_names::tells_apart`).
+    fn cut_names_tell(
+        &self,
+        t: &TableDef,
+        band: std::ops::Range<usize>,
+        filters: &[FieldFilter],
+        order: &[usize],
+    ) -> bool {
+        let reads = |c: usize| filters.iter().any(|f| f.field == c) || order.contains(&c);
+        if !self.uncut.iter().any(|u| reads(u.1)) {
+            return false;
+        }
+        // Only a sort looks at rows without an uncut value: their place among the others is what may change.
+        let sorts = self.uncut.iter().any(|u| order.contains(&u.1));
+        let rows = band.filter(|&i| self.name_only[i].is_none() && self.poison[i].is_none());
+        let pairs = rows.filter_map(|i| {
+            let uncut = self.uncut_of(i);
+            if uncut.is_empty() {
+                return sorts.then(|| (&self.rows[i], Cow::Borrowed(&self.rows[i])));
+            }
+            let mut row = self.rows[i].clone();
+            uncut.iter().for_each(|(_, c, v)| row[*c] = v.clone());
+            Some((&self.rows[i], Cow::Owned(row)))
+        });
+        super::object_names::tells_apart(t, pairs, filters, order)
     }
 
     /// The assumptions `seen_filtered` marks, looked up row by row (each once, in `marked`).
@@ -672,8 +726,13 @@ impl Mat {
             #[cfg(test)]
             ASSUMED_ROWS_LOOKED_AT.with(|n| n.set(n.get() + 1));
             let i = *i as usize;
-            let reads_assumed =
-                filters.iter().any(|f| cols.contains(&f.field)) || order.iter().any(|c| cols.contains(c));
+            // A column with an uncut value is decided by `cut_names_tell`, not by being read.
+            let uncut = self.uncut_of(i);
+            let reads_assumed = filters
+                .iter()
+                .map(|f| f.field)
+                .chain(order.iter().copied())
+                .any(|c| cols.contains(&c) && !uncut.iter().any(|u| u.1 == c));
             if !reads_assumed {
                 continue;
             }
@@ -721,6 +780,7 @@ impl Mat {
             also_assumed: self.also_assumed.clone(),
             unmarked_rows: self.unmarked_rows.clone(),
             assumed_rows: self.assumed_rows.clone(),
+            uncut: self.uncut.clone(),
             left_out: self.left_out.clone(),
             ranged: self.ranged.clone(),
             assumed_cols: self.assumed_cols.clone(),
@@ -761,6 +821,7 @@ impl Mat {
                 .filter(|(_, a, _)| Some(*a) != assumed)
                 .map(|(_, a, c)| (*a, c.to_vec()))
                 .collect(),
+            uncut: self.uncut_of(i).iter().map(|(_, c, v)| (*c, v.clone())).collect(),
             left_out: None,
             ranged: self.is_ranged(i),
         })
@@ -1476,7 +1537,7 @@ mod tests {
         let (t, early, inside) = (
             table(),
             Assumption::FeatureKeyEnabledModify,
-            Assumption::TextKeyAeSortsAsAe,
+            Assumption::LatinAccentOrder,
         );
         take_hits();
         assume(early);
@@ -1540,6 +1601,54 @@ mod tests {
             .unwrap()
             .is_some()
         );
+        assert!(!take_hits().contains(&a));
+    }
+
+    /// A row with the uncut value of its column: a filter marks only when the two values answer it differently, a sort only
+    /// when they place the rows differently.
+    #[test]
+    fn a_filter_or_an_order_marks_a_cut_name_only_when_the_uncut_one_answers_differently() {
+        use al_builtins::assumptions::{Assumption, take_hits};
+        let a = Assumption::LongObjectName;
+        let mut t = table();
+        t.keys.push(vec![1]);
+        let cut = |id, name: &str, uncut: &str| {
+            Entry::ok(row(id, name))
+                .and_in(a, vec![1])
+                .with_uncut(vec![(1, Value::Text(uncut.into()))])
+        };
+        let m = Mat::new(
+            &t,
+            vec![Entry::ok(row(1, "a")), cut(2, "bb", "bbz"), Entry::ok(row(3, "c"))],
+        );
+        let name = |v: &str| FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field: 1,
+            expr: FilterExpr::Eq(Value::Text(v.into())),
+            group: 0,
+        };
+        let by_name = |filters| Scan {
+            key: 1,
+            ..scan(filters, None, true)
+        };
+        take_hits();
+        assert_eq!(m.count(&t, &[name("a")]).unwrap(), 1);
+        assert!(m.next(&t, &scan(&[name("a")], None, true)).unwrap().is_some());
+        assert!(m.next(&t, &by_name(&[])).unwrap().is_some());
+        assert!(!take_hits().contains(&a));
+        assert_eq!(m.count(&t, &[name("bb")]).unwrap(), 1);
+        assert!(take_hits().contains(&a));
+        assert_eq!(m.count(&t, &[name("bbz")]).unwrap(), 0);
+        assert!(take_hits().contains(&a));
+        // "bb" sorts before "bbc", "bbz" after it: the order is another one.
+        let m = Mat::new(&t, vec![cut(2, "bb", "bbz"), Entry::ok(row(3, "bbc"))]);
+        assert!(m.next(&t, &by_name(&[])).unwrap().is_some());
+        assert!(take_hits().contains(&a));
+        // Without the other row in the answer the order is the same.
+        let third = [id_filter(2, 2)];
+        let m = Mat::new(&t, vec![cut(2, "bb", "bbz"), Entry::ok(row(3, "bbc"))]);
+        assert!(m.next(&t, &by_name(&third)).unwrap().is_some());
         assert!(!take_hits().contains(&a));
     }
 

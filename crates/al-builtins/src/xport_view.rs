@@ -204,7 +204,7 @@ pub fn view_differs(r: &RecordState) -> bool {
 /// `r` as it would be without the two rules and without a note: the link where it would stand, and what the pass before left where
 /// this pass wrote nothing. `None`: not decided ([`Restored::undone`]).
 pub fn without_rules(r: &RecordState) -> Option<RecordState> {
-    let mut other = r.clone();
+    let mut other = r.working_copy();
     other.filters = held_without(r).cloned().collect();
     if let Some(v) = &r.filters.xport.restored {
         v.undone(&other)?.restore(&mut other);

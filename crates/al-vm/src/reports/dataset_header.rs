@@ -4,6 +4,7 @@
 use super::{Rec, Schema};
 use crate::dataset;
 use crate::{Session, Signal};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
@@ -233,7 +234,12 @@ impl Session {
     }
 
     /// The header of the dataset: what the report, its app, the session and the clock say.
-    pub(super) fn dataset_header(&mut self, schema: &Schema) -> Result<dataset::Header, Signal> {
+    pub(crate) fn dataset_header(
+        &mut self,
+        schema: &Schema,
+        written: Option<&dataset::Dataset>,
+    ) -> Result<dataset::Header, Signal> {
+        let language = written.and_then(|d| d.text_language);
         let engine = &schema.engine;
         let object = &engine.program.objects[schema.object];
         let report = schema.report();
@@ -258,6 +264,10 @@ impl Session {
         // (corpus:"W3 Dataset Probe"/Header_CompanyInformation_NameAndAddress); see `company_address_lines`.
         let mut company_lines = Vec::new();
         let mut company_values: Vec<(&'static str, String)> = Vec::new();
+        // The CompanyName of the company block in another language than 1033: the Name of the row, empty without one. Measured
+        // for no row and for a row without a country (assumption `report-language-every-start`). Else the session's company.
+        let other_language = language.filter(|&n| n != 1033);
+        let mut company_row_name = None;
         if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) {
             if let Some(obj) = self.compiled_table(79) {
                 let t = self.engine.tables[obj].clone().expect("a compiled table has a schema");
@@ -265,7 +275,17 @@ impl Session {
                     if let Value::Record(rec) =
                         self.default_value(&al_builtins::value::RtType::Record(obj as u32, false))
                     {
-                        if al_builtins::ops::truthy(&self.record_op(RecordOp::FindFirst, &rec, &mut [])?)? {
+                        let found = al_builtins::ops::truthy(&self.record_op(RecordOp::FindFirst, &rec, &mut [])?)?;
+                        if let Some(n) = other_language {
+                            company_row_name = measured_company_name(&rec, &t, found);
+                            if company_row_name.is_none() && written.is_some_and(|d| d.refuses_unmeasured_text) {
+                                return Err(super::property_gates::company_block_refusal(n));
+                            }
+                            if company_row_name.as_ref().is_some_and(|name| *name != *self.cx.company) {
+                                assume(Assumption::ReportLanguageEveryStart);
+                            }
+                        }
+                        if found {
                             company_lines = self.company_address_lines(&rec, &t)?;
                             let value = |i: usize| al_builtins::native::text_of(&rec.borrow().fields[i]);
                             // The other elements write the value of their field (corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines033To048, corpus:"LT PnB SaveAs Xml"/PW_Dump_Lines049To064).
@@ -281,7 +301,7 @@ impl Session {
                                     let logo = match &rec.borrow().fields[i] {
                                         Value::Blob(b) => {
                                             let b = b.borrow();
-                                            if let Some(what) = b.render_pending.as_deref()
+                                            if let Some(what) = b.content_mark()
                                                 && al_builtins::stream::is_unloaded_write_mark(what)
                                             {
                                                 return Err(al_builtins::stream::render_pending_error(what));
@@ -325,19 +345,42 @@ impl Session {
             extension_version: app.map(|a| a.version.clone()).unwrap_or_default(),
             report_id: object.id.map_or(String::new(), |i| i.to_string()),
             report_name: object.name.clone(),
-            report_caption: report.caption.clone().unwrap_or_else(|| object.name.clone()),
+            report_caption: {
+                let declared = report.caption.clone().unwrap_or_else(|| object.name.clone());
+                // Written with the company block only.
+                let written = written.filter(|_| self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock));
+                self.dataset_report_caption(object, declared, written)?
+            },
             about_title: report.about_title.clone().unwrap_or_default(),
             about_text: report.about_text.clone().unwrap_or_default(),
             // The manifest of both apps the corpus measured states no contextSensitiveHelpUrl, and the
             // page then states none either (corpus:"Test Report Dataset HelpLink").
             help_link: String::new(),
             company_name: self.cx.company.to_string(),
+            company_row_name,
             company_id: id,
             user_name: self.host.identity.user_id(),
             now: (y, mo, d, (in_day / 3_600_000) as u32, (in_day / 60_000 % 60) as u32),
             company_block: self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock),
         })
     }
+}
+
+/// The Name of the Company Information row `rec`, empty when none is `found`. `None` for a row with a country, which is not measured.
+fn measured_company_name(rec: &Rec, t: &al_data::TableDef, found: bool) -> Option<String> {
+    if !found {
+        return Some(String::new());
+    }
+    let text = |name: &str| {
+        let i = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name))?;
+        Some(
+            al_builtins::native::text_of(&rec.borrow().fields[i])
+                .unwrap_or_default()
+                .to_string(),
+        )
+    };
+    let country = text("Country/Region Code")?;
+    text("Name").filter(|_| country.is_empty())
 }
 
 /// The ExtensionName of the dataset header: the app's name, " by " and its publisher (reports/dataset/

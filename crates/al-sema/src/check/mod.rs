@@ -12,7 +12,8 @@
 //! `field_enum.rs`, `enum_overload.rs`, `blank_member.rs`, `variant_args.rs`, `diag_index.rs`, `posmap.rs`,
 //! `demand.rs` and `demand/` (demand-driven compile), `tdd.rs` and `tdd_decl.rs` (`--tdd`), `recordref_record_arg.rs`
 //! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `builtin_args.rs` (builtin arguments the AL compiler
-//! rejects: AL0130, AL0133), `assign_call.rs` (`X.M := v` that is a call), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
+//! rejects: AL0130, AL0133), `assign_call.rs` (`X.M := v` that is a call), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371),
+//! `with_region.rs` (the `with` statement), `tests.rs`.
 
 use crate::members::{MemberTable, ProcSig};
 use crate::types::Ty;
@@ -256,6 +257,8 @@ pub enum Res {
     },
     /// The target of `X.M := v` that is the call `X.M(v)` of the method inside (`check/assign_call.rs`).
     AssignCall(Box<Res>),
+    /// At a `WithStmt` whose subject is more than a record variable: the code the statement stands for, checked.
+    WithRegion(std::sync::Arc<with_region::WithRegion>),
 }
 
 impl Res {
@@ -320,9 +323,10 @@ pub struct Roots {
     /// they do not: the tables, pages, listeners and install code beside them reach most of Base Application through the
     /// demand. The caller must run the tests again on a complete compile when one of them meets a routine left out.
     pub lean: bool,
-    /// Leave out the root of Base Application's login code (`demand::LOGIN_WORK_DATE`, which the test session calls when
-    /// it opens the company). For the lean compile of tests that do not read WorkDate (al-testrun `observe.rs`): the
-    /// login code's demand reaches most of Base Application (al-runner issue 5872).
+    /// Leave out the roots of Base Application's login code (`demand::LOGIN_WORK_DATE` and `demand::LOGIN_AREAS`, which
+    /// the test session calls when it opens the company). For the lean compile of tests that do not read WorkDate
+    /// (al-testrun `observe.rs`): the login code's demand reaches most of Base Application (al-runner issue 5872). Such a
+    /// run sets no application areas either.
     pub no_login_root: bool,
     /// Check and lower every dependency routine instead of what the workspace reaches. The
     /// environment variable `AL_EAGER_DEPENDENCIES` does the same for a whole process. Used to
@@ -563,7 +567,7 @@ fn check_inner(
             c.reach_test_runner(&roots.test_runners);
             c.reach_dependencies_on_workspace();
             if !roots.no_login_root {
-                c.reach_login_work_date();
+                c.reach_login_code();
             }
             if n_old > 0 {
                 c.refire(n_old);
@@ -1157,9 +1161,8 @@ pub(crate) struct Scope {
     /// The protected variables of other extensions of the same page this page extension sees, by lower-case name, with
     /// the extension that declares each (they are also in `globals`).
     ext_vars: std::rc::Rc<HashMap<String, usize>>,
-    /// The `with` statements around the code being checked, the innermost last: the record's type and the
-    /// start offset of the statement.
-    withs: Vec<(Ty, usize)>,
+    /// The `with` statements around the code being checked, the innermost last.
+    withs: Vec<with_region::With>,
     /// Whether the routine being checked is the `OnRun` trigger of a codeunit.
     codeunit_on_run: bool,
     /// Whether the code being checked is a trigger or column source of a report's own data item (`rec` is its record).
@@ -1219,6 +1222,10 @@ pub(crate) struct Checker<'a> {
     /// Keep the whole demand state when the demand ends (`Roots::keep_demand`), in `kept_demand`.
     keep_demand: bool,
     kept_demand: Option<demand::KeptDemand>,
+    /// What the walk over the outermost `with` statement found so far, when that statement gets a region.
+    with_draft: Option<with_region::WithDraft>,
+    /// The page variables that a `with` statement around the code names as `CurrPage.X`.
+    currpage_subjects: Vec<String>,
 }
 
 /// Names resolved so far, by (file, kind) and then name; see [`Checker::resolved`].
@@ -1638,6 +1645,7 @@ mod joker_compound;
 mod member;
 mod object;
 mod option_values;
+mod own_named;
 pub(crate) mod posmap;
 mod protected_member;
 mod recordref_record_arg;
@@ -1647,6 +1655,7 @@ pub mod tdd_decl;
 mod tests;
 mod unused_return;
 mod variant_args;
+pub(crate) mod with_region;
 
 pub(crate) use self::fit::*;
 pub use self::posmap::*;

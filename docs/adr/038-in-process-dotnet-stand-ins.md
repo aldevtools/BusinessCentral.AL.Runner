@@ -218,7 +218,7 @@ lists the members as before.
 
 Every other zone, and every other overload (`GetUtcOffset(DateTimeOffset)`), goes to the sidecar: the zone moves there on
 its first call, as in section 2. Text correction 2026-11-14 (al-runner issue 8012): off Windows that holds only for one `DateTime` of the
-session clock's year; any other argument, on any zone but the `UTC` zone made here, is refused before the host
+session clock's year or of the years 2026 up to it (al-runner issue 12824); any other argument, on any zone but the `UTC` zone made here, is refused before the host
 (`crates/al-vm/src/dotnet/zone_rules.rs`). The offset of a zone with daylight saving time or a changed history depends on the tz data
 of the host, which the sidecar has and the stand-in does not claim to match.
 

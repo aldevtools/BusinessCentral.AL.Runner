@@ -1,0 +1,60 @@
+Code map of the crate `al-testrun`, one part of `docs/codemap.md`.
+Line format and rules: the head of `docs/codemap.md`.
+
+### al-testrun
+
+- `affected.rs`: `--affected` selection. Entry: `Stored`.
+- `baseline.rs`: Runs the install baseline. Entry: `BaselineRun`.
+- `baseline_roots.rs`: One root of the dependency baseline. Entry: `RootRun`.
+- `company_data.rs`: Company built by a dependency codeunit…
+- `compile_cache.rs`: OS side of the compile cache: the key of a run.
+- `cache_gc.rs`: Cleanup of the compile cache folder. Entry: `prune`.
+- `workspace_cache.rs`: Compile cache's workspace layer. Entry: `WorkspaceKey`.
+- `crash.rs`: Names the test a crashed process was running. Entry: `install`.
+- `effect_check.rs`: Effect log check. Entry: `checked`.
+- `deps.rs`: Dependency apps for a corpus run (ADR-013). Entry: `Dependencies`.
+- `discover.rs`: Finds test codeunits. Entry: `test_codeunits`.
+- `discover/objects.rs`: Objects of an AL text, members.
+- `dotnet.rs`: .NET sidecar host: one process per session. Entry: `SidecarConfig`.
+- `dotnet_runtime.rs`: Which `Microsoft.NETCore.App` the sidecar runs on. Entry: `ServiceRuntime`.
+- `emit_version.rs`: Emit version of the run's build for al-vm… Entry: `of_build`.
+- `report_render.rs`: Report render process. Entry: `RenderHost`.
+- `report_render_pieces.rs`: `PrepareFn` of a run. Entry: `prepare`.
+- `explain.rs`: --explain: where a test was refused or failed. Entry: `describe`.
+- `runtime/refusal_sites.rs`: where a not-run test was refused. Entry: `RefusalSites::note`.
+- `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
+- `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
+- `install.rs`: Each app's install code. Entry: `plan`.
+- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_group`.
+- `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
+- `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
+- `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.
+- `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
+- `login.rs`: The test session's login. Entry: `decide`.
+- `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
+- `open_order_apps.rs`: App order of Company Triggers subscribers. Entry: `by_apps`.
+- `login_areas.rs`: The login's application areas step. Entry: `set_up`.
+- `login_replay.rs`: Checks that replaying the raised login would… Entry: `Key::of`, `StartKey`.
+- `login_replay/` (3 files): Login replay report. Entry: `differences`, `KeyParts::of`. `difference.rs`, `key_parts.rs`, `rows_digest.rs`
+- `login_start.rs`: Replaying the raised login from a kept start (opt-in). Entry: `replay`.
+- `runtime/login_later_apps.rs`: Whether a login met an app installed after its own. Entry: `meets`.
+- `runtime/login_settled.rs`: Whether other logins before the test session's change anything it finds. Entry: `Before::settle`.
+- `runtime/login_points.rs`: Other sessions' logins on a replay of the install run, at each place BC may have logged in. Entry: `run_others`.
+- `partner_login.rs`: Partner dependency apps' "System… Entry: `subscribers`.
+- `login_ask_cache.rs`, `login_enum_list_cache.rs`, `login_wrapper_cache.rs`: Login setup caches.
+- `license.rs`: Which BC license a run uses: `--license FILE`. Entry: `LicenseUse`.
+- `isolation.rs`: TestIsolation of the runner codeunit. Entry: `TestIsolation`.
+- `isolation/failed_test.rs`: What a failed test under TestIsolation = Codeunit… Entry: `CodeunitSequences`.
+- `lib.rs`: Running test codeunits and reading the result. Entry: `Outcome`.
+- `install_reach.rs`: Whether an incremental compile of `al-runner serve`… Entry: `before`.
+- `observe.rs`: Whether a selected test can observe the install… Entry: `may_observe_baseline`.
+- `profiling/mod.rs`: `alcpuprofile.rs`, `record_ops.rs`, `summary.rs`, `write.rs`. Entry: `start`.
+- `reach.rs`: The reach report. Entry: `report`.
+- `refusals.rs`: Ranks not-run reasons, names and numbers folded. Entry: `normalise_reason`.
+- `stability.rs`: Stability mode: the config (`parse_config`. Entry: `parse_config`.
+- `started_open.rs`: Company-open subscribers of a `StartSession` session. Entry: `plan`.
+- `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
+- `test_suites.rs`: `--test-suites` file.
+- `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
+- `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
+- `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.

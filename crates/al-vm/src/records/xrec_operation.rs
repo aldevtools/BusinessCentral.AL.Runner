@@ -110,6 +110,10 @@ pub(crate) struct XrecOperation {
     rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
+    /// Each Rename that succeeded (`pages/header_refill.rs`).
+    pub(crate) renames: u64,
+    /// The `Modify` calls that reached their write, `ModifyAll`'s rows included.
+    pub(crate) modifies: u64,
 }
 
 impl XrecOperation {
@@ -117,6 +121,13 @@ impl XrecOperation {
     /// nor 1876 measures a Variant that keeps it, so clause (1) keeps main's refusal for the rest of the session.
     pub(crate) fn note_delete_all_row_xrec(&mut self) {
         self.delete_all_row_xrec = true;
+    }
+}
+
+impl XrecOperation {
+    /// The `Modify` and `Rename` calls so far.
+    pub(crate) fn changes(&self) -> u64 {
+        self.modifies + self.renames
     }
 }
 
@@ -132,7 +143,8 @@ impl Session {
         if !served || self.xrec_operation.delete_all_row_xrec {
             return None;
         }
-        let mut copy = al_builtins::record_into_recordref::recordref_copy(&s);
+        // No case measures a Blob of the xRec here: both keep one buffer.
+        let mut copy = al_builtins::record_into_recordref::recordref_copy(&s, al_builtins::stream::BlobRef::clone);
         copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
         copy.unpinned_buffer = Some(XREC_OPERATION_REF);
         super::insert_delete_xrec::served_xrec_read();
@@ -156,6 +168,7 @@ impl Session {
     /// Answers what the arm returns.
     pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, from_al: bool) -> Result<Value, Signal> {
         self.rename_into_outer(rec, xrec);
+        self.xrec_operation.renames += 1;
         let slots = &mut self.xrec_operation.rename_slots;
         slots.retain(|s| s.rec.strong_count() > 0 && !s.of(rec));
         if from_al && !self.of_microsoft_app(self.engine.program.objects[table].app) {

@@ -100,6 +100,7 @@ const PURE_SYSTEM: &[&str] = &[
     "DWY2Date",
     "Evaluate",
     "EvaluateBooleanVariable",
+    "EvaluateEnumTarget",
     "EvaluateNumber",
     "EvaluateOtherNumber",
     "Format",
@@ -633,6 +634,10 @@ impl Walk<'_> {
                 if self.login && id.name().starts_with("System.WorkDate#") {
                     return Err("reads WorkDate, which the login code takes from the G/L entries".into());
                 }
+                // Base Application's login code sets them from the setup rows (`login_areas.rs`).
+                if self.login && args.is_empty() && id.name().starts_with("Session.ApplicationArea#") {
+                    return Err("reads ApplicationArea, which the login code takes from the setup rows".into());
+                }
                 if id.name().starts_with("System.Evaluate") {
                     self.evaluates = true;
                 }
@@ -655,7 +660,8 @@ impl Walk<'_> {
             }
             Expr::ThisInstance => Ok(()),
             Expr::Refused(_) => Err("refuses when it runs".into()),
-            Expr::Fail { .. } | Expr::ControlAddInCall { .. } => Ok(()),
+            Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a)),
             Expr::BaseInstance => Err("uses the base page or report".into()),
             Expr::EnumImpl { .. } => Err("creates the codeunit an enum value implements".into()),
             Expr::Control { .. } => Err("reads a control of a test page".into()),

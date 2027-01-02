@@ -312,7 +312,7 @@ fn every_plain_field_the_login_may_change_comes_back() {
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
     s.isolated_committed
         .insert(("a".into(), "k".into()), ("v".into(), true, false));
-    s.autoinc.insert(("t".into(), 3), 17);
+    s.autoinc.insert(("t".into(), 3), crate::autoinc::Counter::new(17, 0));
     s.next_guid = 5;
     s.commits += 7;
     s.application_areas = "#All".into();
@@ -519,7 +519,7 @@ fn a_binding_holds_the_thawn_instance_a_global_holds() {
 fn a_table_globals_set_two_records_share_stays_one_set() {
     let mut f = fx();
     let one = record_of(f.get("Rec"));
-    let two = Rc::new(RefCell::new(one.borrow().clone()));
+    let two = Rc::new(RefCell::new(one.borrow().working_copy()));
     let set = al_builtins::value::TableGlobals::new_shared();
     set.set_instance(f.row as u32, f.session.instance(f.row));
     one.borrow_mut().globals = set.share();
@@ -544,6 +544,23 @@ fn a_table_globals_set_two_records_share_stays_one_set() {
 }
 
 #[test]
+fn two_slots_on_one_buffer_keep_their_own_saved_state() {
+    let mut f = fx();
+    let blob = al_builtins::stream::new_blob();
+    let mut saved = blob.clone();
+    saved.set_saved(true);
+    f.set("V1", Value::Blob(saved));
+    f.set("V2", Value::Blob(blob));
+    let mut twin = round_trip(&mut f.session);
+    let (Value::Blob(a), Value::Blob(b)) = (get(&mut twin, f.keeper, "V1"), get(&mut twin, f.keeper, "V2")) else {
+        panic!("globals hold blobs")
+    };
+    assert!(Arc::ptr_eq(&a, &b));
+    assert!(a.saved());
+    assert!(!b.saved());
+}
+
+#[test]
 fn a_blob_two_fields_share_stays_one_buffer() {
     let mut f = fx();
     let blob = al_builtins::stream::new_blob();
@@ -565,6 +582,43 @@ fn a_blob_two_fields_share_stays_one_buffer() {
         original.borrow().bytes,
         vec![7],
         "the original's buffer is not the twin's"
+    );
+}
+
+/// The globals V1 and V2 of the keeper, two Blobs.
+fn blobs(s: &mut Session, keeper: usize) -> (al_builtins::stream::BlobRef, al_builtins::stream::BlobRef) {
+    let (Value::Blob(a), Value::Blob(b)) = (get(s, keeper, "V1"), get(s, keeper, "V2")) else {
+        panic!("globals hold blobs")
+    };
+    (a, b)
+}
+
+/// V2 has its own copy of V1's content, so a write into one flags the next look at the other (`blob_copies::own_content`):
+/// inside one session, not across the original and its twins.
+#[test]
+fn a_write_into_a_blob_flags_only_the_copies_of_its_own_session() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    let written = |b: &al_builtins::stream::BlobRef| b.borrow_mut().content_written();
+    let looks = |s: &mut Session, keeper: usize| {
+        clear_hits();
+        let (a, b) = blobs(s, keeper);
+        let _ = (a.borrow().bytes.len(), b.borrow().bytes.len());
+        take_hits()
+    };
+    let mut f = fx();
+    let blob = al_builtins::stream::new_blob();
+    f.set("V2", Value::Blob(al_builtins::stream::own_content(&blob)));
+    f.set("V1", Value::Blob(blob));
+    let image = image(&mut f.session);
+    written(&blobs(&mut f.session, f.keeper).0);
+    let (mut first, mut second) = (thaw(&f.session, &image), thaw(&f.session, &image));
+    assert_eq!(looks(&mut first, f.keeper), [], "after a write in the original");
+    written(&blobs(&mut first, f.keeper).0);
+    assert_eq!(looks(&mut second, f.keeper), [], "after a write in the other twin");
+    assert_eq!(
+        looks(&mut first, f.keeper),
+        [Assumption::BlobCompareRecordStates],
+        "after its own write"
     );
 }
 
@@ -809,15 +863,12 @@ fn a_group_1_filter_the_login_set_comes_back() {
     assert_eq!(outcome(&mut twin, f.keeper, "CountGroup1"), ours);
 }
 
-// What the image does not take of the group 1 state refuses it (an install shape here), and a session with a group 1
+// What the image does not take of the group 1 state refuses it (a worker's session here), and a session with a group 1
 // entry is no thaw target: the thaw writes the entries only.
 #[test]
 fn group_1_state_beyond_plain_entries_refuses_the_image_and_the_target() {
     let mut f = fx();
-    f.session
-        .set_group1_install_shape(crate::group1_sessions::Group1InstallShape::InstallTrigger((
-            f.keeper, 0,
-        )));
+    let _parked = f.session.global_group1.enter_worker();
     assert_eq!(refused(&mut f), NotImaged::Field("global_group1"));
     let mut g = fx();
     g.run("SetGroup1");
@@ -1813,6 +1864,35 @@ fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had
     assert!(!twin.starts_from_what_a_codeunit_left());
 }
 
+// A subscriber of the login can get a known wrong value (`Session::known_wrong_read`) and keep it in a row or a
+// SingleInstance global the image holds: a session that takes the image starts none in another company either. An image of
+// a login without such a read clears none the target has.
+#[test]
+fn a_known_wrong_read_of_the_login_goes_with_its_image() {
+    let read = "a wrong value was read";
+    for (login, target) in [(true, false), (false, true), (false, false)] {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let session = |reads: bool| {
+            let mut s = Session::new(engine.clone());
+            s.in_test_codeunit = true;
+            s.hub_disabled = true;
+            if reads {
+                s.known_wrong_read(read).unwrap();
+            }
+            s
+        };
+        let image = image(&mut session(login));
+        let mut twin = session(target);
+        twin.thaw_login_image(&image).expect("a new session takes the image");
+        twin.started_open.started_elsewhere = true;
+        assert_eq!(
+            twin.no_wrong_read_beside_it().is_err(),
+            login || target,
+            "login {login}, target {target}"
+        );
+    }
+}
+
 // A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
 // FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
 // holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.
@@ -1839,6 +1919,7 @@ codeunit 50111 Holder
     procedure LookupIt() begin Pg.LookupMode(true); end;
     procedure SetRecordIt() begin Pg.SetRecord(R); end;
     procedure SetViewIt() begin Pg.SetTableView(R); end;
+    procedure SetViewLocal() var P: Page CardPg; begin P.SetTableView(R); end;
 }
 "#;
 
@@ -1874,6 +1955,17 @@ fn a_declared_test_page_a_login_single_holds_is_imaged_as_a_closed_page() {
     drop(pages);
     // The thawed page opens as a declared one does.
     answer(&mut twin, holder, "OpenIt");
+}
+
+// Without an OnInit nothing observes the page of `SetTableView`, so none is built, and a login that left no such variable
+// behind is imaged (al-runner issue 12825).
+#[test]
+fn a_view_given_to_a_local_page_variable_without_on_init_leaves_the_login_imaged() {
+    let (mut s, holder, _) = page_session();
+    answer(&mut s, holder, "SetViewLocal");
+    s.commit_transaction();
+    let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
+    assert_eq!(why.map_err(|w| w.reason()), Ok(()));
 }
 
 #[test]

@@ -15,7 +15,8 @@
 //! result used, an isolated subscriber, and builtins that write the last error through
 //! `Ctx::set_last_error`. Read by the close of the pinned Document after a handler error. A failing
 //! page background task's error caught right at its call keeps the last error (`pages/background.rs`
-//! `bg_catch_keeps_last_error`). Entry points: `catch_error`, `set_last_error_of_builtin`,
+//! `bg_catch_keeps_last_error`), and so does the error of a StartSession statement whose session did not
+//! open (`started_open.rs` `caught_not_opened`). Entry points: `catch_error`, `set_last_error_of_builtin`,
 //! `caught_errors`, `subscriber_write_kept`.
 
 use al_builtins::assumptions::{Assumption, assume};
@@ -79,7 +80,8 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
 /// (`Session::runner_log_trapped`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrappedBy {
-    AssertError,
+    /// `lone`: what its body is when it is one statement.
+    AssertError { lone: crate::exec::LoneBody },
     /// `Codeunit.Run` with its result used, whose OnRun raised the error.
     GuardedRun,
     /// A TryFunction call whose result is used: it rolls nothing back.
@@ -100,24 +102,31 @@ impl Session {
     /// holds then is not measured (corpus:"LT SD Floor 1753"/Rename_DateKey_1, corpus:"LT SD Floor 1753"/Rename_DateKey_2, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_1, corpus:"LT SD Floor 1753"/Rename_DateKey_NextAccess_2, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_1, corpus:"LT SD Floor 1753"/Rename_DateTimeKey_2 reads only the stored row), so that is refused.
     pub(crate) fn catch_error(&mut self, e: AlError, by: TrappedBy) -> Result<(), Signal> {
         self.runner_log_trapped(by);
+        // Whoever catches it, the page open's read denial is no longer on its way out.
+        self.pages.read_denial = None;
         self.refuse_live_failed_rename()?;
-        if self.bg_catch_keeps_last_error() {
-            self.clear_trigger_origin();
-            self.caught_errors += 1;
-            self.effect_log.caught();
-            return Ok(());
+        let new = match self.bg_catch_keeps_last_error() {
+            true => None,
+            false => self.caught_not_opened(e, by),
+        };
+        match new {
+            Some(e) => self.note_caught(e),
+            None => {
+                self.clear_trigger_origin();
+                self.caught_errors += 1;
+                self.effect_log.caught();
+            }
         }
-        self.note_caught(e);
         Ok(())
     }
 
-    /// A page, report or xmlport path ended a trigger's error itself and keeps `e` as the last error, without AL code catching
-    /// it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
+    /// A page, report or xmlport path ended a trigger's error itself, or a bind or unbind answered false: `e` is the last
+    /// error without AL code catching it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
     pub(crate) fn hold_error(&mut self, e: AlError) -> Result<(), Signal> {
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e;
+        self.replace_last_error(e);
         Ok(())
     }
 
@@ -133,7 +142,7 @@ impl Session {
     fn note_caught(&mut self, e: AlError) {
         self.clear_trigger_origin();
         self.error_finals = None;
-        self.last_error = e;
+        self.replace_last_error(e);
         self.caught_errors += 1;
         self.effect_log.caught();
     }
@@ -142,7 +151,7 @@ impl Session {
     /// builtin that calls it caught `e` because its result is used.
     pub(crate) fn set_last_error_of_builtin(&mut self, e: AlError) {
         if e.exception == ExceptionKind::Cleared {
-            self.last_error = e;
+            self.replace_last_error(e);
         } else {
             self.note_caught(e);
         }

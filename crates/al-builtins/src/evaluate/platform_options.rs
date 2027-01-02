@@ -6,6 +6,69 @@ use super::{Parsed, unsupported};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
+/// The platform option types `Evaluate` was measured with the format numbers 1 and 2 on (`evaluate-format-one-two`).
+const MEASURED_BY_NUMBER: [&str; 12] = [
+    "objecttype",
+    "tableconnectiontype",
+    "defaultlayout",
+    "reportformat",
+    "verbosity",
+    "dataclassification",
+    "transactiontype",
+    "executionmode",
+    "telemetryscope",
+    "isolationlevel",
+    "errortype",
+    "clienttype",
+];
+
+/// Whether the format numbers 1 and 2 read as 0 into an option of these members: one of the measured platform option
+/// types, or an option or enum of the app into a variable (`variable_option`). A platform type has no variable id of
+/// its own, so it is told by its members alone.
+pub(super) fn reads_one_and_two_as_zero(members: &[String], variable_option: bool) -> bool {
+    let listed = |name: &&str| is_named(members, name);
+    is_text_encoding(members)
+        || MEASURED_BY_NUMBER.iter().any(listed)
+        || variable_option && crate::sysenum::kind_of(members).is_none() && !crate::sysenum::is_platform(members)
+}
+
+/// Whether `members` are those of the platform option `name`.
+fn is_named(members: &[String], name: &str) -> bool {
+    crate::sysenum::members(name)
+        .is_some_and(|known| known.len() == members.len() && members.iter().zip(known).all(|(a, b)| a == b))
+}
+
+fn is_text_encoding(members: &[String]) -> bool {
+    crate::sysenum::kind_of(members) == Some("textencoding")
+}
+
+/// Whether `text` is read here before the option readers: the empty text is the first member of TextEncoding,
+/// TableConnectionType, ExecutionMode, IsolationLevel and ClientType, and a number past the members of TextEncoding is
+/// false (the option readers would store it). A number past the members of the others stays with their readers.
+pub(super) fn reads_blank_or_past_end(members: &[String], text: &str) -> bool {
+    let blank = text.is_empty()
+        && ["tableconnectiontype", "executionmode", "isolationlevel", "clienttype"]
+            .iter()
+            .any(|name| is_named(members, name));
+    let past_end =
+        text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<usize>().map_or(true, |n| n >= members.len());
+    blank || is_text_encoding(members) && (text.is_empty() || past_end)
+}
+
+/// `Evaluate` of a text `reads_blank_or_past_end` names (assumption `evaluate-format-one-two`).
+pub(super) fn blank_or_past_end(c: &dyn Ctx, members: &std::sync::Arc<[String]>, text: &str) -> Result<Parsed, Signal> {
+    crate::assumptions::assume(crate::assumptions::Assumption::EvaluateFormatOneTwo);
+    if text.is_empty() {
+        return Ok(Parsed::Value(Value::Option(0, members.clone())));
+    }
+    if !c.ret_used() {
+        return unsupported(format!(
+            "Evaluate of `{text}` into a platform option failing as a statement (only the form with the result used is pinned)"
+        ));
+    }
+    Ok(Parsed::Rejected)
+}
+
 /// Whether `Evaluate` into an option of these members takes `read`.
 pub(super) fn reads(members: &[String]) -> bool {
     crate::system_option_eval::reads(members)
@@ -13,6 +76,7 @@ pub(super) fn reads(members: &[String]) -> bool {
         || crate::sysenum::is_security_filter(members)
         || crate::sysenum::is_client_type(members)
         || crate::sysenum::audit_option_listing(members).is_some()
+        || crate::sysenum::is_close_action(members)
 }
 
 /// `Evaluate` into AuditCategory and SecurityOperationResult (corpus:"LT AC Audit Category Eval",
@@ -93,6 +157,11 @@ pub(super) fn read(c: &mut dyn Ctx, members: &std::sync::Arc<[String]>, text: &s
                 None if c.ret_used() => Parsed::Rejected,
                 None => return crate::system_option_eval::rejected_error(&*c, members, text),
             }
+        }
+        () if crate::sysenum::is_close_action(members) => {
+            return unsupported(format!(
+                "Evaluate of `{text}` into an Action that holds the CloseAction Preview or Print (not pinned)"
+            ));
         }
         // Evaluate into PageBackgroundTaskErrorLevel is not pinned: corpus:"LT QB Eval PbtErrorLevel" is an observe-only probe, not a case.
         () if crate::sysenum::is_page_background_task_error_level(members) => {

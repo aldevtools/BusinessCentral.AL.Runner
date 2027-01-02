@@ -277,7 +277,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         // the file header of corpus:"PX Enum Probe", corpus:"PX Enum Probe"/EnumToEnum_TargetAllowsAssignment_Ordinals, corpus:"PX Enum Probe"/EnumToEnum_InFieldAssignmentAndKey, probed on BC 27.5). Whether
         // the assignment compiles (the target must state AssignmentCompatibility, AL0122) is the checker's.
         (Value::Enum(_, o), T::Enum(to)) => Value::Enum(*to, o),
-        (Value::Option(o, _), T::Option(m)) => Value::Option(o, m.clone()),
+        (Value::Option(o, from), T::Option(m)) => Value::Option(o, crate::sysenum::members_after_assign(o, from, m)),
         // An Enum value into an Option, an Integer or a Decimal is its ordinal; one beyond the members is kept
         // (corpus:"LT P85 Enum Option Var"/EnumVariant_DirectAssign_Option_Integer, EnumVariant_To_Integer).
         (Value::Enum(_, o), T::Option(m)) => Value::Option(o, m.clone()),
@@ -709,7 +709,7 @@ pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, 
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
-    let mut st = rec.clone();
+    let mut st = rec.transfer(crate::marks::Transfer::VariantUnbox);
     st.read_isolation.forget_find_for_update();
     st.crm_opened.into_new_record();
     st.key = 0;
@@ -1569,15 +1569,14 @@ pub fn code_key_order(a: &str, b: &str) -> Ordering {
     text_key_order(a, b)
 }
 
-/// [`compare`] for the values of a key: text follows [`crate::collation::text_value_key_order`].
+/// [`compare`] for the values of a key: text follows [`text_key_order`].
 #[inline]
 pub fn compare_key_value(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     match (l, r) {
         (Value::Integer(a), Value::Integer(b)) => Ok(a.cmp(b)),
-        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(code_key_order(a, b)),
-        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Ok(
-            crate::collation::text_value_key_order(a, b, matches!((l, r), (Value::Text(_), Value::Text(_)))),
-        ),
+        (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Ok(text_key_order(a, b))
+        }
         _ => compare(l, r),
     }
 }
@@ -2865,12 +2864,10 @@ mod tests {
     fn key_orders_are_total_over_punctuation_accents_and_unweighted_characters() {
         check_total_order("text_key_order(exotic)", &exotic_texts(), &|a, b| text_key_order(a, b));
         check_total_order("code_key_order(exotic)", &exotic_texts(), &|a, b| code_key_order(a, b));
-        // The capital Æ of a Text key sorts as AE (assumption `text-key-ae-sorts-as-ae`); the order stays total next to the
-        // letters it expands to, the small æ and an unweighted letter.
+        // `Æ` ties with `AE` (corpus:"Filter Collation Nordic"/Equality_Database_Expansions); the order stays total next to
+        // the letters it is spelled as.
         let ae = texts_over(&["", " ", "-", "A", "E", "e", "Æ", "æ", "ø"]);
-        check_total_order("text_value_key_order(Æ)", &ae, &|a, b| {
-            crate::collation::text_value_key_order(a, b, true)
-        });
+        check_total_order("text_key_order(Æ)", &ae, &|a, b| text_key_order(a, b));
     }
 
     #[test]

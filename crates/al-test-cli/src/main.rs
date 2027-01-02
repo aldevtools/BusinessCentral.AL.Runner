@@ -1273,14 +1273,8 @@ fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::Versi
     }
 }
 
-/// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
-///
-/// The app of every suite of every pass is left out of the automatic neighbor discovery, not only those of this pass. A
-/// suite app that the main app declares as a direct or transitive dependency still loads (`deps.rs:215`).
-/// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
-/// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
-/// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
-/// only); `own` is the pass's own list.
+/// The corpus apps published before the main app (`MainApps::publish_dirs`, without the apps of suites), then `own`: the
+/// `extra_dirs` of the pass's suite.
 ///
 /// The list then takes the order of the CI job that tests `tested` (`job_order::apply`). Without such a job it keeps
 /// `deps::corpus_publish_dirs`'s order, with `own` after the shared apps.
@@ -1290,11 +1284,7 @@ fn publish_dirs(
     suites: &[config::SuiteEntry],
     tested: &str,
 ) -> Result<Vec<PathBuf>, String> {
-    let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
-    let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
-    let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
-    skip.extend(all_extra.map(|d| root.join(d)));
-    let mut dirs = MainApps::of(root, cfg).publish_dirs(&skip)?;
+    let mut dirs = MainApps::of(root, cfg).publish_dirs()?;
     let own: Vec<PathBuf> = suites
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
@@ -1760,9 +1750,8 @@ fn run_version_inner(
     }
     let layout_sources = deps.layout_sources();
     deps.extend_run(&mut kinds, &mut manifests);
-    let dependency_summary = deps.summary;
-    let skipped_dependencies = deps.skipped;
-    let unsourced_objects = deps.unsourced;
+    let w1_database = deps.w1_database();
+    let (dependency_summary, skipped_dependencies, unsourced_objects) = (deps.summary, deps.skipped, deps.unsourced);
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1868,19 +1857,23 @@ fn run_version_inner(
         test_data: None,
         license: license.license.clone(),
         emit_version,
+        w1_database,
         company_data: None,
         workspace_cache: al_test_cli::workspace_leg::options(compile_cache.is_some()),
         compile_cache,
         test_time_limit: None,
         lazy: Vec::new(),
         test_runner: args.test_runner.unwrap_or_default(),
-        // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
-        // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
-        // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (the file header of corpus:"LT QU Codeunit A").
+        // The corpus CI script runs a test codeunit through BC's TestRunnerHub, which takes its isolation from the
+        // codeunit's RequiredTestIsolation, on BC 28 and later, and only without handlers and with TestPermissions =
+        // Disabled and no source-text rule of the script against it (al-testrun runtime/hub_leg.rs); every other codeunit,
+        // and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation = Codeunit), where the property has
+        // no effect. A difference of the CI's harness, not of the platform (the file
+        // headers of corpus:"LT QU Codeunit A" and corpus:"LT RQ Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
+        hub_by_ci_script: true,
         coverage: false,
         execute: false,
         capture: Default::default(),

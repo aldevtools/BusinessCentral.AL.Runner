@@ -10,7 +10,13 @@
 //! (`al_builtins::filter::set_filter_language`). `SessionLanguage` can only be made there; read it
 //! with `Session::global_language` (al-runner issue 7659).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use al_builtins::value::Instance;
+
 use crate::Session;
+use crate::state::ReportStart;
 
 /// The session's `GlobalLanguage`; read with [`Session::global_language`], changed only by [`Session::set_language`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +30,10 @@ pub(crate) struct SessionLanguage {
     started_with: Option<i32>,
     /// `GlobalLanguage(n)` replaced this language while it was also the language of the running report.
     replaced_in_report: Option<i32>,
+    /// The running test called `SessionSettings.RequestSessionUpdate`, here or in the session that started this one: what
+    /// `SessionSettings.Init` reads after it is not measured (`Session::session_settings_locale`). Ends with the test: an
+    /// Init in a later test is measured (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage).
+    pub(crate) update_requested: bool,
 }
 
 /// The test session's part of [`SessionLanguage`] while a page background task's worker or a session `StartSession` started runs.
@@ -41,6 +51,7 @@ impl SessionLanguage {
             set_by: Vec::new(),
             started_with: None,
             replaced_in_report: None,
+            update_requested: false,
         }
     }
 
@@ -64,23 +75,66 @@ impl SessionLanguage {
 pub(crate) struct OuterReportLanguage {
     /// The language `CurrReport.Language` set in the report that runs around it.
     report: Option<i32>,
+    language_fixed: bool,
+    run_language: Option<i32>,
+    region_after_language: bool,
     session: i32,
     replaced_in_report: Option<i32>,
 }
 
 impl Session {
-    /// A report starts: `CurrReport.Language` is not set in it yet.
-    pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
+    /// `CurrReport.Language := n` in a trigger of report `running`: the instance's `Language` is `n`. False when it does not
+    /// change the running language: a run whose instance had a `Language` at its start keeps that one (corpus PR 3103
+    /// "Test Report Language Shapes" SaveAsVariable1031_PreAssigns2057, ExecuteVariable1031_GetAssigns1036).
+    pub(crate) fn set_report_language(&mut self, n: i32, running: &Rc<RefCell<Instance>>) -> bool {
+        let start = self.report.report_preview_pinned.last();
+        let initializing = matches!(start, Some(ReportStart::Init | ReportStart::FirstUse));
+        // Outside a run and OnInitReport it is a procedure of a variable, which is not measured.
+        if start.is_some() {
+            let culture = self.culture_entry(running);
+            culture.language = Some(n);
+            culture.by_caller = false;
+        }
+        self.report.init_language_set |= initializing;
+        let runs_in = self.report.curr_report_language.or(self.report.run_language);
+        if !initializing && self.report.language_fixed && runs_in != Some(n) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+            return false;
+        }
+        self.report.curr_report_language = Some(n);
+        true
+    }
+
+    /// The run of report `inst` starts in the `Language` of the instance. Without one it starts in `around`, the language of
+    /// the report around it. `caller_set` says that `around` is what the caller assigned to the variable. A `Language` a
+    /// trigger left on the instance is assumed, also in a later test. What a SaveAs writes then: `reports/dataset_language.rs`.
+    pub(crate) fn begin_report_language(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        around: Option<i32>,
+        caller_set: bool,
+    ) -> OuterReportLanguage {
+        let assigned = self.language_of_instance(inst).filter(|_| !caller_set);
+        let fixed = caller_set || assigned.is_some();
+        if assigned.is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
         OuterReportLanguage {
-            report: self.report.curr_report_language.take(),
+            report: std::mem::replace(&mut self.report.curr_report_language, assigned),
+            language_fixed: std::mem::replace(&mut self.report.language_fixed, fixed),
+            run_language: std::mem::replace(&mut self.report.run_language, around),
+            region_after_language: std::mem::take(&mut self.report.region_after_language),
             session: self.global_language(),
             replaced_in_report: self.global_language.replaced_in_report.take(),
         }
     }
 
-    /// The report has ended. `run_language` is already that of the report around it.
+    /// The report has ended: the report around it has its own languages again.
     pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
+        self.report.run_language = outer.run_language;
         self.report.curr_report_language = outer.report;
+        self.report.language_fixed = outer.language_fixed;
+        self.report.region_after_language = outer.region_after_language;
         let around = outer.report.or(self.report.run_language);
         let replaced = around == Some(outer.session) && self.global_language() != outer.session;
         self.global_language.replaced_in_report = replaced.then_some(outer.session).or(outer.replaced_in_report);
@@ -168,16 +222,43 @@ impl Session {
     /// corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetBeforeAnError).
     /// `None` in a session StartSession started: what it starts with is not measured.
     pub(crate) fn platform_text_language(&self) -> Option<i32> {
-        if self.background_session {
-            return None;
+        match self.background_session {
+            true => None,
+            false => Some(self.language_of_running_calls()),
         }
+    }
+
+    /// The language of the error of a `Get` without a row ([`Session::word_get_miss`]): the rule of
+    /// [`Session::platform_text_language`], in a test codeunit under Disabled isolation on BC's TestRunnerHub and in a
+    /// session started from one with a client. `None` in any other session, which is not measured.
+    pub(crate) fn get_miss_language(&self) -> Option<i32> {
+        let measured = match self.background_session {
+            true => self.started_with_client(),
+            false => self.in_test_codeunit && self.hub_disabled && self.isolation_from_hub,
+        };
+        measured.then(|| self.language_of_running_calls())
+    }
+
+    /// The codeunit of a session StartSession started begins in the language the company open left: a subscriber's
+    /// `GlobalLanguage(n)` does not reach the texts of the later subscribers, but those of the codeunit
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_LOGIN, corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_RUN).
+    pub(crate) fn started_codeunit_language(&mut self) {
+        self.global_language.started_with = Some(self.global_language());
+    }
+
+    fn language_of_running_calls(&self) -> i32 {
         let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
         let set = self.global_language.set_by.iter().rev().find(|(s, _)| running(*s));
         let started_with = || {
             let host = || self.host.identity.global_language();
             self.global_language.started_with.unwrap_or_else(host)
         };
-        Some(set.map_or_else(started_with, |(_, language)| *language))
+        set.map_or_else(started_with, |(_, language)| *language)
+    }
+
+    /// Whether `GlobalLanguage(n)` replaced the session language while the running report had `language` too.
+    pub(crate) fn report_language_replaced(&self, language: i32) -> bool {
+        self.global_language.replaced_in_report == Some(language)
     }
 
     /// The languages in which a caption of the app is searched, first one first: the running report's, then the session's.

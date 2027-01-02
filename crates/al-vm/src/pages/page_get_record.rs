@@ -35,6 +35,18 @@ impl Session {
                 self.note_cleared_read(st);
             }
         }
+        // GetRecord alone, or after SetTableView, builds the page and hands back what its OnInit left in Rec.
+        let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
+        if built_here {
+            // An OnInit that raises fails the test here, so the error is the assumption's too.
+            if let Err(raised) = self.construct_unopened(st) {
+                if !self.is_unopened_card(st) && matches!(raised, Signal::Error(_)) {
+                    return unsupported("Page.GetRecord of a page that never ran (not pinned)");
+                }
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                return Err(raised);
+            }
+        }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
@@ -70,6 +82,12 @@ impl Session {
             // A page that never ran hands back the record SetRecord gave it (corpus:"LT NeverRan SetRecord":
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
+            // A Page variable that never ran hands back its Rec, with what page code wrote there (al-runner issue 12825).
+            if built_here || (Self::holds_assumed_rec(&src) && self.hands_back_unopened_rec(st)) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
             let given = st
                 .borrow()
                 .set_record
@@ -100,6 +118,16 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
             }
+            if let Some(fields) = self.landed_values(st, &src) {
+                assume(Assumption::BlankRecordKeyFilter);
+                self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+                return Ok(Value::Null);
+            }
+            if !src_blank && self.hands_back_unopened_rec(st) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
@@ -112,15 +140,36 @@ impl Session {
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
         }
+        // Served on a Card without a repeater, which keeps the current row (corpus PR 2985, LT MXS Close Matrix: PageLookup_V,
+        // _TS_MH, _SA_MH and _SR_MH, hosts 1 to 4, the Cards). Every other page is refused (runner issue 12511): with a
+        // repeater BC hands back another row. One answer of main is kept: where a trigger had answered false before a
+        // subscriber's error, a page without a repeater gives the current row. A trigger's false answer alone does not set
+        // the mark and keeps the current row, also with a repeater, where that is wrong.
+        let ended = st.borrow().close.part_error_ended_ok();
+        if let Some(after_refusal) = ended {
+            // A page that declares no PageType is a Card.
+            let card = matches!(self.page_type(st), None | Some(al_ir::PageType::Card));
+            if self.has_own_repeater(st) || !(card || after_refusal) {
+                return unsupported(
+                    "Page.GetRecord after a part's error or veto at the OK, of a page other than a Card without a repeater (not pinned)",
+                );
+            }
+        }
         self.replace_page_record(dst, &src);
         Ok(Value::Null)
     }
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
     pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
-        let fields = src.borrow().fields.clone();
+        // Read before the write, which ends the mark when `dst` is `src`.
+        let (fields, mark) = {
+            let src = src.borrow();
+            (src.fields.clone(), src.buffer_assumption.clone())
+        };
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
-        al_builtins::value::RecordState::copy_buffer_marks(dst, src);
+        let as_read = al_builtins::marks::Transfer::PageGetRecord;
+        al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
+        Self::carry_past_end(&mut dst.borrow_mut(), mark);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static
@@ -134,9 +183,28 @@ impl Session {
     }
 
     /// Whether GetRecord reads the page's Rec `src` as the blank record: it is blank, or it still holds what a served open
-    /// over an empty view left (`empty_open_left_in`).
+    /// over an empty view left (`empty_open_left_in`) or what the filtered landing put there (`blank_filled_rec`).
     fn reads_as_blank(&mut self, st: &St, src: &Rec) -> bool {
-        self.is_blank_row(src) || Self::empty_open_left_in(st, src)
+        let filled = st.borrow().blank_filled_rec.clone();
+        self.is_blank_row(src)
+            || Self::empty_open_left_in(st, src)
+            || filled.is_some_and(|l| !l.main_lands && Self::same_values(&src.borrow().fields, &l.values))
+    }
+
+    /// The values of the filtered landing, where no code changed Rec since, after a RunModal that ended with OK: the test's OK,
+    /// `CurrPage.Close()` in an action or in OnNewRecord, a handler that leaves the page open, an error held before the OK
+    /// (corpus PR 3259, six pages). A lookup does not land here, so main's answer stays. After `Page.Run` GetRecord gives the blank record of a new page.
+    fn landed_values(&mut self, st: &St, src: &Rec) -> Option<Vec<Value>> {
+        let landed = st.borrow().blank_filled_rec.clone()?;
+        if st.borrow().result.as_deref() != Some("OK") {
+            return None;
+        }
+        let unchanged = if landed.on_rec {
+            Self::same_values(&src.borrow().fields, &landed.values)
+        } else {
+            self.is_blank_row(src)
+        };
+        unchanged.then_some(landed.values)
     }
 
     /// `cancelled_lookup_key_fields` whatever the Rec holds: the blank record with the single key values of `src`'s filters.

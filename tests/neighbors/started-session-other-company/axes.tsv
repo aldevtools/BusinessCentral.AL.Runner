@@ -1,0 +1,10 @@
+# gate: al-vm/src/started_elsewhere.rs, Session::start_session
+calling session	cells	test session
+company argument	cells	another declared company
+record argument	cells	none
+timeout argument	cells	none
+call form	rule
+new session ends	cells	without an error
+read known to be wrong in the test session so far	cells	none
+# gate: al-vm/src/companies/company_rows.rs, Session::company_acted_on
+Company row name in Delete or Rename	rule

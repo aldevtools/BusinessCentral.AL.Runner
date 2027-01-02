@@ -14,6 +14,12 @@ pub enum Step {
     UnreadNext,
     /// One `SetValue` straight from the open.
     SetFromOpen,
+    /// One `SetValue` from `UnreadNext`.
+    SetFromUnreadNext,
+    /// `Next` calls after no move that ran a trigger (a page with OnAfterGetCurrRecord).
+    ReadNext,
+    /// One `SetValue` from `ReadNext`.
+    SetFromReadNext,
     /// Anything else.
     Other,
 }
@@ -33,6 +39,8 @@ pub enum RowRoute {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
+    /// The test called `First` since the open (a header field's refill is not measured then, `header_refill.rs`).
+    pub first_called: bool,
     /// The open ended on no row and the source had none, with no filter on it.
     pub opened_without_rows: bool,
     /// The running action's route to its row (`Session::note_client_row_at_action`).

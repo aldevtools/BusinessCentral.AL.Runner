@@ -158,6 +158,13 @@ fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
     }
 }
 
+/// Those of [`measured_report_call`] whose report may have steps of its own (`runner_rollback::Log::note_inside_report`): not as Pdf.
+fn steps_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
+    let pdf =
+        |v: &Value| matches!(v, Value::Option(n, names) if names.get(*n as usize).is_some_and(|name| name == "Pdf"));
+    measured_report_call(id, args) && !args.iter().any(pdf)
+}
+
 impl Session {
     /// The isolated storage and the number sequences now, for [`Session::restore_storage_checkpoint`] (a test runner's
     /// TestIsolation = Function, al-testrun `isolation::Checkpoint`).
@@ -254,11 +261,16 @@ impl Session {
         (id, args): (al_ir::BuiltinId, &[Value]),
         body: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let set = |s: &mut Self, measured| match &mut s.unmeasured.runner_log {
-            Some(log) => std::mem::replace(&mut log.measured_report_call, measured),
-            None => false,
+        let set = |s: &mut Self, (measured, steps)| match &mut s.unmeasured.runner_log {
+            Some(log) => (
+                std::mem::replace(&mut log.measured_report_call, measured),
+                std::mem::replace(&mut log.steps_report_call, steps),
+            ),
+            None => (false, false),
         };
-        let outer = set(self, measured_report_call(id, args));
+        let steps =
+            (self.unmeasured.runner_log.as_ref()).is_some_and(|log| log.inner_steps(steps_report_call(id, args)));
+        let outer = set(self, (measured_report_call(id, args), steps));
         let result = body(self);
         set(self, outer);
         result
@@ -281,19 +293,18 @@ impl Session {
         result
     }
 
-    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror directly in the test or
-    /// inside another asserterror, and a failed guarded run in either place or inside another run. An asserterror inside a
-    /// run, a trap in a TryFunction whose result is used, one under a TransactionModel other than AutoCommit, and any other
-    /// trap are another step. The run has lowered `tx_world` before its catch, so inside another run it is not 0. A TryFunction
+    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror directly in the test,
+    /// inside another asserterror or inside a run (corpus PR 3133, "LT SQRL L10 F"), and a failed guarded run in any of these places. A
+    /// trap in a TryFunction whose result is used, one under a TransactionModel other than AutoCommit, and any other
+    /// trap are another step. A TryFunction
     /// that fails rolls nothing back and is no step of its own (`runner_rollback::statements_kept`).
     pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
         let not_measured = match by {
             TrappedBy::TryFunction => return,
-            TrappedBy::AssertError if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
-            TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
+            TrappedBy::AssertError { .. } | TrappedBy::GuardedRun if self.used_try_running() => {
                 Some(NotKept::TrapInTryFunction)
             }
-            TrappedBy::AssertError | TrappedBy::GuardedRun => self.other_transaction_model(),
+            TrappedBy::AssertError { .. } | TrappedBy::GuardedRun => self.other_transaction_model(),
             TrappedBy::IsolatedSubscriber => Some(NotKept::IsolatedEvent),
             TrappedBy::TryArguments => Some(NotKept::TrapInArguments),
             TrappedBy::FailedCommit => Some(NotKept::RunFailedAtCommit),
@@ -381,11 +392,12 @@ impl Session {
             }
         }
         served_again.extend(changes.served_sequences.iter().map(|s| s.key.clone()));
-        let other = self
-            .unmeasured
-            .runner_log
-            .as_mut()
-            .and_then(|log| log.note_ended(test, end));
+        let log = self.unmeasured.runner_log.as_mut();
+        let (between, other) = log.map_or_else(Default::default, |log| {
+            let between = test.as_ref().zip(end).map(|(test, end)| log.forms_between(test, end));
+            (between.unwrap_or_default(), log.note_ended(test, end))
+        });
+        self.assume_between(&between, &served_again);
         self.end_next_test_marks(ending, &served_again, other.is_some());
         if let Some(other) = other {
             let shape = other.to_string();
@@ -474,6 +486,8 @@ impl Session {
         };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
         let mut ran_now = Vec::new();
+        // The forms beside the rule, for the sequences the rule serves.
+        let forms = log.forms_with(test, end);
         for key in changed {
             let present = (self.sequences.contains_key(&key), sequences.contains_key(&key));
             let (left, not_kept) = left(log, Kind::Sequence, &key, Scope::Other, false, present);
@@ -483,6 +497,9 @@ impl Session {
                 _ => not_kept,
             };
             let shape = not_kept.to_string();
+            if left.by_rule() {
+                ran_now.extend(forms.iter().map(|&a| (key.clone(), a)));
+            }
             if let Left::KeptOn(_, on) = left {
                 log.kept_on.insert(loose(&key.0, &key.1), on);
                 // The first assumption's cells have no Codeunit.Run and no report: the assumption of either marks the next
@@ -606,6 +623,22 @@ impl Session {
                     }
                 }
             }
+        }
+    }
+
+    /// The sequences the rule serves (`runner_rollback::SERVED_BY_RULE`) pass through `between` too, but those in `served_again`: they have the
+    /// forms of the test already. Those without a mark of `runner_rollback::RULE_MARKS` are served after every test, as on main: they pass
+    /// through the mark of a failed test alone.
+    fn assume_between(&mut self, between: &BTreeSet<Assumption>, served_again: &[Key]) {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        for (key, marks) in &mut self.unmeasured.assumed {
+            let has = |rules: &[Assumption]| rules.iter().any(|rule| marks.contains(rule));
+            if again.contains(key) || !has(&runner_rollback::SERVED_BY_RULE) {
+                continue;
+            }
+            let ended_by_tests = has(&runner_rollback::RULE_MARKS);
+            let adds = |a: &&Assumption| ended_by_tests || **a == Assumption::RunnerFunctionFailedTest;
+            marks.extend(between.iter().filter(adds));
         }
     }
 

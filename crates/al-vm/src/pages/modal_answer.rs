@@ -71,7 +71,7 @@ impl Session {
     /// static `Page.RunModal` without a field argument, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
     /// onto a dialog is not measured (BC raises there).
     /// The page counts as modal from its run on, also after it closed (`relation_row_written` and `GetRecord` ask then).
-    fn modal_rule(&self, st: &St) -> bool {
+    pub(super) fn modal_rule(&self, st: &St) -> bool {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
         let dialog = matches!(page_type, "navigatepage" | "confirmationdialog" | "standarddialog");
@@ -201,11 +201,21 @@ impl Session {
         if measured.is_some() && measured != pinned {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        measured.or(pinned).ok_or_else(|| {
-            Signal::unsupported(format!(
-                "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
-            ))
-        })
+        let answer = measured.or(pinned);
+        let refusal =
+            || format!("OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)");
+        if opened
+            && let Some(ok) = self.lookup_ok_after_open_assignment(st, page_type)?
+            && answer != Some(ok)
+        {
+            assume(Assumption::LookupOkOpenEditableAssigned);
+            // Only where the earlier rules gave an OK did they also run the close: that one keeps what they did.
+            if answer != Some(true) {
+                st.borrow_mut().close.refusal_if_query_raises = Some(refusal());
+            }
+            return Ok(ok);
+        }
+        answer.ok_or_else(|| Signal::unsupported(refusal()))
     }
 
     /// The pinned answers: a view with rows has OK, and so has a Worksheet left on its new line over an empty view (corpus PR
@@ -252,20 +262,29 @@ impl Session {
     /// `Visible` of the repeater change nothing. `Editable = false` on it decides whatever else it declares, in any order
     /// (corpus PR 2804, the `PLR Repeater Props` codeunits). `None`, not measured: another property of a repeater that is not
     /// `Editable = false`, and a repeater one can type in on a page
-    /// with `DeleteAllowed = false` or whose open triggers set `CurrPage.Editable`.
+    /// with `DeleteAllowed = false` or whose open triggers set `CurrPage.Editable` (OK of those: `lookup_ok_assigned.rs`).
     fn typable_repeater(&self, st: &St) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
         let (object, preset) = (st.borrow().object as usize, st.borrow().editable_preset);
-        let mut measured = Some(false);
         let page_editable = !flag_denied(&engine, object, "Editable")?;
         if !page_editable && preset == Some(true) {
             return Ok(None);
         }
         if !page_editable || preset == Some(false) || flag_denied(&engine, object, "InsertAllowed")? {
-            return Ok(measured);
+            return Ok(Some(false));
         }
         let page_measured =
             !flag_denied(&engine, object, "DeleteAllowed")? && st.borrow().open_editable == OpenEditable::Unset;
+        Ok(match self.own_typable_repeater(st) {
+            Some(true) => page_measured.then_some(true),
+            other => other,
+        })
+    }
+
+    /// Of the page's own repeaters: `Some(true)`, one can be typed in; `Some(false)`, none; `None`, not measured.
+    pub(super) fn own_typable_repeater(&self, st: &St) -> Option<bool> {
+        let engine = self.engine();
+        let mut measured = Some(false);
         let controls = &page_of(&engine, st).controls;
         for c in controls.iter().filter(|c| c.kind == ir::ControlKind::Repeater) {
             let not_editable = c.props.iter().any(|(n, v)| {
@@ -277,16 +296,20 @@ impl Session {
             }
             let decides_nothing = |n: &str| n.eq_ignore_ascii_case("ShowCaption") || n.eq_ignore_ascii_case("Visible");
             if c.props.iter().all(|(n, _)| decides_nothing(n)) {
-                return Ok(page_measured.then_some(true));
+                return Some(true);
             }
             measured = None;
         }
-        Ok(measured)
+        measured
     }
 
     /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true, assumed outside the
     /// shapes `pinned_builtin_enabled` names.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        self.mark_new_lookup(st, which, true)?;
+        if which == "Preview" && self.is_request_page(st) && self.request_preview_enabled(st) {
+            return Ok(Value::Boolean(true));
+        }
         if !self.modal_rule(st) {
             return unsupported(format!(
                 "Enabled of the built-in action {which} on this page (not measured)"
@@ -506,7 +529,7 @@ impl Session {
                 return Ok(None);
             }
             let listed = self.has_own_repeater(st);
-            let read = Rc::new(RefCell::new(view.borrow().clone()));
+            let read = Rc::new(RefCell::new(view.borrow().working_copy()));
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &read, &mut [Value::Text("=<>".into())])?;
             let row = read.borrow().fields.clone();
@@ -602,7 +625,7 @@ impl Session {
     /// (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record). The filters that came with the record
     /// of `SetRecord` are not in it (cells VR1 of the matrix `record-after-close`, al-runner issue 12036).
     pub(super) fn view_at_close(&self, st: &St, rec: &Rec) -> Rec {
-        let mut view = rec.borrow().clone();
+        let mut view = rec.borrow().working_copy();
         view.view_assumptions.clear();
         if let Some(given) = Self::given_by_set_record(st) {
             let given = given.borrow();
@@ -737,7 +760,8 @@ impl Session {
                 Some(earlier) => crate::records::handed_back::mark_differing(&mut r.borrow_mut(), &fields, &earlier),
             }
             r.borrow_mut().fields = fields.into();
-            al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
+            let as_read = al_builtins::marks::Transfer::PageGetRecord;
+            al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st), as_read);
         }
     }
 }

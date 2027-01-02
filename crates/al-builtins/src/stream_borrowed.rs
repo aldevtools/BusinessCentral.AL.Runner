@@ -21,11 +21,15 @@
 //!
 //! Only streams of a Blob are measured: an `InStream` that reads none and the streams of a `File` are not [`open`]ed.
 //!
+//! [`write_routed`] places the bytes of every writer but two: `OutStream.Write` itself, and an XML `WriteTo`, which
+//! `xml/write_to_position.rs` `write_ruled` places because it encodes per declaration and puts the root element apart.
+//!
 //! Entry points: `open`, `Lent::untouched`, `Lent::rest`, `Lent::took`, `left`, `read_to_end_of`, `write_in_place`, `write_routed`.
 
 use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal};
+use crate::native::{Ctx, Signal, unsupported};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, InState, out_buf, render_pending_error, with_in, write_bytes_at_pos};
+use crate::stream_state::{StreamState, state};
 use crate::value::{LibraryValue, Value};
 use std::sync::{Arc, Weak};
 
@@ -152,7 +156,7 @@ pub fn handed_to_dotnet(v: &Value) {
 
 /// .NET read `blob` through a `Stream` variable and stands at byte `at` (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net
 /// stream byte`).
-pub fn read_by_dotnet(blob: &BlobRef, at: usize) {
+pub fn read_by_dotnet(blob: &BlobCell, at: usize) {
     put_at(&mut blob.borrow_mut(), at);
 }
 
@@ -206,13 +210,13 @@ fn in_state_of<T>(v: &Value, f: impl FnOnce(&mut InState) -> T) -> Option<T> {
     }
 }
 
-fn edits(blob: &BlobRef) -> u32 {
+fn edits(blob: &BlobCell) -> u32 {
     let buf = blob.borrow();
     buf.line_breaks.edits_but_opens(buf.content_edits)
 }
 
 /// A .NET call on `blob` ends at byte `at`.
-fn dotnet_at(blob: &BlobRef, at: usize) {
+fn dotnet_at(blob: &BlobCell, at: usize) {
     blob.borrow_mut().live_view.dotnet = Some(Stand {
         at,
         reader: None,
@@ -247,7 +251,7 @@ impl Lent {
     }
 
     /// The Blob, when the variable holds another stream now. `None` for one that is gone or that another buffer replaced.
-    fn blob_alone(&self) -> Option<BlobRef> {
+    fn blob_alone(&self) -> Option<Arc<BlobCell>> {
         self.blob.upgrade().filter(|b| !b.borrow().live_view.has_replacement())
     }
 
@@ -255,7 +259,7 @@ impl Lent {
     pub fn untouched(&self, v: &Value) -> bool {
         let blob = self.on_own(v, |s| {
             crate::stream_live_view::settle(s);
-            s.live_blob().cloned()
+            s.live_blob().map(|b| Arc::clone(b))
         });
         let blob = blob.unwrap_or_else(|| self.blob_alone());
         blob.is_some_and(|b| {
@@ -308,7 +312,7 @@ impl Lent {
             if let Some(b) = &mut s.borrowed {
                 b.read = true;
             }
-            s.live_blob().cloned()
+            s.live_blob().map(|b| Arc::clone(b))
         });
         if let Some(blob) = own.unwrap_or_else(|| self.blob.upgrade()) {
             dotnet_at(&blob, to);
@@ -318,40 +322,153 @@ impl Lent {
     }
 }
 
-/// How a write that is not `OutStream.Write` goes on after a `CopyTo(OutStream)` ([`write_routed`]).
+/// Where a write that is not `OutStream.Write` goes and where it leaves the stream ([`write_routed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// Over the copied bytes, and AL's position stays: a query (Xml, Csv), `Media.ExportStream`, a report as Xml, `FromBase64`, an
-    /// `XmlDocument` (GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport, .._ThenCopyStreamAndBase64, .._ThenXml).
+    /// At the stream's position, over what is there, and the position stays: a query as Xml, `Media.ExportStream`, a report as Xml.
+    /// After a `CopyTo(OutStream)`: GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport. Elsewhere, in a Blob and a
+    /// File, assumed `xml-write-declared-encoding`, as every other route's place outside a copy.
     Stays,
-    /// Over the copied bytes, and AL's position goes to the end of the Blob: an XMLport (.._ThenXmlPort).
+    /// As [`Route::Stays`]; into a File it closes the File's stream ([`crate::file_streams::saved_as_csv`]).
+    SaveAsCsv,
+    /// As [`Route::Stays`] after a `CopyTo(OutStream)`, where alone it is measured: `FromBase64`, an `XmlDocument`
+    /// (.._ThenCopyStreamAndBase64, .._ThenXml). Elsewhere as [`Route::Unmeasured`].
+    StaysAfterCopy,
+    /// At the stream's position, which goes to the end of the content: an XMLport as Xml (after a copy .._ThenXmlPort).
     ToTheEnd,
-    /// No cell measures it: main's answer, after the copied bytes.
+    /// As [`Route::ToTheEnd`]: an XMLport as VariableText or FixedText. After a `CopyTo(OutStream)` no cell measures it.
+    TextPort,
+    /// No cell measures it: main's answer, after the copied bytes and where main left the stream ([`to_mains_place`]).
     Unmeasured,
 }
 
-/// Writes `bytes` to the stream position of `blob` as `route` does after a `CopyTo(OutStream)`; without one it is `write_bytes`.
-pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) {
-    let (ahead, at) = {
+/// Writes `bytes` to the stream position of `blob` as `route` says. Refused: [`to_mains_place`].
+pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
+    write_placed(blob, bytes, route, true)
+}
+
+/// [`write_routed`] of an XMLport or a query as Xml, which leaves its byte order mark out where [`unmarked_behind_bytes`] says.
+pub fn write_export(blob: &BlobRef, bytes: &[u8], route: Route) -> Result<(), Signal> {
+    let exports_only = {
         let buf = blob.borrow();
-        (buf.dotnet_ahead, buf.write_pos)
+        buf.bytes.is_empty() || buf.line_breaks.exports_only == Some(buf.content_edits)
     };
-    if route == Route::Unmeasured {
+    // The one exception to the mark rule. BC writes one mark (matrix row XMLport then XMLport), main's answer stays behind
+    // content that XML exports alone wrote until corpus PR 2976 is pinned; then delete this exception and
+    // `LineBreakHistory::exports_only`.
+    let written = if exports_only {
+        bytes
+    } else {
+        unmarked_behind_bytes(blob, bytes)
+    };
+    // A mark that stays behind content is main's byte, not BC's: nothing behind it is measured.
+    let kept_mark = exports_only
+        && blob.borrow().write_pos != 0
+        && (bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+    write_placed(blob, written, route, written.len() == bytes.len())?;
+    if exports_only {
+        let mut buf = blob.borrow_mut();
+        buf.line_breaks.exports_only = Some(buf.content_edits);
+        if kept_mark {
+            buf.line_breaks.measured_place = None;
+        }
+    }
+    Ok(())
+}
+
+/// `mains`: main writes the same bytes.
+fn write_placed(blob: &BlobRef, bytes: &[u8], route: Route, mains: bool) -> Result<(), Signal> {
+    let ahead = blob.borrow().dotnet_ahead;
+    if route == Route::Unmeasured || (route, ahead) == (Route::StaysAfterCopy, false) {
+        to_mains_place(blob)?;
+    }
+    if matches!(route, Route::Unmeasured | Route::TextPort) {
         past_the_copy(blob);
     }
+    let (at, kept, measured) = {
+        let buf = blob.borrow();
+        (buf.write_pos, buf.xml_position, measured_next(&buf))
+    };
     crate::stream::write_bytes(blob, bytes);
     let mut buf = blob.borrow_mut();
-    match route {
-        Route::Stays if ahead => {
+    match (route, ahead) {
+        (Route::Stays | Route::SaveAsCsv | Route::StaysAfterCopy, true) => {
             buf.write_pos = at;
             buf.dotnet_ahead = true;
         }
-        Route::ToTheEnd if ahead => {
+        (Route::ToTheEnd, true) => {
             buf.write_pos = buf.bytes.len();
             buf.dotnet_ahead = false;
         }
+        (Route::SaveAsCsv, false) if buf.file => crate::file_streams::saved_as_csv(&mut buf),
+        (Route::Stays | Route::SaveAsCsv, false) => {
+            let end = buf.write_pos;
+            keep_position(&mut buf, at, (mains && !kept).then_some(end));
+        }
+        // A second OutStream on old content is not measured: it stays behind its own bytes, as main's.
+        (Route::ToTheEnd | Route::TextPort, false)
+            if buf.write_pos < buf.bytes.len()
+                && (kept || (state(&buf), buf.line_breaks.out_opens()) == (StreamState::Only, 1)) =>
+        {
+            assume(Assumption::XmlWriteDeclaredEncoding);
+            buf.write_pos = buf.bytes.len();
+        }
         _ => {}
     }
+    // The routes the writer matrix measured outside a copy.
+    note_measured(
+        &mut buf,
+        measured && !ahead && !matches!(route, Route::Unmeasured | Route::StaysAfterCopy),
+    );
+    Ok(())
+}
+
+/// Whether writers of the writer matrix (corpus PR 2976) alone set the stream's position
+/// ([`crate::stream_line_breaks::LineBreakHistory::measured_place`]).
+fn position_measured(buf: &BlobBuf) -> bool {
+    state(buf) == StreamState::Only && buf.line_breaks.measured_place == Some(buf.content_edits)
+}
+
+/// Asked before a measured writer: whether [`position_measured`] holds after it.
+pub(crate) fn measured_next(buf: &BlobBuf) -> bool {
+    (state(buf) == StreamState::Only && buf.bytes.is_empty()) || position_measured(buf)
+}
+
+/// Records after a measured writer what [`measured_next`] answered before it.
+pub(crate) fn note_measured(buf: &mut BlobBuf, before: bool) {
+    if before {
+        buf.line_breaks.measured_place = Some(buf.content_edits);
+    }
+}
+
+/// The stream stands at `at` by the rule of assumption `xml-write-declared-encoding`; main's write gives the same bytes and leaves it
+/// at `main_end`, or gives others. An unmeasured state keeps main's place.
+pub(crate) fn keep_position(buf: &mut BlobBuf, at: usize, main_end: Option<usize>) {
+    if !crate::stream_state::measured(buf) {
+        return;
+    }
+    buf.write_pos = at;
+    buf.xml_position = true;
+    let edits = buf.content_edits;
+    buf.line_breaks.main_end = main_end.and_then(|end| u32::try_from(end).ok()).map(|end| (edits, end));
+}
+
+/// For a writer that no cell measures at a position [`keep_position`] set: the stream goes where main's write left it, and the writer
+/// gives main's answer. Refused when the bytes are not main's: main's answer is not there.
+pub fn to_mains_place(blob: &BlobRef) -> Result<(), Signal> {
+    let mut buf = blob.borrow_mut();
+    if !buf.xml_position {
+        return Ok(());
+    }
+    let edits = buf.content_edits;
+    let Some((_, end)) = buf.line_breaks.main_end.take().filter(|(at, _)| *at == edits) else {
+        return unsupported(
+            "a write into a stream behind an XML document or an export, by a writer whose place there is not measured",
+        );
+    };
+    buf.write_pos = end as usize;
+    buf.xml_position = false;
+    Ok(())
 }
 
 /// The Blob of `stream` when a `CopyTo(OutStream)` left it in front of the copied bytes and `measured` holds for the write that comes;
@@ -375,22 +492,25 @@ pub(crate) fn over_the_copy(
 /// [`write_routed`] into the `OutStream` `stream`.
 pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -> Result<(), Signal> {
     let (blob, _) = out_buf(Some(stream))?;
-    write_routed(&blob, bytes, route);
-    Ok(())
+    write_routed(&blob, bytes, route)
 }
 
-/// `bytes` as an XMLport or a query as Xml writes them over the bytes of a `CopyTo(OutStream)`: without the byte order mark when the copy
-/// starts behind other bytes (GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport) or another write came in between (.._ThenAnAlWrite_ThenAnExport). A
-/// report keeps the mark there.
-pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
+/// `bytes` as an XMLport or a query as Xml writes them: with the byte order mark only at position 0. After a `CopyTo(OutStream)`:
+/// GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport, .._ThenAnAlWrite_ThenAnExport; elsewhere assumed
+/// `xml-write-declared-encoding`. A report as Xml keeps its mark at every position and goes through [`write_routed`].
+fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
-    if !buf.dotnet_ahead || buf.write_pos == 0 {
+    // In an unmeasured state main's answer stays, which leaves the mark out after a `CopyTo(OutStream)` alone.
+    if buf.write_pos == 0 || !(buf.dotnet_ahead || crate::stream_state::measured(&buf)) {
         return bytes;
     }
-    let unmarked = bytes.strip_prefix(&[0xFF, 0xFE]);
-    unmarked
-        .or_else(|| bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]))
-        .unwrap_or(bytes)
+    let unmarked = bytes
+        .strip_prefix(&[0xFF, 0xFE])
+        .or_else(|| bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]));
+    if unmarked.is_some() && !buf.dotnet_ahead {
+        assume(Assumption::XmlWriteDeclaredEncoding);
+    }
+    unmarked.unwrap_or(bytes)
 }
 
 /// The position goes behind every byte written since the first `CopyTo(OutStream)`, where main leaves it: for a write no cell measures
@@ -425,6 +545,7 @@ pub fn cut_after_copy(out: &BlobRef) {
     if end < buf.bytes.len() {
         assume(Assumption::GZipReadContent);
         buf.bytes.truncate(end);
+        buf.content_written();
         buf.dotnet_ahead = false;
     }
 }
@@ -433,6 +554,7 @@ pub fn cut_after_copy(out: &BlobRef) {
 /// not measured and moves on, as main's.
 pub fn write_in_place(target: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
     let (b, _) = out_buf(Some(target))?;
+    to_mains_place(&b)?;
     let at = b.borrow().write_pos;
     let before = if b.borrow().dotnet_ahead {
         b.borrow().live_view.copied_end

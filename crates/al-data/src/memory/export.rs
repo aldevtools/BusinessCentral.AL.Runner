@@ -85,7 +85,8 @@ impl MemStore {
 
     /// Marks table `object` (object index) as written, in whatever company: [`MemStore::was_written`] answers `true` for it
     /// in this store and in every copy made from it from now on, until a rollback undoes the write that marked it (al-vm
-    /// `records/op_inner.rs` marks G/L Entry). The first mark is a change of the table ([`MemStore::tables_changed_since`]),
+    /// `records/op_inner.rs` marks G/L Entry, `companies/corpus_other_company.rs` the Company table when "My Company"
+    /// goes). The first mark is a change of the table ([`MemStore::tables_changed_since`]),
     /// whether or not a row changed.
     pub fn note_written(&mut self, object: u32) {
         if self.written.insert(object) {

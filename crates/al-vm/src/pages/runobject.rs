@@ -6,6 +6,9 @@ use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
+mod create_onto_view;
+pub(super) use create_onto_view::{OUTSIDE_VIEW_OF_CREATE, reads_outside_view};
+
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
 const RUN_LINK_GROUP: i32 = 0;
@@ -13,14 +16,25 @@ const RUN_LINK_GROUP: i32 = 0;
 /// corpus:"ARPV Tests"/RunPageView_Where_FiltersTheOpenedPage, `g3=KEEP`).
 const RUN_VIEW_GROUP: i32 = 3;
 
+/// The host's filter on a field that a link's `field()` names (`Session::host_flow_filter`).
+pub(super) enum HostFlowFilter {
+    NotFlowFilter,
+    Unfiltered,
+    /// The one filter, of a field whose type is the target's.
+    One(FilterExpr),
+    /// Several filters, or a target field of another type.
+    Unmeasured,
+}
+
 impl Session {
     /// Invokes the `RunObject` of action control `idx` of the open page `st`.
     pub(super) fn run_object_action(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let engine = self.engine();
-        let ro = page_of(&engine, st).controls[idx]
+        let mut ro = page_of(&engine, st).controls[idx]
             .run_object
             .clone()
             .expect("an action with a RunObject");
+        self.filter_line_run_object_begins(st, &ro)?;
         if let Some(why) = &ro.unsupported {
             return unsupported(format!("RunObject action: {why}"));
         }
@@ -44,9 +58,11 @@ impl Session {
             }
             ir::RunKind::Codeunit => self.run_object_codeunit(st, &ro)?,
             ir::RunKind::Page => {
+                ro.on_rec &= !self.filter_line_runs_blank(st, &ro);
                 self.run_object_page(st, &ro)?;
             }
         }
+        self.filter_line_run_object_ends(st, &ro)?;
         Ok(Value::Null)
     }
 
@@ -73,6 +89,7 @@ impl Session {
             .routines
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
+        let mut passed = None;
         let inst = match obj.rec_slot {
             Some(slot) => {
                 let wants = match &obj.globals[slot].ty {
@@ -86,6 +103,7 @@ impl Session {
                 if rec.borrow().table != wants {
                     return unsupported("RunObject of a codeunit whose TableNo is not the host's source table");
                 }
+                passed = Some(self.row_key(&rec)?);
                 self.enter_record(cu, rec, None)?.0
             }
             None => self.instance(cu),
@@ -94,7 +112,7 @@ impl Session {
             self.call(cu, on_run, inst, Vec::new())?;
         }
         // What the codeunit did to the host's row is shown like the effects of an OnAction.
-        self.settle_after_action(st)?;
+        self.settle_after_codeunit(st, passed)?;
         // A list whose edit was saved before the codeunit reads its rows again first, then its row as below
         // (pages/actions/Y45SaveBeforeAction.al:431 List_SetName_RunObjectCodeunit `cu H1 ...;R H1;R H2;R H1;R H1;C H1`).
         // A Document host saved that way reads its parts after its row (:670 Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).
@@ -180,11 +198,17 @@ impl Session {
             .link
             .as_ref()
             .is_some_and(|l| l.entries.iter().all(|e| matches!(e, ir::LinkEntry::FieldFilter(..))));
-        if !ro.on_rec && !field_filters_only && ro.link.as_ref().is_some_and(|l| !l.entries.is_empty()) {
+        let linked = !ro.on_rec && !field_filters_only && ro.link.as_ref().is_some_and(|l| !l.entries.is_empty());
+        // A `RunPageView` alone fills the fields of its single-value filters as it does beside a link, and marks Rec so.
+        let view_alone = record.is_some() && self.view_fills_rec(st, target, ro);
+        if linked || view_alone {
             let fill = match &record {
                 Some(r) => self.run_page_link_fill(r, ro, &page_type)?,
                 None => None,
             };
+            if view_alone && fill.is_some() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            }
             let mut t = target_state.borrow_mut();
             match fill {
                 Some(fill) => {
@@ -196,6 +220,10 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         // The handler is looked up after OnInit and OnOpenPage; a page nobody answers stops there.
+        let reads = self.open_reads_measured(st, target, ro);
+        let create = mode == PageMode::New && self.create_onto_measured(st, target, ro);
+        target_state.borrow_mut().open_reads_measured = reads;
+        target_state.borrow_mut().open_create_measured = create;
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
@@ -225,7 +253,7 @@ impl Session {
                 self.mark_closed(&target_state);
                 if let (Some(_), Signal::Error(e)) = (&ro.link, self.unhandled_page(kind, target as u32)) {
                     self.error_finals = None;
-                    self.last_error = *e;
+                    self.replace_last_error(*e);
                 }
                 Ok(())
             }
@@ -362,19 +390,34 @@ impl Session {
         hf: usize,
         target_ty: &RtType,
     ) -> Result<Option<Option<FilterExpr>>, Signal> {
-        let table = self.table(host_rec)?;
-        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
-            return Ok(None);
-        }
-        let r = host_rec.borrow();
-        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
-        match on_field.as_slice() {
-            [] => Ok(Some(None)),
-            [one] if table.fields[hf].ty == *target_ty => Ok(Some(Some(one.expr.clone()))),
-            _ => unsupported(
+        match self.host_flow_filter(host_rec, hf, target_ty)? {
+            HostFlowFilter::NotFlowFilter => Ok(None),
+            HostFlowFilter::Unfiltered => Ok(Some(None)),
+            HostFlowFilter::One(expr) => Ok(Some(Some(expr))),
+            HostFlowFilter::Unmeasured => unsupported(
                 "RunPageLink field() of a host FlowFilter with several filters on it, or to a field of another type (not pinned)",
             ),
         }
+    }
+
+    /// The host's filter on its field `hf` as a link that passes a FlowFilter on reads it (RunPageLink and SubPageLink).
+    pub(super) fn host_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        target_ty: &RtType,
+    ) -> Result<HostFlowFilter, Signal> {
+        let table = self.table(host_rec)?;
+        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
+            return Ok(HostFlowFilter::NotFlowFilter);
+        }
+        let r = host_rec.borrow();
+        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
+        Ok(match on_field.as_slice() {
+            [] => HostFlowFilter::Unfiltered,
+            [one] if table.fields[hf].ty == *target_ty => HostFlowFilter::One(one.expr.clone()),
+            _ => HostFlowFilter::Unmeasured,
+        })
     }
 
     /// The record the target opens on: the host's stored row for `RunPageOnRec`, narrowed by
@@ -413,9 +456,13 @@ impl Session {
         // a linked field stamped (corpus:"W1 RunObject Tests"/Create_WithOnRec_Link_View, a Card: `id=3`, `filters=Grp: 2`,
         // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations, a Card with RunPageOnRec
         // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
-        // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
+        // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, runs for the shapes of
+        // `create_onto_measured` of `create_onto_view.rs` (assumption run-object-create-onto-view); every other keeps the refusal.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
-            return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
+            if !self.create_onto_measured(host, object, ro) {
+                return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
         }
         if target_view {
             let linked = ro.link.as_ref().is_some_and(|l| !l.entries.is_empty());
@@ -425,7 +472,9 @@ impl Session {
         }
         self.page_instance(target)?;
         let base = self.page_rec(target);
-        let rec = Rc::new(RefCell::new(base.borrow().clone()));
+        let rec = Rc::new(RefCell::new(
+            base.borrow().transfer(al_builtins::marks::Transfer::PageRun),
+        ));
         let table = self.table(&rec)?;
         let host_rec = if self.has_source(host) {
             Some(self.page_rec(host))

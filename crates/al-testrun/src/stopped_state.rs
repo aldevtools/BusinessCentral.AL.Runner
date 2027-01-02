@@ -23,6 +23,7 @@
 use al_builtins::builtin_id::ids;
 use al_ir::{Arg, Expr, Place, Stmt};
 use al_sema::lower::Lowered;
+use al_vm::group1_sessions::Part;
 use al_vm::{CarriedPart, CarriedState, Session};
 
 /// Rolls back the open transaction and sets the session language and WorkDate to `state`.
@@ -33,8 +34,13 @@ fn roll_back_and_restore(session: &mut Session, state: CarriedState) {
 
 /// Ends a test refused while it ran: what it wrote and the language and WorkDate it set go back to `carried`, the state at
 /// its start (corpus:"BD Region Tests"/BdSummaryML_1040: the refusal came before the test's own `GlobalLanguage(Original)`).
-pub(crate) fn roll_back_refused_test(session: &mut Session, carried: CarriedState) {
+/// `part` is what was refused: the test, or the codeunit's OnRun, which may be refused before it began.
+pub(crate) fn roll_back_refused_test(session: &mut Session, carried: CarriedState, part: Part) {
     roll_back_and_restore(session, carried);
+    if part == Part::OnRun {
+        session.refused_on_run_areas();
+    }
+    session.group1_part_refused(part);
 }
 
 /// Ends install code `root` (object, routine) that the runner stopped: its rows are rolled back. Per part of the state

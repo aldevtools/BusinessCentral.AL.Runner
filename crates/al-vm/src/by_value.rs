@@ -3,15 +3,31 @@
 
 use crate::{Session, ops, records};
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::marks::Transfer;
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
 impl Session {
+    /// [`RecordState::copy_as_new_variable`] of a record of this session.
+    pub(crate) fn new_variable_copy(&self, rec: &RecordState, transfer: Transfer) -> RecordState {
+        rec.copy_as_new_variable(transfer, self.blob_positions(rec.table as usize))
+    }
+
+    /// [`RecordState::copy_as_unmeasured_variable`] of a record of this session.
+    pub(crate) fn unmeasured_variable_copy(&self, rec: &RecordState, transfer: Transfer) -> RecordState {
+        rec.copy_as_unmeasured_variable(transfer, self.blob_positions(rec.table as usize))
+    }
+
+    /// The positions of the Blob fields of table object `table`.
+    fn blob_positions(&self, table: usize) -> impl Iterator<Item = usize> + '_ {
+        self.engine.table_facts[table].blob_fields.iter().map(|(pos, _)| *pos)
+    }
+
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
     /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.new_variable_copy(&rc.borrow(), Transfer::ByValueParam);
         records::primary_view(&mut st);
         records::default_read_isolation(&mut st);
         st.temporary = true;
@@ -22,9 +38,9 @@ impl Session {
     /// A record passed by value is a copy (ADR-010), of an xRec of a running call with Rec's view now (`pull_xrec_view`). A
     /// temporary record's copy gets an independent, empty table of its own (corpus
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
-    pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+    pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>, transfer: Transfer) -> Value {
         self.pull_xrec_view(rc);
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.new_variable_copy(&rc.borrow(), transfer);
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
         // The callee's getter does not answer UpdLock after the caller's FindSet(true) (`A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`,
@@ -43,9 +59,16 @@ impl Session {
         // A copy of Rec of a page an action opened through `RunPageLink` holds Rec's fields and not the link's filters
         // (testpage/TestActionRunPageLinkFilterGroup.al:292-369, `filters=` in OnOpenPage and OnAfterGetCurrRecord); what else it
         // answers is not pinned (`records::RUN_PAGE_LINK_COPY`). Filters Rec's own code added stay and refuse GetFilters.
+        // In OnOpenPage the filters of the RunPageView and of the target's SourceTableView are not handed either
+        // (`run_page_link_open/action_open.rs`).
         if let Some(link) = st.run_page_link.take() {
             if crate::records::same_filters(&st.filters, &link) {
                 st.filters.clear();
+            } else if self.action_open_rec_unchanged(rc) {
+                st.filters.clear();
+                // A read of the copy's view, `GetFilters` say, is then flagged (corpus PR 3140).
+                st.view_assumptions
+                    .insert(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
             }
             if st
                 .unpinned_buffer
@@ -66,8 +89,8 @@ impl Session {
     /// [`Session::record_by_value`] for a copy whose SecurityFiltering the corpus does not measure: an event argument, a
     /// record handed to StartSession, a Variant's record, an array element passed by value
     /// (`RecordState::security_filtering_unmeasured_copy`).
-    pub(crate) fn record_by_value_unmeasured(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let v = self.record_by_value(rc);
+    pub(crate) fn record_by_value_unmeasured(&mut self, rc: &Rc<RefCell<RecordState>>, transfer: Transfer) -> Value {
+        let v = self.record_by_value(rc, transfer);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().security_filtering_unmeasured_copy(&rc.borrow());
             // An event argument, a Variant, an array element: no cell passes a page's row so.
@@ -84,6 +107,7 @@ impl Session {
         r: &al_ir::Routine,
     ) -> Value {
         let value = Self::returned_record(&r.ret, value);
+        let value = self.returned(value, locals, r);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
         self.returned_array(value, locals, object, r)
@@ -97,7 +121,7 @@ impl Session {
             Value::Record(rc)
                 if matches!(ret, Some(RtType::Record(..))) && rc.borrow().read_isolation.found_for_update() =>
             {
-                let mut st = rc.borrow().clone();
+                let mut st = rc.borrow().transfer(Transfer::ReturnValue);
                 st.read_isolation.forget_find_for_update();
                 Value::Record(Rc::new(RefCell::new(st)))
             }
@@ -122,22 +146,32 @@ impl Session {
     /// The copy of `rc` a Variant takes: assigned to a Variant, or handed to a Variant parameter of a procedure or an
     /// event. It alone keeps what ReadIsolation answers after `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation Tests").
     pub(crate) fn record_into_variant(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let v = self.record_by_value_unmeasured(rc);
+        let v = self.record_by_value_unmeasured(rc, Transfer::VariantBox);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().read_isolation = rc.borrow().read_isolation;
         }
         v
     }
 
+    /// The record a Variant gets by value where the source is no assignment: a Variant parameter of an event, an element of an
+    /// array of Variant passed by value or copied by CopyArray. A temporary record goes by the rule of `variant_copy.rs`.
+    pub(crate) fn record_handed_on(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+        if rc.borrow().temporary {
+            self.out_of_variant(rc, true)
+        } else {
+            self.record_into_variant(rc)
+        }
+    }
+
     /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     pub(crate) fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            let copy = self.record_into_variant(rc);
+            let copy = self.record_handed_on(rc);
             crate::consistent_marks::page_view_into_variant(rc, &copy);
             copy
         } else {
-            self.record_by_value(rc)
+            self.record_by_value(rc, Transfer::ByValueParam)
         }
     }
 
@@ -155,9 +189,9 @@ impl Session {
             .map(|v| match v {
                 Value::Record(rc) => {
                     let copy = if variants {
-                        self.record_into_variant(rc)
+                        self.record_handed_on(rc)
                     } else {
-                        self.record_by_value_unmeasured(rc)
+                        self.record_by_value_unmeasured(rc, Transfer::ArrayElement)
                     };
                     if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
                         c.borrow_mut().security_filtering_not_measured();
@@ -171,7 +205,11 @@ impl Session {
                 other => crate::returned_array::alive(other.clone()),
             })
             .collect::<Result<Vec<Value>, Signal>>()?;
-        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        let copy = Rc::new(RefCell::new(items));
+        if al_builtins::shared_elements::is_shared_array(ty) {
+            al_builtins::shared_elements::note_copy(a, &copy);
+        }
+        let copy = Value::Array(copy);
         al_builtins::xml::note_handed(&copy);
         Ok(copy)
     }
@@ -192,9 +230,9 @@ impl Session {
             .fields
             .iter()
             .map(|f| match f {
-                Value::Blob(b) => {
-                    let b = b.borrow();
-                    Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
+                Value::Blob(slot) => {
+                    let b = slot.borrow();
+                    let mut copy = al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(
                         al_builtins::stream::BlobBuf {
                             bytes: b.bytes.clone(),
                             write_pos: 0,
@@ -217,15 +255,19 @@ impl Session {
                             written_base: b.written_base.clone(),
                             replaced: b.replaced.clone(),
                             render_pending: b.render_pending.clone(),
+                            replaced_longer: b.replaced_longer,
                             call_stack_text: b.call_stack_text,
                             inserted: b.inserted,
-                            // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
+                            // The first write into a copy of an unloaded Blob takes its content's place (`UNLOADED_WRITE`).
                             db_row: false,
                             utf16_binary: b.utf16_binary,
                             // Every other field starts as a new buffer's (not persisted, no stream).
                             ..Default::default()
                         },
-                    )))
+                    ));
+                    // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
+                    copy.set_saved(slot.saved());
+                    Value::Blob(copy)
                 }
                 other => other.clone(),
             })
@@ -251,11 +293,13 @@ impl Session {
         d.row_source = row_source;
         d.version_entry = entry;
         d.failed_insert_id = failed_insert_id;
-        d.take_buffer_marks(&src.borrow());
+        d.take_buffer_marks(&src.borrow(), al_builtins::marks::Transfer::Assign);
         d.own_read = Default::default();
         d.rolled_read = Default::default();
+        d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
+        Self::carry_past_end(&mut d, src.borrow().buffer_assumption.clone());
         d.innermost_xrec_assumed = false;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.
@@ -274,6 +318,9 @@ impl Session {
         own: Vec<Value>,
         element: &RtType,
     ) -> Result<(), Signal> {
+        if matches!(element, RtType::Interface(_)) {
+            return crate::interfaces::stop_at_unset_element(into, own);
+        }
         for (i, own) in own.into_iter().enumerate() {
             let copied = into.borrow()[i].clone();
             let Value::Record(src) = &copied else { continue };

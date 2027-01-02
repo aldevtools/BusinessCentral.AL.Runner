@@ -41,21 +41,31 @@ impl Lowerer<'_> {
         {
             return "System.EvaluateVariableOption#1";
         }
-        // A Date or DateTime local variable or parameter: the readers of corpus PR 1503 (al-builtins `evaluate::short_us_date`)
+        // A Date or DateTime local variable or parameter: the readers of corpus:"FE ShortUsDate Tests" (al-builtins `evaluate::short_us_date`)
         // were measured on these targets only; a field, a global and an array element keep the plain id.
         if matches!(self.ty_of(a), Ty::Date | Ty::DateTime) && matches!(self.res(a), Some(Res::Local(_))) {
             return "System.EvaluateDateVariable#1";
         }
-        // An Enum variable of the routine's `var` section, and an Enum record field named directly: the blank-text readers of
-        // al-builtins `evaluate::enum_text` were measured on these targets only (corpus:"LT NB Evaluate",
-        // corpus:"LT OBC Evaluate"/OBC_Enum_Last; al-runner issue 8356). A global, a parameter, a return value and
-        // an array element keep the plain id.
+        // An Enum target: the blank-text readers of al-builtins `evaluate::enum_text` tell a variable of the routine's `var`
+        // section, a record field named directly and another variable apart (corpus:"LT NB Evaluate",
+        // corpus:"LT OBC Evaluate"/OBC_Enum_Last; al-runner issue 8356). Another variable is a global, a parameter, the named
+        // return value or an element of an array variable (corpus PR 2936, LTNBEvaluate.Codeunit.al). Anything else, and
+        // every caller that is no `Evaluate` of AL code, keeps the plain id.
         if matches!(self.ty_of(a), Ty::Enum(_)) {
             if self.declared_local(a) {
                 return "System.EvaluateEnumVariable#1";
             }
             if matches!(self.res(a), Some(Res::Field { .. })) {
                 return "System.EvaluateEnumField#1";
+            }
+            let variable = |v: &SyntaxNode| matches!(self.res(v), Some(Res::Local(_))) || self.declared_global(v);
+            let element = |v: &SyntaxNode| v.children().next().is_some_and(|array| variable(&array));
+            if match a.kind() {
+                SyntaxKind::NameRef => variable(a),
+                SyntaxKind::IndexExpr => element(a),
+                _ => false,
+            } {
+                return "System.EvaluateEnumTarget#1";
             }
         }
         // A Guid or a RecordId variable of the routine's `var` section or `var` parameter: the hex-group text of a Guid and the
@@ -153,12 +163,7 @@ impl Lowerer<'_> {
 
     /// The bare field name `a` in the code of a table names a field of its own record, not one a `with` supplies.
     fn own_field_of_table(&self, a: &SyntaxNode) -> bool {
-        let with = self
-            .checked
-            .resolutions
-            .get(&key(self.file, a))
-            .and_then(Res::with_stmt);
-        self.in_table_code() && with.is_none()
+        self.in_table_code() && !self.supplied_by_with(a)
     }
 
     /// `a` names a variable the object declares in its own `var` sections, not an implicit one (`Rec`, `xRec`, a data item).

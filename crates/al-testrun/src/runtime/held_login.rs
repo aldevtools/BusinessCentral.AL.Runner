@@ -419,10 +419,26 @@ pub(super) fn carried_marks(
     (wrote, hits)
 }
 
+/// Whether a codeunit that carries the run's one login (`carried`) gets the carry mark ([`carried_mark`]). Not the one
+/// that ran that login itself and holds it (`wrote` has no held marks) in the measured shape, corpus:"LGN DLW Anchor"/DLW_Anchor_Session
+/// (LgnDisabledLoginWrites.al:348: one session, one login): codeunit `oi` has no handlers and TestPermissions = Disabled
+/// (`hub_leg::plain_hub_codeunit`), under RequiredTestIsolation = Disabled (what `carried` holds), and no SingleInstance
+/// codeunit of an earlier codeunit moved into its session (`moved_in`). Its data is the install baseline
+/// ([`first_login`]). A session that took a login of which the runner noted nothing has no held marks either; it has
+/// the mark in its hits already.
+pub(super) fn mark_carried(
+    carried: bool,
+    wrote: &crate::install::CompanyOpenWrites,
+    (lowered, oi): (&Lowered, usize),
+    moved_in: bool,
+) -> bool {
+    let measured = wrote.held_marks.is_none() && !moved_in && super::hub_leg::plain_hub_codeunit(lowered, oi);
+    carried && !measured
+}
+
 /// The mark of a Disabled codeunit that carries the run's one login (`carried_company_open` `Ok(true)`): with the marks
 /// of a held login it took ([`held_marks`]), only its tests that see that login carry it, as there; a codeunit that
-/// holds the login it ran (`LoginPlan::HoldHub`) marks every test (LgnDisabledLoginWrites.al:348, :471: one login,
-/// none in a later Disabled codeunit).
+/// holds the login it ran (`LoginPlan::HoldHub`) marks every test, unless [`mark_carried`] leaves it unmarked.
 pub(super) fn carried_mark(
     mut wrote: crate::install::CompanyOpenWrites,
     hits: al_builtins::assumptions::HitBits,

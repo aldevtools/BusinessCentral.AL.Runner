@@ -115,11 +115,6 @@ impl RootRun<'_> {
             // Another app's install session begins: the group 1 filters of the one before are gone (al-vm
             // `group1_sessions.rs`). The dependency apps' per-company part runs in the session company.
             self.begin_install_session(session, app);
-            session.set_group1_install_shape(crate::install::group1_trigger_shape(
-                self.lowered,
-                !no_company,
-                (oi, ri),
-            ));
         } else {
             self.install_app = None;
         }
@@ -144,7 +139,6 @@ impl RootRun<'_> {
         });
         session.set_no_client(false);
         session.set_install_without_client(false);
-        session.end_group1_install_routine(called.is_ok());
         if is_step {
             session.set_company_build(false);
             for m in session.stop_capturing_messages() {
@@ -222,32 +216,6 @@ impl RootRun<'_> {
             session.end_group1_install_session();
             self.install_app = Some(app);
         }
-    }
-
-    /// The Company Triggers of an app's install session in `company` (`session_company`: the session company), the way
-    /// `install::install_app_under_test` raises them: a session without a client (`Session::set_install_without_client`)
-    /// and the `Login` shape in the session company (al-vm `group1_sessions.rs`, G1sInstallSessionTests.al:99). The
-    /// caller began the app's install session ([`RootRun::begin_install_session`]).
-    fn open_company(
-        &mut self,
-        session: &mut Session,
-        skipped: &[al_vm::SkippedInstall],
-        session_company: bool,
-    ) -> Result<(), crate::install::Stopped> {
-        session.set_group1_install_shape(if session_company {
-            al_vm::group1_sessions::Group1InstallShape::Login(crate::login::after_login_subscribers(
-                self.lowered,
-                &session.engine.events,
-            ))
-        } else {
-            al_vm::group1_sessions::Group1InstallShape::Off
-        });
-        let open = in_install_session(session, |s| {
-            crate::install::company_open(self.lowered, s, skipped, true)
-        });
-        session.end_group1_install_routine(open.is_ok());
-        session.set_group1_install_shape(al_vm::group1_sessions::Group1InstallShape::Off);
-        open
     }
 
     /// The Company Triggers of a partner dependency app's install session stopped in the session company `company`, and
@@ -339,14 +307,9 @@ impl RootRun<'_> {
             }
             // What a partner app's stopped Company Triggers leave is set back to, without backup data.
             let before = (partner && !backup).then(|| BeforeOpen::take(session));
-            // Microsoft's, the toolkit's and the late apps' installs in backup companies keep main's call.
-            let open = if partner {
-                self.open_company(session, &skipped, company == self.company_name)
-            } else {
-                in_install_session(session, |s| {
-                    crate::install::company_open(self.lowered, s, &skipped, true)
-                })
-            };
+            let open = in_install_session(session, |s| {
+                crate::install::company_open(self.lowered, s, &skipped, true)
+            });
             match open {
                 Ok(()) => {
                     session.commit_transaction();
@@ -431,21 +394,58 @@ impl RootRun<'_> {
     }
 }
 
-/// The partner apps' roots `roots[from..to]`, for `install_orders::install_partner_apps`.
+impl RootRun<'_> {
+    /// Installs the apps of `roots[from..]`, which a company recipe installs after the company is built: `group` is
+    /// that group, `held` what stays not installed beside it.
+    pub fn install_late_apps(
+        &mut self,
+        session: &mut Session,
+        from: usize,
+        (view, group, held): (&crate::install::InstallView, BTreeSet<u32>, BTreeSet<u32>),
+        at_point: &mut crate::install_orders::AtPoint,
+    ) {
+        let apps = self.roots[from..]
+            .iter()
+            .map(|r| self.lowered.program.objects[r.0].app)
+            .collect::<BTreeSet<_>>();
+        let group = crate::install_orders::InstallGroup {
+            view,
+            group,
+            held,
+            apps: apps.into_iter().collect(),
+        };
+        let mut inst = DependencyInstalls {
+            from,
+            to: self.roots.len(),
+            partner: false,
+            run: self,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
+}
+
+/// The roots `roots[from..to]` of a group of dependency apps, for `install_orders::install_group`.
 pub(crate) struct DependencyInstalls<'r, 'a> {
     pub run: &'r mut RootRun<'a>,
     pub from: usize,
     pub to: usize,
+    /// Whether they are the partner apps that install before the company is built, each in an install session of its own.
+    pub partner: bool,
 }
 
 impl crate::install_orders::AppInstalls for DependencyInstalls<'_, '_> {
     fn install(&mut self, session: &mut Session, app: u32) {
-        // Each install of an app is an install session of its own.
-        self.run.install_app = None;
         let roots: Vec<_> = (self.from..self.to)
             .filter(|&k| self.run.lowered.program.objects[self.run.roots[k].0].app == app)
             .collect();
+        if !self.partner {
+            return self.run.run_app(session, &roots, false);
+        }
+        // Each install of an app is an install session of its own.
+        self.run.install_app = None;
+        session.set_dependency_install_session(Some(app));
         self.run.run_app(session, &roots, true);
+        session.set_dependency_install_session(None);
     }
 }
 

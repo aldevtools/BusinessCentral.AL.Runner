@@ -6,18 +6,96 @@ use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, t
 use super::platform_close::VariableForm;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::marks::Transfer;
 use al_builtins::page_op::PageMethod;
 
+/// The code of a table mismatch error that leaves an OnAction trigger through the test page's `Invoke`. Measured for the
+/// mismatch errors of the `CurrPage` methods (corpus PR 3022): a reader of the code marks it.
+pub(super) fn mismatch_leaving_on_action(e: &mut al_builtins::native::AlError) {
+    let filters = e.exception == al_builtins::native::ExceptionKind::CopyAllFilters;
+    if filters || e.code == "TableIdMismatch" {
+        let code = if filters { "CSide" } else { "TableIdMismatch" };
+        e.code = format!("TestWrapped:{code}");
+        e.code_read_hit = Some(Assumption::OwnProcedureBesidePageMethod);
+    }
+}
+
+/// Whether the error is a table mismatch of a page method, whose code a reader marks.
+pub(super) fn marked_mismatch(e: &al_builtins::native::AlError) -> bool {
+    e.code_read_hit == Some(Assumption::OwnProcedureBesidePageMethod)
+}
+
+/// The same error leaving a codeunit that `RunObject` started: its code there is not measured, so reading it is refused.
+pub(super) fn mismatch_leaving_run_object(mut e: Box<al_builtins::native::AlError>) -> Signal {
+    e.code = al_builtins::native::UNPINNED_ERROR.into();
+    Signal::Error(e)
+}
+
 impl Session {
+    /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
+    /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
+    /// other route keeps the view it is handed. BC raises there too after OpenEdit, on a new row, under Page.Run and after a
+    /// mode switch (al-runner issue 12566). On a Page variable that never ran BC raises it as well (al-runner issue 12825).
+    fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
+        let measured = {
+            let s = st.borrow();
+            let card = self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Card);
+            let on_stored_row = s.test_open_view() && s.cursor == Cursor::Row && !s.draft;
+            card && s.opened_by_test
+                && s.host.is_none()
+                && !s.mode_switched_since_open
+                && (self.innermost_trigger_is(st, TriggerKind::OpenPage)
+                    || (on_stored_row && self.innermost_trigger_is(st, TriggerKind::Action)))
+        };
+        if !self.has_source(st) {
+            return Ok(());
+        }
+        let under = if measured {
+            Assumption::OwnProcedureBesidePageMethod
+        } else if self.unopened_view_raises(st, r) {
+            Assumption::PageVarSetRecordAfterTableview
+        } else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        if rec.borrow().table == r.borrow().table {
+            return Ok(());
+        }
+        let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
+        assume(under);
+        if under == Assumption::PageVarSetRecordAfterTableview {
+            self.keep_view_of_other_table(&rec, r);
+        }
+        Err(Signal::Error(Box::new(al_builtins::native::AlError {
+            message: format!(
+                "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
+            ),
+            code: "DB:Ok".into(),
+            code_read_hit: Some(under),
+            exception: al_builtins::native::ExceptionKind::CopyAllFilters,
+            ..Default::default()
+        })))
+    }
+
     /// `P.SetTableView(Rec)` hands the page variable the view of Rec (filters and sorting) but not its position, so the page opens
     /// on its first row (corpus:"Test Modal New Row Line": ReEditable_LookupModeTrue_HasNoNewRowLine,
     /// Plain_LookupModeFalse_HasTheNewRowLine). The marks and MarkedOnly go with the view: the page shows only the marked rows, also
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825). Only
+        // where that shows: an OnInit to run, or a Rec the other table's error needs. A built page keeps a login from
+        // being imaged (`events.pages_with_instance`).
+        if self.is_unopened_card(st)
+            && (self.declares_or_ext_declares(st, "oninit") || self.unopened_view_raises(st, r))
+        {
+            self.construct_unopened(st)
+                .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
+        }
+        self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        let copy = Rc::new(RefCell::new(r.borrow().working_copy()));
         // The view is no read of the buffer, and the buffer of the copy is replaced below.
         crate::records::handed_back::end(&mut copy.borrow_mut());
         copy.borrow_mut().crm_opened.into_new_record();
@@ -34,7 +112,7 @@ impl Session {
         let kept = st.borrow().set_record.clone();
         match kept {
             Some(k) if k.borrow().fields.len() == copy.borrow().fields.len() => {
-                copy.borrow_mut().take_buffer(&k.borrow());
+                copy.borrow_mut().take_buffer(&k.borrow(), Transfer::PageRun);
             }
             _ => {
                 let blank = self.initial_fields(table);
@@ -128,11 +206,12 @@ impl Session {
         };
         let view = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = view.filter(|v| !v.borrow().filters.is_empty()) {
-            RecordState::copy_buffer(&view, &src);
+            RecordState::copy_buffer(&view, &src, Transfer::PageGetRecord);
             crate::records::handed_back::mark(&mut view.borrow_mut());
             return;
         }
-        let mut copy = src.borrow().clone();
+        // The row `GetRecord` hands out after `LookupOK`.
+        let mut copy = src.borrow().transfer(Transfer::PageGetRecord);
         copy.filters.clear();
         st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
         st.borrow_mut().variable_runs.record_of_lookup_ok = true;
@@ -329,7 +408,7 @@ impl Session {
         // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
         if st.borrow().typed_handler && self.has_source(st) {
             let rec = self.page_rec(st);
-            al_builtins::value::RecordState::copy_buffer(&rec, r);
+            al_builtins::value::RecordState::copy_buffer(&rec, r, Transfer::PageSetRecord);
             st.borrow_mut().handler_set_record = true;
             return Ok(Value::Null);
         }
@@ -343,16 +422,11 @@ impl Session {
         st.borrow_mut().set_record_after_close |= closed;
         let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-            al_builtins::value::RecordState::copy_buffer(&view, r);
+            al_builtins::value::RecordState::copy_buffer(&view, r, Transfer::PageSetRecord);
+            self.seed_unopened_row(st);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().clone()));
-        copy.borrow_mut().crm_opened.into_new_record();
-        // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
-        // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
-        copy.borrow_mut().temporary = false;
-        copy.borrow_mut().temp_id = None;
-        Self::without_marked_only(&copy);
+        let copy = Self::record_for_a_page_variable(r);
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = false;
@@ -409,7 +483,7 @@ impl Session {
         }
         let plain = {
             let d = dst.borrow();
-            d.filters.is_empty() && d.marks.is_empty() && !d.marked_only && d.table == rec.borrow().table
+            d.filters.is_empty() && d.marks.is_empty() && !d.marked_only
         };
         if !plain || result.as_deref() != Some("LookupOK") {
             return unsupported(
@@ -418,6 +492,10 @@ impl Session {
         }
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
+        if d.table != r.table {
+            // The caller raises the table mismatch (corpus PR 3022, cell MkO).
+            return Ok(false);
+        }
         d.filters.assign(r.filters.clone());
         d.filter_generation.bump();
         d.marks = r.marks.clone();
@@ -483,7 +561,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(src.borrow().clone()));
+        let probe = Rc::new(RefCell::new(src.borrow().working_copy()));
         probe.borrow_mut().filters.clear();
         self.ret_used = true;
         Ok(matches!(

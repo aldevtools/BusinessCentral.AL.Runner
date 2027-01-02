@@ -206,15 +206,15 @@ impl MemStore {
             restored_log: _,
             unknown_cols: _,
             accent_cols: _,
-            ae_cols: _,
             collation_verdicts: _,
-            fold_indexes: _,
             modify_runs: _,
             watch: _,
             first_reads: _,
             counts: _,
             database: _,
             connection: _,
+            // `asked_since` is compared with a moment a record remembers, and a record that remembers one is not imaged.
+            asked: _,
         } = self;
         committed_copies.iter().eq(base.committed_copies.iter())
             && committed_dropped_backed_companies

@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 /// The first bytes of a file: what it is and which layout it has. Layout 8: a Text or Code with half of a surrogate
 /// pair has a form of its own (al-builtins `value_codec`, issue 9202). Layout 9: a login record's assumption marks
 /// take one word per 64 registry entries (`HitBits`), so a file from a binary with another registry size is not read.
-const MAGIC: &[u8; 8] = b"ALBRUN\0\x0a";
+/// Layout 11: a Blob buffer keeps `BlobBuf::replaced_longer` (al-builtins `blob_form`).
+const MAGIC: &[u8; 8] = b"ALBRUN\0\x0b";
 
 /// The extension of the entry files (the layers have `alcc`, the source index `alci`).
 pub const EXTENSION: &str = "albr";
@@ -624,20 +625,23 @@ mod tests {
 
     /// Issue 9233: the install baseline's bytes before layout 11 (al-vm `Baseline::to_bytes`) held no companies the
     /// install code deleted, so a baseline read from them served the test data's rows of such a company again. A file
-    /// whose baseline has that layout is a miss, and the install code runs again.
+    /// whose baseline has that layout is a miss, and the install code runs again. Those before layout 16 did not say
+    /// whether rows were read without their table's group 1 set (issue 10646).
     #[test]
-    fn a_file_whose_baseline_has_the_layout_before_the_deleted_companies_is_a_miss() {
-        const BEFORE: &[u8; 8] = b"ALBASE\0\x0a";
-        let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "k1", &run(), 0);
-        let path = file(dir.path(), "k1");
-        let mut bytes = std::fs::read(&path).unwrap();
-        let at = (bytes.windows(7))
-            .position(|w| w == &BEFORE[..7])
-            .expect("the baseline's magic");
-        bytes[at..at + 8].copy_from_slice(BEFORE);
-        std::fs::write(&path, bytes).unwrap();
-        assert!(read(dir.path(), "k1").is_none());
-        assert!(!path.exists(), "the file of the earlier layout is gone");
+    fn a_file_whose_baseline_has_an_earlier_layout_is_a_miss() {
+        for before in [b"ALBASE\0\x0a", b"ALBASE\0\x0f"] {
+            let dir = tempfile::tempdir().unwrap();
+            write(dir.path(), "k1", &run(), 0);
+            let path = file(dir.path(), "k1");
+            let mut bytes = std::fs::read(&path).unwrap();
+            let at = (bytes.windows(7))
+                .position(|w| w == &before[..7])
+                .expect("the baseline's magic");
+            assert_ne!(&bytes[at..at + 8], before, "an earlier layout");
+            bytes[at..at + 8].copy_from_slice(before);
+            std::fs::write(&path, bytes).unwrap();
+            assert!(read(dir.path(), "k1").is_none());
+            assert!(!path.exists(), "the file of the earlier layout is gone");
+        }
     }
 }

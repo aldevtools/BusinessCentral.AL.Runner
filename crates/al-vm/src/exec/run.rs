@@ -435,7 +435,7 @@ impl Session {
                             call_stack: String::new(),
                             ..Default::default()
                         })),
-                        FaultKind::ControlAddIn { control, page } => self.control_add_in_call(control, page),
+                        FaultKind::ControlAddIn(call) => self.control_add_in_call(call),
                     });
                 }
                 Op::DotNetClear => self.dotnet.clear_null_string(),
@@ -530,7 +530,7 @@ impl Session {
                 Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
-                Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
+                Op::TryArgs { end, d, nested } => pc = self.op_try_args(chunk, f, pc, end, d, nested)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
                     if !self.op_foreach_next(&chunk.foreachs[s as usize], f)? {
@@ -554,15 +554,35 @@ impl Session {
     /// The arguments of a TryFunction call whose result is used (`Op::TryArgs`): runs `pc..stop`, which evaluates
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
-    fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
+    fn op_try_args(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        end: u32,
+        d: u16,
+        nested: bool,
+    ) -> Result<usize, Signal> {
+        let stop = end as usize;
         let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
-            // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
-            // error of the argument expression itself (a conversion, an overflow, a builtin) goes on at the call as before:
-            // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
-            Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
+            // An error of a procedure the arguments call is pinned (its frame is in the error's call stack already). Of the
+            // errors of the receiver and the argument expressions themselves only the use of an interface value is trapped
+            // here (runner issue 12871; assumption `unassigned-interface-read`), whatever object holds the TryFunction.
+            // Every other one (a conversion, a builtin, and the division by zero and the overflow that BC does raise there)
+            // goes on at the call as before.
+            Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.interface_use => Err(Signal::Error(e)),
+            // A nested call does not trap it either, and takes the mark off for the calls around it
+            // (`Compiler::mark_nested_try_args`).
+            Err(Signal::Error(mut e)) if nested && e.call_stack.is_empty() => {
+                e.raised_by.interface_use = false;
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e)) => {
+                if e.call_stack.is_empty() {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+                }
                 self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
@@ -619,7 +639,8 @@ impl Session {
                 self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
-                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
+                self.close_page_of_read_denial(&mut e);
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError { lone })?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -812,6 +833,8 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
+        self.hand_records((object, routine), true, &site.record_params, &mut values);
+        self.next_call.own_records = self.own_record_args(&site.args, &values, f);
         // Taken by the callee's frame; cleared here too when the call ends before its frame (a refused or blocked call). The
         // frame's index stays noted in `iface_frames` while the call runs (records/running_call_xrec.rs reads it).
         self.next_interface_call = true;
@@ -819,6 +842,7 @@ impl Session {
         let result = self.finish_call(object, routine, inst, &site.args, values, false, f);
         self.iface_frames.pop();
         self.next_interface_call = false;
+        self.next_call = Default::default();
         result
     }
 
@@ -917,6 +941,10 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
+            AuxSite::InterfaceWaits { early } => {
+                crate::interfaces::note_late_read(&v, early.map(|r| take(f, r, nl)).as_ref());
+                v
+            }
             AuxSite::VarParam { i, store } => {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
@@ -1106,15 +1134,20 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
+        self.hand_records((site.object, site.routine), false, &site.record_params, &mut values);
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
-        let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
+        let caller = self.engine.program.objects[f.object].kind;
         self.next_call = crate::records::NextCall {
-            origins: if !site.local_values.is_empty() || from_page {
+            origins: if !site.local_values.is_empty()
+                || caller == ir::ObjKind::Page
+                || (caller == ir::ObjKind::Table && values.len() == 2 && f.object == site.object)
+            {
                 self.by_value_arg_origins(site, f, &values)
             } else {
                 Vec::new()
             },
             receiver: site.instance.is_some(),
+            own_records: self.own_record_args(&site.args, &values, f),
         };
         let r = self.call_site(
             site.object,
@@ -1275,7 +1308,13 @@ impl Session {
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
-            hook.note_call(site.id);
+            let base_caller = matches!(hook, crate::stale_own_modify::HookGet::FilteredStock { .. })
+                .then(|| self.frames.last())
+                .flatten()
+                .map(|&object| &self.engine.program.objects[object])
+                .filter(|o| self.engine.program.apps[o.app as usize].id == al_ir::BASE_APPLICATION_APP_ID)
+                .map(|o| o.name.as_str());
+            hook.note_call(site.id, base_caller);
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
@@ -1558,15 +1597,20 @@ impl Session {
                     return r;
                 }
             }
-            return self.vm_class_call(
-                site.id,
-                site.class,
-                recv,
-                site.receiver_arg.as_ref(),
-                values,
-                site.ret_used,
-                f,
-            );
+            let modal = match (&recv, &site.receiver_arg) {
+                (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place)))
+                    if site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 =>
+                {
+                    Some((old.clone(), place))
+                }
+                _ => None,
+            };
+            let receiver = site.receiver_arg.as_ref();
+            let r = self.vm_class_call(site.id, site.class, recv, receiver, values, site.ret_used, f);
+            return match modal {
+                Some((old, place)) => self.report_after_run_modal(r, &old, place, f),
+                None => r,
+            };
         }
         let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
@@ -1594,6 +1638,9 @@ impl Session {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
+                    if self.clear_shared_elements(p, v, f)? {
+                        return Ok(Value::Null);
+                    }
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1685,12 +1732,17 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
             if let (Some(ir::Arg::Ref(p)), Some(Value::Array(a))) = (site.args.first(), values.first()) {
+                self.note_replacing(a, p, f);
                 // The type of a row is the one of its elements (`place_type`).
                 let element = match self.place_type(p, f) {
                     al_builtins::value::RtType::Array(_, element) => *element,
                     element => element,
                 };
-                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+                // Interfaces in a row of a 2D array, or in an array copied onto itself, are not measured.
+                let unmeasured = matches!(element, al_builtins::value::RtType::Interface(_))
+                    && (copy_array_row_back.is_some()
+                        || matches!(values.get(1), Some(Value::Array(b)) if std::rc::Rc::ptr_eq(a, b)));
+                copy_array_own = (!unmeasured).then(|| (a.clone(), a.borrow().clone(), element));
             }
         }
         let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {

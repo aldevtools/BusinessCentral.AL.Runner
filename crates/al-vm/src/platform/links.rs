@@ -36,7 +36,7 @@ impl Session {
     /// to another company takes that company's rows in place of the current company's (assumption
     /// `rename-other-company-moves-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests"). A temporary record there with links is refused.
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
-        let old = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().clone()));
+        let old = std::rc::Rc::new(std::cell::RefCell::new(rec.borrow().working_copy()));
         old.borrow_mut().fields = old_fields.to_vec().into();
         let other = rec.borrow().company.clone();
         // Marked before the link move and what follows it. The before-rename triggers, `OnRename` and the store rename

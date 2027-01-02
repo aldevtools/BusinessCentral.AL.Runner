@@ -107,6 +107,7 @@ impl Session {
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
                 al_builtins::stream_after_stop::before_other_writer(blob);
+                al_builtins::stream_borrowed::to_mains_place(blob)?;
                 let mut buf = blob.borrow_mut();
                 plain(&buf)?;
                 // After a served .NET rewrite the AL position is not measured (`BlobBuf::dotnet_rewritten`): main's
@@ -283,6 +284,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         (int(&s[S_POS]), int(&s[S_SEEN]))
     };
     if is_out(state) {
+        al_builtins::stream_borrowed::to_mains_place(&blob)?;
         let buf = blob.borrow();
         if buf.dotnet_view as usize != int(&state.borrow()[S_ID]) {
             return unsupported(
@@ -349,6 +351,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
         buf.refetch = false;
         buf.persisted = false;
         buf.written = true;
+        buf.content_written();
         buf.inserted = false;
     }
     state.borrow_mut()[S_POS] = big(pos + bytes.len());

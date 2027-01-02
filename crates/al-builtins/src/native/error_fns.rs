@@ -21,7 +21,11 @@ pub(super) fn get_last_error_text_without_customer_content(
     if matches!(a.first(), Some(Value::Boolean(false))) {
         return get_last_error_text(ctx, r, &mut []);
     }
-    let e = ctx.last_error();
+    let mut e = ctx.last_error().for_unmeasured_reader();
+    ctx.redacted_text_read(&e)?;
+    // The redacted text stays English, so it does not rely on the worded one.
+    let worded = crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::RecordGetMissLanguage);
+    e.text_hits = e.text_hits.without(worded);
     e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
     if e.stackless {
@@ -52,6 +56,10 @@ pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &
         crate::assumptions::assume(a);
     }
     refuse_unpinned(&e, "GetLastErrorCode")?;
+    // Only the reader of the code sees this one: the other readers of `code` are unmeasured with it and keep main's.
+    if e.code_read_hit == Some(crate::assumptions::Assumption::RelationWhereSelfCode) && e.code == "DB:RecordNotFound" {
+        return Ok(Value::Text("DB:PrimRecordNotFound".into()));
+    }
     Ok(Value::Text(e.code.into()))
 }
 
@@ -74,9 +82,10 @@ pub(super) fn get_last_error_object(
 ) -> Result<Value, Signal> {
     use crate::dotnet_sigs::{
         AL_EXCEPTION, METADATA_NOT_FOUND_EXCEPTION, MISSING_OBJECT_EXCEPTION, NCL_DIALOG_EXCEPTION,
-        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION, TEST_FIELD_EXCEPTION,
+        NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, NCL_EVENT_BINDING_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION,
+        TEST_FIELD_EXCEPTION,
     };
-    let e = ctx.last_error();
+    let e = ctx.last_error().for_unmeasured_reader();
     e.mark_read();
     refuse_unpinned(&e, "GetLastErrorObject")?;
     if e.message.is_empty() && e.code.is_empty() {
@@ -105,13 +114,21 @@ pub(super) fn get_last_error_object(
         // Set only by al-vm `refs.rs` `rr_get_record_id_no_table` (corpus PR 1877, RecordRefGetNoTableErrorObject.al).
         ExceptionKind::MetadataNotFound => METADATA_NOT_FOUND_EXCEPTION,
         ExceptionKind::MissingObject => MISSING_OBJECT_EXCEPTION,
+        ExceptionKind::EventBinding { .. } => {
+            // The statement form's error carries no read mark, so the object marks it here.
+            crate::assumptions::assume(crate::assumptions::Assumption::SubscriptionFailureLastError);
+            NCL_EVENT_BINDING_EXCEPTION
+        }
         // The class follows the error code for these (corpus:"LT LEK Tests"/Kind_FailingTestFieldWithValue, corpus:"LT LEK Tests"/Kind_FailingTestFieldWithoutValue,
         // _ModifyOfMissingRow, _DeleteOfMissingRow, _EvaluateWithoutReturnValue).
         ExceptionKind::Unknown if e.code == "Dialog" => NCL_DIALOG_EXCEPTION,
         ExceptionKind::Unknown if e.code == "TestField" => TEST_FIELD_EXCEPTION,
         ExceptionKind::Unknown if e.code == "Evaluate" => NCL_EVALUATE_EXCEPTION,
         ExceptionKind::Unknown if e.code == "DB:RecordNotFound" => RECORD_NOT_FOUND_EXCEPTION,
-        ExceptionKind::Unknown | ExceptionKind::Cleared | ExceptionKind::ConsistentPageViewEnd => {
+        ExceptionKind::Unknown
+        | ExceptionKind::Cleared
+        | ExceptionKind::ConsistentPageViewEnd
+        | ExceptionKind::CopyAllFilters => {
             return unsupported(format!(
                 "GetLastErrorObject after an error of code '{}' (the .NET exception BC holds for it is not pinned; only Error() with a text, Get without a row and a division by zero are)",
                 if e.code == UNPINNED_ERROR {
@@ -123,7 +140,12 @@ pub(super) fn get_last_error_object(
         }
     };
     let message = e.exception_message.unwrap_or(e.message);
-    let mut state = vec![Value::Text(message.into()), Value::Text(e.call_stack.into())];
+    // The object's stack is .NET's, which for a failed bind or unbind is not the AL one `GetLastErrorCallStack` answers.
+    let stack = match e.exception {
+        ExceptionKind::EventBinding { unbind, raised } => event_binding_trace(unbind, raised),
+        _ => e.call_stack,
+    };
+    let mut state = vec![Value::Text(message.into()), Value::Text(stack.into())];
     if e.exception == ExceptionKind::DotNetInvoke {
         state.push(Value::Text(e.code.into()));
     }
@@ -135,12 +157,32 @@ pub(super) fn get_last_error_object(
     ))))
 }
 
+/// The frames of `Exception.ToString()` of a failed bind or unbind, one per line: the two platform frames, which are all
+/// that a used Boolean result has wherever the call stands (measured in BC, assumption `subscription-failure-last-error`).
+/// A raised one goes on with frames that name compiler-made classes and depend on what catches it: the untracked mark.
+fn event_binding_trace(unbind: bool, raised: bool) -> String {
+    let (method, session_method) = if unbind {
+        ("UnBindSubscription", "ALUnbindSubscription")
+    } else {
+        ("BindSubscription", "ALBindSubscription")
+    };
+    let mut out = format!(
+        "Microsoft.Dynamics.Nav.Runtime.NavCodeunit.{method}()\n\
+         Microsoft.Dynamics.Nav.Runtime.ALSession.{session_method}(DataError errorLevel, Object codeunit)"
+    );
+    if raised {
+        out.push('\n');
+        out.push_str(super::UNTRACKED_CALL_STACK);
+    }
+    out
+}
+
 pub(super) fn get_last_error_call_stack(
     ctx: &mut dyn Ctx,
     _: Option<&mut Value>,
     _: &mut [Value],
 ) -> Result<Value, Signal> {
-    let e = ctx.last_error();
+    let e = ctx.last_error().for_unmeasured_reader();
     e.mark_read_beside_text();
     if e.stackless {
         crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);

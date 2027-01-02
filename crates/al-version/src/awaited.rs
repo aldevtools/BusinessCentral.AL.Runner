@@ -326,6 +326,19 @@ pub fn analysisviews_is_a_section(major: Option<u16>) -> Resolved<bool> {
     }
 }
 
+/// Whether `Next` on a list with a header filter reads the row after the current one and stays when `CurrPage.SaveRecord`
+/// stored the line and a filter change then took that row, the last one the page holds, out of the view: `true` on 28, `false`
+/// on 27 and 29, where the page goes to the new line (corpus-pr2937:"NLA After Store Tests", b_SSetRank and b_NSSetRank).
+/// Another major inherits the nearest measured one ([`resolve_for`]); no target is the newest.
+pub fn list_new_line_next_stays_on_left_row(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// What open corpus PR 1706 (tests/al-language/pages/controls/ControlExpressionArithmetic.al, al-runner issues 9694 and 9695)
 /// measured for a control expression with a binary arithmetic operator on the target's major. An Editable or Enabled fails the
 /// open with code Expression:Parse on 27, 28 and 29. A field control's Visible: `true` on 29, where it reads Yes on a Card and
@@ -375,10 +388,11 @@ pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
-/// Whether a failed background session started without a Record and ended by `Error('literal')` has its end measured on the
-/// target's major (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`,
-/// a local BC 28.5 only): every other major inherits it, flagged ([`measured_on`]); no target is `None` (assumption
-/// `failed-session-rolls-back`, al-vm `bgsession.rs`).
+/// Whether the end of a failed background session ended by `Error('literal')` is measured on the target's major, for a session
+/// started without a Record (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al
+/// `NoRecord_*_Error`) and for one started with a Timeout, with or without a Record (corpus PR 3254,
+/// StartSessionTimeoutTests.al). Both ran on a local BC 28.5 only: every other major inherits it, flagged ([`measured_on`]);
+/// no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_no_record_error_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ())], target)
 }

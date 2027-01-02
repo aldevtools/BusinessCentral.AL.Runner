@@ -12,9 +12,11 @@ impl Session {
     pub(super) fn note_client_move(st: &St, method: PageMethod, triggers_before: u64, moved: bool) {
         let mut s = st.borrow_mut();
         let quiet = s.triggers_run == triggers_before;
+        s.client_arrival.first_called |= method == PageMethod::First;
         s.client_arrival.step = match (method, s.client_arrival.step) {
             (PageMethod::First, Step::None | Step::First) => Step::First,
             (PageMethod::Next, Step::None | Step::First | Step::UnreadNext) if quiet && moved => Step::UnreadNext,
+            (PageMethod::Next, Step::None | Step::ReadNext) if moved => Step::ReadNext,
             _ => Step::Other,
         };
     }
@@ -27,10 +29,11 @@ impl Session {
             return;
         }
         let mut s = st.borrow_mut();
-        s.client_arrival.step = if method == PageMethod::SetValue && s.client_arrival.step == Step::None {
-            Step::SetFromOpen
-        } else {
-            Step::Other
+        s.client_arrival.step = match (method, s.client_arrival.step) {
+            (PageMethod::SetValue, Step::None) => Step::SetFromOpen,
+            (PageMethod::SetValue, Step::UnreadNext) => Step::SetFromUnreadNext,
+            (PageMethod::SetValue, Step::ReadNext) => Step::SetFromReadNext,
+            _ => Step::Other,
         };
     }
 
@@ -86,7 +89,14 @@ impl Session {
             Step::First if plain && !by_test && held_first => RowRoute::Pinned,
             Step::None if sheet && by_test && several && held_first => RowRoute::Assumed,
             Step::UnreadNext if sheet && by_test && several && later_unread => RowRoute::Assumed,
-            Step::None | Step::First | Step::UnreadNext | Step::SetFromOpen | Step::Other => RowRoute::Unbuilt,
+            Step::None
+            | Step::First
+            | Step::UnreadNext
+            | Step::SetFromOpen
+            | Step::SetFromUnreadNext
+            | Step::ReadNext
+            | Step::SetFromReadNext
+            | Step::Other => RowRoute::Unbuilt,
         };
         let read = reads_rows
             && route == RowRoute::Assumed
@@ -115,7 +125,7 @@ impl Session {
         Ok(read)
     }
 
-    fn stands_on_first_held_row(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn stands_on_first_held_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row {
             return Ok(false);
         }

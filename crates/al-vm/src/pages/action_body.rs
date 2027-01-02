@@ -26,7 +26,10 @@ impl Session {
         no_edit: bool,
     ) -> Result<Value, Signal> {
         let held = self.hold_test_filtered_parts(st)?;
-        let v = self.run_action_triggers(st, idx, r, element, before_ext, after, shown_outer, no_edit)?;
+        self.note_rows_beside_action(st)?;
+        let v = self
+            .run_action_triggers(st, idx, r, element, before_ext, after, shown_outer, no_edit)
+            .inspect_err(|_| self.forget_rows_beside_action())?;
         self.restore_test_filtered_parts(st, held)?;
         Ok(v)
     }

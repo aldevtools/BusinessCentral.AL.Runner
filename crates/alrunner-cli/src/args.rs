@@ -64,8 +64,6 @@ pub enum ScratchRuns {
     /// The inline app's only (serve's `execute` with inline `code`; the apps under `sourcePaths` are its dependencies,
     /// issue 9987).
     Only(PathBuf),
-    /// None: the request is compiled only (serve's `settle_wrapper`).
-    Nothing,
 }
 
 /// `al-runner test`.
@@ -616,7 +614,9 @@ DEPENDENCIES
     --package-cache DIR  A folder of .app files. Repeatable.
     --bc-version V       BC major, major.minor or an exact build (four numbers). An exact build
                          also fills Microsoft's $(app_...) variables in source archives that
-                         lie outside a folder named for their build.
+                         lie outside a folder named for their build. An exact build names the
+                         DotNet service tier of the run, also with every package on disk; a
+                         shorter version then stands for the build a feed run would choose.
     --no-download        Never fetch from the artifact feed (apps, System.app, demo data). A dependency
                          app that cannot be found then stops the run (exit 2) and the message names it.
     --allow-missing-dependencies
@@ -1308,6 +1308,8 @@ OTHER
                          first. `serve`: a start option; a runTests request can set `stopAfterTimeout`.
     --dotnet-sidecar PATH, --dotnet-assembly-dir DIR, --dotnet-allow-roll-forward,
     --dotnet-timeout-secs N, --require-dotnet     The optional .NET helper (ADR-014).
+                         DIR is searched for DLLs before the service folder of the run's build;
+                         the .NET version still follows that build.
     --require-report-renderer  A save whose real Html needs BC's own Word merger and converter refuses
                          when they are unavailable, instead of keeping the opaque Html (CI).
 

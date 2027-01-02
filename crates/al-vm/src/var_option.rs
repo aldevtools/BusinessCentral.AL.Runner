@@ -88,6 +88,10 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
     };
+    // The Print or Preview a request page closed with (assumption `request-page-preview-print`).
+    if al_builtins::sysenum::holds_close_action(*o, has, d) {
+        return None;
+    }
     let own: Arc<[String]> = if memberless(d) {
         match current()? {
             Value::Option(_, m) => m,
@@ -110,6 +114,13 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
 /// the first member of that list (CalleeOps_VarHop_Other `Clear inside` `>First|0`). Any other value is stored as it is.
 pub(crate) fn param_store(v: Value, declared: &RtType, var_param: bool, current: &Value) -> Value {
     match (&v, declared, current) {
+        // An `Action` that held the Print or Preview of a request page takes its own list back with another value
+        // (assumption `request-page-preview-print`).
+        (Value::Option(o, has), RtType::Option(d), Value::Option(held, own))
+            if al_builtins::sysenum::holds_close_action(*held, own, d) =>
+        {
+            Value::Option(*o, al_builtins::sysenum::members_after_assign(*o, has.clone(), d))
+        }
         (Value::Option(o, _), RtType::Option(d), Value::Option(_, own)) if var_param && own != d => {
             Value::Option(*o, own.clone())
         }
@@ -357,9 +368,21 @@ pub(crate) enum Store {
     Builtin(BuiltinId),
     /// The write-back of a field receiver the builtin left as it was: no write (`load-fields-written`).
     HandedBack,
+    /// A Variant takes the temporary record of another Variant (`Session::out_of_variant`).
+    Move { pinned: bool },
+    /// The caller's Variant takes the temporary record its `var` Variant parameter holds at the end of the call
+    /// (`Session::handed_back`).
+    MoveBack,
+    /// `V := Rec` of a temporary record, `Rec` the running object's own (`variant_copy::OwnRecord`).
+    AssignOwn(crate::variant_copy::OwnRecord),
 }
 
 impl Store {
+    /// Whether the store is a plain `:=`, of whatever record variable.
+    pub(crate) fn is_plain(self) -> bool {
+        matches!(self, Store::Assign | Store::AssignOwn(_))
+    }
+
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
         !matches!(self, Store::Builtin(_) | Store::HandedBack)

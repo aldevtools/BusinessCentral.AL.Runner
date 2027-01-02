@@ -190,6 +190,22 @@ impl Session {
         Ok(media || self.bulk_row_code_declared(rec, method, args)? || self.bulk_database_event(rec, method, args)?)
     }
 
+    /// [`Session::bulk_goes_by_row`] answered only from what the session knows already: no setup code runs, so a caller may
+    /// ask after the write. `None` where the database trigger setup of the table was not asked or has a delete mask.
+    pub(crate) fn bulk_route_known(&self, t: &TableDef, method: RecordOp, run_trigger: bool) -> Option<bool> {
+        let media = method == RecordOp::DeleteAll && media_fields(t) != (vec![], vec![]);
+        let (_, triggers, op) = bulk_row_code(method);
+        let declared = |name: &&str| self.table_trigger(t, name).is_some() || !self.ext_triggers(t, name).is_empty();
+        if media || self.bulk_subscribed(t, method) || (run_trigger && triggers.iter().any(declared)) {
+            return Some(true);
+        }
+        if !self.engine.events.has_global_triggers {
+            return Some(false);
+        }
+        let setup = self.events.global_setups.get(&(t.object as usize))?;
+        (!setup.delete_mask).then(|| setup.raises(op))
+    }
+
     /// Whether an event of `t` that bulk write `method` raises has a subscriber, also an unbound manual one.
     fn bulk_subscribed(&self, t: &TableDef, method: RecordOp) -> bool {
         let (events, _, _) = bulk_row_code(method);
@@ -198,7 +214,12 @@ impl Session {
 
     /// Whether a subscriber of the table's events or, with RunTrigger, a trigger of the table or
     /// of a table extension for the operation makes bulk write `method` run code for each row.
-    fn bulk_row_code_declared(&mut self, rec: &Rec, method: RecordOp, args: &[Value]) -> Result<bool, Signal> {
+    pub(crate) fn bulk_row_code_declared(
+        &mut self,
+        rec: &Rec,
+        method: RecordOp,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
         let t = self.table(rec)?;
         let (_, triggers, _) = bulk_row_code(method);
         let declared = |name: &&str| self.table_trigger(&t, name).is_some() || !self.ext_triggers(&t, name).is_empty();

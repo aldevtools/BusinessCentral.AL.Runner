@@ -41,6 +41,11 @@ impl BuildId {
         })
     }
 
+    /// The four numbers.
+    pub fn numbers(&self) -> [u32; 4] {
+        self.parts
+    }
+
     pub fn major(&self) -> u32 {
         self.parts[0]
     }
