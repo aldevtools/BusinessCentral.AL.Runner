@@ -7,7 +7,11 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
 mod create_onto_view;
-pub(super) use create_onto_view::{OUTSIDE_VIEW_OF_CREATE, reads_outside_view};
+pub use create_onto_view::CreateOpen;
+pub(crate) use create_onto_view::OutsideValidate;
+pub(super) use create_onto_view::{
+    ACTIVATED_OUTSIDE_VIEW_OF_CREATE, CREATE_ONTO_REFUSAL, OUTSIDE_VIEW_OF_CREATE, reads_outside_view,
+};
 
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
@@ -221,9 +225,11 @@ impl Session {
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         // The handler is looked up after OnInit and OnOpenPage; a page nobody answers stops there.
         let reads = self.open_reads_measured(st, target, ro);
-        let create = mode == PageMode::New && self.create_onto_measured(st, target, ro);
+        let create = (mode == PageMode::New)
+            .then(|| self.create_open(st, target, ro))
+            .flatten();
         target_state.borrow_mut().open_reads_measured = reads;
-        target_state.borrow_mut().open_create_measured = create;
+        target_state.borrow_mut().open_create = create;
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
@@ -460,7 +466,7 @@ impl Session {
         // `create_onto_measured` of `create_onto_view.rs` (assumption run-object-create-onto-view); every other keeps the refusal.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
             if !self.create_onto_measured(host, object, ro) {
-                return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
+                return unsupported(CREATE_ONTO_REFUSAL);
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
         }

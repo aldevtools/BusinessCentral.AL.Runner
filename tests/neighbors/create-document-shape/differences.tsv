@@ -1,0 +1,94 @@
+# key	entry
+# corpus PR 3173 ("LT CDD Tests") and 3176 ("LT CLV Tests", "LT CPH Tests"); main refused or failed these.
+N12785 Tests::Card_ActivateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::Card_SetValueWithOnValidateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::DocSet_Open	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
+N12785 Tests::DocSet_SetInfoLinked	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
+N12785 Tests::DocSet_SetUnlinked	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
+N12785 Tests::Document_ActivateAndRead	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::Document_Open	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::Document_SetLinked	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
+N12785 Tests::FullHost	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Tests::OpenViewHost	ASSUMED run-object-create-onto-view (corpus PR 3173)
+N12785 Part Calls::AssertEquals_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Caption_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Enabled_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Previous_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Value_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Visible_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::Editable_First	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_PartAction	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_HostAction	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_NextLastRow_Close	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_HostSetValue	ASSUMED run-object-create-onto-view (corpus PR 3192)
+N12785 Part Calls::FactBox_Edit_HostSetValue_PartAction	ASSUMED run-object-create-onto-view (corpus PR 3192)
+# corpus PR 3214: stored before the action; and the four refusals where the part table holds rows of the blank key.
+N12785 Saved First::CreateAction_StoresFirst	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved First::PageRun_AfterPartRead_StoresFirst	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved First::PageRun_Record_StoresFirst	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved First::Refused_Document_StoreAfterAction	REFUSED TestField.SetValue on a new, unsaved host whose part shows rows of the blank key
+N12785 Saved First::Refused_List_SetValueStoresNewRow	REFUSED TestField.SetValue on a new, unsaved host whose part shows rows of the blank key
+N12785 Saved First::Refused_List_ActionOnNewRow	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
+N12785 Saved By Code::C_Ext_A_NAS	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_B_NBF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_B_NBT	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_B_OAS	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_H_NAS	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_H_OBT	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Saved By Code::C_Ext_Var	REFUSED OnBeforeValidate/OnAfterValidate on a control bound to a variable
+N12785 Saved By Code::C_N_ExtraSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_HostPartSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_HostPartUpdT	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_Var	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_N_VarSave	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_Save_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_UpdF_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::C_UpdT_CL	ASSUMED run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::R_ExtF	ASSUMED ran-after-refused-step (order in the codeunit; values measured, corpus PR 3214)
+N12785 Saved By Code::R_Mod	ASSUMED ran-after-refused-step (order in the codeunit; values measured, corpus PR 3214)
+N12785 Saved By Code::R_ModF	ASSUMED ran-after-refused-step (order in the codeunit; values measured, corpus PR 3214)
+N12785 Saved By Code::Refused_C_N_LookupSave	REFUSED a part line inserted while its host is a new record whose link key is still blank
+N12785 Saved By Code::T_ModF	ASSUMED ran-after-refused-step (order in the codeunit; values measured, corpus PR 3214)
+N12785 Saved By Code::T_Plain	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3214)
+N12785 Saved By Code::T_TPlain	ASSUMED ran-after-refused-step (order in the codeunit; values measured, corpus PR 3214)
+N12785 Cells::BlankHost_SameValueAfterPartRead	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::PlainPart_GoToKeyThenSet	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::sell_then_ship_twice	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::Validate_FilterCleared	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::Validate_FilterToBlankOnMemo	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::Validate_Reset	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Cells::BlankHost_SameValueTypedAgain	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
+N12785 Cells::PlainPart_LastThenSet	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+# A page with a part that is no list, opened in a shape main refuses; and pages with list parts only.
+N12785 Other Part::Axes_Close	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Key_Memo_Close	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Close_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Read	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Caption	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Visible	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Refused_Write	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_New	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_First	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_Last	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_PartAction	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadOfStoredHost	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListNext	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListAction	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListWrite	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Lists_Write_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)
+N12785 Other Part::Lists_Action_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)
+# Editable of parts on the started row: Lists_* change main (BC says No), Cards_* main refuses.
+N12785 Part Editable::Lists_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Part	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Key_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Memo_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Key_Part	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Content	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Refused_ContentWithoutRow	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Part Editable::Cards_Refused_VariableField	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterContentListRead	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Key_Read	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+# The same answer as main, flagged: the parts show the rows of the started link value.
+N12785 Part Editable::Lists_Content	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Other_Lists_MovedToStoredRow	ASSUMED run-object-create-onto-view (corpus PR 3246)

@@ -700,10 +700,7 @@ impl Session {
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
-            if std::mem::take(&mut st.borrow_mut().open_create_measured) && has_source {
-                let filters = self.page_rec(st).borrow().filters.to_vec();
-                st.borrow_mut().create_action_filters = Some(filters);
-            }
+            let create = self.take_create_open(st, has_source);
             let filled = (has_source && rec_fill.is_some()).then(|| self.page_rec(st));
             let opened = self.on_open_page_by_action(st, filled, rec_unpinned.is_some());
             st.borrow_mut().opening = false;
@@ -747,6 +744,7 @@ impl Session {
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
+            self.decide_create_rules(st, create);
             if as_part {
                 return Ok(());
             }
@@ -1859,6 +1857,12 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_new = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
+    s.created_row_key = None;
+    s.blank_key_rows = Default::default();
+    s.blank_rows_noted = false;
+    s.other_part = Default::default();
+    s.typed_on_created_row.clear();
+    s.retyped_on_created_row = false;
     s.part_accessed = false;
     s.before_new = Default::default();
     s.new_row_focus_was = None;

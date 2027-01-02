@@ -105,6 +105,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         walk_raised,
         close_save_error,
         set_value_insert_error,
+        create_validate,
         close_save_raised_in,
         shown_frames,
         shown_controls,
@@ -169,6 +170,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && walk_raised.is_none()
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
+        && create_validate.is_none()
         && close_save_raised_in.is_none()
         && shown_frames.is_empty()
         && shown_controls.is_empty()

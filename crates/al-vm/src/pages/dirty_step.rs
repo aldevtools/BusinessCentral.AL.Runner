@@ -41,13 +41,13 @@ impl Session {
                 let saved = self.save_row(&host);
                 self.hold_failed_save(&host, depth, saved)?;
             }
-            return self.save_row(st);
+            return self.save_row_for_action(st);
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for part in parts {
             if part.borrow().open && part.borrow().dirty {
                 let new_line = part.borrow().draft;
-                self.save_row(&part)?;
+                self.save_row_for_action(&part)?;
                 let inserted = new_line && !part.borrow().draft && part.borrow().cursor == Cursor::Row;
                 part.borrow_mut().inserted_before_host_action = inserted;
             }
@@ -424,7 +424,8 @@ impl Session {
                 let h = top.borrow();
                 h.open && h.mode == PageMode::New && h.dirty && !h.draft && h.cursor == Cursor::Row
             };
-            if stored_new {
+            // A FactBox on a Create host leaves that edit until Close (corpus-pr3214:"RPM Create Part Typed Later"/H_F_NW).
+            if stored_new && !self.started_factbox(st) {
                 self.save_row(&top)?;
             }
         }

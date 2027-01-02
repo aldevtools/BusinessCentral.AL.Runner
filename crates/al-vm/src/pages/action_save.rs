@@ -75,12 +75,121 @@ impl Session {
     /// Measured with and without parts, on a real and on a temporary Rec, and with OnModifyRecord on a page with
     /// OnAfterGetCurrRecord: with parts, or without parts on a temporary Rec
     /// (document-part-action-calculated-field-not-dirty).
-    pub(super) fn saves_edit_before_action(&mut self, st: &St) -> bool {
-        let measured = self.edit_saved_first_measured(st);
-        if measured {
+    pub(super) fn saves_edit_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        if self.edit_saved_first_measured(st) {
             assume(Assumption::DocumentPartActionCalculatedFieldNotDirty);
+            return Ok(true);
         }
-        measured
+        let caught = self.caught_document_saves_first(st)?;
+        if caught {
+            assume(Assumption::RunObjectCreateOntoView);
+        }
+        Ok(caught)
+    }
+
+    /// A Document with a part and OnAfterGetCurrRecord alone that the test caught with Trap(): a measured Create action opened
+    /// it, or `Page.Run(Id, Rec)`. BC stores the typed value, then runs the action
+    /// (corpus-pr3214:"RPM Create Part Typed Later"/Y_F_HMHA, with Page.Run
+    /// corpus-pr3214:"RPM Create Part Typed Later"/Z_R_A and corpus-pr3214:"RPM Create Part Typed Later"/Z_R_C, with a
+    /// content part corpus-pr3214:"RPM Create Part Typed Later"/Q_D_A, and corpus-pr3214:"RPM Create Part Typed Later"/Z_F_A).
+    /// A temporary record handed to `Page.Run` answers the same (corpus-pr3214:"RPM Create Part Typed Later"/T_Plain, T_TPlain),
+    /// and so does a page or an extension with OnModifyRecord, which runs before the store and, where it answers false, stops
+    /// it (corpus-pr3214:"RPM Create Part Typed Later"/R_Mod, T_Mod, C_Mod, R_ModF, T_ModF, C_ModF, R_Ext, R_ExtF, T_TModF).
+    /// A row that left the filters of the Create action goes the earlier way (`create_blank_key_rows.rs`), and so does a typed
+    /// value the stored row already holds after Page.Run. Such a value is refused on a host that had rows of the blank key.
+    fn caught_document_saves_first(&mut self, st: &St) -> Result<bool, Signal> {
+        let caught = {
+            let s = st.borrow();
+            s.caught_by_trap
+                && !s.modal
+                && s.host.is_none()
+                && !s.parts.is_empty()
+                && s.mode != PageMode::View
+                && !s.mode_switched_since_open
+                && (s.create_action_filters.is_some()
+                    || s.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord))
+        };
+        if !(caught
+            && self.page_type(st) == Some(&PageType::Document)
+            && self.row_triggers(st) == [false, true, false, false]
+            && self.own_after_get_curr_record_alone(st)
+            && !self.modify_record_subscribed(st)
+            && !self.left_create_filters(st)?)
+        {
+            return Ok(false);
+        }
+        if !self.action_start_on(&self.page_rec(st), true)?.in_store {
+            return Ok(true);
+        }
+        self.refuse_blank_key_host_retyped(st)?;
+        // A retyped value on a page a Create action opened: BC runs no OnAfterGetCurrRecord before the action's trigger (and no
+        // OnModifyRecord), so the edit is dropped and the caller's save has nothing to store (neighbor cells
+        // `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`, measured on a local BC). Not measured, and left as
+        // on any other page: every edit `note_typed_on_created_row` does not mark, Page.Run, a page with an extension or a
+        // subscriber, a row the page moved to, a value changed and set back, and a row the insert has not saved yet.
+        let measured = {
+            let s = st.borrow();
+            s.create_action_filters.is_some()
+                && s.retyped_on_created_row
+                && !s.set_value_changed
+                && !s.inserted_row_unsaved
+                && self.on_started_row(st, &s)
+        };
+        if !measured || !self.unextended_unsubscribed(st) {
+            return Ok(false);
+        }
+        let mut s = st.borrow_mut();
+        s.dirty = false;
+        s.set_value_held = false;
+        Ok(true)
+    }
+
+    /// The page itself declares OnAfterGetCurrRecord, and neither an extension nor a subscriber adds one: no cell has those.
+    fn own_after_get_curr_record_alone(&self, st: &St) -> bool {
+        const NAME: &str = "onaftergetcurrrecord";
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        self.declares(st, NAME)
+            && !page_of(&engine, st).ext_triggers.iter().any(|(n, ..)| n == NAME)
+            && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    /// The test typed into control `idx` of a page a Create action opened. Marks the edit as retyped when it is the only one
+    /// since the last save (`alone`) and the test gave this field the same value before on this row, and the field is as in the
+    /// cells of `caught_document_saves_first`: a Code field outside the key that no part links, without a table relation and
+    /// without validation code on the table or the control.
+    pub(super) fn note_typed_on_created_row(&mut self, st: &St, idx: usize, alone: bool) -> Result<(), Signal> {
+        if st.borrow().create_action_filters.is_none() || !self.has_source(st) {
+            return Ok(());
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        st.borrow_mut().retyped_on_created_row = false;
+        let ir::Binding::Field(pos) = page.controls[idx].binding else {
+            return Ok(());
+        };
+        let value = rec.borrow().fields[pos].clone();
+        let links = page.controls.iter().filter_map(|c| c.part_link.as_ref());
+        let linked = links.flat_map(|l| &l.entries).any(|e| e.host_field() == Some(pos));
+        let plain = !linked
+            && matches!(table.fields[pos].ty, al_builtins::value::RtType::Code(_))
+            && !table.keys[0].contains(&pos)
+            && self.control_runs_no_validate(st, idx)
+            && self.validation_code(&table, pos)? == (false, false, false);
+        let mut s = st.borrow_mut();
+        let before = s.typed_on_created_row.iter().position(|(f, _)| *f == pos);
+        let same = before.is_some_and(|i| {
+            let typed = std::slice::from_ref(&s.typed_on_created_row[i].1);
+            Self::same_values(typed, std::slice::from_ref(&value))
+        });
+        s.retyped_on_created_row = alone && plain && same;
+        match before {
+            Some(i) => s.typed_on_created_row[i].1 = value,
+            None => s.typed_on_created_row.push((pos, value)),
+        }
+        Ok(())
     }
 
     /// Whether the client saves the row after the action. `stored`: the row with Rec's key after the action. `deleted`: the

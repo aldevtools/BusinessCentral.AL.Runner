@@ -1,0 +1,15 @@
+# key	entry
+# Every row equals the result of a local BC 28.5 (standalone app Obs12807R14). Corpus PR 3246 holds these cells.
+VF Tests::XB_M	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::XB_R	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::SB_M	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::SB_R	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::XA_RW	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::XA_RN	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::XA_MF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::SA_RW	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::SA_RN	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+VF Tests::SA_MF	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+PE Tests::E_Y	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+PE Tests::U_Y	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+PE Tests::K_YLV	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)

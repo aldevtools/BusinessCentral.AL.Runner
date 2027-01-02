@@ -28,6 +28,12 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
+    /// The host's new row was stored: as `Plain`, except a part that links set values the new row started with, on a page a
+    /// measured Create action opened: its link did not change and it reads nothing
+    /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogetherActivate: after `OnInsertRecord` three `lines:OnAfterGetCurrRecord` and no `info:` line).
+    /// A part whose table was written since `since`, taken before the insert, reads again: the insert code changed its rows
+    /// (corpus-pr3192:"RPM Create Part Insert"/Page_S_rows, Table_S_rows: lines and CardPart show what the insert code wrote).
+    Stored { since: al_builtins::value::WriteLogMark },
     /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
     /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
     /// inside the move.
@@ -444,6 +450,28 @@ impl Session {
         self.sync_parts_with(st, Sync::Plain)
     }
 
+    /// [`Self::sync_parts`] after the new row of `st` was stored: see `Sync::Stored`.
+    pub(super) fn sync_parts_of_stored_row(
+        &mut self,
+        st: &St,
+        since: al_builtins::value::WriteLogMark,
+    ) -> Result<(), Signal> {
+        self.note_created_row(st);
+        self.sync_parts_with(st, Sync::Stored { since })
+    }
+
+    /// Whether part `child` keeps its rows when the new row of its host is stored: see `Sync::Stored`.
+    fn keeps_started_rows(&self, host: &St, control: usize, child: &St, how: Sync) -> bool {
+        let Sync::Stored { since } = how else {
+            return false;
+        };
+        self.links_started_values(host, control)
+            && (!self.has_source(child)
+                || self
+                    .other_table_writes_since(since, self.page_rec(child).borrow().table)
+                    .is_some())
+    }
+
     /// [`Self::sync_parts`] for the parts of a host that moves (`Sync::HostRows`).
     pub(super) fn sync_parts_of_host_rows(&mut self, st: &St) -> Result<(), Signal> {
         self.sync_parts_with(st, Sync::HostRows)
@@ -500,6 +528,12 @@ impl Session {
     fn read_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
+        // A move that stays on the started row, as First() on it does, keeps the note (neighbor cell
+        // `BlankHost_SameValueAfterPartRead`).
+        let moved = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows);
+        if moved && !self.on_started_row(st, &st.borrow()) {
+            st.borrow_mut().created_row_key = None;
+        }
         Self::clear_write_marks(st);
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -633,13 +667,17 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
-                        && child.borrow().chain_refill == ChainRefill::Skipped
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved
+                    ) && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
-                        && self.chain_part_back_walk(st, *i, child)
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::Stored { .. } | Sync::HostRows | Sync::GoToKeyMoved
+                    ) && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
@@ -651,6 +689,7 @@ impl Session {
                         || matches!(how, Sync::Move { .. })
                             && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
+                    .or_else(|| self.keeps_started_rows(st, *i, child, how).then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
@@ -988,7 +1027,7 @@ impl Session {
                 typed_new_row,
             )
         };
-        if !unsaved || !self.has_source(&host) {
+        if !unsaved || !self.has_source(&host) || self.started_factbox(child) {
             return Ok(());
         }
         // A new host whose fields were typed before its key: what BC stores then is not known (pages/
@@ -1022,7 +1061,7 @@ impl Session {
             let c = child.borrow();
             c.open && c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty()
         };
-        if !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
+        if self.started_factbox(child) || !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
             return Ok(false);
         }
         let o = host.borrow().object as usize;
@@ -1438,10 +1477,8 @@ impl Session {
                     // A host row that is not stored yet links to nothing either, also after its key was typed: the
                     // part's blank line takes the blank value and validates it (pages/parts/
                     // PartLineBeforeHostKey.al:398, :400 `H.OnValidate(No.):D2 | L.OnValidate(Document No.): | ...`).
-                    let unsaved_host = {
-                        let p = src_page.borrow();
-                        p.host.is_none() && p.draft && !p.draft_stored
-                    };
+                    let started = self.started_value(src_page, child, *hf);
+                    let unsaved_host = started.is_none() && super::new_row_links::unsaved_host(&src_page.borrow());
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
                     // The FlowFilter cells stand on a stored row, also for a host that is itself a part.
                     let on_new_row = {
@@ -1478,6 +1515,8 @@ impl Session {
                             .map(|t| t.fields[*hf].ty.clone())
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
+                    } else if let Some(value) = started {
+                        self.link_started_value(*src_table, *hf, value)
                     } else {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
@@ -1624,7 +1663,7 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.provider.is_none() && l.entries.iter().any(|e| e.host_field() == Some(pos)));
-            if reads {
+            if reads || self.set_value_rereads_blank_link(st, *i) {
                 child.borrow_mut().field_captions_link_refill = true;
                 let r = self.sync_part(st, *i, child);
                 child.borrow_mut().field_captions_link_refill = false;
@@ -1678,6 +1717,21 @@ impl Session {
             }
         }
         if !in_key {
+            // A FactBox that holds an edit the save left pending reads nothing and keeps it (`holds_kept_edit`), unless its
+            // link reads the typed field: then it reads the rows of the new value and the edit is gone.
+            let engine = self.engine();
+            let page = page_of(&engine, st);
+            let linked = |i: usize| {
+                let link = page.controls[i].part_link.as_ref();
+                link.is_some_and(|l| l.entries.iter().any(|e| e.host_field() == Some(pos)))
+            };
+            let all: Vec<(usize, St)> = st.borrow().parts.clone();
+            let (kept, read): (Vec<_>, Vec<_>) = all
+                .into_iter()
+                .partition(|(i, c)| !linked(*i) && self.holds_kept_edit(c));
+            if !kept.is_empty() && read.is_empty() {
+                return Ok(true);
+            }
             // A field outside the key typed on that row: the parts read their rows again, three times as at the insert
             // (Y80_NH_Card_NameThenNo `name log` = `LN:;LN:;LN:`). A second edit is not pinned.
             if std::mem::replace(&mut st.borrow_mut().blank_key_edit_reread, true) {
@@ -1685,12 +1739,15 @@ impl Session {
                     "a second field typed on a new host row that a part access stored with a blank key (what the parts read is not pinned)",
                 );
             }
-            let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-            for c in &parts {
+            for (_, c) in &read {
                 c.borrow_mut().field_captions_link_refill = true;
             }
-            let r = self.sync_parts(st);
-            for c in &parts {
+            let r = if kept.is_empty() {
+                self.sync_parts(st)
+            } else {
+                read.iter().try_for_each(|(i, c)| self.sync_part(st, *i, c))
+            };
+            for (_, c) in &read {
                 c.borrow_mut().field_captions_link_refill = false;
             }
             r?;
@@ -2155,7 +2212,7 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            if pending && !Self::held_until_close(&child) {
+            if pending && !self.holds_kept_edit(&child) && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"
@@ -2172,110 +2229,6 @@ impl Session {
                 self.save_row(&child)?;
                 self.siblings_read_saved_row(st, &child, inserted)?;
             }
-        }
-        Ok(())
-    }
-
-    /// Part `child` saved a row just before a host SetValue: an unlinked ListPart of the host over the same table reads that
-    /// row, twice for an inserted row and once for a modified one, then runs OnAfterGetCurrRecord with a blank xRec
-    /// (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue `U.AGR(D1/30000 x=D1/10000);U.AGR(D1/30000 x=D1/30000);
-    /// U.AGCR(D1/30000 x=/0)`, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue `U.AGR(D1/10000 x=D1/10000);U.AGCR(D1/10000 x=/0)`, the row
-    /// the unlinked part stood on). Its cursor stays on its own row: the next refresh or the host's Close reads it again (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue,
-    /// corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord). Any other sibling over that table is refused.
-    fn siblings_read_saved_row(&mut self, host: &St, child: &St, inserted: bool) -> Result<(), Signal> {
-        if !self.has_source(child) {
-            return Ok(());
-        }
-        let saved = self.page_rec(child).borrow().fields.clone();
-        let table = self.page_rec(child).borrow().table;
-        let engine = self.engine();
-        let page = page_of(&engine, host);
-        let siblings: Vec<(usize, St)> = {
-            let h = host.borrow();
-            h.parts
-                .iter()
-                .chain(h.hidden_parts.iter())
-                .filter(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().open)
-                .cloned()
-                .collect()
-        };
-        for (i, sib) in siblings {
-            if !self.has_source(&sib) || self.page_rec(&sib).borrow().table != table {
-                continue;
-            }
-            let o = sib.borrow().object as usize;
-            let list_part =
-                matches!(&self.engine.object_facts[o].page_type, Some(al_ir::PageType::Other(t)) if t == "listpart");
-            let linked = page.controls[i]
-                .part_link
-                .as_ref()
-                .is_some_and(|l| !l.entries.is_empty() || l.provider.is_some());
-            let (cursor, draft, dirty, stale, hidden) = {
-                let c = sib.borrow();
-                let hidden = host.borrow().hidden_parts.iter().any(|(h, _)| *h == i);
-                (c.cursor, c.draft, c.dirty, c.shows_sibling_save.is_some(), hidden)
-            };
-            if linked
-                || !list_part
-                || hidden
-                || cursor != Cursor::Row
-                || draft
-                || dirty
-                || stale
-                || self.declares(&sib, "onfindrecord")
-                || self.declares(&sib, "onnextrecord")
-            {
-                return unsupported(
-                    "a part row saved before a host SetValue while another part over the same table is not an unlinked ListPart on a stored row (its reads are not pinned)",
-                );
-            }
-            let srec = self.page_rec(&sib);
-            let tdef = self.table(&srec)?;
-            let at = srec.borrow().fields.clone();
-            let same_row = Self::same_key(&tdef.primary_key(&at), &tdef.primary_key(&saved));
-            if inserted == same_row {
-                return unsupported(
-                    "a part row saved before a host SetValue that is a modified row other than the one an unlinked sibling part stands on (not pinned)",
-                );
-            }
-            for _ in 0..if inserted { 2 } else { 1 } {
-                srec.borrow_mut().fields = saved.clone();
-                self.populate_current(&sib)?;
-            }
-            let blank = self.blank_fetch_xrec(&sib, true)?;
-            sib.borrow_mut().agcr_xrec = Some(blank);
-            self.page_trigger(&sib, "onaftergetcurrrecord", vec![])?;
-            self.page_event(&sib, "onaftergetcurrrecordevent", None, None)?;
-            if inserted {
-                let mut s = sib.borrow_mut();
-                s.shows_sibling_save = Some(at.into_vec());
-                s.unpinned_state = Some(
-                    "a part that shows a row another part saved, other than the row it stands on (what it reads next is not pinned)".into(),
-                );
-            } else {
-                self.set_xrec(&sib);
-            }
-        }
-        Ok(())
-    }
-
-    /// The host closes after it saved its row: an unlinked part that shows a row a sibling saved reads the row it stands on
-    /// once (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue `H.MOD(D1);T.HeadModify(D1);U.AGR(D1/10000 x=D1/30000)`). A close that saves no
-    /// host row is refused.
-    pub(super) fn stale_parts_read_at_close(&mut self, host: &St, host_saved: bool) -> Result<(), Signal> {
-        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for part in parts {
-            let Some(at) = part.borrow_mut().shows_sibling_save.take() else {
-                continue;
-            };
-            part.borrow_mut().unpinned_state = None;
-            if !host_saved {
-                return unsupported(
-                    "closing a host that saves nothing while a part shows a row another part saved (not pinned)",
-                );
-            }
-            self.page_rec(&part).borrow_mut().fields = at.into();
-            self.populate_current(&part)?;
         }
         Ok(())
     }
@@ -2319,7 +2272,11 @@ impl Session {
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
         // A part write (`.Value :=` arrives as Value with an argument) saves on its own way.
-        if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
+        let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
+        if self.call_on_started_part(&host, child, m, writes)? {
+            return Ok(());
+        }
+        if writes {
             Self::note_new_row_part_write(&host);
         } else if !reached_before && self.store_pending_at_first_part_call(&host, child, m, target, field_read)? {
             return Ok(());

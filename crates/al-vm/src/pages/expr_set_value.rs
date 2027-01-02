@@ -150,8 +150,14 @@ impl Session {
             let mut s = st.borrow_mut();
             s.inserted_row_unsaved &= s.dirty;
         }
+        // The note and the failed insert belong to one SetValue: one on another page inside its triggers takes and gives
+        // back those of the outer one.
+        let outer_note = self.pages.create_validate.take();
+        let outer_insert = self.pages.set_value_insert_error.take();
         let written = self.control_set_value_now(st, idx, args, &mut old);
-        let failed_insert = self.pages.set_value_insert_error.take();
+        let written = self.create_validate_done(st, written);
+        self.pages.create_validate = outer_note;
+        let failed_insert = std::mem::replace(&mut self.pages.set_value_insert_error, outer_insert);
         // The next save modifies the row the page inserted once more (OnModifyRecord, OnModify), also with no further change.
         if old.saves_again && written.is_ok() && failed_insert.is_none() {
             let mut s = st.borrow_mut();

@@ -58,6 +58,7 @@ impl Session {
         };
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
+            self.note_typed_on_created_row(st, idx, r.is_ok() && !dirty_before)?;
         }
         let header_refill = st.borrow_mut().header_refill.take();
         let read_as_refill = match header_refill {
@@ -1109,7 +1110,7 @@ impl Session {
                     .inspect_err(|_| from_validation.set(true))?;
             }
             let held = self.request_ext_held_value(st, idx)?;
-            self.run_ext_validate(st, &ext_before, &from_validation)?;
+            self.run_ext_validate(st, &ext_before, rec_bound, &from_validation)?;
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
                     let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
@@ -1123,7 +1124,7 @@ impl Session {
                 }
             }
             self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
-            self.run_ext_validate(st, &ext_after, &from_validation)?;
+            self.run_ext_validate(st, &ext_after, rec_bound, &from_validation)?;
             self.refuse_request_ext_rewrite(st, idx, held.as_ref())?;
             if rec_bound {
                 self.page_validate_event(st, "onaftervalidateevent", &element)
@@ -1962,11 +1963,14 @@ impl Session {
         &mut self,
         st: &St,
         triggers: &[(usize, usize)],
+        of_rec: bool,
         from_validation: &std::cell::Cell<bool>,
     ) -> Result<(), Signal> {
         for (e, r) in triggers {
-            self.noting_validation(st, |s| s.owner_routine(st, Some(*e), *r))
-                .inspect_err(|_| from_validation.set(true))?;
+            self.as_validate_trigger(st, of_rec, |s| {
+                s.noting_validation(st, |s| s.owner_routine(st, Some(*e), *r))
+            })
+            .inspect_err(|_| from_validation.set(true))?;
         }
         Ok(())
     }

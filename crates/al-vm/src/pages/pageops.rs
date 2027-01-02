@@ -878,6 +878,9 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
+                if self.blank_key_host_move(st, m)? {
+                    return Ok(Value::Boolean(false));
+                }
                 let before = st.borrow().triggers_run;
                 let r = self.page_move(st, m)?;
                 Self::note_client_move(st, m, before, matches!(r, Value::Boolean(true)));
@@ -885,6 +888,7 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
+                self.blank_key_host_move(st, PageMethod::GoToKey)?;
                 self.test_go_to_key(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
@@ -1468,6 +1472,7 @@ impl Session {
             }
             PageMethod::GoToRecord => {
                 self.require_open(st)?;
+                self.blank_key_host_move(st, PageMethod::GoToRecord)?;
                 let Some(Value::Record(r)) = args.first() else {
                     return unsupported("GoToRecord without a record");
                 };
@@ -1528,9 +1533,9 @@ impl Session {
                 st.borrow_mut().dirty = true;
             }
             self.pages.spelling.by_save_record = method == PageOp::PageSaveRecord;
-            let saved = self.save_row(st);
+            let saved = self.explicit_save_step(st).and_then(|step| self.save_row_by(st, step));
             self.pages.spelling.by_save_record = false;
-            saved
+            saved.map(|_| ())
         }
     }
 

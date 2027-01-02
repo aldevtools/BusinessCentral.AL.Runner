@@ -1,0 +1,76 @@
+# gates: al-vm pages/runobject/create_onto_view.rs (host, target), pages/draft.rs inserted_outside_view, pages/new_row_links.rs started_row
+action opening	cells	RunPageLink + RunPageView + Create|RunPageOnRec + Create
+link+view: host	cells	OpenEdit|OpenView|FlowFilter set in OnOpenPage|RefreshOnActivate|OpenView, RefreshOnActivate and FlowFilter
+link+view: target RefreshOnActivate	rule
+link+view: operation	cells	none|SetValue|Activate
+OnRec: host	cells	OpenEdit|OpenView|FlowFilter set in OnOpenPage|RefreshOnActivate|OpenView, RefreshOnActivate and FlowFilter
+OnRec: target RefreshOnActivate	rule
+OnRec: operation	cells	none|SetValue|Activate
+validate code on the linked field	cells	page trigger and page extension|page extension only|page trigger and subscribers|subscribers only|page trigger, extension and subscribers|page trigger only
+plain: opening	cells	action alone|action with RunPageLink
+plain: target	cells	view on a key field, lines part|view, lines part, FactBox|no view, lines part, FactBox|lines linked by the view field alone, OnNewRecord sets a field
+plain: operation	cells	none|unlinked field|unlinked field with OnValidate|FactBox-linked field|FactBox-linked field with OnValidate|key field|two fields
+plain: line rows	cells	none|rows for blank and new key
+OpenNew: view field	no-shape	the gates need a page a measured Create action opened; TestPage.OpenNew keeps main result
+OpenNew: operation	no-shape	the gates need a page a measured Create action opened; TestPage.OpenNew keeps main result
+OpenNew: lines for the blank key	no-shape	the gates need a page a measured Create action opened; TestPage.OpenNew keeps main result
+OpenNew: comparison action	no-shape	the gates need a page a measured Create action opened; TestPage.OpenNew keeps main result
+BC version	no-shape	the gates read no version; the corpus CI of the pull request runs the 27 series and 29
+view filters	no-shape	started_row reads the values the new row holds, not the view
+view expression	no-shape	started_row reads the values the new row holds, not the view
+link fields	no-shape	create_onto_measured keeps the refusal for two link entries on the action; a part link is read field by field
+source table	no-shape	create_onto_measured refuses a temporary target
+open route	no-shape	the gates need a page an action opened
+target PageType	no-shape	page_type_measured serves Card, Document and List; a list keeps main result after Activate
+insert options	no-shape	a target that states them keeps the refusal for a link or view action (stated_properties_measured)
+link: host	cells	OpenEdit|OpenView|after GoToRecord|with a FactBox part|RefreshOnActivate|FlowFilter set in OnOpenPage|all of these
+link: target PageType	cells	Document
+link: target part	cells	lines part|FactBox part
+link: target RefreshOnActivate	rule
+link: operation	cells	none|read|Activate|SetValue
+link: call after Activate() outside	cells	Close
+link: part link value at the start	rule
+OnValidate outcome after the insert outside	cells	quiet
+part call: kind	cells	AssertEquals|Value|Caption|Previous|Visible|Enabled|Editable|First|Next|Last|New|SetValue|DrillDown|Lookup|AssistEdit|action|filter
+part call: placement	cells	content part of a Document|FactBox of a Document|FactBox of a List
+part call: lines for the blank key	no-shape	the gate does not read it; every cell has the same answer with and without them
+part call: place in the test	cells	first call|after a read|after a typed host field
+part call: host value at the call	cells	started|typed
+part move: from	cells	stored row|stored row with a typed value|untouched line of New()
+FactBox line edit: then	cells	action of the part|action of the host|Next on the last row|SetValue on the host
+# gates: al-vm pages/action_save.rs caught_document_saves_first, pages/create_blank_key_rows.rs
+saved first: opening	cells	RunPageMode = Create|Page.Run with id and record
+saved first: part place	cells	FactBox part|content part
+saved first: host PageType	cells	Document
+saved first: call before the typed value	cells	none|host action
+saved first: record handed to Page.Run	no-shape	the gate does not read it; a persistent and a temporary record answer the same
+saved first: OnModifyRecord	no-shape	the gate does not read it; the trigger runs before the store and its false answer stops the store
+blank key rows: refused call	cells	List SetValue that stores the new row|List action on a new or edited row|Document store after an action on the untouched row|action outside the Create filters
+part save called by	cells	OnValidate of the part|OnValidate of a page variable of the part|OnValidate of a host control|OnBeforeValidate of a page extension on a part control|OnAfterValidate of a page extension on a part control|OnBeforeValidate of a page extension on a host control|OnAfterValidate of a page extension on a host control
+part save: own OnValidate	rule
+part save: call	rule
+part save: lines for the blank key	no-shape	the part save does not read it; the cells answer the same with and without them
+search terms: host, target	cells	none|AdditionalSearchTerms|AdditionalSearchTermsML
+search terms: action	cells	RunPageLink alone + Create
+outside view filter changed by	cells	OnBeforeValidate of a page extension|OnBeforeValidate subscriber|OnAfterValidate of a page extension|OnAfterValidate subscriber
+outside view filter change beside	cells	a written row|a changed field|a FlowFilter
+new host part rows value set by	cells	page extension|subscriber
+new host move over blank key part rows	cells	Last on a Card
+new host part link entry	cells	field only
+part move: link entries	cells	1
+part move: part Rec	cells	persistent
+part move: test filter on the part	cells	none
+FactBox line edit: part page type	cells	ListPart
+host axes: target PageType	cells	Document
+retype: page type	cells	Document
+retype: same value typed again	cells	yes
+started part Editable: place	cells	FactBox part|content part
+started part Editable: part page type	cells	ListPart|CardPart
+started part Editable: linked value	cells	set, row present|blank, no row|blank, row of the blank key
+started part Editable: typed before	cells	nothing|host key|another host field
+started part Editable: read of	cells	field of the record|the part
+started part Editable: opening	cells	action alone|action with RunPageLink
+started content CardPart Editable: row	cells	a row
+CardPart read: place	cells	FactBox part|content part
+CardPart read: before	cells	nothing|FactBox list part read|host key typed|CardPart read, host unsaved
+CardPart read: call	cells	Value|Caption|Visible|Enabled|Editable

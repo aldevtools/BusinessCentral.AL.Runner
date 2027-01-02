@@ -927,6 +927,7 @@ impl Session {
         }
         let engine = self.engine();
         let no_edit = Self::holds_no_edit(st);
+        self.blank_key_host_action(st)?;
         self.save_before_action(st, idx)?;
         // A client sends the row it stands on to the server before it runs an action (corpus
         // testpage/TestPageAutoSplitKey_Tests.al:TestPage_ActionInvoke_OnANewSubpageRow_*).
@@ -995,7 +996,7 @@ impl Session {
                 && !self.declares(st, "onaftergetrecord")
                 && !self.declares(st, "onfindrecord")
                 && !self.declares(st, "onnextrecord")
-                || self.saves_edit_before_action(st));
+                || self.saves_edit_before_action(st)?);
         if saves_first {
             self.save_row(st)?;
         } else if was_dirty

@@ -2,6 +2,7 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
+use super::new_row_links::SaveStep;
 use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
 use super::state::ModalRun;
@@ -22,6 +23,7 @@ pub(super) struct PageModify {
     pub changes_before: u64,
 }
 
+pub(super) const BLANK_LINK_PART_LINE: &str = "a part line inserted while its host is a new record whose link key is still blank (BC saves the host first; the order is not pinned)";
 const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
 
 impl Session {
@@ -236,7 +238,8 @@ impl Session {
     ///
     /// SetValue (`setting_value`) on a page an action opened with `RunPageMode = Create` raises the error once its value is
     /// written (`PagesState::set_value_insert_error`), and Close stores the value (corpus PR 3140, "LT RCV Tests",
-    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`).
+    /// `Name shown = [Second,N1,,typed]`, `added = [Second,N1,,typed]`). `Activate()` on a Card or Document raises it at once
+    /// and validates nothing (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_ActivateLinkedField, _ActivateOtherField).
     pub(super) fn inserted_outside_view(&mut self, st: &St, idx: usize, setting_value: bool) -> Result<(), Signal> {
         if st.borrow().draft || !self.has_source(st) {
             return Ok(());
@@ -257,25 +260,29 @@ impl Session {
         // Editable and Close work afterwards (corpus PR 3140, "LT RCV Tests", the cells whose `Name` raised TestValidation).
         // Only while the filters are those the action and `SourceTableView` gave: no cell has one from OnOpenPage or the test.
         let own_filters = |f: &Vec<_>| crate::records::same_filters(&rec.borrow().filters, f);
-        let by_create = setting_value && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
+        let by_create = (setting_value || !self.is_list_page(st))
+            && st.borrow().create_action_filters.as_ref().is_some_and(own_filters);
         let shape = (by_create || self.is_list_page(st)) && st.borrow().host.is_none() && st.borrow().parts.is_empty();
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let plain_field = ctl.trigger("onvalidate").is_none()
+        let own_validate = ctl.trigger("onvalidate").is_some();
+        let plain_field = (!own_validate || by_create)
             && self.control_field(st, idx).is_some_and(|f| {
                 f.on_validate.is_none()
                     && f.ext_before_validate.is_empty()
                     && f.ext_after_validate.is_empty()
                     && !f.relation
             });
-        if !shape || !plain_field {
+        if !shape || !(plain_field || by_create && !setting_value) {
             return unsupported(
                 "a page inserted a new row outside its filters on SetValue of a field with validation code, or on a page other than a list (not pinned)",
             );
         }
         {
             let mut s = st.borrow_mut();
-            let why = if by_create {
+            let why = if by_create && !setting_value {
+                super::runobject::ACTIVATED_OUTSIDE_VIEW_OF_CREATE
+            } else if by_create {
                 super::runobject::OUTSIDE_VIEW_OF_CREATE
             } else {
                 "a list page after it inserted a new row outside its filters (not pinned)"
@@ -288,6 +295,10 @@ impl Session {
         }
         if by_create {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
+            if !setting_value {
+                return Err(view_filtered_error());
+            }
+            self.note_create_validate(st, own_validate);
             self.pages.set_value_insert_error = Some(view_filtered_error());
             return Ok(());
         }
@@ -643,6 +654,7 @@ impl Session {
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
         st.borrow_mut().new_record_changed_line = !Self::same_values(&rec.borrow().fields, &stamped);
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
+        self.leave_create_over_empty_part(st)?;
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
         // A card opened with OpenNew whose OnNewRecord inserts the new row itself still holds it as a new row: the next write to
@@ -787,8 +799,17 @@ impl Session {
         self.save_row_outcome(st).map(|_| ())
     }
 
+    /// `save_row` before an action: it also stores a row that `save_row_by` otherwise leaves unsaved.
+    pub(super) fn save_row_for_action(&mut self, st: &St) -> Result<(), Signal> {
+        self.save_row_by(st, SaveStep::Action).map(|_| ())
+    }
+
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.
     pub(super) fn save_row_outcome(&mut self, st: &St) -> Result<Option<PageModify>, Signal> {
+        self.save_row_by(st, SaveStep::Other)
+    }
+
+    pub(super) fn save_row_by(&mut self, st: &St, step: SaveStep) -> Result<Option<PageModify>, Signal> {
         self.early_store_ends(st);
         let (cursor, draft, dirty) = {
             let s = st.borrow();
@@ -813,6 +834,12 @@ impl Session {
         if draft {
             return self.insert_draft(st).map(|()| None);
         }
+        // BC shows what a SetValue wrote on a stored row of such a FactBox; Close and a move do not store it, an action of the
+        // part or of the host does, also after a move that stayed on the row, so the edit stays pending
+        // (corpus-pr3214:"RPM Create Part Typed Later"/S_F_SV, U_F_SV, V_F_NX, V_F_AC, V_F_HA, X_F_PRAC, X_F_FIAC).
+        if step == SaveStep::Other && self.keeps_edit(st) {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
@@ -823,7 +850,10 @@ impl Session {
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
             let inserted = std::mem::take(&mut s.inserted_row_unsaved);
-            inserted || (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+            inserted
+                || step == SaveStep::KeptEdit
+                || (held && s.running_action.is_some())
+                || (changed && s.part_call_saving.is_some())
         };
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
@@ -1152,6 +1182,7 @@ impl Session {
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
+        let before_insert = self.tx.write_log_mark();
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
         // The new row holds no row version, also after the page stood on a stored row: a `Modify` in its `OnInsert` finds no
@@ -1179,9 +1210,7 @@ impl Session {
                     }
             });
             if blank_link {
-                return unsupported(
-                    "a part line inserted while its host is a new record whose link key is still blank (BC saves the host first; the order is not pinned)",
-                );
+                return unsupported(BLANK_LINK_PART_LINE);
             }
         }
         // BelowxRec is Yes for a row added with New() at the end, as it is for OnNewRecord (corpus
@@ -1340,7 +1369,7 @@ impl Session {
                     c.borrow_mut().chain_refill = ChainRefill::Skipped;
                 }
             }
-            let r = self.sync_parts(st);
+            let r = self.sync_parts_of_stored_row(st, before_insert);
             for c in &parts {
                 c.borrow_mut().field_captions_link_refill = false;
                 if c.borrow().chain_refill == ChainRefill::Skipped {
@@ -1415,6 +1444,7 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
+            self.blank_key_host_activated(st, setting_value)?;
             let writes = self.write_mark();
             match (self.insert_draft(st), expression_inserts) {
                 (Err(Signal::Error(e)), Some(refusal)) => {
