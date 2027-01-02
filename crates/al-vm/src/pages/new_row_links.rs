@@ -134,7 +134,7 @@ impl Session {
             return Ok(!stores);
         }
         flag(true);
-        self.note_refused_part_call(host, m, writes, text_link)?;
+        self.note_refused_part_call(host, m, writes, text_link, self.is_list(child))?;
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {

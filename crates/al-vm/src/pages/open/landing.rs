@@ -387,13 +387,14 @@ impl Session {
                 .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
                 .filter(|(h, c)| {
                     let hb = h.borrow();
+                    let engine = self.engine();
+                    let link = page_of(&engine, h).controls[*c].part_link.as_ref();
+                    // A part linked through another part shows what that part shows.
+                    let source = link.and_then(|l| l.provider).unwrap_or(*c);
                     hb.draft
                         && !hb.draft_stored
-                        && page_of(&self.engine(), h).controls[*c]
-                            .part_link
-                            .as_ref()
-                            .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
-                        && !self.links_started_values(h, *c)
+                        && link.is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
+                        && !self.links_started_values(h, source)
                 });
             // The host is inserted when a part field is read or the part's First runs, not at Close (PartLineBeforeHostKey.al
             // QH_BlankRows_*; :838 reads a part field before Close): `first_part_access`. What else the host and its part may do

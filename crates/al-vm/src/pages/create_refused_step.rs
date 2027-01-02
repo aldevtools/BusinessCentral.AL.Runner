@@ -8,29 +8,22 @@
 //! - while a part shows such rows and no part was read: every call on the page or a control of it other than those
 //!   `guard_blank_part_host_control` and `page_op` pass, and every call on a part other than a first read;
 //! - a line written into a list part that links a Code or Text key, on an untouched host;
-//! - a list part written into after a host field was typed before the key;
-//! - `Last()` or `New()` of a part that shows no rows, on an untouched host.
+//! - `New()` of a part on an untouched host;
+//! - a host SetValue while a list part holds an edit and another part shows the same table.
 
 use al_builtins::page_op::PageMethod;
 
 use super::create_blank_key_rows::BlankKeyRows;
 use super::*;
 
-/// The refusals below are raised on other new hosts and are the mark on a page of a Create action.
+/// Raised on other new hosts, and the mark on a List a Create action opened.
 pub(super) const LIST_HOST_PART_ROWS: &str = "a linked part that shows rows while its host is a new, unsaved record of a page other than a Document or Card page (not pinned)";
-pub(super) const WRITE_AFTER_TYPED_BEFORE_KEY: &str =
-    "a part written into while its new host row had a field typed before its key (what is stored is not pinned)";
 
 /// The refusal of call `m` on a part while its new host shows rows of the blank key.
 pub(super) fn blank_rows_part_call(m: PageMethod) -> String {
     format!(
         "{m} on a part whose new, unsaved host shows rows of the blank key, other than a first field read or First of a host nothing was typed into (not pinned)"
     )
-}
-
-/// Whether the new row of `h` had a field typed before its key.
-fn typed_before_key(h: &PageState) -> bool {
-    h.typed_before_key || h.typed_new_row != TypedRow::None && !h.typed_row_inserted_on_main
 }
 
 impl Session {
@@ -68,6 +61,18 @@ impl Session {
         }
     }
 
+    /// A SetValue on a host field leaves the edit of list part `child` pending, which any other Document saves first. Notes the
+    /// refusal of that save.
+    pub(super) fn note_kept_edit_at_host_edit(&mut self, host: &St, child: &St) -> Result<(), Signal> {
+        let o = host.borrow().object as usize;
+        if self.engine.object_facts[o].page_type == Some(al_ir::PageType::Document)
+            && let Err(text) = self.siblings_of_saved_row(host, child, false)?
+        {
+            Self::note_create_step_refusal(host, text);
+        }
+        Ok(())
+    }
+
     /// The test calls `m` on a part of the unsaved `host` of a Create action; `text_link`: it writes into a part that links a
     /// Code or Text key. Notes the refusal of that call on any other new host.
     pub(super) fn note_refused_part_call(
@@ -76,6 +81,7 @@ impl Session {
         m: PageMethod,
         writes: bool,
         text_link: bool,
+        list: bool,
     ) -> Result<(), Signal> {
         let first_read = !writes
             && (Self::field_read(m) || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable));
@@ -85,24 +91,21 @@ impl Session {
             }
             return Ok(());
         }
-        let (untouched, no_rows, before_key) = {
-            let h = host.borrow();
-            (
-                !h.dirty,
-                h.blank_key_rows == BlankKeyRows::None,
-                h.dirty && typed_before_key(&h),
-            )
-        };
-        if writes && before_key {
-            Self::note_create_step_refusal(host, WRITE_AFTER_TYPED_BEFORE_KEY);
-        } else if text_link && untouched && no_rows {
+        if host.borrow().dirty || host.borrow().blank_key_rows != BlankKeyRows::None {
+            return Ok(());
+        }
+        if text_link {
             Self::note_create_step_refusal(host, draft::BLANK_LINK_PART_LINE);
-        } else if matches!(m, PageMethod::Last | PageMethod::New)
-            && untouched
-            && no_rows
-            && let Some(text) = self.untouched_host_insert_refusal(host)?
-        {
-            Self::note_create_step_refusal(host, text);
+        } else if m == PageMethod::New {
+            // On a list part the call refuses; on another part the write after it, which inserts a line.
+            let text = if list {
+                self.untouched_host_insert_refusal(host)?
+            } else {
+                Some(draft::BLANK_LINK_PART_LINE)
+            };
+            if let Some(text) = text {
+                Self::note_create_step_refusal(host, text);
+            }
         }
         Ok(())
     }
