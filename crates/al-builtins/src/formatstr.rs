@@ -980,7 +980,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(part) = time_code_alias(v, code)? {
         return Ok(part);
     }
-    if let Some(part) = second_dec::part(v, code) {
+    if let Some(part) = second_dec::part(v, code, ctx) {
         return part;
     }
     let (day_no, closing) = match v {

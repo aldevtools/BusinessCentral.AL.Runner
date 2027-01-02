@@ -352,9 +352,15 @@ impl Points {
                     read.points.retain(|(i, _)| *i != n);
                     read.points.push((n, Some(x)));
                 }
-                // A code in between changes nothing on a Time and a DateTime (FormatCommaElement.al
+                // An element behind `<Second dec>` that is not read here keeps that code's `.` under every region. Behind
+                // another code of a Time or DateTime it changes nothing (FormatCommaElement.al
                 // `SecondDec_ElementNotDirectlyBehind_ChangesNothing`); on a Decimal that is not measured.
-                Some(false) if matches!(k, Kind::Time | Kind::DateTime) => {}
+                Some(false) if matches!(k, Kind::Time | Kind::DateTime) => {
+                    if is_second_dec(codes[n].0) {
+                        read.points.retain(|(i, _)| *i != n);
+                        read.points.push((n, Some('.')));
+                    }
+                }
                 Some(false) => {
                     let earlier = codes[..n]
                         .iter()
@@ -480,9 +486,6 @@ pub(super) fn serve(
     places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
-    if let Some(out) = second_dec::under_german_region(v, length, template, places, ctx) {
-        return Some(out);
-    }
     if template.contains("<Comma") {
         return Some(with_elements(v, length, template, places, ctx).map(|out| pad(out, length)));
     }
@@ -586,13 +589,17 @@ fn with_elements(
         return refuse();
     }
     let zero = negative_zero(v, &stripped);
-    // A code in another case takes its element only where the entry covers the call; elsewhere it keeps main's `.`.
-    let any_case = covered && matches!(k, Kind::Time | Kind::DateTime) && respelled_point(&stripped, &elements);
+    // A code in another case takes its element only where the entry covers the call, also under a `comma_region` at
+    // Length 0; elsewhere it keeps main's `.`.
+    let region_call = length == 0 && second_dec::comma_region(ctx);
+    let any_case = matches!(k, Kind::Time | Kind::DateTime)
+        && (covered || region_call && self::covered(v, k, template, true))
+        && respelled_point(&stripped, &elements);
     let mut points = Points::read(k, &stripped, &elements, any_case);
     let time_pinned = !any_case && pinned_time(k, &stripped, &elements);
     if !pinned && !time_pinned {
         let to_zero = zero.is_none() && negative_to_zero(v, &stripped);
-        if points.unmeasured || !covered || to_zero {
+        if points.unmeasured || !(covered || any_case) || to_zero {
             return refuse();
         }
     }
@@ -814,44 +821,67 @@ mod tests {
             let r = serve(&dec("-1234.5"), 0, precision, (0, false, false), &ctx);
             assert_eq!(r, Some(Ok("-1234,5".into())), "{region}");
         }
+        let r = serve(
+            &dec("1234.5"),
+            0,
+            precision,
+            (0, false, false),
+            &Session(1033, Some("de-de")),
+        );
+        assert_eq!(r, Some(Ok("1234,5".into())));
         // Another language keeps the `.`.
         let german = Session(1031, Some("de-DE"));
         let r = serve(&dec("1234.5"), 0, precision, (0, false, false), &german);
         assert_eq!(r, Some(Ok("1234.5".into())));
     }
 
-    /// Under a de-DE report region the two measured `<Second dec.>` strings write the region's separator or the element's
-    /// (cells T04, T06). Every other call keeps the `.`.
+    /// Under de-DE, de-de and fr-CH `<Second dec>` writes `,` unless an element directly behind names the point
+    /// (FormatCommaElementSecondDecRegion.al). en-US, no region and another language keep the `.`.
     #[test]
-    fn second_decimals_under_a_german_region() {
-        let de = Session(1033, Some("de-DE"));
+    fn second_decimals_under_a_comma_region() {
         let time = Value::Time(45_296_790);
         let day = i64::from(crate::format::day_from_civil(2026, 3, 15));
         let stamp = Value::DateTime((day - 1) * 86_400_000 + 45_296_790);
-        for (v, template, want) in [
-            (&time, "<second dec.><Comma,;>", ";789"),
-            (&stamp, "<second dec.><Comma,;>", ";789"),
-            (&time, "<Second dec.>:<Seconds,2>", ",789:56"),
-            (&stamp, "<Second dec.>:<Seconds,2>", ",789:56"),
-        ] {
-            clear_hits();
-            let r = serve(v, 0, template, (0, false, false), &de);
-            assert_eq!(r, Some(Ok(want.into())), "{template}");
-            assert!(take_hits().contains(&Assumption::FormatCommaElement), "{template}");
+        let show = |v: &Value, length: i32, template: &str, ctx: &Session| {
+            serve(v, length, template, (0, false, false), ctx)
+                .unwrap_or_else(|| super::super::format_codes(v, length, template, (0, false, false), ctx))
+        };
+        for region in ["de-DE", "de-de", "fr-CH"] {
+            for language in [1033, 1031] {
+                let ctx = Session(language, Some(region));
+                for (template, want) in [
+                    ("<Second dec.>", ",789"),
+                    ("<second dec>", ",789"),
+                    ("<Second dec,5>", ",7890"),
+                    ("<Second dec.>:<Seconds,2>", ",789:56"),
+                    ("<Filler Character,0><Second dec.>", ",789"),
+                    ("<second dec.><Comma,;>", ";789"),
+                    ("<second dec.><Comma,,>", ",789"),
+                    ("<second dec.><Comma,.>", ".789"),
+                    ("<Second dec.><Comma,.>", ".789"),
+                ] {
+                    for v in [&time, &stamp] {
+                        assert_eq!(show(v, 0, template, &ctx), Ok(want.into()), "{region} {template}");
+                    }
+                }
+                assert_eq!(show(&time, 2, "<Second dec.>", &ctx), Ok(",7".into()));
+                // A Length reads no lower-case element that no cell has.
+                assert_eq!(show(&time, 2, "<second dec.><Comma,;>", &ctx), Ok(".789".into()));
+            }
         }
-        let colon = "<Second dec.>:<Seconds,2>";
         for ctx in [
             Session(1033, None),
-            Session(1033, Some("fr-CH")),
-            Session(1031, Some("de-DE")),
+            Session(1033, Some("en-US")),
+            Session(1036, Some("de-DE")),
+            Session(1033, Some("da-DK")),
         ] {
             clear_hits();
-            let r = serve(&time, 0, colon, (0, false, false), &ctx);
-            assert!(r.is_none(), "{r:?}");
+            assert_eq!(show(&time, 0, "<Second dec.>", &ctx), Ok(".789".into()));
             assert!(take_hits().is_empty());
         }
-        assert!(serve(&time, 10, colon, (0, false, false), &de).is_none());
-        assert!(serve(&Value::Time(0), 0, colon, (0, false, false), &de).is_none());
+        clear_hits();
+        show(&time, 0, "<Second dec.>", &Session(1033, Some("de-DE"))).unwrap();
+        assert!(take_hits().contains(&Assumption::FormatCommaElement));
     }
 
     /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run unmarked.
@@ -1006,14 +1036,10 @@ mod tests {
         ] {
             assert_eq!(assumed(&time, template, &en), Some(Ok(shown.into())), "{template}");
         }
-        for (ctx, template) in [
-            (Session(1033, None), "<second dec.><Comma,.>"),
-            (Session(1033, Some("de-DE")), "<second dec.><Comma,,>"),
-        ] {
+        for ctx in [Session(1033, None), Session(1033, Some("de-DE"))] {
             assert_eq!(
-                run(&time, 0, template, (0, false), &ctx),
-                Some(Ok(".789".into())),
-                "{template}"
+                run(&time, 0, "<second dec.><Comma,.>", (0, false), &ctx),
+                Some(Ok(".789".into()))
             );
         }
     }
