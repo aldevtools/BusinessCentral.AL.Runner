@@ -155,6 +155,8 @@ pub(crate) struct UiScope {
     handlers: Vec<UiHandler>,
     /// A handler is running: a UI call from inside it is not pinned by the corpus.
     pub(crate) in_handler: bool,
+    /// The kind the running handler took, while `in_handler`.
+    pub(crate) handling: Option<UiKind>,
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
@@ -173,6 +175,12 @@ impl UiScope {
 }
 
 impl Session {
+    /// Whether the running test method bound `routine` of `object` as a handler function.
+    pub(crate) fn is_bound_handler(&self, object: usize, routine: usize) -> bool {
+        (self.ui_state.scope.as_ref())
+            .is_some_and(|s| s.handlers.iter().any(|h| h.object == object && h.routine == routine))
+    }
+
     /// The (object, routine) of each handler of `kind` bound to the running test method.
     pub(crate) fn bound_handlers(&self, kind: UiKind) -> Vec<(usize, usize)> {
         self.ui_state.scope.as_ref().map_or_else(Vec::new, |s| {
@@ -374,6 +382,7 @@ impl Session {
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
+            handling: None,
             last_unhandled: None,
             shadowed,
         });
@@ -444,6 +453,7 @@ impl Session {
         h.run();
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        scope.handling = Some(kind);
         self.note_dialog_handled();
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... corpus:"LT SyT Message"/Message_Long `af235`).

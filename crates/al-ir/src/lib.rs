@@ -848,6 +848,10 @@ pub struct ReportColumn {
     /// reads it (a field the report did not calculate shows what the row stores); `field` stays None for such a source.
     #[serde(default)]
     pub item_field: Option<usize>,
+    /// The source is not written as a field of the column's own data item (`Field`, `Item.Field`): an Xml dataset writes
+    /// an enum value it holds as its member name, not its caption (al-vm `dataset_column`).
+    #[serde(default)]
+    pub writes_member_name: bool,
     /// `IncludeCaption = true`: the dataset's Labels block carries `<Name>Caption`.
     #[serde(default)]
     pub include_caption: bool,

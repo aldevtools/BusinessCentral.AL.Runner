@@ -383,33 +383,64 @@ pub(super) fn verify_name_with(name: &str, colon: bool) -> Result<(), Signal> {
     Ok(())
 }
 
-/// `XmlDocumentType.Create(Name, Public, System, Subset)` makes a usable type. `Create(Name)` and `Create(Name, Public,
-/// System)` make one whose members raise `MemberNotInitialized` (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments);
-/// the two-argument form is not pinned.
+/// `XmlDocumentType.Create(Name[, Public[, System[, Subset]]])`: the arguments after the name make those properties
+/// present (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments, Create_FourArguments).
 pub(super) fn doctype_create(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
     verify_name(&name)?;
-    let (public, system, subset, ready) = match a.len() {
-        1 => (String::new(), String::new(), String::new(), false),
-        // Written `<!DOCTYPE r PUBLIC "pub" "">` (corpus:"LT P104 Write DocType"/P104_Text_Detached#'v2_m1' `v2_m1`,
-        // corpus:"LT P104 DocType Create" `doc2`); its getters are not pinned (doctype_get refuses them).
-        2 => (arg_text(a, 1)?, String::new(), String::new(), false),
-        3 => (arg_text(a, 1)?, arg_text(a, 2)?, String::new(), false),
-        4 => (arg_text(a, 1)?, arg_text(a, 2)?, arg_text(a, 3)?, true),
-        n => return unsupported(format!("XmlDocumentType.Create with {n} arguments (not pinned)")),
-    };
-    let args = a.len() as u8;
+    if !(1..=4).contains(&a.len()) {
+        return unsupported(format!(
+            "XmlDocumentType.Create with {} arguments (not pinned)",
+            a.len()
+        ));
+    }
+    let optional = |i| (i < a.len()).then(|| arg_text(a, i)).transpose();
     Ok(tagged(
         "XmlDocumentType",
         new_node(XData::DocType {
             name,
-            public,
-            system,
-            subset,
-            ready,
-            args,
+            public: optional(1)?,
+            system: optional(2)?,
+            subset: optional(3)?,
+            args: a.len() as u8,
+            system_emptied: false,
         }),
     ))
+}
+
+/// The markup of a document type (corpus:"LT P104 Write DocType"/P104_Text_Detached, corpus:"LT P104 DocType Create",
+/// corpus:"LT P83 DocType Setters"/WriteToVariants). `None` for a public identifier with a quote, which raises; a quote
+/// in the system identifier is written as it is. Assumption `xml-document-type-optional-parts` for such a system
+/// identifier, for a type of one to three arguments outside [`pinned_parts`] or with a quote, and for one of three with a
+/// part missing whose public identifier is empty or whose system identifier `SetSystemId('')` made empty (`system_emptied`).
+pub(super) fn doctype_markup(
+    name: &str,
+    public: Option<&str>,
+    system: Option<&str>,
+    subset: Option<&str>,
+    args: u8,
+    system_emptied: bool,
+) -> Option<String> {
+    let quoted = |id: Option<&str>| id.is_some_and(|i| i.contains('"'));
+    let all = public.is_some() && system.is_some() && subset.is_some();
+    // Two arguments with '' are pinned (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments), three are not.
+    let pinned = args == 4
+        || (pinned_parts(args, public.is_some(), system.is_some(), subset.is_some())
+            && !(args == 3 && !all && (public == Some("") || system_emptied))
+            && !quoted(public));
+    if !pinned || (quoted(system) && !quoted(public)) {
+        assume(Assumption::XmlDocumentTypeOptionalParts);
+    }
+    if quoted(public) {
+        return None;
+    }
+    let id = match (public, system) {
+        (Some(p), s) => format!("PUBLIC \"{p}\" \"{}\"", s.unwrap_or("")),
+        (None, Some(s)) => format!("SYSTEM \"{s}\""),
+        (None, None) => String::new(),
+    };
+    let subset = subset.map_or(String::new(), |i| format!("[{i}]"));
+    Some(format!("<!DOCTYPE {name} {id}{subset}>"))
 }
 
 /// The type behind a receiver of a document type method; an unassigned variable raises `NotInitialized`.
@@ -417,62 +448,112 @@ pub(super) fn doctype_recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     recv_or_uninit(r, "XmlDocumentType")
 }
 
-macro_rules! doctype_get {
-    ($fname:ident, $field:ident) => {
-        pub(super) fn $fname(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-            let h = doctype_recv(r)?;
-            let (text, ready, args) = with(&h, |d| match d {
-                XData::DocType { $field, ready, args, .. } => ($field.clone(), *ready, *args),
-                _ => (String::new(), true, 4),
-            });
-            if args == 2 {
-                return unsupported("a getter of a document type made by Create(Name, Public) (not pinned)");
-            }
-            if !ready {
-                return Err(error(
-                    "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.",
-                    "MemberNotInitialized",
-                ));
-            }
-            a[0] = Value::Text(text.into());
+/// Whether the pins show a type of one to three arguments with these parts present: all three, which the setters make
+/// (corpus:"LT P142 DocType Args"/P142_Setters_On_OneArgument, P142_Setters_On_TwoArguments, P142_Setters_On_ThreeArguments,
+/// P142_Setters_On_ThreeArguments_EmptyValues), or the ones `Create` made (corpus:"LT P142 DocType Args"/P142_Create_TwoArguments,
+/// P142_Getters_On_NewTypes_BeforeSetters). The setters themselves are pinned; a getter or a write of any other state
+/// is assumption `xml-document-type-optional-parts`.
+pub(super) fn pinned_parts(args: u8, public: bool, system: bool, subset: bool) -> bool {
+    (public && system && subset) || (!subset && public == (args >= 2) && system == (args >= 3))
+}
+
+/// The getter of the name (`which` 0), public identifier (1), system identifier (2) or internal subset (3). A present
+/// property answers true; an absent one answers false where the result is used, and raises as a statement
+/// (corpus:"LT P83 DocType Create"/Create_NameOnly, Create_ThreeArguments). Every member of a type made with four
+/// arguments is pinned. Of one to three, the statement form on a [`pinned_parts`] state is, except an empty value of three
+/// arguments that no setter completed; the rest is assumption `xml-document-type-optional-parts`.
+fn doctype_get(c: &mut dyn Ctx, r: Option<&mut Value>, out: &mut Value, which: usize) -> NResult {
+    let h = doctype_recv(r)?;
+    let (property, pinned) = with(&h, |d| match d {
+        XData::DocType {
+            name,
+            public,
+            system,
+            subset,
+            args,
+            ..
+        } => {
+            let property = [Some(&*name), public.as_ref(), system.as_ref(), subset.as_ref()][which];
+            let all = public.is_some() && system.is_some() && subset.is_some();
+            let parts = pinned_parts(*args, public.is_some(), system.is_some(), subset.is_some());
+            let empty_of_three = *args == 3 && !all && property.is_some_and(String::is_empty);
+            let pinned = *args == 4 || (parts && !empty_of_three);
+            (property.cloned(), pinned)
+        }
+        _ => (None, true),
+    });
+    let four = with(&h, |d| matches!(d, XData::DocType { args: 4, .. }));
+    if !pinned || (!four && c.ret_used()) {
+        assume(Assumption::XmlDocumentTypeOptionalParts);
+    }
+    match property {
+        Some(text) => {
+            *out = Value::Text(text.into());
             Ok(Value::Boolean(true))
+        }
+        None if c.ret_used() => Ok(Value::Boolean(false)),
+        None => Err(error(
+            "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.",
+            "MemberNotInitialized",
+        )),
+    }
+}
+
+macro_rules! doctype_get {
+    ($fname:ident, $which:literal) => {
+        pub(super) fn $fname(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+            doctype_get(c, r, &mut a[0], $which)
         }
     };
 }
-doctype_get!(doctype_get_name, name);
-doctype_get!(doctype_get_public, public);
-doctype_get!(doctype_get_system, system);
-doctype_get!(doctype_get_subset, subset);
+doctype_get!(doctype_get_name, 0);
+doctype_get!(doctype_get_public, 1);
+doctype_get!(doctype_get_system, 2);
+doctype_get!(doctype_get_subset, 3);
 
 macro_rules! doctype_set {
-    ($fname:ident, $field:ident, $check:expr) => {
-        pub(super) fn $fname(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    ($fname:ident, $field:ident, $check:expr, $value:expr) => {
+        pub(super) fn $fname(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
             let h = doctype_recv(r)?;
             let v = arg_text(a, 0)?;
             let check: fn(&str) -> Result<(), Signal> = $check;
-            check(&v)?;
-            let ready = with(&h, |d| match d {
-                XData::DocType { ready, .. } => *ready,
-                _ => true,
-            });
-            if !ready {
-                return unsupported(
-                    "a setter of a document type made by Create(Name) or Create(Name, Public, System) (not pinned)",
-                );
+            if let Err(e) = check(&v) {
+                // `SetName('')` with a used result answers false on a type made with three arguments
+                // (corpus:"LT P142 DocType Args"/P142_Setters_On_ThreeArguments_EmptyValues).
+                let three = with(&h, |d| matches!(d, XData::DocType { args: 3, .. }));
+                if three && v.is_empty() && c.ret_used() {
+                    return Ok(Value::Boolean(false));
+                }
+                return Err(e);
             }
             with(&h, |d| {
                 if let XData::DocType { $field, .. } = d {
-                    *$field = v;
+                    *$field = $value(v);
                 }
             });
             Ok(Value::Boolean(true))
         }
     };
 }
-doctype_set!(doctype_set_name, name, verify_name);
-doctype_set!(doctype_set_public, public, |_| Ok(()));
-doctype_set!(doctype_set_system, system, |_| Ok(()));
-doctype_set!(doctype_set_subset, subset, |_| Ok(()));
+doctype_set!(doctype_set_name, name, verify_name, std::convert::identity);
+doctype_set!(doctype_set_public, public, |_| Ok(()), Some);
+doctype_set!(doctype_set_system_value, system, |_| Ok(()), Some);
+doctype_set!(doctype_set_subset, subset, |_| Ok(()), Some);
+
+/// `SetSystemId`, which also notes whether it left the system identifier empty ([`doctype_markup`]).
+pub(super) fn doctype_set_system(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let h = doctype_recv(r.as_deref_mut())?;
+    let answer = doctype_set_system_value(c, r, a)?;
+    with(&h, |d| {
+        if let XData::DocType {
+            system, system_emptied, ..
+        } = d
+        {
+            *system_emptied = system.as_deref() == Some("");
+        }
+    });
+    Ok(answer)
+}
 
 /// `XmlProcessingInstruction.Create(Target, Data)`: an empty target and `xml` raise an Argument error, a target with a blank the
 /// XML name error (corpus:"LT XmT Nodes"/PI_Create `empty_target`, `xml_target`, `space_target`); data holding `?>` is taken (`bad_data`).
