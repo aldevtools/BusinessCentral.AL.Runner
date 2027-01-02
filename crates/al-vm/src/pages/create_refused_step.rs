@@ -91,21 +91,18 @@ impl Session {
             }
             return Ok(());
         }
-        if host.borrow().dirty || host.borrow().blank_key_rows != BlankKeyRows::None {
+        // On a list part the call refuses; on another part the write after it, which inserts a line, also after a read over rows
+        // of the blank key.
+        let card_new = m == PageMethod::New && !list;
+        if host.borrow().dirty || !card_new && host.borrow().blank_key_rows != BlankKeyRows::None {
             return Ok(());
         }
-        if text_link {
+        if text_link || card_new {
             Self::note_create_step_refusal(host, draft::BLANK_LINK_PART_LINE);
-        } else if m == PageMethod::New {
-            // On a list part the call refuses; on another part the write after it, which inserts a line.
-            let text = if list {
-                self.untouched_host_insert_refusal(host)?
-            } else {
-                Some(draft::BLANK_LINK_PART_LINE)
-            };
-            if let Some(text) = text {
-                Self::note_create_step_refusal(host, text);
-            }
+        } else if m == PageMethod::New
+            && let Some(text) = self.untouched_host_insert_refusal(host)?
+        {
+            Self::note_create_step_refusal(host, text);
         }
         Ok(())
     }

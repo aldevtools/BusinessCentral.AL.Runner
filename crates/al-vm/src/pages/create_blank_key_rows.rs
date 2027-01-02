@@ -100,12 +100,16 @@ impl Session {
             let untouched = super::new_row_links::unsaved_host(&h) && !h.dirty;
             (h.blank_key_rows, untouched, h.parts.clone())
         };
-        let linked: Vec<_> = parts
-            .into_iter()
-            .filter(|(control, _)| untouched && self.all_link_values(host, *control, true).unwrap_or(false))
-            .collect();
+        // A part linked through another part follows it, so it comes after those.
+        let (mut linked, mut provided) = (Vec::new(), Vec::new());
+        for (control, part) in parts {
+            let provider = self.part_provider(host, control);
+            if untouched && self.links_started_values(host, provider.unwrap_or(control)) {
+                if provider.is_some() { &mut provided } else { &mut linked }.push((control, part));
+            }
+        }
         host.borrow_mut().create_action_filters = None;
-        for (control, part) in &linked {
+        for (control, part) in linked.iter().chain(&provided) {
             self.sync_part(host, *control, part)?;
         }
         if untouched && rows == BlankKeyRows::Reached {

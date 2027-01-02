@@ -119,6 +119,16 @@ impl Session {
             h.open && h.cursor != Cursor::None && !h.part_insert_swallowed
         };
         if !open || !self.all_link_values(host, control, false).unwrap_or(false) {
+            // A FactBox linked through such a part: the call is answered elsewhere and counts as a call on a part all the same.
+            let through = self.part_provider(host, control);
+            if open
+                && through.is_some_and(|p| self.links_started_values(host, p))
+                && !self.part_call_stores_host(host, control, false)
+                && unsaved_host(&host.borrow())
+            {
+                self.note_refused_part_call(host, m, writes, false, self.is_list(child))?;
+                self.note_blank_key_part_call(host, m, writes, false);
+            }
             return Ok(false);
         }
         let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
@@ -161,6 +171,15 @@ impl Session {
                     && matches!(table.fields[*f].ty, RtType::Code(_) | RtType::Text(_)))
             })
         }))
+    }
+
+    /// The part whose row the part `control` of `host` links, when it is not linked to the host itself.
+    pub(super) fn part_provider(&self, host: &St, control: usize) -> Option<usize> {
+        let engine = self.engine();
+        page_of(&engine, host).controls[control]
+            .part_link
+            .as_ref()
+            .and_then(|l| l.provider)
     }
 
     fn part_call_stores_host(&self, host: &St, control: usize, write_or_action: bool) -> bool {
