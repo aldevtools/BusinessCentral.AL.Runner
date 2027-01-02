@@ -65,6 +65,9 @@
 //!   `static PAGE_INSTANCES`: run (a function registered once).
 //! - `crates/al-builtins/src/xml/cycles.rs` `static NOTED`, `static SWEEP_AT`: run, weak handles of XML nodes that got a
 //!   parent and the registry length of the next sweep; a sweep frees only nodes no variable reaches, so AL never sees it.
+//! - `crates/al-builtins/src/shared_elements.rs` `static NOTED`: run, per array of a type whose elements are one object a weak
+//!   handle and the default object `Clear` gives back, noted before an element is replaced; the login image refuses a noted
+//!   array, and the notes of dropped arrays go at a sweep, so AL never sees them.
 //! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
 //!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.
@@ -127,6 +130,7 @@ macro_rules! session_fields {
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,
                 isolated_committed: HashMap<(String, String), (String, bool, bool)>,
                 isolated_written_in_codeunit: HashSet<(String, String)>,
+                login_storage: crate::login_left_storage::LoginStorage,
                 // The session's baseline bookkeeping (`restore_baseline`).
                 company_built: bool,
                 // What the session's own code wrote or resolved (lib.rs).
@@ -162,6 +166,7 @@ macro_rules! session_fields {
                 blob_sources: crate::blob_transfer::Sources,
                 marks: crate::tables::SessionMarks,
                 application_areas: String,
+                login_areas: Option<crate::login_areas::LoginAreas>,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).
@@ -183,8 +188,10 @@ macro_rules! session_fields {
                 numbers_unmeasured,
                 in_test_codeunit,
                 isolation_from_hub,
+                on_test_runner_hub,
                 hub_disabled,
-                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`).
+                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`),
+                // besides `wrong_read`, which the image carries next to these fields (`Session::take_wrong_read`).
                 started_open [own_key_field],
                 // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,

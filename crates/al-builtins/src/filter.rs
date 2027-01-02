@@ -420,10 +420,15 @@ pub const MISSING_PARENTHESIS: &str = "A ')' is missing.";
 pub const UNCLOSED: &str = "missing `)` in filter";
 
 /// The parse error of a Text filter with `)` or `<>` where it cannot stand (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`).
-fn did_not_expect(what: &str) -> String {
+pub(crate) fn did_not_expect(what: &str) -> String {
     format!(
         "{FILTER_SYNTAX}An error occurred while interpreting the filter: Did not expect '{what}'.\\\\For more information, see https://go.microsoft.com/fwlink/?linkid=2158058."
     )
+}
+
+/// The parse error of a filter with a single quote that has no partner. The wording is BC's.
+pub(crate) fn missing_quote() -> String {
+    format!("{FILTER_SYNTAX}An single quote (') is missing.")
 }
 
 /// The upper case of a Code filter value. Under Turkish or Azerbaijani a value with `i` is not pinned (only an assignment to a Code
@@ -1097,7 +1102,7 @@ fn unclosed_quote(rest: &[char], out: &[Tok]) -> Result<Option<String>, String> 
         }
     }
     match out {
-        [] => Err(format!("{FILTER_SYNTAX}An single quote (') is missing.")),
+        [] => Err(missing_quote()),
         [Tok::Op("@")] => Ok(Some(rest.iter().collect())),
         _ => Err("an unclosed quote after an operator in a filter (not pinned)".into()),
     }

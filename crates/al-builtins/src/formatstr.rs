@@ -13,6 +13,7 @@
 
 mod comma_point;
 mod field_places;
+mod filler;
 pub(crate) mod region;
 mod second_dec;
 mod separators;
@@ -33,8 +34,6 @@ pub const INVALID_FORMAT_MARK: &str = "\u{1}invalid-format:";
 /// What the codes that come after a number's digits need to know from the whole string.
 struct Numeric {
     value: Decimal,
-    /// The character `<Integer,N>` pads with (`<Filler Character,C>` anywhere in the string).
-    filler: char,
     /// The decimals `<Decimals>` shows at least: the minimum places of a Decimal field (`format_with_field_places`), else 0.
     min_decimals: u32,
     /// `<Precision,A:B>`: at least A and at most B decimals.
@@ -195,6 +194,11 @@ fn format_with_places(
     if matches!(v, Value::DateFormula(_)) {
         crate::format::date_formula_length(length).map_err(fail)?;
     }
+    if matches!(v, Value::Option(o, m) if crate::sysenum::is_close_action_value(*o, m)) {
+        return Err(format!(
+            "Format of the CloseAction Preview or Print with '{template}' (not pinned)"
+        ));
+    }
     // `<Text>` alone on a TextBuilder is its text, padded on the right to the length like a plain Format (corpus:"LT TxC TB Text Interop"/Format_TextBuilder_LengthAndFormatString
     // `text_string`, `length8_text_string`). Other codes on it are not pinned.
     if template == "<Text>" && matches!(v, Value::Library(crate::library_kind::LibraryKind::TextBuilder, _)) {
@@ -205,6 +209,9 @@ fn format_with_places(
     }
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);
+    }
+    if length == 0 && filler::alone_on_option(v, template) {
+        return Ok(String::new());
     }
     // An Integer, a BigInteger or a Decimal: the string's text without a length, fitted to it. A string's own path never
     // sees the length (some pad without cutting, some refuse or raise with one).
@@ -331,9 +338,12 @@ fn format_pieces(
     {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
-    // `<Text>` on a FieldClass value is the invalid-format error (format-evaluate/SoEvaluateSystemOptions.al:3793
-    // FormatOfVariable_Default `default text error`). Other codes on it, and `<Text>` on other options, are not pinned.
-    if matches!(v, Value::Option(_, m) if crate::sysenum::is_field_class(m)) && template == "<Text>" {
+    // The element codes a FieldClass value does not take (`sysenum::field_class_rejects`).
+    if let Value::Option(_, m) = v
+        && pieces
+            .iter()
+            .any(|(c, t)| *c && crate::sysenum::field_class_rejects(m, t))
+    {
         return Err(format!("{INVALID_FORMAT_MARK}{template}"));
     }
     // A filler after the `<Text,N>` on a Text stays with `text_template` (corpus:"LT AX Filler Builder AutoFmt"/FillerChar_Text, corpus:"LT AX Filler Builder AutoFmt"/FillerChar_DirectFormatCalls).
@@ -405,7 +415,7 @@ fn format_pieces(
             e
         }
     })?;
-    let mut out = String::new();
+    let (mut out, mut differs) = (String::new(), false);
     let temporal = matches!(v, Value::Date(..) | Value::Time(_) | Value::DateTime(_));
     // `<Filler Character,0>` right after a code: on a Time it pads `<Hours24,2>` and `<Hours12,2>` with zeros instead of
     // blanks (corpus:"LT DtT Format"/QR_Time_Format_StampStrings `t1`, `t4`, `t5`, `z1`, `z4`, `z5`); after the other
@@ -427,6 +437,15 @@ fn format_pieces(
             && pieces[0].1.is_empty()
         {
             continue;
+        }
+        if is_code && temporal {
+            if filler::is_silent(v, &pieces, i) {
+                continue;
+            }
+            if let Some(part) = filler::moment(v, &pieces, i, |name| code(v, name, None, ctx)) {
+                out.push_str(&part.map_err(|e| format!("format string `{template}`: {e}"))?);
+                continue;
+            }
         }
         if is_code && temporal && text == "Filler Character,0" {
             let at_start = i == 1 && pieces[0].1.is_empty();
@@ -472,7 +491,7 @@ fn format_pieces(
             continue;
         }
         if is_code {
-            out.push_str(&code(v, text, numeric.as_ref(), ctx).map_err(|e| {
+            let part = code(v, text, numeric.as_ref(), ctx).map_err(|e| {
                 if e == INVALID_FORMAT_MARK {
                     format!("{INVALID_FORMAT_MARK}{template}")
                 } else if e.starts_with(RAISE_MARK) {
@@ -480,11 +499,16 @@ fn format_pieces(
                 } else {
                     format!("format string `{template}`: {e}")
                 }
-            })?);
+            })?;
+            out.push_str(&match &numeric {
+                Some(n) => filler::number(part, &pieces, i, n, &mut differs),
+                None => part,
+            });
         } else {
             out.push_str(text);
         }
     }
+    filler::mark(differs);
     // A result longer than the length is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation `date len 5 custom`;
     // a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
     // (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
@@ -729,7 +753,6 @@ fn numeric_of(
     };
     let mut n = Numeric {
         value,
-        filler: ' ',
         min_decimals,
         precision: None,
         precision_single: false,
@@ -740,27 +763,20 @@ fn numeric_of(
             .iter()
             .any(|(code, text)| *code && text.eq_ignore_ascii_case("sign")),
     };
-    let mut seen_integer = false;
     let mut seen_std = false;
     for (is_code, text) in pieces {
         if !is_code {
             continue;
         }
-        seen_integer |= *text == "Integer" || text.starts_with("Integer,");
         seen_std |= text.starts_with("Standard Format,");
         // `Filler Character 0` (a blank instead of the comma) is no code (Format_FormatStrings_Number).
         if text.starts_with("Filler Character") && !text.starts_with("Filler Character,") {
             return Err(INVALID_FORMAT_MARK.to_string());
         }
         if let Some(c) = text.strip_prefix("Filler Character,") {
-            let mut it = c.chars();
-            let (Some(f), None) = (it.next(), it.next()) else {
+            // What the character pads: `filler::number`.
+            if c.chars().count() != 1 {
                 return Err(format!("code `<{text}>`"));
-            };
-            // A filler before the integer code pads with blanks (corpus:"LT P86 Format Decimal"/Str_Mid_3 `s24`, `<Filler Character,#><Integer,8>`);
-            // after it, the character is used (`s23`, and the other corpus tests).
-            if seen_integer {
-                n.filler = f;
             }
         } else if let Some(p) = text.strip_prefix("Precision,") {
             n.precision_after_std = seen_std;
@@ -888,8 +904,7 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
         if w > 0 && int.len() > w {
             return Ok("*".repeat(w));
         }
-        let pad: String = std::iter::repeat_n(n.filler, w.saturating_sub(int.len())).collect();
-        return Ok(format!("{pad}{int}"));
+        return Ok(format!("{int:>w$}"));
     }
     if code == "Integer Thousand" || code.starts_with("Integer Thousand,") {
         let grouped = group(&int);
@@ -1417,9 +1432,13 @@ fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool 
 /// the length and cut to it when it is longer, like `<Number,N>` (corpus:"LT OT Format Tests"/Number_OptionField,
 /// corpus:"LT OT Format Tests"/Number_EnumVariable, corpus:"LT OT Format Tests"/Number_EnumExtensionValue: lengths 5 and 1; `2` in 5 is
 /// `2    `, 82822 in 1 is `8`). `None` for another string, value or
-/// length (a negative length keeps its refusal).
+/// length (a negative length keeps its refusal), and for a value declared FieldClass, which raises at every length
+/// (assumption `format-field-class-element`): the element check of the codes raises it.
 fn option_number_in_length(v: &Value, length: i32, template: &str) -> Option<String> {
     if template != "<Number>" || length <= 0 {
+        return None;
+    }
+    if matches!(v, Value::Option(_, m) if crate::sysenum::field_class_rejects(m, "Number")) {
         return None;
     }
     option_number(v, &format!("Number,{length}"))?.ok()

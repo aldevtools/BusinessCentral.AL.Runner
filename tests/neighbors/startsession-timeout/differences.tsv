@@ -1,0 +1,17 @@
+# key	entry
+NB STO Tests::First_Duration	ASSUMED startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::First_ExpressionOfIntegers	ASSUMED startsession-timeout-not-reached (corpus PR 3254: the Integer cells)
+NB STO Tests::Last_Duration	ASSUMED startsession-timeout-not-reached (corpus PR 3254; main passes too, but after a refused test)
+NB STO Tests::First_ErrorAfterCommit	ASSUMED failed-session-rolls-back,ran-after-refused-step,startsession-timeout-not-reached,version-inherits-nearest-measured (corpus PR 3254: Function_Timeout_RunFails)
+NB STO Tests::First_ErrorAfterCommit_ZeroTimeout	ASSUMED failed-session-rolls-back,ran-after-refused-step,startsession-timeout-not-reached,version-inherits-nearest-measured (corpus PR 3254: Function_Timeout_RunFails and Function_ZeroTimeout)
+NB STO Tests::Last_ErrorAfterCommit	ASSUMED failed-session-rolls-back,ran-after-refused-step,startsession-timeout-not-reached,version-inherits-nearest-measured (corpus PR 3254: Function_CompanyRecordTimeout_RunFails)
+NB STO Tests::First_FilteredRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-record-handed-over,startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::First_TemporaryRecord	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-record-handed-over,startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::NoTimeout_OpenSubscriberStartsFirst	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-timeout-not-reached (corpus PR 3254; on main the refused start in the subscriber was lost)
+NB STO Tests::OpenError_StatementAsserterror	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::OpenError_StatementInCodeunitRun	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::OpenError_ZeroTimeout	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-timeout-not-reached (corpus PR 3254)
+NB STO Tests::First_CodeunitStartsWithoutTimeout	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB STO Tests::First_ErrorDivide	REFUSED StartSession under Disabled test isolation: an error in the new session
+NB STO Tests::First_ErrorLabel	REFUSED StartSession under Disabled test isolation: an error in the new session
+NB STO Tests::First_ErrorWithArgument	REFUSED StartSession under Disabled test isolation: an error in the new session

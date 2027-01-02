@@ -27,6 +27,7 @@ use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::recordref_closed::{fieldref_unassigned, not_open};
+use al_builtins::stream::{BlobRef, own_content, own_contents};
 use al_builtins::value::{CaptionedOption, LibraryValue, OptionSource, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
@@ -170,7 +171,7 @@ impl Session {
         let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefSetTable);
         // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
         copy.crm_opened = dst.borrow().crm_opened.clone();
-        own_unloaded_blobs(&mut copy);
+        al_builtins::record_into_recordref::own_blobs(&mut copy, own_content);
         // Written into the buffer itself: the RecordRef the Variant was assigned from holds that buffer too and shows the
         // new filters and row (:118-133 `target after`, :128-138 `variant after target reset`).
         *dst.borrow_mut() = copy;
@@ -618,6 +619,7 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
+        self.note_login_object(object);
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -1245,7 +1247,13 @@ impl Session {
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
-            "Open" => return self.rr_open(lib, args),
+            "Open" => {
+                let opened = self.rr_open(lib, args)?;
+                if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+                    self.note_login_object(rec.borrow().table as usize);
+                }
+                return Ok(opened);
+            }
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
                 if let Some(v) = self.rr_get_record_id(lib, args)? {
                     return Ok(v);
@@ -1481,7 +1489,10 @@ impl Session {
             "Field" if !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_))) => {
                 let pos = self.field_by_name(&t, args, "Field")?;
                 match pos {
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     None => {
                         let name = al_builtins::native::text_of(&args[0]).unwrap_or_default();
                         Err(self.field_not_found(&t, name.as_str()))
@@ -1519,7 +1530,10 @@ impl Session {
                             "MetadataObsolete",
                         ))
                     }
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
@@ -1599,6 +1613,7 @@ impl Session {
         self.copied_crm_record_check(rec)?;
         let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
+        own_contents(&mut copy.fields);
         Ok(handle(
             "RecordRef",
             LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),
@@ -1713,6 +1728,8 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
+            let table = self.engine.tables[d.table as usize].as_ref();
+            let held_row = table.is_some_and(|t| Self::holds_same_free_read_row(t, &d, &s));
             let before =
                 self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
             // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
@@ -1722,8 +1739,9 @@ impl Session {
                 d.version_entry = entry;
             }
             // The Blobs move as `BlobMove::set_table` says.
-            if let Some(how) = BlobMove::set_table(args.len(), share) {
-                self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
+            match BlobMove::set_table(args.len(), share) {
+                Some(how) => self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?,
+                None => own_contents(&mut d.fields),
             }
             Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
@@ -1734,6 +1752,9 @@ impl Session {
             d.position = s.position.clone();
             self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
+            if let Some(f) = &mut d.free_read {
+                f.rewritten &= held_row;
+            }
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only
@@ -2023,6 +2044,7 @@ impl Session {
                     )?;
                     crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
+                    Self::end_field_mark(&mut r, pos);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2683,7 +2705,7 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
         *lib.borrow_mut() = LibraryValue::RecordRef(Rc::new(RefCell::new(copy)));
         return Ok(Value::Null);
     }
-    let mut copy = gettable_record_copy(s, src)?;
+    let mut copy = gettable_record_copy(s, src, own_content)?;
     // Through a Variant the row version's entry is not measured (`check_failed_insert_stale`).
     copy.version_entry.now_via(VersionVia::Cloned);
     match copy.unpinned_buffer {
@@ -2701,25 +2723,22 @@ fn variant_record_into_ref(s: &Session, lib: &Lib, src: &Rc<RefCell<RecordState>
 /// The record a RecordRef takes in `RecordRef.GetTable`, from a Record, a Variant that holds one or a RecordRef: every GetTable
 /// copy is made here. Refused while the source carries a mark whose buffer or view must not be copied
 /// (`records.rs` `copy_refused_mark`, the same rule as an assignment and `Copy`); the mark of a by-value copy whose view is not
-/// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`).
-pub(crate) fn gettable_record_copy(s: &Session, src: &Rc<RefCell<RecordState>>) -> Result<RecordState, Signal> {
+/// pinned goes with the copy (`records/by_value_view.rs` `by_value_view_into_ref`). `own` copies the Blobs.
+pub(crate) fn gettable_record_copy(
+    s: &Session,
+    src: &Rc<RefCell<RecordState>>,
+    own: fn(&BlobRef) -> BlobRef,
+) -> Result<RecordState, Signal> {
     if let Some(why) = crate::records::copy_refused_mark(src) {
         return unsupported(format!("RecordRef.GetTable of a record: {why}"));
     }
     s.by_value_view_into_ref(src);
-    let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow());
+    let mut copy = al_builtins::record_into_recordref::recordref_copy(&src.borrow(), own);
     // The ref takes the version as the record had it, carried by the clone (corpus PR 1523,
     // record/crud/TestRecordFailedInsertMovedKey.al:907 R10).
     copy.version_entry.now_via(VersionVia::GetTable);
     s.ref_source_step(&src.borrow(), &mut copy, crate::records::RefStep::GetTable);
     Ok(copy)
-}
-
-/// The copy `RecordRef.GetTable` takes holds its own buffer of each Blob the record read from the database without
-/// `CalcFields`: a `CalcField` through the ref loads that copy and leaves the record's Blob unloaded
-/// (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TempBlobToRecord_Modify, `Temp Blob`.FromRecord, 'row after from record').
-fn own_unloaded_blobs(copy: &mut al_builtins::value::RecordState) {
-    al_builtins::record_into_recordref::own_unloaded_blobs(copy);
 }
 
 /// The field numbers a RecordRef that is not open (never opened, closed, cleared) answers without an error: SystemIdNo is

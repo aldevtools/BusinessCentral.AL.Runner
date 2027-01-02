@@ -283,7 +283,9 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_preview_print;
 mod request_query_close;
+mod request_source_table;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -318,6 +320,7 @@ mod triggerless_action;
 pub(crate) use code_close_veto::{CodeCloseVeto, PageTrigger, TriggerKind};
 mod client_arithmetic;
 mod client_xor;
+mod computed_hide_value;
 mod controls;
 mod cue_part_visible;
 mod cue_value;
@@ -337,6 +340,7 @@ mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
+mod blank_record_filters;
 mod blank_record_held;
 mod close_in_action;
 mod control_as;
@@ -366,7 +370,7 @@ mod leave_new_line;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
-mod listpart_own_caption;
+pub(crate) mod listpart_own_caption;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;
@@ -441,6 +445,7 @@ mod part_assist_edit;
 mod part_call_stores_pending;
 mod part_caption;
 mod part_field_gate;
+mod part_filled_before_read;
 mod part_filter_find;
 mod part_filter_unsaved_host;
 mod part_find_again_at_open;
@@ -466,6 +471,7 @@ mod part_visible_gate;
 pub(crate) mod pinned_body;
 mod post_left_new_line;
 mod provider_hidden;
+mod provider_update_reread;
 mod read_page_again;
 pub(crate) use modify_code_reports::ModifyCode;
 pub(crate) use read_page_again::ShownStoredRow;
@@ -1101,23 +1107,23 @@ impl Session {
                 calls.push((*e, *r, Some(*e)));
             }
         }
-        let mut failure = None;
+        let (mut failure, mut plain_exit, mut named_false) = (None, false, false);
         for (obj, routine, owner) in calls {
             let r = &engine.program.objects[obj].routines[routine];
             // A named return value the page's own trigger assigned and did not `exit` with is its answer: `Result := false`
             // and the end of the trigger refuse the close (corpus:page:"LT QCR Named FalseFall"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed; the lowering
-            // makes an unassigned one Yes). In a page extension's trigger that is not pinned.
-            let named = r.ret_local.is_some();
-            let states = has_value_exit(&r.body) || (named && owner.is_none());
+            // starts it as Yes). A page extension's does the same; only its false without any `exit(value)` is assumed.
+            let exits = has_value_exit(&r.body);
+            let states = exits || r.ret_local.is_some();
             let inst = self.owner_instance(st, owner);
             match self.page_call(st, obj, routine, inst, args.clone()) {
-                Ok((Value::Boolean(false), _)) if named && !states => {
-                    failure = Some(Signal::Unsupported(
-                        "a page extension's OnQueryClosePage that ends with its named return value set to false (not pinned)".into(),
-                    ));
-                    break;
+                Ok((Value::Boolean(b), _)) if states => {
+                    // Left by a plain `exit;`, a trigger without a named return value answers the Yes it started with.
+                    let left_plain = r.ret_local.is_none() && !self.exited_with_value;
+                    plain_exit |= left_plain;
+                    named_false |= !b && !exits && owner.is_some();
+                    answers.push(b || left_plain);
                 }
-                Ok((Value::Boolean(b), _)) if states => answers.push(b),
                 Ok(_) => {}
                 Err(e) => {
                     failure = Some(e);
@@ -1129,13 +1135,12 @@ impl Session {
         if let Some(e) = failure {
             return Err(e);
         }
-        Ok(if answers.contains(&false) {
-            Some(false)
-        } else if answers.is_empty() {
-            None
-        } else {
-            Some(true)
-        })
+        let refused = answers.contains(&false);
+        // Where another trigger refuses anyway, the answer of the plain `exit;` changes nothing.
+        if named_false || (plain_exit && !refused) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::QueryCloseAnswerStartsYes);
+        }
+        Ok((!answers.is_empty()).then_some(!refused))
     }
 
     /// Raises the platform event `event` that BC publishes after the page's own trigger of that name

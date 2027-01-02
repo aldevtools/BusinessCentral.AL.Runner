@@ -114,6 +114,7 @@ impl Session {
             isolated_set_in_test: _,
             // Carried in InstallLeft.
             isolated_written_in_codeunit: _,
+            login_storage: _,
             // Checked (`not_as_new_why`): nothing is noted before a test codeunit's first test
             // (`begin_codeunit_row_locks`).
             row_locks: _,
@@ -233,6 +234,7 @@ impl Session {
             tx_model: _,
             in_test_codeunit: _,
             isolation_from_hub: _,
+            on_test_runner_hub: _,
             hub_disabled: _,
             started_open: _,
             blob_saves: _,
@@ -312,6 +314,8 @@ impl Session {
             part_sync_keeps_same_link: _,
             dotnet: _,
             application_areas: _,
+            // Set only when a test session opens the company, which install code never does.
+            login_areas: _,
             // Its files are checked below (`FileSystem::changed`); its clock, identity and seeds are made from the same
             // scratch settings in every session of the run (al-testrun `install_once.rs` `Key`).
             host: _,

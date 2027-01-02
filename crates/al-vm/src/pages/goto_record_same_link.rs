@@ -18,6 +18,37 @@ const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 /// The page properties of the cells' host and parts (a part also `Editable = false`).
 const PAGE_PROPERTIES: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
 
+/// Whether the filter a host passed to a part again is the one the part has: [`crate::records::same_expr`], and equal
+/// values of the forms it answers false for, whose reading or text is not pinned. Only a part's link asks this.
+fn same_passed_expr(a: &FilterExpr, b: &FilterExpr) -> bool {
+    use FilterExpr as F;
+    match a {
+        F::Range(..)
+        | F::Eq(_)
+        | F::RangeSame(_)
+        | F::Ne(_)
+        | F::Lt(_)
+        | F::Le(_)
+        | F::Gt(_)
+        | F::Ge(_)
+        | F::Like(..)
+        | F::NotLike(..) => crate::records::same_expr(a, b),
+        F::Or(x) => matches!(b, F::Or(y) if same_passed_exprs(x, y)),
+        F::And(x) => matches!(b, F::And(y) if same_passed_exprs(x, y)),
+        F::AtSignAlone(x) => matches!(b, F::AtSignAlone(y) if x == y),
+        F::AtSignAloneCode(x) => matches!(b, F::AtSignAloneCode(y) if x == y),
+        F::EmptyViewValue => matches!(b, F::EmptyViewValue),
+        F::NumCode(x) => matches!(b, F::NumCode(y) if same_passed_expr(x, y)),
+        F::UnpinnedText(x) => matches!(b, F::UnpinnedText(y) if same_passed_expr(x, y)),
+        F::UnpinnedMatch(x, t) => matches!(b, F::UnpinnedMatch(y, u) if t == u && same_passed_expr(x, y)),
+        F::TrimmedIn(x) => matches!(b, F::TrimmedIn(y) if x == y),
+    }
+}
+
+fn same_passed_exprs(a: &[FilterExpr], b: &[FilterExpr]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_passed_expr(a, b))
+}
+
 impl Session {
     /// Whether `child`, about to be filtered by `fresh` on its link's `fields`, keeps its rows and runs nothing: the filters
     /// are the ones it has, and it stands on a row or `keeps_link` says it keeps a blank one too.
@@ -25,6 +56,7 @@ impl Session {
         &mut self,
         host: &St,
         child: &St,
+        link: &ir::PartLink,
         fresh: &[FieldFilter],
         fields: &[usize],
     ) -> Result<bool, Signal> {
@@ -47,7 +79,7 @@ impl Session {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        let same = self.same_link_filters(child, fresh, fields);
+        let same = self.same_link_filters(child, link, fresh, fields)?;
         let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
         // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
         // (`no_source_part_row_triggers.rs`).
@@ -75,15 +107,30 @@ impl Session {
     }
 
     /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
-    fn same_link_filters(&mut self, child: &St, fresh: &[FieldFilter], fields: &[usize]) -> bool {
+    fn same_link_filters(
+        &mut self,
+        child: &St,
+        link: &ir::PartLink,
+        fresh: &[FieldFilter],
+        fields: &[usize],
+    ) -> Result<bool, Signal> {
         let rec = self.page_rec(child);
+        // A `field()` entry into a FlowFilter carries the host's filter, in any form: compared as a filter.
+        let facts = &self.engine.field_facts[self.table(&rec)?.object as usize];
+        let carries_filter = |field: usize| {
+            facts[field].class == ir::FieldClass::FlowFilter
+                && link
+                    .entries
+                    .iter()
+                    .any(|e| matches!(e, LinkEntry::Field(pf, _) if *pf == field))
+        };
         let r = rec.borrow();
         let old: Vec<&FieldFilter> = r
             .filters
             .iter()
             .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
             .collect();
-        old.len() == fresh.len()
+        Ok(old.len() == fresh.len()
             && old.iter().zip(fresh).all(|(a, b)| {
                 a.field == b.field
                     && match (&a.expr, &b.expr) {
@@ -92,10 +139,10 @@ impl Session {
                                 && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                         }
                         // Both name no row: the Provider still passes none.
-                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                        _ => false,
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
+                        (x, y) => carries_filter(a.field) && same_passed_expr(x, y),
                     }
-            })
+            }))
     }
 
     /// Whether `child`, the linked part at `control`, still has to read for the row its host stands on, at the link it
@@ -116,7 +163,8 @@ impl Session {
             return Ok(false);
         };
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        Ok(self.same_link_filters(child, &fresh, &fields) && !self.goto_record_link_shape(host, control, child)?)
+        Ok(self.same_link_filters(child, link, &fresh, &fields)?
+            && !self.goto_record_link_shape(host, control, child)?)
     }
 
     /// Notes the state of `child`'s table: its link is about to make the part read its rows.

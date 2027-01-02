@@ -35,7 +35,7 @@ impl Session {
     /// The error of `SetTableView` with a record of another table, on a Card the test opened (corpus PR 3022): in OnOpenPage of
     /// each open mode (cells OpV, OpE, OpN), and in an action on a stored row after OpenView (cells E5_View:122, I2). Every
     /// other route keeps the view it is handed. BC raises there too after OpenEdit, on a new row, under Page.Run and after a
-    /// mode switch (al-runner issue 12566).
+    /// mode switch (al-runner issue 12566). On a Page variable that never ran BC raises it as well (al-runner issue 12825).
     fn view_of_another_table(&mut self, st: &St, r: &Rec) -> Result<(), Signal> {
         let measured = {
             let s = st.borrow();
@@ -47,21 +47,31 @@ impl Session {
                 && (self.innermost_trigger_is(st, TriggerKind::OpenPage)
                     || (on_stored_row && self.innermost_trigger_is(st, TriggerKind::Action)))
         };
-        if !(measured && self.has_source(st)) {
+        if !self.has_source(st) {
             return Ok(());
         }
+        let under = if measured {
+            Assumption::OwnProcedureBesidePageMethod
+        } else if self.unopened_view_raises(st, r) {
+            Assumption::PageVarSetRecordAfterTableview
+        } else {
+            return Ok(());
+        };
         let rec = self.page_rec(st);
         if rec.borrow().table == r.borrow().table {
             return Ok(());
         }
         let (page, other) = (self.table(&rec)?.name.clone(), self.table(r)?.name.clone());
-        assume(Assumption::OwnProcedureBesidePageMethod);
+        assume(under);
+        if under == Assumption::PageVarSetRecordAfterTableview {
+            self.keep_view_of_other_table(&rec, r);
+        }
         Err(Signal::Error(Box::new(al_builtins::native::AlError {
             message: format!(
                 "Copying all filters at once can only be done between records that belong to the same table.\\\\Table: {page} <-- {other}\\\\Copy the necessary filters individually."
             ),
             code: "DB:Ok".into(),
-            code_read_hit: Some(Assumption::OwnProcedureBesidePageMethod),
+            code_read_hit: Some(under),
             exception: al_builtins::native::ExceptionKind::CopyAllFilters,
             ..Default::default()
         })))
@@ -73,6 +83,15 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        // The first call on a variable that never ran builds the page, and its OnInit runs (al-runner issue 12825). Only
+        // where that shows: an OnInit to run, or a Rec the other table's error needs. A built page keeps a login from
+        // being imaged (`events.pages_with_instance`).
+        if self.is_unopened_card(st)
+            && (self.declares_or_ext_declares(st, "oninit") || self.unopened_view_raises(st, r))
+        {
+            self.construct_unopened(st)
+                .inspect_err(|_| assume(Assumption::PageVarSetRecordAfterTableview))?;
+        }
         self.view_of_another_table(st, r)?;
         self.build_next_form(st)?;
         self.note_kept_view(st, r);
@@ -404,15 +423,10 @@ impl Session {
         let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
             al_builtins::value::RecordState::copy_buffer(&view, r, Transfer::PageSetRecord);
+            self.seed_unopened_row(st);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().transfer(Transfer::PageSetRecord)));
-        copy.borrow_mut().crm_opened.into_new_record();
-        // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
-        // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
-        copy.borrow_mut().temporary = false;
-        copy.borrow_mut().temp_id = None;
-        Self::without_marked_only(&copy);
+        let copy = Self::record_for_a_page_variable(r);
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = false;
