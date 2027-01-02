@@ -213,14 +213,15 @@ impl Session {
         Ok(held.filter(differs).inspect(|_| assume(Assumption::CuegroupTypedReads)))
     }
 
-    /// The Value of control `idx` that shows a page variable or an expression, now `v`, on a page without a row (`cue_variable_without_row`).
+    /// The Value of control `idx` that shows a page variable or an expression, now `v`, on a page without a row.
     pub(super) fn cue_variable_value_without_row(
         &self,
         st: &St,
         idx: usize,
         v: &Value,
     ) -> Result<Option<String>, Signal> {
-        Ok(self.cue_variable_without_row(st, idx, v)?.as_ref().map(held_text))
+        let shown = self.cue_held_without_row(st, idx, Some(v))?.as_ref().map(held_text);
+        Ok(shown.inspect(|_| assume(Assumption::CuegroupTypedReads)))
     }
 
     /// Why the page of `st` shows no row: a page the test opened, with OpenView, OpenEdit or an OpenNew that gives no row, and a part
