@@ -306,6 +306,7 @@ impl Session {
     /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true, assumed outside the
     /// shapes `pinned_builtin_enabled` names.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        self.mark_new_lookup(st, which, true)?;
         if which == "Preview" && self.is_request_page(st) && self.request_preview_enabled(st) {
             return Ok(Value::Boolean(true));
         }

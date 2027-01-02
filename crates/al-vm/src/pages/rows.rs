@@ -22,7 +22,7 @@ impl Session {
                 match c.prop(name) {
                     Some(routine @ (ir::PropVal::Routine(_) | ir::PropVal::Ext(..))) => {
                         let v = self
-                            .prop_routine_value(st, idx, routine)?
+                            .expression_prop_value(st, idx, name, routine)?
                             .expect("a routine-valued property");
                         if name == "captionclass" {
                             Self::refuse_rendered_caption_class(&v)?;
@@ -443,6 +443,7 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
+        let filled_before = self.first_read_of_a_filled_part(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
         st.borrow_mut().window.forget_eof();
@@ -593,7 +594,7 @@ impl Session {
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = fills_a_load(keys.len());
-                return self.read_rows_before_the_first(st, keys, full);
+                return self.read_rows_before_the_first(st, keys, full, filled_before);
             }
             if reread && self.declares(st, "onfindrecord") {
                 self.nav_find(st, "=")?;
@@ -1021,7 +1022,9 @@ impl Session {
     /// rows the client holds now start at the first row of the view (corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage
     /// OpenOnRow_SetPositionInOnOpenPage `...;R:R1006;N:1=0;R:R1004;N:-1=-1;R:R1003;N:-1=-1;R:R1002;N:-1=-1;R:R1001;N:-1=0`,
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
-    /// rows; a part, and more rows than a window in all, are refused.
+    /// rows; more rows than a window in all are refused for it. A ListPart's first read (`first_of_part`) with OnFindRecord and
+    /// OnNextRecord that holds no more rows than a window in all steps back the same way, to the first row (assumption
+    /// `part-open-rows-before-first`, corpus PR 3127); every other part read with a short first window is refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
     /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
@@ -1034,6 +1037,7 @@ impl Session {
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
         full: bool,
+        first_of_part: Option<al_builtins::value::RecordState>,
     ) -> Result<(), Signal> {
         // A ListPart with a full first window reads as a page of its own (corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart
         // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887); so does the read of a part's refill from its host's control,
@@ -1046,7 +1050,11 @@ impl Session {
         // (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow), or the second ask's
         // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
         // (`onopenpage-first-row-other-answers`).
-        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first {
+        let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
+        // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
+        let filled_part =
+            short_part && first_of_part.as_ref().is_some_and(|v| v.ascending) && self.filled_part_is_measured(st);
+        if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
@@ -1077,6 +1085,23 @@ impl Session {
             if !self.nav_next(st, -1)? {
                 break;
             }
+        }
+        if let Some(view) = first_of_part.filter(|_| filled_part) {
+            // A Rec outside the part's view is moved by the first find: no cell measures that.
+            let start = self.table(&rec)?.primary_key(&view.fields);
+            if !Self::same_key(&start, &forward[0].key) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose Rec is outside its view (not pinned)",
+                );
+            }
+            if !Self::same_view(&rec.borrow(), &view) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose triggers change the view (not pinned)",
+                );
+            }
+            assume(Assumption::PartOpenRowsBeforeFirst);
+            st.borrow_mut().filled_part_read = true;
+            st.borrow_mut().filled_cursor_key = forward[0].key.clone();
         }
         before.reverse();
         let first = forward[0].clone();
@@ -1547,6 +1572,9 @@ impl Session {
         }
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
+        }
+        if how == PageMethod::Previous && self.previous_above_filled_part(st)? {
+            return Ok(Some(false));
         }
         if let Some(moved) = self.get_record_only_move(st, how)? {
             return Ok(Some(moved));
@@ -2053,7 +2081,7 @@ impl Session {
     }
 
     /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
-    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+    pub(super) fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let wanted = self.table(&rec)?.keys[0].len();
         if given != wanted && (st.borrow().host.is_some() || given > wanted) {
@@ -2066,7 +2094,7 @@ impl Session {
     }
 
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
-    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+    pub(super) fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
         if !found && !result_used {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
         }
@@ -2738,6 +2766,9 @@ impl Session {
                 let view_only = st.borrow().set_view && Value::all_identical(&r.borrow().fields, &blank);
                 if !view_only {
                     self.typed_handler_record(&rec, r)?;
+                    // The page's Rec and the record the run was given share their Blobs, for every answer. Which answers hand
+                    // the record back is served below for LookupOK only.
+                    rec.borrow_mut().fields = r.borrow().fields.clone();
                 }
             }
         }

@@ -1293,37 +1293,50 @@ impl MemStore {
         out
     }
 
+    /// The tables of the company whose Company row has the key `company` (a name without trailing blanks). A row inserted
+    /// with trailing blanks in its name keeps its tables under that spelling.
+    fn slots_of_company(&self, company: &str) -> Vec<Slot> {
+        let slots = self.tables.keys();
+        slots
+            .filter(|(c, _)| !c.is_empty() && al_builtins::collation::without_trailing_blanks(c) == company)
+            .cloned()
+            .collect()
+    }
+
     /// Removes every row of `company`'s tables, as deleting the company does. Part of the open
     /// transaction: a rollback puts the rows back.
     pub fn drop_company(&mut self, company: &str) {
-        let doomed: Vec<Slot> = self
-            .tables
-            .keys()
-            .filter(|(c, _)| !c.is_empty() && &**c == company)
-            .cloned()
-            .collect();
-        for slot in doomed {
+        for slot in self.slots_of_company(company) {
             self.tables.remove(&slot);
             self.stamp();
             self.versions.insert(slot.clone(), self.counter);
             self.shapes.insert(slot, self.counter);
         }
         self.dropped_backed_companies.insert(company.into(), ());
-        self.copies.remove(&std::sync::Arc::from(company));
+        self.take_copies(company);
         self.count_mutation();
         self.source_changed(company);
+    }
+
+    /// Takes `company` from the company copies, under every spelling as [`Self::slots_of_company`] does. The company whose
+    /// backing rows it held.
+    fn take_copies(&mut self, company: &str) -> std::sync::Arc<str> {
+        let mut source = std::sync::Arc::from(company);
+        let all = self.copies.keys().cloned();
+        let gone: Vec<std::sync::Arc<str>> = all
+            .filter(|c| al_builtins::collation::without_trailing_blanks(c) == company)
+            .collect();
+        for copy in gone {
+            source = self.copies.remove(&copy).unwrap_or(source);
+            self.source_changed(&copy);
+        }
+        source
     }
 
     /// Moves every row of company `old` to company `new`, as renaming the company does
     /// (corpus:"Probe Chg Company Rename"/Rename_TakesTheData_AndDeleteDropsIt). Part of the open transaction.
     pub fn rename_company(&mut self, old: &str, new: &str) {
-        let moved: Vec<Slot> = self
-            .tables
-            .keys()
-            .filter(|(c, _)| !c.is_empty() && &**c == old)
-            .cloned()
-            .collect();
-        for slot in moved {
+        for slot in self.slots_of_company(old) {
             if let Some(table) = self.tables.remove(&slot) {
                 let target: Slot = (std::sync::Arc::from(new), slot.1);
                 self.tables.insert(target.clone(), table);
@@ -1335,8 +1348,7 @@ impl MemStore {
                 self.shapes.insert(target, self.counter);
             }
         }
-        let source = self.copy_source(old);
-        self.copies.remove(&std::sync::Arc::from(old));
+        let source = self.take_copies(old);
         if self.backing.is_some() {
             self.copies.insert(new.into(), source);
         }

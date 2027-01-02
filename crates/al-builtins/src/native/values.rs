@@ -108,7 +108,7 @@ fn not_of_variant_type(c: &dyn Ctx, function: &str, class: &str, content: Option
                     | Duration(_)
                     | Text(_)
                     | Code(_)
-                    | TextConst(_, TextConstFrom::Label)
+                    | TextConst(_, TextConstFrom::Label | TextConstFrom::WasText(_))
                     | Boolean(_)
                     | Guid(_)
                     | DateFormula(_)
@@ -229,7 +229,6 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                 "RecordId"
                     | "WebServiceActionContext"
                     | "SessionSettings"
-                    | "Notification"
                     // A cleared XML document, document type or declaration is an unassigned one (xml/xml/
                     // corpus:"LT P83 DocType Errors" Uninitialised_*, corpus:"LT P83 DocType Read": `Clear(Doc)`).
                     | "XmlDocument"
@@ -402,7 +401,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // (corpus:"BC ErrorInfo SystemId"/SystemId_Method_DefaultsAndValues), TestField given it raises the plain text
         // (corpus:"LT R RTF A"/BigInteger_ErrorInfo), and `B := A; Clear(A)` empties B's Message too
         // (errorinfo Copy_Semantics, codeunit 73026).
-        Value::Library(name, cell) if name.as_str() == "ErrorInfo" => {
+        // Clear empties a Notification too, and every other holder of it sees that (corpus-pr2811:"COL ASO NT Tests"/Notification_VarElement_Clear_InCallee,
+        // corpus-pr2811:"COL ASO NT Tests"/Notification_ValueElement_ClearAndAssign_InCallee).
+        Value::Library(name, cell) if matches!(name.as_str(), "ErrorInfo" | "Notification") => {
+            if name.as_str() == "Notification" && Rc::strong_count(cell) > 2 {
+                crate::assumptions::assume(crate::assumptions::Assumption::ArrayElementsShareOneObject);
+            }
             *cell.borrow_mut() = crate::value::LibraryValue::Empty;
             return Ok(Value::Null);
         }
@@ -464,6 +468,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
             Value::Library(name.clone(), crate::xml::cleared_name_table())
         }
+        // A cleared XmlNamespaceManager is a new one, and a variable that shares the old one keeps it (corpus-pr2103:"LRE XmlNamespaceManager Tests"/Scalar_Clear,
+        // corpus-pr2811:"COL ASO NM Tests"/XmlNamespaceManager_ValueElement_ClearAndAssign_InCallee).
+        Value::Library(name, _) if name.as_str() == "XmlNamespaceManager" => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ArrayElementsShareOneObject);
+            Value::Library(name.clone(), Default::default())
+        }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
@@ -485,7 +495,10 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
 }
 
 pub(super) fn is(receiver: Option<&mut Value>, kind: &str) -> Result<Value, Signal> {
-    Ok(Value::Boolean(receiver.is_some_and(|v| v.is(kind))))
+    Ok(Value::Boolean(receiver.is_some_and(|v| {
+        crate::conv::text_constant::kind_tested(v, kind);
+        v.is(kind)
+    })))
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.

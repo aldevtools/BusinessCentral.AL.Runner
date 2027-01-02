@@ -1692,11 +1692,7 @@ impl Session {
         if t != call.depth || !(t..=d).all(plain) {
             return false;
         }
-        let subscriptions = |i: usize| {
-            self.engine
-                .events
-                .subscriptions_of(self.frames[i], self.call_stack[i].routine)
-        };
+        let subscriptions = |i: usize| self.frame_subscriptions(i);
         let subscriber = matches!(subscriptions(t).as_slice(), [(p, e)] if *p == table && events.contains(e));
         let callers_plain = (t + 1..=d).all(|i| subscriptions(i).is_empty());
         let routine = self.routine_at(d).1;

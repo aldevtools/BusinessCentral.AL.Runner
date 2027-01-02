@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::records::ValidateSite;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, RaisedBy, RelationShape, Signal, unsupported};
 use al_builtins::ops;
@@ -49,6 +50,12 @@ pub(crate) fn quote_value_shape(field: &ir::Field, pos: usize, c: &ir::RelationC
     normal(field) && matches!(&field.relation_runtime[..], [a] if a.conditions.len() == 1) && c.field == pos
 }
 
+/// A record with no ChangeCompany that was never read or inserted and is not temporary: the only state the cells of
+/// assumption relation-where-self-code use.
+fn fresh_own_company_record(r: &RecordState) -> bool {
+    !r.temporary && r.company.is_none() && !r.change_company_called && r.row_origin.is_none() && r.position.is_none()
+}
+
 /// A stored field: neither new reading is measured on a FlowField or a FlowFilter.
 fn normal(field: &ir::Field) -> bool {
     ir::FieldFacts::of(field).class == ir::FieldClass::Normal
@@ -79,7 +86,7 @@ const SYSTEM_CREATED_BY: u32 = 2_000_000_002;
 const SYSTEM_MODIFIED_BY: u32 = 2_000_000_004;
 
 impl Session {
-    fn is_flow_field(&self, table: u32, pos: usize) -> bool {
+    pub(crate) fn is_flow_field(&self, table: u32, pos: usize) -> bool {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowField
     }
 
@@ -520,13 +527,24 @@ impl Session {
                 continue;
             }
             target.push(match w {
-                ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
+                ir::RelationWhere::Value {
+                    related: p,
+                    text,
+                    literal,
+                    ..
+                } => FieldFilter {
                     equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
-                    expr: self
-                        .parse_filter_text(text, &related.fields[*p].ty)
-                        .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    expr: match self.where_literal(&related, *p, text, literal.as_deref()) {
+                        Some(one) => {
+                            assume(Assumption::RelationWhereConstIsOneLiteral);
+                            one
+                        }
+                        None => self
+                            .parse_filter_text(text, &related.fields[*p].ty)
+                            .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    },
                     group: 0,
                 },
                 ir::RelationWhere::Field { related: p, own } => FieldFilter {
@@ -570,6 +588,12 @@ impl Session {
         // A related table the baseline could not fill may hold the row in BC.
         self.unseeded_read(&related, false, "the TableRelation check")?;
         let shape = self.relation_shape(t, pos, &related, rel_pos, wheres);
+        // The code stays DB:RecordNotFound for every internal reader; `GetLastErrorCode` answers for the assumption.
+        let code_read_hit = (given
+            && site == Some(ValidateSite::AlRecordValidate)
+            && fresh_own_company_record(&rec.borrow())
+            && self.where_self_code_shape(t, pos, &arm, &related, rel_pos))
+        .then_some(al_builtins::assumptions::Assumption::RelationWhereSelfCode);
         Err(Signal::Error(Box::new(AlError {
             message: format!(
                 "The field {} of table {} contains a value ({}) that cannot be found in the related table ({}).",
@@ -583,6 +607,7 @@ impl Session {
             } else {
                 self.relation_error_code(t, pos, &related, rel_pos, wheres)
             },
+            code_read_hit,
             call_stack: String::new(),
             raised_by: RaisedBy {
                 relation: Some(shape),
@@ -605,7 +630,14 @@ impl Session {
         let one_const = |on: &dyn Fn(usize) -> bool| matches!(wheres, [ir::RelationWhere::Value { related, filter: false, .. }] if on(*related));
         let pk = related.keys[0].as_slice();
         let field_table = self.engine.program.objects[related.object as usize].id == Some(2_000_000_041);
-        if self.relation_is_conditional(t, pos) {
+        let on_other_key_field = |w: &ir::RelationWhere| matches!(w, ir::RelationWhere::Value { related: f, filter: false, .. } if *f != rel_pos && pk.contains(f));
+        let key_partly_named = !wheres.is_empty()
+            && wheres.iter().all(on_other_key_field)
+            && pk.contains(&rel_pos)
+            && 1 + wheres.len() < pk.len();
+        if key_partly_named && !field_table {
+            RelationShape::KeyPartlyNamedByConst
+        } else if self.relation_is_conditional(t, pos) {
             RelationShape::Other
         } else if field_table && one_const(&|_| true) {
             RelationShape::ToFieldTableByOneConst
@@ -789,6 +821,73 @@ impl Session {
             .iter()
             .enumerate()
             .all(|(index, (ordinal, _))| usize::try_from(*ordinal) == Ok(index))
+    }
+
+    /// Whether the one where() condition of `arm` is a plain constant on the related field itself, that field being the whole
+    /// primary key of the normal table `related`, in a measured arm (assumption relation-where-self-code): the one arm of a
+    /// relation without conditions, as const() or filter(), or the else arm after one arm with one condition and no where() to
+    /// the same table and related field, that condition a const() on another Code field or a filter() on the field itself, as
+    /// const(). There `GetLastErrorCode` answers DB:PrimRecordNotFound, not the DB:RecordNotFound of
+    /// conditions on other key fields ([`Session::relation_error_code`]).
+    fn where_self_code_shape(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        arm: &ir::RelationArm,
+        related: &TableDef,
+        rel_pos: usize,
+    ) -> bool {
+        let Some(
+            [
+                ir::RelationWhere::Value {
+                    related: named,
+                    text,
+                    filter,
+                    ..
+                },
+            ],
+        ) = arm.wheres.as_deref()
+        else {
+            return false;
+        };
+        let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {
+            return false;
+        };
+        let field = &schema.fields[pos];
+        // The arms of a relation with filter conditions are in `relation_runtime`, of any other one in `relation_arms`.
+        let arms: Vec<&ir::RelationArm> = field.relation_arms.iter().chain(&field.relation_runtime).collect();
+        let measured_arm = match arms[..] {
+            [_] => !self.relation_is_conditional(t, pos),
+            [first, other] => {
+                arm.conditions.is_empty()
+                    && !filter
+                    && other.conditions.is_empty()
+                    && matches!(&first.conditions[..], [c] if if c.filter {
+                        c.field == pos && own_field_shape(field, pos, &t.fields[pos].ty)
+                    } else {
+                        c.field != pos && normal(&schema.fields[c.field]) && matches!(t.fields[c.field].ty, RtType::Code(_))
+                    })
+                    && first.field == other.field
+                    && first.wheres.as_ref().is_some_and(Vec::is_empty)
+                    && first.table == other.table
+            }
+            _ => false,
+        };
+        let target = &self.engine.program.objects[related.object as usize];
+        let normal_target =
+            ir::ObjectFacts::of(target).has_system_id_key() && target.id.is_some_and(|id| id < 2_000_000_000);
+        measured_arm
+            && normal(field)
+            && field.relation_mixed.is_empty()
+            && normal_target
+            // A relation that names only the table ("T" where(...)) has no cell.
+            && arm.field.is_some()
+            && *named == rel_pos
+            && related.keys[0] == [rel_pos]
+            && matches!(t.fields[pos].ty, RtType::Code(_))
+            && matches!(related.fields[rel_pos].ty, RtType::Code(_))
+            && !text.is_empty()
+            && text.chars().all(char::is_alphanumeric)
     }
 
     /// The error code of a failed TableRelation check of field `pos` of `t` against `related` (the related field `rel_pos`, the
