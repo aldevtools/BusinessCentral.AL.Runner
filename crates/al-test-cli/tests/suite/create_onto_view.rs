@@ -626,7 +626,10 @@ fn a_write_that_inserts_a_line_into_a_card_part_in_the_factboxes_under_a_blank_l
     // A first write is refused too: no cell has it.
     let row = "N.\"No.\" := 'H2'; N.Insert();";
     for (rows, step) in [
-        ("", "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');"),
+        (
+            "",
+            "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');",
+        ),
         (row, "C.Info.Plain.SetValue('N1');"),
     ] {
         let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);

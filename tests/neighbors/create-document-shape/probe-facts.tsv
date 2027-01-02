@@ -177,5 +177,5 @@ FactBox line edit: part page type	ListPart	corpus-pr3214:"RPM Create Part Typed 
 FactBox line edit: part page type	CardPart	NOT MEASURED every part of these cells is a ListPart
 host axes: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView
 host axes: target PageType	List	NOT MEASURED no cell opens a List link from such a host
-retype: page type	Document	neighbor cell sell_then_ship_twice, one local BC run
-retype: same value typed again	yes	neighbor cell BlankHost_SameValueAfterPartRead, one local BC run
+retype: page type	Document	corpus-pr3246:"RPM Create Retype"/TypedTwice_NoBlankRow
+retype: same value typed again	yes	corpus-pr3246:"RPM Create Retype"/TypedAgainAfterPartRead
