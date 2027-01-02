@@ -252,6 +252,8 @@ pub struct InprocSession {
     next: u64,
     /// One `TimeZoneInfo` object per id (upper-cased key), as .NET caches them (reference equality is observable).
     zones: HashMap<String, Cell>,
+    /// The id asked for each zone that lives in the sidecar, by its handle there, until it is released.
+    remote_zone_ids: HashMap<u64, String>,
     /// The canonical sidecar `Regex` per constructor key (`regex::key`), made by the first construction that succeeded.
     regexes: HashMap<String, u64>,
     /// The walk the VM permitted for the next call (`DotNetSession::permit_walk`): passed to `inner` right before that call
@@ -276,7 +278,7 @@ fn offset_of(clock: i64, offset: i64) -> Option<Local> {
 
 type Reply = Result<DotNetReply, DotNetFailure>;
 
-fn net_type(name: &str) -> DotNetType {
+pub(crate) fn net_type(name: &str) -> DotNetType {
     DotNetType {
         assembly: "netstandard".into(),
         culture: Some("neutral".into()),
@@ -307,7 +309,7 @@ fn newline() -> &'static str {
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-fn to_base64(b: &[u8]) -> String {
+pub(crate) fn to_base64(b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
         let n =
@@ -389,6 +391,7 @@ impl InprocSession {
             locals: HashMap::new(),
             next: LOCAL_BASE,
             zones: HashMap::new(),
+            remote_zone_ids: HashMap::new(),
             regexes: HashMap::new(),
             walk: None,
         }
@@ -706,6 +709,9 @@ impl InprocSession {
                 self.inner.stream_write(r, w)?;
             }
         }
+        if let Local::Zone { id, .. } = &*cell.borrow() {
+            self.remote_zone_ids.insert(r, id.clone());
+        }
         *cell.borrow_mut() = Local::Forward(r);
         Ok(r)
     }
@@ -790,6 +796,17 @@ impl DotNetSession for InprocSession {
         self.local(handle)
             .is_some_and(|c| matches!(&*c.borrow(), Local::Zone { id, .. } if id.eq_ignore_ascii_case("UTC")))
     }
+    fn zone_id(&self, handle: DotNetHandle) -> Option<String> {
+        let remote = match self.local(handle) {
+            Some(cell) => match &*cell.borrow() {
+                Local::Zone { id, .. } => return Some(id.clone()),
+                Local::Forward(r) => *r,
+                _ => return None,
+            },
+            None => handle,
+        };
+        self.remote_zone_ids.get(&remote).cloned()
+    }
     fn construct(&mut self, ty: &DotNetType, args: Vec<DotNetArg>) -> Reply {
         self.walk = None;
         if ty.name == "System.Text.StringBuilder" {
@@ -838,8 +855,29 @@ impl DotNetSession for InprocSession {
             None => self.target_out(target)?,
         };
         let args = self.args_out(args)?;
+        // A zone the sidecar looks up for us: keep the id it was asked for (`zone_id`).
+        let zone = match args.as_slice() {
+            [
+                DotNetArg {
+                    value: DotNetValue::Str(id),
+                    ..
+                },
+            ] if is_static(&target, "System.TimeZoneInfo") && member == "FindSystemTimeZoneById" => Some(id.clone()),
+            _ => None,
+        };
         self.inner.permit_walk(walk);
-        self.inner.invoke(target, member, args)
+        let reply = self.inner.invoke(target, member, args);
+        if let (
+            Some(id),
+            Ok(DotNetReply {
+                value: DotNetValue::Handle { handle, .. },
+                ..
+            }),
+        ) = (zone, &reply)
+        {
+            self.remote_zone_ids.insert(*handle, id);
+        }
+        reply
     }
 
     fn invoke_generic(
@@ -894,6 +932,18 @@ impl DotNetSession for InprocSession {
         self.inner.stream_read(h, max)
     }
 
+    fn array_write(&mut self, handle: DotNetHandle, at: usize, bytes: &[u8]) -> Result<(), DotNetFailure> {
+        if let Some(cell) = self.local(handle)
+            && let Local::Bytes(array) = &mut *cell.borrow_mut()
+            && let Some(slot) = at.checked_add(bytes.len()).and_then(|end| array.get_mut(at..end))
+        {
+            slot.copy_from_slice(bytes);
+            return Ok(());
+        }
+        let h = self.remote_of(handle)?;
+        self.inner.array_write(h, at, bytes)
+    }
+
     /// No stand-in changes the culture: the sidecar's answer.
     fn formatting_at_start(&mut self) -> bool {
         self.inner.formatting_at_start()
@@ -915,6 +965,9 @@ impl DotNetSession for InprocSession {
             }
         }
         if !remote.is_empty() {
+            for h in &remote {
+                self.remote_zone_ids.remove(h);
+            }
             self.inner.release(&remote);
         }
     }
@@ -1298,6 +1351,26 @@ mod tests {
             ],
             "{seen:?}"
         );
+    }
+
+    /// `array_write` reaches the array itself: every handle on it sees the bytes.
+    #[test]
+    fn array_write_changes_an_array_made_here_without_the_sidecar() {
+        let (mut s, seen) = answering();
+        let four = vec![arg(DotNetValue::Str(to_base64(&[1, 2, 3, 4])))];
+        let made = s.invoke(
+            DotNetTarget::Static(net_type("System.Convert")),
+            "FromBase64String",
+            four,
+        );
+        let array = handle_of(made);
+        s.array_write(array, 1, &[8, 9]).unwrap();
+        let value = DotNetValue::Handle {
+            handle: array,
+            ty: "System.Byte[]".into(),
+        };
+        assert_eq!(s.local_bytes(&value), Some(vec![1, 8, 9, 4]));
+        assert!(seen.lock().unwrap().is_empty(), "forwarded: {:?}", seen.lock().unwrap());
     }
 
     fn answering() -> (InprocSession, Arc<Mutex<Vec<String>>>) {

@@ -159,6 +159,9 @@ pub(super) enum PartCells {
     QuietLogCard,
     /// The same without OnAfterGetCurrRecord (page 91164 over 91162).
     QuietLogPlainCard,
+    /// The plain card over the temporary part (page 91144 over 91143): the GoToRecord that walks to a later row and its
+    /// repeat (`goto_walk_reads_parts`).
+    CurrRecCard,
 }
 
 /// A measured cell's pages: the host's lines, the part's lines, the lines of the part procedures the host calls (with what
@@ -237,6 +240,7 @@ fn cell_shapes(cells: PartCells) -> Vec<Shape> {
                 reporter,
             ]
         }
+        PartCells::CurrRecCard => vec![Shape::new(&CARD, &TEMPORARY_PART, refill(UPDATE_FALSE))],
         PartCells::LogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(UPDATE_FALSE))],
         PartCells::LogPlainCard => vec![Shape::new(&LOG_CARD[..11], &TEMPORARY_PART, logs(UPDATE_FALSE))],
         PartCells::QuietLogCard => vec![Shape::new(&LOG_CARD, &TEMPORARY_PART, logs(NO_UPDATE))],

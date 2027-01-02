@@ -10,6 +10,7 @@ impl Session {
     /// is parsed by its characters (the area before the first comma decides the resolver and the event), and the characters
     /// of rendered content are not known; table A3 of ADR-040 amendment 2026-11-12 has no CaptionClass row (loss mode L22).
     pub(crate) fn refuse_rendered_caption_class(v: &Value) -> Result<(), Signal> {
+        al_builtins::placeholder_output::size_read(v, "a CaptionClass text")?;
         match v {
             Value::Text(t) | Value::Code(t) if t.has_marker() && al_builtins::rendered_text::holds(t.audited_str()) => {
                 Err(al_builtins::rendered_text::refusal(
@@ -367,13 +368,11 @@ impl Session {
 
     /// The one entry of every page path that translates the caption class `text`: [`Session::caption_class_translate_refusal`],
     /// then, while a subscriber is listed but cannot run (a Manual one not bound), the text and language are recorded as a
-    /// `CaptionClassTranslate` statement records them (`note_caption_class_translated`), so a statement of the same text after a
+    /// `CaptionClassTranslate` statement records them (`note_for_caption_subscriber`), so a statement of the same text after a
     /// bind answers as after a first statement (refused: whether BC raises the event again is not pinned).
     pub(crate) fn refuse_caption_class_translate(&mut self, text: &str) -> Result<(), Signal> {
         self.caption_class_translate_refusal()?;
-        if !text.is_empty() && self.ui_helper_caption_subscriber_listed() {
-            self.note_caption_class_translated(text);
-        }
+        self.note_for_caption_subscriber(text);
         Ok(())
     }
 

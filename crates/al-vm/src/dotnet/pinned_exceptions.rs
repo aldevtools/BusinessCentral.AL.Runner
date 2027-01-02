@@ -122,7 +122,57 @@ pub(super) fn signal(
             );
         }
     }
+    rsa_key_xml(kind, clr_type, member, values, e)?;
     zip_archive(kind, clr_type, member, e)
+}
+
+/// .NET's two messages for a missing element (corpus PR 2774, the `*_ModulusMissing` and `*_ExponentMissing` cells).
+const RSA_KEY_ELEMENT_MISSING: [&str; 2] = [
+    "Input string does not contain a valid encoding of the 'RSA' 'Modulus' parameter.",
+    "Input string does not contain a valid encoding of the 'RSA' 'Exponent' parameter.",
+];
+
+/// `FromXmlString` of an RSA key that does not parse (corpus PR 2774, codeunit "NET RSA Key Xml Tests", assumption
+/// `dotnet-rsa-key-xml-error`): XML that cannot be read, a key without `Modulus` or `Exponent`, a part that is not Base64.
+/// The text holds `FromXmlString` whatever letter case AL writes (corpus PR 2802, codeunit "LT Rsa FromXml Member Case").
+/// An error of the crypto library itself (another exception type, or a `CryptographicException` of another kind) stays refused.
+fn rsa_key_xml(
+    kind: MemberKind,
+    clr_type: &str,
+    member: &str,
+    values: &[Value],
+    e: &DotNetException,
+) -> Result<(), Signal> {
+    let rsa = [
+        "System.Security.Cryptography.RSAWrapper",
+        "System.Security.Cryptography.RSACryptoServiceProvider",
+    ];
+    if kind != MemberKind::Call
+        || !rsa.iter().any(|c| clr_type.eq_ignore_ascii_case(c))
+        || !member.eq_ignore_ascii_case("FromXmlString")
+        || values.len() != 1
+    {
+        return Ok(());
+    }
+    let code = match e.clr_type.as_str() {
+        "System.FormatException" => "DotNetInvoke:Format",
+        // The XML reader's own error is the inner exception.
+        "System.Security.Cryptography.CryptographicException"
+            if e.inner.first().is_some_and(|(t, _)| t == "System.Xml.XmlException")
+                || RSA_KEY_ELEMENT_MISSING.contains(&e.message.as_str()) =>
+        {
+            "DotNetInvoke:Cryptographic"
+        }
+        _ => return Ok(()),
+    };
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetRsaKeyXmlError);
+    al_builtins::native::raise(
+        format!(
+            "A call to {clr_type}.FromXmlString failed with this message: {}",
+            e.message
+        ),
+        code,
+    )
 }
 
 /// System.IO.Compression.ZipArchive in Create mode (corpus:"LT Y44 Zip Create Mode", corpus PR

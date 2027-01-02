@@ -184,6 +184,8 @@ impl MemStore {
             counter: _,
             written_stamps: _,
             committed_written_stamps: _,
+            // What the rows rest on: a baseline carries it beside the rows (al-vm `Baseline::marked_tables`).
+            row_marks: _,
             // The hidden mark of the next write (`row_writes.rs`): `None` at rest.
             next_row_write: _,
             // A DeleteAll without filters is a write of its table: the callers read the marks (`committed_marks`,
@@ -204,14 +206,14 @@ impl MemStore {
             restored_log: _,
             unknown_cols: _,
             accent_cols: _,
-            ae_cols: _,
             collation_verdicts: _,
-            fold_indexes: _,
             modify_runs: _,
             watch: _,
             counts: _,
             database: _,
             connection: _,
+            // `asked_since` is compared with a moment a record remembers, and a record that remembers one is not imaged.
+            asked: _,
         } = self;
         committed_copies.iter().eq(base.committed_copies.iter())
             && committed_dropped_backed_companies

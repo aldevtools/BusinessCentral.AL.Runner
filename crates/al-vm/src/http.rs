@@ -136,9 +136,12 @@ impl Session {
                 request_type: self.http_request_type(&request.method)?,
             }))),
         );
+        let measured = al_version::http_handler_response_measured(self.engine.target.as_ref());
         let resp = Value::Library(
             "TestHttpResponseMessage".into(),
-            Rc::new(RefCell::new(LibraryValue::TestHttpResponse(fresh_test_response()))),
+            Rc::new(RefCell::new(LibraryValue::TestHttpResponse(fresh_test_response(
+                measured,
+            )))),
         );
         let Some((answer, resp)) = self.dispatch_http_handler(req, resp)? else {
             return unsupported("the [HttpClientHandler] went away");
@@ -179,7 +182,7 @@ impl Session {
         match resp {
             Value::Library(_, cell) => match &*cell.borrow() {
                 LibraryValue::TestHttpResponse(s) => with_reason_phrase(s.clone()),
-                LibraryValue::Empty => Ok(fresh_test_response()),
+                LibraryValue::Empty => Ok(fresh_test_response(measured)),
                 _ => unsupported("an [HttpClientHandler] left something else than a TestHttpResponseMessage"),
             },
             _ => unsupported("an [HttpClientHandler] left something else than a TestHttpResponseMessage"),
@@ -202,7 +205,8 @@ pub(crate) fn real_request(url: &str) -> Result<TestHttpResponseState, Signal> {
 
 /// The state of a request no handler answered that ends as `failed`.
 pub(crate) fn failed_response(failed: FailedRequest) -> TestHttpResponseState {
-    let mut state = fresh_test_response();
+    // `answer_failed` builds the response the caller sees; this content is never read.
+    let mut state = fresh_test_response(true);
     state.failed = Some(failed);
     state
 }

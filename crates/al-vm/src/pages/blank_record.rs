@@ -8,7 +8,7 @@
 //!   (OnNewRecord raised `Dialog`, the open returned ok, the error is the last error).
 //! - `facts`, `LANDINGS`: how often BC runs the landing for a page; `main_runs`: what main ran, so a shape no cell measured
 //!   keeps main's count (`measured`).
-use super::open::{Landing, RepeaterLine};
+use super::open::{Landing, RepeaterLine, StampXRec};
 use super::*;
 
 /// What a page shows when its view holds no row.
@@ -112,7 +112,12 @@ impl Session {
         };
         let main = main_runs(&f, cause);
         let measured = self.blank_row_measured(st);
-        let served = bc_runs(&f).filter(|bc| *bc == main || measured);
+        let bc = bc_runs(&f);
+        // A list-like page without the new-row line lands once on BC, its filters read by `blank_record_filters.rs` (the open
+        // for edit only: BC leaves the record blank after a test filter).
+        let list_edit = f.mode == PageMode::Edit && matches!(f.kind, Kind::List | Kind::ListPlus | Kind::Worksheet);
+        let filtered = cause == Cause::Open && list_edit && bc == Some(1) && self.lands_by_filters(st, measured);
+        let served = bc.filter(|bc| *bc == main || measured || filtered);
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
         if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
@@ -121,10 +126,15 @@ impl Session {
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
+        let held = if filtered {
+            self.land_filtered_record(st, measured, main == 1 || measured)?
+        } else {
+            self.land_blank_record(st, cause, served.is_some() && measured)?
+        };
         if runs == 1 || held {
-            st.borrow_mut()
-                .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
+            let mut s = st.borrow_mut();
+            s.set_no_row(if held { NoRow::Held } else { NoRow::Blank });
+            s.set_blank_go_to_key_no(!held && list_edit && bc == Some(1) && (measured || filtered));
         } else {
             self.second_new_line_landing(st)?;
         }
@@ -215,6 +225,11 @@ impl Session {
     /// (BRY *_HandedFilter*Blank), and not a page that declares OnFindRecord under RunModal (BC reads OnFindRecord twice there,
     /// BRY CFind/LFind/WFind/XFind_PageRunModal_EmptyView_Quiet_First; the runner's landing reads it once).
     pub(super) fn blank_row_measured(&self, st: &St) -> bool {
+        self.blank_row_shape(st, |f| f.ty == RtType::Integer)
+    }
+
+    /// The page facts of the blank-record gates, with `ty` deciding which filtered fields they hold.
+    pub(super) fn blank_row_shape(&self, st: &St, ty: impl Fn(&ir::Field) -> bool) -> bool {
         let engine = self.engine();
         let part_free = st.borrow().parts.is_empty()
             && !page_of(&engine, st)
@@ -224,17 +239,13 @@ impl Session {
         let modal_find = st.borrow().modal && self.declares_or_ext_declares(st, "onfindrecord");
         let rec = self.page_rec(st);
         let rec = rec.borrow();
-        let table = engine.program.objects[rec.table as usize]
-            .id
-            .and_then(|id| self.table_def(id));
+        let table = engine.program.objects[rec.table as usize].table.as_ref();
         part_free
             && !modal_find
-            && rec.filters.iter().all(|f| {
-                table
-                    .as_ref()
-                    .and_then(|t| t.fields.get(f.field))
-                    .is_some_and(|d| d.ty == RtType::Integer)
-            })
+            && rec
+                .filters
+                .iter()
+                .all(|f| table.and_then(|t| t.fields.get(f.field)).is_some_and(&ty))
     }
 
     /// One landing of the blank record: OnFindRecord's record re-initialized, OnNewRecord and its followers. `true`: OnNewRecord
@@ -242,7 +253,7 @@ impl Session {
     /// facts are measured); every other error keeps main's refusal.
     fn land_blank_record(&mut self, st: &St, cause: Cause, serve: bool) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        match self.land_on_new_line_staged(st, false) {
+        match self.land_on_new_line_staged(st, StampXRec::OfPage) {
             Ok(Landing::Done) => Ok(false),
             Ok(Landing::NewRecordFailed(e)) => self.hold_or_abort(st, cause, serve, e),
             Ok(Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
@@ -292,7 +303,14 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordFirstAfterPageCode);
                 Ok(None)
             }
-            (false, None) => Ok(Some(false)),
+            (false, None) => {
+                // A list only `blank_record_filters.rs` landed: main found a row stored since the open (corpus PR 3217
+                // NoTriggerPageFirstAfterLaterRow).
+                if main_runs(&f, Cause::Open) == 0 && !self.blank_row_measured(st) && self.view_row_count(st)? > 0 {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordKeyFilter);
+                }
+                Ok(Some(false))
+            }
             (true, Some(false)) => {
                 self.land_over_empty_view(st, Cause::First)?;
                 Ok(Some(false))
@@ -302,7 +320,7 @@ impl Session {
     }
 
     /// The landing runs code a test can see: a trigger of the page or of an extension, or a subscriber of its events.
-    fn landing_dispatches_a_body(&self, st: &St) -> bool {
+    pub(super) fn landing_dispatches_a_body(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page = page_of(&engine, st);

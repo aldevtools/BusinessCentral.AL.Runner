@@ -811,12 +811,7 @@ impl Session {
         let (host_rec, part_rec) = (self.page_rec(st), self.page_rec(part));
         let key = self.table(&host_rec)?.keys[0].clone();
         let (h, p) = (host_rec.borrow(), part_rec.borrow());
-        Ok(h.table == p.table
-            && !p.temporary
-            && !p.marked_only
-            && p.filters
-                .iter()
-                .all(|f| f.group == super::parts::LINK_GROUP && key.contains(&f.field)))
+        Ok(h.table == p.table && !p.temporary && !p.marked_only && self.filtered_by_link_on(part, &key))
     }
 
     /// Whether every subscriber to an event of table object `table` is a manual one with no instance bound now (the probe's
@@ -1327,7 +1322,7 @@ impl Session {
         let (true, Some(TestCall::Write(idx))) = (begins, call) else {
             return Ok(());
         };
-        let view = self.page_rec(&root).borrow().clone();
+        let view = self.page_rec(&root).borrow().working_copy();
         root.borrow_mut().coded_typed_view = Some(Box::new(view));
         let relation = page_of(&self.engine(), &root)
             .controls
@@ -1827,7 +1822,7 @@ impl Session {
     /// table, Rec as stored and Rec's view as they were; otherwise not measured, and refused.
     pub(super) fn coded_refresh(&mut self, st: &St, without_curr: bool, without_parts: bool) -> Result<(), Signal> {
         let rows = self.coded_rows(st)?;
-        let view = self.page_rec(st).borrow().clone();
+        let view = self.page_rec(st).borrow().working_copy();
         let primary_key = {
             let rec = self.page_rec(st);
             let r = rec.borrow();
@@ -1884,7 +1879,7 @@ impl Session {
     /// Every stored row of the table of the page's record, in the primary key: what the code between the save and the update
     /// must leave as it is on the page with code (`SavedView::rows`). `None` past 1000 rows.
     pub(super) fn coded_rows(&mut self, st: &St) -> Result<Option<Vec<Vec<Value>>>, Signal> {
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         {
             let mut p = probe.borrow_mut();
             p.filters.clear();

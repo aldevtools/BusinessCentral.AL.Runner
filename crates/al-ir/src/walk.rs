@@ -193,6 +193,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         namespace: _,
         // The id of the extended object, not a position.
         extends_id: _,
+        extends_app: _,
         layouts: _,
         modified_fields: _,
     } = o;
@@ -314,6 +315,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -329,6 +331,10 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         match publisher {
             PublisherRef::NotSubscriber | PublisherRef::Unread | PublisherRef::NotVisible => {}
             PublisherRef::Only(o) => object32(v, o),
+            PublisherRef::ByConstant { object, by_name } => {
+                object32(v, object);
+                by_name.iter_mut().for_each(|o| object32(v, o));
+            }
             PublisherRef::Picked { object, twins } | PublisherRef::PickedAssumed { object, twins } => {
                 object32(v, object);
                 twins.iter_mut().for_each(|t| object32(v, t));
@@ -594,6 +600,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,
@@ -618,11 +628,12 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
                 walk_expr(a, v);
             }
         }
-        Expr::BaseInstance
-        | Expr::ThisInstance
-        | Expr::Refused(_)
-        | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. } => {}
+        Expr::ControlAddInCall { args, .. } => {
+            for a in args {
+                walk_expr(a, v);
+            }
+        }
+        Expr::BaseInstance | Expr::ThisInstance | Expr::Refused(_) | Expr::Fail { .. } => {}
     }
 }
 
@@ -715,13 +726,16 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         on_lookup,
         caption_class,
         caption_class_refusal: _,
-        caption_modified: _,
+        caption_set_by: _,
+        option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
+        relation_by_text,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -752,7 +766,12 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+        .chain(relation_by_text.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,
@@ -833,8 +852,11 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
     match value {
         CalcValue::Const(c) => walk_const(c, v),
         // Positions in the table being calculated.
-        CalcValue::Field(f) | CalcValue::UpperLimit(f) | CalcValue::FieldFilter(f) => fld(v, f, TableOf::Own),
-        CalcValue::Filter(_) => {}
+        CalcValue::Field(f)
+        | CalcValue::UpperLimit(f)
+        | CalcValue::FieldFilter(f)
+        | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
+        CalcValue::Filter(_) | CalcValue::QuotedFilter(_) => {}
     }
 }
 
@@ -851,6 +873,7 @@ fn walk_page<V: RefVisitor>(p: &mut Page, v: &mut V) {
         big_integer_expressions: _,
         restricted_refusals: _,
         dropped_parts: _,
+        user_controls: _,
     } = p;
     // The page each part shows, before the walk renumbers it (a `Provider` link reads the row of
     // another part).
@@ -941,6 +964,8 @@ fn walk_control<V: RefVisitor>(
         run_object,
         action_ref: _,
         prop_texts: _,
+        client_xor: _,
+        moved: _,
         var_field,
         var_slot: _,
         array_element_field,
@@ -1045,6 +1070,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             table,
             parent: _,
             left_outer: _,
+            inner_by_column_filter: _,
             right_outer: _,
             link,
             link_items,
@@ -1077,6 +1103,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             ty,
             static_filter,
             flow_below_join: _,
+            flow_table_filtered: _,
             properties: _,
         } = c;
         field_opt(v, field, TableOf::object(tables.get(*item).copied().flatten()));
@@ -1119,7 +1146,11 @@ fn walk_xmlport<V: RefVisitor>(x: &mut XmlPort, v: &mut V) {
         import_unsupported: _,
         assumes: _,
         request_page: _,
+        without_rule,
     } = x;
+    if let Some(port) = without_rule {
+        walk_xmlport(port, v);
+    }
     let tables: Vec<Option<usize>> = nodes.iter().map(|n| n.table).collect();
     for n in nodes {
         let XmlNode {
@@ -1207,6 +1238,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         unsupported: _,
         field,
         item_field,
+        writes_member_name: _,
         include_caption: _,
         stated_properties: _,
         caption_table,
@@ -1216,6 +1248,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,
@@ -1249,9 +1282,11 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         request_rec_routines: _,
         request_page_ok_only: _,
         request_page_ext_triggers: _,
+        request_page_ext_silent: _,
         request_page_trace_tables,
         request_page_assumes: _,
         bare_processing_only: _,
+        empty_request_page_only: _,
         output: _,
         unsupported: _,
         extension_order: _,
@@ -1266,12 +1301,15 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         layout: _,
         labels: _,
         dataset_unsupported: _,
+        unserved_label: _,
         layout_file_missing: _,
         rendering_layouts: _,
         default_rendering_layout: _,
         default_layout_kind: _,
         layout_properties: _,
         extension_layouts: _,
+        preview_visible: _,
+        preview_hidden: _,
     } = r;
     let tables: Vec<Option<usize>> = items.iter().map(|i| i.table).collect();
     for i in items {
@@ -1293,6 +1331,7 @@ fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
         base,
         on_pre: _,
         on_post: _,
+        on_pre_rendering: _,
         aliases,
         modifies,
         added,

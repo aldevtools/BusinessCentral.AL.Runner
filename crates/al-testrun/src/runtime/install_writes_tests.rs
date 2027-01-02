@@ -82,7 +82,7 @@ fn a_recordref_on_a_run_time_table_id_flags_every_table() {
     );
 }
 
-// A RecordRef opened on a constant table id names its table (main's resolution, `baseline::tables_changed_or_loaded`): only
+// A RecordRef opened on a constant table id names its table (main's resolution, `write_reach::tables_changed_or_loaded`): only
 // that table is flagged.
 #[test]
 fn a_recordref_on_a_constant_table_id_flags_only_its_table() {

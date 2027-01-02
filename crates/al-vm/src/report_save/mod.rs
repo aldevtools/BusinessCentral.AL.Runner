@@ -31,8 +31,10 @@ mod cells_decl;
 mod cells_items;
 mod cells_platform_first;
 mod cells_rgba_trees;
+pub(crate) mod document_ready;
 mod errors;
 mod events;
+pub(crate) use events::{ReadySeen, Since};
 mod fact_report;
 mod fact_run;
 mod fact_selection;
@@ -57,7 +59,9 @@ use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
 pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
-pub(crate) use facts::{AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
+pub(crate) use facts::{
+    AnswerForm, Call, DataItems, Decl, Declares, Extensions, Facts, Kind, Selection, Stored, Target,
+};
 
 /// A save that runs: its facts, to look up again after the run.
 #[derive(Clone, Debug)]
@@ -65,12 +69,14 @@ pub(crate) struct Plan {
     facts: Facts,
     /// The layout a temporary selection named.
     selected: Option<Arc<str>>,
+    /// `fact_selection::SelectionFacts::row_kind`.
+    row_kind: Option<Arc<str>>,
     /// The data items of a run that writes no dataset row, when they differ (`fact_report::ReportFacts::empty_tree`).
     empty_tree: Option<DataItems>,
     /// The `events` of the rows the run can end in, and the bindings when the
     /// save was checked: a bind during the run is checked again where BC raises the events (`Session::save_after_run`).
     events: Vec<Events>,
-    at: BoundAt,
+    since: events::Since,
 }
 
 impl Plan {
@@ -82,6 +88,22 @@ impl Plan {
     pub(crate) fn format(&self) -> Format {
         self.facts.format
     }
+
+    /// The selection this save read by raising SelectReportLayoutCode, with the row's layout kind; `None`: it raised nothing.
+    pub(crate) fn read_selection(&self) -> Option<(Selection, Option<&str>)> {
+        let f = &self.facts;
+        reaches_selection(f.processing_only, f.custom, f.company_build).then(|| (f.selection, self.row_kind()))
+    }
+
+    /// The layout kind the one row of the report selects (`fact_selection::SelectionFacts::row_kind`).
+    pub(crate) fn row_kind(&self) -> Option<&str> {
+        self.row_kind.as_deref()
+    }
+}
+
+/// Whether the plan of a save reaches the layout selection, where SelectReportLayoutCode is raised (`fact_selection`).
+fn reaches_selection(processing_only: bool, custom: bool, company_build: bool) -> bool {
+    !processing_only && !custom && !company_build
 }
 
 /// What a save does before the run.
@@ -156,9 +178,24 @@ impl Session {
     ) -> Result<Plan, Signal> {
         let r = fact_report::report_facts(&self.engine.program, schema);
         let target = target_fact(target);
-        // A save that reaches the layout selection raises SelectReportLayoutCode (`fact_selection`).
-        let reaches = !r.processing_only && !custom && !self.company_build;
+        let reaches = reaches_selection(r.processing_only, custom, self.company_build);
         let sel = self.selection_fact(schema, reaches.then_some(r.declares))?;
+        // A row naming a Word or RDLC layout on a report whose default layout is Excel: Pdf and Word render the row's layout.
+        let row_on_excel = matches!(format, Format::Pdf | Format::Word)
+            && target == Target::Stream
+            && matches!(call, Call::StaticPlain | Call::Other)
+            && answer == AnswerForm::Used
+            && r.kind == Kind::Excel
+            && r.extensions == Extensions::None
+            && r.declares == Declares::Other
+            && reaches
+            && sel.selection == Selection::OtherKind
+            && matches!(sel.row_kind.as_deref(), Some("word" | "rdlc"));
+        let (selection, stored) = if row_on_excel {
+            (Selection::RowOnExcel, Stored::None)
+        } else {
+            (sel.selection, sel.stored)
+        };
         let facts = Facts {
             format,
             target,
@@ -176,11 +213,12 @@ impl Session {
             sole_layout: r.sole_layout,
             own_layout: r.own_layout,
             init_triggers: r.init_triggers,
+            stated_tree: r.stated_tree,
             custom,
             company_build: self.company_build,
             listed: self.output_is_ignored(schema),
-            selection: sel.selection,
-            stored: sel.stored,
+            selection,
+            stored,
             named: None,
             rows: None,
             dataset_rgba: None,
@@ -188,9 +226,10 @@ impl Session {
         Ok(Plan {
             facts,
             selected: sel.selected,
+            row_kind: sel.row_kind,
             empty_tree: r.empty_tree,
             events: Vec::new(),
-            at: self.bound_at(),
+            since: self.since(self.bound_at(), sel.held),
         })
     }
 
@@ -208,7 +247,7 @@ impl Session {
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
             lookup::Before::Answer(row) => {
-                self.check_events(schema, &facts, row.events, plan.at)?;
+                self.check_events(schema, &facts, row.events, plan.since)?;
                 mark(row);
                 match row.answer {
                     Answer::False(e) => Ok(BeforeRun::False(Box::new(errors::error_of(
@@ -224,7 +263,7 @@ impl Session {
             }
             lookup::Before::Run(all) => {
                 for row in &all {
-                    self.check_events(schema, &facts, row.events, plan.at)?;
+                    self.check_render_events(schema, &facts, row.events, plan.since)?;
                 }
                 plan.events = all.iter().map(|row| row.events).collect();
                 refuse_unmeasured_data_items_before_false(&all, &facts, schema, &self.engine.tables)?;
@@ -287,10 +326,8 @@ impl Session {
         rows: usize,
     ) -> Result<AfterRun, Signal> {
         // A subscriber bound inside a report trigger (the first check ran before the run) is seen where BC raises the events.
-        if self.bound_at() != plan.at {
-            for events in &plan.events {
-                self.check_events(schema, &plan.facts, *events, plan.at)?;
-            }
+        if self.bound_at() != plan.since.at {
+            self.check_plan_events(schema, plan)?;
         }
         let facts = self.after_run_facts(plan, schema, dataset, rows)?;
         let row = lookup::after_run(&cells::CELLS, &facts)
@@ -302,7 +339,9 @@ impl Session {
             Answer::Placeholder(renders) => Ok(AfterRun::Write {
                 renders,
                 selected: plan.selected.clone(),
-                rgba: if row.rgba {
+                rgba: if let Some(a) = row.rgba_awaits {
+                    al_builtins::rendered_text::RgbaReplace::Awaiting(a)
+                } else if row.rgba {
                     al_builtins::rendered_text::RgbaReplace::Measured
                 } else {
                     al_builtins::rendered_text::RgbaReplace::NotMeasured(lookup::rgba_reason(&cells::CELLS, &facts))
@@ -310,7 +349,7 @@ impl Session {
                 html_cell: html_cell::is_hash_cell(&facts) && plan.selected.is_none(),
             }),
             Answer::Empty if used => {
-                self.last_error = empty();
+                self.replace_last_error(empty());
                 Ok(AfterRun::Answer(false))
             }
             Answer::Empty => Err(Signal::Error(Box::new(empty()))),
@@ -321,7 +360,7 @@ impl Session {
                 if !used {
                     return Err(Signal::Error(Box::new(error)));
                 }
-                self.last_error = error;
+                self.replace_last_error(error);
                 Ok(AfterRun::Answer(false))
             }
             Answer::Refuse(why) => Err(Signal::unsupported(format!("{}, {why}", what(&facts, schema)))),
@@ -329,14 +368,62 @@ impl Session {
         }
     }
 
-    fn check_events(&self, schema: &Schema, facts: &Facts, events: Events, at: BoundAt) -> Result<(), Signal> {
+    /// Keeps the plan of a save that renders (`output`) on the dataset of its run.
+    pub(crate) fn keep_render_plan(&mut self, output: Option<&SaveOutput>) {
+        if let (Some(SaveOutput::Rendered(plan)), Some(dataset)) = (output, &mut self.report.dataset) {
+            dataset.plan = Some(plan.clone());
+        }
+    }
+
+    /// The checks of the events of a save that renders, as [`Session::save_before_run`] made them, against what is there
+    /// now or was since the save started.
+    fn check_plan_events(&self, schema: &Schema, plan: &Plan) -> Result<(), Signal> {
+        for events in &plan.events {
+            self.check_render_events(schema, &plan.facts, *events, plan.since)?;
+        }
+        Ok(())
+    }
+
+    /// The end of a save's render, however it ends: state ReportManagement's subscribers would read and no cell measures,
+    /// there at any moment since the start, refuses the save. A save that makes no document has no plan.
+    pub(crate) fn refuse_state_at_end_of_save(&self, schema: &Schema) -> Result<(), Signal> {
+        let Some(plan) = self.report.dataset.as_ref().and_then(|d| d.plan.as_deref()) else {
+            return Ok(());
+        };
+        if self.report_management_state_unmeasured(schema, plan.since)? {
+            self.check_plan_events(schema, plan)?;
+        }
+        Ok(())
+    }
+
+    /// [`Session::check_events`] for a save that goes on to its render: the event `document_ready` raises is no reason.
+    fn check_render_events(
+        &self,
+        schema: &Schema,
+        facts: &Facts,
+        events: Events,
+        since: events::Since,
+    ) -> Result<(), Signal> {
+        match events {
+            Events::NotRaised([]) if document_ready::renders_a_document(facts) => {
+                if self.after_document_ready_is_seen(since.at) {
+                    use al_builtins::assumptions::{Assumption, assume};
+                    assume(Assumption::ReportDocumentReadyEvent);
+                }
+                self.check_events(schema, facts, Events::NotRaised(&[document_ready::SERVED]), since)
+            }
+            _ => self.check_events(schema, facts, events, since),
+        }
+    }
+
+    fn check_events(&self, schema: &Schema, facts: &Facts, events: Events, since: events::Since) -> Result<(), Signal> {
         match events {
             Events::NotRaised(except) => self.refuse_layout_event_subscribers(
                 schema,
                 &format!("Report.SaveAs as {}", facts.format.name()),
                 except,
                 self.report_management_object(),
-                at,
+                since,
             ),
             Events::NotChecked => Ok(()),
         }
@@ -364,14 +451,19 @@ impl Session {
 
     /// Refuses a Run, RunModal or Execute of a report that renders while a subscriber the test can see listens to a layout
     /// event other than SubstituteReport.
-    pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_layout_event_subscribers(schema, "a run", &["substitutereport"], None, at)
+    pub(crate) fn refuse_run_layout_subscribers(&self, schema: &Schema, since: Since) -> Result<(), Signal> {
+        let except: &[&str] = if self.run_makes_a_document(schema) {
+            &["substitutereport", document_ready::SERVED]
+        } else {
+            &["substitutereport"]
+        };
+        self.refuse_layout_event_subscribers(schema, "a run", except, None, since)
     }
 
     /// [`Session::refuse_run_layout_subscribers`], and while a layout selection may pick another layout than an RDLC or Word
     /// layout of the report (`report_placeholder::run`; it joins the table in round 3).
     pub(crate) fn refuse_run_layout_events(&mut self, schema: &Schema, at: BoundAt) -> Result<(), Signal> {
-        self.refuse_run_layout_subscribers(schema, at)?;
+        self.refuse_run_layout_subscribers(schema, self.since(at, false))?;
         let selection = self.selection_fact(schema, None)?.selection;
         if matches!(selection, Selection::None | Selection::SameKind | Selection::OtherKind) {
             return Ok(());
@@ -392,7 +484,7 @@ fn refuse_unmeasured_data_items_before_false(
     rows: &[&Cell],
     facts: &Facts,
     schema: &Schema,
-    tables: &[Option<std::sync::Arc<al_data::TableDef>>],
+    tables: &crate::tables::Tables,
 ) -> Result<(), Signal> {
     let Some(row) = rows.iter().find(|c| matches!(c.answer, Answer::FalseAfterRun(_))) else {
         return Ok(());

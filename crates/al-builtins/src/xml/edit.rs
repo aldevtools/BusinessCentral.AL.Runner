@@ -2,8 +2,21 @@
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, format_value};
+use crate::library_kind::LibraryKind;
+use crate::native::format_fns::format_fail;
 use crate::refusal::keys;
 use crate::refuse;
+use std::borrow::Cow;
+
+/// Standard format 9 reads no language, region or member name.
+struct Invariant;
+
+impl FormatCtx for Invariant {
+    fn enum_name(&self, _: u32, _: i32) -> String {
+        String::new()
+    }
+}
 
 /// Nodes from `Content: Any*` arguments; a node that already has a parent is copied.
 pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
@@ -19,13 +32,12 @@ pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
             Value::Library(_, h) if is_xml(h) => h.clone(),
             // Text is accepted as content and becomes a text node
             // (corpus:"Probe Xml Contracts"/XmlElement_Add_Text_IsAccepted_AndAdjacentTextsMerge).
-            // The XML tree holds Rust strings: half of a surrogate pair cannot be kept in it (ADR-068). BC raises on
-            // WriteTo of such a text (corpus:"LT XmT Doc ReadWrite"/WriteTo_Char_Not_Allowed_In_Xml); what its other readers give is not pinned.
+            // Measured as the content of `XmlElement.Create(Name, '', Text)` only (`lone_halves::text_content`).
             Value::Text(t) | Value::Code(t) if t.has_lone() => {
                 return unsupported("a text with half of a surrogate pair as XML content (not pinned)");
             }
             Value::Text(t) | Value::Code(t) => {
-                out.push(new_node(XData::Text(t.to_string())));
+                out.push(new_node(XData::Text(t.clone())));
                 continue;
             }
             other => {
@@ -63,13 +75,183 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
     matches!(a, Value::Text(t) | Value::Code(t) if t.is_empty())
 }
 
-pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
-    // Strings given one after the other make one text node (an XmlText node stays its own; corpus-pr2393:"LT PnA Xml Empty Text"
-    // `c7`, `c110`..`c116`).
+/// The arguments as the content of `container`: a value that is no XML node and no string becomes the Text
+/// `Format(V, 0, 9)` gives, when the container is an element. It then joins the strings next to it and adds nothing when
+/// empty, like any other string. Every other value and every other container keeps `content_nodes`' refusal.
+///
+/// | value | text | measured by |
+/// |---|---|---|
+/// | Integer (also negative), BigInteger | `5`, `-12`, `12345678901` | corpus PR 2442 `..._IntegerContent_..`, `..._BigIntegerContent_..` |
+/// | Decimal | `1234.5`, `0.123456789`, `0` | corpus PR 2442 `..._DecimalContent_..`, `..._DecimalZeroContent_..` |
+/// | Boolean | `true`, `false` | corpus PR 2442 `..._BooleanTrueContent_..`, `..._BooleanFalseContent_..` |
+/// | Date, `0D`, Time, `0T`, `0DT`, DateTime | `2026-03-05`, empty, `14:30:15` | corpus PR 2442 `..._DateContent_..`, `..._TimeContent_..`, `..._Undefined*`, `..._DateTimeContent_..` |
+/// | Duration, Guid | `P0DT0H1M30.0S`, `{..}` | corpus PR 2442 `..._DurationContent_..`, `..._GuidContent_..`, `..._EmptyGuidContent_..` |
+/// | Option, Enum | the ordinal | corpus PR 2442 `..._OptionContent_..`, `..._EnumContent_..` |
+/// | Char | the character | corpus PR 2442 `..._CharContent_..` |
+/// | empty RecordId | empty | corpus PR 2442 `..._EmptyRecordIdContent_..` |
+/// | Decimal field with DecimalPlaces | `5`, no forced places | probe `RecDecimal` |
+/// | DateFormula, Byte below 0x80 | `1M+2D`, `A` | probe `DateFormulaV`, `ByteV` |
+/// | Variant or record field of the above | as the value | probe `VariantDate`, `VariantDec`, `RecDate`, `RecOption` |
+///
+/// An XML declaration given to an element next to a value or a non-empty string becomes its markup text here, before the
+/// strings are joined (corpus PR 2762, `Declaration_NextToValue_*`).
+///
+/// Adjacent values and strings, mixed content, `0D`, a closing date and the other insert methods: cells of the reporter of
+/// al-runner issue 11627 and of our probe (assumption `xml-content-of-values`). Probe: a local standalone app, test
+/// codeunit "Obs Xml Values". A RecordId that holds a record is measured (its `Format`) and still refused: the text needs
+/// the table's name, which this module cannot read.
+pub(super) fn as_content<'a>(container: &Handle, args: &'a [Value]) -> Result<Cow<'a, [Value]>, Signal> {
+    let string = |a: &Value| !is_empty_string(a) && matches!(a, Value::Text(_) | Value::Code(_));
+    let joins = args.iter().any(is_converted)
+        || args.iter().any(|a| declaration_markup(a).is_some()) && args.iter().any(string);
+    if kind(container) != "XmlElement" || !joins {
+        return Ok(Cow::Borrowed(args));
+    }
+    assume(Assumption::XmlContentOfValues);
+    let out = args.iter().map(|a| {
+        if let Some(markup) = declaration_markup(a) {
+            return Ok(Value::Text(markup.into()));
+        }
+        if !is_converted(a) {
+            return Ok(a.clone());
+        }
+        Ok(Value::Text(standard_text(a)?.into()))
+    });
+    Ok(Cow::Owned(out.collect::<Result<_, Signal>>()?))
+}
+
+/// `Format(V, 0, 9)`.
+fn standard_text(a: &Value) -> Result<String, Signal> {
+    format_value(a, 0, 9, &Invariant).map_err(format_fail)
+}
+
+/// The markup of an argument that holds an XML declaration.
+pub(super) fn declaration_markup(a: &Value) -> Option<String> {
+    match a {
+        Value::Library(_, h) if is_xml(h) => markup_of(h),
+        _ => None,
+    }
+}
+
+fn markup_of(h: &Handle) -> Option<String> {
+    with(h, |d| match d {
+        XData::Declaration {
+            version,
+            encoding,
+            standalone,
+            explicit,
+        } => Some(declaration_text(version, encoding, standalone, *explicit)),
+        _ => None,
+    })
+}
+
+/// `Doc.Add(V)` of one value of the measured types raises an Argument error and answers No with the result used; `0D` adds
+/// nothing and answers Yes (corpus PR 2762, `XmlDocument_Add_Value*`). `None`: not such a call.
+pub(super) fn add_value_to_document(used: bool, container: &Handle, args: &[Value]) -> Option<NResult> {
+    let [a] = args else { return None };
+    let measured = match a {
+        Value::Date(..) | Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_) => true,
+        // A text raises as a statement through `check_fits`; only the used result differs.
+        Value::Text(t) | Value::Code(t) => used && !t.has_lone() && !t.to_string().trim().is_empty(),
+        _ => false,
+    };
+    if !measured {
+        return None;
+    }
+    if kind(container) != "XmlDocument" {
+        return None;
+    }
+    assume(Assumption::XmlContentOfValues);
+    Some(match standard_text(a) {
+        Ok(t) if t.is_empty() => Ok(Value::Boolean(true)),
+        Ok(_) if used => Ok(Value::Boolean(false)),
+        Ok(_) => Err(nav_argument()),
+        Err(e) => Err(e),
+    })
+}
+
+/// A call that writes its content up to the first node it cannot take.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Writes {
+    AddFirst,
+    ReplaceNodes,
+    Sibling,
+}
+
+/// With a value among the arguments, BC writes what stands before the first node the call cannot take and then raises.
+/// A document type is such a node for all three; an attribute for `AddFirst` and the sibling calls, which also leave out
+/// the strings right before it (corpus PR 2762, `AddFirst_ValueAndAttribute_*`, `SiblingCall_*_WrittenBeforeTheError`,
+/// `ParentCall_ValueThenDocumentType_WrittenBeforeTheError`). `args` are the arguments `nodes` were made from, one each.
+/// Gives the kind of that node. `empty` says whether an argument was `''` or an empty value: measured for `AddFirst` only.
+pub(super) fn cut_at_refused(
+    call: Writes,
+    empty: bool,
+    args: &[Value],
+    nodes: &mut Vec<Handle>,
+) -> Result<Option<&'static str>, Signal> {
+    let holds_back = call != Writes::ReplaceNodes;
+    let Some((at, refused)) = nodes.iter().enumerate().find_map(|(i, n)| match kind(n) {
+        "XmlDocumentType" => Some((i, "XmlDocumentType")),
+        "XmlAttribute" if holds_back => Some((i, "XmlAttribute")),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    if empty && call != Writes::AddFirst {
+        return unsupported(
+            "an attribute or document type next to a value and an empty string or value in this call (not measured)",
+        );
+    }
+    let pending = args[..at]
+        .iter()
+        .rev()
+        .take_while(|a| holds_back && matches!(a, Value::Text(_) | Value::Code(_)))
+        .count();
+    nodes.truncate(at - pending);
+    Ok(Some(refused))
+}
+
+/// The end of a call [`cut_at_refused`] cut: an Argument error as a statement. With the result used only `AddFirst` of an
+/// attribute is measured: it answers No.
+pub(super) fn raise_cut(used: bool, call: Writes, refused: &str) -> NResult {
+    if !used {
+        return Err(nav_argument());
+    }
+    if call == Writes::AddFirst && refused == "XmlAttribute" {
+        return Ok(Value::Boolean(false));
+    }
+    unsupported(
+        "the result used of a call that cannot take an attribute or document type next to a value (not measured)",
+    )
+}
+
+/// The value types the table of [`as_content`] lists.
+pub(super) fn is_converted(a: &Value) -> bool {
+    match a {
+        Value::Boolean(_)
+        | Value::Integer(_)
+        | Value::BigInteger(_)
+        | Value::Decimal(_)
+        | Value::Char(_)
+        | Value::Date(..)
+        | Value::Time(_)
+        | Value::DateTime(_)
+        | Value::Duration(_)
+        | Value::Guid(_)
+        | Value::Option(..)
+        | Value::Enum(..)
+        | Value::DateFormula(_) => true,
+        Value::Byte(b) => *b < 0x80,
+        Value::Library(LibraryKind::RecordId, h) => matches!(&*h.borrow(), LibraryValue::Empty),
+        _ => false,
+    }
+}
+
+/// Strings given one after the other make one text node, an empty one adds nothing (an XmlText node stays its own;
+/// corpus-pr2393:"LT PnA Xml Empty Text" `c7`, `c110`..`c116`).
+pub(super) fn join_strings(args: &[Value]) -> Vec<Value> {
     let mut joined: Vec<Value> = Vec::with_capacity(args.len());
-    let mut strings = 0;
     for a in args.iter().filter(|a| !is_empty_string(a)) {
-        strings += usize::from(matches!(a, Value::Text(_) | Value::Code(_)));
         match (joined.last_mut(), a) {
             (Some(Value::Text(prev) | Value::Code(prev)), Value::Text(t) | Value::Code(t))
                 if !prev.has_lone() && !t.has_lone() =>
@@ -79,6 +261,29 @@ pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
             _ => joined.push(a.clone()),
         }
     }
+    joined
+}
+
+pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Content, Signal> {
+    Ok(cut_element_content(container, args, None)?.0)
+}
+
+/// [`element_content`] of a call that writes part of it before it raises (`cut_at_refused`): the content up to there, and
+/// the kind of the node the call cannot take.
+pub(super) fn cut_element_content(
+    container: &Handle,
+    args: &[Value],
+    call: Option<Writes>,
+) -> Result<(Content, Option<&'static str>), Signal> {
+    let has_value = args.iter().any(is_converted);
+    let args = as_content(container, args)?;
+    let converted = matches!(args, Cow::Owned(_));
+    let args = &*args;
+    let strings = args
+        .iter()
+        .filter(|a| !is_empty_string(a) && matches!(a, Value::Text(_) | Value::Code(_)))
+        .count();
+    let joined = join_strings(args);
     let empty_string = args.iter().any(is_empty_string);
     let strings_joined = joined
         .iter()
@@ -88,10 +293,42 @@ pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
     if strings_joined {
         assume(Assumption::XmlEmptyStringContent);
     }
-    Ok(Content {
-        empty_string,
-        nodes: content_nodes(&joined)?,
-    })
+    let mut nodes = content_nodes(&joined)?;
+    let mut refused = None;
+    if converted {
+        if let Some(call) = call.filter(|_| has_value) {
+            refused = cut_at_refused(call, empty_string, &joined, &mut nodes)?;
+        }
+        nodes = append_strings_to_text(None, &joined, nodes);
+    }
+    Ok((Content { empty_string, nodes }, refused))
+}
+
+/// Content with a converted value in it: a string behind a text node is appended to that node, as .NET's XML tree does
+/// it. The text node is the sibling the content lands behind (`previous`) or the one an earlier argument gave (an XmlText
+/// argument or a string). A CDATA node takes no string, an XmlText argument stays its own node, and an attribute does not
+/// part two strings (corpus PR 2762, `XmlElement_Content_*BehindText*` and `*_TextNodeThenValue`). `args` are the
+/// arguments `nodes` were made from, one each.
+pub(super) fn append_strings_to_text(previous: Option<Handle>, args: &[Value], nodes: Vec<Handle>) -> Vec<Handle> {
+    let is_text = |h: &Handle| with(h, |d| matches!(d, XData::Text(_)));
+    let mut last = previous.filter(is_text);
+    let mut out = Vec::with_capacity(nodes.len());
+    for (arg, node) in args.iter().zip(nodes) {
+        match (&last, arg) {
+            (Some(before), Value::Text(t) | Value::Code(t)) => with(before, |d| {
+                if let XData::Text(x) = d {
+                    lone_halves::append(x, t);
+                }
+            }),
+            _ => {
+                if kind(&node) != "XmlAttribute" {
+                    last = Some(node.clone()).filter(is_text);
+                }
+                out.push(node);
+            }
+        }
+    }
+    out
 }
 
 impl Content {
@@ -184,19 +421,9 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
     let nodes: Vec<Handle> = if kind(container) == "XmlElement" {
         nodes
             .into_iter()
-            .map(|n| {
-                match with(&n, |d| match d {
-                    XData::Declaration {
-                        version,
-                        encoding,
-                        standalone,
-                        explicit,
-                    } => Some(declaration_text(version, encoding, standalone, *explicit)),
-                    _ => None,
-                }) {
-                    Some(markup) => new_node(XData::Text(markup)),
-                    None => n,
-                }
+            .map(|n| match markup_of(&n) {
+                Some(markup) => new_node(XData::Text(markup.into())),
+                None => n,
             })
             .collect()
     } else {
@@ -255,6 +482,7 @@ pub(super) fn same_attr_name(a: &Handle, b: &Handle) -> bool {
 
 pub(super) fn detach(h: &Handle) {
     let Some(p) = parent_of(h) else { return };
+    lone_halves::not_measured(h);
     let was_child = with(&p, |d| match d {
         XData::Document { decl, children } => {
             children.retain(|c| !Rc::ptr_eq(c, h));

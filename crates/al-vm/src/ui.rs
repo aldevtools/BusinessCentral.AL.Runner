@@ -135,8 +135,18 @@ pub struct UiHandler {
     routine: usize,
     instance: Rc<RefCell<Instance>>,
     fired: bool,
+    /// How many times the handler ran (`Session::ui_handler_runs`).
+    runs: u64,
     /// A `[ModalPageHandler]` whose first parameter is a `Page` and whose second is `var Response: Action`.
     typed: bool,
+}
+
+impl UiHandler {
+    /// Marks the handler as used and counts the run.
+    fn run(&mut self) {
+        self.fired = true;
+        self.runs += 1;
+    }
 }
 
 /// The handlers bound while a test method runs.
@@ -145,6 +155,8 @@ pub(crate) struct UiScope {
     handlers: Vec<UiHandler>,
     /// A handler is running: a UI call from inside it is not pinned by the corpus.
     pub(crate) in_handler: bool,
+    /// The kind the running handler took, while `in_handler`.
+    pub(crate) handling: Option<UiKind>,
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
@@ -163,6 +175,12 @@ impl UiScope {
 }
 
 impl Session {
+    /// Whether the running test method bound `routine` of `object` as a handler function.
+    pub(crate) fn is_bound_handler(&self, object: usize, routine: usize) -> bool {
+        (self.ui_state.scope.as_ref())
+            .is_some_and(|s| s.handlers.iter().any(|h| h.object == object && h.routine == routine))
+    }
+
     /// The (object, routine) of each handler of `kind` bound to the running test method.
     pub(crate) fn bound_handlers(&self, kind: UiKind) -> Vec<(usize, usize)> {
         self.ui_state.scope.as_ref().map_or_else(Vec::new, |s| {
@@ -172,6 +190,43 @@ impl Session {
                 .map(|h| (h.object, h.routine))
                 .collect()
         })
+    }
+
+    /// How many times a handler of the running test method ran so far (a dialog, a message, a page: each runs one).
+    pub(crate) fn ui_handler_runs(&self) -> u64 {
+        self.ui_state
+            .scope
+            .as_ref()
+            .map_or(0, |s| s.handlers.iter().map(|h| h.runs).sum())
+    }
+
+    /// The (object, routine) of the first handler of `kind` the test bound for `page`, without marking it as used: the one
+    /// `bind_page_handler` hands the page to. `None` for no handler, or one whose parameter is a `Page` variable.
+    pub(crate) fn bound_test_page_handler(&self, kind: UiKind, page: u32) -> Option<(usize, usize)> {
+        let scope = self.ui_state.scope.as_ref()?;
+        let h = scope.handlers.iter().find(|h| h.kind == kind && h.page == Some(page))?;
+        (!h.typed).then_some((h.object, h.routine))
+    }
+
+    /// Whether the running test method has no handler function.
+    pub(crate) fn no_handler_bound(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
+    }
+
+    /// Whether a test method runs and has no handler function. [`Self::no_handler_bound`] also holds outside a test method.
+    pub(crate) fn in_test_without_handlers(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_some_and(|s| s.handlers.is_empty())
+    }
+
+    /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
+    /// the last dialog none took, and the page handlers running (al-vm `setup_ask_left.rs`).
+    pub(crate) fn handlers_line(&self) -> String {
+        let scope = self.ui_state.scope.as_ref().map(|s| {
+            let fired: Vec<bool> = s.handlers.iter().map(|h| h.fired).collect();
+            (fired, s.in_handler, s.last_unhandled.clone())
+        });
+        let answered = &self.ui_state.dev_endpoint.answered;
+        crate::state_render::content(&(scope, self.ui_state.page_handler_depth, answered.len()))
     }
 
     /// Checks that routine `routine` of `object` has the signature BC requires
@@ -301,6 +356,7 @@ impl Session {
             routine,
             instance,
             fired: optional,
+            runs: 0,
             typed: typed_modal(kind, r.params, &r.by_var, ty(0), ty(1)) || typed_page(kind, r.params, &r.by_var, ty(0)),
         })
     }
@@ -326,6 +382,7 @@ impl Session {
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
+            handling: None,
             last_unhandled: None,
             shadowed,
         });
@@ -393,9 +450,10 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        scope.handling = Some(kind);
         self.note_dialog_handled();
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... corpus:"LT SyT Message"/Message_Long `af235`).
@@ -423,7 +481,7 @@ impl Session {
                 return Err(e);
             }
         };
-        let result = self.call(object, routine, instance, args);
+        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }
@@ -517,12 +575,12 @@ impl Session {
             ));
         }
         if !scope.handlers.iter().any(|h| h.kind == UiKind::FilterPage) {
-            self.last_error = AlError {
+            self.replace_last_error(AlError {
                 message: "Unhandled UI: FilterPage 9598".into(),
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            };
+            });
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);
@@ -739,7 +797,7 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         Ok((h.object, h.routine, h.instance.clone()))
     }
 
@@ -757,7 +815,7 @@ impl Session {
             .handlers
             .iter_mut()
             .find(|h| h.kind == kind && h.typed && h.page == Some(page))?;
-        h.fired = true;
+        h.run();
         Some((h.object, h.routine, h.instance.clone()))
     }
 
@@ -808,7 +866,7 @@ impl Session {
             .iter_mut()
             .find(|h| h.kind == kind && h.page == Some(page))
             .map(|h| {
-                h.fired = true;
+                h.run();
                 (h.object, h.routine, h.instance.clone())
             }))
     }
@@ -883,7 +941,7 @@ impl Session {
         }
         if modal {
             return Some(match self.in_write_transaction() {
-                Ok(true) => crate::transactions::transaction_stopped(),
+                Ok(true) => self.transaction_stopped(),
                 Ok(false) => Signal::Unsupported(
                     "Page.RunModal in install code with no write open: what BC raises then is not pinned".into(),
                 ),

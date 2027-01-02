@@ -38,7 +38,7 @@ codeunit 50301 T
     var
         V: Variant;
         Row: Record "TC Row";
-        RR: RecordRef;
+        RR: RecordRef; Texts: List of [Text];
         FR: FieldRef;
         T: Text;
     begin
@@ -94,6 +94,7 @@ fn a_textconst_text_constant_is_read_only_by_the_pinned_readers() {
     }
     for body in [
         "Error('R=' + Format(StrLen(V)));",
+        "Texts.Add(V); Error('R=' + Texts.Get(1));",
         "Row.SetFilter(Name, V); Error('R=' + Row.GetFilter(Name));",
         "Error('R=[' + Format(V, 5) + ']');",
         "Row.Name := V; Error('R=' + Row.Name);",

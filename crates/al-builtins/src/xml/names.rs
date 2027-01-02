@@ -22,6 +22,8 @@ pub(super) fn element_name(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
         return Err(uninitialized("XmlAttribute"));
     }
     let h = recv(r)?;
+    note_reserved(&h);
+    space::check_name_read(&h)?;
     // A namespace without a prefix of its own: the prefix a declaration in scope gives it (see `unprefixed_name`).
     let bare = with(&h, |d| match d {
         XData::Element { local, ns, .. } if !ns.is_empty() => Some((local.clone(), ns.clone(), false)),
@@ -53,16 +55,19 @@ pub(super) fn local_name(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
     ))
 }
 
+/// The namespace BC gives an attribute that is stored with `ns`: a default declaration `xmlns="u"` is stored in the xmlns
+/// namespace and has none; only `xmlns:p` has the xmlns one
+/// (corpus:"LT Xml List Get Receivers"/Attributes_Parsed_DefaultAndPrefixDeclaration `get 1 stmt`).
+pub(super) fn attribute_namespace<'a>(local: &str, ns: &'a str) -> &'a str {
+    if local == "xmlns" && ns == XMLNS_URI { "" } else { ns }
+}
+
 pub(super) fn namespace_uri(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = recv(r)?;
     Ok(Value::Text(
         with(&h, |d| match d {
-            // A default declaration `xmlns="u"` has the empty namespace; only `xmlns:p` has the xmlns one
-            // (corpus:"LT Xml List Get Receivers"/Attributes_Parsed_DefaultAndPrefixDeclaration `get 1 stmt`, XmlListGetReceivers.al:637).
-            XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && local == "xmlns" && ns == XMLNS_URI => {
-                String::new()
-            }
-            XData::Element { ns, .. } | XData::Attribute { ns, .. } => ns.clone(),
+            XData::Attribute { local, ns, .. } => attribute_namespace(local, ns).to_string(),
+            XData::Element { ns, .. } => ns.clone(),
             _ => String::new(),
         })
         .into(),
@@ -71,6 +76,8 @@ pub(super) fn namespace_uri(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Val
 
 pub(super) fn namespace_prefix(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = recv(r)?;
+    note_reserved(&h);
+    space::check_name_read(&h)?;
     Ok(Value::Text(
         with(&h, |d| match d {
             XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI => None,
@@ -80,16 +87,21 @@ pub(super) fn namespace_prefix(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
         .map(Ok)
         .unwrap_or_else(|| match parent_of(&h) {
             // A detached attribute made with a namespace has the prefix `p0` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering
-            // `detached_prefix`); an attached one is not pinned.
+            // `detached_prefix`).
             None => Ok("p0".to_string()),
-            Some(_) => unsupported("NamespacePrefix of an attached attribute made with a namespace (not pinned)"),
+            Some(_) => match attached_prefix(&h) {
+                Some(p) => Ok(p),
+                None => unsupported("NamespacePrefix of an attached attribute made with a namespace (not pinned)"),
+            },
         })?
         .into(),
     ))
 }
 
 pub(super) fn is_namespace_declaration(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    Ok(Value::Boolean(is_xmlns_decl(&recv(r)?)))
+    let h = recv(r)?;
+    note_reserved(&h);
+    Ok(Value::Boolean(is_xmlns_decl(&h)))
 }
 
 pub(super) fn get_prefix_of_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {

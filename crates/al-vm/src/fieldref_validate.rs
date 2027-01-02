@@ -23,7 +23,14 @@ impl Session {
         args: &[Value],
         written: Option<WrittenArg>,
     ) -> Result<Value, Signal> {
-        let mut a = self.variant_validate_args(t, pos, args, written)?;
+        let boolean = args
+            .first()
+            .and_then(|v| self.typed_boolean_write(rec, t, pos, v, written))
+            .transpose()?;
+        let mut a = match boolean {
+            Some(v) => vec![Value::Integer(pos as i32), v],
+            None => self.variant_validate_args(t, pos, args, written)?,
+        };
         crate::blob_transfer::validated_through_fieldref(&mut rec.borrow_mut());
         // A Blob is validated as a copy (`blob_transfer::moved`).
         if let Some(v @ Value::Blob(_)) = a.get_mut(1) {
@@ -153,8 +160,7 @@ impl Session {
             }
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        Ok(al_builtins::fieldref_variant_cells::variant_into_field(
-            v, ty, from28, self,
-        ))
+        use al_builtins::fieldref_variant_cells::{text_into_temporal_field, variant_into_field};
+        Ok(variant_into_field(v, ty, from28, self).or_else(|| text_into_temporal_field(v, ty, from28, self)))
     }
 }

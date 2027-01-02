@@ -368,7 +368,19 @@ impl Lowerer<'_> {
         Ok(())
     }
 
-    /// Whether the routine being lowered was made from a property expression (a control's source).
+    /// The number `id` of the object that `n` names (`Database::"X"`, `Page::"X"`), marked when it is the number of a Moved
+    /// table bound over a table of an app that is not seen (`Workspace::moved_number_over_unseen`; assumption
+    /// `moved-table-without-live-app`).
+    fn object_number(&self, n: &SyntaxNode, id: i32) -> ir::Expr {
+        let app = self.ws.files[self.file].app;
+        if self.ws.moved_number_over_unseen(app, id as u32)
+            && al_syntax::ast::first_significant_green_token(n).is_some_and(|t| t.text.eq_ignore_ascii_case("database"))
+        {
+            self.assume(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp);
+        }
+        ir::Expr::Const(ir::Const::Integer(id))
+    }
+
     /// The kind of object `Kw::Name` names when it is an object literal (`Database::"X"`, `Report::"X"`, ...) and
     /// neither the file's app nor an app it sees declares that object (al-runner issues 8101, 8099).
     fn names_no_loaded_object(&self, kw: &str, name: &str) -> Option<ObjKind> {
@@ -398,7 +410,13 @@ impl Lowerer<'_> {
             "`{text}` names no {} that this app or its dependencies declare",
             kind.label()
         );
-        if self.ws.has_unloaded_dependency(app) {
+        let literal = text.split_once("::").map_or(text, |(_, name)| name);
+        if let Some(by) = self
+            .ws
+            .unsourced_declarers(kind, &crate::types::property_object_parts(literal))
+        {
+            reason.push_str(&format!("; declared without AL source by {by}"));
+        } else if self.ws.has_unloaded_dependency(app) {
             reason.push_str("; a dependency was skipped as not found");
         }
         if self.ws.sees_base_application(app) {
@@ -415,85 +433,17 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether the routine is an event publisher, which has no code of its own.
+    pub(crate) fn is_event_publisher(&self, object: usize, routine: usize) -> bool {
+        self.routine_has_attribute(object, routine, &["IntegrationEvent", "BusinessEvent", "InternalEvent"])
+    }
+
+    /// Whether the routine being lowered was made from a property expression (a control's source).
     pub(crate) fn in_synthetic_routine(&self) -> bool {
         self.routine_nodes
             .get(self.oi)
             .get(self.routine_idx)
             .is_some_and(|r| crate::pages::is_synthetic(&r.name()))
-    }
-
-    /// `CurrPage.Chart` where `Chart` is a `usercontrol` of this page: a control add-in, which the runtime
-    /// does not model as a value (Base Application's chart pages pass theirs to a `var` parameter).
-    pub(crate) fn control_add_in(&self, n: &SyntaxNode) -> Option<String> {
-        let name = self.usercontrol_name(n)?;
-        Some(format!(
-            "`CurrPage.{name}` is a control add-in (usercontrol): control add-ins are not modelled"
-        ))
-    }
-
-    /// The name, as its `usercontrol` declares it, of the usercontrol `n` names (`CurrPage.Chart`), when it is one of the
-    /// object being lowered.
-    pub(crate) fn usercontrol_name(&self, n: &SyntaxNode) -> Option<String> {
-        // Only a node whose text starts with `CurrPage.` can name one: look at its first token before the text of the whole
-        // node is built (this runs for every argument of every call).
-        // Comments are trivia too, but a comment before `CurrPage` would also make the text check below fail.
-        let first = al_syntax::ast::first_significant_green_token(n)?;
-        if first.text != "CurrPage" {
-            return None;
-        }
-        let text = n.text_string();
-        let name = text
-            .trim()
-            .strip_prefix("CurrPage.")?
-            .trim()
-            .trim_matches('"')
-            .to_string();
-        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
-            return None;
-        }
-        let object = self.ws.object_ast(self.oi).syntax().text_string();
-        let lower_object = object.to_ascii_lowercase();
-        let lower = name.to_ascii_lowercase();
-        let (at, quoted) = match lower_object.find(&format!("usercontrol({lower};")) {
-            Some(at) => (at, false),
-            None => (lower_object.find(&format!("usercontrol(\"{lower}\";"))?, true),
-        };
-        let start = at + "usercontrol(".len() + usize::from(quoted);
-        Some(object.get(start..start + name.len())?.to_string())
-    }
-
-    /// The call `node` of procedure `method` of the add-in of usercontrol `control` (ADR-027 section 3 row 18): it raises
-    /// the add-in's not-instantiated error when it runs (al-vm `control_add_in.rs`, pinned by corpus:"LT AC ControlAddIn").
-    /// The error names the page; only pages without a caption are pinned (the TZ fixtures, LT AO Addin Card, LT F3 Addin
-    /// Page), so the call on a page with a caption refuses when it runs. The arguments are not evaluated; whether BC
-    /// evaluates one that calls a procedure before the error is not pinned, so such a call refuses when it runs too.
-    pub(crate) fn control_add_in_call(&self, node: &SyntaxNode, control: String, args: &[SyntaxNode]) -> ir::Expr {
-        let refused = |why: &str| ir::Expr::Refused(format!("call `{}`: {why}", node.text()));
-        let page = match self.ws.objects[self.oi].kind {
-            ObjKind::Page => Some(self.oi),
-            ObjKind::PageExtension => self.ws.extension_target(self.oi),
-            _ => None,
-        };
-        let Some(page) = page else {
-            return refused("a control add-in call outside a page (not pinned)");
-        };
-        if self.ws.sets_caption(page) {
-            return refused(
-                "a control add-in call on a page with a caption (which name its error shows is not pinned)",
-            );
-        }
-        if args
-            .iter()
-            .any(|a| al_syntax::ast::contains_kind(a, SyntaxKind::CallExpr))
-        {
-            return refused(
-                "a control add-in call with an argument that calls a procedure (whether BC evaluates it before the error is not pinned)",
-            );
-        }
-        ir::Expr::ControlAddInCall {
-            control,
-            page: self.ws.objects[page].name.clone(),
-        }
     }
 
     /// Why a name cannot be lowered in a page or report extension: it is a variable or procedure of
@@ -958,13 +908,25 @@ impl Lowerer<'_> {
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
         // Parentheses are the expression inside, with its records.
-        if !self.tys_on || n.kind() == SyntaxKind::ParenExpr {
+        if n.kind() == SyntaxKind::ParenExpr {
             return self.expr_raw(n);
+        }
+        let reads = self.reads_interface(n);
+        if !self.tys_on {
+            let e = self.expr_raw(n)?;
+            return match reads {
+                Some(check) => self.interface_read(check, e),
+                None => Ok(e),
+            };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
-            Ok(e) => {
+            Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
+                if let Some(check) = reads {
+                    e = self.interface_read(check, e)?;
+                    self.seal_expr(mark, n, &e);
+                }
                 Ok(e)
             }
             Err(m) => {
@@ -1121,6 +1083,9 @@ impl Lowerer<'_> {
                             }
                         }
                     }
+                    if let Some(compared) = self.interface_in(&kids[0], set, &l, &elems)? {
+                        return Ok(compared);
+                    }
                     return Ok(ir::Expr::In(Box::new(l), elems));
                 }
                 let r = self.operand(&kids[1], operand_use)?;
@@ -1191,6 +1156,7 @@ impl Lowerer<'_> {
             IndexExpr if matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::DotNet(_))) => {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
+            IndexExpr if self.returned_array_element(n).is_some() => self.returned_element_expr(n),
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;
@@ -1206,6 +1172,7 @@ impl Lowerer<'_> {
             CallExpr => {
                 let args: Vec<SyntaxNode> = kids.get(1).map(|a| a.children().collect()).unwrap_or_default();
                 self.call(n, &kids[0], &args)
+                    .and_then(|e| self.interface_add_range(n, e))
             }
             ScopeExpr => match self.res(n).cloned() {
                 // `--tdd`: a stub field or enum value is declared by the compile that follows; here it is refused.
@@ -1269,7 +1236,7 @@ impl Lowerer<'_> {
                     Ty::Integer => Ok(ir::Expr::Const(ir::Const::Integer(i))),
                     _ => Err("option value without its option type".into()),
                 },
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 _ => {
                     // `Enum::Member` of a system enum whose member list has no such member.
                     let text = n.text_string();
@@ -1339,7 +1306,7 @@ impl Lowerer<'_> {
                     })
                 }
                 // `Database::A.B."Name"`: a namespace-qualified object id.
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 // `this.BaseVar` in a reportextension compiles and raises when it runs (corpus:"PY This Probe":
                 // ReportExtension_ThisBaseVariable_ReadInATrigger, BC 27.5 and 29.0). For a page extension BC aborts the
                 // page with a text this corpus does not pin.
@@ -1397,34 +1364,13 @@ impl Lowerer<'_> {
                         ret_used: true,
                     })
                 }
-                // `GetLocation(Code)."Bin Mandatory"`: a field of what a procedure returns. A call result is not a
-                // place, so the base is evaluated and the field read off the record it gives. No corpus test
-                // reads a field of a returned record (docs/probes-needed.md).
                 Some(Res::Field { table, id })
-                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| b.kind() == SyntaxKind::CallExpr) =>
+                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| self.is_record_value(b)) =>
                 {
-                    self.readable_field_pos(table, id)?;
-                    if self.is_coverage_test_id(table, id) {
-                        return Err(al_builtins::platform::coverage_test_id_refusal(
-                            "the Test ID of a record a procedure returns",
-                        ));
-                    }
-                    let field = self.field_ref(table, id);
-                    Ok(ir::Expr::FieldOf(Box::new(self.expr(&kids[0])?), field))
+                    self.field_of_record_value(&kids[0], table, id)
                 }
                 _ => {
                     let place = self.place(n)?;
-                    if let Some((l, flag)) = self.qcp_ret {
-                        if place == ir::Place::Local(l) {
-                            // The named return value of an OnQueryClosePage read before it has one reads as Yes, in a Format
-                            // and as a condition (corpus:page:"LT QCR Named ReadFirst"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed `read=Yes;branch=true`).
-                            return Ok(ir::Expr::Ternary(
-                                Box::new(ir::Expr::Load(ir::Place::Local(flag))),
-                                Box::new(ir::Expr::Load(place)),
-                                Box::new(ir::Expr::Const(ir::Const::Boolean(true))),
-                            ));
-                        }
-                    }
                     Ok(ir::Expr::Load(place))
                 }
             },

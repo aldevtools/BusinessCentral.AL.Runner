@@ -25,21 +25,25 @@ use std::rc::Rc;
 /// What code in a [`Session::marked_uses_in`] scope did with the globals of marked single instances: the codeunits (object
 /// index order) whose instance had one read by name, and those whose instance had one written; whether a global of
 /// any codeunit instance, marked or not, was written; and whether one of an instance of an object that is not
-/// SingleInstance was.
+/// SingleInstance was; and whether a subscriber of a manually bound instance other than the login's ran.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MarkedUses {
     pub read: Vec<usize>,
     pub wrote: Vec<usize>,
     pub wrote_global: bool,
     pub wrote_not_single: bool,
+    pub ran_manual: bool,
 }
 
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
-    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) {
-        if let Some(inst) = self.singletons.get(&object) {
+    /// Returns whether the session has one.
+    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) -> bool {
+        let inst = self.singletons.get(&object);
+        if let Some(inst) = inst {
             inst.borrow_mut().unmeasured = Some(SingleMark::Refused(why));
         }
+        inst.is_some()
     }
 
     /// Marks the single instance of codeunit `object`, if the session has one and it carries no mark yet: what it holds is
@@ -122,9 +126,11 @@ impl Session {
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
     /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
     /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
-    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]).
+    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]). The instances of a session
+    /// `StartSession` started are its own (`Session::park_session`): an answer from before it read none of them, and the answer of
+    /// an ask it made itself carries their marks.
     pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
-        for o in &uses.read {
+        for o in uses.read.iter().filter(|_| !self.background_session) {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {
@@ -205,8 +211,17 @@ impl Session {
             o.wrote.extend_from_slice(&uses.wrote);
             o.wrote_global |= uses.wrote_global;
             o.wrote_not_single |= uses.wrote_not_single;
+            o.ran_manual |= uses.ran_manual;
         }
         (r, uses)
+    }
+
+    /// A subscriber of a manually bound instance that the login did not bind is about to run (dispatch.rs, the raise), noted by the
+    /// [`Session::marked_uses_in`] scope that runs.
+    pub(crate) fn marked_manual_ran(&mut self) {
+        if let Some(u) = &mut self.events.marked_uses {
+            u.ran_manual = true;
+        }
     }
 
     /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`), noted by the

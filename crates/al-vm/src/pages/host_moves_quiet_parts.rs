@@ -263,7 +263,7 @@ impl Session {
 
     /// The test's calls on `st` before the running one, reads left out, when the running one is `running` (a SetFilter is noted
     /// as another method of the filter, `TestCall::Other`); `None` when they were too many to keep.
-    fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
+    pub(super) fn calls_before(st: &St, running: PageMethod) -> Option<Vec<TestCall>> {
         let mut calls = super::pinned_shape::test_moves(&st.borrow())?;
         match calls.pop()? {
             TestCall::Page(m) | TestCall::Other(m) if m == running => Some(calls),
@@ -336,6 +336,6 @@ fn opened_view_as_is(s: &PageState) -> bool {
 }
 
 /// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).
-fn sorted_by_primary_key(r: &al_builtins::value::RecordState) -> bool {
+pub(super) fn sorted_by_primary_key(r: &al_builtins::value::RecordState) -> bool {
     r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
 }

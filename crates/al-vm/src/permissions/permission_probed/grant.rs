@@ -82,7 +82,7 @@ impl Session {
         Ok(empty)
     }
 
-    fn permission_row_count(
+    pub(crate) fn permission_row_count(
         &mut self,
         rec: &crate::records::Rec,
         filters: &[al_builtins::filter::FieldFilter],

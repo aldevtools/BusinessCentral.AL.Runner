@@ -103,8 +103,11 @@ impl Session {
                 d.assembly
             ));
         }
+        al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
+                al_builtins::stream_after_stop::before_other_writer(blob);
+                al_builtins::stream_borrowed::to_mains_place(blob)?;
                 let mut buf = blob.borrow_mut();
                 plain(&buf)?;
                 // After a served .NET rewrite the AL position is not measured (`BlobBuf::dotnet_rewritten`): main's
@@ -141,7 +144,7 @@ impl Session {
                     );
                 };
                 plain(&blob.borrow())?;
-                if st.pos != 0 || st.hit_end || st.handed_to_content || st.owner_gone || st.not_initialized {
+                if st.pos.get() != 0 || st.hit_end || st.handed_to_content || st.owner_gone || st.not_initialized {
                     return unsupported(
                         "an InStream that was read from given to a DotNet Stream (only one at its start is pinned)",
                     );
@@ -281,6 +284,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         (int(&s[S_POS]), int(&s[S_SEEN]))
     };
     if is_out(state) {
+        al_builtins::stream_borrowed::to_mains_place(&blob)?;
         let buf = blob.borrow();
         if buf.dotnet_view as usize != int(&state.borrow()[S_ID]) {
             return unsupported(
@@ -309,7 +313,7 @@ fn sync(state: &RefCell<Vec<Value>>) -> Result<(), Signal> {
         return unsupported("DotNet Stream without its InStream");
     };
     let (al_pos, len) = match &*h.borrow() {
-        LibraryValue::InStream(st) if st.live_blob().is_some_and(|b| Arc::ptr_eq(b, &blob)) => (st.pos, st.len()),
+        LibraryValue::InStream(st) if st.live_blob().is_some_and(|b| Arc::ptr_eq(b, &blob)) => (st.pos.get(), st.len()),
         _ => {
             return unsupported(
                 "a DotNet Stream over an InStream that was created again (what the .NET stream reads then is not pinned)",
@@ -336,6 +340,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
     let blob = blob_of(state)?;
     let pos = int(&state.borrow()[S_POS]);
     state.borrow_mut()[S_TOUCHED] = Value::Boolean(true);
+    al_builtins::stream_copy_cut::used(&blob, None);
     {
         let mut buf = blob.borrow_mut();
         stream::note_write(&mut buf);
@@ -438,6 +443,7 @@ fn read_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
     Ok(match next {
         Some(b) => {
             state.borrow_mut()[S_POS] = big(pos + 1);
+            al_builtins::stream_borrowed::read_by_dotnet(&blob, pos + 1);
             Value::Integer(i32::from(b))
         }
         // corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead#'read at end' `read at end`.
@@ -473,7 +479,7 @@ fn write_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
     };
     if is_closed(state) {
         // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite: no error; what the Blob holds after it is not pinned.
-        blob_of(state)?.borrow_mut().render_pending = Some(DOTNET_WRITE_AFTER_CLOSE.into());
+        blob_of(state)?.borrow_mut().put_mark(DOTNET_WRITE_AFTER_CLOSE.into());
         return Ok(Value::Null);
     }
     sync(state)?;

@@ -84,18 +84,22 @@ macro_rules! canon_by_debug {
 }
 
 canon_by_debug!(
+    al_builtins::assumptions::HitBits,
     bool,
     i32,
     i64,
     u64,
     String,
     al_builtins::native::AlError,
+    crate::LastError,
     al_host::random::NetRandom,
     crate::blob_transfer::Sources,
     crate::EncryptionKey,
     crate::HeldLogins,
+    crate::login_left_storage::LoginStorage,
     crate::records::blob_saves::BlobSaves,
     crate::records::demo_written::DemoWritten,
+    crate::tables::SessionMarks,
 );
 
 impl<T: std::fmt::Debug> Canon for Option<T> {

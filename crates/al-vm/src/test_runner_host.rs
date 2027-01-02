@@ -133,6 +133,7 @@ impl Session {
             // (corpus:"Test Codeunit Recursion Depth", corpus:"Test Write Tx Test Boundary": a TransactionModel None
             // test has no transaction of a surrounding `Codeunit.Run`).
             let depth = std::mem::take(&mut self.depth);
+            let calls_before = std::mem::take(&mut self.started_open.chain.calls_before);
             let world = std::mem::take(&mut self.tx.tx_world);
             let tries = std::mem::take(&mut self.tx.used_tries);
             let set_aside = std::mem::take(&mut self.tx.set_aside_tries);
@@ -151,6 +152,7 @@ impl Session {
                     .map_err(Signal::unsupported),
             });
             self.depth = depth;
+            self.started_open.chain.calls_before = calls_before;
             self.tx.tx_world = world;
             self.tx.used_tries = tries;
             self.tx.set_aside_tries = set_aside;
@@ -179,11 +181,12 @@ pub fn effective_test_permissions(obj: &al_ir::Object, routine: &al_ir::Routine)
                 .map(|(_, v)| v.trim_end_matches([')', ']', ' ']).trim().to_string())
         })
         .find(|v| !v.eq_ignore_ascii_case("InheritFromTestCodeunit"))
-        .or_else(|| {
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
-                .map(|(_, v)| v.trim().to_string())
-        })
-        .unwrap_or_else(|| "Restrictive".into())
+        .unwrap_or_else(|| codeunit_test_permissions(&obj.properties).into())
+}
+
+/// The TestPermissions of a test codeunit with these properties (`effective_test_permissions`).
+pub(crate) fn codeunit_test_permissions(properties: &[(String, String)]) -> &str {
+    (properties.iter())
+        .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
+        .map_or("Restrictive", |(_, v)| v.trim())
 }

@@ -18,6 +18,7 @@ mod gettype;
 mod graph_mock;
 mod graph_query;
 mod gzip_inflate;
+mod gzip_read;
 pub(crate) mod instream_arg;
 mod invoke_exception;
 mod last_error;
@@ -28,10 +29,12 @@ mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
+use al_builtins::stream_borrowed::{Route, to_mains_place, write_routed};
 use pure::CONSTRUCT;
 mod business_chart_data;
 mod image_handler;
 mod key_vault;
+mod permission_set_relations;
 mod query_metadata;
 pub mod registry;
 mod rendered;
@@ -60,7 +63,7 @@ use al_host::dotnet::{
 };
 use al_ir as ir;
 use policy::{Access, Policy};
-use registry::{MemberKind, Registry};
+use registry::{MemberKind, Pin, Registry, RegistryMember};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -150,17 +153,20 @@ impl Bridge {
 
     /// Bytes .NET appended through the bridge, written into the Blob. The stamp follows them only when AL did not change the
     /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
-    fn append(&mut self, bytes: &[u8]) {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), Signal> {
         let unchanged = self.blob.borrow().content_edits == self.edits;
-        al_builtins::stream::write_bytes(&self.blob, bytes);
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
+        write_routed(&self.blob, bytes, Route::Unmeasured)?;
         if unchanged {
             self.edits = self.blob.borrow().content_edits;
         }
+        Ok(())
     }
 
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
     fn replace(&mut self, bytes: &[u8]) {
-        al_builtins::stream::replace_bytes(&self.blob, bytes);
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
+        al_builtins::stream_line_breaks::replace_bytes(&self.blob, bytes);
         self.edits = self.blob.borrow().content_edits;
     }
 }
@@ -213,6 +219,11 @@ pub struct DotNetState {
     /// cleared at the start of every `DotNet` member, so a settle step that runs right after
     /// the member reads the declared type of the null it got.
     null_string: bool,
+    /// What the last `DotNet` member read of the in-memory Graph's SkuInfo, for the step right after it
+    /// (`graph_mock::SkuRead`); cleared at the start of every `DotNet` member and `foreach` step and by
+    /// `clear_null_string`, which clears `checked_store` (the settled value goes into a slot that checks its length) too.
+    pub(crate) sku_read: Option<graph_mock::SkuRead>,
+    pub(crate) checked_store: bool,
     /// The generator behind `PasswordGenerator.GeneratePassword` (`server_helpers`), with the clock key of the test method
     /// it was seeded for: each test method starts its own sequence, apart from AL's `Random`.
     pub(crate) password_rng: Option<(u64, al_host::random::NetRandom)>,
@@ -222,7 +233,8 @@ pub struct DotNetState {
     /// are not counted, each because it acts on an instance that dies with the code that made it, or only reads: the
     /// runner's own fixed-member calls (GetType, Convert, MemoryStream, `Regex.Split`, formatting), `foreach`
     /// enumeration (`host_call`: GetEnumerator, MoveNext, Current on the enumerated instance), CopyStream to and from a
-    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), the Dispose of a temporary
+    /// .NET stream (`copy_stream_with_dotnet`: write into and read from the stream instance), `GZipStream.Read` and
+    /// `CopyTo(MemoryStream)` (`gzip_read.rs`: write into the array or stream instance), the Dispose of a temporary
     /// entry stream (`zip_entry_streams.rs` `close_entry_stream`), `host_static_call` (a registry member that builds a
     /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
     /// from the host clock). A new host path is decided here.
@@ -254,6 +266,9 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string,
+            // Read only right after the `DotNet` member that set it, which clears it first.
+            sku_read: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -306,6 +321,8 @@ impl DotNetState {
             mocks_made: _,
             shared_in_event: _,
             null_string: _,
+            sku_read: _,
+            checked_store: _,
             password_rng,
             host_calls,
         } = self;
@@ -344,6 +361,8 @@ impl DotNetState {
 
     pub(crate) fn clear_null_string(&mut self) {
         self.null_string = false;
+        self.sku_read = None;
+        self.checked_store = false;
     }
 
     /// Hands dropped handles to the host. Called before every call and when the session closes.
@@ -428,7 +447,8 @@ fn is_run_on_client_null(v: &Value) -> bool {
 }
 
 /// A member of a `var` parameter that stands for a `[RunOnClient]` variable: the call runs on the client, and a test session
-/// has none. The lowering answers the same members of the variable itself (al-sema lower/dotnet.rs `dotnet_member`).
+/// has none. The lowering answers the same members of the variable itself (al-sema lower/dotnet.rs `dotnet_member`), and also
+/// `Tour.IsAvailable()` for the declarations of `run-on-client-tour-is-available`, which through a `var` parameter is not measured.
 fn run_on_client_call(kind: MemberKind, member: &str, clr_type: Option<&str>, args: &[Value]) -> Result<Value, Signal> {
     if kind == MemberKind::Call
         && args.is_empty()
@@ -568,6 +588,7 @@ impl Session {
         }
         self.note_dotnet();
         self.dotnet.null_string = false;
+        let null_units = self.dotnet.sku_read.take() == Some(graph_mock::SkuRead::NullUnits);
         let declared = |i: usize| {
             let d = &self.engine.program.dotnet_types[i];
             DotNetType {
@@ -606,8 +627,14 @@ impl Session {
                 "DotNet {member}: the object was cleared through another variable; whether that Clear disposed it is not pinned"
             ));
         }
-        if let (Value::Null, Some(d)) = (&recv, &decl)
-            && let Some(r) = self.not_created(kind, &member, values.is_empty(), &d.name, f)
+        // A null LicenseUnitsInfo is pinned only as the chain `Sku.PrepaidUnits().Enabled()`, which has no declared
+        // receiver type; a variable that holds the null stays refused.
+        let null_ty = match &decl {
+            Some(d) => Some(d.name.as_str()).filter(|n| *n != al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+            None => null_units.then_some(al_builtins::dotnet_sigs::LICENSE_UNITS_INFO),
+        };
+        if let (Value::Null, Some(ty)) = (&recv, null_ty)
+            && let Some(r) = self.not_created(kind, &member, values.is_empty(), ty, f)
         {
             return r;
         }
@@ -627,7 +654,9 @@ impl Session {
         // 1. The registry: a registered type is served here for all its members.
         let engine = self.engine.clone();
         if let Some(rt) = engine.dotnet.registry.get(&clr_type) {
-            let Some(m) = rt.member(&member, kind) else {
+            let served =
+                |m: &&RegistryMember| !matches!(m.pin, Pin::MeasuredServer(_)) || self.measured_server().is_some();
+            let Some(m) = rt.member(&member, kind).filter(served) else {
                 return unsupported(format!(
                     "DotNet {shown}: a member the runtime does not implement for a registry type (never forwarded to .NET, ADR-014 section 1)"
                 ));
@@ -805,24 +834,14 @@ impl Session {
             Ok(r) => {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
+                gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }
                 if let Some((path, blob)) = save_to {
-                    let bytes = blob.borrow().bytes.clone();
-                    self.placeholder_files.written(&path);
-                    // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
-                    // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
-                    let wrote = if self.company_build && holds_carried_text(&bytes) {
-                        al_builtins::native::Ctx::fs_write_unproduced(self, &path, al_builtins::stream::PACKAGE_CARRIED)
-                    } else {
-                        self.render_pending_files.remove(&crate::ctx::pending_key(&path));
-                        self.host.files.write(&path, &bytes)
-                    };
-                    if let Err(why) = wrote {
-                        return unsupported(format!("DotNet {shown}: {why}"));
-                    }
+                    self.write_saved_document(&path, &blob)
+                        .or_else(|why| unsupported(format!("DotNet {shown}: {why}")))?;
                 }
                 Ok(v)
             }
@@ -1209,6 +1228,8 @@ impl Session {
         let Value::DotNet(en) = enumerator else {
             return unsupported("a foreach loop over a .NET collection that is not set up");
         };
+        // No element below is a SkuInfo read, so an earlier one does not give a Guid its text form.
+        self.dotnet.sku_read = None;
         let walk = match generic_dictionary::foreach_next(en) {
             Some(next) => Some(next),
             None => graph_mock::foreach_next(en).transpose()?,
@@ -1417,7 +1438,8 @@ impl Session {
                 let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
                 stream_failure(&clr_type, session.stream_write(handle, &bytes))?;
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = st.len();
+                    let end = st.len();
+                    al_builtins::stream_borrowed::move_to(st, end);
                 }
                 self.close_temporary_entry_stream(out)
             }
@@ -1428,6 +1450,7 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Read")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
+                al_builtins::stream_copy_cut::used_by_platform(&h.borrow())?;
                 let blob = match &*h.borrow() {
                     LibraryValue::OutStream(blob, ..) => blob.clone(),
                     other => {
@@ -1439,7 +1462,14 @@ impl Session {
                 let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
                 let max = count.map(|n| n as usize);
                 let bytes = stream_failure(&clr_type, session.stream_read(handle, max))?;
-                al_builtins::stream::write_bytes(&blob, &bytes);
+                if count.is_some() {
+                    write_routed(&blob, &bytes, Route::Unmeasured)?;
+                } else {
+                    to_mains_place(&blob)?;
+                    let end = al_builtins::stream_copy_cut::end_from_dotnet(&blob, &clr_type);
+                    al_builtins::stream::write_bytes(&blob, &bytes);
+                    al_builtins::stream_copy_cut::cut(&blob, out, end);
+                }
                 self.close_temporary_entry_stream(src)
             }
             (None, None) => unsupported("CopyStream without a DotNet stream reached the DotNet path"),
@@ -1610,7 +1640,7 @@ impl Session {
                 return unsupported(format!("DotNet {shown}: bytes for an unknown stream bridge {id}"));
             };
             let write = zip_blob_writes::NetWrite::before(bridge, false);
-            bridge.append(bytes);
+            bridge.append(bytes)?;
             self.note_net_write(write);
         }
         // Which rewrite the Blob takes, and which keeps main's answer: `zip_blob_writes`.
@@ -1660,7 +1690,8 @@ impl Session {
         for (idx, n) in &reply.streams.consumed {
             if let Some((_, h, base)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = (base + n).min(st.len());
+                    let at = (base + n).min(st.len());
+                    al_builtins::stream_borrowed::move_to(st, at);
                 }
             }
         }
@@ -1686,6 +1717,20 @@ impl Session {
         Ok(value)
     }
 
+    /// The file at `path` gets what a .NET call wrote into `blob` instead of it (`in_memory_file_argument`).
+    fn write_saved_document(&mut self, path: &str, blob: &BlobRef) -> Result<(), String> {
+        let bytes = blob.borrow().bytes.clone();
+        self.placeholder_files.written(path);
+        // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
+        // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
+        if self.company_build && holds_carried_text(&bytes) {
+            al_builtins::native::Ctx::fs_write_unproduced(self, path, al_builtins::stream::PACKAGE_CARRIED)
+        } else {
+            self.render_pending_files.remove(&crate::ctx::pending_key(path));
+            self.host.files.write(path, &bytes)
+        }
+    }
+
     /// Writes the `var` arguments of a registry member back to their places, after noting each
     /// write for the xRec routes gate (`note_by_ref_write`, issue 9161).
     fn write_back_registry_args(
@@ -1707,6 +1752,7 @@ impl Session {
 
     /// An AL value as a wire value (ADR-014 section 4).
     fn value_to_wire(&self, v: &Value, arg: usize, book: &mut StreamBook) -> Result<DotNetValue, Signal> {
+        al_builtins::stream_borrowed::handed_to_dotnet(v);
         Ok(match v {
             Value::Null => DotNetValue::Null,
             Value::Boolean(b) => DotNetValue::Bool(*b),
@@ -1757,7 +1803,7 @@ impl Session {
             Value::Library(_, h) => match &*h.borrow() {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
-                LibraryValue::InStream(st) if st.pos == 0 => {
+                LibraryValue::InStream(st) if st.pos.get() == 0 => {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStream(st.rest())
                 }
@@ -1766,16 +1812,20 @@ impl Session {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
-                        at: st.pos.min(st.len()),
+                        at: st.pos.get().min(st.len()),
                     }
                 }
                 LibraryValue::OutStream(blob, _, open, opened_at, _) => {
                     // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947),
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
-                    // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`).
+                    // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`). So is one a `GZipStream.CopyTo` left
+                    // in front of its bytes (`BlobBuf::dotnet_ahead`).
+                    al_builtins::stream_after_stop::before_other_writer(blob);
+                    to_mains_place(blob)?;
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten
+                        || buf.dotnet_ahead
                     {
                         return unsupported(
                             "an OutStream of a Blob whose bytes a DotNet call wrote over, handed to .NET",
@@ -1860,6 +1910,22 @@ impl Session {
 
     /// `Expr::DotNetCoerce`: a .NET result stored into a slot of type `t`.
     pub(crate) fn dotnet_coerce(&mut self, v: Value, t: &RtType) -> Result<Value, Signal> {
+        // `Sku.SkuId` into a Text or Code is the braced, upper-case Guid, 38 characters (assumption
+        // mock-graph-query-sku-members: corpus PR 3041, MockGraph_SkuInfo_SkuId_AssignedGuid_ReadsBackAsGuid). A slot
+        // without a length takes it (a Text, a `List` or `Dictionary` element), and a by-value parameter or a table
+        // field with a length checks it (corpus PR 3056, codeunit "LT Y58 Sku Id Destinations"). Another slot with a
+        // length is not served: a local variable, a local array element and a return value hold all 38 characters in BC
+        // at any length (same codeunit), and the rest is not measured. Nor is another Guid result into a Text measured.
+        // All of those keep the refusal of `fit`.
+        // Taken, not read: a store inside the right side must not answer for the outer destination.
+        let checked = std::mem::take(&mut self.dotnet.checked_store);
+        if let Value::Guid(g) = &v
+            && self.dotnet.sku_read == Some(graph_mock::SkuRead::Id)
+            && (matches!(t, RtType::Text(None) | RtType::Code(None))
+                || (matches!(t, RtType::Text(_) | RtType::Code(_)) && checked))
+        {
+            return fit(Value::Text(al_builtins::format::format_guid(g).into()), t);
+        }
         // A null `string` assigned to a Text reads as the empty text, to a Variant as the empty
         // Variant (corpus:"Test DotNet Value Kinds", codeunit
         // 61400, `NullStringResult_IsEmptyInExpressions`: `Text := <null string>` has length 0 and
@@ -1896,8 +1962,17 @@ impl Session {
     /// `ClrResults_ReadAsTheirAlKind`). An object is refused naming its CLR type; a null object is
     /// refused too, because `StrLen` and `Format` of one raise an error `asserterror` cannot catch
     /// and the other uses are not pinned.
-    pub(crate) fn settle_operand(&self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
+    pub(crate) fn settle_operand(&mut self, v: Value, how: ir::OperandUse) -> Result<Value, Signal> {
         use ir::OperandUse as U;
+        // Where the value of a coercion goes: the value itself is `dotnet_coerce`'s to check.
+        if how == U::StoreChecked {
+            self.dotnet.checked_store = true;
+            return Ok(v);
+        }
+        if how == U::CodeKeyOrValue {
+            // corpus PR 3056, codeunit "LT Y58 Sku Id Destinations": the upper-case `Code` key or value.
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MockGraphQuerySkuMembers);
+        }
         match v {
             Value::Boolean(_)
             | Value::Integer(_)
@@ -1913,7 +1988,7 @@ impl Session {
             Value::Text(_) | Value::Code(_) => Ok(v),
             Value::Null if self.dotnet.null_string => match how {
                 U::Variant => Ok(Value::Null),
-                U::Strict => unsupported(
+                U::Strict | U::CodeKeyOrValue => unsupported(
                     "a null .NET string passed to a builtin: BC raises an error that asserterror cannot catch (not modeled)",
                 ),
                 _ => Ok(Value::Text(String::new().into())),
@@ -2164,7 +2239,8 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
 /// Marks `blob` as holding bytes a .NET call wrote over after its bridge had handed them back: reading it is refused, as what it
 /// holds then is not pinned (al-runner issue 7947).
 fn mark_overwritten(blob: &BlobRef) {
-    blob.borrow_mut().render_pending = Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
+    blob.borrow_mut()
+        .put_mark(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
 }
 
 /// Whether saved bytes hold `CARRIED_TEXT_MARK` (U+FDD1) in UTF-8, UTF-16 little endian or UTF-16 big endian.

@@ -47,7 +47,10 @@ impl Session {
             let r = rec.borrow();
             r.filters
                 .iter()
-                .filter(|f| f.typed_equal_ends && r.filters.iter().filter(|g| g.field == f.field).count() == 1)
+                .filter(|f| {
+                    f.equal_ends == Some(al_builtins::filter::EqualEnds::Text)
+                        && r.filters.iter().filter(|g| g.field == f.field).count() == 1
+                })
                 .map(|f| f.field)
                 .collect()
         };

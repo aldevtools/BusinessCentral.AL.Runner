@@ -76,8 +76,8 @@ enum Runner {
     /// a local procedure, called by its OnRun, all on one instance; that OnRun entered as [`YesNoRun`] says.
     YesNo(YesNoRun),
     /// The "Library - Warehouse" shape ([`Session::library_run`]): a codeunit with no TableNo, no Subtype and not
-    /// SingleInstance runs the holder by `Run` of a codeunit variable in a public procedure.
-    Library(Library),
+    /// SingleInstance runs the holder by `Run` of a codeunit variable in one of its procedures.
+    Library,
 }
 
 /// How the OnRun of the [`Runner::YesNo`] codeunit was entered.
@@ -90,21 +90,6 @@ enum YesNoRun {
     /// The posting preview shape ([`Session::preview_subscriber`]): `Result := YesNo.Run(Row)` of a declared local of an
     /// event subscriber of the same codeunit.
     PreviewSubscriber,
-}
-
-/// The facts of a [`Runner::Library`] run that corpus PR 1723 varies.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Library {
-    /// The one variable of the library's procedure that holds the holder.
-    held: Held,
-    /// The Run's result is used (`if Holder.Run(Row) then`).
-    guarded: bool,
-    /// The procedure that runs the holder is called by a public procedure of the library on the same instance
-    /// ("PostInventoryActivity"), which the test calls; else the test calls it.
-    via_public: bool,
-    /// How many local procedures of the test codeunit, on the instance its `[Test]` method runs on, lie between that
-    /// method and the library.
-    test_locals: u8,
 }
 
 /// Which variable of the routine that runs the owner holds the owner ([`RunCaller::held`]).
@@ -145,7 +130,7 @@ fn access(r: &al_ir::Routine) -> Option<Access> {
 /// (:295-301) reaches its ClearAll through the local "RunWithCheck" (:303) and the local "ClearAllVariables" (:314-317).
 /// Each other row changes the facts its comment names: of ClearSharedCodeunitNeverCalledShapes.al (PR 1650: the first rows
 /// at 03b9f669, the rows of its review round at its merge) or of ClearSharedCodeunitCallPaths.al (PR 1723).
-const MEASURED: [Path; 18] = [
+const MEASURED: [Path; 14] = [
     // The base shape (NeverCalled_OwnerClearAll_EveryGlobal :470 to NeverCalled_OwnerRunsInOnRun_ThenHolderRuns :623).
     Path {
         holder: Owner::Plain,
@@ -203,19 +188,11 @@ const MEASURED: [Path; 18] = [
     real_path(3, Runner::YesNo(YesNoRun::TestVariable)),
     // "CNC YesNo Real" (:1468) runs "CNC Holder Real" (:1343, four locals) (RealPath_NeverCalled_* :1086 :1137 :1161).
     real_path(4, Runner::YesNo(YesNoRun::TestVariable)),
-    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a local of its
-    // public PostAndPrintInventoryActivity (:127-149), called by its public PostInventoryActivity (:122), called by the test
-    // (Library_NeverCalled_* :576 :622 :643, LibraryLocal_* :762) or by two local procedures of it (:686-694,
-    // LibraryViaLocals_* :697 :718 :739).
-    library(Held::RunningLocal, false, true, 0),
-    library(Held::RunningLocal, false, true, 2),
-    // The test calls PostAndPrintInventoryActivity itself (Library_PostAndPrintDirect_OwnerWritesInOnRun :665).
-    library(Held::RunningLocal, false, false, 0),
-    // A global of the library holds the holder (PostWithGlobalHolder :151, LibraryGlobalHolder_NeverCalled_OwnerWritesInOnRun
-    // :784; :804 is measured too, and refused: the register is called before the second ClearAll).
-    library(Held::HolderGlobal, false, false, 0),
-    // `if WhseActivityPost.Run(Row) then` (PostGuarded :167) after a Commit (LibraryGuarded_*_AfterCommit :1162 :1183).
-    library(Held::RunningLocal, true, false, 0),
+    // Corpus PR 1723, ClearSharedCodeunitCallPaths.al: "CNP Library" (:116-193) runs "CNC Holder Real" from a procedure of
+    // it, holding it in a local (:128) or a global (PostWithGlobalHolder :151), its Run's result not used or used
+    // (PostGuarded :167); "CNP Library Local" from a local procedure below two others (LibraryLocalDepth_* :1397-:1565).
+    // Corpus PR 2628 (CNPCallKindTest.Codeunit.al, LibraryGlobalHolder) has the global with the result used.
+    real_path(4, Runner::Library),
     // `Codeunit.Run(Codeunit::"CNP YesNo Run", Row)` (:196-235) from the test (CodeunitRun_NeverCalled_* :876 :926 :949),
     // and its guarded form after a Commit (CodeunitRunGuarded_NeverCalled_OwnerRunsInOnRun_ThenYesNoRuns_AfterCommit :1205).
     real_path(4, Runner::YesNo(YesNoRun::TestById { guarded: false })),
@@ -234,19 +211,6 @@ const fn real_path(locals: u8, runner: Runner) -> Path {
         held: Held::RunningLocal,
         check: Access::Internal,
     }
-}
-
-/// [`real_path`] with four locals, run by a [`Runner::Library`] of these facts.
-const fn library(held: Held, guarded: bool, via_public: bool, test_locals: u8) -> Path {
-    real_path(
-        4,
-        Runner::Library(Library {
-            held,
-            guarded,
-            via_public,
-            test_locals,
-        }),
-    )
 }
 
 /// The references to the owner instance when its `Run` begins in a measured path: the one variable that holds it (1650
@@ -488,7 +452,7 @@ impl Session {
             run.guarded,
         ) {
             (Owner::TableNo, Held::HolderGlobal, false) => self.yes_no_run(below, &caller).map(Runner::YesNo),
-            (Owner::Plain, held, guarded) => self.library_run(below, &caller, held, guarded).map(Runner::Library),
+            (Owner::Plain, _, _) => self.library_run(below, &caller).then_some(Runner::Library),
             _ => None,
         }
     }
@@ -585,32 +549,14 @@ impl Session {
             && Session::integration_event_measured(r)
     }
 
-    /// The facts of the "Library - Warehouse" codeunit instance `library` that runs the holder from frame `below`
-    /// ([`Runner::Library`]): `below` a public procedure of it, called by the test or by a public procedure of it on the same
-    /// instance, called by the test; the test its `[Test]` method or a chain of local procedures of the test codeunit on the
-    /// instance that method runs on.
-    fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>, held: Held, guarded: bool) -> Option<Library> {
-        if self.frame_access(below, library, false) != Some(Access::Public) {
-            return None;
-        }
-        let via_public = self.frame_access(below.checked_sub(1)?, library, false) == Some(Access::Public);
-        let top = below.checked_sub(1 + usize::from(via_public))?;
-        let (test_object, test_instance, _) = self.frame_routine(top)?;
-        let mut method = top;
-        while !self.is_test_method_frame(method) {
-            let local_of_test = self.frame_access_on(method, test_object, test_instance, false) == Some(Access::Local);
-            if !local_of_test || self.owner_kind(test_object) != Some(Owner::Test) {
-                return None;
-            }
-            method = method.checked_sub(1)?;
-        }
-        let (o, inst, _) = self.frame_routine(method)?;
-        (o == test_object && inst == test_instance).then_some(Library {
-            held,
-            guarded,
-            via_public,
-            test_locals: u8::try_from(top - method).ok()?,
-        })
+    /// Whether frame `below` is a procedure of the library instance `library` with a `[Test]` method further down the call
+    /// stack ([`Runner::Library`]). The calls between the two are not read: every kind corpus PR 2628 varies gives the same
+    /// values (CNPCallKindTest.Codeunit.al, CNPCallKindMoreTest.Codeunit.al, the FrameKind_* cells of
+    /// ClearSharedCodeunitCallPaths.al; the assumption entry names the kinds no corpus cell holds).
+    /// The walk counts the frames of a starting session: in a session `StartSession` started, BC gives the same values as in
+    /// the test session (corpus PR 2628, CNPSessionKindTest.Codeunit.al).
+    fn library_run(&self, below: usize, library: &Rc<RefCell<Instance>>) -> bool {
+        self.frame_access(below, library, false).is_some() && (0..below).any(|i| self.is_test_method_frame(i))
     }
 
     /// The object, the instance and the routine of frame `i`, not run as an event.

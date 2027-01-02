@@ -16,9 +16,8 @@ Error texts come only from the corpus.
   probe: ... }` (copy any file there; the file name must be the id; `build.rs` collects the files, so two
   branches that each add one do not conflict), and call `assumptions::assume(Assumption::YourId)` on the
   path (at runtime, or `Lowerer::assume` in `al-sema/src/lower.rs` for a compile-time choice, which becomes
-  an `ir::Stmt::Assume`). Mark only the part no corpus test pins. Regenerate the table in
-  `docs/probes-needed.md` in the same pull request (`al-test-cli --root . --assumptions-doc`); a test fails while
-  it is stale (see "Generated files" below).
+  an `ir::Stmt::Assume`). Mark only the part no corpus test pins. The entry file is the row a reviewer reads;
+  the merge train regenerates the table in `docs/probes-needed.md`.
   When a probe pins it, delete the entry's file: the compiler lists the marker sites that remain.
   `al-runner test --top-assumptions` ranks the entries by flagged passes; `--list-assumptions`
   prints the registry with the counts of the last run (also in `al-test-cli`).

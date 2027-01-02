@@ -309,6 +309,8 @@ pub(crate) struct Lowerer<'a> {
     run_failures: HashMap<String, (String, String)>,
     /// The record of each `with` statement being lowered, by the start offset of the statement.
     with_places: HashMap<usize, ir::Place>,
+    /// The written-out `with` statement being lowered (`lower/with_region.rs`).
+    region: Option<&'a crate::check::with_region::WithRegion>,
     reasons: Vec<String>,
     /// Where the statement is that gave the routine's first reason, when one did (`--explain`, al-runner issue 6061).
     refusal_at: Option<ir::SrcPos>,
@@ -340,8 +342,6 @@ pub(crate) struct Lowerer<'a> {
     memo: &'a Memo,
     /// Return type of the routine being lowered (a DotNet result in `exit` is coerced to it).
     ret_ty: Option<RtType>,
-    /// While an OnQueryClosePage with a named Boolean return is lowered: its return local and the local that notes an assignment to it.
-    qcp_ret: Option<(usize, usize)>,
     /// Locals the lowering adds to the routine being lowered (after its declared ones, from `hidden_base`).
     hidden_locals: Vec<ir::Slot>,
     hidden_base: usize,
@@ -598,7 +598,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
 /// XmlElement.Add, HttpClient.SetBaseAddress, HttpRequestMessage.SetRequestUri, RecordRef.CurrentKeyIndex and
 /// Dialog.HideSubsequentDialogs (tests Y29_TextBuilder_AssignForms, Y29_Collections_Text_Sleep_AssignForms,
 /// Y29_XmlNodes_AssignForms, Y29_HttpClient_AssignForms, Y29_HttpRequestMessage_AssignForms,
-/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members stay refused ("is not assignable").
+/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members are not added here: `check/assign_call.rs` decides them.
 pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
     matches!(
         (receiver, name),
@@ -641,10 +641,13 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 }
 
 mod assemble;
+mod assign_call;
+mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
 mod call;
 mod compile;
+mod control_add_in;
 mod conv_matrix;
 mod convert;
 mod copy_array;
@@ -658,12 +661,15 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-pub(crate) mod ext_request_triggers;
+mod ext_request_trace;
 mod extend;
+mod interface_read;
 mod isolation_level;
+mod mixed_relation;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
+mod returned_element;
 mod setrange_written;
 
 #[cfg(test)]
@@ -673,6 +679,8 @@ mod localize;
 mod object_hash_tests;
 mod page_client_expr;
 mod pages;
+mod query_close_answer;
+mod report_properties;
 mod request_procs;
 mod routine_lists;
 #[cfg(test)]
@@ -688,6 +696,7 @@ mod tests;
 mod tys;
 mod var_option_arg;
 mod with_events;
+mod with_region;
 
 /// What the lowering does with a `CreateInStream` call that creates a handed-back InStream on a local of the routine.
 #[derive(Clone)]

@@ -18,7 +18,7 @@ const METHODS: &[(&str, &str)] = &[
     ),
     ("Boolean", "ToText"),
     ("Byte", "ToText"),
-    ("Codeunit", "Run"),
+    ("Codeunit", "Run Searched"),
     ("CompanyProperty", "DisplayName ID UrlName"),
     ("Cookie", "Domain Expires HttpOnly Name Path Secure Value"),
     ("DataSourceContext", "AppId CodeunitId"),
@@ -60,8 +60,8 @@ const METHODS: &[(&str, &str)] = &[
         "Active CalcField CalcSum Caption Class EnumValueCount FieldError FieldErrorLiteral GetEnumValueCaption \
          GetEnumValueCaptionFromOrdinalValue GetEnumValueName GetEnumValueNameFromOrdinalValue \
          GetEnumValueOrdinal GetFilter GetRangeMax GetRangeMin IsEnum IsOptimizedForTextSearch Length Name \
-         Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterFieldRefValue SetFilterLabel \
-         SetFilterTyped SetFilterVariant SetRange SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
+         Number OptionCaption OptionMembers OptionString Record Relation SetFilter SetFilterBoolean SetFilterFieldRefValue SetFilterLabel \
+         SetFilterTyped SetFilterVariant SetRange SetRangeBoolean SetRangeFieldRefValue SetRangeMixed SetRangeTyped SetRangeVariant TestField Type Validate \
          Value ValueInteger ValueVariant",
     ),
     (
@@ -103,7 +103,7 @@ const METHODS: &[(&str, &str)] = &[
         "EOS Length OwnerOutOfScope Position Read ReadText ResetPosition",
     ),
     ("Integer", "ToText"),
-    ("Interface", "AssertAssigned"),
+    ("Interface", "AssertAssigned Compare Read Removed Searched"),
     ("IsolatedStorage", "Contains Delete Get Set SetEncrypted"),
     (
         "JsonArray",
@@ -137,8 +137,8 @@ const METHODS: &[(&str, &str)] = &[
     ),
     (
         "List",
-        "Add AddRange Contains Count Get GetRange IndexOf Insert LastIndexOf Remove RemoveAt RemoveRange \
-         Reverse Set",
+        "Add AddRange AddRangeInterfaces Contains Count Get GetRange IndexOf Insert LastIndexOf Remove RemoveAt \
+         RemoveRange Reverse Set",
     ),
     ("MCPUtilities", "GetSystemToolsInDataQuery GetSystemToolsInDynamicMode"),
     (
@@ -246,7 +246,7 @@ const METHODS: &[(&str, &str)] = &[
     ),
     (
         "TextBuilder",
-        "Append AppendFieldValue AppendLine AppendVariant Capacity Clear EnsureCapacity Insert Length \
+        "Append AppendFieldValue AppendLine Capacity Clear EnsureCapacity Insert Length \
          MaxCapacity Remove Replace ToText",
     ),
     (

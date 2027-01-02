@@ -192,6 +192,12 @@ impl<'a> Walker<'a> {
             }
             Holder::Array(a) => {
                 let a = a.clone();
+                if al_builtins::shared_elements::is_noted(&a) {
+                    return Err(NotImaged::Value {
+                        path,
+                        what: "array whose elements shared one object before one was replaced".into(),
+                    });
+                }
                 let a = borrowed(a.try_borrow(), &path, "array")?;
                 Ok(Node::Array(self.values(&a, &path)?))
             }
@@ -228,7 +234,7 @@ impl<'a> Walker<'a> {
                 let lv = borrowed(cell.try_borrow(), &path, "library value")?;
                 Ok(Node::Library(kind.clone(), self.library(&kind, &cell, &lv, &path)?))
             }
-            Holder::Blob(b) => Ok(Node::Blob(b.borrow().clone())),
+            Holder::Blob(b) => Ok(Node::Blob(Box::new(b.borrow().clone()))),
             Holder::TempTable(t) => {
                 let t = t.clone();
                 self.temp_table(&t, &path).map(Node::TempTable)
@@ -318,40 +324,51 @@ impl<'a> Walker<'a> {
             object,
             filters,
             filter_replaced,
+            filter_calls,
+            cleared,
             top,
             security_filtering,
             run,
+            changed_while_open,
             instance,
             in_before_open,
             closed,
-            reopen,
+            plain_variable,
         } = q;
+        if !cleared.is_empty() {
+            return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+        }
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
         }
         let mut plain = Vec::with_capacity(filters.len());
-        for (field, expr) in filters {
+        for (field, state) in filters {
+            let al_builtins::query_column_filter::ColumnFilterState::Set(expr, call) = state else {
+                return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+            };
             let f = al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),
                 group: 0,
             };
             let p = PlainFilter::of(&f).ok_or_else(|| no_form(path, "query filter"))?;
-            plain.push((*field, p.expr));
+            plain.push((*field, p.expr, *call));
         }
         let instance = (instance.as_ref()).map(|i| self.handle(Holder::Instance(i.clone()), 1, format!("{path} code")));
         Ok(QueryNode {
             object: *object,
             filters: plain,
             filter_replaced: *filter_replaced,
+            filter_calls: filter_calls.clone(),
             top: *top,
             security_filtering: *security_filtering,
+            changed_while_open: *changed_while_open,
             instance,
             in_before_open: *in_before_open,
             closed: *closed,
-            reopen: reopen.clone(),
+            plain_variable: *plain_variable,
         })
     }
 
@@ -577,6 +594,7 @@ codeunit 50111 Kinds
     var
         L: List of [Text]; D: Dictionary of [Integer, Text]; A: array[2] of Integer; T: Record KRow temporary;
         R: Record KRow; RR: RecordRef; J: JsonObject; JA: JsonArray; X: XmlDocument; N: Notification; E: ErrorInfo;
+        TBA: array[2] of TextBuilder;
         TB: TextBuilder; Req: HttpRequestMessage; H: HttpHeaders; C: Codeunit Kinds2; I: InStream; V: Variant;
         FR: FieldRef; KR: KeyRef; RI: RecordId; FPB: FilterPageBuilder; HC: HttpContent; XL: XmlNodeList; Q: Query KQ;
     procedure FillFieldRef() begin RR.Open(50111); FR := RR.Field(1); end;
@@ -599,6 +617,8 @@ codeunit 50111 Kinds
     procedure FillNotification() begin N.Message('m'); end;
     procedure FillErrorInfo() begin E.Message('m'); end;
     procedure FillTextBuilder() begin TB.Append('t'); end;
+    procedure FillSharedArray() begin TBA[1].Append('t'); end;
+    procedure FillReplacedElement() begin TBA[1].Append('t'); TBA[2] := TB; end;
     procedure FillHttp() begin Req.Method('GET'); end;
     procedure FillHeaders() begin Req.GetHeaders(H); end;
     procedure FillCodeunit() begin C.Touch(); end;
@@ -621,6 +641,7 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
         "DotNet enum System.DayOfWeek (deferred)",
         "DotNet X.Y (deferred)",
         "DotNet object of the .NET process (deferred)",
+        "array whose elements shared one object before one was replaced",
     ];
 
     // The image refuses only what the login replay check has no exact form for: for each kind of value a SingleInstance
@@ -646,6 +667,8 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
             "FillNotification",
             "FillErrorInfo",
             "FillTextBuilder",
+            "FillSharedArray",
+            "FillReplacedElement",
             "FillHttp",
             "FillHeaders",
             "FillCodeunit",
@@ -756,6 +779,14 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
             ));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+        // An array whose elements are one object: the elements tell the object `Clear` gives back until one was replaced
+        // (al-builtins `shared_elements.rs`).
+        let refused = |fill: &str| seen.iter().find(|(f, _)| *f == fill).unwrap().1.clone();
+        assert_eq!(refused("FillSharedArray"), None);
+        assert_eq!(
+            refused("FillReplacedElement").as_deref(),
+            Some("array whose elements shared one object before one was replaced")
+        );
         assert!(seen.iter().filter(|(_, why)| why.is_none()).count() >= 10, "{seen:?}");
     }
 

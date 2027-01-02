@@ -1,6 +1,8 @@
 //! Parsing XML text into a node tree.
 
+use super::declaration::{Check, Fault, SYNTAX, Source};
 use super::*;
+use crate::xmlport::BreakKind;
 
 // ------------------------------------------------------------ parsing
 
@@ -64,13 +66,43 @@ pub(super) struct Parser<'a> {
     /// Whether a character XML 1.0 does not allow, met in the text itself, raises: `XmlDocument.ReadFrom` of a text or of a
     /// UTF-8 stream (the forms corpus PR 1856 measured). Otherwise it is read as main read it.
     raw_chars: bool,
+    /// The parse is `XmlDocument.ReadFrom`'s, from this source: its declaration is checked (`declaration.rs`).
+    source: Option<Source>,
+    /// The failure is in the XML declaration.
+    declaration_failed: bool,
+    /// The failure is one only `declaration.rs` or an early stop of the walk finds (assumed `xml-read-declaration`).
+    declaration_assumed: bool,
+    /// The walk over a declaration stopped at a fault BC was measured to give there (`read.rs`, UTF-16 streams).
+    walk_fault: bool,
     /// Where the root element starts.
     root_at: usize,
+    /// What stopped the parse, when it is one of the ways `parse_broken` tells apart.
+    stop: Option<BreakKind>,
+    /// The outermost open element `stop` left behind, with the content read so far, and how many elements were open.
+    partial: Option<(Handle, usize)>,
 }
 
 pub(super) type PResult<T> = Result<T, ParseError>;
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(s: &'a str, dom: bool, raw_chars: bool) -> Parser<'a> {
+        Parser {
+            s,
+            i: 0,
+            open: Vec::new(),
+            scope: Vec::new(),
+            depth: 0,
+            dom,
+            raw_chars: dom && raw_chars,
+            source: None,
+            declaration_failed: false,
+            declaration_assumed: false,
+            walk_fault: false,
+            root_at: 0,
+            stop: None,
+            partial: None,
+        }
+    }
     fn rest(&self) -> &str {
         &self.s[self.i..]
     }
@@ -96,7 +128,10 @@ impl Parser<'_> {
     }
     /// Line and position (both 1-based, in UTF-16 units) of byte offset `at`.
     fn line_pos(&self, at: usize) -> (usize, usize) {
-        let before = &self.s[..at];
+        let mut before = std::borrow::Cow::Borrowed(&self.s[..at]);
+        if self.source.is_some() && self.declaration_failed {
+            before = super::declaration::as_lines(&before).into();
+        }
         let line = before.matches('\n').count() + 1;
         let start = before.rfind('\n').map_or(0, |n| n + 1);
         let pos = before[start..].encode_utf16().count() + 1;
@@ -270,8 +305,17 @@ impl Parser<'_> {
     fn quoted(&mut self) -> PResult<String> {
         let q = self.peek().ok_or(ParseError::Invalid)?;
         if q != '"' && q != '\'' {
+            // In a declaration of a UTF-16 stream BC quotes the whole word that stands there (`xml-read-declaration`).
+            let rest = self.rest();
+            let word = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
+            let token = match word {
+                n if n > 0 && self.walk_fault => rest[..n].to_string(),
+                _ => q.to_string(),
+            };
+            // Main quotes the one character, so a longer word is this rule's own answer, whatever reached it.
+            self.declaration_assumed |= token != q.to_string();
             return self.fail_at(
-                &format!("'{q}' is an unexpected token. The expected token is '\"' or '''."),
+                &format!("'{token}' is an unexpected token. The expected token is '\"' or '''."),
                 self.i,
             );
         }
@@ -283,28 +327,95 @@ impl Parser<'_> {
         self.decode(&raw, true, base)
     }
 
+    /// [`Self::fail_at`] for a declaration `ReadFrom` does not read. The caller flags it (`read.rs`).
+    fn fail_declaration<T>(&mut self, what: &str, at: usize) -> PResult<T> {
+        self.declaration_assumed = true;
+        self.declaration_failed = true;
+        self.walk_fault = true;
+        self.fail_at(what, at)
+    }
+
+    /// The error of `name`'s quoted value, which starts here. Asked before the value is decoded, as a `&` or `<` in it
+    /// is the declaration's own error.
+    fn checked_value(&mut self, check: &mut Check, name: &str) -> PResult<()> {
+        let s = self.s;
+        let Some(quote @ ('"' | '\'')) = self.peek() else {
+            // A value without its opening quote: `quoted` raises it. Measured as BC's whole text only for the UTF-16
+            // stream, which main refused; another source keeps its own text.
+            self.walk_fault |= check.on() && matches!(self.source, Some(Source::Bytes { utf16: true }));
+            return Ok(());
+        };
+        let value_at = self.i + 1;
+        let (raw, fault) = match s[value_at..].find(quote) {
+            Some(len) => {
+                let raw = &s[value_at..value_at + len];
+                (raw, check.value(name, raw))
+            }
+            None if s[value_at..].contains("?>") => ("", check.unclosed()),
+            None => return Ok(()),
+        };
+        match fault {
+            None => Ok(()),
+            Some(Fault::SyntaxAtQuote) => self.fail_declaration(SYNTAX, value_at - 1),
+            Some(Fault::SyntaxAtValue) => self.fail_declaration(SYNTAX, value_at),
+            Some(Fault::UnsupportedEncoding) => {
+                self.fail_declaration(&format!("System does not support '{raw}' encoding."), value_at)
+            }
+        }
+    }
+
     fn declaration(&mut self) -> PResult<Handle> {
         self.expect("<?xml")?;
+        let mut check = self.source.map(Check::new);
         let (mut version, mut encoding, mut standalone) = (String::new(), String::new(), String::new());
         loop {
             let had_ws = self.skip_ws();
             if self.starts("?>") {
+                if check.as_ref().is_some_and(|c| !c.complete()) {
+                    return self.fail_declaration(SYNTAX, self.i);
+                }
                 self.bump(2);
                 break;
             }
+            let name_at = self.i;
             if !had_ws {
+                if check.as_ref().is_some_and(Check::on) && self.peek().is_some_and(is_name_start) {
+                    let n = self.name()?;
+                    return self.fail_declaration(
+                        &format!("'{n}' is an unexpected token. The expected token is '?>'."),
+                        name_at,
+                    );
+                }
                 return Err(ParseError::Invalid);
             }
             let n = self.name()?;
+            if check.as_mut().is_some_and(|c| !c.name(&n)) {
+                return self.fail_declaration(SYNTAX, name_at);
+            }
             self.skip_ws();
             self.expect("=")?;
             self.skip_ws();
+            if let Some(c) = &mut check {
+                self.checked_value(c, &n)?;
+            }
             let value_at = self.i + 1;
             let v = self.quoted()?;
             match n.as_str() {
                 "version" => {
                     // corpus:"LT XmT Doc ReadWrite"/ReadFrom_Invalid_Leading (bad_version): the place is the value's first character.
-                    if v != "1.0" {
+                    // BC compares the first three characters first (`xml-read-declaration`): with `1.0` there, a name directly
+                    // after the value is the fault it reports; any other start is the version's own fault.
+                    let checked = check.as_ref().is_some_and(Check::on);
+                    let starts_as_read = v.starts_with("1.0");
+                    if v != "1.0" && !(checked && starts_as_read && self.peek().is_some_and(is_name_start)) {
+                        if checked {
+                            let pinned_place = self.line_pos(value_at);
+                            self.declaration_failed = true;
+                            // BC reads on after `1.0` and more characters, which nobody implemented.
+                            self.walk_fault |= !starts_as_read;
+                            // A lone CR counts as a line break only by `xml-read-declaration`.
+                            self.declaration_assumed |= self.line_pos(value_at) != pinned_place;
+                        }
                         return self.fail_at(&format!("Version number '{v}' is invalid."), value_at);
                     }
                     version = v;
@@ -344,7 +455,7 @@ impl Parser<'_> {
         }
         self.invalid_char_in(&body, self.i)?;
         self.bump(end + 3);
-        Ok(new_node(XData::Comment(body)))
+        Ok(new_node(XData::Comment(body.into())))
     }
 
     fn pi(&mut self) -> PResult<Handle> {
@@ -369,7 +480,10 @@ impl Parser<'_> {
         }
         self.invalid_char_in(&data, self.i)?;
         self.bump(end + 2);
-        Ok(new_node(XData::Pi { target, data }))
+        Ok(new_node(XData::Pi {
+            target,
+            data: data.into(),
+        }))
     }
 
     fn resolve(&self, prefix: &str, is_attr: bool, at: usize) -> PResult<String> {
@@ -408,6 +522,11 @@ impl Parser<'_> {
                 break false;
             }
             if !had_ws {
+                // The document ends right after a prefixed element name (`parse_broken` words it).
+                let named = qn.split_once(':').is_some_and(|(p, l)| is_ncname(p) && is_ncname(l));
+                if raw_attrs.is_empty() && named && self.peek().is_none() {
+                    self.stop = Some(BreakKind::EndOfFileInName);
+                }
                 return Err(ParseError::Invalid);
             }
             let an_at = self.i;
@@ -438,7 +557,9 @@ impl Parser<'_> {
         if local.contains(':') || !is_ncname(&local) || (!prefix.is_empty() && !is_ncname(&prefix)) {
             return Err(ParseError::Invalid);
         }
-        let ns = self.resolve(&prefix, false, name_at)?;
+        let ns = self
+            .resolve(&prefix, false, name_at)
+            .inspect_err(|_| self.stop = Some(BreakKind::UndeclaredPrefix))?;
         let mut attrs = Vec::new();
         let mut seen: Vec<(String, String)> = Vec::new();
         for (n, v, n_at) in raw_attrs {
@@ -462,77 +583,21 @@ impl Parser<'_> {
                 prefix: ap,
                 local: al,
                 ns: ans,
-                value: v,
+                value: v.into(),
             }));
         }
         let mut children = Vec::new();
         if !self_closed {
-            loop {
-                if self.starts("</") {
-                    self.bump(2);
-                    let close_at = self.i;
-                    let close = self.name()?;
-                    self.skip_ws();
-                    self.expect(">")?;
-                    if close != qn {
-                        let (sl, sp) = self.line_pos(name_at);
-                        let (line, pos) = self.line_pos(close_at);
-                        return Err(ParseError::Failed {
-                            message: format!(
-                                "The '{qn}' start tag on line {sl} position {sp} does not match the end tag of '{close}'. Line {line}, position {pos}."
-                            ),
-                            line,
-                            pos,
-                            dom: true,
-                            invalid_char: false,
-                        });
-                    }
-                    break;
-                } else if self.starts("<!--") {
-                    children.push(self.comment()?);
-                } else if self.starts("<![CDATA[") {
-                    self.bump(9);
-                    let end = self.rest().find("]]>").ok_or(ParseError::Invalid)?;
-                    self.invalid_char_in(&self.s[self.i..self.i + end], self.i)?;
-                    let body = self.s[self.i..self.i + end].replace("\r\n", "\n").replace('\r', "\n");
-                    self.bump(end + 3);
-                    children.push(new_node(XData::CData(body)));
-                } else if self.starts("<?") {
-                    children.push(self.pi()?);
-                } else if self.starts("<!") {
-                    return Err(ParseError::Invalid);
-                } else if self.starts("<") {
-                    children.push(self.element()?);
-                } else if self.peek().is_none() && self.dom {
-                    // corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement (`<a>`): worded as an error at the root.
-                    return self.fail_at("Data at the root level is invalid.", self.root_at);
-                } else if self.peek().is_none() {
-                    // Pinned for an XmlPort import (corpus:"Probe XmlPort Contracts":
-                    // XmlPortImport_MalformedXml_Throws).
-                    let (line, pos) = self.line_pos(self.s.len());
-                    let names: Vec<&str> = self.open.iter().rev().map(String::as_str).collect();
-                    return Err(ParseError::Failed {
-                        message: format!(
-                            "Unexpected end of file has occurred. The following elements are not closed: {}. Line {line}, position {pos}.",
-                            names.join(", ")
-                        ),
-                        line,
-                        pos,
-                        dom: false,
-                        invalid_char: false,
-                    });
-                } else {
-                    let end = self.rest().find('<').unwrap_or(self.rest().len());
-                    let raw = self.s[self.i..self.i + end].to_string();
-                    self.bump(end);
-                    if raw.contains("]]>") {
-                        return Err(ParseError::Invalid);
-                    }
-                    // White space is kept, inside and outside the root
-                    // (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
-                    let text = self.decode(&raw, false, self.i - end)?;
-                    children.push(new_node(XData::Text(text)));
-                }
+            if let Err(e) = self.content(&qn, name_at, &mut children) {
+                self.keep_partial(XData::Element {
+                    prefix,
+                    local,
+                    ns,
+                    attrs,
+                    children,
+                    end_tag: EndTag::No,
+                });
+                return Err(e);
             }
         }
         self.scope.truncate(scope_mark);
@@ -551,6 +616,93 @@ impl Parser<'_> {
             children,
             end_tag,
         }))
+    }
+
+    /// The content of the element `qn`, whose name stands at `name_at`, and its end tag; the nodes go into `children`.
+    fn content(&mut self, qn: &str, name_at: usize, children: &mut Vec<Handle>) -> PResult<()> {
+        loop {
+            if self.starts("</") {
+                self.bump(2);
+                let close_at = self.i;
+                let close = self.name()?;
+                self.skip_ws();
+                self.expect(">")?;
+                if close != qn {
+                    self.stop = Some(BreakKind::EndTag);
+                    let (sl, sp) = self.line_pos(name_at);
+                    let (line, pos) = self.line_pos(close_at);
+                    return Err(ParseError::Failed {
+                        message: format!(
+                            "The '{qn}' start tag on line {sl} position {sp} does not match the end tag of '{close}'. Line {line}, position {pos}."
+                        ),
+                        line,
+                        pos,
+                        dom: true,
+                        invalid_char: false,
+                    });
+                }
+                return Ok(());
+            } else if self.starts("<!--") {
+                children.push(self.comment()?);
+            } else if self.starts("<![CDATA[") {
+                self.bump(9);
+                let end = self.rest().find("]]>").ok_or(ParseError::Invalid)?;
+                self.invalid_char_in(&self.s[self.i..self.i + end], self.i)?;
+                let body = self.s[self.i..self.i + end].replace("\r\n", "\n").replace('\r', "\n");
+                self.bump(end + 3);
+                children.push(new_node(XData::CData(body.into())));
+            } else if self.starts("<?") {
+                children.push(self.pi()?);
+            } else if self.starts("<!") {
+                return Err(ParseError::Invalid);
+            } else if self.starts("<") {
+                children.push(self.element()?);
+            } else if self.peek().is_none() && self.dom {
+                // corpus:"PA Xml Contracts"/ReadFrom_Invalid_Statement (`<a>`): worded as an error at the root.
+                return self.fail_at("Data at the root level is invalid.", self.root_at);
+            } else if self.peek().is_none() {
+                // Pinned for an XmlPort import (corpus:"Probe XmlPort Contracts":
+                // XmlPortImport_MalformedXml_Throws).
+                self.stop = Some(BreakKind::EndOfFile);
+                let (line, pos) = self.line_pos(self.s.len());
+                let names: Vec<&str> = self.open.iter().rev().map(String::as_str).collect();
+                return Err(ParseError::Failed {
+                    message: format!(
+                        "Unexpected end of file has occurred. The following elements are not closed: {}. Line {line}, position {pos}.",
+                        names.join(", ")
+                    ),
+                    line,
+                    pos,
+                    dom: false,
+                    invalid_char: false,
+                });
+            } else {
+                let end = self.rest().find('<').unwrap_or(self.rest().len());
+                let raw = self.s[self.i..self.i + end].to_string();
+                self.bump(end);
+                if raw.contains("]]>") {
+                    return Err(ParseError::Invalid);
+                }
+                // White space is kept, inside and outside the root
+                // (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
+                let text = self.decode(&raw, false, self.i - end)?;
+                children.push(new_node(XData::Text(text.into())));
+            }
+        }
+    }
+
+    /// Keeps the open element `node` that a failure in its content leaves behind, with the partial element below it as its last
+    /// child, for `parse_broken`. Any failure other than a `stop` keeps nothing.
+    fn keep_partial(&mut self, mut node: XData) {
+        if self.stop.is_none() {
+            return;
+        }
+        let below = self.partial.take();
+        let open = below.as_ref().map_or(0, |(_, n)| *n) + 1;
+        if let (XData::Element { children, .. }, Some((h, _))) = (&mut node, below) {
+            children.push(h);
+        }
+        self.partial = Some((new_node(node), open));
     }
 
     /// `<!DOCTYPE name ... [ internal subset ] >`.
@@ -623,7 +775,7 @@ impl Parser<'_> {
             self.skip_ws();
             if self.i > ws_start {
                 let ws = self.s[ws_start..self.i].replace("\r\n", "\n").replace('\r', "\n");
-                children.push(new_node(XData::Text(ws)));
+                children.push(new_node(XData::Text(ws.into())));
             }
             if self.peek().is_none() {
                 break;
@@ -702,6 +854,12 @@ pub(super) struct Failure {
     pub(super) dom: bool,
     /// The error is a character XML does not allow, met in the text itself.
     pub(super) invalid_char: bool,
+    /// The error is in the XML declaration.
+    pub(super) declaration: bool,
+    /// And it is one `xml-read-declaration` assumes.
+    pub(super) assumed: bool,
+    /// The walk over the declaration stopped at a fault measured there.
+    pub(super) walk_fault: bool,
 }
 
 /// `Ok(Err(detail))`: not well-formed XML; `detail` is BC's exception text with its position
@@ -711,17 +869,22 @@ pub(super) fn parse_document_detail(
     dom: bool,
     raw_chars: bool,
 ) -> Result<Result<Handle, Option<Failure>>, Signal> {
-    let mut p = Parser {
-        s: text,
-        i: 0,
-        open: Vec::new(),
-        scope: Vec::new(),
-        depth: 0,
-        dom,
-        raw_chars: dom && raw_chars,
-        root_at: 0,
-    };
-    match p.document() {
+    detail(Parser::new(text, dom, raw_chars))
+}
+
+/// [`parse_document_detail`] for `XmlDocument.ReadFrom`.
+pub(super) fn parse_read_from(
+    text: &str,
+    raw_chars: bool,
+    source: Source,
+) -> Result<Result<Handle, Option<Failure>>, Signal> {
+    let mut parser = Parser::new(text, true, raw_chars);
+    parser.source = Some(source);
+    detail(parser)
+}
+
+fn detail(mut parser: Parser) -> Result<Result<Handle, Option<Failure>>, Signal> {
+    match parser.document() {
         Ok(d) => Ok(Ok(d)),
         Err(ParseError::Invalid) => Ok(Err(None)),
         Err(ParseError::Failed {
@@ -736,7 +899,46 @@ pub(super) fn parse_document_detail(
             pos,
             dom,
             invalid_char,
+            declaration: parser.declaration_failed,
+            assumed: parser.declaration_assumed,
+            walk_fault: parser.walk_fault,
         }))),
         Err(ParseError::Unsupported(w)) => unsupported(w),
     }
+}
+
+/// What the reader of an XmlPort import holds when a document stops being well-formed inside its root element.
+pub(super) struct Broken {
+    /// The root element with everything read before the failure.
+    pub(super) root: Handle,
+    /// How many elements were open, the root included: the innermost is the last child of the last child, and so on.
+    pub(super) open: usize,
+    pub(super) kind: BreakKind,
+    /// The error text with its place.
+    pub(super) message: String,
+}
+
+/// Reads `text` as an XmlPort import does and returns what was read before the document stopped being well-formed, `None` for a
+/// well-formed document and for a failure that is no `BreakKind` or comes before the root's start tag is read.
+pub(super) fn parse_broken(text: &str) -> Option<Broken> {
+    let mut p = Parser::new(text, false, false);
+    let failure = p.document().err()?;
+    let kind = p.stop?;
+    let message = match failure {
+        ParseError::Failed { message, .. } => message,
+        // corpus:"LT XpW Import"/Document_WrongChild_And_Incomplete `truncated in the second item`: the place is the end of the
+        // document. Elsewhere the text is not pinned and the failure stays `Invalid`.
+        ParseError::Invalid if kind == BreakKind::EndOfFileInName => {
+            let (line, pos) = p.line_pos(text.len());
+            format!("Unexpected end of file while parsing Name has occurred. Line {line}, position {pos}.")
+        }
+        _ => return None,
+    };
+    let (root, open) = p.partial.take()?;
+    Some(Broken {
+        root,
+        open,
+        kind,
+        message,
+    })
 }

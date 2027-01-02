@@ -42,7 +42,7 @@
 //! - deleted companies (`committed_dropped_backed_companies`, in `MemStore::committed_marks`): session; the image takes
 //!   no login that changes them (al-data `committed_row_changes_from`), and the base shape holds them; a baseline's
 //!   bytes and its frozen copy carry them (issue 9233, `MemStore::committed_deleted_companies`).
-//! - held columns (`unknown_cols`, `accent_cols`, `ae_cols`): follows, `MemStore::from_exported` notes every row
+//! - held columns (`unknown_cols`, `accent_cols`): follows, `MemStore::from_exported` notes every row
 //!   (test `baseline::tests::a_baseline_read_back_from_bytes_refuses_what_the_captured_one_refuses`).
 //! - stamps, `moves`, `shapes`, the read caches: run (a stamp only says whether a table changed, and the facts that
 //!   compare with one are carried as facts: `tx.commit_counter`, `own_read`'s "current", `baseline_origin`).
@@ -55,17 +55,24 @@
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
-//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::bump`): run (an id counter: a write of a record's filters
+//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::next`): run (an id counter: a write of a record's filters
 //!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
 //!   shows none).
+//! - `crates/al-builtins/src/key_walk.rs` `static NEXT` (`ReadId::fresh`): run (an id counter: the row buffer and the walk
+//!   mark of a record variable take the same id, and the two are only compared with each other).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
 //!   follows, an instance is made by `instance_cycles::shared`, and a thread frees its cycles at its end (`RunEnd`).
 //!   `static PAGE_INSTANCES`: run (a function registered once).
 //! - `crates/al-builtins/src/xml/cycles.rs` `static NOTED`, `static SWEEP_AT`: run, weak handles of XML nodes that got a
 //!   parent and the registry length of the next sweep; a sweep frees only nodes no variable reaches, so AL never sees it.
+//! - `crates/al-builtins/src/shared_elements.rs` `static NOTED`: run, per array of a type whose elements are one object a weak
+//!   handle and the default object `Clear` gives back, noted before an element is replaced; the login image refuses a noted
+//!   array, and the notes of dropped arrays go at a sweep, so AL never sees them.
 //! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
 //!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.
+//! - `crates/al-data/src/memory/row_marks.rs` `static HELD`: transient (scoped by `hold_row_marks` to the code that opens
+//!   the company; what nobody took is raised into `HITS` when it ends, also after a panic).
 //! - `crates/al-builtins/src/filter.rs` `static DATE_CONTEXT`, `crates/al-builtins/src/placeholder_output.rs`
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
@@ -81,8 +88,8 @@
 //! - `crates/al-builtins/src/inherited.rs` `static INHERITED`: run (the pairs of BC version and measured version for
 //!   the summary line, diagnostics; the flagged mark itself is `assume`, kept in `HITS`).
 //! - `crates/al-data/src/memory.rs` `static STAMPS`, `static NO_COMPANY`, `static ORDER_BUILDS`,
-//!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `crates/al-vm/src/exec/mod.rs` `static ON`, `static STATS`:
-//!   run (stamps and diagnostic counters).
+//!   `crates/al-builtins/src/text.rs` `static MARKER_SCANS`, `static UNIT_COUNTS`, `crates/al-vm/src/exec/mod.rs`
+//!   `static ON`, `static STATS`: run (stamps and diagnostic counters).
 //! - `crates/al-vm/src/lib.rs` `static NEXT_ENGINE_UID`, `crates/al-vm/src/baseline.rs` `static NEXT_ORIGIN`,
 //!   `crates/al-data/src/memory/row_writes.rs` `static NEXT_CLOCK`,
 //!   `crates/al-vm/src/dotnet/blob_stream.rs` `static NEXT_VIEW`: run (ids handed out once in the process).
@@ -114,7 +121,7 @@ macro_rules! session_fields {
         $with! {
             plain {
                 // A caught error of the login stays GetLastErrorText (state_stamp.rs `last error`).
-                last_error: al_builtins::native::AlError,
+                last_error: crate::LastError,
                 // The object that raised the last error; goes with `last_error`. AL code reads it: a failed save of a page
                 // close names TestField only for the page's own error (`pages/close_save_failed.rs`). An install routine
                 // that ended with an uncaught error puts it back ([`Session::forget_uncaught_raise`]).
@@ -123,6 +130,7 @@ macro_rules! session_fields {
                 isolated_storage: HashMap<(String, String), (String, bool, bool)>,
                 isolated_committed: HashMap<(String, String), (String, bool, bool)>,
                 isolated_written_in_codeunit: HashSet<(String, String)>,
+                login_storage: crate::login_left_storage::LoginStorage,
                 // The session's baseline bookkeeping (`restore_baseline`).
                 company_built: bool,
                 // What the session's own code wrote or resolved (lib.rs).
@@ -149,13 +157,14 @@ macro_rules! session_fields {
                 // Row-version counters (state_stamp.rs `counters`; `install_row_version`: `mark_install_end`).
                 next_row_version: i64,
                 install_row_version: i64,
-                autoinc: HashMap<(String, u32), i64>,
+                autoinc: crate::autoinc::Counters,
                 baseline_rows: BTreeSet<u32>,
                 http_policy: Option<&'static str>,
                 tdd_reached: BTreeSet<String>,
                 // A record's own read is current against it (state_render.rs `own_read`).
                 commits: u64,
                 blob_sources: crate::blob_transfer::Sources,
+                marks: crate::tables::SessionMarks,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
@@ -178,7 +187,10 @@ macro_rules! session_fields {
                 numbers_unmeasured,
                 in_test_codeunit,
                 isolation_from_hub,
+                on_test_runner_hub,
                 hub_disabled,
+                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`).
+                started_open [own_key_field],
                 // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
                 // The login replay key holds the codeunit only when the login read it (`StartKey::codeunit`, ADR-073
@@ -197,6 +209,11 @@ macro_rules! session_fields {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
                 // `pages/rows.rs`, `pages/document_handler_error.rs` (written by `caught_errors.rs`).
                 caught_errors,
+                // Report text only, never read by AL code (`trapped_errors.rs`); emptied when a test starts.
+                trapped,
+                // The effect log (ADR-087, `effect_log.rs`): read only as the window since a mark of the same session. No
+                // gate reads it yet; al-testrun `effect_check.rs` compares it with the counters above.
+                effect_log,
                 // `records.rs` (`SqlCounters::enter`), `isdirty.rs`, `globaltriggers.rs` (written by `lib.rs`). Real
                 // logins of one key differ in it: the WorkDate step's recorded run (al-testrun `install::LoginMemo`)
                 // answers without the call.
@@ -209,6 +226,9 @@ macro_rules! session_fields {
                 writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
+                // `records/flowfield_place.rs`: around the loop over one record's rows. A record that holds such a read is
+                // not imaged (`login_image/record.rs`).
+                latest_selects,
             }
             linked {
                 singletons,
@@ -232,6 +252,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Reset at the start of each method on such a record and read at its end (`records/lookup_walk.rs`).
+                lookup_served,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
                 background_measured_at,
                 background_notes,
@@ -240,7 +262,10 @@ macro_rules! session_fields {
                 xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
+                // Weak handles of this session's own arrays (`returned_array.rs`).
+                array_origins,
                 ret_used,
+                receiver,
                 exited_with_value,
                 constants,
                 initial_cache,
@@ -322,7 +347,7 @@ macro_rules! session_fields {
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
                 // The marks of the stored rows of temporary Field tables live beside those tables: an image takes a login
                 // that left none. Not held of install code, whose temporary tables end with it.
-                relation_field_no_stored [image_only] => |s: &Session| s.relation_field_no_stored.is_empty(),
+                assumed_values_stored [image_only] => |s: &Session| s.assumed_values_stored.is_empty(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
                 pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);
@@ -344,17 +369,22 @@ macro_rules! session_fields {
             rest {
                 depth => |s: &Session| s.depth == 0,
                 xp_pass_views => |s: &Session| s.xp_pass_views.is_empty(),
+                xp_last_starts => |s: &Session| s.xp_last_starts.iter().all(|(w, _)| w.strong_count() == 0),
                 frames => |s: &Session| s.frames.is_empty(),
                 runner_steps => |s: &Session| s.runner_steps == 0,
                 // Set and cleared around one interface call (`run_iface`): false whenever no call runs.
                 next_interface_call => |s: &Session| !s.next_interface_call,
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty and false whenever no
                 // call runs.
-                next_call => |s: &Session| s.next_call.origins.is_empty() && !s.next_call.receiver,
+                next_call => |s: &Session| {
+                    s.next_call.origins.is_empty() && !s.next_call.receiver && s.next_call.own_records.is_empty()
+                },
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),
                 call_stack => |s: &Session| s.call_stack.is_empty(),
                 runner_frames => |s: &Session| s.runner_frames.is_empty(),
+                // Set around one Validate or Modify (records/flowfield_key.rs): None whenever no call runs.
+                lookup_write => |s: &Session| s.lookup_write.is_none(),
                 // Diagnostics of a refusal (`--explain`, the reason text): AL code cannot read `fault_site`, `fault_site_lost` or
                 // `error_finals`. An install routine the runner stopped clears them ([`Session::forget_refusal`]).
                 fault_site => |s: &Session| s.fault_site.is_empty(),
@@ -373,7 +403,6 @@ macro_rules! session_fields {
                 truncate_undo => |s: &Session| s.truncate_undo.is_empty(),
                 validating => |s: &Session| s.validating.is_empty(),
                 stamp_validating => |s: &Session| s.stamp_validating.is_empty(),
-                validate_events => |s: &Session| s.validate_events.is_empty(),
                 validate_site => |s: &Session| s.validate_site.is_none(),
                 validate_sites => |s: &Session| s.validate_sites.is_empty(),
                 shared_views => |s: &Session| s.shared_views.at_rest(),
@@ -388,7 +417,7 @@ macro_rules! session_fields {
                 modify_all_pk_xrec => |s: &Session| !s.modify_all_pk_xrec,
                 // Pushed and popped around one row of a descending DeleteAll (`records/delete_all_order.rs`).
                 row_code_unmeasured => |s: &Session| s.row_code_unmeasured.borrow().is_empty(),
-                shared_proc_xrec => |s: &Session| s.shared_proc_xrec.is_empty(),
+                shared_xrecs => |s: &Session| s.shared_xrecs.is_empty(),
                 iface_frames => |s: &Session| s.iface_frames.is_empty(),
                 run_callers => |s: &Session| s.run_callers.is_empty(),
                 field_error_form => |s: &Session| s.field_error_form.is_none(),
@@ -406,9 +435,9 @@ macro_rules! session_fields {
                 permission_opening_source => |s: &Session| s.permission_opening_source.is_none(),
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
-                query_receiver => |s: &Session| s.query_receiver.is_none(),
-                keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
-                bulk_modify => |s: &Session| !s.bulk_modify,
+                ref_receiver_local => |s: &Session| !s.ref_receiver_local,
+                bulk_modify => |s: &Session| s.bulk_modify.is_none(),
+                event_writes => |s: &Session| s.event_writes.is_fresh(),
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),
                 lone_assert => |s: &Session| s.lone_assert.is_none(),
@@ -421,7 +450,7 @@ macro_rules! session_fields {
                 get_load => |s: &Session| !s.get_load,
                 sysid_load => |s: &Session| !s.sysid_load,
                 find_load => |s: &Session| s.find_load.is_none(),
-                find_through_recordref => |s: &Session| !s.find_through_recordref,
+                find_through_recordref => |s: &Session| s.find_through_recordref.is_none(),
                 through_recordref => |s: &Session| !s.through_recordref,
             }
             own {

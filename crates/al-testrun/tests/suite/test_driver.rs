@@ -309,7 +309,7 @@ fn bccontainerhelper_refuses_every_isolation_and_runner_it_was_not_measured_unde
     for required_isolation in [false, true] {
         let suite = SuiteRun {
             name: "own".into(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: Some(50790),
             driver: Some(TestDriver::BcContainerHelper),
         };

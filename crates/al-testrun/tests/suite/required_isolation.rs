@@ -17,11 +17,30 @@ codeunit 50601 "Rows"
 
 fn run(src: &str, required: bool) -> Vec<(u32, String, Outcome)> {
     // ADR-066 amendment 12: these tests pin what BC's order carries (`--strict-order`).
-    let opts = RunOptions {
-        required_isolation: required,
-        strict_order: true,
-        ..Default::default()
-    };
+    run_with(
+        src,
+        RunOptions {
+            required_isolation: required,
+            strict_order: true,
+            ..Default::default()
+        },
+    )
+}
+
+/// `al-test-cli`'s route: the corpus CI script chooses the hub (`RunOptions::hub_by_ci_script`).
+fn run_ci_script(src: &str) -> Vec<(u32, String, Outcome)> {
+    run_with(
+        src,
+        RunOptions {
+            required_isolation: true,
+            hub_by_ci_script: true,
+            strict_order: true,
+            ..Default::default()
+        },
+    )
+}
+
+fn run_with(src: &str, opts: RunOptions) -> Vec<(u32, String, Outcome)> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -385,6 +404,62 @@ codeunit 50644 "HandlerReader"
         ),
         "{o:?}"
     );
+}
+
+/// Codeunit A, whose OnRun and first test each write a row, and the next codeunit, which reads both; `header` stands in A.
+fn on_run_and_test_rows(header: &str) -> String {
+    r#"
+codeunit 50645 "Route A"
+{
+    Subtype = Test;
+    HEADER
+    var Rows: Codeunit "Rows";
+    trigger OnRun() begin Rows.Put('RUN'); end;
+    [Test] procedure A1_Writes() begin Rows.Put('TAIL'); end;
+    [Test] procedure A2_SeesTheTest() var R: Record "Row"; begin R.Get('TAIL'); end;
+}
+codeunit 50646 "Route B"
+{
+    Subtype = Test;
+    [Test] procedure B1_OnRunRow() var R: Record "Row"; begin R.Get('RUN'); end;
+    [Test] procedure B2_NoTestRow() var R: Record "Row"; begin if R.Get('TAIL') then Error('the row of the test is there'); end;
+}
+"#
+    .replace("HEADER", header)
+}
+
+// The corpus CI script runs a codeunit on the hub only with TestPermissions = Disabled; any other runs under runner 130450,
+// which gives it Codeunit isolation whatever its RequiredTestIsolation says (the file header of
+// corpus:"LT RQ Codeunit A", lines 10-16). The rows: codeunits 89678 and 89679 of corpus PR 2655
+// (testing/requiredtestisolation/CarryClock.al:15-16, :32-33).
+#[test]
+fn on_the_ci_script_route_the_required_isolation_needs_test_permissions_disabled() {
+    for permissions in [
+        "",
+        "TestPermissions = NonRestrictive;",
+        "TestPermissions = Restrictive;",
+    ] {
+        for isolation in ["Disabled", "Function"] {
+            let header = format!("RequiredTestIsolation = {isolation}; {permissions}");
+            let o = run_ci_script(&on_run_and_test_rows(&header));
+            assert_eq!(o.len(), 4, "{header}: {o:?}");
+            for (_, test, outcome) in &o {
+                assert_eq!(outcome, &Outcome::Pass, "{header}: {test}: {o:?}");
+            }
+        }
+    }
+    // On the hub the row of the test stays under Disabled, and the next test does not see it under Function. The CI
+    // script's route goes there with TestPermissions = Disabled, the property's route without it too.
+    for (isolation, failing) in [("Disabled", "B2_NoTestRow"), ("Function", "A2_SeesTheTest")] {
+        let disabled = format!("RequiredTestIsolation = {isolation}; TestPermissions = Disabled;");
+        let o = run_ci_script(&on_run_and_test_rows(&disabled));
+        assert!(matches!(outcome(&o, failing), Outcome::Fail(_)), "{o:?}");
+        let o = run(
+            &on_run_and_test_rows(&format!("RequiredTestIsolation = {isolation};")),
+            true,
+        );
+        assert!(matches!(outcome(&o, failing), Outcome::Fail(_)), "{o:?}");
+    }
 }
 
 // A Disabled codeunit that is not run left something on BC that is not known here: a later codeunit that names a table
@@ -1015,4 +1090,50 @@ fn under_runner_130450_a_restart_a_test_made_is_rolled_back_for_the_later_codeun
     );
     let o = run(&restarted_and_deleted, false);
     assert!(not_run(outcome(&o, "RR1"), "Restarts"), "{o:?}");
+}
+
+/// Review round 1 of al-runner pull request 12131, HIGH 2: a session opens its company, and a subscriber reads what a failed
+/// Disabled codeunit left (`store`: the row or the isolated storage value). Nobody knows that state, so the session opens as if it
+/// had no subscriber: the test that starts it, and the ones after it, run as they do without the subscriber.
+#[test]
+fn a_started_session_whose_subscriber_reads_what_a_failed_codeunit_left_keeps_the_tests_running() {
+    let stores = [
+        ("A.K := 'A'; A.Insert();", "if A.Get('X') then"),
+        (
+            "IsolatedStorage.Set('K', 'V');",
+            "if IsolatedStorage.Contains('X') then",
+        ),
+    ];
+    for (writes, reads) in stores {
+        let o = run(
+            &format!(
+                r#"
+table 50690 "Arm" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ Clustered = true; }} }} }}
+codeunit 50691 "Open Subs"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpen', '', false, false)]
+    local procedure Opened() var A: Record "Arm"; Rows: Codeunit "Rows"; begin {reads} Rows.Put('OPEN'); end;
+}}
+codeunit 50692 "Ses" {{ trigger OnRun() var Rows: Codeunit "Rows"; begin Rows.Put('SES'); end; }}
+codeunit 50693 "D Fails"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure W1() var A: Record "Arm"; begin {writes} Commit(); Error('stop'); end;
+}}
+codeunit 50694 "D Starts"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    var Rows: Codeunit "Rows";
+    [Test] procedure S1() var Id: Integer; begin if not StartSession(Id, Codeunit::"Ses") then Error('no session'); if Rows.Count() <> 1 then Error('rows %1', Rows.Count()); end;
+    [Test] procedure S2() begin if Rows.Count() <> 1 then Error('rows %1', Rows.Count()); end;
+}}
+"#
+            ),
+            true,
+        );
+        assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{reads}: {o:?}");
+        assert_eq!(outcome(&o, "S2"), &Outcome::Pass, "{reads}: {o:?}");
+    }
 }

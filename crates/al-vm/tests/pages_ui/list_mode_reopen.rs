@@ -421,31 +421,37 @@ codeunit 69896 "LMR Test"
         exit(Log.Take() + Format(P.Editable()));
     end;
 
-    procedure ViewOnExtList()
+    procedure ViewOnExtList(): Text
     var P: TestPage "LMR Ext Lines";
     begin
         Init();
         P.OpenEdit();
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()));
     end;
 
-    procedure ViewOnSubscribedList()
+    procedure ViewOnSubscribedList(): Text
     var P: TestPage "LMR Sub Lines";
     begin
         Init();
         P.OpenEdit();
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()));
     end;
 
-    procedure ViewOnExprList()
+    procedure ViewOnExprList(): Text
     var P: TestPage "LMR Expr Lines";
     begin
         Init();
         P.OpenEdit();
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()));
     end;
 
     local procedure InitF()
@@ -457,32 +463,37 @@ codeunit 69896 "LMR Test"
         Line."Line No." := 20000; Line.Description := 'b'; Line.Insert();
     end;
 
-    procedure ViewOnPlainFlowFieldList()
+    procedure ViewOnPlainFlowFieldList(): Text
     var P: TestPage "LMR Plain FLines";
     begin
         InitF();
         P.OpenEdit();
         P.First();
         P.View().Invoke();
+        exit(Format(P.Editable()) + '|' + P.Lines.Value);
     end;
 
-    procedure ViewOnProbeFlowFieldList()
+    procedure ViewOnProbeFlowFieldList(): Text
     var P: TestPage "LMR FLines";
     begin
         InitF();
         P.OpenEdit();
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()) + '|' + P.Lines.Value);
     end;
 
-    procedure ViewOnFilteredProbeList()
+    procedure ViewOnFilteredProbeList(): Text
     var P: TestPage "LMR Lines";
     begin
         Init();
         P.OpenEdit();
         P.Filter.SetFilter("Line No.", '20000..');
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()) + '|' + P."Line No.".Value);
     end;
 
     local procedure ChangeStored()
@@ -493,7 +504,7 @@ codeunit 69896 "LMR Test"
         Line.Modify();
     end;
 
-    procedure ViewOnPlainListAfterStoreChange()
+    procedure ViewOnPlainListAfterStoreChange(): Text
     var P: TestPage "LMR Plain Lines";
     begin
         Init();
@@ -501,6 +512,7 @@ codeunit 69896 "LMR Test"
         P.First();
         ChangeStored();
         P.View().Invoke();
+        exit(Format(P.Editable()) + '|' + P.Description.Value);
     end;
 
     procedure EditOnPlainListAfterStoreChange()
@@ -685,19 +697,26 @@ fn other_lists_keep_main_s_result() {
 }
 
 #[test]
-fn a_switch_on_a_list_that_can_see_the_read_is_refused() {
-    // Corpus PR 1467: BC reads the row again on View and on Edit. Main's no-read switch stays only where nothing sees it.
-    for routine in [
-        "ViewOnAgrList",
-        "ViewOnExtList",
-        "ViewOnSubscribedList",
-        "ViewOnExprList",
-        "ViewOnPlainFlowFieldList",
-        "ViewOnPlainListAfterStoreChange",
-        "EditOnPlainListAfterStoreChange",
+fn view_on_a_list_opened_for_edit_reads_its_row_again() {
+    // `testpage-row-reread`: BC 28's log, editability and value after View (cells of corpus PR 3047, "RV List View Tests").
+    for (routine, seen) in [
+        ("ViewOnAgrList", "[agr(10000)]No"),
+        ("ViewOnExtList", "[ext agr]No"),
+        ("ViewOnSubscribedList", "[]No"),
+        ("ViewOnExprList", "[]No"),
+        ("ViewOnPlainFlowFieldList", "No|1"),
+        ("ViewOnProbeFlowFieldList", "[agr(10000) agcr(10000)]No|1"),
+        ("ViewOnFilteredProbeList", "[agr(20000) agcr(20000)]No|20000"),
+        ("ViewOnPlainListAfterStoreChange", "No|z"),
     ] {
-        refused(routine, "could see the row read again");
+        assert_eq!(text(run_in(SRC, "LMR Test", routine)), seen, "{routine}");
     }
+}
+
+#[test]
+fn edit_after_view_on_a_list_that_can_see_the_read_is_refused() {
+    // Corpus PR 1467: BC reads the row again on Edit too. Main's no-read switch stays only where nothing sees it.
+    refused("EditOnPlainListAfterStoreChange", "could see the row read again");
 }
 
 /// Routine `routine` of "LMR Test" compiled for BC `bc`, whose platform fields every table gets.
@@ -773,24 +792,24 @@ page 69909 "LMR User Lines"
 }
 codeunit 69910 "LMR Test 29"
 {
-    procedure ViewOnUserList()
-    var Line: Record "LMR Line"; P: TestPage "LMR User Lines";
+    procedure ViewOnUserList(): Text
+    var Line: Record "LMR Line"; P: TestPage "LMR User Lines"; Log: Codeunit "LMR Log";
     begin
         Line."Line No." := 10000; Line.Insert();
         P.OpenEdit();
         P.First();
+        Log.Take();
         P.View().Invoke();
+        exit(Log.Take() + Format(P.Editable()));
     end;
 }
 "#;
 
 #[test]
-fn the_probe_list_that_shows_a_platform_flowfield_is_not_the_measured_list() {
-    // The probe's list shows two fields of Rec and a page variable; a shown FlowField can change on the read.
-    match run_src_on(&format!("{SRC}{SRC_29}"), "29.0", "LMR Test 29", "ViewOnUserList") {
-        Err(Signal::Unsupported(m)) => assert!(m.contains("could see the row read again"), "{m}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn view_reads_the_row_of_a_list_that_shows_a_platform_flowfield() {
+    // Same rule on BC 29, the version with the platform's user-name FlowFields.
+    let got = run_src_on(&format!("{SRC}{SRC_29}"), "29.0", "LMR Test 29", "ViewOnUserList");
+    assert_eq!(text(got), "[agr(10000) agcr(10000)]No");
 }
 
 #[test]
@@ -800,14 +819,6 @@ fn the_probe_list_with_one_more_statement_in_a_trigger_is_not_the_measured_list(
     refused("ViewEditOnEditableList", "could see the row read again");
     refused("ViewEditOnAssignList", "could see the row read again");
     refused("ViewEditOnCountList", "could see the row read again");
-}
-
-#[test]
-fn the_probe_list_with_a_filter_or_a_flowfield_is_not_the_measured_list() {
-    // The probe's list has no filter and a table of Normal fields: a filtered view or a FlowField takes the other path,
-    // which refuses because the page's triggers see the read.
-    refused("ViewOnFilteredProbeList", "could see the row read again");
-    refused("ViewOnProbeFlowFieldList", "could see the row read again");
 }
 
 #[test]

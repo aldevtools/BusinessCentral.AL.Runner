@@ -1608,6 +1608,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
@@ -1921,6 +1922,8 @@ mod tests {
             run_object: None,
             action_ref: None,
             prop_texts: vec![],
+            client_xor: vec![],
+            moved: false,
             var_field: None,
             var_slot: None,
             array_element_field: None,
@@ -1967,6 +1970,7 @@ mod tests {
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
                     dropped_parts: 0,
+                    user_controls: 0,
                 }),
                 ..Default::default()
             },

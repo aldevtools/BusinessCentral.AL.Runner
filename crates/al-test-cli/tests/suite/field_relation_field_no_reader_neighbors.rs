@@ -318,7 +318,8 @@ codeunit 50120 T
     var
         Q: Query "Field Rows Before Open";
     begin
-        Q.Open();
+        asserterror Q.Open();
+        Check(GetLastErrorText(), 'A query cannot be based on a virtual table. Please contact your system administrator.');
     end;
 
     [Test]
@@ -326,7 +327,8 @@ codeunit 50120 T
     var
         Q: Query "Field Rows Two Items";
     begin
-        Q.Open();
+        asserterror Q.Open();
+        Check(GetLastErrorText(), 'A query cannot be based on a virtual table. Please contact your system administrator.');
     end;
 
     // Main's result, unmarked: a named field after FindLast, Format 9 of another column.
@@ -360,6 +362,15 @@ fn assert_flagged_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str])
     }
 }
 
+/// `n` passed under the assumption `query-over-virtual-table` alone: Query.Open raised BC's error.
+fn assert_virtual_query_pass(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
+    for n in names {
+        let (_, r, hits) = outcome(o, n);
+        assert_eq!(*r, Outcome::Pass, "{n}: {r:?}");
+        assert_eq!(hits, &[Assumption::QueryOverVirtualTable], "{n}");
+    }
+}
+
 /// The measured positionings and filter sources pass flagged; every other positioning, filter source, scan, Format 9 and query
 /// shape refuses; a named field and another column keep main's clean result.
 #[test]
@@ -387,12 +398,6 @@ fn issue_8249_relation_field_no_reader_neighbors() {
             "FormatFieldRefNine",
         ],
     );
-    for n in ["QueryBeforeOpenOpen", "QueryTwoItemsOpen"] {
-        let (_, r, _) = outcome(&o, n);
-        assert!(
-            matches!(r, Outcome::NotRun(why) if why.contains("a query over the Field table other than Query.Open")),
-            "{n}: {r:?}"
-        );
-    }
+    assert_virtual_query_pass(&o, &["QueryBeforeOpenOpen", "QueryTwoItemsOpen"]);
     assert_clean_pass(&o, &["FindLastNamedField", "FormatOtherColumnNine"]);
 }

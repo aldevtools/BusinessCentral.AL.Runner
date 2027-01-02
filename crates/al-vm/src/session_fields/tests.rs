@@ -33,8 +33,8 @@ fn each_rest_field_is_named_by_its_own_predicate() {
     s.next_interface_call = true;
     assert_eq!(s.at_rest_why(), Some("next_interface_call"));
     s.next_interface_call = false;
-    s.keyref_receiver_local = true;
-    assert_eq!(s.at_rest_why(), Some("keyref_receiver_local"));
+    s.ref_receiver_local = true;
+    assert_eq!(s.at_rest_why(), Some("ref_receiver_local"));
 }
 
 #[test]

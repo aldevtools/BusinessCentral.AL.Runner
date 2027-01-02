@@ -73,7 +73,7 @@ impl Session {
             }
             let inst = self.owner_instance(st, owner);
             let v = Self::var_or_element(&inst.borrow().globals[slot], element);
-            return Ok(v);
+            return Ok(self.shown_var(st, idx, v));
         }
         match page_of(&engine, st).controls[idx].binding.clone() {
             ir::Binding::Field(pos) => {
@@ -83,12 +83,15 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                let v = rec.borrow().fields[pos].clone();
+                crate::records::write_call_xrec::note_buffer_read(&rec, Some(pos));
+                // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
+                let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
+                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }
-                self.relation_field_no_row_read(
+                self.row_value_read(
                     &rec,
                     Some(pos),
                     rfn::Reader::PageControl(self.field_page_open(st), read),
@@ -172,7 +175,7 @@ impl Session {
             }
             return Ok(Value::default_for(to));
         }
-        if let Some(answer) = self.failed_step_as(st, idx, to) {
+        if let Some(answer) = self.failed_step_as(st, idx, to).or_else(|| self.no_row_as(st, idx, to)) {
             return answer;
         }
         let read = match to {
@@ -272,8 +275,16 @@ impl Session {
                 }
             }
         }
-        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads. None
+        // where the table field's properties do not act (`table_field_properties_act`), asked only of a field that declares one.
+        let format_field = field.clone().or_else(|| var_field.clone()).filter(|f| {
+            let declares = |(k, _): &(String, String)| {
+                ["decimalplaces", "autoformattype", "autoformatexpression"]
+                    .iter()
+                    .any(|n| k.eq_ignore_ascii_case(n))
+            };
+            !f.properties.iter().any(declares) || self.table_field_properties_act(st, idx)
+        });
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -381,6 +392,7 @@ impl Session {
                     .or_else(|| from_format_field("decimalplaces"))
                     .and_then(|p| pagefmt::parse_decimal_places(&p))
             }),
+            shown_in_control: true,
             ..Default::default()
         };
         // An auto-format expression carries a precision: `<Precision,4:4><Standard Format,0>`
@@ -668,7 +680,7 @@ impl Session {
         let on = if procedure && kind != "10" {
             rec.clone()
         } else {
-            Rc::new(RefCell::new(rec.borrow().clone()))
+            Rc::new(RefCell::new(rec.borrow().working_copy()))
         };
         let expr = match self.call_on_record(object, routine, on, None, Vec::new())?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),
@@ -844,11 +856,8 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<String, Signal> {
-        // Rendered content is shown only to `TestField.Value()` (`rendered_field_value`): every other reader of a control's
-        // text compares, parses or prints it.
-        if let Some(refusal) = Self::rendered_field_refusal(v) {
-            return Err(refusal);
-        }
+        // Rendered content is shown only to `TestField.Value()`: every other reader of a control's text compares, parses or prints it.
+        self.rendered_text_shows(st, idx, v, read)?;
         // A placeholder's size shows its digits (ADR-040 amendment 2026-11-12b, point 4).
         al_builtins::placeholder_output::size_read(v, "a page control showing the value")?;
         // A Media control shows the id of its media, a MediaSet control the id of the first media
@@ -954,7 +963,7 @@ impl Session {
         // A DateTime control writes a plain space before AM / PM on every version (the corpus re-pinned it for the newer
         // service image: corpus:"LT P82 TestField" `dt-value`, pages/parts/
         // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Values; the older pin with a narrow no-break space is gone).
-        Ok(text)
+        Ok(self.line_breaks_shown(st, idx, v, read, text))
     }
 
     /// The type of the value a control holds.
@@ -992,12 +1001,18 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
+        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
             String::new()
         } else {
-            self.control_text(st, idx, &actual)?
+            self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
+        let refused_option = match &expected {
+            Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
+            _ => None,
+        };
+        let actual_text = refused_option.unwrap_or(actual_text);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
         let expected_text = match &expected {
@@ -1047,10 +1062,10 @@ impl Session {
         // text as written ('Wrong' against an empty Code control, corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_TextControl_AssertEquals_Mismatch_NamesTheControl, corpus:"RPN Request Page Control Name"/Ext5803Handler).
         let on_code = matches!(&expected, Value::Text(_) | Value::Code(_))
             && matches!(self.control_type(st, idx, &actual), Some(RtType::Code(_)));
-        if on_code && expected_text.to_uppercase() == actual_text {
-            return Ok(Value::Null);
-        }
-        if expected_text != actual_text {
+        // On a request page control over a variable the letter case counts (`request_code_keeps_case`).
+        if expected_text != actual_text
+            && !(on_code && expected_text.to_uppercase() == actual_text && !self.request_code_keeps_case(st, idx))
+        {
             let engine = self.engine();
             let name = page_of(&engine, st).controls[idx].name.clone();
             // corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls and corpus:"LT P82 TestField":
@@ -1117,27 +1132,6 @@ impl Session {
             return self.caption_class_text_for(st, idx, &c);
         }
         self.control_caption_plain(st, idx)
-    }
-
-    /// A caption a translation file of the page's app, or of the source field's, could change in the language in force
-    /// (ADR-053 step 1).
-    fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        let page = st.borrow().object as usize;
-        let what = || {
-            format!(
-                "the caption of control {} of page {}",
-                ctl.name, engine.program.objects[page].name
-            )
-        };
-        self.translated_read_refusal(page, what).or_else(|| {
-            if al_builtins::format::FormatCtx::language(self) == 1033 {
-                return None;
-            }
-            let table = self.control_field(st, idx)?.declared_in?;
-            self.translated_read_refusal(table as usize, what)
-        })
     }
 
     /// The control's caption with no CaptionClass of its own: its `Caption`, else the source field's `CaptionClass` or
@@ -1280,19 +1274,18 @@ impl Session {
 
     /// A boolean control property, evaluated now: a literal, a routine, or `default`.
     pub(super) fn prop_bool_now(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        match page_of(&engine, st).controls[idx].prop(name) {
+        match self.control_expression_prop(st, idx, name) {
             None => Ok(default),
-            Some(ir::PropVal::Lit(v)) => lit_bool(name, v),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(ir::PropVal::Lit(v)) => lit_bool(name, &v),
+            Some(routine) => match self.prop_routine_value(st, idx, &routine)? {
                 Some(v) => ops::truthy(&v),
                 None => Ok(default),
             },
         }
     }
 
-    /// The caption of the page in force: what `CurrPage.Caption := x` set, else its `Caption`
-    /// property, else the page name.
+    /// The caption of the page: what `CurrPage.Caption := x` set, else its `Caption` property, else the page name. No
+    /// translation file changes it (`page_caption_read`).
     pub(super) fn page_caption(&self, st: &Rc<RefCell<PageState>>) -> String {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
@@ -1366,15 +1359,27 @@ impl Session {
     /// corpus:"LT P113 DataCaption" (P113_DC_CardCaption, _CardNewRecord, _PageLevelDataCaptionFields, _EmptyDataCaptionFields, _ListCaption,
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
+        self.test_page_caption_from(st, true)
+    }
+
+    /// [`Self::test_page_caption`]; `extensions` false leaves out the caption the extensions of the page give it.
+    pub(super) fn test_page_caption_from(&mut self, st: &St, extensions: bool) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
-        let base = self.page_caption(st);
-        let engine = self.engine();
+        self.caption_setting_read(st)?;
         let object = st.borrow().object as usize;
+        let assigned = st.borrow().caption.is_some();
+        // An assigned caption stands, so the extensions' caption is not read (and leaves no assumption).
+        let extended = (extensions && !assigned)
+            .then(|| self.extension_caption_shown(object, &self.page_caption(st)))
+            .flatten();
+        let base = match &extended {
+            Some(c) => c.clone(),
+            None => self.page_caption_read(st),
+        };
+        let engine = self.engine();
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).
-        if st.borrow().caption.is_none() {
-            if let Some(why) = self.translated_read_refusal(object, || {
-                format!("the caption of page {}", engine.program.objects[object].name)
-            }) {
+        if !assigned && extended.is_none() {
+            if let Some(why) = self.page_caption_refusal(st) {
                 return unsupported(why);
             }
         }
@@ -1517,7 +1522,6 @@ impl Session {
     /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
     /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
     pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
-        let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
             (s.cursor, s.draft || s.mode == PageMode::New)
@@ -1525,6 +1529,13 @@ impl Session {
         if cursor == Cursor::None {
             return Ok(base);
         }
+        let caption = self.row_caption(st, base)?;
+        Ok(if draft { format!("New - {caption}") } else { caption })
+    }
+
+    /// `card_caption` without its `New - `: `base`, then the values of the data caption fields of the page's record.
+    pub(super) fn row_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
+        let engine = self.engine();
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let names_of = |props: &[(String, String)]| -> Option<String> {
@@ -1568,9 +1579,6 @@ impl Session {
         let mut caption = base;
         if !parts.is_empty() {
             caption = format!("{caption} - {}", parts.join(" \u{2219} "));
-        }
-        if draft {
-            caption = format!("New - {caption}");
         }
         Ok(caption)
     }
@@ -1763,8 +1771,7 @@ impl Session {
     /// kept, not pinned (Tests-ERM 134117 T200_WorkTypeVariantCodeOnSalesPriceListLineResource,
     /// T205_WorkTypeVariantCodeOnPurchasePriceListLineResource read it on a line added with New and Lookup).
     pub(super) fn row_prop_bool(&mut self, st: &St, idx: usize, name: &str, default: bool) -> Result<bool, Signal> {
-        let engine = self.engine();
-        if matches!(page_of(&engine, st).controls[idx].prop(name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
+        if matches!(self.control_expression_prop(st, idx, name), Some(p) if !matches!(p, ir::PropVal::Lit(_)))
             && self.in_repeater(st, idx)
             && self.declares(st, "onaftergetrecord")
             && st.borrow().cursor == Cursor::Row
@@ -1881,13 +1888,7 @@ impl Session {
         } else {
             self.ext_column_shown(st, idx) || st.borrow().frozen_visible.get(idx).copied().unwrap_or(true)
         };
-        let mut visible = own;
-        let mut parent = page.controls[idx].parent;
-        while let Some(p) = parent {
-            visible &= self.prop_bool_now(st, p, "visible", true)?;
-            parent = page.controls[p].parent;
-        }
-        Ok(visible)
+        Ok(self.groups_visible(st, idx)? && own)
     }
 
     /// Evaluates every control's Visible once, at open (`PageState::frozen_visible`), after OnOpenPage and before the first row's

@@ -28,6 +28,34 @@ pub struct Elem {
     /// import with PreserveWhiteSpace tells them apart: a CDATA section of white space only is kept, plain white space is not
     /// (corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_1#'cdata_space' `cdata_space`, corpus:"LT Y91 Empty Forms Tests"/Y91_Empty_Preserve_3#'n_cdata_space' `n_cdata_space`).
     pub text_source: TextSource,
+    /// The document stops being well-formed inside this element: the reader's error, which an import raises when it has read
+    /// what the element holds (`parse_broken`). `None` for every element of a well-formed document.
+    pub broken: Option<String>,
+}
+
+/// How a document stops being well-formed inside its root element, for `parse_broken`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BreakKind {
+    /// The text ends between two nodes of an open element.
+    EndOfFile,
+    /// The text ends right after the prefixed name of a start tag.
+    EndOfFileInName,
+    /// An end tag has another name than the open element.
+    EndTag,
+    /// The name of a start tag has a prefix the document does not declare.
+    UndeclaredPrefix,
+}
+
+/// What `parse_broken` reads of a document that is not well-formed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokenTree {
+    /// The root element with everything before the failure; the innermost open element carries the error (`Elem::broken`).
+    pub root: Elem,
+    /// How many elements were open, the root included.
+    pub open: usize,
+    pub kind: BreakKind,
+    /// The error text with its place.
+    pub message: String,
 }
 
 impl TextSource {
@@ -70,6 +98,7 @@ impl Elem {
             children: Vec::new(),
             self_closed: false,
             text_source: TextSource::None,
+            broken: None,
         }
     }
 
@@ -124,13 +153,19 @@ pub fn parse_prefixed_root(text: &str, prefix: &str, uri: &str) -> Result<Elem, 
     crate::xml::read_tree(text.strip_prefix('\u{feff}').unwrap_or(text), Some((prefix, uri)))
 }
 
+/// What an import reads of a document that stops being well-formed inside its root, a root written with `prefix` in namespace
+/// `uri`; `None` for every other document.
+pub fn parse_broken(text: &str, prefix: &str, uri: &str) -> Option<BrokenTree> {
+    crate::xml::read_broken_tree(text.strip_prefix('\u{feff}').unwrap_or(text), prefix, uri)
+}
+
 /// What an import into a port whose elements are all in one namespace (`UseDefaultNamespace = true`) finds in a document.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InNamespace {
     /// Every element is in the namespace; names are local and the declarations of that namespace are dropped.
     Tree(Elem),
-    /// The root element is in another namespace or in none; its local name.
-    RootElsewhere(String),
+    /// The root element is in another namespace, or in none (`ns` is empty).
+    RootElsewhere { local: String, ns: String },
     /// The root is in the namespace and its first child element is in no namespace: the local names of both.
     FirstChildInNone { root: String, child: String },
     /// The root is in the namespace and carries an attribute prefixed into that namespace: the attribute's local name (the
@@ -450,6 +485,10 @@ mod tests {
 
     #[test]
     fn a_document_in_the_ports_namespace_reads_with_local_names() {
+        let elsewhere = |ns: &str| InNamespace::RootElsewhere {
+            local: "a".into(),
+            ns: ns.into(),
+        };
         let ns = "urn:n";
         let Ok(InNamespace::Tree(e)) = parse_in_namespace("<p:a xmlns:p=\"urn:n\"><p:b>1</p:b></p:a>", ns, &[]) else {
             panic!()
@@ -460,13 +499,10 @@ mod tests {
             parse_in_namespace("<a xmlns=\"urn:n\"><b/></a>", ns, &[]),
             Ok(InNamespace::Tree(_))
         ));
-        assert_eq!(
-            parse_in_namespace("<a><b/></a>", ns, &[]),
-            Ok(InNamespace::RootElsewhere("a".into()))
-        );
+        assert_eq!(parse_in_namespace("<a><b/></a>", ns, &[]), Ok(elsewhere("")));
         assert_eq!(
             parse_in_namespace("<a xmlns=\"urn:o\"/>", ns, &[]),
-            Ok(InNamespace::RootElsewhere("a".into()))
+            Ok(elsewhere("urn:o"))
         );
         assert_eq!(
             parse_in_namespace("<a xmlns=\"urn:n\"><b xmlns=\"\"/></a>", ns, &[]),
@@ -501,7 +537,10 @@ mod tests {
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\"><b/></a>",
             "<a xmlns:xsd=\"urn:xsd\" xmlns:xsi=\"urn:xsi\" xmlns=\"urn:other\"><b/></a>",
         ] {
-            assert_eq!(read(doc), Ok(InNamespace::RootElsewhere("a".into())), "{doc}");
+            assert!(
+                matches!(read(doc), Ok(InNamespace::RootElsewhere { local, .. }) if local == "a"),
+                "{doc}"
+            );
         }
         for doc in [
             "<a xmlns:xsi=\"urn:xsi\" xmlns:xsd=\"urn:xsd\" xmlns=\"urn:n\"><b/></a>",

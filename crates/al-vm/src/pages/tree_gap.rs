@@ -38,10 +38,11 @@ pub enum TreeGap {
     None,
     /// One gap, after the `after`-th call, and it was one single-row Insert of a Record.
     OneInsert { after: usize },
-    /// One gap, and it was a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
-    /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`.
+    /// One or more gaps, each a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
+    /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`; no, one and two of them give the same
+    /// result (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": SQ_A_GX_*, SQ_A_XGX_*, SQ_A_XGWX_*).
     DeletedOtherTable,
-    /// Any other write, or a second gap.
+    /// Any other write, or a second gap of another kind.
     Other,
 }
 
@@ -50,7 +51,7 @@ impl TreeGap {
     pub(super) fn then(self, calls: usize, inserts_only: bool, deleted_other_table: bool) -> TreeGap {
         match (self, inserts_only, deleted_other_table) {
             (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
-            (TreeGap::None, false, true) => TreeGap::DeletedOtherTable,
+            (TreeGap::None | TreeGap::DeletedOtherTable, false, true) => TreeGap::DeletedOtherTable,
             _ => TreeGap::Other,
         }
     }
@@ -90,18 +91,22 @@ impl Session {
             return false;
         };
         let counts = &self.tx.write_counts;
-        let mut at = end.counter;
-        let chained = writes.iter().all(|w| {
+        writes.len() == 1
+            && self.only_single_inserts(writes, end.counter)
+            && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
+            && counts.all - end.noted == writes.len() as u64
+            && counts.unmeasured == end.unmeasured
+    }
+
+    /// Whether the store changed since change counter `from` only by `writes`, each a single-row Insert of a Record, in one
+    /// unbroken run of the counter. No writes: the counter is still `from`.
+    pub(super) fn only_single_inserts(&self, writes: &[TxWrite], from: u64) -> bool {
+        let mut at = from;
+        writes.iter().all(|w| {
             let ok = w.kind == TxWriteKind::Insert && !w.through_recordref && w.bulk.is_none() && w.before == at;
             at = w.after;
             ok
-        });
-        writes.len() == 1
-            && chained
-            && page.is_some_and(|page| self.gap_row_measured(&writes[0], page))
-            && at == self.store.change_counter()
-            && counts.all - end.noted == writes.len() as u64
-            && counts.unmeasured == end.unmeasured
+        }) && at == self.store.change_counter()
     }
 
     /// Whether the store took, since `end`, only the Record writes of one DeleteAll of a table other than the page's, in the

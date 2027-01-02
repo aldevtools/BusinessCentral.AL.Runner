@@ -98,7 +98,7 @@ pub(super) fn as_xml_node(r: &Option<&mut Value>, a: &[Value], used: bool) -> Op
 }
 
 /// Whether `v` is an XmlNode that holds the node [`as_xml_node`] returned (any copy of it shares the handle). Generic readers
-/// that would answer a value on it (the Variant Is* checks, the List searches) refuse through this.
+/// that would answer a value on it (the Variant Is* checks) refuse through this; a List search has its own rule (`search_eq`).
 pub fn is_node_of_unassigned_element(v: &Value) -> bool {
     matches!(v, Value::Library(name, h)
         if name.as_str() == "XmlNode" && matches!(&*h.borrow(), LibraryValue::XmlNodeOfUnassignedElement))

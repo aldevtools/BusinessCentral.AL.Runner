@@ -14,7 +14,7 @@
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
 //! (`Session::call_site_miss`). A single `Insert(true)` or `Delete(true)` statement instead ignores the frames above the
 //! test method and the write history of its buffer (`write_call_xrec.rs` `Session::write_call_miss`, owner decision 2026-12-17),
-//! but not a field's `OnValidate` of its own table in them or an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! but not an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`) or a field's `OnValidate` of it in them, under which only an `Insert(true)` of another record is served (`insert_beside_validates`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an
@@ -24,7 +24,7 @@
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, field writes and
 //! the record methods on its fields and load state run; a copy from it and the methods `Session::insert_delete_xrec_op` names
 //! refuse. The table's own trigger gets an unmarked xRec, as on main. A trigger's xRec is measured only while no record method but `SetRange`, `SetCurrentKey`, `GetFilters`,
-//! `MarkedOnly`, `CurrentKey` and `Count` ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
+//! `MarkedOnly`, `CurrentKey`, `Count` and, in an `Insert`, the methods that only ask about Rec (`records.rs` `asks_about_record_only`) ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
 //! is the view at the call, and no earlier trigger changed the xRec it got ([`LiveCall::changed`]).
 //!
 //! A procedure of the table called on Rec (`running_call_xrec.rs`): from a local procedure of the extension that the extension's
@@ -87,7 +87,7 @@ pub(crate) const XREC_OF_INSERT_DELETE_CALL: &str = "xRec in a table extension's
 const MEASURED_MICROSOFT_TABLES: [u32; 6] = [18, 3, 289, 7, 7304, 7305];
 
 /// The triggers of the one table extension of the T1D cells (`T1D_DeleteAll_Range` :857,
-/// `T1D_DeleteAll_Range_Temporary` :1040), as corpus PR 2010 at a4033236 XRecOwnValidateObjects.al:401-413 ("LT XOV T1D
+/// `T1D_DeleteAll_Range_Temporary` :1040), as table-objects/extensions/xrec-insert-delete/XRecOwnValidateObjects.al:401-413 ("LT XOV T1D
 /// E1") writes them (`pages/pinned_body.rs` `routine_text`, with name slots); `Session::declares_as_t1d` compares them
 /// line for line.
 const T1D_TRIGGERS: [(&str, &str); 2] = [
@@ -105,8 +105,8 @@ const T1D_TRIGGERS: [(&str, &str); 2] = [
 /// XovXaObjects.al:24-27 ("XA XOV Log".Add).
 const LOG_ADD: &str = "\"«L»\".Add: begin Lines.Add(Line); end";
 
-/// The one trigger of the one table extension of the DR cell (`DR_DeleteAll_Range` :1974), as corpus PR 2010 at
-/// a4033236 XRecOwnValidateObjects.al:1564-1569 ("LT XOV DR E1") writes it; `Session::declares_as_dr` compares it line
+/// The one trigger of the one table extension of the DR cell (`DR_DeleteAll_Range` :1974), as
+/// XRecOwnValidateObjects.al:1564-1569 ("LT XOV DR E1") writes it; `Session::declares_as_dr` compares it line
 /// for line.
 const DR_TRIGGERS: [(&str, &str); 1] = [(
     "OnBeforeDelete",
@@ -118,8 +118,8 @@ const DR_TRIGGERS: [(&str, &str); 1] = [(
 const DR_CALLEE: &str = "\"«T»\".ReadX: var «V»: Codeunit \"«L»\"; begin «V».Add(((((('P.' + Tag) + ' x=') + \
                          xRec.\"Note\") + '/') + Format(xRec.\"Aux\"))); end";
 
-/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of corpus PR 2010 at
-/// a4033236 place them (`Session::call_scope`). Their number decides nothing: the cells give one answer for every
+/// How the table extensions of a table outside Microsoft's apps stand to it, as the row cells of
+/// XRecOwnValidateTests.al place them (`Session::call_scope`). Their number decides nothing: the cells give one answer for every
 /// number they ran (XRecOwnValidateTests.al, the own trigger with none to six that add fields only:
 /// `T0_DeleteAll_Range` :783, `T1_DeleteAll_Range` :1674, `T1_DeleteAll_NoFilter` :887, `T2_DeleteAll_SetRangeOneValue`
 /// :942, `T3_DeleteAll_Range` :1797, `T4_DeleteAll_FilterAlternatives` :914, `T5_DeleteAll_Range` :1826,
@@ -159,8 +159,8 @@ pub(super) fn app_role(program: &al_ir::Program, app: u32) -> Option<AppRole> {
     })
 }
 
-/// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec corpus PR 2010 at a4033236 measures (draft,
-/// not yet pinned; runner issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll`
+/// One Microsoft table's own `OnInsert` or `OnDelete` whose Validate on Rec XRecOwnValidateTests.al measures (runner
+/// issue 10402): Base Application's table `table`, statement `kind`, a row of a `DeleteAll`
 /// (`row`) or a single statement, on a temporary (`temporary`) or a normal record. The OnValidate gets the copy at the
 /// call; for a row, the row as read with the caller's filters.
 struct OwnValidateCell {
@@ -285,20 +285,38 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
     },
 ];
 
-/// The Base Application tables (by id) whose row of a `DeleteAll` in an [`OwnValidateCell`] the cells also measure with
-/// an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps: Sales Header, Your Reference assigned, validated or
-/// only read (corpus PR 2010 at a4033236 XRecOwnValidateTests.al `SalesHeader_DeleteAll_SubscriberAssigns` :2557,
-/// `SalesHeader_DeleteAll_SubscriberValidates` :2574, `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51|
-/// x=XOV51|XOVA1|`, the row as read; `write_call_xrec.rs` `RowSubscriberFacts::layout`).
-const SUBSCRIBER_ROW_TABLES: [u32; 1] = [36];
+/// A Base Application table whose row of a `DeleteAll` in an [`OwnValidateCell`] the cells also measure with an
+/// `OnBeforeDeleteEvent` subscriber outside Microsoft's apps (`write_call_xrec.rs` `RowSubscriberFacts`).
+struct SubscriberRowTable {
+    table: u32,
+    /// The cells also run a subscriber that writes Rec or runs a record method on it; where it does not hold, such an
+    /// act keeps main's answer.
+    acts: bool,
+}
 
-/// The field id of Sales Header's `No.` (Base Application table 36).
-const SALES_HEADER_NO: u32 = 3;
+/// The field id of `No.` in the tables of [`SUBSCRIBER_ROW_TABLES`].
+const HEADER_NO: u32 = 3;
 
-/// The filters of the caller of a `DeleteAll` in the cells of corpus PR 2010 at a4033236 that run on a table the corpus
+const SUBSCRIBER_ROW_TABLES: [SubscriberRowTable; 2] = [
+    // Sales Header, Your Reference assigned, validated or only read: XRecOwnValidateTests.al
+    // `SalesHeader_DeleteAll_SubscriberAssigns` :2557, `SalesHeader_DeleteAll_SubscriberValidates` :2574,
+    // `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51| x=XOV51|XOVA1|`, the row as read.
+    SubscriberRowTable { table: 36, acts: true },
+    // Purchase Header: `PurchaseHeader_DeleteAll` :395 (`PH.INC r=XOV51| x=XOV51|XOVA1|` :411) runs beside a subscriber
+    // outside Microsoft's apps (the cell's is in another app) that does nothing to Rec there:
+    // tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042. One that only reads a field of Rec is served
+    // as that one, a chain of two measured steps: reading is no act on Purchase Header
+    // (`PurchaseHeader_Delete_True_SubReadsField`, XRecMsTablesTests.al:2862 at corpus ae228e042, a `Delete(true)`),
+    // and a reading subscriber in a `DeleteAll` leaves the row as read (`SalesHeader_DeleteAll_SubscriberReads`,
+    // XRecOwnValidateTests.al:2594, Sales Header).
+    SubscriberRowTable { table: 38, acts: false },
+];
+
+/// The filters of the caller of a `DeleteAll` in the cells of XRecOwnValidateTests.al that run on a table the corpus
 /// app's `OnBeforeDeleteEvent` subscriber ("LT XOV Del Subs", XRecOwnValidateObjects.al:1732-1876) subscribes to: "LT XOV
-/// T0", T1, TV, TV1, S0, S1 and Sales Header ([`subscriber_caller`]). Every other caller keeps main's answer where such a
-/// subscriber runs.
+/// T0", T1, TV, TV1, S0, S1 and Sales Header, and on Purchase Header, where one outside
+/// Microsoft's apps runs (the cell's is in another app, XsvXbSubs.al:169-177)
+/// ([`SUBSCRIBER_ROW_TABLES`], [`subscriber_caller`]). Every other caller keeps main's answer where such a subscriber runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SubscriberCaller {
     /// No filter: `T1_DeleteAll_NoFilter` :887, `TV_DeleteAll_NoCallerFilter_SetRangeInTrigger` :2269,
@@ -313,25 +331,26 @@ enum SubscriberCaller {
     /// `SetRange` of one value on a field outside that key: `SetRange(Mode, RowMode)` in
     /// `TV_DeleteAll_CallerOffKey_SetRangeInTrigger` :2238, `TV_DeleteAll_CallerOffKey_SetFilterInTrigger` :2253.
     OtherFieldValue,
-    /// On Sales Header, `SetFilter` of a wildcard on `No.`: `SetFilter("No.", 'XOV5*')` in `SalesHeader_DeleteAll` :336
-    /// and `SalesHeader_DeleteAll_Subscriber{Assigns,Validates,Reads}` :2557, :2574, :2594.
+    /// On Sales Header, `SetFilter` of a wildcard on `No.`: `SetFilter("No.", 'XOV5*')` in `SalesHeader_DeleteAll` :336,
+    /// `SalesHeader_DeleteAll_Subscriber{Assigns,Validates,Reads}` :2557, :2574, :2594; on Purchase Header the same in
+    /// `PurchaseHeader_DeleteAll` :395.
     NoWildcard,
 }
 
-/// Which [`SubscriberCaller`] `c`, the caller of a `DeleteAll` on table `t` (Sales Header: `sales_header`), stands as,
-/// every filter in the standard filter group; `None` for every other (more filters, another field or form, `A|B`).
-fn subscriber_caller(c: &RecordState, t: &TableDef, sales_header: bool) -> Option<SubscriberCaller> {
+/// Which [`SubscriberCaller`] `c`, the caller of a `DeleteAll` on table `t` (`header`: one of [`SUBSCRIBER_ROW_TABLES`]), stands
+/// as, every filter in the standard filter group; `None` for every other (more filters, another field or form, `A|B`).
+fn subscriber_caller(c: &RecordState, t: &TableDef, header: bool) -> Option<SubscriberCaller> {
     if c.filter_group != 0 {
         return None;
     }
     let [f] = c.filters.as_slice() else {
-        return (c.filters.is_empty() && !sales_header).then_some(SubscriberCaller::NoFilter);
+        return (c.filters.is_empty() && !header).then_some(SubscriberCaller::NoFilter);
     };
     if f.group != 0 {
         return None;
     }
-    if sales_header {
-        let no = t.fields.get(f.field).is_some_and(|d| d.id == SALES_HEADER_NO);
+    if header {
+        let no = t.fields.get(f.field).is_some_and(|d| d.id == HEADER_NO);
         return (no && matches!(f.expr, FilterExpr::Like(_, false))).then_some(SubscriberCaller::NoWildcard);
     }
     let [key] = t.keys[0].as_slice() else {
@@ -349,6 +368,18 @@ fn subscriber_caller(c: &RecordState, t: &TableDef, sales_header: bool) -> Optio
 /// The measured calls still running (`Session::insert_delete_calls`), newest last. A [`CallXRec`] removes its own entry when
 /// it is dropped.
 pub(crate) type InsertDeleteCalls = Rc<RefCell<Vec<Rc<LiveCall>>>>;
+
+/// Which `[TryFunction]` frames [`Session::frames_miss`] takes as plain ones.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum TryFrames {
+    /// None.
+    Refused,
+    /// One whose result its caller uses. Called as a plain statement it stays an attribute frame: not measured.
+    Used,
+    /// Every one, for a row of a `DeleteAll(true)`: measured with the try call as a plain statement too (corpus PR 2671
+    /// XRecInsDelCallTests.Codeunit.al `TryAll_*`).
+    Every,
+}
 
 /// The statement a measured call runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -551,7 +582,7 @@ impl<'a> ByStatement<'a> {
 pub(crate) type InsertDeleteCall = (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>);
 
 /// The call of `write_call_xrec.rs` an insert or delete runs as, if any: the `plain` one, or the measured call's.
-fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
+pub(crate) fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
     (call.1.as_ref().map(WriteCallGuard::call)).or_else(|| call.0.as_ref().ok().map(|c| c.write.call()))
 }
 
@@ -579,11 +610,6 @@ impl CallXRec {
 }
 
 impl CallXRec {
-    /// Notes that the insert or delete writes its row now (`write_call_xrec.rs` `WriteCall::writes`).
-    pub(crate) fn writes(&self) {
-        self.write.call().writes();
-    }
-
     /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
@@ -619,7 +645,7 @@ pub(crate) struct OwnXrecUses {
 }
 
 /// [`OwnXrecUses`] of table object `table`, by the one scan of a routine for xRec (`pages/validate_xrec.rs`
-/// `expr_names_xrec`).
+/// `expr_names_slot`).
 fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
     use al_ir::{Expr, Place};
     let o = &program.objects[table];
@@ -633,7 +659,7 @@ fn own_xrec_uses(program: &al_ir::Program, table: usize) -> OwnXrecUses {
             continue;
         }
         al_ir::types::for_each_expr_post(r.body.stmts(), &mut |x| {
-            if crate::pages::validate_xrec::expr_names_xrec(x, slot, None) {
+            if crate::pages::validate_xrec::expr_names_slot(x, slot, None) {
                 let field_read =
                     matches!(x, Expr::Load(Place::Field(p, _)) if matches!(**p, Place::Global(g) if Some(g) == slot));
                 uses.procedures |= !r.is_trigger;
@@ -825,11 +851,17 @@ impl Session {
     ) -> InsertDeleteCall {
         let table = t.object as usize;
         let caller = delete_all.map_or(rec, RowOf::caller);
-        if let Err(miss) = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some()) {
-            return (Err(miss), None);
-        }
-        if delete_all.is_none() && kind == CallKind::Delete && self.fetched_row_changed(t, rec) {
+        let miss = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some());
+        // A fact of a Delete statement too, so it goes before the try function's mark.
+        if matches!(miss, Ok(()) | Err(ExtXrecMiss::InTryFunction))
+            && delete_all.is_none()
+            && kind == CallKind::Delete
+            && self.fetched_row_changed(t, rec)
+        {
             return (Err(ExtXrecMiss::LoadFields), None);
+        }
+        if let Err(miss) = miss {
+            return (Err(miss), None);
         }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
         // placements the table's own trigger gets main's fields in its xRec and the subscribers main's answer (a table without
@@ -841,8 +873,8 @@ impl Session {
         // (`Session::write_call_miss`: the extensions are no fact; corpus PR 1912 XRecRecMethodsSTests.al:1448
         // `S_Del_TD_ProcUnq`, :1316 `S_Del_TD_ValW`). In a row of a `DeleteAll` the trigger's xRec keeps main's view and the
         // copy gets the caller's filters in the table's own trigger where `Self::call_scope` measures the layout
-        // (`RowCopy::own_trigger`; corpus PR 2010 at a4033236
-        // XRecOwnValidateTests.al `T0_DeleteAll_Range`). Which readers the trigger's xRec serves, and whether a row of a
+        // (`RowCopy::own_trigger`; table-objects/extensions/xrec-insert-delete/XRecOwnValidateTests.al
+        // `T0_DeleteAll_Range` :783). Which readers the trigger's xRec serves, and whether a row of a
         // `DeleteAll` runs the call at all, is `Self::own_trigger_readers`'s answer.
         let microsoft = self.microsoft_table(table);
         let temporary = rec.borrow().temporary;
@@ -873,7 +905,7 @@ impl Session {
         ));
         let xfilters = caller.borrow().filters.clone();
         let xview = {
-            let mut x = rec.borrow().clone();
+            let mut x = rec.borrow().transfer(al_builtins::marks::Transfer::XRecSnapshot);
             x.filters = xfilters.clone();
             XrecView::of(&x)
         };
@@ -928,18 +960,15 @@ impl Session {
         Ok(())
     }
 
-    /// The table and its extensions are placed as in a measured cell: the table in a known app, outside Microsoft's apps
+    /// Every app of the table and of its extensions is one a cell measures: the table in a known app, outside Microsoft's apps
     /// (XApp A or the app under test: XRecInsDelObjects.al, XRecPartialObjects.al, XrwXaObjects.al) or one of
-    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; its extensions (on the latter tables
-    /// apart from the ones the table's own app ships) in a layout of `insert_delete_cells.rs` `layout_measured`, each in the app
-    /// under test (XRecInsDelObjects.al 76381 and 76384, `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside
-    /// Microsoft's that is not the table's app (XApp B, C and D, XRecPartialDepTests.al; XApp A, which holds the tables,
-    /// declares no extension), or the placement of a table and an extension in one dependency app (`Session::same_dep_cell`,
-    /// XRecSameDepTests.al). Each extension may declare any of the six insert and delete triggers or none
-    /// (XRecPartialDepTests.al header: one, none, some or all six give the same xRec). Main served the xRec of these
-    /// placements; outside them the extensions' order rests on `same-app-table-ext-order-by-id` where code names xRec
-    /// ([`Self::run_insert_delete_ext_trigger`]).
-    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
+    /// [`MEASURED_MICROSOFT_TABLES`] and `insert_delete_cells.rs` `MEASURED_1829_TABLES`; each of its extensions (on the latter
+    /// tables apart from the ones the table's own app ships) in the app under test (XRecInsDelObjects.al 76381 and 76384,
+    /// `LT XRW M *`, `LT XRM Three`) or in a known dependency app outside Microsoft's that is not the table's app (XApp B, C
+    /// and D, XRecPartialDepTests.al; XApp A, which holds the tables, declares no extension). Each extension may declare any
+    /// of the six insert and delete triggers or none (XRecPartialDepTests.al header: one, none, some or all six give the same
+    /// xRec). How many extensions there are is no fact of this predicate ([`Self::placement_pinned`]).
+    pub(super) fn extension_apps_measured(&self, t: &TableDef) -> bool {
         let table = t.object as usize;
         let objects = &self.engine.program.objects;
         let role = |app: u32| app_role(&self.engine.program, app);
@@ -957,18 +986,35 @@ impl Session {
                 role(app) == Some(AppRole::Dependency) && !self.of_microsoft_app(app) && app != o.app;
             under_test(app) || other_dependency
         };
+        // The table's own app's extensions of a 1829 table (Base Application's "Mfg. Location", "Asm. Item", ...) are placed:
+        // every 1829 cell on that table ran with them.
+        table_measured
+            && (extensions_of(&self.engine.program, table).iter()).all(|&e| {
+                let app = objects[e].app;
+                (of_1829 && app == o.app) || ext_measured(e)
+            })
+    }
+
+    /// The pinned corpus measures how the table and its extensions are placed: the apps of
+    /// [`Self::extension_apps_measured`] in a layout of `insert_delete_cells.rs` `layout_measured`, or the placement of a
+    /// table and an extension in one dependency app (`Session::same_dep_cell`, XRecSameDepTests.al). The layout is no fact
+    /// of the xRec's value (assumption `xrec-insert-delete-call`); it keeps main's run and marks where this is true: outside
+    /// it, a table with no extension trigger keeps main's path, and a test that reads the xRec of a trigger of a table
+    /// whose code names xRec rests on `same-app-table-ext-order-by-id` ([`Self::run_insert_delete_ext_trigger`]). The layout
+    /// question goes away when corpus PR 2941 is pinned.
+    pub(super) fn placement_pinned(&self, t: &TableDef) -> bool {
+        let table = t.object as usize;
+        let objects = &self.engine.program.objects;
+        let o = &objects[table];
+        let of_1829 = self.of_1829(table);
         let exts = extensions_of(&self.engine.program, table);
         let mut layout = ExtLayout::default();
-        let mut placed = true;
         for &e in exts {
             let app = objects[e].app;
-            if of_1829 && app == o.app {
-                // The table's own app's extensions (Base Application's "Mfg. Location", "Asm. Item", ...): every 1829 cell
-                // on that table ran with them.
-                continue;
+            // The table's own app's extensions of a 1829 table: the layout leaves them out.
+            if !(of_1829 && app == o.app) {
+                layout.add(app);
             }
-            placed &= ext_measured(e);
-            layout.add(app);
         }
         if of_1829 {
             for name in INSERT_DELETE_TRIGGERS {
@@ -986,7 +1032,7 @@ impl Session {
                 layout_measured(&layout, of_1829, |a, b| graph.depends_directly(a as usize, b as usize))
             })
         };
-        table_measured && placed && layout_measured() || self.same_dep_cell(table)
+        self.extension_apps_measured(t) && layout_measured() || self.same_dep_cell(table)
     }
 
     /// The call runs in a `[Test]` method or in procedures it called: from the newest `[Test]` method frame up, every frame runs a
@@ -1014,6 +1060,13 @@ impl Session {
 
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
+        self.frames_miss(end, TryFrames::Refused)
+    }
+
+    /// [`Self::plain_frames_miss`]; a frame of a procedure that declares `[TryFunction]` alone is plain too where
+    /// `tries` admits it: that call is the try scope itself, which `write_call_xrec.rs` `Session::write_call_miss` asks
+    /// last.
+    pub(super) fn frames_miss(&self, end: usize, tries: TryFrames) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
@@ -1022,7 +1075,17 @@ impl Session {
             first_miss([
                 (!f.event, ExtXrecMiss::EventFrame),
                 (!routine.is_trigger, ExtXrecMiss::TriggerFrame),
-                (i == test || routine.attributes.is_empty(), ExtXrecMiss::AttributeFrame),
+                (
+                    i == test
+                        || routine.attributes.is_empty()
+                        || routine.attributes.len() == 1
+                            && match tries {
+                                TryFrames::Refused => false,
+                                TryFrames::Used => self.is_used_try_frame(i, (o, f.routine)),
+                                TryFrames::Every => Self::has_attribute(routine, "TryFunction"),
+                            },
+                    ExtXrecMiss::AttributeFrame,
+                ),
                 (
                     self.engine.events.subscriptions_of(o, f.routine).is_empty(),
                     ExtXrecMiss::EventFrame,
@@ -1056,15 +1119,16 @@ impl Session {
     ///
     /// That xRec is handed out by the `plain` call (`ByStatement::plain`) or by a call still in its measured shape, to the
     /// readers the call chose at its start (`WriteCall::hand_out_own_trigger`), so the OnValidate of a Validate the trigger
-    /// runs on Rec gets the copy of the call (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
+    /// runs on Rec has the fields of the call's buffer (corpus PR 1912 XRecRecMethodsSTests.al:20-21: "The OnValidate of a Validate
     /// inside these triggers sees the same outer xRec"): the record at the call for a single statement, the row as read with
-    /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`; corpus PR
-    /// 2010 XRecOwnValidateTests.al, runner issue 10402, under `xrec-copy-at-call`). On a Microsoft table, in a measured
+    /// the caller's filters for a row of a `DeleteAll` (`write_call_xrec.rs` `Session::write_call_validate_xrec`;
+    /// XRecOwnValidateTests.al, runner issue 10402: pinned in a row in the cells' layouts, `WriteCall::validate_copy_pinned`,
+    /// else under `xrec-copy-at-call`). On a Microsoft table, in a measured
     /// call and in a row of a `DeleteAll` of the `plain` call, it goes to that Validate only, and only in an
     /// [`OwnValidateCell`]: the trigger's xRec keeps main's view, and a procedure it calls on Rec and a `Modify` there keep
-    /// main's answer, which the probe does not read; outside the cells, and where the xRec's reads refuse
-    /// (`unpinned_buffer`: part (2) outside its measured shape), that Validate keeps main's answer, Rec just before the
-    /// Validate. A single statement of the `plain` call serves every reader on every table, as on main.
+    /// main's answer, which the probe does not read; where the xRec's reads refuse (`unpinned_buffer`: part
+    /// (2) outside its measured shape), that Validate still reads Rec at the statement, flagged
+    /// (`Session::note_operation_xrec`). A single statement of the `plain` call serves every reader on every table, as on main.
     fn insert_delete_table_xrec(
         &self,
         by: &ByStatement<'_>,
@@ -1162,7 +1226,7 @@ impl Session {
     /// - one `SetRange` or one `SetFilter` on Rec there keeps the copy for a Validate or a procedure on Rec there (each
     ///   directly or in a procedure the trigger called, a hop being no shape) ([`RowCopy::view_write_measured`]) with
     ///   field-only extensions on a table of the app under test, on a normal record, in the views of the TV cells only
-    ///   (`write_call_xrec.rs` `Session::row_view_serves`); every other reader after a write of Rec's view in a row keeps
+    ///   (`write_call_xrec.rs` `Session::row_view_served`); every other reader after a write of Rec's view in a row keeps
     ///   main's answer, and so does every row that entered with another view than the caller's but for its filters, and a
     ///   row that entered with other filters until its own `SetFilter` leaves that same view ([`entered_view`]);
     /// - a Validate in a procedure the table's own trigger called is the chain of the layout's cell and
@@ -1204,18 +1268,23 @@ impl Session {
         let t_layout = matches!(layout, Some(RowLayout::UnderTest)) && own_measured && !declares_any_trigger;
         let as_t_cells = t_layout && !c.temporary;
         // An OnBeforeDeleteEvent subscriber outside Microsoft's apps: the corpus app's ("LT XOV Del Subs",
-        // XRecOwnValidateObjects.al:1732-1876, corpus PR 2010 at a4033236) runs on every row of the T0, T1, TV, TV1, S0,
-        // S1 and Sales Header cells, doing nothing to Rec outside the SB cells: under the callers of `SubscriberCaller`,
+        // XRecOwnValidateObjects.al:1732-1876) runs on every row of the T0, T1, TV, TV1, S0,
+        // S1 and Sales Header cells (a subscriber outside
+        // Microsoft's apps on Purchase Header, `SUBSCRIBER_ROW_TABLES`; the cell's is in another app,
+        // XsvXbSubs.al:169-177), doing nothing to Rec
+        // outside the SB cells: under the callers of `SubscriberCaller`,
         // also on a temporary record (`T0_DeleteAll_Range_Temporary` :1012) and in a row that entered with an earlier
         // row's view (`TV_DeleteAll_SetFilterInTrigger` :1718, row 2). Its acts on Rec (`write_call_xrec.rs`
         // `RowSubscribers`) are measured as the SB cells run them (:2357-:2700): on a normal record, in a row that
         // entered with the caller's view ([`EnteredView::Callers`]), under their caller (`KeyRange`, `NoWildcard`).
-        let sales_header = layout.is_none()
-            && (self.own_validate_cell(table, CallKind::Delete, true, c.temporary))
-                .is_some_and(|cell| SUBSCRIBER_ROW_TABLES.contains(&cell.table));
-        let caller_state = subscriber_caller(&c, t, sales_header);
-        let subscriber_layout = (t_layout || sales_header) && caller_state.is_some();
+        let header = (layout.is_none())
+            .then(|| self.own_validate_cell(table, CallKind::Delete, true, c.temporary))
+            .flatten()
+            .and_then(|cell| SUBSCRIBER_ROW_TABLES.iter().find(|m| m.table == cell.table));
+        let caller_state = subscriber_caller(&c, t, header.is_some());
+        let subscriber_layout = (t_layout || header.is_some()) && caller_state.is_some();
         let subscriber_acts = subscriber_layout
+            && header.is_none_or(|m| m.acts)
             && !c.temporary
             && entered_callers
             && matches!(
@@ -1229,6 +1298,9 @@ impl Session {
             _ => ExtRowCopy::No,
         };
         CallScope::Row(RowCopy {
+            cells_table: !self.microsoft_table(table),
+            under_test: matches!(layout, Some(RowLayout::UnderTest)),
+            declares_triggers: declares_any_trigger,
             filters: c.filters.to_vec(),
             caller,
             inherited_view,
@@ -1278,7 +1350,7 @@ impl Session {
     }
 
     /// Whether table object `table` is in a Microsoft app.
-    fn microsoft_table(&self, table: usize) -> bool {
+    pub(super) fn microsoft_table(&self, table: usize) -> bool {
         self.of_microsoft_app(self.engine.program.objects[table].app)
     }
 
@@ -1358,7 +1430,7 @@ impl Session {
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && order_on_read {
-                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
+                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById.into());
             }
             let handed = if measured {
                 live.view_touched.flag_handed_xrec(&mut x.borrow_mut());
@@ -1530,30 +1602,14 @@ impl Session {
         name.eq_ignore_ascii_case("OnBeforeInsert") || name.eq_ignore_ascii_case("OnBeforeDelete")
     }
 
-    /// The facts of `live` that main's subscriber chain read (`write_call_xrec.rs` `Session::subscriber_of_call_at`): the
-    /// table outside Microsoft's apps, the call still in its measured shape, and for a subscriber that calls the procedure
-    /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
-    /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
-    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.table_code_measured()
-            && Self::call_measured_now(live, rc)
-            && (!direct || self.user_fields_as_at_call(live, rc))
-    }
-
-    /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
-    /// sets) hold the values at the call.
-    fn user_fields_as_at_call(&self, live: &LiveCall, rc: &Rec) -> bool {
-        let Some(def) = self.engine.program.objects[live.table]
-            .id
-            .and_then(|id| self.table_def(id))
-        else {
-            return false;
-        };
-        let r = rc.borrow();
-        def.fields.iter().enumerate().all(|(i, f)| {
-            f.id >= 2_000_000_000
-                || matches!((r.fields.get(i), live.fields.get(i)), (Some(a), Some(b)) if a.identical(b))
-        })
+    /// The facts of `live` that the subscriber chain reads (`write_call_xrec.rs` `Session::subscriber_of_call_at`,
+    /// `Session::integration_subscriber_of_call_at`): the table outside Microsoft's apps, no whole write into the record,
+    /// and the call still in its measured shape. What the subscriber wrote into Rec's fields before is no fact: the
+    /// procedure reads the fields at the call before and after `Rec.Val := 'mod'` (corpus PR 2483, not yet pinned,
+    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_BeforeSub_Proc`, `InsertTrue_AfterSub_Proc`,
+    /// `InsertFalse_BeforeSub_Proc`, `InsertFalse_AfterSub_Proc`; before a write: XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
+    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec) -> bool {
+        live.table_code_measured() && Self::call_measured_now(live, rc)
     }
 
     /// [`own_xrec_uses`] of table object `table`, worked out once per table.

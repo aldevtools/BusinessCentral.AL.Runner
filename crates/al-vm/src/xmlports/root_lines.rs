@@ -40,6 +40,7 @@
 
 use super::*;
 use al_builtins::builtin_id::ids;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use ir::{Arg, BinOp, Expr, Place, Stmt};
 
 /// Whose text element an assignment sets.
@@ -612,7 +613,11 @@ impl Session {
     /// What the stream holds after a trigger ended the export: the elements written before it, each one complete and closed
     /// (the failing line is left out); the declaration alone, without a line end, when the root's own trigger failed
     /// (corpus XpRtEmpty.al, both encodings).
-    pub(super) fn xp_write_partial(blob: &al_builtins::stream::BlobRef, rows: &[Elem], utf8: bool) {
+    pub(super) fn xp_write_partial(
+        blob: &al_builtins::stream::BlobRef,
+        rows: &[Elem],
+        utf8: bool,
+    ) -> Result<(), Signal> {
         let encoding = if utf8 { "UTF-8" } else { "UTF-16" };
         let mut text = al_builtins::xmlport::serialize_roots(rows, encoding);
         if rows.is_empty() {
@@ -623,7 +628,7 @@ impl Session {
         } else {
             al_builtins::xmlport::utf16_bom_bytes(&text)
         };
-        al_builtins::stream::write_bytes(blob, &bytes);
+        write_routed(blob, &bytes, Route::Unmeasured)
     }
 
     /// Whether a trigger of the export on `inst` ended in an error that `xp_export_node_failed` answers.

@@ -361,7 +361,7 @@ pub(super) fn in_program_order_of(order: Option<Vec<usize>>, caller: Caller<'_>)
     let suites = suites
         .iter()
         .map(|s| SuiteRun {
-            app: s.app.map(|a| new_of[a]),
+            apps: s.apps.as_ref().map(|apps| apps.iter().map(|a| new_of[*a]).collect()),
             ..s.clone()
         })
         .collect();

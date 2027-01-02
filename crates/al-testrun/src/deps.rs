@@ -36,11 +36,26 @@ pub struct Dependencies {
     pub lazy: Vec<Option<al_sema::LazySource>>,
     /// Per app of `apps`: the package file or the app folder it was read from.
     pub paths: Vec<PathBuf>,
+    /// The files read by a name an app folder's `app.json` declares, which may lie outside it
+    /// (`al_deps::load::Loaded::named_reads`).
+    pub named_reads: Vec<PathBuf>,
     /// The dependency apps that were skipped (no package with their source, or none at the declared version), as
     /// `` `Name` by Publisher ``.
     pub skipped: Vec<String>,
     /// The same skipped dependencies with their parts, for a machine-readable report (al-runner issue 7139).
     pub skipped_details: Vec<SkippedDependency>,
+    /// The objects of the packages without AL source (ADR-013); [`Dependencies::extend_run`] gives them to a run's apps.
+    pub unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
+}
+
+/// The part of a cache key that the packages without AL source are: their lowering bakes the ids in. `None` when the
+/// run has none, so such a key stays as it was.
+pub fn unsourced_digest(unsourced: &al_ir::UnsourcedObjects) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    (!unsourced.is_empty()).then(|| {
+        let digest = Sha256::digest(serde_json::to_vec(unsourced).expect("strings and numbers serialize"));
+        format!("unsourced {}", al_cache::digest::hex(&digest))
+    })
 }
 
 /// One dependency app that was not loaded. `reason` is the full message of the resolver.
@@ -65,6 +80,16 @@ impl SkippedDependency {
 }
 
 impl Dependencies {
+    /// Appends the dependency apps' kinds and manifests to the workspace apps', and gives every app of the run the
+    /// objects of the packages without AL source (`runtime::Manifest::unsourced`).
+    pub fn extend_run(&self, kinds: &mut Vec<al_sema::AppKind>, manifests: &mut Vec<crate::runtime::Manifest>) {
+        kinds.extend(self.apps.iter().map(|_| al_sema::AppKind::Dependency));
+        manifests.extend(self.manifests.iter().cloned());
+        for m in manifests {
+            m.unsourced = self.unsourced.clone();
+        }
+    }
+
     /// Per dependency app (by app id), the reader of the layout files of its package or folder (read when a run asks for
     /// one: `al_vm` `report_layout_export`).
     pub fn layout_sources(&self) -> Vec<(String, al_ir::LayoutSourceRef)> {
@@ -162,7 +187,8 @@ impl Provision {
     }
 }
 
-fn app_json(dir: &Path) -> Result<AppJson, String> {
+/// The `app.json` of the app folder `dir`.
+pub fn app_json(dir: &Path) -> Result<AppJson, String> {
     let p = dir.join("app.json");
     let text = al_deps::load::read_text(&p)?;
     parse_app_json(&text).map_err(|e| format!("{}: {e}", p.display()))
@@ -636,6 +662,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             d.path.display()
         ));
         manifests.push(crate::runtime::Manifest {
+            unsourced: Default::default(),
             publisher: d.publisher.clone(),
             version: d.version.to_string(),
             resources: std::mem::take(&mut d.resources),
@@ -682,8 +709,10 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
         application_aggregate,
         lazy,
         paths,
+        named_reads: loaded.named_reads,
         skipped,
         skipped_details,
+        unsourced: std::sync::Arc::new(loaded.unsourced),
     })
 }
 

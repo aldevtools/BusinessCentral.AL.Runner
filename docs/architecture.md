@@ -216,7 +216,8 @@ GitHub's runners have no instruction counter, so the budgets above only warn the
 varies by half between runs of the same code. Two checks of the corpus job catch a slower run anyway:
 
 - **Work ratchet** (`al-test-cli/src/work.rs`). The normal corpus run counts, per pass (`main`, and one per set of extra
-  apps such as `extra apps: Tests-TestLibraries, Data Archive`) and in `total`, what it did: `compiles`, `objects_loaded`,
+  apps such as `extra apps: Tests-TestLibraries, Data Archive`, one per suite with an environment of its own such as
+  `suite: install-session`) and in `total`, what it did: `compiles`, `objects_loaded`,
   `objects_lowered` and `routines_lowered` (the workspace's), `dependency_objects_lowered` and
   `dependency_routines_lowered` (what the demand-driven compile reached), `objects_from_cache`, `objects_from_kept`
   (objects a pass took from the main pass's kept compile, ADR-063), `dependency_apps`,

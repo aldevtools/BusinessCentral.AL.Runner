@@ -10,7 +10,7 @@ use al_vm::{Engine, Session};
 fn fixtures(subscriber_body: &str, save: &str) -> String {
     format!(
         r#"
-table 68400 "CL Row" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ Clustered = true; }} }} }}
+table 68400 "CL Row" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Day; Date) {{ }} }} keys {{ key(PK; Id) {{ Clustered = true; }} }} }}
 report 68401 "CL Report"
 {{
     UsageCategory = None;
@@ -23,7 +23,7 @@ codeunit 68402 "CL Sub"
 {{
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'CustomDocumentMergerEx', '', false, false)]
     local procedure Merge(ObjectID: Integer; ReportAction: Option SaveAsPdf,SaveAsWord,SaveAsExcel,Preview,Print,SaveAsHtml; ObjectPayload: JsonObject; XmlData: InStream; LayoutData: InStream; var DocumentStream: OutStream; var Success: Boolean)
-    var Line: Text; Layout: Text; Probe: JsonToken; K: Text; Keys: Text;
+    var LogRow: Record "CL Row"; Line: Text; Layout: Text; Probe: JsonToken; K: Text; Keys: Text;
     begin
         while not LayoutData.EOS() do begin LayoutData.ReadText(Line); Layout += Line; end;
         {subscriber_body}
@@ -35,7 +35,7 @@ table 68403 "CL Blob" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Data; Bl
 codeunit 50100 C
 {{
     procedure F(): Text
-    var B: Record "CL Blob"; O: OutStream; I: InStream; Text: Text; Ok: Boolean; Rep: Report "CL Report"; Row: Record "CL Row"; RecRef: RecordRef;
+    var B: Record "CL Blob"; O: OutStream; I: InStream; Text: Text; Ok: Boolean; Rep: Report "CL Report"; Row: Record "CL Row"; Other: Record "CL Row"; RecRef: RecordRef;
     begin
         B.Insert();
         B.Data.CreateOutStream(O);
@@ -166,6 +166,20 @@ fn filterviews_after_set_table_view() {
     );
 }
 
+/// The payload is written before the report reads a row, so a group 1 filter another record set, which the data item takes on
+/// when it reads, leaves the filterviews of the SetTableView as they are. An instance runs once: no later payload sees it.
+#[test]
+fn filterviews_beside_a_group_1_filter_of_another_record() {
+    let save = "Row.Id := 1; Row.Insert(); Row.SetRange(Id, 1); Rep.SetTableView(Row); \
+                Other.FilterGroup(1); Other.SetRange(Id, 1, 2); Ok := Rep.SaveAs('', ReportFormat::Pdf, O);";
+    assert_eq!(
+        raw_key("filterviews", save),
+        "Yes|rendered:[{\"name\":\"R\",\"tableid\":68400,\"view\":\"VERSION(1) SORTING(Field1) WHERE(Field1=1(1))\"}]"
+    );
+    let again = format!("{save} Ok := Rep.SaveAs('', ReportFormat::Pdf, O);");
+    assert_eq!(raw_key("filterviews", &again).split('|').next(), Some("No"));
+}
+
 /// filterviews of a SaveAs with a RecordRef (ReportMergerUnmasked.al:288-310, Payload_FilterViews_WithRecordRef).
 #[test]
 fn filterviews_with_a_record_ref() {
@@ -205,4 +219,39 @@ fn an_excel_file_of_a_multiple_data_sheets_report_is_not_handed_to_a_merger() {
         "without the property"
     );
     assert!(matches!(sheets(STATIC_SAVE), Ok(Value::Text(_))), "another format");
+}
+
+/// The filter text of a date in 2039 to 2049 is pinned outside a report only. The merger runs after the report's body, but within
+/// the SaveAs call: its own record and the `filterviews` of its payload refuse the text too.
+#[test]
+fn a_merger_gets_no_filter_text_of_a_later_year() {
+    let own = |year: &str| {
+        let body = format!("LogRow.SetRange(Day, {year}0305D); Layout := LogRow.GetFilter(Day);");
+        run_save(&body, STATIC_SAVE)
+    };
+    let views = |year: &str| {
+        let save = format!(
+            "Row.SetRange(Day, {year}0305D); RecRef.GetTable(Row); \
+             Ok := Report.SaveAs(Report::\"CL Report\", '', ReportFormat::Pdf, O, RecRef);"
+        );
+        run_save(&RAW_KEY.replace("KEYNAME", "'filterviews'"), &save)
+    };
+    for (what, result) in [("own record", own("2039")), ("filterviews", views("2039"))] {
+        match result {
+            Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("2039 to 2049"), "{what}: {why}"),
+            other => panic!("{what}: {other:?}"),
+        }
+    }
+    assert!(matches!(own("2031"), Ok(Value::Text(_))), "an earlier year");
+    assert!(matches!(views("2031"), Ok(Value::Text(_))), "an earlier year");
+}
+
+/// The dataset header of a SaveAs in another language is measured for the Xml dataset and for a Pdf without a merger; a
+/// merger gets that header, so a Pdf with a Custom layout in session 1031 is refused.
+#[test]
+fn a_custom_layout_pdf_in_session_1031_is_refused() {
+    match run_save("", &format!("GlobalLanguage(1031); {STATIC_SAVE}")) {
+        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("in language 1031"), "{why}"),
+        other => panic!("{other:?}"),
+    }
 }

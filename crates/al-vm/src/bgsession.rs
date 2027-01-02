@@ -10,8 +10,12 @@
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
-//! lists, a session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
-//! GuiAllowed, CurrentClientType). Its UI calls are refused as UI outside a test method.
+//! lists, and a session its codeunit starts that fails or gets a record or a Timeout. Its UI calls are refused as UI outside a
+//! test method. What it reads of WorkDate, GlobalLanguage, GuiAllowed, CurrentClientType and ApplicationArea:
+//! assumption `started-session-host-values`.
+//!
+//! A started session may start one too, from a company-open subscriber or from its codeunit, up to BC's limit of 13 sessions below
+//! the test session (`MAX_SESSION_DEPTH`, assumption `started-session-chain`). Each has a call depth of its own (`Chain`).
 //!
 //! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
 //! (`Session::failed_session_served`).
@@ -20,7 +24,10 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
+use crate::started_open::Opened;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::unpinned_error_for;
 use al_builtins::record_op::RecordOp;
 
 /// A kind of write in a session `StartSession` started.
@@ -33,7 +40,8 @@ pub(crate) enum BgWrite {
     ModifyAll,
     DeleteAll,
     Truncate,
-    CreateTask,
+    /// The row of a scheduled task: `TaskScheduler.CreateTask` and `CancelTask`.
+    Task,
 }
 
 /// The written table, as far as the cells tell tables apart.
@@ -66,7 +74,7 @@ impl BgWrite {
     fn measured_on(self, table: BgTable) -> bool {
         use BgTable::{App, Other, RecordLink};
         match (self, table) {
-            (Self::CreateTask, App | RecordLink | Other) => true,
+            (Self::Task, App | RecordLink | Other) => true,
             (Self::Insert | Self::Modify | Self::Delete | Self::ModifyAll | Self::DeleteAll, App | RecordLink) => true,
             (Self::Rename | Self::Truncate, App) => true,
             (Self::Rename | Self::Truncate, RecordLink) => false,
@@ -84,11 +92,42 @@ impl BgWrite {
     }
 }
 
-/// What the starting session keeps aside while the new one runs.
-struct Parked {
+/// How deep a chain of sessions that start each other gets below the test session, through company-open subscribers and through
+/// the codeunits of the sessions, also when a starter has ended (corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse,
+/// corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfOnRun_Thirty, corpus-pr2924:"LT SCH Tests"/StartSession_StarterEnded_StillCounts).
+const MAX_SESSION_DEPTH: u32 = 13;
+
+/// The code of the error of a StartSession call past [`MAX_SESSION_DEPTH`] (corpus-pr2924:"LT SCH Tests"/StartSession_ChainOfThirteen_LastAnswersFalse).
+const TOO_DEEP_CODE: &str = "19@1439";
+
+/// The error of a StartSession statement whose session did not open its company because a chain got too deep: that it raises is
+/// measured, its text is not (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
+const DID_NOT_OPEN: &str = "started-session-statement-did-not-open";
+
+/// Whether `e` is the end of a chain that got too deep, as a StartSession statement raises it in each session of the chain.
+pub(crate) fn ends_chain(e: &AlError) -> bool {
+    e.code == TOO_DEEP_CODE || e.message == unpinned_error_for(DID_NOT_OPEN).message
+}
+
+/// Where the running session is in the chain of sessions that started each other.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Chain {
+    /// The test session is 0, a session it starts 1, and so on.
+    depth: u32,
+    /// The id of the session that started the first of them (`None`: the running session is that one): the ids of all of them
+    /// count from it ([`Session::next_background_session_id`]).
+    first: Option<i32>,
+    /// The AL calls its starters have open (`Session::depth` at its start): a session has the call depth `MAX_CALL_DEPTH` of its
+    /// own (corpus-pr2924:"LT SCH Tests"/StartSession_SessionTwelve_Recurses900).
+    pub(crate) calls_before: usize,
+}
+
+/// What the starting session keeps aside while the new one runs ([`Session::park_session`]).
+pub(crate) struct Parked {
     singletons: std::collections::HashMap<usize, Rc<RefCell<Instance>>>,
     si_track: Option<Box<crate::single_track::Track>>,
     bindings: Vec<dispatch::Binding>,
+    page_held: Vec<crate::page_held_bindings::PageHeld>,
     global_group1: group1_sessions::Filters,
     last_error: AlError,
     session_id_override: Option<i32>,
@@ -103,6 +142,11 @@ struct Parked {
     request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The starting session opens the company; the new session does not (`Session::opening_company`).
     opening_company: bool,
+    /// The new session starts with the starter's WorkDate and GlobalLanguage and with no application area
+    /// ([`Session::started_host_value`]).
+    work_date: Option<i32>,
+    language: crate::session_language::ParkedLanguage,
+    application_areas: String,
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
@@ -120,7 +164,17 @@ pub(crate) struct BgNotes {
     taken: std::collections::BTreeSet<(String, String)>,
     /// The session's counts of commits and rollbacks when it took them: one transaction.
     taken_at: Option<(u64, u64)>,
+    /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
+    /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
+    stopped_by_guarded_run: std::cell::Cell<bool>,
+    /// The media objects and MediaSet members as they were at the session's start or at its last Commit.
+    media_committed: std::collections::HashSet<[u8; 16]>,
+    sets_committed: MediaSets,
+    /// The (set, member) of each `MediaSet` import since then.
+    set_imports: Vec<([u8; 16], [u8; 16])>,
 }
+
+type MediaSets = std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>;
 
 impl Session {
     /// Runs codeunit `codeunit` in a new session to its end and commits what it wrote; the new session's id (see the
@@ -137,16 +191,46 @@ impl Session {
                 "StartSession under Disabled test isolation: {why} (not pinned)"
             )))
         };
-        if self.background_session || self.pages.bg_worker.is_some() {
-            return refuse("a session started from a background session or task");
+        let value_used = self.ret_used;
+        self.started_open.unopened = None;
+        // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
+        let from_open = self.background_session && self.opening_company;
+        // Its codeunit does: corpus-pr2924:"LT SCH Tests", the ChainOfOnRun cells.
+        let from_codeunit = self.background_session && !self.opening_company;
+        if self.pages.bg_worker.is_some() {
+            return refuse("a session started from a background task");
+        }
+        let plain_call = record.is_none() && timeout_ms.is_none();
+        if from_codeunit && !plain_call {
+            return refuse("a record or a Timeout handed over by the codeunit of a started session");
         }
         if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
             return refuse("a session in another company");
         }
-        if self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty() {
-            return refuse("a start while the starting session holds an uncommitted write or a lock");
+        const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
+        let mut held = None;
+        let pending = self.in_write_transaction()? || !self.tx.open.locked_tables.is_empty();
+        if self.started_open.chain.depth == MAX_SESSION_DEPTH {
+            return match plain_call && !pending {
+                true => self.refuse_deeper_session(value_used),
+                false => {
+                    refuse("a start past the depth of a chain with a record, a Timeout, an uncommitted write or a lock")
+                }
+            };
+        }
+        if from_codeunit {
+            assume(Assumption::StartedSessionChain);
+        }
+        if pending {
+            if from_open && value_used && plain_call {
+                held = self.hold_open_tx();
+            }
+            if held.is_none() {
+                return refuse(HELD);
+            }
         }
         let mut plain_record = false;
+        let no_record = record.is_none();
         let record = match record {
             None => None,
             Some(Value::Record(rc)) => {
@@ -167,7 +251,7 @@ impl Session {
                 }
                 plain_record = !shaped;
                 drop(r);
-                let copy = self.record_by_value_unmeasured(&rc);
+                let copy = self.record_by_value_unmeasured(&rc, al_builtins::marks::Transfer::ByValueParam);
                 // A temporary record hands over a temporary record with all the caller's rows and its current row; the
                 // caller keeps its rows. Filters, marks with MarkedOnly and values not yet saved are handed over (corpus
                 // probe branch al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/
@@ -185,7 +269,7 @@ impl Session {
                     let rows = self.store_for(&rc)?.clone();
                     self.temps.insert(to, rows);
                     if let Some(from) = rc.borrow().temp_id.as_ref().map(|t| t.id()) {
-                        self.relation_field_no_stored.copy_table(from, to);
+                        self.assumed_values_stored.copy_table(from, to);
                     }
                 }
                 Some(copy)
@@ -195,66 +279,83 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
+        let first = self.first_session_id();
+        let starter_step_open = self.sequence_step_open();
+        let parked = self.park_session(Some(id));
+        let starter_in_background = std::mem::replace(&mut self.background_session, true);
+        let starter_chain = self.started_open.chain;
+        self.started_open.chain = Chain {
+            depth: starter_chain.depth + 1,
+            first: Some(first),
+            calls_before: self.depth,
+        };
+        let starter_notes = std::mem::take(&mut self.background_notes);
+        let starter_asks = self.started_open.asks;
+        let starter_asked = std::mem::take(&mut self.started_open.asked);
+        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
+        // A failed open of a statement call is measured for the end of a chain: in a company-open subscriber, where it goes up
+        // the chain, and in the test itself, which gets the error.
+        let chain_end_measured = from_open || !starter_in_background;
+        let opened = self.run_started_open(value_used, chain_end_measured);
+        self.started_open.failed = opened == Opened::Failed;
+        // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
+        let unserved = opened == Opened::NotServed && starter_in_background;
+        // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
+        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         self.background_notes = BgNotes {
-            starter_step_open: self.sequence_step_open(),
+            media_committed: media_before.clone(),
+            sets_committed: self.media.sets.borrow().clone(),
+            starter_step_open,
             ..Default::default()
         };
-        let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
-        let tx = TxState {
-            committed_row_version: self.tx.committed_row_version,
-            ..TxState::fresh()
-        };
-        let parked = Parked {
-            singletons: std::mem::take(&mut self.singletons),
-            si_track: self.si_track.take(),
-            bindings: std::mem::take(&mut self.events.bindings),
-            global_group1: std::mem::take(&mut self.global_group1.filters),
-            last_error: std::mem::take(&mut self.last_error),
-            session_id_override: self.session_id_override.replace(id),
-            ui_scope: self.ui_state.scope.take(),
-            tx: std::mem::replace(&mut self.tx, tx),
-            tx_model: std::mem::take(&mut self.tx_model),
-            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
-            test_object: self.test_object.park(),
-            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
-            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
-            error_scopes: std::mem::take(&mut self.error_scopes),
-            request_handler: self.report.request_handler.take(),
-            opening_company: std::mem::replace(&mut self.opening_company, false),
-        };
-        self.background_session = true;
         let mut args = vec![Value::Integer(codeunit)];
         args.extend(record);
         // The guarded form: the run is a transaction of its own and commits when it succeeds.
         let started_at = self.waited_ms;
         let slept_before = self.slept_in_test;
-        // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
-        self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let ran = self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true);
+        let ran = match self.started_open.failed || unserved {
+            true => Ok(Value::Boolean(false)),
+            false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
+        };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
         let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
-        if failed && self.store.has_uncommitted() {
+        if failed && self.writes_pending() {
             self.rollback_failed_run();
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
-        let session_error = std::mem::take(&mut self.last_error);
-        // A media imported in the session: BC drops the Tenant Media row of an import its failure rolls back (cells Q01, Q02), the
-        // runtime keeps it (`rollback_transaction` restores removed media only), so such a session is not served.
-        if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
-            self.background_notes.unmeasured = true;
+        let session_error = self.park_last_error();
+        if failed {
+            self.bg_drop_uncommitted_media(&media_before);
         }
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
         self.bg_write_check();
-        self.background_session = false;
+        let held_measured = held.is_none_or(|h| {
+            self.put_back_open_tx(h) && opened == Opened::Ran && matches!(ran, Ok(Value::Boolean(true)))
+        });
+        self.background_session = starter_in_background;
+        self.started_open.chain = starter_chain;
+        // Its codeunit may have started one that did not open.
+        self.started_open.failed = opened == Opened::Failed;
+        self.started_open.unopened = self.started_open.failed.then_some(id);
+        // How a session that started one ends when it fails is not measured. The starter gets these notes back at the end: the
+        // new session's decide its end.
+        let starter_notes = BgNotes {
+            unmeasured: starter_notes.unmeasured || from_codeunit,
+            ..starter_notes
+        };
+        self.started_open.asks = starter_asks;
+        self.drop_open_asks(starter_asked);
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;
         self.events.bindings = parked.bindings;
+        self.events.page_held = parked.page_held;
         self.global_group1.filters = parked.global_group1;
-        self.last_error = parked.last_error;
+        self.unpark_last_error(parked.last_error);
         self.session_id_override = parked.session_id_override;
         self.ui_state.scope = parked.ui_scope;
         // Rows the new session committed move the minimum active row version only while the isolation transaction has
@@ -273,6 +374,31 @@ impl Session {
         self.error_scopes = parked.error_scopes;
         self.report.request_handler = parked.request_handler;
         self.opening_company = parked.opening_company;
+        self.work_date = parked.work_date;
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::StartedSessionHostValues,
+        );
+        if self.started_with_client() {
+            self.application_areas = parked.application_areas;
+        }
+        if unserved {
+            return refuse("a session inside a chain of started sessions whose company open is not served");
+        }
+        if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
+            return refuse(HELD);
+        }
+        if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
+            return refuse("a session that the codeunit of a started session starts and that fails");
+        }
+        // The statement form raises; the caller writes the id of the session first (`unopened_session_id`).
+        if self.started_open.failed {
+            self.background_notes = starter_notes;
+            return match value_used {
+                true => Ok(id),
+                false => Err(Signal::Error(Box::new(unpinned_error_for(DID_NOT_OPEN)))),
+            };
+        }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
         // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
@@ -288,43 +414,135 @@ impl Session {
         if timeout_ms.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartSessionTimeoutNotReached);
         }
-        match ran {
+        let end = match ran {
             Ok(Value::Boolean(true)) => Ok(id),
-            Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
-            Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
+            Ok(Value::Boolean(false))
+                if self.failed_session_served(&session_error, false, timeout_ms, plain_record, no_record) =>
+            {
+                Ok(id)
+            }
+            // An error no AL code catches ends the session as any other: the run did not trap it, so it is the signal.
+            Err(Signal::Uncatchable(e))
+                if self.failed_session_served(&e, true, timeout_ms, plain_record, no_record) =>
+            {
+                Ok(id)
+            }
+            Ok(_) => refuse("an error in the new session"),
+            Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
+        };
+        self.background_notes = starter_notes;
+        end
+    }
+
+    /// The StartSession call of a session as deep in the chain as BC allows ([`MAX_SESSION_DEPTH`]): no session starts. The function
+    /// form answers false with BC's error as the last error, the statement form raises it. The text names the test session and the
+    /// session that does not start, whose id no session of the chain has (measured on a standalone app with the chains of
+    /// corpus-pr2924:"LT SCH Tests", which drop the digits).
+    fn refuse_deeper_session(&mut self, value_used: bool) -> Result<i32, Signal> {
+        assume(Assumption::StartedSessionChain);
+        let id = self.next_background_session_id();
+        let first = self.first_session_id();
+        let e = AlError {
+            message: format!(
+                "Excessive recursive session creation detected, original session ID: {first}, current session ID: {id}.\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger."
+            ),
+            code: TOO_DEEP_CODE.into(),
+            ..Default::default()
+        };
+        if !value_used {
+            return Err(Signal::Error(Box::new(e)));
+        }
+        self.set_last_error_of_builtin(e);
+        self.started_open.failed = true;
+        Ok(id)
+    }
+
+    /// Sets aside what the running session holds of its own and leaves what a new session `id` starts with. The company open of a
+    /// started session is undone by the same list (`started_open.rs`).
+    pub(crate) fn park_session(&mut self, id: Option<i32>) -> Parked {
+        let tx = self.tx.of_next_session();
+        Parked {
+            singletons: std::mem::take(&mut self.singletons),
+            si_track: self.si_track.take(),
+            bindings: std::mem::take(&mut self.events.bindings),
+            page_held: std::mem::take(&mut self.events.page_held),
+            global_group1: std::mem::take(&mut self.global_group1.filters),
+            last_error: self.park_last_error(),
+            session_id_override: std::mem::replace(&mut self.session_id_override, id),
+            ui_scope: self.ui_state.scope.take(),
+            tx: std::mem::replace(&mut self.tx, tx),
+            tx_model: std::mem::take(&mut self.tx_model),
+            in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
+            test_object: self.test_object.park(),
+            hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
+            isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
+            error_scopes: std::mem::take(&mut self.error_scopes),
+            request_handler: self.report.request_handler.take(),
+            opening_company: std::mem::replace(&mut self.opening_company, false),
+            work_date: self.work_date,
+            language: self.language_enter_worker(),
+            application_areas: match self.started_with_client() {
+                true => std::mem::take(&mut self.application_areas),
+                false => self.application_areas.clone(),
+            },
         }
     }
 
     /// Whether the session that failed with `e` is one whose end BC measured: whatever it wrote since its last Commit is
     /// rolled back (`codeunit_run` did that: the rollback of a failed run) and what it committed stays; the starting session
-    /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
+    /// sees no error. `no_record` is a call that hands no Record over. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
-    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below. A number NumberSequence.Next took stays taken ([`BgNotes`]); a call of
-    /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
-    /// its own, which depends on the writes before it) keeps main's answer.
-    fn failed_session_served(&mut self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+    /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
+    /// argument). A number NumberSequence.Next took stays taken
+    /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
+    /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
+    /// writes before it) keeps main's answer.
+    fn failed_session_served(
+        &mut self,
+        e: &AlError,
+        uncatchable: bool,
+        timeout_ms: Option<i64>,
+        plain_record: bool,
+        no_record: bool,
+    ) -> bool {
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
-        let measured_error = match e.exception {
-            K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
-            K::Unknown => e.code == "DB:RecordExists",
-            _ => false,
-        };
+        // `uncatchable`: the error arrived as `Signal::Uncatchable`, the .NET exception of a `ModuleInfo` read, its one
+        // raise site. By the StartSession cells of its assumption, without and with a Commit before the read, with no Record
+        // and with a Record handed over. An AL `Error` with the same text is not it.
+        let measured_error = uncatchable
+            || match e.exception {
+                K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
+                K::Unknown => e.code == "DB:RecordExists",
+                _ => false,
+            };
+        // With no Record, BC measured the `ModuleInfo` read's error and `Error('plain x')` (corpus PR 2618
+        // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
+        // an empty one and every other kind are measured with a Record handed over only.
+        let measured_record = plain_record || (no_record && (uncatchable || e.bare_literal));
         let notes = std::mem::take(&mut self.background_notes);
-        // The one rollback since the Next is the session's own, and no commit came between.
+        let measured_error = measured_error
+            || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);
+        // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
+        // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
-        let shape = timeout_ms.is_none() && plain_record && measured_error && !notes.unmeasured && numbers_stay;
+        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        let served = shape
-            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        // Without a Record, the `Error` cells were read on fewer majors than the rest.
+        let majors = if no_record && !uncatchable {
+            al_version::failed_session_no_record_error_measured(target)
+        } else {
+            al_version::failed_session_rollback_measured(target)
+        };
+        let served = shape && al_builtins::assumptions::measured_in(target, majors);
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
             for key in &notes.taken {
@@ -385,9 +603,10 @@ impl Session {
         self.bg_write_check();
     }
 
-    /// `TaskScheduler.CreateTask`'s row, a system table's, before it is written.
+    /// The row of `TaskScheduler.CreateTask` or `CancelTask`, a system table's, before it is written or deleted (cells K01-K05
+    /// and K05c of BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     pub(crate) fn bg_task_row_write(&mut self) {
-        self.bg_note_write(BgWrite::CreateTask, BgTable::Other);
+        self.bg_note_write(BgWrite::Task, BgTable::Other);
         self.bg_write_check();
     }
 
@@ -417,17 +636,80 @@ impl Session {
         }
     }
 
-    /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
+    /// A guarded `Codeunit.Run` stops on the open write transaction: its error, noted as the guarded run's.
+    pub(crate) fn guarded_run_stopped(&self) -> Signal {
+        let stop = self.transaction_stopped();
+        self.background_notes.stopped_by_guarded_run.set(true);
+        stop
+    }
+
+    /// The stopped transaction's error is raised ([`Self::transaction_stopped`]): an earlier guarded run's, trapped since,
+    /// is not the one that ends the session.
+    pub(crate) fn bg_note_other_stop(&self) {
+        self.background_notes.stopped_by_guarded_run.set(false);
+    }
+
+    /// The session committed: its media objects and set members stay.
+    pub(crate) fn bg_note_commit(&mut self) {
+        if self.background_session {
+            self.background_notes.media_committed = self.media.objects.borrow().keys().copied().collect();
+            self.background_notes.sets_committed = self.media.sets.borrow().clone();
+            self.background_notes.set_imports.clear();
+        }
+    }
+
+    pub(crate) fn bg_note_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        if self.background_session {
+            self.background_notes.set_imports.push((set, member));
+        }
+    }
+
+    /// The failed session's imports since its last Commit leave Tenant Media and their MediaSet, whatever the import
+    /// method and whether the record they went into was written, never written or temporary (cells MS?? and MF??, PS??
+    /// and PF?? of BgSessionMedia.al, corpus PR 2734). Not in a cell: an import it committed, an import into a Media
+    /// Resources row, and a set that changed by anything but the imports (`MediaSet.Insert`, `Remove`).
+    fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
+        let notes = &mut self.background_notes;
+        let committed = std::mem::take(&mut notes.media_committed);
+        let sets_committed = std::mem::take(&mut notes.sets_committed);
+        let mut imported = sets_committed.clone();
+        for (set, member) in std::mem::take(&mut notes.set_imports) {
+            imported.entry(set).or_default().push(member);
+        }
+        let mut objects = self.media.objects.borrow_mut();
+        if committed.iter().any(|id| !before.contains(id)) {
+            notes.unmeasured = true;
+        }
+        let outside = self.media.outside_tenant.borrow();
+        let new: Vec<_> = objects.keys().filter(|id| !committed.contains(*id)).copied().collect();
+        // With no import, the sets stay as the session left them.
+        if new.is_empty() {
+            return;
+        }
+        let mut sets = self.media.sets.borrow_mut();
+        if new.iter().any(|id| outside.contains(id)) || *sets != imported {
+            notes.unmeasured = true;
+        }
+        *sets = sets_committed;
+        objects.retain(|id, _| committed.contains(id));
+    }
+
+    /// The session `StartSession` started called NumberSequence: what a failed session leaves of it is not served.
     pub(crate) fn note_background_unmeasured(&mut self) {
         if self.background_session {
             self.background_notes.unmeasured = true;
         }
     }
 
-    /// The id of the next session this session starts (`StartSession`, a page background task's worker): its own id plus
-    /// a count of the sessions it started. What the probes measure is only that the id is positive and not the starting
-    /// session's (corpus:"LT RQ Probe"/ObserveStartSession; corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest); the
-    /// numbering is the runner's. In the session runner 130450 runs its codeunits in after the held login, each codeunit
+    /// The id of the session that started the first session of the chain the running session is in: its own outside a chain.
+    fn first_session_id(&self) -> i32 {
+        self.started_open.chain.first.unwrap_or_else(|| self.session_id())
+    }
+
+    /// The id of the next session this session starts (`StartSession`, a page background task's worker): the id of the session
+    /// that started the first of its chain plus a count of all sessions started so far, so no two share an id. What the probes
+    /// measure is only that the id is positive and not the starting session's (corpus:"LT RQ Probe"/ObserveStartSession;
+    /// corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest); the numbering is the runner's. In the session runner 130450 runs its codeunits in after the held login, each codeunit
     /// is a new `Session` with the same id (`OwnLogin`), so the count is that session's, kept on the held login all of
     /// them start from (`HeldLogin::own_session_starts`): no two of its started sessions share an id.
     pub(crate) fn next_background_session_id(&mut self) -> i32 {
@@ -441,17 +723,39 @@ impl Session {
             _ => self.sessions_started,
         };
         self.identity_read();
-        self.session_id().saturating_add(count)
+        self.first_session_id().saturating_add(count)
     }
 
-    /// A read of session state a new session sets up for itself, in a session `StartSession` started: refused, as no
-    /// probe measures what it holds there.
-    pub(crate) fn refuse_in_background_session(&self, what: &str) -> Result<(), Signal> {
-        if self.background_session {
-            return Err(Signal::unsupported(format!(
-                "{what} in a session StartSession started (what a new session holds is not pinned)"
-            )));
+    /// The answer of a session `StartSession` started for a value it has of its own, `None` for any other. It has no client.
+    /// WorkDate and GlobalLanguage are its starter's, and what it sets ends with it ([`Session::park_session`]); corpus-pr2924:"LT SHV Tests"
+    /// (assumption `started-session-host-values`), measured with a starter that has a client.
+    pub(crate) fn started_host_value(&self, id: al_ir::BuiltinId) -> Option<Result<Value, Signal>> {
+        if !self.background_session {
+            return None;
         }
-        Ok(())
+        let (what, own) = match id {
+            ids::SYSTEM_GUIALLOWED_1 => ("GuiAllowed", Some(Value::Boolean(false))),
+            ids::SESSION_CURRENTCLIENTTYPE_1 => (
+                "CurrentClientType",
+                Some(crate::hostvalues::client_type_named("Background")),
+            ),
+            ids::SYSTEM_WORKDATE_1 => ("WorkDate", None),
+            ids::SYSTEM_GLOBALLANGUAGE_1 => ("GlobalLanguage", None),
+            _ => return None,
+        };
+        if !self.started_with_client() {
+            return Some(Err(Signal::unsupported(format!(
+                "{what} in a session StartSession started from a session without a client (not pinned)"
+            ))));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+        own.map(Ok)
+    }
+
+    /// Whether a session `StartSession` starts here has host values of its own as the cells measured them
+    /// (corpus-pr2924:"LT SHV Tests"): the starting session has a client. Without one, main's answer: `ApplicationArea` is the
+    /// starter's, the other four are refused.
+    pub(crate) fn started_with_client(&self) -> bool {
+        !self.ui_state.clientless
     }
 }

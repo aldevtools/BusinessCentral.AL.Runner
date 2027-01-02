@@ -188,7 +188,6 @@
 98064 Cell9_HandlerWrote_Content
 98064 CellD_HandlerSetNothing
 98064 HandlerAddedResponseHeader
-98064 HandlerReadsItsOwnResponse
 98084 UsLogo_GuidedExperienceIcon_Jpeg16x8_AppH
 98084 UsLogo_GuidedExperienceIcon_Jpeg400x300_AppJ
 98084 UsLogo_GuidedExperienceIcon_Jpeg535x534_AppG
@@ -216,7 +215,6 @@
 98453 PerformanceProfileScheduler_RowsInsertDelete
 98550 PY_NoBaseAddress_Paths_1
 98550 PY_NoBaseAddress_Paths_2
-98550 PY_ReasonPhrase_1
 98603 Instance_SaveAsExcel
 98603 Instance_SaveAsPdf
 98603 Instance_SaveAsWord

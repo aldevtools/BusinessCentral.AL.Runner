@@ -135,7 +135,7 @@ Decisions taken without the owner
 - <decision, and where it is recorded (ADR section, docs/owner-review.md)>
 
 Probes needed
-- <assumption added to docs/probes-needed.md, and the probe wanted>, or "none"
+- <assumption entry added under crates/al-builtins/src/assumptions/ (the entry file is the row; the merge train regenerates docs/probes-needed.md), and the probe wanted>, or "none"
 
 Review first
 - <the file or change a reviewer should read first>

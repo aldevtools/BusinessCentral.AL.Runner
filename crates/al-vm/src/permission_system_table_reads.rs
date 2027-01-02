@@ -115,11 +115,9 @@ impl Session {
         let Ok(content) = crate::platform::object_grants(&self.engine, set) else {
             return false;
         };
-        let extended = program
-            .objects
-            .heads()
-            .iter()
-            .any(|e| e.kind == al_ir::ObjKind::PermissionSetExtension && e.extends_id == o.id);
+        let extended = !(program.objects)
+            .extensions(al_ir::ObjKind::PermissionSet, o.id)
+            .is_empty();
         o.app == program.objects[by].app
             && !included
             && !extended
@@ -171,7 +169,7 @@ fn fresh_view(rec: &Rec) -> bool {
         && r.load.list.request().is_none()
         && r.auto_calc.is_empty()
         && r.security_filtering == 0
-        && r.read_isolation == 0
+        && r.read_isolation.assigned() == 0
         && r.filter_group == 0
         && r.company.is_none()
         && !r.change_company_called

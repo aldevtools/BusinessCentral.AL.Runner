@@ -955,6 +955,14 @@ fn refused(routine: &str, reason: &str) {
     }
 }
 
+// corpus:"OVM Member Lists Tests" shapes and corpus PR 2651; BC 28.5 gives this value for exactly this routine.
+#[test]
+fn a_memberless_local_handed_to_a_memberless_publisher_that_a_subscriber_reads() {
+    assumptions::clear_hits();
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "MemberlessPublisher")), "Second|1");
+    assert!(assumptions::take_hits().contains(&Assumption::VarOptionHeardMemberlessPublisher));
+}
+
 const HEARD: &str = "which a subscriber hears, from a place the probe does not measure";
 
 // Base Application's shape (codeunit 5407 hands its memberless NewStatusOption to OnAfterToProdOrderLineModify): a memberless
@@ -1000,14 +1008,18 @@ fn by_value_parameters_named_returns_and_elements_take_the_ordinal() {
 // Measured, and refused: an error the subscriber raises after its write leaves the write in the caller's variable (OVH
 // ErrorAfterWrite_HeardPublisher: Third|2, 2|2), and the run keeps only what the subscribers before it wrote back.
 #[test]
-fn an_error_after_the_subscriber_s_write_refuses() {
-    refused("ErrorAfterWrite", "BC keeps the write the subscriber made before it");
+fn an_error_after_the_subscriber_s_write_keeps_the_write() {
+    // BC 28.5, standalone app.
+    assert_eq!(
+        assumed("ErrorAfterWrite"),
+        "OVH subscriber error>Third|2;OVH subscriber error>2|2"
+    );
 }
 
 // Measured, and refused: a `var` parameter of the running routine handed on shows the subscriber the members of the value
 // its caller handed (OVH Parameters_HeardPublishers: Second|1, not Q|1), and a global, which the subscriber aliases, would
 // show its own list (OVH Globals_HeardPublishers: Q|1); the run carries neither. Not measured, and refused: a publisher
-// declared without members, a field of a record passed by value, an element of a `var` array parameter, a memberless named
+// a field of a record passed by value, an element of a `var` array parameter, a memberless named
 // return value. A subscriber with another list than the publisher refuses as before.
 #[test]
 fn unmeasured_callers_of_a_heard_publisher_refuse() {
@@ -1015,7 +1027,6 @@ fn unmeasured_callers_of_a_heard_publisher_refuse() {
     refused("MemberlessVar", HEARD);
     refused("Globals", HEARD);
     refused("MemberlessGlobal", HEARD);
-    refused("MemberlessPublisher", HEARD);
     refused("ByValueRecordField", HEARD);
     refused("VarArrayElement", HEARD);
     refused("MemberlessNamedReturn", HEARD);
@@ -1032,7 +1043,6 @@ fn a_heard_publisher_outside_the_measured_contract_refuses() {
         "BusinessEvent",
         "WithSender",
         "GlobalAccess",
-        "ManualSubscriber",
         "ByValueSubscriber",
         "TwoOptions",
         "FromTrigger",
@@ -1042,6 +1052,8 @@ fn a_heard_publisher_outside_the_measured_contract_refuses() {
     ] {
         refused(routine, HEARD);
     }
+    // BC 28.5, standalone app: Q.
+    assert_eq!(assumed("ManualSubscriber"), "Q");
 }
 
 // Corpus PR 1453 (merged, not pinned yet) cells added for the review of PR 8391 (OptionVarMemberlessHeard.al:444, :493, :548): a variable of the

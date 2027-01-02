@@ -79,7 +79,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
                 r.filters.push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr: FilterExpr::EmptyViewValue,

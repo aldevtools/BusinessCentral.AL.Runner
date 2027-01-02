@@ -148,6 +148,7 @@ fn round_expr(e: &FilterExpr, rolls_over: bool) -> FilterExpr {
         | F::AtSignAlone(_)
         | F::AtSignAloneCode(_)
         | F::EmptyViewValue
+        | F::TrimmedIn(_)
         | F::NumCode(_)
         | F::UnpinnedMatch(..) => e.clone(),
     }

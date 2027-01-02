@@ -32,27 +32,11 @@ pub(super) type Callees = Vec<(usize, usize)>;
 /// (`trigger OnOpenPage: begin ... end`). `None` for a page with an extension, an extension trigger, a refusal, a control
 /// declared by an extension, or anything else the renderer does not write.
 pub(super) fn page_lines(program: &ir::Program, object: usize, callees: &mut Callees) -> Option<Vec<String>> {
-    page_lines_with_field(program, object, callees, None)
-}
-
-/// As page_lines, permitting only the specified field of a layout extension. The caller checks the
-/// extension object and the field's location. The usual page comparison still rejects all extensions.
-pub(super) fn page_lines_with_field(
-    program: &ir::Program,
-    object: usize,
-    callees: &mut Callees,
-    field: Option<usize>,
-) -> Option<Vec<String>> {
     let o = &program.objects[object];
     let page = o.page.as_ref()?;
-    if (field.is_none() && !page.ext_triggers.is_empty()) || !page.unsupported.is_empty() {
+    if !page.ext_triggers.is_empty() || !page.unsupported.is_empty() || !page.extensions.is_empty() {
         return None;
     }
-    let extension = match (field, page.extensions.as_slice()) {
-        (None, []) => None,
-        (Some(_), [owner]) => Some(*owner),
-        _ => return None,
-    };
     let table_object = page_table(program, object).and_then(|t| program.objects.get(t));
     let table = table_object.and_then(|t| t.table.as_ref());
     // SourceTable by the table it names, as written in quotes: the spelling in the source does not change the page.
@@ -64,7 +48,7 @@ pub(super) fn page_lines_with_field(
             _ => format!("{k} = {v}"),
         })
         .collect();
-    for (index, c) in page.controls.iter().enumerate() {
+    for c in &page.controls {
         // A control bound to an expression (`CustomValue[1]`, `TempKind.Name`), and a property written as an expression, are
         // written as the routine the lowering made of them (al-runner issue 8434).
         let expr_bound = matches!(c.binding, ir::Binding::Expr(_));
@@ -73,9 +57,7 @@ pub(super) fn page_lines_with_field(
                 .iter()
                 .any(|(pk, v)| pk == k && matches!(v, ir::PropVal::Routine(_)))
         });
-        let owner = extension.filter(|_| Some(index) == field);
-        let plain = c.owner == owner
-            && (owner.is_none() || (c.kind == ir::ControlKind::Field && c.triggers.is_empty()))
+        let plain = c.owner.is_none()
             && c.ext_triggers.is_empty()
             && c.run_object.is_none()
             && routine_props
@@ -196,13 +178,6 @@ pub(super) fn page_lines_with_field(
     }
     for (t, r) in &page.triggers {
         lines.push(format!("trigger {t}: {}", routine_text(program, object, *r, callees)?));
-    }
-    for (name, owner, routine) in &page.ext_triggers {
-        if Some(*owner) != extension {
-            return None;
-        }
-        let body = routine_text(program, *owner, *routine, callees)?;
-        lines.push(format!("extension trigger {name}: {body}"));
     }
     Some(lines)
 }
@@ -683,40 +658,59 @@ pub(super) fn callees_with_calls_are(
     want: &[&str],
     names: &mut Names,
 ) -> bool {
+    with_calls(engine, None, callees, want, names)
+}
+
+/// `callees_with_calls_are`; with `trace` (the tables the rule's pages read) a callee of either level may also be the shared
+/// trace's Add.
+fn with_calls(
+    engine: &crate::Engine,
+    trace: Option<&[usize]>,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
     callees.iter().all(|&(o, r)| {
+        if is_trace(engine, o, r, trace) {
+            return true;
+        }
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
-            && callees_are(engine, &inner, want, names)
+            && inner
+                .iter()
+                .all(|&(o, r)| is_trace(engine, o, r, trace) || callees_are(engine, &vec![(o, r)], want, names))
     })
+}
+
+fn is_trace(engine: &crate::Engine, object: usize, routine: usize, trace: Option<&[usize]>) -> bool {
+    trace.is_some_and(|tables| trace_log_routine(engine, object, routine, tables))
 }
 
 /// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
 /// rule's pages read).
 pub(super) fn callees_are_or_trace(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
-    })
+    callees
+        .iter()
+        .all(|c| trace_log_routine(engine, c.0, c.1, page_tables) || callees_are(engine, &vec![*c], want, names))
 }
 
-/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
+/// As `callees_with_calls_are`, and a callee of either level may also be the shared trace's Add (`trace_log_routine`;
+/// `page_tables` as there).
 pub(super) fn callees_with_calls_or_trace_are(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
-            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
-    })
+    with_calls(engine, Some(page_tables), callees, want, names)
 }
 
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
@@ -745,10 +739,13 @@ pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: 
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
 /// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
 /// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
-/// procedures' objects and every object their declarations name (`one_object_per_name`).
+/// procedures' objects and every object their declarations name (`one_object_per_name`). With `trace`
+/// (`callees_with_calls_or_trace_are`) the shared trace's Add needs no line here: `trace_log_routine` compares its
+/// declarations itself.
 pub(super) fn callee_declarations_are(
     engine: &crate::Engine,
     caller: usize,
+    trace: Option<&[usize]>,
     callees: &Callees,
     signatures: &[&str],
     objects: &[&[&str]],
@@ -769,11 +766,12 @@ pub(super) fn callee_declarations_are(
     };
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
-        declared(o, r, &mut inner, &mut named)
-            && inner.iter().all(|&(o, r)| {
-                let mut deeper = Vec::new();
-                declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
-            })
+        is_trace(engine, o, r, trace)
+            || declared(o, r, &mut inner, &mut named)
+                && inner.iter().all(|&(o, r)| {
+                    let mut deeper = Vec::new();
+                    is_trace(engine, o, r, trace) || declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
+                })
     }) && one_object_per_name(program, &named)
 }
 

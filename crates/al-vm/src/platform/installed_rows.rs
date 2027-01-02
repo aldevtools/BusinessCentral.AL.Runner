@@ -26,9 +26,11 @@
 //! Entry point: `Providers::of_installed_apps`.
 
 use super::mat::Mat;
-use super::{Listed, Providers, Virtual, pos};
+use super::{Listed, Providers, Virtual};
+use crate::platform::pos;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::Value;
+use al_data::StoreError;
 use al_data::TableDef;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -65,25 +67,27 @@ pub(super) struct InstalledListing {
 impl Providers {
     /// `all`, the test session's listing of `t`, as the session sees it: without the rows of the apps it has not
     /// installed. Every table but the four above, and every session but an install session, gets `all` unchanged.
-    pub(super) fn of_installed_apps(&self, t: &TableDef, kind: Virtual, all: Listed) -> Listed {
+    pub(super) fn of_installed_apps(&self, t: &TableDef, kind: Virtual, all: Listed) -> Result<Listed, StoreError> {
         let Some(app_col) = app_column(kind) else {
-            return all;
+            return Ok(all);
         };
         let view = self.events.install_view.borrow();
         if view.installing.is_none() {
-            return all;
+            return Ok(all);
         }
         assume(Assumption::InstallPlatformTablesAsSession);
         let Some(app_col) = app_col else {
-            return all;
+            return Ok(all);
         };
         let mut cache = self.installed_listed.borrow_mut();
         if let Some(c) = cache.get(&kind)
             && c.not_installed == view.not_installed
         {
-            return c.listed.clone();
+            return Ok(c.listed.clone());
         }
-        let listed = self.without_apps(t, &all, &app_col, &view.not_installed).unwrap_or(all);
+        let listed = self
+            .without_apps(t, &all, &app_col, &view.not_installed)?
+            .unwrap_or(all);
         cache.insert(
             kind,
             InstalledListing {
@@ -91,30 +95,39 @@ impl Providers {
                 listed: listed.clone(),
             },
         );
-        listed
+        Ok(listed)
     }
 
-    /// `all` without the rows whose app column names one of `apps`; `None` when no row does. Each kept row keeps the
+    /// `all` without the rows whose app column names one of `apps`; `None` when no row does. Refused when the table
+    /// declares no app column: the rows cannot be told apart then. Each kept row keeps the
     /// marks of its entry in `all`.
-    fn without_apps(&self, t: &TableDef, all: &Listed, app_col: &AppColumn, apps: &BTreeSet<u32>) -> Option<Listed> {
+    fn without_apps(
+        &self,
+        t: &TableDef,
+        all: &Listed,
+        app_col: &AppColumn,
+        apps: &BTreeSet<u32>,
+    ) -> Result<Option<Listed>, StoreError> {
         if apps.is_empty() {
-            return None;
+            return Ok(None);
         }
         let keys = self.app_keys(app_col.by_package);
-        let left_out = |r: &al_data::Row| match &r[pos(t, app_col.col)] {
+        let at = pos(t, app_col.col)?;
+        let left_out = |r: &al_data::Row| match &r[at] {
             Value::Guid(key) => keys.get(key).is_some_and(|a| apps.contains(a)),
             _ => false,
         };
         let rows: Vec<&al_data::Row> = (0..).map_while(|i| all.row_at(i)).collect();
         let kept: Vec<&al_data::Row> = rows.iter().copied().filter(|r| !left_out(r)).collect();
         if kept.len() == rows.len() {
-            return None;
+            return Ok(None);
         }
         let entries = kept
             .into_iter()
             .filter_map(|r| all.entry_of(t, &t.primary_key(r)))
             .collect();
-        Some(Listed::Own(Rc::new(Mat::new(t, entries))))
+        // Entries of a list, marked already.
+        Ok(Some(Listed::Own(Rc::new(Mat::new(t, entries)))))
     }
 
     /// The value of the app column per loaded app: its id, or its package id (`ids::package_id`). The blank value is no

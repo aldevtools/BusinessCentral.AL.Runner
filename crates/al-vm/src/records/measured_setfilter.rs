@@ -1,12 +1,12 @@
-//! The Record.SetFilter shape the GlobalLanguage filter cells measured, and the filter texts read only in that shape: the Danish
-//! Boolean words (`danish_boolean_filter`) and the closing-date letter of a Date filter; the `<>%1` placeholder cells
+//! The Record.SetFilter shape the GlobalLanguage filter cells measured, and the filter texts read only in that shape: the Danish,
+//! Norwegian and Swedish Boolean words (`measured_boolean_filter`) and the closing-date letter of a Date filter; the `<>%1` placeholder cells
 //! (`placeholder_wildcard_edge`).
 //!
 //! `MeasuredSetFilter`, the Record.SetFilter call shape the GlobalLanguage filter probe measured (AL
 //! code, not temporary, filter group 0; no placeholder argument, except `<>%1` with one Text
 //! argument), built once in the SetFilter arm of `records/op_inner.rs`; the entries that read a
 //! filter text only in that shape take it as an argument. `measured_language_filter` runs before the
-//! parser: the Danish Boolean texts and the closing-date letter of a Date filter
+//! parser: the Boolean texts of 1030, 1044 and 1053 and the closing-date letter of a Date filter
 //! (corpus:"LT GL Filter Language"). Entry points: `MeasuredSetFilter::of`,
 //! `measured_language_filter`.
 
@@ -65,7 +65,7 @@ impl Session {
         if let Some(arg) = shape.placeholder {
             return self.placeholder_wildcard_edge(arg, t, pos);
         }
-        if let Some(expr) = self.danish_boolean_filter(shape, t, pos)? {
+        if let Some(expr) = self.measured_boolean_filter(shape, t, pos)? {
             return Ok(Some(expr));
         }
         self.closing_letter_date_filter(shape, t, pos)

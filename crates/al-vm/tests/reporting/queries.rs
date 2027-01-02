@@ -1414,10 +1414,10 @@ fn min_and_max_find_the_extremes_wherever_they_sit() {
     assert_eq!(text(r), "A:2.5/9");
 }
 
-// GetFilter of a column that has a static ColumnFilter and no runtime filter is not pinned
-// (docs/probes-needed.md), while a column without any filter reads empty.
+// GetFilter of a Code column reads its `const` ColumnFilter
+// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_GetFilter_Lifecycle), and a column without any filter reads empty.
 #[test]
-fn get_filter_of_a_statically_filtered_column_is_refused_and_of_a_plain_one_is_empty() {
+fn get_filter_of_a_statically_filtered_column_reads_that_filter_and_of_a_plain_one_is_empty() {
     let r = run(&with(
         "",
         "procedure F(): Text
@@ -1435,7 +1435,7 @@ fn get_filter_of_a_statically_filtered_column_is_refused_and_of_a_plain_one_is_e
             exit(Q.GetFilter(CustNo));
         end;",
     ));
-    assert!(unsupported(r).contains("static ColumnFilter"));
+    assert_eq!(text(r), "C1");
 }
 
 // corpus:"QRW Query Read After Write"/OrderedQuery_ModifyEachRowInLoop_ResumesAfterLastRow, corpus:"QRW Query Read After Write"/OrderedQuery_InsertInLoop_ReturnsOnlyRowsAfterThePosition, corpus:"QRW Query Read After Write"/OrderedQuery_DeleteInLoop_SkipsTheDeletedRow, corpus:"QRW Query Read After Write"/OrderedQuery_ModifyInLoop_NextRowCarriesItsOwnValues for a join: a write to the *second* table the query

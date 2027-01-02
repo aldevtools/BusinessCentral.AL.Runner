@@ -10,6 +10,8 @@
 //! `test_control_op_held`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -29,6 +31,7 @@ impl Session {
         self.refuse_action_on_new_host_with_parts(st)?;
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         if let Some(host) = host {
+            self.early_store_ends(&host);
             if host.borrow().open && host.borrow().dirty && !host.borrow().draft && host.borrow().cursor == Cursor::Row
             {
                 // A host whose save fails: the part action still runs (:1473 Doc_ModifyError_LineAction `pM boom/old;...;tM
@@ -279,15 +282,67 @@ impl Session {
     fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
             Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
-                let mut s = st.borrow_mut();
-                s.save_failed = true;
-                s.errors.push((usize::MAX, e.message.clone()));
-                drop(s);
-                self.hold_error(*e)?;
-                Ok(())
+                self.hold_save_error(st, *e)
             }
             other => other,
         }
+    }
+
+    /// The save of `st` before its own action failed with `e`: one validation error, and the action does not run. After a TestField
+    /// error the edit waits for the close, which saves it (CS_T21, CS_P21, CS_S21, LS_T21, CS_E21); after another one nothing saves it.
+    fn hold_save_error(&mut self, st: &St, e: AlError) -> Result<(), Signal> {
+        {
+            let mut s = st.borrow_mut();
+            let left_for_close = e.code == "TestField";
+            s.save_failed = !left_for_close;
+            s.save_failed_beside_action = left_for_close;
+            s.test_field_holds_actions = left_for_close;
+            s.errors.push((usize::MAX, e.message.clone()));
+        }
+        self.hold_error(e)
+    }
+
+    /// Whether `code` is the error of a request page the modify code ran before any row was written. BC runs that request page
+    /// (cells RR_N_S_nowrite and RR_H_S_nowrite); the runner stops there, because the page's own Modify counts as a write. The error
+    /// is then not the save's and nothing holds it.
+    pub(super) fn stopped_before_any_write(&self, code: &str) -> bool {
+        self.pages.stopped_before_any_write && code == "DB:Ok"
+    }
+
+    /// Whether the action of `st` that is invoked holds every error of the save before it, whatever raised it (assumption
+    /// `testpage-row-reread`, cells CS_, LS_ and DS_). Measured on a Card, a List and a Document page the test opened. Other pages
+    /// hold an Error() of the modify code only.
+    pub(super) fn holds_every_save_error(&self, st: &St) -> bool {
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        !st.borrow().modal
+            && matches!(
+                page_type,
+                Some(al_ir::PageType::Card | al_ir::PageType::List | al_ir::PageType::Document)
+            )
+    }
+
+    /// Whether the client's save of `st` before an action runs now, in which every error counts as the save's own.
+    pub(super) fn saves_before_action(&self, st: &St) -> bool {
+        st.borrow().save_before_action_depth == Some(self.frames.len())
+    }
+
+    /// OnModifyRecord of the page or of its extension failed in the save before an action: held as an error of the table's modify
+    /// code (CS_P10, CS_P15, CS_E01, CS_E15).
+    pub(super) fn note_page_trigger_failure(&self, st: &St) {
+        if self.saves_before_action(st) {
+            assume(Assumption::TestPageRowReread);
+            st.borrow_mut().save_failure_depth = Some(self.frames.len());
+        }
+    }
+
+    /// The duplicate Insert an OnAfterModify subscriber left waiting comes out in the save before an action, not at the action's
+    /// first read (CS_S10, CO_S10).
+    pub(super) fn send_insert_of_save(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        if !self.saves_before_action(st) {
+            return Ok(());
+        }
+        let table = self.table(rec)?;
+        self.raise_deferred_insert_of(&table, rec)
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
@@ -307,9 +362,12 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        Self::refuse_call_with_unsaved_key(st, call, None)?;
+        self.filter_line_call_begins(st, call, None)?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
+        self.get_record_only_read_row(st, call)?;
         self.refuse_off_factbox_row(st, call, None)?;
         self.coded_line_before_set_value(st, call)?;
         self.refuse_joined_visible_true(st, call)?;
@@ -322,12 +380,19 @@ impl Session {
         // Any TestPage method ends the shape `next_held_row_read` reads in; a `Next` notes its row again.
         st.borrow_mut().next_held_row = None;
         let name = method.method();
+        Self::note_page_call_before_new(st, name);
+        self.before_call_after_new(st, None, name);
         match name {
             PageMethod::First => st.borrow_mut().first_since_open = true,
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew | PageMethod::Trap => {
                 st.borrow_mut().first_since_open = false
             }
             _ => {}
+        }
+        if name == PageMethod::ValidationErrorCount
+            && let Some(count) = self.error_count_after_failed_close(st)
+        {
+            return Ok(count);
         }
         let top = Self::top_page(st);
         if top.borrow().save_failed && top.borrow().open {
@@ -339,6 +404,11 @@ impl Session {
                     Ok(Value::Null)
                 }
                 PageMethod::ValidationErrorCount => self.test_page_op(method, st, args),
+                // The save's own text (`v1` of the cells CS_ and LS_).
+                PageMethod::GetValidationError if matches!(args, [Value::Integer(1)]) => {
+                    assume(Assumption::TestPageRowReread);
+                    self.test_page_op(method, st, args)
+                }
                 _ => unsupported(format!(
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
@@ -366,7 +436,7 @@ impl Session {
         // (corpus:"LT AH Card Tests"/Close_AfterRefusedOnValidate).
         if name == PageMethod::Close && (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
             let trigger_errors = st.borrow().trigger_errors.clone();
-            self.last_error = match trigger_errors.as_slice() {
+            let error = match trigger_errors.as_slice() {
                 [(_, message)] if !self.is_list(st) => al_builtins::native::AlError {
                     message: message.clone(),
                     code: "ClientValidateField:NSValidateField".into(),
@@ -374,6 +444,7 @@ impl Session {
                 },
                 _ => al_builtins::native::unpinned_error(),
             };
+            self.replace_last_error(error);
             self.mark_closed(st);
             return Ok(Value::Null);
         }
@@ -407,15 +478,19 @@ impl Session {
     ) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
+        let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        Self::refuse_call_with_unsaved_key(st, call, Some(&c.target))?;
+        self.filter_line_call_begins(st, call, Some(&c.target))?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
+        self.get_record_only_read_row(st, call)?;
         let control = match c.target {
             ControlTarget::Control(i) => Some(i),
             _ => None,
@@ -427,12 +502,30 @@ impl Session {
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
+        self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        let typed_row = {
+            let top = Self::top_page(st);
+            let top = top.borrow();
+            (top.typed_new_row, top.focus)
+        };
+        self.before_call_after_new(st, Some((&c.target, args)), method.method());
+        let read = args.is_empty() && Self::field_read(method.method());
+        if self.dropped_by_new_row(c, method.method(), args, typed_row)? {
+            return Ok(Value::Null);
+        }
+        st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        st.borrow_mut().moved_rec_write = None;
+        self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
-        result
+        self.check_sourceless_view_blank_write(st, call, result.is_err())?;
+        let r = result?;
+        self.filter_line_call_ends(st)?;
+        self.moved_rec_after_validated_write(st, validated)?;
+        Ok(r)
     }
 
     /// `test_control_op_held` after the call is noted.
@@ -471,13 +564,28 @@ impl Session {
         if (self.is_card(st) || self.is_list(st)) && self.refused_entry_held(st) {
             return Ok(Value::Null);
         }
+        // The edit a TestField error left: a later action neither saves it nor runs (Invoke 2 of the T21 cells). `dirty` ends with
+        // the row and with a save that succeeds.
+        if st.borrow().test_field_holds_actions && st.borrow().dirty {
+            return Ok(Value::Null);
+        }
         let depth = self.frames.len();
         st.borrow_mut().save_failure_depth = None;
+        let every_error = self.holds_every_save_error(st);
+        let outer = std::mem::replace(
+            &mut st.borrow_mut().save_before_action_depth,
+            every_error.then_some(depth),
+        );
         let r = self.test_control_op(method, c, args);
+        st.borrow_mut().save_before_action_depth = outer;
         if !st.borrow().dirty || st.borrow().save_failure_depth != Some(depth) {
             return r;
         }
         match r {
+            Err(Signal::Error(e)) if every_error && e.code != "Dialog" && !self.stopped_before_any_write(&e.code) => {
+                assume(Assumption::TestPageRowReread);
+                self.hold_save_error(st, *e).map(|()| Value::Null)
+            }
             Err(Signal::Error(e)) => self
                 .hold_failed_save(st, depth, Err(Signal::Error(e)))
                 .map(|()| Value::Null),

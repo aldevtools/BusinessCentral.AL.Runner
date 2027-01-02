@@ -184,6 +184,7 @@ fn base(answer: AnswerForm, format: Format, kind: Kind, data_items: DataItems) -
         sole_layout: K::Unread,
         own_layout: K::Unread,
         init_triggers: K::Unread,
+        stated_tree: K::Unread,
         custom: Is(false),
         company_build: Is(false),
         listed: Is(false),

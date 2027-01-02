@@ -162,7 +162,8 @@ fn map_expr(e: &E, field: &str, variant: bool) -> Result<E, StoreError> {
         | E::AtSignAloneCode(_)
         | E::EmptyViewValue
         | E::NumCode(_)
-        | E::UnpinnedMatch(..) => e.clone(),
+        | E::UnpinnedMatch(..)
+        | E::TrimmedIn(_) => e.clone(),
     })
 }
 
@@ -176,7 +177,8 @@ fn compares_numbers(e: &E) -> bool {
         | E::AtSignAlone(_)
         | E::AtSignAloneCode(_)
         | E::EmptyViewValue
-        | E::UnpinnedMatch(..) => false,
+        | E::UnpinnedMatch(..)
+        | E::TrimmedIn(_) => false,
         _ => true,
     }
 }
@@ -213,7 +215,7 @@ pub fn number_filters<'a>(
     for f in filters {
         if numeric(f) && compares_numbers(&f.expr) {
             mapped.push(FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: f.field,
                 expr: map_expr(&f.expr, &t.fields[f.field].name, stored(f) == CodeStorage::Variant)?,

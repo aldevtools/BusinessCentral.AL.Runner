@@ -31,12 +31,22 @@ pub struct GoToKeyLeft {
     set: bool,
     /// A Previous came after the GoToKey and no action since: what Close then reads is not pinned (it is refused).
     prev: bool,
+    /// The GoToKey was for the row the list already showed.
+    stayed: bool,
+    /// A SetValue read the row (`go-to-key-then-variable-set-value`): the next action reads it once, and a call of the page
+    /// before an action finds no mark.
+    read: bool,
 }
 
 impl GoToKeyLeft {
     /// A call that is not pinned came in between.
     pub fn doubt(self) -> bool {
         self.doubt
+    }
+
+    /// A SetValue read the row and no action came since.
+    pub fn read(self) -> bool {
+        self.read
     }
 
     /// The GoToKey ran no page trigger.
@@ -77,6 +87,26 @@ impl AfterGoToKey {
         self.0.is_some()
     }
 
+    /// The GoToKey that set the mark was for the row already shown.
+    pub fn stayed_on_row(&mut self, stayed: bool) {
+        if let Some(left) = &mut self.0 {
+            left.stayed = stayed;
+            left.read = false;
+        }
+    }
+
+    /// A SetValue read the row shown. The mark counts again after an action.
+    pub fn read_at_set_value(&mut self) {
+        if let Some(left) = &mut self.0 {
+            left.read = true;
+        }
+    }
+
+    /// An action would read the row twice after a GoToKey onto the row shown, where BC reads it once (al-runner issue 10550).
+    pub fn reads_shown_row_twice(&self) -> bool {
+        self.0.is_some_and(|left| left.stayed && !left.read)
+    }
+
     /// A SetValue came while the mark stands.
     pub fn set_value_between(&mut self) {
         if let Some(left) = &mut self.0 {
@@ -98,7 +128,9 @@ impl AfterGoToKey {
             Some(left) => {
                 left.set = false;
                 left.prev = false;
-                (true, left.doubt)
+                let read = std::mem::take(&mut left.read);
+                left.stayed &= !read;
+                (!read, left.doubt)
             }
             None => (false, false),
         }
@@ -157,6 +189,7 @@ mod model {
                 quiet: std::mem::take(&mut self.quiet),
                 set: std::mem::take(&mut self.set),
                 prev: std::mem::take(&mut self.prev),
+                ..GoToKeyLeft::default()
             };
             std::mem::take(&mut self.active).then_some(left)
         }
@@ -190,6 +223,7 @@ mod tests {
             quiet: true,
             set: true,
             prev: true,
+            ..GoToKeyLeft::default()
         };
         match i {
             0 | 1 => {

@@ -438,7 +438,7 @@ impl Session {
                 let rec = rec.borrow();
                 !rec.temporary && rec.company.as_deref().is_none_or(|c| c == &*self.cx.company)
             }
-            LibraryValue::ClosedRecordRef => true,
+            LibraryValue::ClosedRecordRef(_) => true,
             _ => false,
         }
     }

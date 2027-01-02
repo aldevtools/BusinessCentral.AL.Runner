@@ -100,7 +100,7 @@ fn assume_read(items: &[Header], name: &str, read: Read) {
 
 /// The default Content-Type a content write sets, where the header stands, put first when it was removed. A text or stream
 /// write makes it plain also over a SecretText entry; `WriteFrom(SecretText)` makes it secret. With a SecretText on either
-/// side the default is listed first (corpus PR 2528 and its follow-up, http-secret-header-names; the plain cases are pinned at `HttpContentState::write_body`).
+/// side the default is listed first (corpus PR 2528 and its follow-up, http-secret-header-names; the plain cases are pinned at `HttpContentState::replace_body`).
 pub(super) fn set_default_content_type(items: &mut Vec<Header>, secret: bool) {
     let mut new = Header::default_content_type();
     if secret {
@@ -177,6 +177,56 @@ fn replace_values(items: &mut Vec<Header>, stored: String, values: Vec<String>, 
         None if values.is_empty() && !secret => {}
         None => items.push(Header::new(stored, values, secret)),
     }
+}
+
+/// A call that changed a header collection, as the tests of `Contains('')` after it tell them apart. A call that changed
+/// nothing (a refused Add, a Remove of a name the collection cannot hold) is no step.
+#[derive(Clone, Copy)]
+pub(super) enum Step {
+    /// `Add` of a text value.
+    Add,
+    /// `Add` of a SecretText.
+    AddSecret,
+    /// `TryAddWithoutValidation` of a text value.
+    TryAdd,
+    /// `TryAddWithoutValidation` of a SecretText.
+    TryAddSecret,
+    Remove,
+    Clear,
+    /// `HttpRequestMessage.SetCookie(Name, Value)`.
+    SetCookie,
+    /// `HttpRequestMessage.SetCookie(Cookie)`.
+    SetCookieObject,
+    RemoveCookie,
+    /// The new default headers of a client `UseResponseCookies(true)` rebuilt.
+    CookiesRebuild,
+}
+
+impl Step {
+    /// Whether a test measures `Contains('')` after this step on a collection of `kind`.
+    fn measured_on(self, kind: HeaderKind) -> bool {
+        use HeaderKind as K;
+        match self {
+            // corpus:"LT HtT Contains Empty Shapes"/A1_PlainAdd_FourReceivers, corpus:"LT HtT Contains Empty Shapes"/A1_PlainAdd_ContentOwnHeader.
+            Step::Add => true,
+            // corpus:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_SecretError.
+            Step::AddSecret => kind == K::Request,
+            // corpus:"LT HtT Contains Empty Shapes"/A2_TryAddWithoutValidation_Receivers.
+            Step::TryAdd => matches!(kind, K::Request | K::Response | K::Default),
+            // corpus:"LT HtT Contains Empty Shapes"/Cell1_RequestAddThenRemove, corpus:"LT HtT Contains Empty Shapes"/Cell3_ContentTypeRemovedAndReadded.
+            Step::Remove => matches!(kind, K::Request | K::Content),
+            // corpus:"LT HtT Contains Empty Shapes"/Cell2_ClientAddThenClear.
+            Step::Clear => kind == K::Default,
+            // corpus:"LT HtT Contains Empty Shapes"/A3_SetCookie_RequestHeaders.
+            Step::SetCookie => kind == K::Request,
+            Step::TryAddSecret | Step::SetCookieObject | Step::RemoveCookie | Step::CookiesRebuild => false,
+        }
+    }
+}
+
+/// Marks a collection a step no test measures changed ([`Step`], `HeaderBag::contains_empty_unmeasured`).
+pub(super) fn note_step(b: &mut HeaderBag, step: Step) {
+    b.contains_empty_unmeasured |= !step.measured_on(b.kind);
 }
 
 /// `Add` and `TryAddWithoutValidation` run the rules of a text value for a SecretText too (assumption
@@ -295,7 +345,9 @@ pub(super) fn with_bag<R>(r: Option<&Value>, f: impl FnOnce(&mut HeaderBag) -> R
     // A variable no GetHeaders or Headers call filled is an empty collection (corpus:"LT HtT Request":
     // FreshRequestContent reads `Keys().Count()` 0 after a GetHeaders that raised).
     if matches!(&*cell.borrow(), LibraryValue::Empty) {
-        *cell.borrow_mut() = LibraryValue::HttpHeaders(new_header_list(HeaderKind::Request));
+        let list = new_header_list(HeaderKind::Request);
+        list.borrow_mut().unfilled = true;
+        *cell.borrow_mut() = LibraryValue::HttpHeaders(list);
     }
     match &*cell.borrow() {
         LibraryValue::HttpHeaders(h) => Ok(f(&mut h.borrow_mut())),
@@ -319,9 +371,9 @@ pub(super) fn headers_add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value
         return header_error("Argument");
     }
     let added = with_bag(r.as_deref(), |b| {
-        // A secret value leaves the mark: the one secret header the probe added is read by `contains_empty_measured`.
-        b.edited |= !secret;
-        add_header(b, &name, &value, secret)
+        add_header(b, &name, &value, secret)?;
+        note_step(b, if secret { Step::AddSecret } else { Step::Add });
+        Ok(())
     })?;
     match added {
         Ok(()) => Ok(Value::Boolean(true)),
@@ -358,11 +410,11 @@ pub(super) fn headers_remove(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     let removed = with_bag(r.as_deref(), |b| {
         // A content header on request, response or client headers is no header there: Remove answers false and raises nothing
         // (corpus:"LT P87 Header Matrix" `rm=No` for every content header name of those collections).
-        b.edited = true;
         if not_here(b.kind, &name) {
             return Ok(false);
         }
         cookie_header_guard(b, Some(&name))?;
+        note_step(b, Step::Remove);
         b.items.retain(|h| !h.name.eq_ignore_ascii_case(&name));
         Ok(true)
     })??;
@@ -381,43 +433,30 @@ pub(super) fn restricted_lookup(b: &HeaderBag, name: &str) -> Result<(), Signal>
     Ok(())
 }
 
-pub(super) fn headers_contains(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+/// `Contains(Name)`. An empty name raises InvalidHeader:Argument on every collection a test asked, whatever it holds: an
+/// HttpHeaders variable nothing filled, new request, response, client and content headers
+/// (corpus:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_ReceiversError), the steps of [`Step`], and content headers after a
+/// WriteFrom of a text, a stream or a SecretText, a second write, `HttpContent.Clear`, a copy, `Request.Content := C` and each
+/// ReadAs (corpus:"LT HtT Contains Empty Shapes", its cells 4 to 8, B, A5, A6 and A7), a client rebuilt by
+/// UseServerCertificateValidation (corpus:"LT HtT Contains Empty Shapes"/A4_ClientSettings_OldAndNewHandle), the response and
+/// the request of a failed call (corpus:"LT HtT Contains Empty Shapes"/CellE_FailedCallResponse,
+/// corpus:"LT HtT Contains Empty Shapes"/CellE_FailedSend_RequestHeadersAndContent) and the response a test handler filled
+/// (corpus:"LT HtT Handler Response Shapes"). After any other step it is refused.
+pub(super) fn headers_contains(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = text(a, 0)?;
     with_bag(r.as_deref(), |b| {
         restricted_lookup(b, &name)?;
         if name.is_empty() {
-            if contains_empty_measured(b) && c.http_probe_1424_measured() {
-                assume(crate::assumptions::Assumption::HttpContainsEmptyName);
-                return header_error("Argument");
+            if b.contains_empty_unmeasured {
+                return unsupported(
+                    "HttpHeaders.Contains with an empty name after a change of the headers no test measured",
+                );
             }
-            return unsupported("HttpHeaders.Contains with an empty name on an unmeasured version or header state");
+            return header_error("Argument");
         }
         assume_read(&b.items, &name, Read::Contains);
         Ok(Value::Boolean(find(&b.items, &name).is_some_and(|h| !h.secret)))
     })?
-}
-
-/// The collections on which corpus PR 1424 measured `Contains('')` raising InvalidHeader:Argument (assumption
-/// http-contains-empty-name), none of them changed by a call the probe did not make (`HeaderBag::edited`):
-/// - request, response or client headers that hold nothing, and an HttpHeaders variable nothing filled, which `with_bag`
-///   makes a request collection (tests/al-language/http/HttpHeaders.al:531-555);
-/// - request headers that hold only `X-Secret` added from a SecretText of `body` (HttpHeaders.al:558-576);
-/// - content headers that hold only `Content-Type: text/plain; charset=utf-8`: a fresh content (:531-555) and the request's own
-///   content after one WriteFrom(Text) (:579-603); a text write on any other content marks it edited (`content::write_from`);
-/// - the fresh content of a response never sent, which holds nothing (:579-603). The response a handler filled is marked
-///   edited with its content (`send::send`).
-fn contains_empty_measured(b: &HeaderBag) -> bool {
-    let unchanged = !b.edited && !b.set_cookies;
-    let only = |name: &str, value: &str, secret: bool| matches!(b.items.as_slice(), [h] if h.name == name && h.values == [value] && h.secret == secret);
-    let nothing = b.items.is_empty();
-    let default_type = only("Content-Type", "text/plain; charset=utf-8", false);
-    let probe_secret = only("X-Secret", "body", true);
-    unchanged
-        && match b.kind {
-            HeaderKind::Request => nothing || probe_secret,
-            HeaderKind::Response | HeaderKind::Default => nothing,
-            HeaderKind::Content => nothing || default_type,
-        }
 }
 
 pub(super) fn headers_contains_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -430,8 +469,8 @@ pub(super) fn headers_contains_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a:
 
 pub(super) fn headers_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     with_bag(r.as_deref(), |b| {
-        b.edited = true;
         cookie_header_guard(b, None)?;
+        note_step(b, Step::Clear);
         b.items.clear();
         Ok::<_, Signal>(())
     })??;
@@ -463,59 +502,114 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let name = text(a, 0)?;
     // A content header name asked of request, response or client headers is no header there: GetValues answers false
     // (corpus:"LT P87 Header Matrix" `get=No/n=0`), where Contains raises.
-    let (values, kind, restricted) = with_bag(r.as_deref(), |b| {
+    let (values, kind, restricted, kept) = with_bag(r.as_deref(), |b| {
         cookie_header_guard(b, Some(&name))?;
         if restricted_lookup(b, &name).is_err() {
-            return Ok::<_, Signal>((None, b.kind, true));
+            return Ok::<_, Signal>((None, b.kind, true, b.unfilled));
         }
         assume_read(&b.items, &name, Read::Values);
-        let values = find(&b.items, &name).filter(|h| !h.secret).map(|h| h.values.clone());
-        Ok((values, b.kind, false))
+        let found = find(&b.items, &name);
+        // A header that exists keeps the earlier answer, and so does a variable no call filled.
+        let kept = b.unfilled || found.is_some_and(|h| h.secret);
+        let values = found.filter(|h| !h.secret).map(|h| h.values.clone());
+        Ok((values, b.kind, false, kept))
     })??;
     let Some(values) = values else {
-        let error = crate::native::AlError {
+        let used = c.ret_used();
+        // The earlier answer: content headers answer as for a missing name. The others leave the last error as it was on a
+        // used result; a statement raises the missing-name error on request and client headers, and elsewhere an error
+        // whose text and code are not pinned.
+        if kept && kind != HeaderKind::Content {
+            if used {
+                return Ok(Value::Boolean(false));
+            }
+            if restricted || kind == HeaderKind::Response {
+                return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
+                    "http-get-values-missing-error",
+                ))));
+            }
+        }
+        let mut error = crate::native::AlError {
             message: GET_VALUES_MISSING.into(),
             code: "InvalidHeader".into(),
             ..Default::default()
         };
-        // A statement on request and client headers for a token name that is not there raises the same text and code as on content
-        // headers: its first 80 characters and the code are pinned by corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders,
-        // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (`get=E[Exception of type '...NavNclInvalidHeaderEx|InvalidHeader]` after an Add answered false).
-        let pinned_missing = matches!(kind, HeaderKind::Request | HeaderKind::Default) && !restricted && !c.ret_used();
-        if kind != HeaderKind::Content && !pinned_missing {
-            // On request, response and client headers a statement raises too, for a name that is not there, no token or a content
-            // header (corpus:"LT AY Header Add Result" `get=E` after every refused Add, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 through corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4). The text and code are
-            // measured on content headers only: the error carries none, and any read of them is refused (probe
-            // http-get-values-missing-error in docs/probes-needed.md). With the result used nothing about the last error is
-            // measured there; it is left as it was.
-            if c.ret_used() {
-                return Ok(Value::Boolean(false));
+        // The empty name: a reader of the last error is pinned on content headers only, and so is what a statement on
+        // response headers raises; both run through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al
+        // EMPTY_NAME_*). A statement on request and client headers raises as for any missing name
+        // (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 reads it on request headers).
+        if name.is_empty() && kind != HeaderKind::Content && !kept {
+            if used {
+                error.read_hits =
+                    crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+            } else if kind == HeaderKind::Response {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
-            return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
-                "http-get-values-missing-error",
-            ))));
         }
-        if c.ret_used() {
+        // A name that is not there raises this error as a statement, and leaves it as the last error when the result is used,
+        // for every kind of headers, also a name that is no token or a content header (corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ClientHeaders,
+        // corpus:"LT AY Header Add Result"/PY_GetValues_Statement_RequestHeaders, corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ResponseHeaders).
+        if used {
             c.set_last_error(error);
             return Ok(Value::Boolean(false));
         }
         return Err(Signal::Error(Box::new(error)));
     };
+    let statement = !c.ret_used();
     match a.get(1) {
+        // An array takes the values from its first element and is blank after them. More values than it holds answer false
+        // and leave it (a blank array: corpus:"LT P97 Hdr GetValues"/GetValues_Array_Limits `three_into_two`); a statement
+        // raises the CopyArray length error.
         Some(Value::Array(arr)) => {
             let mut arr = arr.borrow_mut();
+            let blank = |v: &Value| matches!(v, Value::Text(t) if t.is_empty());
             if values.len() > arr.len() {
-                return unsupported(
-                    "HttpHeaders.GetValues into an array smaller than the number of values: not measured",
-                );
+                if statement || !arr.iter().all(blank) {
+                    assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                }
+                let done = crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
+                if statement {
+                    return done;
+                }
+                // The call answers false and leaves the CopyArray length error as the last error, also over an earlier one
+                // (corpus PR 2770 HttpHeadersGetValuesShort.al ShortArray_*_LastError). A blank array answering false is
+                // pinned, so only a reader of the last error runs through the assumption.
+                if let Err(Signal::Error(mut error)) = done {
+                    error.read_hits =
+                        crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+                    c.set_last_error(*error);
+                }
+                return Ok(Value::Boolean(false));
             }
-            for (i, v) in values.into_iter().enumerate() {
-                arr[i] = Value::Text(v.into());
+            if !arr[values.len()..].iter().all(blank) {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
+            let blanks = std::iter::repeat(String::new());
+            for (slot, v) in arr.iter_mut().zip(values.into_iter().chain(blanks)) {
+                *slot = Value::Text(v.into());
             }
         }
+        // A list keeps what it held and gets the values at its end (a call whose result is used:
+        // corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload `prefilled_hit`).
         Some(Value::List(list)) => {
             let mut list = list.borrow_mut();
-            list.clear();
+            // The read-only list of `Enum.Names()` stays: a used result answers false, a statement raises
+            // (corpus PR 2770 HttpHeadersGetValuesShort.al EnumNames_*).
+            if list.read_only {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                // A used result answers false and leaves that error as the last error, also over an earlier one.
+                let done = crate::collections::read_only_error();
+                return match done {
+                    Err(Signal::Error(error)) if !statement => {
+                        c.set_last_error(*error);
+                        Ok(Value::Boolean(false))
+                    }
+                    other => other,
+                };
+            }
+            if statement && !list.is_empty() {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
             list.extend(values.into_iter().map(|v| Value::Text(v.into())));
         }
         other => return unsupported(format!("HttpHeaders.GetValues into {}", other.describe())),
@@ -571,14 +665,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             let mut arr = arr.borrow_mut();
             if values.len() > arr.len() {
                 if statement {
-                    return raise(
-                        format!(
-                            "CopyArray: The length parameter {} does not match the length of the destination array {}.",
-                            values.len(),
-                            arr.len()
-                        ),
-                        "ArrayLengthMismatch",
-                    );
+                    return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }
@@ -599,7 +686,6 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     let name = text(a, 0)?;
     let (value, secret) = text_or_secret(a, 1)?;
     with_bag(r.as_deref(), |b| {
-        b.edited = true;
         if name.is_empty() || name.chars().any(|c| !is_token_char(c)) {
             return Ok(Value::Boolean(false));
         }
@@ -636,6 +722,7 @@ pub(super) fn headers_try_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
             }
             Ok(())
         })?;
+        note_step(b, if secret { Step::TryAddSecret } else { Step::TryAdd });
         Ok(Value::Boolean(true))
     })?
 }

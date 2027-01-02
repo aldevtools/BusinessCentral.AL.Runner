@@ -47,6 +47,7 @@ struct ChildParked {
     caught_errors: u64,
     /// The test session's group 1 filters, kept aside while the worker runs (`Group1Filters::enter_worker`).
     group1: crate::group1_sessions::Filters,
+    language: crate::session_language::ParkedLanguage,
 }
 
 /// A new dictionary with the entries of `v` (the worker gets its own copy of the parameters).
@@ -183,6 +184,8 @@ impl Session {
         self.bg_leave_child_session(parked);
         let worker = self.pages.bg_worker.take().expect("the worker is still set");
         self.sync_no_client_test_session();
+        // A `Signal::Uncatchable` is no error of the task: no OnPageBackgroundTaskError, the caller gets it, through a
+        // TryFunction too (assumption `module-info-read-after-failed-lookup`).
         match ran {
             Ok(_) => Ok(Ok(worker.result.unwrap_or_else(|| V::Dictionary(Default::default())))),
             Err(Signal::Error(e)) => Ok(Err(*e)),
@@ -208,7 +211,7 @@ impl Session {
     /// caught nothing (BgTaskWorkerSessionShapes.al:191, :198, :205).
     fn bg_enter_child_session(&mut self) -> ChildParked {
         let id = self.next_background_session_id();
-        let last_error = std::mem::take(&mut self.last_error);
+        let last_error = self.park_last_error();
         let collecting = self.collect_error_if_collecting();
         if let Some(w) = self.pages.bg_worker.as_mut() {
             w.test_had_last_error = last_error != AlError::default();
@@ -223,6 +226,7 @@ impl Session {
             error_scopes: std::mem::take(&mut self.error_scopes),
             caught_errors: std::mem::take(&mut self.caught_errors),
             group1: self.global_group1.enter_worker(),
+            language: self.language_enter_worker(),
         }
     }
 
@@ -235,6 +239,10 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.session_id_override = parked.session_id_override;
         self.global_group1.leave_worker(parked.group1);
+        self.language_leave_worker(
+            parked.language,
+            al_builtins::assumptions::Assumption::HttpMockedStatusRefused,
+        );
         self.error_scopes = parked.error_scopes;
         // A handler's close compares the count from before the handler ran (`caught_errors.rs`); where the worker caught an
         // error, it takes the cell of a handler that caught none, where the shared count took another path.
@@ -242,9 +250,9 @@ impl Session {
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
-        let worker_error = std::mem::replace(&mut self.last_error, parked.last_error);
-        if worker_error != AlError::default() && worker_error != self.last_error {
-            *self.pages.bg_kept_last_error.borrow_mut() = Some(self.last_error.clone());
+        let worker_error = self.unpark_last_error(parked.last_error);
+        if worker_error != AlError::default() && worker_error != *self.last_error {
+            *self.pages.bg_kept_last_error.borrow_mut() = Some((*self.last_error).clone());
         }
     }
 
@@ -254,10 +262,10 @@ impl Session {
     /// error ends it). It runs through the assumption.
     pub(crate) fn bg_note_last_error_read(&self) {
         let in_worker = (self.pages.bg_worker.as_ref()).is_some_and(|w| w.test_had_last_error)
-            && self.last_error == AlError::default();
+            && *self.last_error == AlError::default();
         let kept = self.pages.bg_worker.is_none() && {
             let mut kept = self.pages.bg_kept_last_error.borrow_mut();
-            let same = kept.as_ref() == Some(&self.last_error);
+            let same = kept.as_ref() == Some(&*self.last_error);
             if !same {
                 *kept = None;
             }
@@ -272,7 +280,7 @@ impl Session {
     /// as after ClearLastError (BgTaskWorkerLastErrorObject.al:91, :103), where the test session's would refuse. It runs
     /// through the assumption.
     pub(crate) fn bg_worker_without_error(&self) -> bool {
-        let fresh = self.pages.bg_worker.is_some() && self.last_error == AlError::default();
+        let fresh = self.pages.bg_worker.is_some() && *self.last_error == AlError::default();
         if fresh {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BgTaskWorkerLastError);
         }
@@ -611,6 +619,8 @@ impl Session {
         }
         // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         al_builtins::native::refuse_unpinned(e, "OnPageBackgroundTaskError")?;
+        // The trigger may read the code alone, so a text that is not pinned is marked here, never refused.
+        e.mark_text();
         let mut handled = false;
         for (obj, routine, ext) in routines {
             let inst = match ext {

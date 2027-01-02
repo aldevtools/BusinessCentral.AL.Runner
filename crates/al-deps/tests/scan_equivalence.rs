@@ -5,6 +5,9 @@
 //! These need the `corpus` submodule and the pinned build's files (`al_testfiles`);
 //! a missing checkout or file fails loudly.
 
+#[path = "../../al-sema/tests/support/main_apps.rs"]
+mod main_apps;
+
 use al_syntax::{ast, scan::scan};
 use std::path::{Path, PathBuf};
 
@@ -147,7 +150,12 @@ fn assert_equivalent(files: &[(String, String)], at_least: usize, step: usize) {
 
 #[test]
 fn the_scan_matches_the_parse_on_every_corpus_file() {
-    assert_equivalent(&al_files(&corpus_tests().join("al-language")), 1300, 1);
+    let repo = corpus_tests().join("../..");
+    let files: Vec<_> = main_apps::main_app_folders(&repo)
+        .iter()
+        .flat_map(|d| al_files(d))
+        .collect();
+    assert_equivalent(&files, 1300, 1);
 }
 
 #[test]

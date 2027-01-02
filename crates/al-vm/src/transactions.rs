@@ -111,9 +111,13 @@ pub(crate) const TRANSACTION_STOPPED: &str =
     "An error occurred and the transaction is stopped. Contact your administrator or partner for further assistance.";
 const TRANSACTION_STOPPED_CODE: &str = "DB:Ok";
 
-/// The refusal of a run that needs a transaction of its own while the caller holds a write.
-pub(crate) fn transaction_stopped() -> Signal {
-    al_error_code(TRANSACTION_STOPPED, TRANSACTION_STOPPED_CODE)
+impl Session {
+    /// The refusal of a run that needs a transaction of its own while the caller holds a write. Every raise of it is here,
+    /// so a failed session knows whether its last one was a guarded `Codeunit.Run`'s ([`Self::guarded_run_stopped`]).
+    pub(crate) fn transaction_stopped(&self) -> Signal {
+        self.bg_note_other_stop();
+        al_error_code(TRANSACTION_STOPPED, TRANSACTION_STOPPED_CODE)
+    }
 }
 
 /// record/TestTransactionModelAutoRollback.al:ExplicitCommitNotAllowedErr.
@@ -184,6 +188,12 @@ pub(crate) fn al_error_code(message: &str, code: &str) -> Signal {
 }
 
 impl Session {
+    /// Whether the open transaction holds a change a rollback takes back: rows, or a write call that changed no table row,
+    /// such as `IsolatedStorage.Set` (`isolated_storage_op` sets the phase). A lock alone is none.
+    pub(crate) fn writes_pending(&self) -> bool {
+        self.store.has_uncommitted() || self.tx.phase == TxPhase::Write
+    }
+
     /// Whether the session holds an open write transaction
     /// (codeunits/TestWriteTxTestBoundary.al:Test02/Test03, `Database.IsInWriteTransaction`).
     ///
@@ -200,15 +210,11 @@ impl Session {
         if self.pages.bg_worker.is_some() {
             return Ok(false);
         }
-        if self.store.has_uncommitted()
-            || self.tx.phase == TxPhase::Write
-            || self.tx.open.locks.lock_tx
-            || self.tx.open.locks.recref_lock_tx
-        {
+        if self.writes_pending() || self.tx.open.locks.lock_tx || self.tx.open.locks.recref_lock_tx {
             return Ok(true);
         }
         // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
-        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+        // (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
         if self.opening_company
             && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
         {
@@ -262,6 +268,7 @@ impl Session {
         self.tx.phase = TxPhase::Fresh;
         self.keep_type_at_commit();
         self.moment_after_commit();
+        self.tx.open.calls = crate::transaction_type::TxCalls::started();
         Ok(())
     }
 
@@ -323,6 +330,11 @@ impl Session {
         let top = (self.frames.last().copied()).zip(self.call_stack.last().map(|c| c.routine));
         self.tx.assert_frames.is_empty()
             && (self.tx.used_tries.last()).is_some_and(|t| t.frame + 1 == self.frames.len() && top == Some(t.routine))
+    }
+
+    /// Whether frame `d` runs `routine` as a TryFunction whose result its caller uses.
+    pub(crate) fn is_used_try_frame(&self, d: usize, routine: (usize, usize)) -> bool {
+        (self.tx.used_tries.iter()).any(|t| t.frame == d && t.routine == routine)
     }
 
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
@@ -769,7 +781,7 @@ impl Session {
                 // and returns false (corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_WithPendingWrite_IsRefusedLikeAnyOther, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_WithPendingWrite_TryFunctionFailsWithTheRefusal, corpus:"Probe Codeunit Run Texts"/TryGuardedRun, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode and
                 // corpus:"Probe Codeunit Run Texts"/AutoRollback_Test03_SuccessfulGuardedRun_WritesWithoutCommitting, corpus:"Probe Codeunit Run Texts"/AutoRollback_Test04_SuccessfulGuardedRun_RowSurvivesTheTestBoundary). With a Consistent(false) mark it is refused (consistent_marks.rs).
                 self.refuse_write_and_mark_at_run_start()?;
-                return Err(transaction_stopped());
+                return Err(self.guarded_run_stopped());
             }
         }
 
@@ -820,7 +832,7 @@ impl Session {
             self.enter_test_runner(object, inst.clone());
         }
         let caller_frame = self.frames.len();
-        let result = self.call(object, on_run, inst, Vec::new());
+        let result = self.call_as(crate::EffectRole::OnRun, object, on_run, inst, Vec::new());
         self.note_sequence_tx_run(false, true);
         if runner {
             self.leave_test_runner();
@@ -880,7 +892,7 @@ impl Session {
                     // No cell of `runner_rollback::statements_kept` has a run that fails at its commit.
                     self.catch_error(*e, TrappedBy::FailedCommit)?;
                     if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                     return Ok(Value::Boolean(false));
                 }
@@ -923,7 +935,7 @@ impl Session {
                 }
                 self.catch_error(*e, TrappedBy::GuardedRun)?;
                 if let Some(c) = caller_rec.take() {
-                    c.restore();
+                    self.restore_caller(c);
                 }
                 Ok(Value::Boolean(false))
             }
@@ -979,24 +991,30 @@ impl Session {
 
     /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
     /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
-    /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
+    /// (al-runner issue 9277). The store, the demo rows and the tasks are put back as `restored` holds them: the save at the last Commit
     /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
     /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3) and
     /// the Restarts ([`Session::note_restarts_rolled_back`]), so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
-        let (store, demo_written) = restored;
+        let (store, demo_written, tasks, isolated) = restored;
         self.store = store;
+        if let Some(isolated) = isolated {
+            self.isolated_storage = isolated;
+        }
+        self.tasks.put_back(tasks);
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
+        // What the subscriber called says nothing about the calls that set the caller's phase.
+        self.note_other_tx_call();
         self.note_restarts_rolled_back();
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 
     /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
     /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
-    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2655:"LT COS Tests", assumption
     /// `company-open-pending-transaction`).
     pub fn commit_before_completed_step(&mut self) {
         use al_builtins::assumptions::{Assumption, assume};
@@ -1019,9 +1037,12 @@ impl Session {
         self.guarded_body_commit();
         self.send_pending_inserts();
         self.send_queues_at_commit();
+        let before = self.store.change_counter();
         al_data::Store::commit(&mut self.store);
+        self.effect_log.tx_end(true, before, self.store.change_counter());
         self.crm_committed();
         self.commits += 1;
+        self.bg_note_commit();
         self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();
@@ -1030,7 +1051,9 @@ impl Session {
         self.tx.committed_row_version = self.next_row_version;
         self.note_restamped_committed();
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
-        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
+        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write
+            || self.tx.open.locks.lock_tx
+            || self.refused_line_save_open();
         self.tx.last_commit = Some(crate::state::LastCommit {
             ended: self.tx.ended + 1,
             statement: false,

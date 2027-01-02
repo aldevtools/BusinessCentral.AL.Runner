@@ -375,6 +375,8 @@ impl Session {
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
+        let writes = !matches!(method, "Exists" | "Current");
+        self.use_kept_state(al_data::memory::KeptState::NumberSequences, writes);
         let name = key.1.clone();
         // corpus:"Probe Number Sequence"/NumberSequence_MissingSequence_Texts: the name is
         // quoted and the code is `AL`.
@@ -634,6 +636,9 @@ impl Session {
         self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
+        self.note_login_storage_read(&slot, method);
+        let changes = matches!(method, "Set" | "SetEncrypted" | "Delete");
+        self.use_kept_state(al_data::memory::KeptState::IsolatedStorage, changes);
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
         // logged as one (runner_rollback.rs).
         let text = matches!(args.get(1), Some(Value::Text(_)));
@@ -718,8 +723,9 @@ impl Session {
                 self.tx.write_counts.note_unmeasured();
                 self.isolated_set_in_test.insert(slot.clone());
                 self.isolated_written_in_codeunit.insert(slot.clone());
-                self.isolated_storage
-                    .insert(slot, (value, method == "SetEncrypted", secret));
+                let stored = (value, method == "SetEncrypted", secret);
+                self.note_login_storage_write(&slot, Some(&stored));
+                self.isolated_storage.insert(slot, stored);
                 Ok(Value::Boolean(true))
             }
             "Contains" => {
@@ -755,6 +761,7 @@ impl Session {
                     }
                     return Err(self.bg_read_only_error(2000000107, "Isolated Storage", self.calling_app(), "Delete"));
                 }
+                self.note_login_storage_write(&slot, None);
                 match self.isolated_storage.remove(&slot) {
                     Some(_) => {
                         // A Delete opens the write transaction (corpus:"LT CN Iso WriteTx"/IsoSet_OpensWriteTransaction).

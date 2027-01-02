@@ -6,6 +6,7 @@
 //!
 //! Entry points: `native_for`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{AlError, Ctx, ModuleLookup, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
@@ -125,7 +126,11 @@ fn is_unlicensed(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out
 }
 
 fn module_value(m: ModuleInfoState) -> Value {
-    Value::Library("ModuleInfo".into(), Rc::new(RefCell::new(LibraryValue::ModuleInfo(m))))
+    library_value(LibraryValue::ModuleInfo(m))
+}
+
+fn library_value(v: LibraryValue) -> Value {
+    Value::Library("ModuleInfo".into(), Rc::new(RefCell::new(v)))
 }
 
 fn set_info(args: &mut [Value], m: ModuleInfoState) -> Out {
@@ -173,8 +178,8 @@ fn plain_guid(g: &[u8; 16]) -> String {
     )
 }
 
-/// `GetModuleInfo(AppId, var Info)`: an installed app, else false when the result is used, else an
-/// error that names the id (corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNamingTheId, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNotInstalledMessage, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_BooleanForm_ReturnsFalseWithoutRaising: "No installed extension was
+/// `GetModuleInfo(AppId, var Info)`: an installed app, else `Info` becomes unreadable ([`not_found_read`]) and the
+/// answer is false when the result is used, else an error that names the id (corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNamingTheId, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNotInstalledMessage, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_BooleanForm_ReturnsFalseWithoutRaising: "No installed extension was
 /// found with ID" and the id). The null id answers with a Microsoft module there: refused.
 fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Some(id) = a.first().and_then(guid_arg) else {
@@ -200,14 +205,43 @@ fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         ModuleLookup::OutsideWorkspace => {
             unsupported("GetModuleInfo of an app outside the workspace (Microsoft apps, ADR-013)")
         }
-        ModuleLookup::NotInstalled if c.ret_used() => Ok(Value::Boolean(false)),
-        ModuleLookup::NotInstalled => Err(Signal::Error(Box::new(AlError {
-            message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
-            code: "App".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        }))),
+        ModuleLookup::NotInstalled => {
+            if let Some(info) = a.get_mut(1) {
+                *info = library_value(LibraryValue::ModuleInfoNotFound);
+            }
+            if c.ret_used() {
+                return Ok(Value::Boolean(false));
+            }
+            Err(Signal::Error(Box::new(AlError {
+                message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
+                code: "App".into(),
+                call_stack: String::new(),
+                ..Default::default()
+            })))
+        }
     }
+}
+
+/// Whether builtin `id` leaves what it wrote into a `var` argument there although it raised: the statement form of a failed
+/// `GetModuleInfo` ([`get_module`]; corpus PR 1945, ModuleInfoEmpty.al:171-173, :237-241), and a `StartSession` statement
+/// whose session did not open (corpus-pr2924:"LT SCH Tests", the SessionId cells).
+pub fn writes_var_on_error(id: crate::builtin_id::BuiltinId) -> bool {
+    let name = id.name();
+    name == "NavApp.GetModuleInfo#1" || name.starts_with("Session.StartSession#")
+}
+
+/// A member read of the `ModuleInfo` a failed lookup left: BC raises a .NET exception that neither `asserterror` nor
+/// `Codeunit.Run` catches. Both lookup forms, also into a variable that held a module, and every copy of the variable
+/// (corpus PR 1945, ModuleInfoEmpty.al:19-23 and the procedures from :831, which cannot be tests for that reason).
+fn not_found_read() -> Signal {
+    assume(Assumption::ModuleInfoReadAfterFailedLookup);
+    Signal::Uncatchable(Box::new(AlError {
+        message:
+            "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
+                  of an object."
+                .into(),
+        ..Default::default()
+    }))
 }
 
 /// The apps on the call stack, each once, innermost first
@@ -227,6 +261,7 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
     match r {
         Some(Value::Library(_, cell)) => match &*cell.borrow() {
             LibraryValue::ModuleInfo(m) => Ok(m.clone()),
+            LibraryValue::ModuleInfoNotFound => Err(not_found_read()),
             // A ModuleInfo nobody filled, or one cleared: the null id, empty texts, versions 0.0.0.0, the null package
             // id and no dependencies (corpus:"LT PlT NavApp"/ModuleInfo_Uninitialized,
             // corpus:"LT PlT NavApp"/CurrentModuleInfo_RepeatableAndIndependent after Clear).
@@ -450,14 +485,16 @@ fn name_arg(a: &[Value]) -> Result<String, Signal> {
 }
 
 /// The `TextEncoding` argument at `at` of GetResourceAsText and GetResourceAsJson, checked against the resource's `bytes`:
-/// UTF-8 when omitted (ordinals as documented: MSDos 0, UTF8 1, UTF16 2, Windows 3). UTF8 is pinned by
+/// one character per byte when omitted (ordinals as documented: MSDos 0, UTF8 1, UTF16 2, Windows 3). UTF8 is pinned by
 /// corpus:"Test NavApp GetResource"/NavApp_GetResource_TopLevelFile_ReturnsExactContent. The other three are pinned for ASCII bytes of an even count without a byte
 /// order mark: MSDos and Windows give the same text as UTF8, UTF16 reads two bytes as one little-endian character
 /// (corpus:"W5 NavApp Resource Tests"/GetResourceAsText_Encodings: 28 bytes read as 28, 14, 28 and 28 characters). Other bytes are not pinned.
 fn encoding_arg(a: &[Value], at: usize, name: &str, bytes: &[u8]) -> Result<crate::stream::Encoding, Signal> {
     use crate::stream::Encoding;
     let enc = match a.get(at) {
-        None | Some(Value::Option(1, _)) => return Ok(Encoding::Utf8),
+        // One character per byte, as Windows-1252 (`get_resource_as_text`).
+        None => return Ok(Encoding::Windows),
+        Some(Value::Option(1, _)) => return Ok(Encoding::Utf8),
         Some(Value::Option(0, _)) => Encoding::MsDos,
         Some(Value::Option(2, _)) => Encoding::Utf16,
         Some(Value::Option(3, _)) => Encoding::Windows,
@@ -523,39 +560,35 @@ fn get_resource_as_text(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     // UTF-8 and Windows-1252 forms of a text read as the Windows encoding does (corpus:"SES ResText High Test":
     // GetResourceAsText_NoEncoding_HighBytes, _Windows1252Text; the same as corpus:"LT Y18 Res Encodings"/HighBytesWindows).
     // A resource that starts with a byte order mark is not pinned.
-    if a.get(1).is_none() {
-        if bytes.starts_with(&[0xEF, 0xBB, 0xBF])
+    if a.get(1).is_none()
+        && (bytes.starts_with(&[0xEF, 0xBB, 0xBF])
             || bytes.starts_with(&[0xFF, 0xFE])
-            || bytes.starts_with(&[0xFE, 0xFF])
-        {
-            return unsupported(format!(
-                "GetResourceAsText of `{name}` without a text encoding, which starts with a byte order mark (not pinned)"
-            ));
-        }
-        return Ok(Value::Text(crate::stream::Encoding::Windows.decode(&bytes).into()));
+            || bytes.starts_with(&[0xFE, 0xFF]))
+    {
+        return unsupported(format!(
+            "GetResourceAsText of `{name}` without a text encoding, which starts with a byte order mark (not pinned)"
+        ));
     }
     Ok(Value::Text(enc.decode(&bytes).into()))
 }
 
+/// Reads the resource as `json::resource::read` does. The object carries its mark because the corpus tests that read one in
+/// install code do not run yet; the error carries one except where the pinned corpus measures it.
 fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let name = name_arg(a)?;
     let bytes = resource(c, &name)?;
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
-    match crate::json::read_object(&text)? {
-        crate::json::ObjectRead::Object(v) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
-            Ok(v)
+    match crate::json::resource::read(&text)? {
+        Some(object) => {
+            assume(Assumption::GetResourceAsJsonObjectValue);
+            Ok(object)
         }
-        // An ASCII text that is no JSON at all fails as ReadFrom does (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson
-        // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes (a byte order
-        // mark, a non-ASCII character) are not pinned.
-        crate::json::ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
-        crate::json::ObjectRead::NotJson => unsupported(format!(
-            "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
-        )),
-        crate::json::ObjectRead::OtherKind => unsupported(format!(
-            "resource `{name}` is JSON but not a JSON object (error text not pinned)"
-        )),
+        None => {
+            if !crate::json::resource::error_is_pinned(&text) {
+                assume(Assumption::ResourceJsonOneError);
+            }
+            Err(crate::json::invalid_json())
+        }
     }
 }
 

@@ -15,10 +15,14 @@
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
 
 use crate::Engine;
+use al_builtins::record_op::RecordOp;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+pub(crate) use open_risk::class_method;
+mod reads_only;
+pub(crate) use reads_only::{place_reads_only, reads_only};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -67,7 +71,7 @@ const PLAIN_SYSTEM: &[&str] = &[
 ];
 
 /// Record methods that read the database or change only the record variable they are called on.
-const PLAIN_RECORD: &[&str] = &[
+pub(crate) const PLAIN_RECORD: &[&str] = &[
     "Ascending",
     "CalcFields",
     "CalcSums",
@@ -117,7 +121,7 @@ const PLAIN_RECORD: &[&str] = &[
 ];
 
 /// Whether `id` is a builtin from the lists above, or a method of Text, Label or TextConst (they work on values).
-fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
+pub(crate) fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
     let id = id.written_base();
     let name = id.name();
     let (class, _) = name.split_once('.').unwrap_or(("", name));
@@ -542,8 +546,8 @@ impl Walk<'_> {
             | Expr::BaseInstance
             | Expr::ThisInstance
             | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => Ok(()),
+            | Expr::Fail { .. } => Ok(()),
+            Expr::ControlAddInCall { args, .. } => args.iter().try_for_each(|a| self.expr(a, at, inst)),
             Expr::Unary(_, a)
             | Expr::Convert(_, a)
             | Expr::FieldOf(a, _)
@@ -556,6 +560,10 @@ impl Walk<'_> {
             Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {
                 self.expr(a, at, inst)?;
                 self.expr(b, at, inst)
+            }
+            Expr::IndexOf(a, _, idx) => {
+                self.expr(a, at, inst)?;
+                idx.iter().try_for_each(|x| self.expr(x, at, inst))
             }
             Expr::In(a, set) => {
                 self.expr(a, at, inst)?;
@@ -817,6 +825,33 @@ pub(crate) fn passes_by_var(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> 
     found
 }
 
+/// Whether a call in `body` may change the marks, MarkedOnly or the filters of the record in the place `is_rec` names: a method
+/// that writes them or that can run code of the table, a procedure of the table on that record, or a call that gets the record
+/// by `var`. A method that only reads (`Rec.Mark()`, `Rec.MarkedOnly()`) does not count.
+pub(crate) fn call_may_change_view(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool) -> bool {
+    let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if is_rec(p));
+    let on_rec = |a: &Arg| by_var(a) || matches!(a, Arg::Value(Expr::Load(p)) if is_rec(p));
+    let mut found = calls_clear_all(body);
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        found |= match e {
+            Expr::Builtin { id, receiver, args, .. } => {
+                let writes = || match RecordOp::from_name(id.method()) {
+                    Some(RecordOp::Mark | RecordOp::MarkedOnly) => !args.is_empty(),
+                    Some(RecordOp::ClearMarks | RecordOp::Validate) | None => true,
+                    Some(op) => op.writes_filters() || op.writes(),
+                };
+                receiver.as_deref().is_some_and(on_rec) && writes() || args.iter().any(by_var)
+            }
+            Expr::Call { instance, args, .. } => {
+                matches!(instance.as_deref(), Some(Expr::Load(p)) if is_rec(p)) || args.iter().any(by_var)
+            }
+            Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(by_var),
+            _ => false,
+        };
+    });
+    found
+}
+
 /// Whether a call in `body` may write a global place `is_slot` names: it hands one on by `var`, or it is ClearAll,
 /// which resets every global of the object.
 pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> bool) -> bool {
@@ -824,7 +859,7 @@ pub(crate) fn call_may_write_global(body: &[Stmt], is_slot: &dyn Fn(&Place) -> b
 }
 
 /// Whether `body` calls ClearAll, which resets every global of the object.
-fn calls_clear_all(body: &[Stmt]) -> bool {
+pub(crate) fn calls_clear_all(body: &[Stmt]) -> bool {
     let mut found = false;
     al_ir::types::for_each_expr_post(body, &mut |e| {
         found |= matches!(e, Expr::Builtin { id, .. } if *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1);

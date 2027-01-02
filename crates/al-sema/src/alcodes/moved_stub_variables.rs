@@ -5,10 +5,11 @@
 //! return value (4128), an id (4129), a name found through `using` (4132). `Database::` of such a name is the checker's
 //! (`check/infer.rs`, cases 4121, 4130, 4131).
 //!
-//! A namespace-qualified name compiles (4133, 4134): no AL0797 here.
+//! A namespace-qualified name compiles (4133, 4134): `Workspace::moved_table_named` gives it no AL0797. A Moved table with
+//! no table of its name in view is the same check (assumption `moved-table-without-live-app`).
 
 use super::{offset_of, push};
-use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
+use crate::workspace::{Diagnostic, Naming, ObjKind, Resolution, Workspace};
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
 /// The AL0797 diagnostics of the Record types of object `oi`: those of its variables `decls`, and of its parameters
@@ -33,11 +34,8 @@ pub(super) fn check(
             continue;
         }
         let parts = t.object_name_parts();
-        if parts.len() != 1 {
-            continue;
-        }
         if let Resolution::Found(found) = ws.resolve_ref(file, ObjKind::Table, &parts)
-            && let Some(message) = ws.moved_stub_named_alone(file, found)
+            && let Some(message) = ws.moved_table_named(oi, found, &Naming::of_parts(&parts).held_at(t.syntax()))
         {
             push(out, ws, file, offset_of(t.syntax()), "AL0797", message);
         }

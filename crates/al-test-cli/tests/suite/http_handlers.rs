@@ -607,11 +607,12 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
 }
 
 // AyHttpHandler.al:PY_ReasonPhrase_2 and _3 (:515-583, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
-// one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). 301, 302 and 304 raise InvalidValue
-// with a text pinned only for 60 characters (PY_ReasonPhrase_1): the code is readable, the text is refused.
+// one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). The codes from 300 to 399 raise the
+// redirect text, every other code that is not accepted the first text, both through the entry `http-mocked-status-refused` (al-runner
+// issue 11355). The text is in the session language.
 #[test]
 fn a_handler_setting_an_invalid_status_raises_invalid_value() {
-    let tests = r#"
+    let tests = r##"
     var NextStatus: Integer;
     [HttpClientHandler]
     procedure StatusHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
@@ -649,16 +650,26 @@ fn a_handler_setting_an_invalid_status_raises_invalid_value() {
     [Test] [HandlerFunctions('StatusHandler')] procedure RedirectText()
     begin
         if TryStatus(302) then Error('no error');
-        Check(GetLastErrorText(), 'x');
-    end;"#;
+        Check(GetLastErrorText(), 'The value ''302'' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted.');
+    end;
+    [Test] [HandlerFunctions('StatusHandler')] procedure CodeNobodyDefines()
+    begin
+        Check(Invalid(399), 'The value ''399'' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted.|InvalidValue');
+        Check(Invalid(425), 'The value ''425'' is not a valid HTTP status code.|InvalidValue');
+    end;
+    [Test] [HandlerFunctions('StatusHandler')] procedure SpanishText()
+    begin
+        GlobalLanguage(1034);
+        if TryStatus(418) then Error('no error');
+        Check(GetLastErrorCode(), 'InvalidValue');
+        Check(GetLastErrorText(), 'El valor "418" no es válido para el código de estado HTTP.');
+    end;"##;
     for bc in ["27.5", "28.5", "29.0"] {
         let got = ay_on(bc, tests);
-        assert_eq!(got[0].1, Outcome::Pass, "{bc}: {got:?}");
-        assert_eq!(got[1].1, Outcome::Pass, "{bc}: {got:?}");
-        assert!(
-            matches!(&got[2].1, Outcome::NotRun(w) if w.contains("not pinned")),
-            "{bc}: {got:?}"
-        );
+        assert_eq!(got.len(), 5);
+        for (name, outcome) in &got {
+            assert_eq!(*outcome, Outcome::Pass, "{bc}: {name}");
+        }
     }
 }
 
@@ -1172,39 +1183,98 @@ fn set_cookie_max_age_past_the_integer_range_is_refused() {
     }
 }
 
-// A handler-filled response content is not a state corpus PR 1424 measured for a stream write
-// (tests/al-language/http/content/HttpContent.al:717-793 measures only contents the test made): the write refuses.
+// The content of a response a handler filled takes a stream like one the test made: its Content-Type stays what the handler
+// left (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing, corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content),
+// and after a Clear it is the default (corpus:"LT P87 Content Headers"/ClearAfterAdd).
+// BC 27 and 28 do not assert what a handler leaves: there an untouched content keeps the default type and the write refuses.
 #[test]
-fn a_stream_write_on_a_handler_filled_response_content_is_refused() {
+fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type() {
     let tests = r#"
+        var
+            Body: Text;
+
         [HttpClientHandler]
         procedure Plain(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
         begin
-            Response.HttpStatusCode := 200;
+            if Body <> '' then
+                Response.Content.WriteFrom(Body);
             exit(false);
         end;
-        [Test]
-        [HandlerFunctions('Plain')]
-        procedure StreamWrite()
-        var Client: HttpClient; Resp: HttpResponseMessage; Data: Record B temporary; OutS: OutStream; InS: InStream;
+
+        local procedure Check(HandlerBody: Text; ClearFirst: Boolean; Expected: Text)
+        var
+            Client: HttpClient;
+            Resp: HttpResponseMessage;
+            H: HttpHeaders;
+            Data: Record B temporary;
+            Values: List of [Text];
+            OutS: OutStream;
+            InS: InStream;
+            T: Text;
         begin
+            Body := HandlerBody;
             Client.Get('http://localhost/a', Resp);
+            if ClearFirst then
+                Resp.Content.Clear();
             Data.Data.CreateOutStream(OutS);
-            OutS.WriteText('body');
+            OutS.WriteText('stream');
             Data.Data.CreateInStream(InS);
             Resp.Content.WriteFrom(InS);
+            Resp.Content.GetHeaders(H);
+            if H.GetValues('Content-Type', Values) then
+                T := Values.Get(1);
+            if T <> Expected then
+                Error('type <%1>', T);
+            Resp.Content.ReadAs(T);
+            if T <> 'stream' then
+                Error('body <%1>', T);
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure Untouched()
+        begin
+            Check('', false, '');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure TypeOfAnUntouchedContent()
+        var
+            Client: HttpClient;
+            Resp: HttpResponseMessage;
+            H: HttpHeaders;
+        begin
+            Client.Get('http://localhost/a', Resp);
+            Resp.Content.GetHeaders(H);
+            if H.Contains('Content-Type') then
+                Error('a type');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure WrittenByTheHandler()
+        begin
+            Check('body', false, 'text/plain; charset=utf-8');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure Cleared()
+        begin
+            Check('body', true, 'text/plain; charset=utf-8');
         end;
     "#;
     let table = "table 69401 B { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }";
-    for bc in ["27.5", "28.5", "29.1"] {
-        let outcome = run_on_with(bc, "TestHttpRequestPolicy = AllowOutboundFromHandler;", tests, table)
-            .into_iter()
-            .find(|(name, _)| name == "StreamWrite")
-            .unwrap()
-            .1;
-        assert!(
-            matches!(&outcome, Outcome::NotRun(why) if why.contains("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
-            "{bc}: {outcome:?}"
-        );
+    for bc in ["27.5", "28.5", "29.0"] {
+        for (name, outcome) in run_on_with(bc, "TestHttpRequestPolicy = AllowOutboundFromHandler;", tests, table) {
+            let expected = match (bc, name.as_str()) {
+                ("29.0", _) => matches!(outcome, Outcome::Pass),
+                (_, "TypeOfAnUntouchedContent") => !matches!(outcome, Outcome::Pass | Outcome::NotRun(_)),
+                _ => matches!(&outcome, Outcome::NotRun(why)
+                    if why.contains("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
+            };
+            assert!(expected, "{bc} {name}: {outcome:?}");
+        }
     }
 }

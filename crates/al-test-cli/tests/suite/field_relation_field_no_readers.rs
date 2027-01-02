@@ -330,8 +330,8 @@ codeunit 50120 T
     var
         Q: Query "Field Rows Before Open";
     begin
-        Q.Open();
-        Q.Read();
+        asserterror Q.Open();
+        Check(GetLastErrorText(), 'A query cannot be based on a virtual table. Please contact your system administrator.');
     end;
 
     // Main's result, unmarked.
@@ -414,7 +414,6 @@ fn issue_8249_relation_field_no_readers() {
             "ListFilter",
             "CardAsInteger",
             "CardTrap",
-            "QueryOpen",
         ],
     );
     assert_refused(
@@ -433,11 +432,9 @@ fn issue_8249_relation_field_no_readers() {
             "PageViewFilter",
         ],
     );
-    let (_, r, _) = outcome(&o, "QueryBeforeOpen");
-    assert!(
-        matches!(r, Outcome::NotRun(why) if why.contains("a query over the Field table other than Query.Open")),
-        "QueryBeforeOpen: {r:?}"
-    );
+    let (_, r, hits) = outcome(&o, "QueryBeforeOpen");
+    assert_eq!(*r, Outcome::Pass, "QueryBeforeOpen: {r:?}");
+    assert_eq!(hits, &[Assumption::QueryOverVirtualTable]);
     assert_clean_pass(
         &o,
         &[
@@ -446,6 +443,8 @@ fn issue_8249_relation_field_no_readers() {
             "TempRef",
             "RecordRead",
             "ListOtherColumn",
+            // Query.Open of one Field data item is pinned (corpus:"RFR Relation Readers Tests"/Query_OverFieldTable_OpenAndRead).
+            "QueryOpen",
         ],
     );
 }
