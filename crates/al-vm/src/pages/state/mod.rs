@@ -1033,8 +1033,8 @@ pub struct PageState {
     pub row_at_host_action: Option<crate::pages::part_row_at_host_action::RowAtHostAction>,
     /// The key of the row a part's `Rec` held at its `CurrPage.Update` in a host control's OnValidate (same owner).
     pub row_at_update: Option<Vec<Value>>,
-    /// The call count of the read after a host action that one quiet host set dropped (same owner).
-    pub quiet_call_after_action: Option<usize>,
+    /// The call count of the part's read that a host set dropped by only calling into the part (same owner).
+    pub quiet_call: Option<usize>,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
     /// `part_refill_at_open.rs`).
     pub open_read_asks: OpenReadAsks,

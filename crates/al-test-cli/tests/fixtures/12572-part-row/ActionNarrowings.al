@@ -490,7 +490,7 @@ codeunit 50112 T
         Head."No." := 'H1';
         Head.Insert();
         Commit();
-        Log.Plan(Rows, Row, 'F');
+        Log.Plan(Rows, 1, 'F');
         Card.OpenEdit();
         for i := 2 to Row do
             Card.Lines.Next();

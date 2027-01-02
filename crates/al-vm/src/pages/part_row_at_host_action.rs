@@ -44,62 +44,25 @@ enum HostUpdate {
     OnFirstRow,
 }
 
-/// What the part's last rebuild read followed when the host's control is set again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LastPartRead {
-    /// A host action, and no move in the part since.
-    AfterAction,
-    /// A host action, and the test moved in the part since.
-    AfterActionThenMove,
-    /// An earlier set, and no action since.
-    AfterSet,
-    /// A host action, then one set of the same control that only called into the part, so no read is noted.
-    AfterActionThenQuietSet,
-    /// No such read, or a call since that no cell has.
-    Unknown,
-}
-
-/// Where the code left the part's `Rec`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RecLeft {
-    OnClientRow,
-    /// On the part's first row, the client not there.
-    OnFirst,
-    Elsewhere,
-}
-
-impl LastPartRead {
-    /// How the host's control set again is served for the row the client stands on: `None` keeps main's answer, else whether
-    /// the part's first read of that row is skipped.
-    ///
-    /// After a host action, `Rec` on the client's row was measured with one `CurrPage.Update(false)` (corpus PR 3317,
-    /// `Set_RecOnTwo`, `PartFirst_Set`), and `Rec` elsewhere only with the client below the first row (`client_first`;
-    /// `Set_RecOnThree`, `Set_TwoUpdatesTrue`). Without an action the row is always read first, and a `Rec` that stays
-    /// `moved_off` it was measured at a later set, the client below the first row: with one `Update(false)`
-    /// (`NoAction_Set`, `NoAction_Set_RecOnThree`), and from the first row also with no Update or one `Update(true)`
-    /// (`NoAction_Set_NoUpdate`, `NoAction_Set_UpdateTrue`). After an action and one quiet set, a `moved_off` `Rec` was
-    /// measured with one `Update(false)` below the first row (`QuietSet_Set`); where no read is noted otherwise, main's
-    /// answer stays.
-    pub(super) fn served_client_row(
-        self,
-        client_first: bool,
-        moved_off: bool,
-        rec_left: RecLeft,
-        asks: &[bool],
-    ) -> Option<bool> {
-        let on_client_row = rec_left == RecLeft::OnClientRow;
-        let measured = match self {
-            Self::AfterAction if on_client_row => asks == [false],
-            Self::AfterAction => !client_first,
-            Self::AfterActionThenMove => !(client_first && moved_off),
-            Self::AfterSet if moved_off => {
-                !client_first && (asks == [false] || (rec_left == RecLeft::OnFirst && matches!(asks, [] | [true])))
-            }
-            Self::AfterActionThenQuietSet if moved_off => !client_first && asks == [false],
-            Self::AfterSet | Self::AfterActionThenQuietSet | Self::Unknown => !moved_off,
-        };
-        measured.then_some(self == Self::AfterAction && on_client_row)
-    }
+/// How often the part reads the client's row before it reads its rows, when the OnValidate of the host's control left `Rec`
+/// on that row or not and asked no Update, or one or two of one kind. `None`: other Update calls, not measured.
+///
+/// The same however the client came to its row (the grid of corpus PR 3317, codeunit "PAG HA Grid Tests"). Below the first
+/// row BC reads it once, and not at all when `Rec` stands on it without an `Update(true)` (`FirstSet`, `LaterSet`, `Action`).
+/// On the first row BC reads it once only when `Rec` stands elsewhere without an `Update(true)` (`LaterSet_First`).
+pub(super) fn client_row_reads(client_first: bool, on_client_row: bool, asks: &[bool]) -> Option<usize> {
+    let save = match asks {
+        [] | [false] | [false, false] => false,
+        [true] | [true, true] => true,
+        _ => return None,
+    };
+    let reads = match (client_first, on_client_row) {
+        (true, true) => false,
+        (true, false) => !save,
+        (false, true) => save,
+        (false, false) => true,
+    };
+    Some(usize::from(reads))
 }
 
 impl Session {
@@ -229,7 +192,7 @@ impl Session {
             return Ok(false);
         }
         let calls = host.borrow().tree_calls.len();
-        self.reread_rebuilt_part(part, true, reads_first, calls)?;
+        self.reread_rebuilt_part(part, true, Some(reads_first), calls)?;
         Ok(true)
     }
 
@@ -293,39 +256,29 @@ impl Session {
         Ok(())
     }
 
-    /// What the part's read that noted `mark` calls of the test followed. A part left with one row, its own gone, reads
-    /// nothing at the close `AfterAction` (corpus PR 3317, `Set_OneRow`), as on main with any Update.
-    pub(super) fn last_part_read(&self, host: &St, mark: Option<usize>, quiet: Option<usize>) -> LastPartRead {
-        let Some(mark) = mark else {
-            return match quiet {
-                Some(at) if Self::one_control_set_twice_since(host, at) => LastPartRead::AfterActionThenQuietSet,
-                _ => LastPartRead::Unknown,
-            };
-        };
-        let (after_action, moved) = {
-            let h = host.borrow();
-            let last = mark.checked_sub(1).and_then(|at| h.tree_calls.get(at));
-            (
-                last.is_some_and(|c| c.part.is_none() && matches!(c.call, TestCall::Other(PageMethod::Invoke))),
-                h.tree_calls
-                    .iter()
-                    .skip(mark)
-                    .any(|c| c.part.is_some() && matches!(c.call, TestCall::Page(_))),
-            )
-        };
-        match (after_action, moved) {
-            (true, false) => LastPartRead::AfterAction,
-            (true, true) => LastPartRead::AfterActionThenMove,
-            (false, _) if self.calls_since_rebuild_measured(host, mark) => LastPartRead::AfterSet,
-            (false, _) => LastPartRead::Unknown,
+    /// Whether the cells have the calls that brought the client to its row in the one part of `host`, whose control the test
+    /// sets now: those since the part's last read of its rows, noted `mark` calls in by an earlier set or after an action
+    /// (`LaterSet_Next`, `Action_First`); or one `quiet` set that dropped that read by only calling into the part
+    /// (`LaterSet_Quiet`, `Action_Quiet`); or those since the open, the control set for the first time (`FirstSet`).
+    pub(super) fn calls_before_set_measured(&self, host: &St, mark: Option<usize>, quiet: Option<usize>) -> bool {
+        if Self::only_part(host).is_none() {
+            return false;
         }
-    }
-
-    /// The host's control set only called into the part, so the read noted `mark` calls in is dropped: kept for the next set
-    /// when it was the one after a host action (corpus PR 3317, `QuietSet_Set`).
-    pub(super) fn note_quiet_call_after_action(&self, host: &St, part: &St, mark: Option<usize>) {
-        if Self::only_part(host).is_some() && self.last_part_read(host, mark, None) == LastPartRead::AfterAction {
-            part.borrow_mut().quiet_call_after_action = mark;
+        match (mark, quiet) {
+            (Some(mark), _) => self.calls_since_rebuild_measured(host, mark),
+            (None, Some(at)) => Self::one_control_set_twice_since(host, at),
+            (None, None) => {
+                let h = host.borrow();
+                let set = h.tree_calls.len().saturating_sub(1);
+                super::pinned_shape::tree_calls_all_kept(&h)
+                    && h.tree_calls.iter().take(set).all(|c| match (c.part, c.call) {
+                        (_, TestCall::Read) | (None, TestCall::Page(PageMethod::OpenEdit)) => true,
+                        (part, TestCall::Page(m)) => {
+                            part.is_some() && matches!(m, PageMethod::First | PageMethod::Next)
+                        }
+                        _ => false,
+                    })
+            }
         }
     }
 

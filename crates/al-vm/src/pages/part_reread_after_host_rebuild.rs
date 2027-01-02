@@ -8,7 +8,6 @@
 //! `part_refill_from_host.rs`'s.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
-use super::part_row_at_host_action::{LastPartRead, RecLeft};
 use super::pinned_shape::{TestCall, properties_within};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -30,7 +29,7 @@ pub(super) struct PartBefore {
     database: u64,
     /// The close read an earlier rebuild left, put back when this OnValidate changed nothing.
     armed: Option<ArmedClose>,
-    /// `PageState::quiet_call_after_action` before this OnValidate.
+    /// `PageState::quiet_call` before this OnValidate.
     quiet: Option<usize>,
     /// How often AL code had taken the part's page (`PageState::code_reaches`).
     reaches: usize,
@@ -130,7 +129,7 @@ impl Session {
                     refill: std::mem::take(&mut p.host_refill),
                     read_at,
                 });
-                (armed, p.quiet_call_after_action.take())
+                (armed, p.quiet_call.take())
             };
             before.push(PartBefore {
                 armed,
@@ -275,28 +274,28 @@ impl Session {
         }
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
-        // not when it last read after a host action.
-        let last_read = self.last_part_read(host, b.armed.as_ref().map(|a| a.read_at.2), b.quiet);
+        // only at the first set (corpus PR 3317, `LaterSet_OneRow`, `Action_OneRow`).
+        let last_read = b.armed.as_ref().map(|a| a.read_at.2);
+        let measured_calls =
+            self.plain_part(host, b.index, part) && self.calls_before_set_measured(host, last_read, b.quiet);
+        let reads_gone_row_at_close = last_read.is_none() || !measured_calls;
         let stood_below = !keys_before.is_empty()
-            && (kept || (keys_after.len() == 1 && last_read != LastPartRead::AfterAction))
+            && (kept || (keys_after.len() == 1 && reads_gone_row_at_close))
             && !keys_after.is_empty()
             && !on_first(&b.standing);
-        // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row, below the
-        // first (corpus PR 3317, `Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`). `row_at_update` is
-        // where `Rec` was at the code's `CurrPage.Update`; without one `Rec` still stands there.
+        // `row_at_update` is where `Rec` was at the code's `CurrPage.Update`; without one `Rec` still stands there.
         let left_at_update = part.borrow_mut().row_at_update.take();
-        let left = left_at_update.as_ref().unwrap_or(&standing);
-        let rec_left = if kept && Self::same_key(left, &b.standing) {
-            RecLeft::OnClientRow
-        } else if on_first(left) {
-            RecLeft::OnFirst
+        // Without an Update a `Rec` on the client's row may have been put back there after the code: main's read then.
+        let code_row_known = moved_off || left_at_update.is_some();
+        let client_row_reads = if kept && !keys_before.is_empty() && code_row_known && measured_calls {
+            let on_client_row = Self::same_key(left_at_update.as_ref().unwrap_or(&standing), &b.standing);
+            super::part_row_at_host_action::client_row_reads(on_first(&b.standing), on_client_row, asks)
         } else {
-            RecLeft::Elsewhere
+            None
         };
-        let client_first = kept && !keys_before.is_empty() && !stood_below;
-        let Some(skip_first_read) = last_read.served_client_row(client_first, moved_off, rec_left, asks) else {
+        if moved_off && client_row_reads.is_none() {
             return Ok(());
-        };
+        }
         assume(Assumption::PartRereadAfterHostVariableRebuild);
         if moved_off {
             self.stand_on_row(part, &b.standing)?;
@@ -306,7 +305,7 @@ impl Session {
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
-                self.reread_rebuilt_part(part, stood_below, usize::from(!skip_first_read), calls)?;
+                self.reread_rebuilt_part(part, stood_below, client_row_reads, calls)?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
@@ -324,7 +323,7 @@ impl Session {
                 // The OnValidate left it on that row.
                 && Self::same_key(&self.row_key(&self.page_rec(other_part))?, &other.standing)
             {
-                self.reread_rebuilt_part(other_part, false, 1, 0)?;
+                self.reread_rebuilt_part(other_part, false, None, 0)?;
                 // No cell moves in a further part before the close.
                 let mut p = other_part.borrow_mut();
                 p.host_refill = HostRefill::None;
@@ -363,7 +362,7 @@ impl Session {
             }
             // A call into the part, whatever it did.
             if part.borrow().code_reaches != b.reaches {
-                self.note_quiet_call_after_action(host, part, b.armed.as_ref().map(|a| a.read_at.2));
+                part.borrow_mut().quiet_call = b.armed.as_ref().map(|a| a.read_at.2);
                 return Ok(());
             }
             if let Some(a) = &b.armed {
@@ -580,13 +579,13 @@ impl Session {
     /// The part reads from the row it stands on as its open read does: below the view's first row it reads that row once
     /// more first and steps back over the rows above it after the window (`OpenCard_OnSecondRow_StaysOnIt`
     /// `R2=202;R2=202;R3=203;R2=202;R1=201;`). A view with no row reads nothing
-    /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`). `reads_first`: how often the row below the first is read before that, once
-    /// after an OnValidate; after an action `part_row_at_host_action.rs` counts it.
+    /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`). `client_row_reads`: how often the row is read before the window where
+    /// `part_row_at_host_action.rs` counts it; `None` is that one read below the first row.
     pub(super) fn reread_rebuilt_part(
         &mut self,
         part: &St,
         stood_below: bool,
-        reads_first: usize,
+        client_row_reads: Option<usize>,
         calls: usize,
     ) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
@@ -632,6 +631,7 @@ impl Session {
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;
         }
+        let reads_first = client_row_reads.unwrap_or(usize::from(below_first));
         let r = self.read_window_from_row(part, below_first, reads_first);
         let mut p = part.borrow_mut();
         p.landing_first = false;
@@ -650,10 +650,8 @@ impl Session {
     }
 
     fn read_window_from_row(&mut self, part: &St, below_first: bool, reads_first: usize) -> Result<(), Signal> {
-        if below_first {
-            for _ in 0..reads_first {
-                self.page_trigger(part, "onaftergetrecord", vec![])?;
-            }
+        for _ in 0..reads_first {
+            self.page_trigger(part, "onaftergetrecord", vec![])?;
         }
         self.populate_window(part)?;
         if below_first && self.nav_next(part, -1)? {

@@ -239,7 +239,7 @@ closed_check! {
     reread_at_changes: reread_at_changes.is_none(),
     row_at_host_action: row_at_host_action.is_none(),
     row_at_update: row_at_update.is_none(),
-    quiet_call_after_action: quiet_call_after_action.is_none(),
+    quiet_call: quiet_call.is_none(),
     open_read_asks: untouched(open_read_asks),
     calls_after_open: untouched(calls_after_open),
     fields_typed_over: fields_typed_over.is_none(),
