@@ -294,8 +294,8 @@ impl Sources {
     }
 }
 
-/// Whether a local slot of `routine`, a routine of an object of kind `object`, holds a variable [`new_variable`] marks: a
-/// declared local variable of a procedure of a codeunit. A parameter, a named return value, a local of a trigger and a
+/// Whether a local slot of `routine`, a routine of an object of kind `object`, holds a variable that [`new_variable`] marks
+/// and `stream_variables` follows: a declared local variable of a procedure of a codeunit. A parameter, a named return value, a local of a trigger and a
 /// local of a routine of a page, a table, a report or any other object are not measured.
 pub(crate) fn measured_local(object: al_ir::ObjKind, routine: &al_ir::Routine, slot: usize) -> bool {
     object == al_ir::ObjKind::Codeunit
