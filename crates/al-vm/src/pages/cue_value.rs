@@ -18,9 +18,10 @@
 //!
 //! On a RoleCenter BC finds no field there, by its name or its id (GetFieldByControlId.al:1076): a Text in a plain cuegroup and an
 //! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. Elsewhere, on the
-//! page kinds of `is_measured_page` and in the parts of `has_measured_cue_parts`, the type and the value alone decide: what the control
-//! shows, its number format, HideValue and the layout of the cuegroup change nothing (corpus-pr3315:"TP Cue Place Tests"). In any other
-//! place a Decimal and an Integer outside a wide cuegroup read as anywhere else, and every other type refuses. Entry point:
+//! page kinds of `is_measured_page` and in the parts of `has_measured_cue_parts`, the type and the value alone decide while
+//! the page shows a row: what the control shows, its number format, HideValue and the layout of the cuegroup change nothing
+//! (corpus-pr3315:"TP Cue Place Tests"), but that a Decimal keeps the places of its format. Without a row, and without a source table off
+//! a Card: `cue_value_outside_cells`. In any other place a Decimal and an Integer outside a wide cuegroup read as anywhere else, and every other type refuses. Entry point:
 //! `cue_value_shown` (by `controls.rs`).
 
 use super::auto_format_writer_cell::ControlRead;
@@ -100,12 +101,25 @@ pub(super) fn shows_zero_or_number(v: &Value) -> bool {
     )
 }
 
+/// Whether the merged cells have the type of `v` in a wide cuegroup on the page kind `kind`.
+fn wide_type_pinned(kind: &str, v: &Value) -> bool {
+    match v {
+        Value::Code(_) | Value::Integer(_) => true,
+        Value::Text(_) | Value::Boolean(_) => kind == "card",
+        _ => false,
+    }
+}
+
 /// Where a control in a cuegroup stands.
 pub(super) struct CuePlace {
     /// The page kind of the pinned cells; `None` on another kind and in another part.
     pub(super) kind: Option<&'static str>,
     /// A page kind, or a part of one, where every source, format and type was measured.
     pub(super) measured: bool,
+    /// `measured`, and the page shows a row or is a Card without a source table: the type and the value alone decide.
+    by_value: bool,
+    /// A label was measured there (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesWorksheet_ValueByNameAndById and its neighbors).
+    label: bool,
     role_center: bool,
     /// A Card of its own, where a page without a source table and a DateFormula were measured too.
     pub(super) card: bool,
@@ -134,12 +148,17 @@ impl Session {
             }
             _ => false,
         };
+        let card = host.is_none() && matches!(page_type, Some(al_ir::PageType::Card));
+        let shows_row = self.has_source(st) && st.borrow().cursor != Cursor::None;
+        // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
+        let kind = measured_kind(page_type.as_ref()).filter(|k| host.is_none() || *k == "cardpart" && host_card);
         CuePlace {
-            // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
-            kind: measured_kind(page_type.as_ref()).filter(|k| host.is_none() || *k == "cardpart" && host_card),
+            kind,
             measured,
+            by_value: measured && (shows_row || card && !self.has_source(st)),
+            label: kind.is_some() || host_card || matches!(page_type, Some(al_ir::PageType::Worksheet)),
             role_center: matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter"),
-            card: host.is_none() && matches!(page_type, Some(al_ir::PageType::Card)),
+            card,
         }
     }
 
@@ -173,18 +192,8 @@ impl Session {
                 ),
             };
         }
-        // Off a Card no cell has a page without a source table: a number keeps the control's own text there.
-        let sourced = place.card || self.has_source(st);
-        if !sourced
-            && (place.kind.is_none() || matches!(v, Value::Decimal(_)) || matches!(v, Value::Integer(_)) && !wide)
-        {
-            return match v {
-                Value::Decimal(_) => Ok(None),
-                Value::Integer(_) if !wide => Ok(None),
-                _ => unsupported(
-                    "Value of a field control in a cuegroup on a page without a source table (not measured)",
-                ),
-            };
+        if !place.by_value {
+            return self.cue_value_outside_cells(st, idx, v, &place, wide);
         }
         let number = match v {
             Value::Decimal(_) => {
@@ -208,17 +217,51 @@ impl Session {
                 v.describe()
             ));
         }
-        // The label on a page without a source table is measured on a Card only
-        // (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_Value, corpus-pr3315:"TP Cue Page Kinds"/NoSource_Wide_Value).
-        let label_shows_caption =
-            sourced && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        // Without a source table too (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_Value and NoSource_Wide_Value).
+        let label_shows_caption = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        if label_shows_caption && !place.label {
+            return unsupported(
+                "Value of a label in a cuegroup on a page or in a part where no cell has one (not measured)",
+            );
+        }
         if !self.cue_value_in_pinned_place(st, idx, v, &place, wide, label_shows_caption) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Ok(match v {
             Value::Text(_) if label_shows_caption => None,
-            _ if sourced && is_longer_than_a_cue_shows(number) => Some(Value::Text("999+".into())),
+            _ if is_longer_than_a_cue_shows(number) => Some(Value::Text("999+".into())),
             _ => Some(Value::Text(number.to_string().into())),
+        })
+    }
+
+    /// The Value of a cue on a page without a source table other than a Card, or on a page that shows no row: no cell this rule serves, so
+    /// it answers only for the page kinds of the pinned cells, and in a wide cuegroup only for the types pinned there. A number keeps
+    /// the control's own text, any other type shows `0`.
+    fn cue_value_outside_cells(
+        &self,
+        st: &St,
+        idx: usize,
+        v: &Value,
+        place: &CuePlace,
+        wide: bool,
+    ) -> Result<Option<Value>, Signal> {
+        if matches!(v, Value::Decimal(_)) || matches!(v, Value::Integer(_)) && !wide {
+            return Ok(None);
+        }
+        let known_type = shows_zero_or_number(v) || place.card && matches!(v, Value::DateFormula(_));
+        if !(known_type && place.kind.is_some_and(|kind| !wide || wide_type_pinned(kind, v))) {
+            return unsupported(
+                "Value of a field control in a cuegroup on a page without a source table or without a row (not measured)",
+            );
+        }
+        assume(Assumption::CuegroupValueOtherSource);
+        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        Ok(match v {
+            Value::Integer(_) => None,
+            // A label's caption does not come from the row (corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_5).
+            Value::Text(_) if label && self.has_source(st) => None,
+            Value::Option(n, _) | Value::Enum(_, n) => Some(Value::Text(n.to_string().into())),
+            _ => Some(Value::Text("0".into())),
         })
     }
 
@@ -242,12 +285,7 @@ impl Session {
         if text && !label && (kind == "list" && !wide || kind == "card" && wide) {
             return true;
         }
-        let wide_pinned = match v {
-            Value::Code(_) | Value::Integer(_) => true,
-            Value::Text(_) | Value::Boolean(_) => kind == "card",
-            _ => false,
-        };
-        (!wide || wide_pinned) && self.cue_source_pinned(st, idx, v, wide)
+        (!wide || wide_type_pinned(kind, v)) && self.cue_source_pinned(st, idx, v, wide)
     }
 
     /// The digits of an Integer the cue shows in full, where the control's own text may be another one: a cue ignores HideValue
@@ -260,7 +298,7 @@ impl Session {
         n: i32,
         read: ControlRead,
     ) -> Result<Option<Value>, Signal> {
-        if !(self.cue_place(st).measured && self.cue_states_a_format(st, idx)) {
+        if !(self.cue_place(st).by_value && self.cue_states_a_format(st, idx)) {
             return Ok(None);
         }
         let digits = n.to_string();
@@ -280,11 +318,15 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<Option<String>, Signal> {
-        if !(self.cue_place(st).measured && self.cue_states(st, idx, &["blankzero", "blanknumbers", "hidevalue"])) {
+        if !(self.cue_place(st).by_value && self.cue_states(st, idx, &["blankzero", "blanknumbers", "hidevalue"])) {
             return Ok(None);
         }
         let own = self.control_text_for(st, idx, v, read)?;
-        let mut format = self.control_format_for(st, idx, read)?;
+        let mut format = match self.control_format_for(st, idx, read) {
+            // A format the runner cannot resolve on a hidden control: the control's own text, which did not need it.
+            Err(Signal::Unsupported(_)) => return Ok(None),
+            format => format?,
+        };
         format.blank_zero = false;
         format.blank = Default::default();
         let text = pagefmt::control_text(v, &format, &|_, ordinal| ordinal.to_string());

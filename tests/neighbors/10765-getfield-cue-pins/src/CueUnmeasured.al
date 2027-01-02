@@ -73,8 +73,43 @@ page 60102 "LT CUN No Source List"
             {
                 label(ListLabel) { Caption = 'Info'; }
             }
+            cuegroup(WideCues)
+            {
+                CuegroupLayout = Wide;
+                field(WideListOption; ListOption) { OptionCaption = 'Alpha,Beta'; }
+            }
         }
     }
+
+    var
+        ListOption: Option Alpha,Beta;
+}
+
+page 60119 "LT CUN List Plus"
+{
+    PageType = ListPlus;
+    SourceTable = "LT CUN Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                label(PlusLabel) { Caption = 'Info'; }
+                field(PlusOption; PlusOption) { OptionCaption = 'Alpha,Beta'; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        PlusOption := PlusOption::Beta;
+    end;
+
+    var
+        PlusOption: Option Alpha,Beta;
 }
 
 page 60101 "LT CUN Formats"
@@ -202,6 +237,37 @@ codeunit 60100 "LT CUN Tests"
     begin
         Pg.OpenView();
         Assert.AreEqual('0', Pg.ListLabel.Value(), 'label on a list');
+    end;
+
+    // The next three run on no cell: refused, as on main.
+    [Test]
+    procedure NoSourceTable_ListWideOption()
+    var
+        Pg: TestPage "LT CUN No Source List";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('0', Pg.WideListOption.Value(), 'wide option on a list');
+    end;
+
+    [Test]
+    procedure ListPlus_Label()
+    var
+        Pg: TestPage "LT CUN List Plus";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('Info', Pg.PlusLabel.Value(), 'label on a list plus');
+    end;
+
+    [Test]
+    procedure ListPlus_VariableAfterFilterWithoutMatch()
+    var
+        Pg: TestPage "LT CUN List Plus";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Pg.Filter.SetFilter("No.", 'X');
+        Assert.AreEqual('', Pg.PlusOption.Value(), 'variable without a row');
     end;
 
     [Test]
