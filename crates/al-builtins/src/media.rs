@@ -9,7 +9,6 @@
 //!
 //! Entry points: `Id`, `MediaObject`, `MediaStore`.
 
-use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::stream::InState;
