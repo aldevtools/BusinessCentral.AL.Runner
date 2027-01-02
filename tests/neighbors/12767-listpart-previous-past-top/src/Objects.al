@@ -681,3 +681,290 @@ page 60007 "NB RFW Close Host"
         exit(true);
     end;
 }
+
+page 60008 "NB RFW Desc Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB RFW Day";
+    SourceTableTemporary = true;
+    SourceTableView = sorting("Day No.") order(descending);
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+                field(Allocated; Rec.Allocated) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Walker.Add('O');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Length, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Length, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec."Day No.";
+        Walker.Add('R' + Format(Rec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB RFW Walker";
+        Pos: Integer;
+        Length: Integer;
+
+    // The shape of the load lines' SetLines: empty the temporary table, take the new period length, ask for the update.
+    procedure SetLength(Who: Text; NewLength: Integer)
+    begin
+        Walker.Add('U(' + Who + '/' + Format(NewLength) + '):' + Format(Pos));
+        Rec.DeleteAll();
+        Length := NewLength;
+        CurrPage.Update(false);
+    end;
+
+    // The update alone: the rows and the length stay.
+    procedure AskUpdate(Who: Text)
+    begin
+        Walker.Add('A(' + Who + '):' + Format(Pos));
+        CurrPage.Update(false);
+    end;
+}
+
+page 60010 "NB RFW Desc Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB RFW Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(PeriodLen; PeriodLen)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLength('V', PeriodLen);
+                    end;
+                }
+                field(Again; Again)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.AskUpdate('V');
+                    end;
+                }
+            }
+            part(Lines; "NB RFW Desc Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(AskUpdateAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.AskUpdate('C');
+                end;
+            }
+            action(RefillAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.SetLength('C', 2);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.SetLength('G', PeriodLen);
+    end;
+
+    var
+        PeriodLen: Integer;
+        Again: Boolean;
+}
+
+page 60009 "NB RFW List Lines"
+{
+    PageType = List;
+    SourceTable = "NB RFW Day";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+                field(Allocated; Rec.Allocated) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Walker.Add('O');
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Length, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Length, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec."Day No.";
+        Walker.Add('R' + Format(Rec."Day No."));
+    end;
+
+    var
+        Walker: Codeunit "NB RFW Walker";
+        Pos: Integer;
+        Length: Integer;
+
+    // The shape of the load lines' SetLines: empty the temporary table, take the new period length, ask for the update.
+    procedure SetLength(Who: Text; NewLength: Integer)
+    begin
+        Walker.Add('U(' + Who + '/' + Format(NewLength) + '):' + Format(Pos));
+        Rec.DeleteAll();
+        Length := NewLength;
+        CurrPage.Update(false);
+    end;
+
+    // The update alone: the rows and the length stay.
+    procedure AskUpdate(Who: Text)
+    begin
+        Walker.Add('A(' + Who + '):' + Format(Pos));
+        CurrPage.Update(false);
+    end;
+}
+
+page 60011 "NB RFW List Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB RFW Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(PeriodLen; PeriodLen)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.SetLength('V', PeriodLen);
+                    end;
+                }
+                field(Again; Again)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        CurrPage.Lines.Page.AskUpdate('V');
+                    end;
+                }
+            }
+            part(Lines; "NB RFW List Lines")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(AskUpdateAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.AskUpdate('C');
+                end;
+            }
+            action(RefillAction)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.SetLength('C', 2);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.SetLength('G', PeriodLen);
+    end;
+
+    var
+        PeriodLen: Integer;
+        Again: Boolean;
+}

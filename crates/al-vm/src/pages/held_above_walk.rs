@@ -21,7 +21,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Whether `st` is a ListPart without page extension, on a ListPlus host without one, opened by a route of the cells
+    /// Whether `st` is a ListPart without page extension, ascending, on a ListPlus host without one, opened by a route of the cells
     /// (`Page.RunModal(Id, Rec)`, or the test's OpenEdit) and not moved or switched since.
     fn cell_route_part(&self, st: &St) -> bool {
         let engine = self.engine();
@@ -39,7 +39,16 @@ impl Session {
                 && list_plus
                 && !extended
         });
-        route && page.extensions.is_empty() && page.ext_triggers.is_empty()
+        let shape = page.extensions.is_empty()
+            && page.ext_triggers.is_empty()
+            && engine.object_facts[s.object as usize].page_type_lower() == "listpart";
+        drop(s);
+        // No cell walks a descending view.
+        route && shape && {
+            let rec = self.page_rec(st);
+            let rec = rec.borrow();
+            rec.ascending && rec.field_descending == 0
+        }
     }
 
     /// `cell_route_part`, with the close code of the tree in a measured shape: none, over the rows of the open read or of a host

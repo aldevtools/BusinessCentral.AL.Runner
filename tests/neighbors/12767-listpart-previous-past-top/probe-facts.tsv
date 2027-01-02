@@ -23,3 +23,5 @@ walk: rows above held	21	corpus-pr3228:"PAG RFW Moves Tests"/Walk_RunModal_Twent
 walk: rows above held	240	corpus-pr3228:"PAG RFW Moves Tests"/Walk_RunModal_ToFirstRow_PreviousNoOnALaterRead_CloseReadsDay210
 firstrow: part table at a refill from the first row	emptied	corpus-pr3228:"PAG RFW Moves Tests"/ShortRefill_RunModal_1Rows_FromFirstRow_CloseReadsNoRow
 walk: window of	open read	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous21_CloseReadsDay79
+walk: part page type	ListPart	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_UpdateOnly_WalkPastTopRow
+walk: part order	ascending	corpus-pr2926:"PAG RFW Moves Tests"/Plain_RunModal_UpdateOnly_WalkPastTopRow

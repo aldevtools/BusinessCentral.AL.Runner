@@ -289,6 +289,46 @@ codeunit 60010 "NB RFW Walk Tests"
     end;
 
     [Test]
+    [HandlerFunctions('HandlerDesc')]
+    procedure DescPart_Walk()
+    begin
+        Initialize('A,P41', 200, 100, 1);
+        RunDesc(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerDesc')]
+    procedure DescPart_ShortRefill()
+    begin
+        Initialize('L2,P2', 200, 100, 1);
+        RunDesc(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerList')]
+    procedure ListPart_Walk()
+    begin
+        Initialize('A,P41', 200, 100, 1);
+        RunList(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerList')]
+    procedure ListPart_ShortRefill()
+    begin
+        Initialize('L2,P2', 200, 100, 1);
+        RunList(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
     [HandlerFunctions('HandlerPlain')]
     procedure FewRows_AfterPartUpdate()
     begin
@@ -650,5 +690,115 @@ codeunit 60010 "NB RFW Walk Tests"
         RunPlain(true);
         Note('closed');
         Error(Out);
+    end;
+
+    local procedure DriveDesc(var P: TestPage "NB RFW Desc Host")
+    var
+        Op: Text;
+        Count: Integer;
+        i: Integer;
+        Result: Boolean;
+    begin
+        foreach Op in Script.Split(',') do
+            case CopyStr(Op, 1, 1) of
+                'H':
+                    Note('H=' + Format(P.Next()) + ':' + P.Lines."Day No.".Value());
+                'D':
+                    P.Edit().Invoke();
+                'L':
+                    P.PeriodLen.SetValue(CopyStr(Op, 2));
+                'A':
+                    P.Again.SetValue(true);
+                'C':
+                    P.AskUpdateAction.Invoke();
+                'P', 'N':
+                    begin
+                        Evaluate(Count, CopyStr(Op, 2));
+                        for i := 1 to Count do begin
+                            if CopyStr(Op, 1, 1) = 'P' then
+                                Result := P.Lines.Previous()
+                            else
+                                Result := P.Lines.Next();
+                        end;
+                        Note(Op + '=' + Format(Result) + ':' + P.Lines."Day No.".Value());
+                    end;
+                'F':
+                    Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
+                'E':
+                    Note('E=' + Format(P.Lines.Last()) + ':' + P.Lines."Day No.".Value());
+            end;
+    end;
+
+    local procedure RunDesc(Filtered: Boolean)
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        HostRow.Get('A');
+        if Filtered then
+            HostRow.SetRange(Code, 'A');
+        Page.RunModal(Page::"NB RFW Desc Host", HostRow);
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerDesc(var P: TestPage "NB RFW Desc Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DriveDesc(P);
+        P.OK().Invoke();
+    end;
+
+    local procedure DriveList(var P: TestPage "NB RFW List Host")
+    var
+        Op: Text;
+        Count: Integer;
+        i: Integer;
+        Result: Boolean;
+    begin
+        foreach Op in Script.Split(',') do
+            case CopyStr(Op, 1, 1) of
+                'H':
+                    Note('H=' + Format(P.Next()) + ':' + P.Lines."Day No.".Value());
+                'D':
+                    P.Edit().Invoke();
+                'L':
+                    P.PeriodLen.SetValue(CopyStr(Op, 2));
+                'A':
+                    P.Again.SetValue(true);
+                'C':
+                    P.AskUpdateAction.Invoke();
+                'P', 'N':
+                    begin
+                        Evaluate(Count, CopyStr(Op, 2));
+                        for i := 1 to Count do begin
+                            if CopyStr(Op, 1, 1) = 'P' then
+                                Result := P.Lines.Previous()
+                            else
+                                Result := P.Lines.Next();
+                        end;
+                        Note(Op + '=' + Format(Result) + ':' + P.Lines."Day No.".Value());
+                    end;
+                'F':
+                    Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
+                'E':
+                    Note('E=' + Format(P.Lines.Last()) + ':' + P.Lines."Day No.".Value());
+            end;
+    end;
+
+    local procedure RunList(Filtered: Boolean)
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        HostRow.Get('A');
+        if Filtered then
+            HostRow.SetRange(Code, 'A');
+        Page.RunModal(Page::"NB RFW List Host", HostRow);
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerList(var P: TestPage "NB RFW List Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DriveList(P);
+        P.OK().Invoke();
     end;
 }
