@@ -1115,7 +1115,7 @@ this refused, while they pass on real BC:
 
 ### Built
 
-- `al-testrun/src/install_orders.rs`: `split_microsoft`, `install_partner_apps` (the orders, the comparison, the
+- `al-testrun/src/install_orders.rs`: `split_microsoft`, `install_group` (the orders, the comparison, the
   fallback), the `AppInstalls` trait for the two kinds of install run.
 - `al-testrun/src/baseline_roots.rs`: one root of the dependency baseline, split from `baseline.rs` so the partner roots
   can run again.
@@ -1434,3 +1434,29 @@ Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallO
    (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
 5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
    apps under test only (Step A as built, item 2).
+
+## Amendment 13 (2027-01-01): the empty tables of "My Company" on W1
+
+Status: Accepted, accepted by the supervisor on 2027-01-01. al-runner issue 12177. It replaces the last sentence of
+amendment 4, "Without test data" ("Every other table there stays refused"). Amendment 4 stays as it is for a run with test
+data. Amendments 11 (the time stamps of install rows) and 12 (a second run on a partner login) are on other branches.
+
+1. **W1 only.** On a run without test data that is known to use Microsoft's W1 apps, a table of "My Company" that a sweep
+   of the corpus CI database looked at and found without rows is answered as empty. A run of another country, or one whose
+   country is not known (the Base Application came from a folder of packages), keeps the refusal. The install data kept on
+   disk is kept apart for the two (`w1_database` in its key).
+2. **Per version.** 27.5, 28.5 and 29.0 each have their own sweep: 1,375, 1,392 and 1,404 tables looked at, 17, 22 and 25 of
+   them with rows. A table with rows, and a table the sweep did not see, stay refused. A version without a sweep of its own,
+   for example 29.1 or 30.0, takes the sweep of the nearest measured version through the one version resolver of al-version
+   (at or below it, or the oldest when it is older than all; 28.4 takes that of 27.5). Such an answer also carries
+   `version-inherits-nearest-measured`. The lists are committed as data (`crates/al-version/src/other_company.rs`, source:
+   corpus PR 3181). Every corpus bump sweeps the versions it pins.
+3. **Only the company of the database.** After AL code deleted "My Company", the sweep answers nothing and every read of a
+   swept table there keeps its refusal, also when a company takes the name again (an insert, a rename or
+   `Database.CopyCompany`).
+4. **Flagged.** Each such answer carries the assumption `other-company-empty-tables` until a corpus bump pins it. The seven
+   tables corpus tests pin stay clean answers.
+
+Evidence: corpus PR 3181 (the sweep) and corpus PR 3187 (a session started in "My Company" changes no row
+count). The same sweep on a DE database of 28.5 found rows in 197 tables and 22 tables that W1 does not have,
+so the W1 answer does not hold for another country.

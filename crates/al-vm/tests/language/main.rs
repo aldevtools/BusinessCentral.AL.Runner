@@ -323,6 +323,7 @@ mod variant_from_variant_temp_record;
 mod variant_is_matrix;
 mod verbatim_label;
 mod version_gates;
+mod walked_code_by_id_event;
 mod xml_attr_get_ns;
 mod xml_attr_replace;
 mod xml_attribute_collection_get_missing;

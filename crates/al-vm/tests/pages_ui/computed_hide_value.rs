@@ -2,7 +2,7 @@
 //! corpus-pr3208:"HVC Computed HideValue Tests" does not measure keep the refusal.
 
 #[test]
-fn an_unmeasured_computed_hide_value_is_refused() {
+fn a_computed_hide_value_is_served_on_measured_shapes_only() {
     let src = r#"
 table 69950 "HC Row" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { } field(3; Qty; Integer) { } } keys { key(PK; Id) { } } }
 page 69951 "HC List"
@@ -86,8 +86,47 @@ page 69961 "HC Literal Sibling List"
         field(Other; Rec.Id) { HideValue = true; }
     } } }
 }
+page 69962 "HC Trigger Var List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) {
+        field(RecordVar; Rec.Qty) { HideValue = FromRecord; }
+        field(CurrVar; Rec.Qty) { HideValue = FromCurr; }
+        field(OpenVar; Rec.Qty) { HideValue = FromOpen; }
+        field(Twice; Rec.Qty) { HideValue = Both; }
+        field(Unset; Rec.Qty) { HideValue = Never; }
+    } } }
+    var FromRecord, FromCurr, FromOpen, Both, Never: Boolean;
+    trigger OnOpenPage() begin FromOpen := true; Both := true; end;
+    trigger OnAfterGetRecord() begin FromRecord := Rec.Flag; Both := Rec.Flag; end;
+    trigger OnAfterGetCurrRecord() begin FromCurr := Rec.Flag; end;
+}
+page 69963 "HC One Trigger List"
+{
+    PageType = List; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Shade; } } } }
+    var Shade: Boolean;
+    trigger OnAfterGetRecord() begin Shade := Rec.Flag; end;
+}
+page 69964 "HC Group Card"
+{
+    PageType = Card; SourceTable = "HC Row"; ApplicationArea = All;
+    layout { area(Content) { group(General) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
+}
 codeunit 69953 C
 {
+    procedure RecordVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.RecordVar.HideValue()); end;
+    procedure CurrVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.CurrVar.HideValue()); end;
+    procedure OpenVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.OpenVar.HideValue()); end;
+    procedure NotFlagServed(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenView(); exit(not P.NotFlag.HideValue()); end;
+    procedure ZeroServed(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenView(); exit(P.Zero.HideValue()); end;
+    procedure CardServed(): Boolean var P: TestPage "HC Card"; begin Row(); P.OpenView(); exit(P.Served.HideValue()); end;
+    procedure Twice() var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); if P.Twice.HideValue() then; end;
+    procedure Unset() var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); if P.Unset.HideValue() then; end;
+    procedure OneTrigger() var P: TestPage "HC One Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure GroupCard() var P: TestPage "HC Group Card"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
+    procedure EditCard() var P: TestPage "HC Card"; begin Row(); P.OpenEdit(); if P.Served.HideValue() then; end;
+    procedure PreviousNo() var P: TestPage "HC List"; begin Row(); P.OpenView(); P.Previous(); if P.Served.HideValue() then; end;
     procedure BackFromNewLine() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.Next(); P.First(); if P.Served.HideValue() then; end;
     procedure ViewKey() var P: TestPage "HC List"; begin Row(); P.OpenView(); P.GoToKey(1); if P.Served.HideValue() then; end;
     procedure IndexTrigger() var P: TestPage "HC Index Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
@@ -98,26 +137,20 @@ codeunit 69953 C
     procedure Sibling() var P: TestPage "HC Sibling List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure WithAction() var P: TestPage "HC Action List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure Keyed(): Boolean var P: TestPage "HC Variable List"; begin Row(); P.OpenEdit(); P.GoToKey(1); exit(P.Served.HideValue()); end;
-    procedure NotFlag() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.NotFlag.HideValue() then; end;
-    procedure Zero() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.Zero.HideValue() then; end;
     procedure PageVar() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.VarCtl.HideValue() then; end;
     procedure NewLine() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.New(); if P.Served.HideValue() then; end;
     procedure Written() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.FlagCtl.SetValue(false); if P.Served.HideValue() then; end;
     procedure Empty() var P: TestPage "HC List"; begin P.OpenView(); if P.Served.HideValue() then; end;
-    procedure Card() var P: TestPage "HC Card"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure WritingTrigger() var P: TestPage "HC Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure Served(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenView(); exit(P.Served.HideValue()); end;
     local procedure Row() var R: Record "HC Row"; begin R.Id := 1; R.Flag := true; R.Insert(); end;
 }
 "#;
     for procedure in [
-        "NotFlag",
-        "Zero",
         "PageVar",
         "NewLine",
         "Written",
         "Empty",
-        "Card",
         "WritingTrigger",
         "Sibling",
         "WithAction",
@@ -128,11 +161,26 @@ codeunit 69953 C
         "OpenNewFirst",
         "BackFromNewLine",
         "ViewKey",
+        "Twice",
+        "Unset",
+        "OneTrigger",
+        "GroupCard",
+        "EditCard",
+        "PreviousNo",
     ] {
         let message = al_testkit::refusal(al_testkit::run_in(src, "C", procedure));
         assert!(message.contains("HideValue"), "{procedure}: {message}");
     }
-    for procedure in ["Served", "Keyed"] {
+    for procedure in [
+        "Served",
+        "Keyed",
+        "RecordVar",
+        "CurrVar",
+        "OpenVar",
+        "NotFlagServed",
+        "ZeroServed",
+        "CardServed",
+    ] {
         let value = al_testkit::run_in(src, "C", procedure);
         assert!(
             matches!(value, Ok(al_builtins::value::Value::Boolean(true))),

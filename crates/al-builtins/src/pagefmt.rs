@@ -82,6 +82,19 @@ pub fn parse_decimal_places(p: &str) -> Option<(u32, u32)> {
     Some((min, max))
 }
 
+/// The most places of a field without a maximum: a Decimal holds no more.
+pub const NO_MAXIMUM: u32 = 28;
+
+/// The places `Format` and StrSubstNo take from a field's `DecimalPlaces`: as [`parse_decimal_places`], and `3 :` is at least
+/// three places without a maximum (assumption `decimal-field-places-source`). Business Central shows `3 :` in a page
+/// control as 3 : 3, so the reader of the page controls (al-vm `pages/format.rs`) is not this one.
+pub fn parse_format_places(p: &str) -> Option<(u32, u32)> {
+    match p.trim().strip_suffix(':') {
+        Some(min) => Some((min.trim().parse().ok()?, NO_MAXIMUM)),
+        None => parse_decimal_places(p),
+    }
+}
+
 /// The precision of an auto-format expression: `<Precision,4:4><Standard Format,0>` is 4 : 4
 /// (corpus:"ALT AutoFormat Tests", AutoFormat_CustomExpressionControl_HonoursTheFormatString).
 pub fn parse_precision(expr: &str) -> Option<(u32, u32)> {
@@ -875,6 +888,10 @@ mod tests {
         assert_eq!(parse_decimal_places("2 : 2"), Some((2, 2)));
         assert_eq!(parse_decimal_places("0:5"), Some((0, 5)));
         assert_eq!(parse_decimal_places("3"), Some((3, 3)));
+        assert_eq!(parse_decimal_places("3 :"), None);
+        assert_eq!(parse_format_places("3 :"), Some((3, NO_MAXIMUM)));
+        assert_eq!(parse_format_places("0 : 5"), Some((0, 5)));
+        assert_eq!(parse_format_places(": 5"), None);
         assert_eq!(parse_precision("<Precision,4:4><Standard Format,0>"), Some((4, 4)));
         assert_eq!(parse_precision("EUR"), None);
     }

@@ -142,17 +142,17 @@ impl Session {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let variant = matches!(
+                    let into_variant = matches!(
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
                     );
-                    let copy = if variant {
+                    let copy = if into_variant {
                         self.record_handed_on(&rc)
                     } else {
                         self.record_by_value_unmeasured(&rc, al_builtins::marks::Transfer::EventArgument)
                     };
-                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
-                    if variant {
+                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), into_variant, &rc, &copy);
+                    if into_variant {
                         crate::consistent_marks::page_view_into_variant(&rc, &copy);
                     }
                     copy
@@ -655,18 +655,21 @@ impl Session {
         let only = self.events.only_targets.take();
         // A binding only a gone page held ends before the event picks its targets (page_held_bindings.rs).
         self.prune_page_held();
+        let in_a_test = self.runs_a_test_method();
         if only.is_none() {
             // A manual subscriber with no bound instance receives nothing (the manual arm below), so a refusal held for one
             // only while bound does not hold then (`Missing::bound_only`).
             let refusal = (engine.events.missing_at(object, event).iter())
+                .filter(|m| !(in_a_test && m.in_a_test))
                 .find(|m| m.reaches(element) && m.bound_only().is_none_or(|c| !self.bound_instances(c).is_empty()));
             if let Some(m) = refusal {
                 return unsupported(m.refusal(event));
             }
         }
-        let Some(subs) = engine.events.subscribers_at(object, event) else {
+        let Some(subs) = engine.events.raised_to(in_a_test, object, event) else {
             return Ok(Vec::new());
         };
+        self.test_method.raised |= in_a_test && !engine.events.called_in_a_test(object, event).is_empty();
         let mut targets = Vec::new();
         for s in subs {
             if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {
@@ -835,7 +838,7 @@ impl Session {
     }
 
     /// Whether an instance of codeunit `object` is bound right now.
-    pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+    pub fn is_bound_object(&self, object: usize) -> bool {
         self.binding_read();
         self.events
             .bindings

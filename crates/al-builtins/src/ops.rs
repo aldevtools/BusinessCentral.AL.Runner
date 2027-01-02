@@ -277,7 +277,7 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         // the file header of corpus:"PX Enum Probe", corpus:"PX Enum Probe"/EnumToEnum_TargetAllowsAssignment_Ordinals, corpus:"PX Enum Probe"/EnumToEnum_InFieldAssignmentAndKey, probed on BC 27.5). Whether
         // the assignment compiles (the target must state AssignmentCompatibility, AL0122) is the checker's.
         (Value::Enum(_, o), T::Enum(to)) => Value::Enum(*to, o),
-        (Value::Option(o, _), T::Option(m)) => Value::Option(o, m.clone()),
+        (Value::Option(o, from), T::Option(m)) => Value::Option(o, crate::sysenum::members_after_assign(o, from, m)),
         // An Enum value into an Option, an Integer or a Decimal is its ordinal; one beyond the members is kept
         // (corpus:"LT P85 Enum Option Var"/EnumVariant_DirectAssign_Option_Integer, EnumVariant_To_Integer).
         (Value::Enum(_, o), T::Option(m)) => Value::Option(o, m.clone()),
@@ -1496,6 +1496,9 @@ fn marked_text(v: &Value) -> Option<&str> {
 /// inside `'A' .. 'Z'`: corpus:"LT AX Code Compare"/InRange_CodeAndTextMixedCase, InRange_CodeAndTextMixedCase). Char values compare by
 /// number (`'K' in ['a' .. 'z']` is No, `char-range-upper`). Other pairs as [`compare`].
 pub fn range_end(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    if let Some((l, r)) = crate::conv::text_constant::operands_as_before(l, r) {
+        return range_end(op, &l, &r);
+    }
     match crate::unknown_number::compare(op, l, r) {
         Some(certain) => Ok(certain),
         None => compare_range_end(l, r).map(|o| op.holds(o)),
@@ -1607,6 +1610,11 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Unknown(a), V::Unknown(b)) if a == b => return Ok(Ordering::Equal),
         (V::Unknown(why), _) | (_, V::Unknown(why)) => return Err(Signal::unsupported(why.to_string())),
         (V::SqlCount(_), _) | (_, V::SqlCount(_)) => return crate::sqlcount::order(l, r),
+        (V::TextConst(..), _) | (_, V::TextConst(..))
+            if let Some((l, r)) = crate::conv::text_constant::operands_as_before(l, r) =>
+        {
+            return compare(&l, &r);
+        }
         (V::PlaceholderSize(_), _) | (_, V::PlaceholderSize(_)) => {
             return crate::placeholder_output::size_order(l, r);
         }

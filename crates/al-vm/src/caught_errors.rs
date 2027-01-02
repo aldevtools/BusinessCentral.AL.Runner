@@ -15,7 +15,8 @@
 //! result used, an isolated subscriber, and builtins that write the last error through
 //! `Ctx::set_last_error`. Read by the close of the pinned Document after a handler error. A failing
 //! page background task's error caught right at its call keeps the last error (`pages/background.rs`
-//! `bg_catch_keeps_last_error`). Entry points: `catch_error`, `set_last_error_of_builtin`,
+//! `bg_catch_keeps_last_error`), and so does the error of a StartSession statement whose session did not
+//! open (`started_open.rs` `caught_not_opened`). Entry points: `catch_error`, `set_last_error_of_builtin`,
 //! `caught_errors`, `subscriber_write_kept`.
 
 use al_builtins::assumptions::{Assumption, assume};
@@ -31,7 +32,12 @@ use crate::Session;
 /// Pinned for an Option (OptionVarMemberlessHeard.al:360-375), assumed for the types listed here (`subscriber-error-keeps-var-writes`).
 /// An array and a record share their writes with the subscriber already; any other type keeps `had`.
 pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
-    use al_builtins::library_kind::LibraryKind as Kind;
+    use al_builtins::value::TextConstFrom;
+    use al_builtins::{conv::text_constant::as_before, library_kind::LibraryKind as Kind};
+    // A plain Text over a `WasText` value of the same characters compares equal below, but `IsText` tells them apart:
+    // the publisher takes it. Main held a Text on both sides, so this alone flags nothing.
+    let now_plain_text = matches!(v, Value::Text(_)) && matches!(had, Value::TextConst(_, TextConstFrom::WasText(_)));
+    let (v, had) = (&as_before(v.clone()), &as_before(had.clone()));
     // A handle is written when the subscriber assigned another one; a write into the same one the caller has already.
     let written = match (v, had) {
         (Value::Option(..) | Value::CaptionedOption(_), _) => return true,
@@ -72,14 +78,15 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
     if written {
         assume(Assumption::SubscriberErrorKeepsVarWrites);
     }
-    written
+    written || now_plain_text
 }
 
 /// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences
 /// (`Session::runner_log_trapped`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrappedBy {
-    AssertError,
+    /// `lone`: what its body is when it is one statement.
+    AssertError { lone: crate::exec::LoneBody },
     /// `Codeunit.Run` with its result used, whose OnRun raised the error.
     GuardedRun,
     /// A TryFunction call whose result is used: it rolls nothing back.
@@ -103,13 +110,18 @@ impl Session {
         // Whoever catches it, the page open's read denial is no longer on its way out.
         self.pages.read_denial = None;
         self.refuse_live_failed_rename()?;
-        if self.bg_catch_keeps_last_error() {
-            self.clear_trigger_origin();
-            self.caught_errors += 1;
-            self.effect_log.caught();
-            return Ok(());
+        let new = match self.bg_catch_keeps_last_error() {
+            true => None,
+            false => self.caught_not_opened(e, by),
+        };
+        match new {
+            Some(e) => self.note_caught(e),
+            None => {
+                self.clear_trigger_origin();
+                self.caught_errors += 1;
+                self.effect_log.caught();
+            }
         }
-        self.note_caught(e);
         Ok(())
     }
 

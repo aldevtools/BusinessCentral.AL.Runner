@@ -56,6 +56,8 @@ pub struct LoginImage {
     bindings: Vec<arena::NodeId>,
     /// The live records of `Session::temp_blob_impl_fields`, by record node, with their field positions.
     temp_blob_fields: Vec<(arena::NodeId, usize)>,
+    /// A known wrong value the session got, which a row or an instance of the image may hold (`Session::known_wrong_read`).
+    wrong_read: Option<&'static str>,
     /// The shape of the store the login started from ([`Session::base_shape`]): a replay needs the target's to be equal.
     base_shape: BaseShape,
     /// [`LoginImage::kept_bytes`], measured on the first ask: the image is not changed after it is made.
@@ -344,6 +346,7 @@ impl Session {
             singletons: walk.singletons,
             bindings: walk.bindings,
             temp_blob_fields: walk.temp_blob_fields,
+            wrong_read: self.started_open.wrong_read.get(),
             base_shape: base.shape.clone(),
             kept: std::sync::OnceLock::new(),
         })
@@ -381,6 +384,7 @@ impl Session {
         // the copies, the restamped rows), and `parts` gives the committed row version and the baseline origin.
         image.plain.give(self);
         image.parts.give(self);
+        self.take_wrong_read(image.wrong_read);
         thawn.install(self);
         Ok(())
     }

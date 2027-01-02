@@ -12,7 +12,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 
 /// The group of a SourceTableView's filters.
-const VIEW_GROUP: i32 = 2;
+pub(super) const VIEW_GROUP: i32 = 2;
 
 /// The `<>` parts stand before the single values, and no other part is there. BC reads `Closed|<>Open` as `Closed` alone
 /// (corpus PR 2713 `NeSecond_*`), which is not served: the default text applies.
