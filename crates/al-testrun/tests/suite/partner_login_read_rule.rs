@@ -2,8 +2,9 @@
 //! 10624, al-vm `login_left_storage.rs`): it runs, and a read of what is unsure is refused. Every codeunit here uses
 //! isolated storage in its reach.
 
-use crate::partner_login_later_branch::run_body;
+use crate::partner_login_later_branch::{run_body, run_codeunit};
 use al_testrun::Outcome;
+use al_testrun::isolation::TestIsolation;
 use al_testrun::runtime::RunOptions;
 
 /// A login that an unlisted call (`login_touched.rs`) decides.
@@ -63,6 +64,40 @@ fn a_key_whose_write_was_taken_back_is_refused() {
     let test = "Commit(); asserterror begin IsolatedStorage.Set('Stage', 'x'); Error('back'); end;
         if IsolatedStorage.Contains('Stage') then;";
     assert_refused(UNLISTED, test, UNSURE);
+}
+
+/// What the second test of a codeunit answers when it reads the key the login writes, which the first test wrote.
+fn next_test(properties: &str, opts: &RunOptions) -> Outcome {
+    let codeunit = format!(
+        "Subtype = Test; {properties}
+        [Test] procedure A1() begin IsolatedStorage.Set('Stage', 'x'); end;
+        [Test] procedure A2() var T: Text; begin if IsolatedStorage.Get('Stage', T) then; end;"
+    );
+    let rt = run_codeunit("", "", UNLISTED, &codeunit, opts);
+    let [first, second] = rt.results() else {
+        panic!("two tests: {}", rt.results().len());
+    };
+    assert_eq!(first.outcome, Outcome::Pass);
+    second.outcome.clone()
+}
+
+#[test]
+fn the_next_test_reads_a_key_only_where_the_write_stays() {
+    let refused = |got: Outcome| matches!(&got, Outcome::NotRun(why) if why.contains(UNSURE));
+    // TestIsolation Codeunit, the default, keeps the write.
+    assert_eq!(next_test("", &RunOptions::default()), Outcome::Pass);
+    let taken_back = RunOptions {
+        isolation: Some(TestIsolation::Function),
+        ..RunOptions::default()
+    };
+    assert!(refused(next_test("", &taken_back)));
+    // The hub's Function isolation puts the login's value over the key: that value is unsure too.
+    let hub = RunOptions {
+        required_isolation: true,
+        strict_order: true,
+        ..RunOptions::default()
+    };
+    assert!(refused(next_test("RequiredTestIsolation = Function;", &hub)));
 }
 
 /// A login that counts refuses at the read too, and its codeunit runs without one.

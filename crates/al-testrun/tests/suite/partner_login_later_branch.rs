@@ -33,6 +33,15 @@ fn run_opts(more: &str, objects: &str, login: &str, test: &str, opts: &RunOption
 
 /// [`run_opts`] with the whole body of the test, which reads no key of its own accord.
 pub(crate) fn run_body(more: &str, objects: &str, login: &str, body: &str, opts: &RunOptions) -> CorpusRuntime {
+    let codeunit = format!(
+        "Subtype = Test; [Test] procedure A1() var R: Record Row; Pub: Codeunit Pub; T: Text; N: Integer;
+            begin {body} end;"
+    );
+    run_codeunit(more, objects, login, &codeunit, opts)
+}
+
+/// [`run_body`] with the whole text of the test codeunit, its properties and tests.
+pub(crate) fn run_codeunit(more: &str, objects: &str, login: &str, codeunit: &str, opts: &RunOptions) -> CorpusRuntime {
     let partner = format!(
         "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
@@ -54,11 +63,7 @@ pub(crate) fn run_body(more: &str, objects: &str, login: &str, body: &str, opts:
                 Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text]; Pub: Codeunit Pub; Version: BigInteger; Id: RecordId;
             begin {login} end; }}"
     );
-    let src = format!(
-        "{objects}
-        codeunit 60951 A {{ Subtype = Test; [Test] procedure A1() var R: Record Row; Pub: Codeunit Pub; T: Text; N: Integer;
-            begin {body} end; }}"
-    );
+    let src = format!("{objects}\ncodeunit 60951 A {{ {codeunit} }}");
     CorpusRuntime::try_run_suites_with(
         vec![
             app("main", &[PARTNER_ID], &src),
