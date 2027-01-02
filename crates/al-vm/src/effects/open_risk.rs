@@ -141,9 +141,9 @@ fn value_arg(a: Option<&Arg>) -> Option<&Expr> {
 impl Engine {
     /// What a run of routine `routine` of object `object` (a page's DataCaptionExpression) can do that a page open has to
     /// answer for: raise an error or leave anything behind but its own locals. `None`: neither. Worked out once per routine.
-    pub(crate) fn caption_open_risk(&self, in_a_test: bool, object: usize, routine: usize) -> Option<String> {
+    pub(crate) fn caption_open_risk(&self, object: usize, routine: usize) -> Option<String> {
         let mut known = self.caption_open_risks.lock().expect("caption open risks lock");
-        if let Some(found) = known.get(&(object, routine, in_a_test)) {
+        if let Some(found) = known.get(&(object, routine)) {
             return found.clone();
         }
         let mut w = Walk {
@@ -151,7 +151,6 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: true,
-            in_a_test,
             reads_collections: false,
             path: Vec::new(),
             top: (object, routine),
@@ -161,7 +160,7 @@ impl Engine {
         };
         // The page's own instance outlives the run.
         let found = w.routine(object, routine, Inst::Lasting).err();
-        known.insert((object, routine, in_a_test), found.clone());
+        known.insert((object, routine), found.clone());
         found
     }
 

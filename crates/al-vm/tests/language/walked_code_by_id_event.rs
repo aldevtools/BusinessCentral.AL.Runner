@@ -125,7 +125,10 @@ fn an_event_the_walked_code_raises_refuses() {
                 got.as_ref().is_err_and(|m| m.contains("by the id 50270")),
                 "{proc} {body}: {got:?}"
             );
-            assert!(!hits.contains(&Assumption::ByIdBaseApplicationCodeunit), "{proc} {body}");
+            assert!(
+                !hits.contains(&Assumption::ByIdBaseApplicationCodeunit),
+                "{proc} {body}"
+            );
         }
     }
 }

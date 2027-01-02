@@ -392,12 +392,11 @@ pub struct Engine {
     pub private_test_rows: bool,
     /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
     pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
-    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none, a test method runs).
-    pub(crate) lasting_effects:
-        std::sync::Mutex<std::collections::HashMap<(usize, usize, bool, bool), effects::Walked>>,
+    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
+    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
     pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
-    /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine, a test method runs).
-    pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), Option<String>>>,
+    /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
+    pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
     facts: Arc<[std::sync::OnceLock<Box<[RoutineFacts]>>]>,
     /// The register bytecode of the routines, compiled on first call (`exec/`).
@@ -1188,6 +1187,8 @@ pub struct Session {
     pub in_test_codeunit: bool,
     /// The call of a `[Test]` method runs (`events/during_test.rs`).
     pub(crate) in_test_method: bool,
+    /// The last `[Test]` method called raised an event with a subscriber served there only (`events/during_test.rs`).
+    pub raised_in_test_method: bool,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
@@ -1697,6 +1698,7 @@ impl Session {
             started_open: Default::default(),
             in_test_codeunit: false,
             in_test_method: false,
+            raised_in_test_method: false,
             opening_company: false,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,

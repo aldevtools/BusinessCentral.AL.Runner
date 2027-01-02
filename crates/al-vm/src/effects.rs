@@ -152,8 +152,6 @@ struct Walk<'a> {
     /// The walk of [`Engine::caption_open_risk`]: what can raise an error counts too, and only locals may be written
     /// (`open_risk.rs`). False for [`Engine::lasting_effect`], whose walk it leaves as it is.
     strict: bool,
-    /// [`crate::Session::runs_a_test_method`] of the run the walk answers for: the subscribers a raise then calls.
-    in_a_test: bool,
     /// The reads of a List or a Dictionary (`Count`, `Get`, ...) leave nothing behind, whichever variable holds the
     /// collection (`Engine::walk_reading_collections`). False for the CaptionClass walks.
     reads_collections: bool,
@@ -226,22 +224,23 @@ impl Walked {
 
 impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
-    /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine and `in_a_test`
-    /// ([`crate::Session::runs_a_test_method`], `events/during_test.rs`), as every walk below.
-    pub(crate) fn lasting_effect(&self, in_a_test: bool, object: usize, routine: usize) -> Option<Effect> {
-        self.walked(in_a_test, object, routine, false).effect
+    /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine. Neither this walk
+    /// nor one below knows the subscribers served during a test method only: what it lets through runs in
+    /// [`crate::Session::run_walked_code`].
+    pub(crate) fn lasting_effect(&self, object: usize, routine: usize) -> Option<Effect> {
+        self.walked(object, routine, false).effect
     }
 
     /// The one collection-reading walk of the routine: effect, checked write and dialog from the same walk, so a read of a
     /// collection before a dialog hides none of them (`delete_all_media.rs` `on_delete_measured`).
-    pub(crate) fn walk_reading_collections(&self, in_a_test: bool, object: usize, routine: usize) -> Walked {
-        self.walked(in_a_test, object, routine, true)
+    pub(crate) fn walk_reading_collections(&self, object: usize, routine: usize) -> Walked {
+        self.walked(object, routine, true)
     }
 
     /// The first Record write of the routine that [`Engine::lasting_effect`] let through because a run of it is checked
     /// (`calls Record.<Method>`), when the routine leaves nothing refused behind.
-    pub(crate) fn caption_checked_write(&self, in_a_test: bool, object: usize, routine: usize) -> Option<String> {
-        let walked = self.walked(in_a_test, object, routine, false);
+    pub(crate) fn caption_checked_write(&self, object: usize, routine: usize) -> Option<String> {
+        let walked = self.walked(object, routine, false);
         match walked.effect {
             Some(Effect::Refused(_)) => None,
             _ => walked.checked_write,
@@ -250,12 +249,12 @@ impl Engine {
 
     /// The first dialog (Message, Confirm, Error with a text) the walk of the routine and its callees, subscribers included,
     /// let through because a run of it is checked on the CaptionClass path; `None` when it meets none.
-    pub(crate) fn walked_dialog(&self, in_a_test: bool, object: usize, routine: usize) -> Option<String> {
-        self.walked(in_a_test, object, routine, false).dialog
+    pub(crate) fn walked_dialog(&self, object: usize, routine: usize) -> Option<String> {
+        self.walked(object, routine, false).dialog
     }
 
-    fn walked(&self, in_a_test: bool, object: usize, routine: usize, reads_collections: bool) -> Walked {
-        let key = (object, routine, reads_collections, in_a_test);
+    fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
+        let key = (object, routine, reads_collections);
         if let Some(known) = self.lasting_effects.lock().expect("lasting effects lock").get(&key) {
             return known.clone();
         }
@@ -264,7 +263,6 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: false,
-            in_a_test,
             reads_collections,
             path: Vec::new(),
             top: self.caption_expression_body(object, routine),
@@ -359,7 +357,7 @@ impl Walk<'_> {
         // An event publisher also runs its subscribers, each on its own instance: the session's one instance of a
         // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
         if let Some(p) = self.engine.events.publishers.get(&at) {
-            if let Some(subs) = (self.engine.events).raised_to(self.in_a_test, p.object, &p.event) {
+            if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
                 for s in subs.clone() {
                     let on = if self.single_instance(s.object) {
                         Inst::Single
@@ -767,8 +765,10 @@ impl Walk<'_> {
         }
         let silent_publisher = |object: usize, routine: usize| {
             self.engine.events.publishers.get(&(object, routine)).is_some_and(|p| {
-                (self.engine.events)
-                    .subscribers_now(self.in_a_test, p.object, &p.event)
+                self.engine
+                    .events
+                    .subscribers
+                    .get(&(p.object, p.event.clone()))
                     .is_none_or(|subs| subs.is_empty())
             })
         };

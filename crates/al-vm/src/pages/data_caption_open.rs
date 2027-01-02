@@ -227,8 +227,7 @@ impl Session {
             return Some("the expression was not compiled".into());
         };
         let object = st.borrow().object as usize;
-        self.engine()
-            .caption_open_risk(self.runs_a_test_method(), object, routine)
+        self.engine().caption_open_risk(object, routine)
     }
 
     /// A call of the test on the control at index `control` of page `st` after the open of a measured cell (`OPENED_END`): a

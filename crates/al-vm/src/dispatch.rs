@@ -669,6 +669,7 @@ impl Session {
         let Some(subs) = engine.events.raised_to(in_a_test, object, event) else {
             return Ok(Vec::new());
         };
+        self.raised_in_test_method |= in_a_test && !engine.events.called_in_a_test(object, event).is_empty();
         let mut targets = Vec::new();
         for s in subs {
             if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {

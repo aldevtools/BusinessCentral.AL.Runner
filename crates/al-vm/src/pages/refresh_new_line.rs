@@ -629,7 +629,8 @@ impl Session {
                 "a function control in a shown group of a list on its new-row line, at the refresh after CurrPage.Update in a control's OnValidate that changed a single-value filter on a page that does not declare OnAfterGetRecord (BC runs it there; this refresh does not)",
             );
         }
-        self.show_new_line_of_empty_view(st, without_parts, false)?;
+        // The walk of `curr_record_trigger_leaves_nothing` let OnAfterGetCurrRecord through.
+        self.run_walked_code(|s| s.show_new_line_of_empty_view(st, without_parts, false))?;
         // BC evaluates a function control's group after each OnAfterGetCurrRecord run (corpus pull request 1593,
         // NewLineFilterRefreshWithoutGetRecord.al:2756 `Fn C;Curr C//;Fn C;Fn C;Curr C//;Fn C;`), so a trigger that shows the
         // group makes BC run the control, and this refresh runs none.
@@ -714,13 +715,12 @@ impl Session {
             .map(|(_, r)| *r)
             .collect();
         let ext = page.ext_triggers.iter().any(|(n, _, _)| n == "onaftergetcurrrecord");
-        let in_a_test = self.runs_a_test_method();
         matches!(own.as_slice(), [routine]
             if !ext
                 && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
-                && engine.lasting_effect(in_a_test, object, *routine).is_none()
-                && engine.caption_checked_write(in_a_test, object, *routine).is_none()
-                && engine.walked_dialog(in_a_test, object, *routine).is_none())
+                && engine.lasting_effect(object, *routine).is_none()
+                && engine.caption_checked_write(object, *routine).is_none()
+                && engine.walked_dialog(object, *routine).is_none())
     }
 
     /// Every function control of the page (an expression control whose routine calls something, `call_free_routine`) is the

@@ -4,9 +4,11 @@
 //! not measured at all (al-runner issue 12997).
 //!
 //! They stand apart. `Registry::subscribers` and every index made of it leave them out, and `Registry::missing` lists them as
-//! not measured, so code that does not ask this module sees an event that refuses. Who asks: the raise
-//! (`Session::event_targets`), the checks of the code a raise runs (`Registry::subscribers_now`, `Session::frame_subscriptions`),
-//! and al-testrun's reach of a test (`Registry::served_in_a_test`).
+//! not measured, so code that does not ask this module sees an event that refuses. A static walk never asks: the event may not
+//! be raised. Code that runs because a walk let it through refuses at the raise (`Session::run_walked_code`). Who asks: the
+//! raise (`Session::event_targets`), the checks of the code a raise runs (`Registry::subscribers_now`,
+//! `Session::frame_subscriptions`), al-testrun's checks after a test that made such a raise (`Session::raised_in_test_method`,
+//! `Registry::served_in_a_test`) and test selection (`Registry::every_subscriber`).
 
 use super::{Missing, Registry, Subscriber};
 use crate::Session;
@@ -74,7 +76,18 @@ impl Registry {
 impl Session {
     /// Runs `call`, the call of a `[Test]` method (al-testrun `data_driven.rs`). Nothing else sets the state.
     pub fn calling_test_method<T>(&mut self, call: impl FnOnce(&mut Self) -> T) -> T {
-        let before = std::mem::replace(&mut self.in_test_method, true);
+        self.raised_in_test_method = false;
+        self.with_in_test_method(true, call)
+    }
+
+    /// Runs `call`, code that only a static walk checked (`effects.rs`). The walk does not know the subscribers served during
+    /// a test method only, so an event that has one refuses here: what the subscriber does was not checked.
+    pub(crate) fn run_walked_code<T>(&mut self, call: impl FnOnce(&mut Self) -> T) -> T {
+        self.with_in_test_method(false, call)
+    }
+
+    fn with_in_test_method<T>(&mut self, value: bool, call: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.in_test_method, value);
         let result = call(self);
         self.in_test_method = before;
         result
