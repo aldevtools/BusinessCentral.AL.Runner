@@ -137,11 +137,18 @@ fn a_switch_is_lifted_where_both_decoders_answer_the_same() {
         s.pos.set(pos);
         clear_hits();
         (
-            s.lift_switch_refusal(Signal::Unsupported("switch".into())).is_ok(),
+            s.lift_switch_refusal(Signal::Unsupported("switch".into()), true)
+                .is_ok(),
             mark(),
         )
     };
     let kept = TextReader::Of(Encoding::Utf8);
+    let into_code = on_blob(b"a\0", Encoding::Utf16, kept);
+    assert!(
+        into_code
+            .lift_switch_refusal(Signal::Unsupported("switch".into()), false)
+            .is_err()
+    );
     assert_eq!(lifted(b"ab", 2, Encoding::Utf16, kept), (true, true));
     assert_eq!(lifted(b"a\0", 0, Encoding::Utf16, kept), (true, true));
     assert_eq!(lifted(b"ab", 1, Encoding::Utf16, kept), (false, false));

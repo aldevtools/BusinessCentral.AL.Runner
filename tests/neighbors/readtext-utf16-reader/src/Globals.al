@@ -109,6 +109,34 @@ codeunit 78623 "KD Global Tests"
     end;
 
     [Test]
+    procedure Main_SwitchedReadTextIntoCode()
+    var
+        InS: InStream;
+        C: Code[20];
+    begin
+        Save();
+        Same('101 769 120 ', Read(InS, false));
+        Open(InS, true);
+        InS.ReadText(C);
+        Same('52325 30849 ', Codes(C));
+        Open(InS, true);
+        InS.ReadText(C);
+        Same('52325 30849 ', Codes(C));
+    end;
+
+    [Test]
+    procedure Main_FirstReadTextIntoCode()
+    var
+        InS: InStream;
+        C: Code[20];
+    begin
+        Save();
+        Open(InS, false);
+        InS.ReadText(C);
+        Same('52325 30849 ', Read(InS, true));
+    end;
+
+    [Test]
     procedure Main_LocalOfATrigger()
     var
         Runs: Codeunit "KD Store";
@@ -171,14 +199,19 @@ codeunit 78623 "KD Global Tests"
     var
         Res: Text;
     begin
+        Open(InS, Utf16);
+        InS.ReadText(Res);
+        exit(Codes(Res));
+    end;
+
+    local procedure Open(var InS: InStream; Utf16: Boolean)
+    begin
         Blob.Get(1);
         Blob.CalcFields(Data);
         if Utf16 then
             Blob.Data.CreateInStream(InS, TextEncoding::UTF16)
         else
             Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
-        InS.ReadText(Res);
-        exit(Codes(Res));
     end;
 
     local procedure Codes(T: Text): Text

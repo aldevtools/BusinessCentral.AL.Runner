@@ -99,10 +99,11 @@ impl InState {
 
     /// Where no decoder is kept for a `ReadText` after a switch and both give the same answer (the end of data, or one ASCII
     /// character as UTF-16), the switch refusal is lifted: the measured chains hold such reads. Only a read that would be
-    /// refused is marked.
-    pub(crate) fn lift_switch_refusal(&self, refusal: Signal) -> Result<(), Signal> {
+    /// refused is marked. `call_measured` is that of [`InState::read_text_as`].
+    pub(crate) fn lift_switch_refusal(&self, refusal: Signal, call_measured: bool) -> Result<(), Signal> {
         let pos = self.pos.get();
-        let same_answer = self.switched_from().is_some()
+        let same_answer = call_measured
+            && self.switched_from().is_some()
             && self.followed()
             && (self.same_text() || (pos > 0 && self.with_data(|d| pos == d.len())));
         if !same_answer {

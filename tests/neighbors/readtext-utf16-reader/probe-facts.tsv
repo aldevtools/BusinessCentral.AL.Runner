@@ -61,3 +61,4 @@ earlier stream moved after its read	no	corpus-pr3271:"LT ISR Tests"/PositionAfte
 earlier stream moved after its read	yes	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
 switched Read into Text, bytes under the kept decoder	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 switched Read into Text, bytes under the kept decoder	no UTF8	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+read method	ReadText into Code	NOT MEASURED InStream.ReadText into a Code variable, as the first or the switched read
