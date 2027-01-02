@@ -1,0 +1,7 @@
+# key	entry
+NB Tests::Served_ReadHost_Fewer	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_ReadHost_None	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_ReadHost_NoneThenTwo	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_Linked_Fewer	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_Linked_Many	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
+NB Tests::Served_Bare_Lookup	ASSUMED part-refill-rows-after-host-validate corpus PRs 3349 and 3355
