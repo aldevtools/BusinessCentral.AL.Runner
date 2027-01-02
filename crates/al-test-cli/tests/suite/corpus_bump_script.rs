@@ -784,7 +784,7 @@ fn the_bump_adds_lines_only_for_cases_the_base_oracle_lacks() {
 }
 
 /// ADR-081 decision 1: the bump runs the awaiting check (`al-test-cli --awaiting-assumptions`) before the list passes,
-/// so their pass-loss tables know the assumptions the new pin contradicts. With `CORPUS_BUMP_LISTS=0` the script does
+/// because a removal it applies can change what they record. With `CORPUS_BUMP_LISTS=0` the script does
 /// not run it: the bot runs it once and keeps its log (a manual REMOVE verdict must not abort the bot before its
 /// report, and an automatic removal's `applied:` paths must reach the bot's commit check). A nonzero answer of that
 /// check does not stop the bump.
@@ -821,12 +821,14 @@ fn the_bump_reports_the_old_pin_first_and_prints_the_pass_loss_and_pending_lists
     assert!(report < at("[ \"$dry\" = 1 ] || old_pin_report\n  python3 -I \"$here/corpus_bump_pr.py\""));
     assert!(at("old_pin_report\ngit -C \"$corpus\" checkout -q \"$sha\"") > report);
     assert!(
-        script.contains(r#"loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")"#)
-            && script.contains(r#"--baseline-diff "${loss[@]}""#)
+        script.contains(r#"loss=(--pass-loss-before "$before")"#) && script.contains(r#"--baseline-diff "${loss[@]}""#)
     );
-    assert!(at("pass loss: a pass the pin does not show wrong became failed") < at("TO DO before the pull request"));
+    // ADR-081 amendment 2, point 2: no flag exempts a lost pass, in the hand path and in the bot.
+    let bot = std::fs::read_to_string(root().join("tools/corpus_bump_bot.sh")).unwrap();
+    assert!(!script.contains("--pass-loss-awaiting") && !bot.contains("--pass-loss-awaiting"));
+    assert!(at("pass loss: a pass of the old pin became failed") < at("TO DO before the pull request"));
     // The same check of the hand-added list lines as the bot's commit gate (ADR-081 decision 1b).
-    let changes = at(r#"--list-changes HEAD "${loss[@]}""#);
+    let changes = at(r#"--list-changes HEAD --pass-loss-before "$before""#);
     assert!(at("list_pass --prune-not-passing\n") < changes && changes < at("TO DO before the pull request"));
     assert!(script.contains("--awaiting-assumptions --update-awaiting-pending"));
     assert!(script.contains(r#"grep -E "^pending-serve " "$pending_file""#));

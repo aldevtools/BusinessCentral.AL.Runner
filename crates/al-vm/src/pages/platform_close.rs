@@ -17,14 +17,13 @@ use al_ir::PageType::{
 
 /// The argument of a close trigger asked with `action`.
 pub(in crate::pages) fn action_value(action: &str) -> Value {
-    let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-        .iter()
-        .map(|m| m.to_string())
-        .collect();
-    let ordinal = al_builtins::value::ACTION_MEMBERS
-        .iter()
-        .position(|m| *m == action)
-        .unwrap_or(0) as i32;
+    use al_builtins::{sysenum::CLOSE_ACTION_MEMBERS, value::ACTION_MEMBERS};
+    let named: &[&str] = match action {
+        "Preview" | "Print" => &CLOSE_ACTION_MEMBERS,
+        _ => &ACTION_MEMBERS,
+    };
+    let members: std::sync::Arc<[String]> = named.iter().map(|m| m.to_string()).collect();
+    let ordinal = named.iter().position(|m| *m == action).unwrap_or(0) as i32;
     Value::Option(ordinal, members)
 }
 
@@ -527,6 +526,12 @@ impl Session {
             // (`left_open_veto` sets it at the second veto).
             assume(Assumption::RpextRequestPageSteps);
             self.replace_last_error(veto_error());
+        } else if via_action && own && self.is_request_page(st) && self.has_source(st) {
+            // The OK or Cancel of a request page with a source table, also when the platform's Cancel then closes the page
+            // (corpus PR 3247, `RQS Last Error Tests`: false, then true). The mark goes with the error to its readers.
+            let mut e = veto_error();
+            e.read_hits = e.read_hits.with(Assumption::RequestPageSourceTable);
+            self.replace_last_error(e);
         }
     }
 

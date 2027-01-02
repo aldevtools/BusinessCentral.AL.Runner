@@ -213,7 +213,7 @@ impl Session {
         if other_table_trigger {
             return self.frames_miss(top, tries);
         }
-        let subscribed = self.engine.events.subscriptions_of(o, f.routine);
+        let subscribed = self.frame_subscriptions(top);
         let integration_subscriber = !routine.is_trigger
             && top >= 1
             && matches!(subscribed.as_slice(), [(p, _)] if self.frames[top - 1] == *p

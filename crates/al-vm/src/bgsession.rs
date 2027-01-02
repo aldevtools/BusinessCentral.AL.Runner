@@ -24,10 +24,10 @@
 //! al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/Y30StartSessionIsolDisabled.al).
 
 use super::*;
-use crate::started_open::Opened;
+use crate::started_open::{Opened, StartForm};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
-use al_builtins::native::unpinned_error_for;
+use al_builtins::native::{ChainEnd, RaisedBy, unpinned_error_for};
 use al_builtins::record_op::RecordOp;
 
 /// A kind of write in a session `StartSession` started.
@@ -101,12 +101,20 @@ const MAX_SESSION_DEPTH: u32 = 13;
 const TOO_DEEP_CODE: &str = "19@1439";
 
 /// The error of a StartSession statement whose session did not open its company because a chain got too deep: that it raises is
-/// measured, its text is not (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen).
-const DID_NOT_OPEN: &str = "started-session-statement-did-not-open";
+/// measured (corpus-pr2924:"LT SCH Tests"/StartSession_StatementOnOpen_Thirteen). Its text and code are where the cells catch it
+/// only: `Session::caught_not_opened` puts them in.
+fn did_not_open() -> Signal {
+    Signal::Error(Box::new(AlError {
+        raised_by: ended_chain(ChainEnd::NotOpened),
+        ..unpinned_error_for("started-session-statement-did-not-open")
+    }))
+}
 
-/// Whether `e` is the end of a chain that got too deep, as a StartSession statement raises it in each session of the chain.
-pub(crate) fn ends_chain(e: &AlError) -> bool {
-    e.code == TOO_DEEP_CODE || e.message == unpinned_error_for(DID_NOT_OPEN).message
+fn ended_chain(end: ChainEnd) -> RaisedBy {
+    RaisedBy {
+        chain_end: Some(end),
+        ..Default::default()
+    }
 }
 
 /// Where the running session is in the chain of sessions that started each other.
@@ -135,6 +143,7 @@ pub(crate) struct Parked {
     tx: TxState,
     tx_model: TxModel,
     in_test_codeunit: bool,
+    in_test_method: bool,
     test_object: Option<usize>,
     hub_disabled: bool,
     isolation_from_hub: bool,
@@ -146,7 +155,8 @@ pub(crate) struct Parked {
     /// ([`Session::started_host_value`]).
     work_date: Option<i32>,
     language: crate::session_language::ParkedLanguage,
-    application_areas: String,
+    /// `Session::application_areas` and `Session::login_areas`.
+    areas: (String, Option<crate::login_areas::LoginAreas>),
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
@@ -182,7 +192,6 @@ impl Session {
     pub(crate) fn start_background_session(
         &mut self,
         codeunit: i32,
-        company: Option<String>,
         record: Option<Value>,
         timeout_ms: Option<i64>,
     ) -> Result<i32, Signal> {
@@ -193,6 +202,7 @@ impl Session {
         };
         let value_used = self.ret_used;
         self.started_open.unopened = None;
+        self.started_open.open_error = None;
         // A company-open subscriber of a started session starts one: LT COS Tests, cells NONE.SESSION (`started_open.rs`).
         let from_open = self.background_session && self.opening_company;
         // Its codeunit does: corpus-pr2924:"LT SCH Tests", the ChainOfOnRun cells.
@@ -203,9 +213,6 @@ impl Session {
         let plain_call = record.is_none() && timeout_ms.is_none();
         if from_codeunit && !plain_call {
             return refuse("a record or a Timeout handed over by the codeunit of a started session");
-        }
-        if company.as_deref().is_some_and(|c| c != &*self.cx.company) {
-            return refuse("a session in another company");
         }
         const HELD: &str = "a start while the starting session holds an uncommitted write or a lock";
         let mut held = None;
@@ -281,6 +288,7 @@ impl Session {
         let id = self.next_background_session_id();
         let first = self.first_session_id();
         let starter_step_open = self.sequence_step_open();
+        let in_test_method = self.ui_state.scope.is_some();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
         let starter_chain = self.started_open.chain;
@@ -296,11 +304,18 @@ impl Session {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
         // A failed open of a statement call is measured for the end of a chain: in a company-open subscriber, where it goes up
         // the chain, and in the test itself, which gets the error.
-        let chain_end_measured = from_open || !starter_in_background;
-        let opened = self.run_started_open(value_used, chain_end_measured);
+        // Any other error is measured for the test's own statement only.
+        let form = match (value_used, starter_in_background) {
+            (true, _) => StartForm::Function,
+            (false, false) if in_test_method => StartForm::OfTest,
+            (false, true) if !from_open => StartForm::OfCodeunit,
+            (false, _) => StartForm::ChainEndOnly,
+        };
+        let opened = self.run_started_open(form);
+        self.started_codeunit_language();
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
-        let unserved = opened == Opened::NotServed && starter_in_background;
+        let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
@@ -320,7 +335,8 @@ impl Session {
             false => self.codeunit_run(ids::CODEUNIT_RUN_3, None, &args, true),
         };
         // The session's time is what it waited (Sleep) and the clock steps of its reads: its code takes no time.
-        let reached_timeout = timeout_ms.is_some_and(|t| self.waited_ms - started_at >= t);
+        // A Timeout of 0 or less does not stop a session that ends by itself; one that waits is refused below.
+        let reached_timeout = timeout_ms.is_some_and(|t| t > 0 && self.waited_ms - started_at >= t);
         let failed = !matches!(ran, Ok(Value::Boolean(true)));
         if failed && self.writes_pending() {
             self.rollback_failed_run();
@@ -368,6 +384,7 @@ impl Session {
         self.tx.committed_row_version = committed_row_version;
         self.tx_model = parked.tx_model;
         self.in_test_codeunit = parked.in_test_codeunit;
+        self.test_method.runs = parked.in_test_method;
         self.test_object.restore(parked.test_object);
         self.hub_disabled = parked.hub_disabled;
         self.isolation_from_hub = parked.isolation_from_hub;
@@ -380,10 +397,13 @@ impl Session {
             al_builtins::assumptions::Assumption::StartedSessionHostValues,
         );
         if self.started_with_client() {
-            self.application_areas = parked.application_areas;
+            (self.application_areas, self.login_areas) = parked.areas;
         }
         if unserved {
-            return refuse("a session inside a chain of started sessions whose company open is not served");
+            return refuse(match self.works_elsewhere() {
+                true => "a session in another company whose company open is not served",
+                false => "a session inside a chain of started sessions whose company open is not served",
+            });
         }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);
@@ -391,18 +411,10 @@ impl Session {
         if from_codeunit && !matches!(ran, Ok(Value::Boolean(true)) | Err(Signal::Unsupported(_))) {
             return refuse("a session that the codeunit of a started session starts and that fails");
         }
-        // The statement form raises; the caller writes the id of the session first (`unopened_session_id`).
-        if self.started_open.failed {
-            self.background_notes = starter_notes;
-            return match value_used {
-                true => Ok(id),
-                false => Err(Signal::Error(Box::new(unpinned_error_for(DID_NOT_OPEN)))),
-            };
-        }
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
-        // is not modelled. A session that ends before its Timeout is not stopped (not measured: the probe's session
-        // outlives its Timeout).
+        // is not modelled. A session that ends before its Timeout is not stopped
+        // (the cases of assumption `StartSessionTimeoutNotReached`).
         if reached_timeout && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse("a session that still runs at its Timeout (it would run alongside the starting session)");
         }
@@ -411,8 +423,24 @@ impl Session {
         if self.slept_in_test != slept_before && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse("a session that waits with Sleep (it would run alongside the starting session)");
         }
+        // Also of a session that did not open its company (corpus-pr3254:"LT STO Tests"): its codeunit ran no step, so neither
+        // refusal above is about it.
         if timeout_ms.is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartSessionTimeoutNotReached);
+            assume(Assumption::StartSessionTimeoutNotReached);
+        }
+        // The statement form raises; the caller writes the id of the session first (`unopened_session_id`).
+        if self.started_open.failed {
+            self.background_notes = starter_notes;
+            return match value_used {
+                true => Ok(id),
+                false => {
+                    // No cell hands a record or a Timeout to a session that a chain end keeps from opening.
+                    if !plain_call {
+                        self.started_open.open_error.take_if(|e| e.of_chain);
+                    }
+                    Err(did_not_open())
+                }
+            };
         }
         let end = match ran {
             Ok(Value::Boolean(true)) => Ok(id),
@@ -448,6 +476,7 @@ impl Session {
                 "Excessive recursive session creation detected, original session ID: {first}, current session ID: {id}.\r\n\r\nThis can occur, for example, if a session creates a new session inside the 'OnBeforeCompanyOpen' trigger."
             ),
             code: TOO_DEEP_CODE.into(),
+            raised_by: ended_chain(ChainEnd::TooDeep),
             ..Default::default()
         };
         if !value_used {
@@ -474,6 +503,7 @@ impl Session {
             tx: std::mem::replace(&mut self.tx, tx),
             tx_model: std::mem::take(&mut self.tx_model),
             in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
+            in_test_method: std::mem::replace(&mut self.test_method.runs, false),
             test_object: self.test_object.park(),
             hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
             isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
@@ -482,9 +512,9 @@ impl Session {
             opening_company: std::mem::replace(&mut self.opening_company, false),
             work_date: self.work_date,
             language: self.language_enter_worker(),
-            application_areas: match self.started_with_client() {
-                true => std::mem::take(&mut self.application_areas),
-                false => self.application_areas.clone(),
+            areas: match self.started_with_client() {
+                true => (std::mem::take(&mut self.application_areas), self.login_areas.take()),
+                false => Default::default(),
             },
         }
     }
@@ -495,9 +525,9 @@ impl Session {
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
-    /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
-    /// argument). A number NumberSequence.Next took stays taken
+    /// nested `Codeunit.Run` that commits or fails. Served for a plain Record handed over and an error of the kinds below
+    /// (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only argument; with a
+    /// Timeout, for that `Error` alone). A number NumberSequence.Next took stays taken
     /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
     /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
     /// writes before it) keeps main's answer.
@@ -509,6 +539,10 @@ impl Session {
         plain_record: bool,
         no_record: bool,
     ) -> bool {
+        // An error of a session in another company is not measured (`started_elsewhere.rs`).
+        if self.works_elsewhere() {
+            return false;
+        }
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
@@ -534,10 +568,14 @@ impl Session {
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
-        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
+        // With a Timeout, BC measured `Error` with a literal, without and with a Record (the RunFails cases of assumption
+        // `StartSessionTimeoutNotReached`).
+        let with_timeout = timeout_ms.is_some();
+        let measured_call = !with_timeout || (!uncatchable && e.bare_literal);
+        let shape = measured_call && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        // Without a Record, the `Error` cells were read on fewer majors than the rest.
-        let majors = if no_record && !uncatchable {
+        // Without a Record or with a Timeout, the `Error` cells were read on fewer majors than the rest.
+        let majors = if with_timeout || no_record && !uncatchable {
             al_version::failed_session_no_record_error_measured(target)
         } else {
             al_version::failed_session_rollback_measured(target)
@@ -754,7 +792,7 @@ impl Session {
 
     /// Whether a session `StartSession` starts here has host values of its own as the cells measured them
     /// (corpus-pr2924:"LT SHV Tests"): the starting session has a client. Without one, main's answer: `ApplicationArea` is the
-    /// starter's, the other four are refused.
+    /// starter's, the other four are refused. The worker of a page background task in such a session gets the same answers.
     pub(crate) fn started_with_client(&self) -> bool {
         !self.ui_state.clientless
     }

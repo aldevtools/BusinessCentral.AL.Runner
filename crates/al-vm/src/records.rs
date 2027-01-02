@@ -50,6 +50,7 @@ mod followed_target;
 mod insert_buffer;
 mod lookup_walk;
 mod measured_setfilter;
+pub(crate) mod member_filter_text;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;
 mod option_filter_error;
@@ -112,6 +113,7 @@ mod guarded_run_body;
 pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
+mod get_miss_language;
 mod locking_reads;
 mod lone_range_filter;
 pub(crate) use locking_reads::{ForUpdateRead, LockingReadNote, StaleWrite};
@@ -616,13 +618,24 @@ impl Session {
     }
 
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
-    /// pinned refuses.
+    /// pinned refuses. For an English sentence ([`Session::note_english_record_error`]).
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
         self.identification_of(t, fields, &t.keys[0])
     }
 
     /// [`Self::identification`] over the fields `named`.
     pub(crate) fn identification_of(&self, t: &TableDef, fields: &[Value], named: &[usize]) -> Result<String, Signal> {
+        self.note_english_record_error()?;
+        self.identification_text(t, fields, named)
+    }
+
+    /// [`Self::identification_of`] for a sentence whose language the caller answers for.
+    pub(crate) fn identification_text(
+        &self,
+        t: &TableDef,
+        fields: &[Value],
+        named: &[usize],
+    ) -> Result<String, Signal> {
         let mut parts = Vec::new();
         for &i in named {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
@@ -774,6 +787,15 @@ impl Session {
     /// Message texts: docs/probes-needed.md (the corpus pins 'already exists'
     /// and 'does not exist' fragments only).
     fn fail(&mut self, t: &TableDef, fields: &[Value], exists: bool) -> Result<Value, Signal> {
+        let failed = self.fail_in_english(t, fields, exists);
+        if matches!(failed, Err(Signal::Error(_))) {
+            self.note_english_record_error()?;
+        }
+        failed
+    }
+
+    /// [`Self::fail`] for a caller that answers for the language of the sentence (`records/get_miss_language.rs`).
+    fn fail_in_english(&mut self, t: &TableDef, fields: &[Value], exists: bool) -> Result<Value, Signal> {
         // Code reads rows (setup records, mostly) that installing a dependency app and
         // initialising a company create. Where the install baseline could not create them
         // (ADR-013 decision 5), a missing row there is not BC's answer, whoever asks (a dependency
@@ -793,7 +815,7 @@ impl Session {
         if self.ret_used {
             return Ok(Value::Boolean(false));
         }
-        let identification = self.identification(t, fields)?;
+        let identification = self.identification_text(t, fields, &t.keys[0])?;
         let (message, code) = if exists {
             (
                 format!(
@@ -1281,13 +1303,10 @@ impl Session {
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
         let pk = Self::sql_key(rec, t, &row);
-        let company = if self.is_company_table(t) && !rec.borrow().temporary {
-            let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
-            self.before_company_row_delete(&name, run)?;
-            Some(name)
-        } else {
-            None
-        };
+        let of_a_company = self.is_company_row(t, rec.borrow().temporary);
+        if of_a_company {
+            self.before_company_row_delete(&row)?;
+        }
         // The Media fields of the stored row: the Delete of the last row that holds a media removes it from Tenant Media
         // (corpus:"Test Media Png Import"/Media_Replace_WhileAnotherRowSharesTheMedia). The Delete removes the Tenant Media
         // rows of the items still in a MediaSet; an item removed from the set earlier keeps its row
@@ -1300,8 +1319,8 @@ impl Session {
                 self.writes.delete();
                 self.note_write(rec, t, crate::state::TxWriteKind::Delete, &pk, before, None);
                 self.media_after_delete(&cx, t, held, set_rule)?;
-                if let Some(name) = company {
-                    self.after_company_row_delete(&name);
+                if of_a_company {
+                    self.after_company_row_delete(&row);
                 }
                 // The platform deletes the user's User Property row with the User, after the
                 // OnBeforeDelete subscribers and before the OnAfterDelete ones
@@ -2006,6 +2025,10 @@ impl Session {
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
         for &pos in positions {
+            // CalcFields leaves the value the row's read, not the one this variable saved (`blob_compare`).
+            if let Value::Blob(b) = &mut rec.borrow_mut().fields[pos] {
+                b.set_saved(false);
+            }
             let buf = match rec.borrow().fields[pos].clone() {
                 Value::Blob(buf) => buf,
                 // A platform row's column no corpus test pins: its own reason.
@@ -2083,28 +2106,32 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, saved, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone())
+            let (bytes, (pending, replaced_longer), saved, (inserted, call_stack_text)) = match stored
+                .as_ref()
+                .map(|row| row[pos].clone())
             {
-                _ if in_hand == InHand::ReadsKept => (blob_in_hand::kept(&buf.borrow()), None, None, (false, false)),
+                _ if in_hand == InHand::ReadsKept => {
+                    (blob_in_hand::kept(&buf.borrow()), (None, None), None, (false, false))
+                }
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, None, (false, false))
+                    (Vec::new(), (None, None), None, (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     let marks = (src.inserted, src.call_stack_text);
                     (
                         src.bytes.clone(),
-                        src.render_pending.clone(),
+                        (src.render_pending.clone(), src.replaced_longer),
                         src.saved_output.clone(),
                         marks,
                     )
                 }
-                _ => (Vec::new(), None, None, (false, false)),
+                _ => (Vec::new(), (None, None), None, (false, false)),
             };
             let mut b = buf.borrow_mut();
             (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
@@ -2120,6 +2147,7 @@ impl Session {
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
+            b.replaced_longer = replaced_longer;
             b.saved_output = saved;
             b.loaded = true;
             b.refetch = false;
@@ -2129,12 +2157,15 @@ impl Session {
         Ok(())
     }
 
-    /// A save makes the Blobs of the buffer what is stored: none counts as written any more.
+    /// A successful Insert or Modify makes the Blobs of the buffer what is stored: none counts as written any more, and the
+    /// loaded ones show this variable's saved state (`BlobRef::saved`).
     fn clear_blob_written(rec: &Rec) {
-        for v in &rec.borrow().fields {
-            if let Value::Blob(b) = v {
-                al_builtins::stream_live_view::look_at_left(&b.borrow());
-                let mut b = b.borrow_mut();
+        for v in &mut rec.borrow_mut().fields {
+            if let Value::Blob(slot) = v {
+                al_builtins::stream_live_view::look_at_left(&slot.borrow());
+                let loaded = slot.borrow().loaded;
+                slot.set_saved(loaded);
+                let mut b = slot.borrow_mut();
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;
@@ -2468,7 +2499,7 @@ impl Session {
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
-        if !reads_table_metadata(method) && !handed_back::op_leaves_unread(method, rec, args) {
+        if !reads_table_metadata(method) && !self.op_leaves_unread(method, rec, args) {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {

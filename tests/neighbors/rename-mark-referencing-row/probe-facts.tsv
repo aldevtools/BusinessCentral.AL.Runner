@@ -1,3 +1,0 @@
-# axis	value	cell
-ValidateTableRelation	true	corpus:"Test Rename Propagation"/Record_Rename_ValidatedRelation_PropagatesToReferencingRecords
-ValidateTableRelation	false	corpus:"Test Rename Propagation"/Record_Rename_UnvalidatedRelation_DoesNotPropagate

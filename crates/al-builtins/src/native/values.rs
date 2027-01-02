@@ -108,7 +108,7 @@ fn not_of_variant_type(c: &dyn Ctx, function: &str, class: &str, content: Option
                     | Duration(_)
                     | Text(_)
                     | Code(_)
-                    | TextConst(_, TextConstFrom::Label)
+                    | TextConst(_, TextConstFrom::Label | TextConstFrom::WasText(_))
                     | Boolean(_)
                     | Guid(_)
                     | DateFormula(_)
@@ -495,7 +495,10 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
 }
 
 pub(super) fn is(receiver: Option<&mut Value>, kind: &str) -> Result<Value, Signal> {
-    Ok(Value::Boolean(receiver.is_some_and(|v| v.is(kind))))
+    Ok(Value::Boolean(receiver.is_some_and(|v| {
+        crate::conv::text_constant::kind_tested(v, kind);
+        v.is(kind)
+    })))
 }
 
 /// The kind of a value for a refusal reason: the variant name, never its contents.

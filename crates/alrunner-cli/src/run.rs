@@ -1447,7 +1447,6 @@ fn test_inner(
     }
     laps.lap(Part::TestData);
     let license = run_license(a, warm.as_deref_mut(), &dependencies, &chosen, floor_versions, &country)?;
-    let emit_version = run_emit_version(a, warm.as_deref_mut(), &dependencies);
     laps.lap(Part::License);
     // The resolver repeats a note on each round of the artifact feed; say each once.
     let mut seen = BTreeSet::new();
@@ -1703,7 +1702,8 @@ fn test_inner(
     let mut opts = RunOptions {
         run_seed,
         license: license.license.clone(),
-        emit_version,
+        emit_version: run_emit_version(a, warm.as_deref_mut(), &dependencies),
+        w1_database: dependencies.w1_database(),
         only: opts_only,
         lazy: std::iter::repeat_n(None, inputs.len())
             .chain(dependencies.lazy.iter().cloned())

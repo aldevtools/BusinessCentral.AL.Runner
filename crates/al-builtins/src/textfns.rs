@@ -8,6 +8,7 @@
 //!
 //! Entry points: `secret_or_text`, `native_for`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, raise, text_of, unsupported};
 use crate::signature::Signature;
@@ -589,11 +590,97 @@ fn substring(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
     Ok(Value::Text(from_u16_length_pinned(&s[from..to])))
 }
 
+/// The number types a `Char` fill is measured for.
+fn is_number_fill(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Byte(_)
+            | Value::Decimal(_)
+            | Value::Duration(_)
+            | Value::Option(..)
+    )
+}
+
+/// The fill of `PadLeft` and `PadRight` as text; empty when it is not a fill the caller serves. The parameter is a `Char`: a
+/// number passed there converts into it as in an assignment (`conv::convert_cell`), before the width is looked at
+/// (corpus-pr2846:"TXT Integer As Char Tests"/Pad_IssueRepro, Pad_ByteVar255, PadLeft_OutOfRange65536,
+/// Pad_OutOfRangeNegativeWidth; half of a surrogate pair, Pad_Surrogate55296, stays refused: no `Txt` holds it).
+fn pad_fill(v: &Value) -> Result<crate::text::Txt, Signal> {
+    let converted = if is_number_fill(v) {
+        assume(Assumption::PadFillNumberAsChar);
+        crate::conv::convert_cell(v, &crate::value::RtType::Char).transpose()?
+    } else {
+        None
+    };
+    Ok(text_of(converted.as_ref().unwrap_or(v)).unwrap_or_default())
+}
+
+/// A Variant passed as the fill converts as one passed to a by-value `Char` parameter, with that conversion's errors
+/// (corpus-pr2846:"TXT Integer As Char Tests"/Pad_VariantText12, Pad_VariantBooleanTrue, Pad_VariantErrorDecimalFraction,
+/// Pad_VariantErrorBigInteger3000000000). A Char and a Text or Code of one UTF-16 unit are the fill as they are
+/// (Pad_VariantChar65, Pad_VariantTextX); a kind no case measures goes on as it is, too.
+pub(crate) fn pad_fill_variant(v: Value) -> Result<Value, Signal> {
+    // A held Option field converts by its ordinal (corpus-pr2846:"TXT Integer As Char Tests"/Pad_FieldRefOption).
+    let v = crate::conv::option_field_variant::read(v, false);
+    let measured = match &v {
+        Value::Text(_) | Value::Code(_) => text_of(&v).is_none_or(|t| t.encode_utf16().count() != 1),
+        Value::Boolean(_) | Value::Enum(..) => true,
+        _ => is_number_fill(&v),
+    };
+    if !measured {
+        return Ok(v);
+    }
+    assume(Assumption::PadFillNumberAsChar);
+    let char_type = crate::value::RtType::Char;
+    // Texts the Variant-to-Char matrix has no cell for, measured for this fill only, as Text and as Code. Empty
+    // (Pad_VariantErrorTextEmpty, Pad_VariantErrorCodeEmpty). Digits up to 65535 go the matrix's way (Pad_VariantText65535,
+    // Pad_VariantCode65535); from 65536 to the end of Int32 they raise the cast of the Integer they hold
+    // (Pad_VariantErrorText65536, Pad_VariantErrorCode65536, Pad_VariantErrorText2147483647, Pad_VariantErrorCode2147483647);
+    // beyond Int32 they overflow, however long the text is (Pad_VariantErrorText2147483648, Pad_VariantErrorCode2147483648,
+    // corpus-pr3324:"TXT Integer As Char Tests"/Pad_VariantErrorTextFiftyDigits, Pad_VariantErrorCodeFiftyDigits). Leading
+    // zeros do not count (Pad_VariantTextLeadingZeros).
+    if let Some(t) = text_of(&v) {
+        const NO_CHAR: &str = "The expression Variant cannot be type-converted to a Char value.";
+        if t.is_empty() {
+            return raise(NO_CHAR, "TypeConversion:Format");
+        }
+        if t.bytes().all(|b| b.is_ascii_digit()) {
+            match t.parse::<i32>() {
+                Ok(n) if n > i32::from(u16::MAX) => return crate::ops::convert(Value::Integer(n), &char_type),
+                Ok(_) => {}
+                Err(_) => return raise(NO_CHAR, "TypeConversion:Overflow"),
+            }
+        }
+    }
+    crate::ops::convert(crate::conv::variant_into(v, &char_type)?, &char_type)
+}
+
+/// A `FieldRef`'s `Value`, `GetRangeMin` or `GetRangeMax` passed as the fill. A Text or Code value raises whatever it holds
+/// (corpus-pr2846:"TXT Integer As Char Tests"/Pad_FieldRefErrorTextX, Pad_FieldRefErrorText12, Pad_FieldRefErrorCodeEmpty,
+/// Pad_FieldRefRangeErrorText12); every other value converts as the same value held by a Variant does, where a number
+/// takes the errors of a plain number (Pad_FieldRefErrorDecimalFraction, Pad_FieldRefBooleanTrue, Pad_FieldRefEnum).
+pub(crate) fn pad_fill_field(v: Value) -> Result<Value, Signal> {
+    let v = crate::conv::option_field_variant::read(v, false);
+    let nav_type = match &v {
+        Value::Text(_) => "NavText",
+        Value::Code(_) => "NavCode",
+        v if is_number_fill(v) => return Ok(v.clone()),
+        _ => return pad_fill_variant(v),
+    };
+    assume(Assumption::PadFillNumberAsChar);
+    raise(
+        format!("Unable to convert from Microsoft.Dynamics.Nav.Runtime.{nav_type} to System.Char."),
+        "Conversion",
+    )
+}
+
 fn pad(r: &Option<&mut Value>, a: &[Value], left: bool) -> NResult {
     let s = recv_text(r)?;
     let width = int(a, 0)?;
     let fill = match a.get(1) {
-        Some(v) => text_of(v).unwrap_or_default(),
+        Some(v) => pad_fill(v)?,
         None => " ".to_string().into(),
     };
     let mut it = fill.chars();
