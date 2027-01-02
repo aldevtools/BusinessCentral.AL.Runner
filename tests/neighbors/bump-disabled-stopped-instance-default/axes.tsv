@@ -1,0 +1,4 @@
+# gate: al-testrun/src/runtime/chain_walk.rs, the count_whole call (the default order; main keeps its answer for the other value)
+single instance read before the stop	cells	new
+declared isolation of the stopped codeunit	cells	Disabled
+the stop	no-shape	al-runner refuses a step there, BC runs on
