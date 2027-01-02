@@ -93,9 +93,10 @@ impl Session {
     /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (corpus:"LT P105 RpClose Tests"/P105_RequestPage_Close); its
     /// code is not pinned here. These neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
     /// an open that closed in view mode, on a page in view mode; Invoke of View on a page in view mode; Enabled with the page on no
-    /// stored row (the new line, an empty list), not opened with OpenNew, or opened with OpenNew and off its new line; and either
-    /// call with the page on another row than its first, with a value typed and not saved, switched by its other action, or after
-    /// an earlier page that closed on another row than its first. Every other shape refuses.
+    /// stored row (the new line, an empty list), not opened with OpenNew, or opened with OpenNew and off its new line; and Enabled
+    /// with the page on another row than its first, with a value typed and not saved, switched by its other action, or after an
+    /// earlier page that closed on another row than its first. Invoke answers in those last four states too, but only after an earlier
+    /// page that closed in edit mode, on a page in edit or view mode that stands on a row. Every other shape refuses.
     fn bound_mode_action(&mut self, st: &St, edit: bool, earlier: EarlierOpen, m: PageMethod) -> Result<Value, Signal> {
         let mode = earlier.mode;
         let measured = earlier.test_close
