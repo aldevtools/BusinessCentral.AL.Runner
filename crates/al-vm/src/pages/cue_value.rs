@@ -110,6 +110,12 @@ fn wide_type_pinned(kind: &str, v: &Value) -> bool {
     }
 }
 
+/// Whether a Text in a cuegroup of the page kind `kind` was served before the probe, whatever the control shows
+/// (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead).
+fn text_was_served(kind: &str, wide: bool) -> bool {
+    kind == "list" && !wide || kind == "card" && wide
+}
+
 /// Where a control in a cuegroup stands.
 pub(super) struct CuePlace {
     /// The page kind of the pinned cells; `None` on another kind and in another part.
@@ -149,7 +155,7 @@ impl Session {
             _ => false,
         };
         let card = host.is_none() && matches!(page_type, Some(al_ir::PageType::Card));
-        let shows_row = self.has_source(st) && st.borrow().cursor != Cursor::None;
+        let shows_row = self.has_source(st) && st.borrow().cursor != Cursor::None && !self.cue_has_no_new_row(st);
         // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
         let kind = measured_kind(page_type.as_ref()).filter(|k| host.is_none() || *k == "cardpart" && host_card);
         CuePlace {
@@ -160,6 +166,17 @@ impl Session {
             role_center: matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter"),
             card,
         }
+    }
+
+    /// Whether the page of `st` stands on a new row that a cue does not read: BC shows none after OpenNew of a NavigatePage, a
+    /// StandardDialog and a ConfirmationDialog (corpus-pr3315:"TP Cue Place Tests"/NavigatePage_Plain_OpenNew and the tests of the other
+    /// two), and no test has New there.
+    fn cue_has_no_new_row(&self, st: &St) -> bool {
+        use al_ir::PageType as T;
+        let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
+        let s = st.borrow();
+        (s.mode == PageMode::New || s.draft)
+            && matches!(kind, Some(T::NavigatePage | T::StandardDialog | T::ConfirmationDialog))
     }
 
     /// The Value control `idx` shows when it sits inside a cuegroup and its value `v` reads otherwise than the control's own
@@ -254,15 +271,11 @@ impl Session {
                 "Value of a field control in a cuegroup on a page without a source table or without a row (not measured)",
             );
         }
-        let label =
-            self.has_source(st) && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
-        if !self.cue_value_in_pinned_place(st, idx, v, place, wide, label) {
+        if !(matches!(v, Value::Text(_)) && place.kind.is_some_and(|kind| text_was_served(kind, wide))) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Ok(match v {
             Value::Integer(_) => None,
-            // A label's caption does not come from the row (corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_5).
-            Value::Text(_) if label => None,
             Value::Option(n, _) | Value::Enum(_, n) => Some(Value::Text(n.to_string().into())),
             _ => Some(Value::Text("0".into())),
         })
@@ -285,7 +298,7 @@ impl Session {
             return false;
         };
         let text = matches!(v, Value::Text(_));
-        if text && !label && (kind == "list" && !wide || kind == "card" && wide) {
+        if text && !label && text_was_served(kind, wide) {
             return true;
         }
         (!wide || wide_type_pinned(kind, v)) && self.cue_source_pinned(st, idx, v, wide)

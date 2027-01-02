@@ -112,6 +112,32 @@ page 60119 "LT CUN List Plus"
         PlusOption: Option Alpha,Beta;
 }
 
+page 60120 "LT CUN Navigate"
+{
+    PageType = NavigatePage;
+    SourceTable = "LT CUN Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(NavOption; NavOption) { OptionCaption = 'Alpha,Beta'; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        NavOption := NavOption::Beta;
+    end;
+
+    var
+        NavOption: Option Alpha,Beta;
+}
+
 page 60101 "LT CUN Formats"
 {
     PageType = Card;
@@ -239,7 +265,7 @@ codeunit 60100 "LT CUN Tests"
         Assert.AreEqual('0', Pg.ListLabel.Value(), 'label on a list');
     end;
 
-    // The next three run on no cell: refused, as on main.
+    // The next four are refused, as on main.
     [Test]
     procedure NoSourceTable_ListWideOption()
     var
@@ -268,6 +294,16 @@ codeunit 60100 "LT CUN Tests"
         Pg.OpenView();
         Pg.Filter.SetFilter("No.", 'X');
         Assert.AreEqual('', Pg.PlusOption.Value(), 'variable without a row');
+    end;
+
+    [Test]
+    procedure Navigate_OpenNew_Variable()
+    var
+        Pg: TestPage "LT CUN Navigate";
+    begin
+        Initialize();
+        Pg.OpenNew();
+        Assert.AreEqual('0', Pg.NavOption.Value(), 'variable after OpenNew');
     end;
 
     [Test]
