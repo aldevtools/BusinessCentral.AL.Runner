@@ -1726,6 +1726,8 @@ impl Session {
             d.field_descending = s.field_descending;
             // The ReadIsolation passes too (corpus:"LT P92 ReadIsolation"/ReadIsolation_FromRecordAndToRecord).
             d.read_isolation = s.read_isolation;
+            let table = self.engine.tables[d.table as usize].as_ref();
+            let held_row = table.is_some_and(|t| Self::holds_same_free_read_row(t, &d, &s));
             let before =
                 self.replace_record_fields(dst, &mut d, s.fields.clone(), crate::records::WholeWriter::SetTable);
             // The row version comes over with the fields, and the read that gave it or write that gave it (FB5, GB5 and FB5t of corpus PR
@@ -1747,6 +1749,9 @@ impl Session {
             d.position = s.position.clone();
             self.set_table_key_mark(rec, &s, &mut d)?;
             d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
+            if let Some(f) = &mut d.free_read {
+                f.rewritten &= held_row;
+            }
             // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
             // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
             if d.marked_only != s.marked_only

@@ -251,24 +251,48 @@ impl Session {
     /// A Modify that changed nothing ran through `rec`: a later write through this buffer, or a copy of it, over a row another
     /// variable changed is accepted (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_*; Row_CopyModifySame_* and
     /// Row_RefModifySame_* raise, because there another buffer ran it). An Insert into a temporary table ends it (`rewritten`
-    /// false): the buffer writes again as the free read left it. A buffer whose fetch left fields out never has it, whatever
-    /// became of its load list since: BC leaves these fields unloaded after the unchanged Modify and the runner loaded them
-    /// there, so the two differ in later reads and writes (al-runner issue 12998).
+    /// false): the buffer writes again as the free read left it. Only a buffer [`Self::holds_row_read_in_full`] holds for gets it.
     pub(super) fn note_rewritten(rec: &Rec, rewritten: bool) {
         let mut r = rec.borrow_mut();
-        let whole = !r.load.partial;
+        let whole = Self::holds_row_read_in_full(&r);
         if let Some(f) = &mut r.free_read {
             f.rewritten = rewritten && whole;
         }
     }
 
+    /// Whether `r` holds a row that a read without a load list gave it. Not a buffer that read nothing or was cleared, and
+    /// not one a read with a load list filled, whatever became of that list since: BC leaves the fields it left out
+    /// unloaded after the unchanged Modify and the runner loaded them there, so the two differ in later reads and writes
+    /// (al-runner issue 12998).
+    fn holds_row_read_in_full(r: &al_builtins::value::RecordState) -> bool {
+        !r.load.partial
+            && r.load
+                .buffer
+                .as_ref()
+                .is_some_and(|b| !b.cleared && b.fetched.0.is_none())
+    }
+
     /// Whether `target` holds a row as a free read gave it, the same row as the source's or another one. TransferFields with the
     /// key into such a buffer hands the fact of [`Self::note_rewritten`] on. Into a buffer that holds no row it does not: the
-    /// write raises (corpus PR 3297, "LT UMM Unchanged Modify Tests" TransferRead_* and TransferFresh_*). A target with fields
-    /// left out, or a temporary one, has no cell and does not get it.
+    /// write raises (corpus PR 3297, "LT UMM Unchanged Modify Tests" TransferRead_* and TransferFresh_*). A target that is
+    /// not [`Self::holds_row_read_in_full`], or a temporary one, has no cell and does not get it.
     pub(crate) fn holds_free_read_row(t: &TableDef, target: &al_builtins::value::RecordState) -> bool {
         let version = crate::version_entry::row_version(t, &target.fields);
-        !target.temporary && !target.load.partial && target.free_read.is_some_and(|f| f.version == version)
+        !target.temporary
+            && Self::holds_row_read_in_full(target)
+            && target.free_read.is_some_and(|f| f.version == version)
+    }
+
+    /// Whether `target` holds the same row as `source`, as its own free read gave it. RecordRef.SetTable hands the fact of
+    /// [`Self::note_rewritten`] only into such a variable (corpus PR 3297, "LT UMM Unchanged Modify Tests", which sets the
+    /// RecordRef back into the variable that read the row). Into one that read nothing or another row no case is published.
+    pub(crate) fn holds_same_free_read_row(
+        t: &TableDef,
+        target: &al_builtins::value::RecordState,
+        source: &al_builtins::value::RecordState,
+    ) -> bool {
+        Self::holds_free_read_row(t, target)
+            && target.free_read.map(|f| f.version) == source.free_read.map(|f| f.version)
     }
 
     /// Whether the buffer of `rec` has the fact of [`Self::note_rewritten`], for a write this function makes accepted.

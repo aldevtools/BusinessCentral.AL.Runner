@@ -283,12 +283,41 @@ codeunit 50110 "SUM Tests"
     var
         B: Record "SUM Row";
         C: Record "SUM Row";
+        Ref: RecordRef;
     begin
         Seed();
         asserterror
         begin
             B.Get('K');
             case How of
+                // C takes the row of B with TransferFields and runs the unchanged Modify itself.
+                'tfnone':
+                    begin
+                        C.TransferFields(B);
+                        C.Modify();
+                    end;
+                'tfcleared':
+                    begin
+                        C.Get('K');
+                        Clear(C);
+                        C.TransferFields(B);
+                        C.Modify();
+                    end;
+                'tfsame':
+                    begin
+                        C.Get('K');
+                        C.TransferFields(B);
+                        C.Modify();
+                    end;
+                // SetTable into a variable that did not read the row.
+                'settablenone', 'settableother':
+                    begin
+                        if How = 'settableother' then
+                            C.Get('X');
+                        Ref.GetTable(B);
+                        Ref.Modify();
+                        Ref.SetTable(C);
+                    end;
                 'fresh':
                     begin
                         B.Modify();
@@ -860,6 +889,81 @@ codeunit 50110 "SUM Tests"
     procedure Partial_Same_N_Rename_Difference()
     begin
         Partial('same', 'var', 'rename', RC);
+    end;
+
+    // B reads the row whole, then again after SetLoadFields, and runs the unchanged Modify.
+    local procedure Refetch(Cleared: Boolean; Other: Text)
+    var
+        B: Record "SUM Row";
+    begin
+        Seed();
+        asserterror
+        begin
+            B.Get('K');
+            if Cleared then
+                Clear(B);
+            B.SetLoadFields(N);
+            B.Get('K');
+            B.Modify();
+            RunOther(Other);
+            RunWrite(B, 'modify');
+            Error(Stored());
+        end;
+        Expect(RC);
+    end;
+
+    [Test]
+    procedure Refetch_NChanged_Modify()
+    begin
+        Refetch(false, 'var');
+    end;
+
+    [Test]
+    procedure Refetch_MChanged_Modify()
+    begin
+        Refetch(false, 'varM');
+    end;
+
+    [Test]
+    procedure RefetchCleared_NChanged_Modify()
+    begin
+        Refetch(true, 'var');
+    end;
+
+    [Test]
+    procedure RefetchCleared_MChanged_Modify()
+    begin
+        Refetch(true, 'varM');
+    end;
+
+    [Test]
+    procedure TransferNoRowOwnSame_Modify()
+    begin
+        Moved('tfnone', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferClearedOwnSame_Modify()
+    begin
+        Moved('tfcleared', 'modify', RC);
+    end;
+
+    [Test]
+    procedure TransferSameOwnSame_Modify()
+    begin
+        Moved('tfsame', 'modify', 'N=11 M=1');
+    end;
+
+    [Test]
+    procedure SetTableNoRow_Modify()
+    begin
+        Moved('settablenone', 'modify', RC);
+    end;
+
+    [Test]
+    procedure SetTableOtherRow_Modify()
+    begin
+        Moved('settableother', 'modify', RC);
     end;
 
     // The subscriber of the unchanged Modify changes the row through another variable.

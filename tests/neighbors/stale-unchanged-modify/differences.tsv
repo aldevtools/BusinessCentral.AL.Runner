@@ -27,3 +27,4 @@ SUM Tests::Copy_Modify	ASSUMED stale-write-after-free-read,error-text-procedure-
 SUM Tests::Copy_Delete	ASSUMED stale-write-after-free-read,error-text-procedure-result (corpus PR 3297)
 SUM Tests::Copy_Rename	ASSUMED stale-write-after-free-read,error-text-procedure-result (corpus PR 3297)
 SUM Tests::Full_LoadList_Modify	ASSUMED stale-write-after-free-read,error-text-procedure-result (corpus PR 3297)
+SUM Tests::TransferSameOwnSame_Modify	ASSUMED stale-write-after-free-read,error-text-procedure-result (corpus PR 3297)
