@@ -24,3 +24,11 @@ direction	descending	NOT MEASURED listed in the probe header
 marks	present	NOT MEASURED listed in the probe header
 SetLoadFields	set	NOT MEASURED listed in the probe header
 SetAutoCalcFields	set	NOT MEASURED listed in the probe header
+route to the part	CurrPage	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+route to the part	page variable of a test method	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_LocalToPageVariableProc_FromTestMethod_CopyIsFresh
+ReadIsolation	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+ReadIsolation	set	NOT MEASURED listed in the probe header or not run
+route to the part	page variable of a page	NOT MEASURED listed in the probe header or not run
+caller	OpenView with GoToRecord	NOT MEASURED listed in the probe header or not run
+handed record	local record of a SetTableView run	NOT MEASURED listed in the probe header or not run
+caller	other page type or trigger	NOT MEASURED listed in the probe header or not run

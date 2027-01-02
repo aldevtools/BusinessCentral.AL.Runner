@@ -66,26 +66,34 @@ impl Session {
     /// al-runner issue 13037), each fact by equality. The copy has the view of a fresh record in every cell.
     /// - The callee is a procedure with one parameter and no attribute, called by name, of a ListPart page with
     ///   `SourceTableTemporary`.
-    /// - The caller is a procedure or a field's OnValidate trigger of a Card page, with no attribute, or a method of a
-    ///   test codeunit with `[Test]` alone.
+    /// - The caller is a procedure of a Card page, or its field's OnValidate trigger handing the page's `Rec`, with no
+    ///   attribute, reaching the part by `CurrPage`; or a method of a test codeunit with `[Test]` alone, handing a plain
+    ///   local to a page variable.
     /// - The record is of an application table (a plain local of the calling routine, or a page's own `Rec`); its filters are on one or two FlowFilters and at most one
     ///   other, on the field that is the whole primary key, in the view [`group0_declared_view`] names on the primary key, with no SetLoadFields or
-    ///   SetAutoCalcFields.
+    ///   SetAutoCalcFields and no ReadIsolation.
     pub(super) fn flow_filtered_page_call(&self, call: &ByValueCall, s: &RecordState, index: usize) -> bool {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let facts = &self.engine.object_facts;
         let table = objects[s.table as usize].table.as_ref();
         let field = |i: usize| table.and_then(|t| t.fields.get(i));
+        let page_rec = call.origin(index) == ArgOrigin::CallerPageRec;
+        let local = call.plain_local(index);
+        // A card reaches its own part by `CurrPage`; a test method a page variable.
         let caller_measured = self.frame_back(0).is_some_and(|(o, r, _)| match objects[o].kind {
             ObjKind::Page => {
-                (call.origin(index) == ArgOrigin::CallerPageRec || call.plain_local(index))
+                call.own_part
                     && facts[o].page_type_lower() == "card"
                     && r.attributes.is_empty()
-                    && (!r.is_trigger || page_trigger(r, "OnValidate", Some("field")))
+                    && if r.is_trigger {
+                        page_rec && page_trigger(r, "OnValidate", Some("field"))
+                    } else {
+                        page_rec || local
+                    }
             }
             ObjKind::Codeunit => {
-                call.plain_local(index) && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("Test"))
+                !call.own_part && local && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("Test"))
             }
             _ => false,
         });
@@ -106,10 +114,10 @@ impl Session {
             && self.application_table(s.table as usize)
             && s.unpinned_buffer.is_none()
             && s.key == 0
+            && s.read_isolation.assigned() == 0
             && s.load.list.request().is_none()
             && s.auto_calc.is_empty()
             && matches!(flow, 1 | 2)
-            && other.len() <= 1
             && other
                 .iter()
                 .all(|f| table.and_then(|t| t.keys.first()).is_some_and(|key| *key == [f.field]))

@@ -13,3 +13,5 @@ direction	cells	ascending
 marks	cells	none
 SetLoadFields	cells	none
 SetAutoCalcFields	cells	none
+route to the part	cells	CurrPage|page variable of a test method
+ReadIsolation	cells	none

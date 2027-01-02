@@ -381,7 +381,11 @@ macro_rules! session_fields {
                 // Set by `run_call` and taken by the callee's frame or cleared after the call: empty and false whenever no
                 // call runs.
                 next_call => |s: &Session| {
-                    s.next_call.origins.is_empty() && !s.next_call.receiver && s.next_call.own_records.is_empty()
+                    s.next_call.origins.is_empty()
+                        && !s.next_call.receiver
+                        && s.next_call.plain_locals.is_empty()
+                        && !s.next_call.own_part
+                        && s.next_call.own_records.is_empty()
                 },
                 xp_unlinked_passes => |s: &Session| s.xp_unlinked_passes.is_empty(),
                 xp_link_hidden => |s: &Session| s.xp_link_hidden.is_empty(),

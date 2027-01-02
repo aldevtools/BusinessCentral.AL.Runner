@@ -41,6 +41,12 @@ fn the_flowfiltered_hand_offs_no_cell_measures_keep_the_refusal() {
         ("FFP N Two Params", "TwoParameters_Refused"),
         ("FFP N Test Global", "GlobalFromATestMethod_Refused"),
         ("FFP N Other Filter", "FilterOffThePrimaryKey_Refused"),
+        ("FFP N Three Filters", "ThreeFlowFilters_Refused"),
+        ("FFP N Card Variable", "PageVariableOfACard_Refused"),
+        ("FFP N Attribute", "CardProcedureWithAnAttribute_Refused"),
+        ("FFP N Isolation", "ReadIsolation_Refused"),
+        ("FFP N OnValidate Local", "LocalFromOnValidate_Refused"),
+        ("FFP N Plain Codeunit", "PlainCodeunitProcedure_Refused"),
     ];
     for (codeunit, test) in neighbors {
         check(&run(SRC, codeunit), &[(test, VIEW_REFUSED, false)]);

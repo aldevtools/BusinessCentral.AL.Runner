@@ -254,6 +254,8 @@ pub(crate) struct ByValueCall<'a> {
     receiver: bool,
     /// The arguments that are a plain local Record variable of the calling routine (`CallSite::local_values`).
     plain_locals: Box<[u16]>,
+    /// `CallSite::own_part`.
+    own_part: bool,
 }
 
 /// What `exec/run.rs` `run_call` knows of the call it makes and the callee's frame asks, set in `Session::next_call` and taken
@@ -266,6 +268,8 @@ pub(crate) struct NextCall {
     pub(crate) receiver: bool,
     /// `CallSite::local_values`, for a caller of any object kind.
     pub(crate) plain_locals: Box<[u16]>,
+    /// `CallSite::own_part`.
+    pub(crate) own_part: bool,
     /// The `var` arguments that are the caller's own `Rec` (`Session::own_record_args`), for the callee's frame.
     pub(crate) own_records: Vec<(usize, crate::variant_copy::OwnRecord)>,
 }
@@ -315,6 +319,7 @@ impl<'a> ByValueCall<'a> {
             origins: next.origins,
             receiver: next.receiver,
             plain_locals: next.plain_locals,
+            own_part: next.own_part,
         }
     }
 
@@ -331,11 +336,11 @@ impl<'a> ByValueCall<'a> {
         )
     }
 
-    /// What [`Session::event_args`] says of parameter `index` of a subscriber; [`EventArg::Main`] for one it left out.
     fn plain_local(&self, index: usize) -> bool {
         self.plain_locals.iter().any(|&i| usize::from(i) == index)
     }
 
+    /// What [`Session::event_args`] says of parameter `index` of a subscriber; [`EventArg::Main`] for one it left out.
     fn event_arg(&self, index: usize) -> EventArg {
         self.event_args.get(index).copied().unwrap_or(EventArg::Main)
     }
