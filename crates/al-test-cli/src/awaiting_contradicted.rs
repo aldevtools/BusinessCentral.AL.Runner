@@ -179,11 +179,11 @@ pub fn check(path: &str, rows: &Rows, now: &Now, kept: &BTreeSet<String>) -> Vec
         match now.get(id) {
             None => out.push(format!(
                 "assumption `{id}` is listed in {path} as contradicted but is not any more: delete its rows \
-                 (`--update-awaiting-pending`)"
+                 by hand (until the next corpus bump)"
             )),
             Some(cases) => out.extend(row.cases.difference(cases).map(|c| {
                 format!(
-                    "{path}: the case of `{}` is not wrong any more: delete the row (`--update-awaiting-pending`)",
+                    "{path}: the case of `{}` is not wrong any more: delete the row by hand (until the next corpus bump)",
                     case_row(id, c)
                 )
             })),

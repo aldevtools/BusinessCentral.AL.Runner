@@ -93,18 +93,20 @@ def check(assumption, number):
     return count and count.group(1), problems
 
 
-def summary(rows, cases, counts):
-    """The warning of the job summary, or nothing when no assumption is contradicted."""
+def summary(rows, cases, wrong, counts):
+    """The warning of the job summary, or nothing when no assumption is contradicted. `wrong` is the case rows the check
+    printed."""
     ids = sorted(rows.keys() | cases.keys())
     if not ids:
         return ""
     out = ["> [!WARNING]",
-           f"> The corpus pin contradicts {len(ids)} assumption(s): the runner gives a wrong value there. The cases count "
-           "as not passing, and the passes that rest on the assumption are suspect (ADR-081 amendment 2).", ""]
+           f"> The corpus pin contradicts {len(ids)} assumption(s), {len(wrong)} wrong case(s): the runner gives a wrong "
+           "value there. The cases count as not passing,and the passes that rest on the assumption are suspect (ADR-081 amendment 2).", ""]
     for i in ids:
         number = rows.get(i, "")
         issue = f"issue #{number}" if number.isdigit() else "no issue"
-        out.append(f"- `{i}`: {issue}, {counts.get(i) or 'unknown'} suspect pass(es). Wrong cases: "
+        n = sum(row.split(" ")[0] == i for row in wrong)
+        out.append(f"- `{i}`: {issue}, {n} wrong case(s), {counts.get(i) or 'unknown'} suspect pass(es). Wrong cases: "
                    f"{cases.get(i, '(the check printed none)')}")
     return "\n".join(out) + "\n"
 
@@ -161,7 +163,7 @@ def main(list_file, output_file):
         for p in problems:
             failed = True
             print(f"::error::contradicted assumption `{assumption}`: {p} (ADR-081 amendment 2)")
-    text = summary(rows, cases, counts)
+    text = summary(rows, cases, case_rows(output), counts)
     if text and os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(text)

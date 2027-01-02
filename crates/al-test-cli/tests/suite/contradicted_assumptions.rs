@@ -657,7 +657,9 @@ fn an_open_labelled_issue_with_the_count_passes_and_the_summary_warns() {
     assert_eq!(code, 0, "{out}");
     assert!(summary.starts_with("> [!WARNING]\n"), "{summary}");
     assert!(
-        summary.contains("- `a`: issue #7, 224 suspect pass(es). Wrong cases: corpus:\"X\"/One on BC 29.1"),
+        summary.contains(
+            "- `a`: issue #7, 0 wrong case(s), 224 suspect pass(es). Wrong cases: corpus:\"X\"/One on BC 29.1"
+        ),
         "{summary}"
     );
     assert_eq!(calls.lines().count(), 1, "{calls}");
@@ -665,6 +667,30 @@ fn an_open_labelled_issue_with_the_count_passes_and_the_summary_warns() {
     let (code, out, summary, _) = script(ROW, None, Some(&good));
     assert_eq!(code, 0, "{out}");
     assert!(summary.contains("- `a`: issue #7"), "{summary}");
+}
+
+/// The summary counts the wrong cases the check printed, one row each: per assumption and in total.
+#[test]
+fn the_summary_counts_the_wrong_cases_per_assumption_and_in_total() {
+    let rows = "a contradicted 7\nb contradicted 7\n";
+    let printed = "contradicted-by-pin a: x, y\na contradicted-case 28 main 1 One\na contradicted-case 29 main 1 One\n\
+                   contradicted-by-pin b: z\nb contradicted-case 29 main 2 Two\n";
+    let count = "Passes that rest on `a`: 2\r\nPasses that rest on `b`: 3\r\n";
+    let good = issue("OPEN", "wrong-result", count, "issues");
+    let (code, out, summary, _) = script(rows, Some(printed), Some(&good));
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        summary.contains("contradicts 2 assumption(s), 3 wrong case(s):"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("- `a`: issue #7, 2 wrong case(s), 2 suspect pass(es)."),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("- `b`: issue #7, 1 wrong case(s), 3 suspect pass(es)."),
+        "{summary}"
+    );
 }
 
 /// Condition (c), the part that needs the network: each missing property of the issue fails on its own.

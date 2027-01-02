@@ -186,7 +186,7 @@ pub fn check(file: &Pending, pin: &str, run: &Run) -> Vec<String> {
         .map(|id| {
             format!(
                 "assumption `{id}` is listed in {PATH} but is not serving pending any more: delete its line \
-             (`--update-awaiting-pending`)"
+             by hand (until the next corpus bump)"
             )
         });
     added
@@ -366,6 +366,7 @@ mod tests {
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(p[0].starts_with("assumption `c`: its pin landed") && p[0].contains("only a corpus bump adds"));
         assert!(p[1].starts_with("assumption `b` is listed") && p[1].contains("delete its line"));
+        assert!(p[1].contains("by hand") && !p[1].contains("--update"), "{p:?}");
     }
 
     /// The evidence rule: an id the run knows but did not compare is neither stale nor dropped.

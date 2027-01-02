@@ -70,7 +70,7 @@ the not-passing lists. Open an issue with the label `wrong-result`, whose body h
 `<id> contradicted <issue>` of `metrics/awaiting-pending.txt`. PR CI (`tools/contradicted_assumptions.py`) fails
 without an open, labelled issue with that line. `--update-awaiting-pending` writes one
 `<id> contradicted-case ...` row per wrong case, and only at a new pin. A `pull_request` run of CI (not the push run of the bot's branch; the merge train's
-run covers the bump) runs the check of the base branch, with its .NET sidecar, on the pull request's tree and fails on an added case row that it does not print: the pull request introduced that value. At the
+run covers the bump) runs the check of the base branch, with its .NET sidecar and its own list, on the pull request's tree and fails on an added case row that it does not print: the pull request introduced that value. At the
 same pin you may copy a case row and its `contradicted` row by hand from the check's output; the same CI step judges it.
 
 A case that passed and that real BC skips or fails in the new oracle stops the bump (`--list-changes` exit 4). A passing

@@ -171,7 +171,7 @@ amendment is in force.
    case. Each wrong case has its own row, `<id> contradicted-case <major> <suite or -> <codeunit> <test>`, written by the
    tool only at a new pin. For every added case a `pull_request` run of CI builds the base commit, runs its check, with the Microsoft apps, on the
    tree of the pull request, and fails on a case that it does not end wrongly (the case is compared, not the value), or when that build or run breaks. So a
-   case row, and no other kind of row, may also come in by hand at the same pin (2027-01-02); the job summary shows how
+   case row, with its `<id> contradicted <issue>` row and no other kind of row, may also come in by hand at the same pin (2027-01-02); the job summary shows how
    many did. Awaited tests of the entry that do not run are listed as serving pending beside the rows. A case
    that passed and that real BC skips or fails in the new oracle blocks the bump; one the corpus deleted is listed as
    information (ADR-065 section 3). PR CI (`tools/contradicted_assumptions.py`) needs the issue open, labelled and naming the passes that rest on
