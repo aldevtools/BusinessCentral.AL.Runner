@@ -1,6 +1,5 @@
-// A test write into a CardPart of a page opened with RunPageMode = Create, and the part calls around it. The first move, write
-// or action on any part of a page that has a CardPart ends the create rules, so all these rows give main's answer (runner issue
-// 13035). After a step that only the create rules serve, the write refuses for the rest of the test method.
+// A test write into a CardPart of a page opened with RunPageMode = Create, and the part calls around it. Main opens these pages,
+// so none of the rules of a Create action apply to them: every row gives main's answer (runner issue 13035).
 table 54793 "N12785 CPRow"
 {
     fields { field(1; "No."; Code[10]) { } field(2; Name; Code[10]) { } }
@@ -420,7 +419,7 @@ codeunit 54782 "N12785 Card Part Write"
         Error('no <%1 %2>', Seen, State());
     end;
 
-    // The first page closes over a row of the blank key. Opening the variable again is the step only the create rules serve.
+    // The first page closes over a row of the blank key; the variable then opens a stored host.
     [Test]
     procedure BlankRowPageThenStoredHostWrite()
     var

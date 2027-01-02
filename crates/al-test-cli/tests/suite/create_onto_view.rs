@@ -260,6 +260,20 @@ page 61220 "COP Saved"
         area(Content) { field("No."; Rec."No.") { } field(Memo; Rec.Memo) { } }
         area(FactBoxes)
         {
+            part(Rows; "COP Saving Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
+page 61224 "COP With Card"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } field(Memo; Rec.Memo) { } }
+        area(FactBoxes)
+        {
             part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); }
             part(Rows; "COP Saving Rows") { SubPageLink = "No." = field("Sell-to No."); }
         }
@@ -279,7 +293,7 @@ table 61211 "COP Doc"
 }
 page 61210 "COP Lines" { PageType = ListPart; SourceTable = "COP Doc"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
 page 61216 "COP Rows" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } } }
-page 61211 "COP Info" { PageType = CardPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
+page 61211 "COP Info" { PageType = ListPart; SourceTable = "COP Row"; layout { area(Content) { field("No."; Rec."No.") { } } } }
 page 61212 "COP Host"
 {
     PageType = Card;
@@ -295,6 +309,7 @@ page 61212 "COP Host"
             action(Listed) { RunObject = page "COP List"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
             action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
+            action(WithCard) { RunObject = page "COP With Card"; RunPageMode = Create; }
             action(Retyped) { RunObject = page "COP Retyped"; RunPageMode = Create; }
             action(Extended) { RunObject = page "COP Extended"; RunPageMode = Create; }
         }
@@ -520,6 +535,10 @@ fn a_plain_create_action_is_flagged_only_where_its_parts_answer_differently_than
         "Unlinked",
         "C.New(); C.Memo.SetValue('M1');"
     ));
+    // A page with a part that is no list has none of these rules, in its list part neither.
+    for step in ["C.Memo.SetValue('M1');", "if C.Rows.First() then;", "C.Info.New();"] {
+        assert!(!plain_create_flagged("COP With Card", "WithCard", step), "{step}");
+    }
 }
 
 #[test]
@@ -618,7 +637,7 @@ fn a_write_into_a_card_part_over_rows_of_the_blank_key_is_refused() {
         "C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1');",
         "C.\"No.\".SetValue('A1'); if C.Info.Plain.Value = 'x' then; C.Info.Plain.SetValue('N1');",
     ] {
-        let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
+        let (outcome, _) = plain_create("COP With Card", "WithCard", rows, step);
         let why = format!("{outcome:?}");
         assert!(why.contains("shows rows of the blank key"), "{step}: {why}");
     }
@@ -634,7 +653,7 @@ fn every_call_after_a_write_into_a_card_part_runs_when_no_row_has_the_blank_key(
         "if C.Info.First() then;",
     ] {
         let step = format!("{typed} {call} C.Close();");
-        let (outcome, _) = plain_create("COP Saved", "Saved", "N.\"No.\" := 'H2'; N.Insert();", &step);
+        let (outcome, _) = plain_create("COP With Card", "WithCard", "N.\"No.\" := 'H2'; N.Insert();", &step);
         assert!(matches!(outcome, Outcome::Pass), "{call}: {outcome:?}");
     }
 }

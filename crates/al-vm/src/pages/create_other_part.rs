@@ -3,8 +3,10 @@
 //! - an open that needs none of the axes of `CreateOpen::WithAxes`: the page is like any other new page, and no rule of a
 //!   Create action applies to it or to its parts;
 //! - an open with those axes: the rules of a Create action apply to the page and its list parts. A call on the other part is
-//!   served only where it is measured: a read while the new row is not stored and no part was used
-//!   (corpus-pr3192:"RPM Create Part First Call"). Every other call on it refuses with the text such an open had before.
+//!   served only where it is measured: a read while the new row is not stored and no part was used. The part stands on the row
+//!   of the started value (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_AllTogether), and a read shows that row
+//!   (corpus-pr3246:"RPM Create Part Card Write"/ReadWriteClose). Every other call on it refuses with the text such an open
+//!   had before.
 
 use al_builtins::page_op::PageMethod;
 

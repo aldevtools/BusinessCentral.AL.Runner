@@ -2,9 +2,9 @@
 # corpus PR 3173 ("LT CDD Tests") and 3176 ("LT CLV Tests", "LT CPH Tests"); main refused or failed these.
 N12785 Tests::Card_ActivateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
 N12785 Tests::Card_SetValueWithOnValidateOutside_Close	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Tests::DocSet_Open	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
-N12785 Tests::DocSet_SetInfoLinked	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
-N12785 Tests::DocSet_SetUnlinked	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3176)
+N12785 Tests::DocSet_Open	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
+N12785 Tests::DocSet_SetInfoLinked	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
+N12785 Tests::DocSet_SetUnlinked	ASSUMED ran-after-refused-step (the value of main, runner issue 13035; only the named earlier refused test differs; corpus PR 3176)
 N12785 Tests::Document_ActivateAndRead	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
 N12785 Tests::Document_Open	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
 N12785 Tests::Document_SetLinked	ASSUMED run-object-create-onto-view,run-page-action-open-reads (corpus PR 3173)
@@ -59,23 +59,21 @@ N12785 Cells::Validate_FilterToBlankOnMemo	ASSUMED run-object-create-onto-view (
 N12785 Cells::Validate_Reset	ASSUMED run-object-create-onto-view (corpus PR 3246)
 N12785 Cells::BlankHost_SameValueTypedAgain	REFUSED TestField.Invoke on a new, unsaved host whose part shows rows of the blank key
 N12785 Cells::PlainPart_LastThenSet	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
-# A write into a CardPart keeps main's answer (runner issue 13035, corpus PR 3246): same outcome on main and head, the head adds the flag of the create open.
-N12785 Card Part Write::ContentKeyMemoWriteThenHostField	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::ContentWriteClose	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::HostFirstThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::HostKeyThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::KeyMemoWriteThenAssert	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::KeyMemoWriteThenHostField	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::KeyMemoWriteThenMove	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::KeyMemoWriteThenPartAction	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteClose	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteThenHostField	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteThenMove	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteThenPartAction	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteWithoutRow	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::BlankRowPageThenStoredHostWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::ListMoveThenClose	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::ListWriteThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::PartActionThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::PartMoveThenWrite	ASSUMED run-object-create-onto-view (corpus PR 3173)
-N12785 Card Part Write::WriteThenProviderPartRead	ASSUMED run-object-create-onto-view (corpus PR 3173)
+# A page with a part that is no list, opened in a shape main refuses; and pages with list parts only.
+N12785 Other Part::Axes_Close	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Key_Memo_Close	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Close_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173)
+N12785 Other Part::Axes_Read	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Caption	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Visible	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3173, 3192 and 3246)
+N12785 Other Part::Axes_Refused_Write	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_New	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_First	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_Last	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_PartAction	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadOfStoredHost	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListNext	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListAction	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Refused_ReadAfterListWrite	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Lists_Write_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)
+N12785 Other Part::Lists_Action_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)

@@ -193,8 +193,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/close_without_row.rs`: Page close without a row. Entry: `close_without_row`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `pages/create_blank_key_rows.rs`: Refusals left on a Create page with blank-key part rows. Entry: `note_blank_key_rows`.
-- `pages/create_refused_step.rs`: First step of a Create page that other new hosts refuse. Entry: `note_create_step_refusal`.
-- `pages/part_sibling_save.rs`: Parts over the table of a part that saved its row. Entry: `siblings_of_saved_row`.
+- `pages/create_other_part.rs`: Rules of a Create page with a part that is no list. Entry: `decide_create_rules`.
+- `pages/part_sibling_save.rs`: Parts over the table of a part that saved its row. Entry: `siblings_read_saved_row`.
 - `pages/forced_close_events.rs`: Forced close events. Entry: `run_forced_close_code`.
 - `pages/given_row_at_close.rs`: The given record a forced close returns to. Entry: `given_row_rule`.
 - `pages/expr_set_value.rs`: expression control after `New`. Entry: `control_set_value_or_refuse`.
