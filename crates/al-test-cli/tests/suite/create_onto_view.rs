@@ -169,7 +169,13 @@ fn a_filter_set_by_the_validation_code_decides_whether_the_inserted_row_is_outsi
         assert!(matches!(served, Outcome::Pass), "{control}: {served:?}");
     }
     // A filter set before the value is validated counts too, and so does one beside a written row.
-    for control in ["ExtClears", "ExtResets", "ExtFiltersHeld", "ExtResetsBefore", "ExtResetsAndWrites"] {
+    for control in [
+        "ExtClears",
+        "ExtResets",
+        "ExtFiltersHeld",
+        "ExtResetsBefore",
+        "ExtResetsAndWrites",
+    ] {
         let served = format!("{:?}", outcome(&format!("C.{control}.SetValue('M1');"), "C.Close();"));
         assert!(served.contains("nothing raised"), "{control}: {served}");
     }

@@ -1109,7 +1109,8 @@ impl Session {
                     .inspect_err(|_| from_validation.set(true))?;
             }
             let held = self.request_ext_held_value(st, idx)?;
-            self.run_ext_validate(st, &ext_before, rec_bound, &from_validation)?;            if let Some(r) = ctl.trigger("onvalidate") {
+            self.run_ext_validate(st, &ext_before, rec_bound, &from_validation)?;
+            if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
                     let mut start = crate::pages::state::ValidateStart::new(&self.page_rec(st));
                     start.saves_asked = st.borrow().saves_asked;
