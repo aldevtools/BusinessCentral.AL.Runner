@@ -1553,6 +1553,8 @@ pub struct PageState {
     /// The session's application areas when the page opened: controls whose area they do not
     /// enable are not on the page.
     pub areas: String,
+    /// The marks of `areas` when the session had not set them itself ([`crate::Session::served_areas`]).
+    pub areas_served: Option<al_builtins::assumptions::HitBits>,
     /// The permission sets the session held when the page opened (AccessByPermission is decided against them, ADR-062 stage 3).
     pub permission_roles: Vec<String>,
     /// The positions of the FlowFields whose page controls the session's permission sets leave off the page (ADR-062 stage 2).
