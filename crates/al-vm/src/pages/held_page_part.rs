@@ -57,6 +57,13 @@ impl Session {
         };
         let by = if clean { ClosedBy::TestClose } else { ClosedBy::Other };
         self.mark_closed_as(st, by);
+        // An action taken on this page asks for the row it closed on when the variable opens again (`bound_mode_action`).
+        if clean && st.borrow().mode_actions.taken_on_open_page() {
+            let on_first_row = st.borrow().cursor == Cursor::Row
+                && self.reopen_probe_list(st).is_ok_and(|probe| probe)
+                && self.on_first_row_of_view(&self.page_rec(st)).is_ok_and(|first| first);
+            st.borrow_mut().mode_actions.page_closes(on_first_row);
+        }
     }
 
     /// The part page of control `control` of `st`, a page that is not open, as the page's own code reaches it.
