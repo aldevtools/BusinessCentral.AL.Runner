@@ -79,6 +79,13 @@ pub fn as_before(v: Value) -> Value {
     }
 }
 
+/// [`as_before`] on each value in place.
+pub fn all_as_before(values: &mut [Value]) {
+    for v in values {
+        *v = as_before(std::mem::replace(v, Value::Null));
+    }
+}
+
 /// The operands of a comparison that is no operator (`in`, `case`, `ops::compare` and `ops::range_end`), each
 /// [`as_before`]; `None` when neither changes.
 pub(crate) fn operands_as_before(l: &Value, r: &Value) -> Option<(Value, Value)> {
