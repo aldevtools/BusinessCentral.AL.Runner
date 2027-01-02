@@ -683,6 +683,7 @@ fn the_summary_counts_the_wrong_cases_per_assumption_and_in_total() {
         summary.contains("contradicts 2 assumption(s), 3 wrong case(s):"),
         "{summary}"
     );
+    assert!(summary.contains("as not passing, and the passes"), "{summary}");
     assert!(
         summary.contains("- `a`: issue #7, 2 wrong case(s), 2 suspect pass(es)."),
         "{summary}"

@@ -101,7 +101,8 @@ def summary(rows, cases, wrong, counts):
         return ""
     out = ["> [!WARNING]",
            f"> The corpus pin contradicts {len(ids)} assumption(s), {len(wrong)} wrong case(s): the runner gives a wrong "
-           "value there. The cases count as not passing,and the passes that rest on the assumption are suspect (ADR-081 amendment 2).", ""]
+           "value there. The cases count as not passing, and the passes that rest on the assumption are suspect "
+           "(ADR-081 amendment 2).", ""]
     for i in ids:
         number = rows.get(i, "")
         issue = f"issue #{number}" if number.isdigit() else "no issue"
