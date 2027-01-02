@@ -39,7 +39,7 @@ impl Session {
         let Some(at) = st.borrow().window.at(&key) else {
             return Ok(());
         };
-        // First on the first row does not leave it: BC saves nothing (corpus:"SRS Tests"/EditedFirstRow_List_First_SavesNothing).
+        // First on the first row does not leave it: BC saves nothing (corpus PR 2895, EditedFirstRow_List_First_SavesNothing).
         // The save itself is still made here (not served), and the row keeps what it showed.
         if how == PageMethod::First && at == 0 && st.borrow().window.from_start {
             return Ok(());
