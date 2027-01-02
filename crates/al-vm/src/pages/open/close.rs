@@ -607,9 +607,6 @@ impl Session {
             rec.temp_id = None;
         }
         let probe = Rc::new(RefCell::new(rec));
-        if let Some(holds) = self.key_entry_table_has_rows(&probe) {
-            return Some(holds);
-        }
         self.ret_used = true;
         self.record_op(RecordOp::Reset, &probe, &mut []).ok()?;
         self.ret_used = true;

@@ -54,6 +54,8 @@ pub(super) struct MainRows {
     restored: Cell<bool>,
     /// The part that runs now.
     part: Cell<Part>,
+    /// A page's open asks whether its table holds a row ([`Session::key_entry_open_asks`], which sets and clears it).
+    pub(super) open_asks: Cell<bool>,
 }
 
 impl MainRows {
@@ -176,7 +178,7 @@ impl Session {
     }
 
     /// `rec` reads rows with the filters it holds now.
-    pub(crate) fn group1_record_reads(&mut self, rec: &Rec) -> Result<(), Signal> {
+    pub(crate) fn group1_record_reads(&self, rec: &Rec) -> Result<(), Signal> {
         let sets = &self.global_group1.filters.by_table;
         if sets.is_empty() {
             return Ok(());
@@ -185,8 +187,11 @@ impl Session {
             let r = rec.borrow();
             (sets.get(&r.table)).is_none_or(|e| e.signature == group1_signature(&r))
         };
-        // An empty table has no row the set hides: what is read is BC's answer too.
-        if in_set || self.key_entry_page_over_empty(rec) {
+        if in_set {
+            return Ok(());
+        }
+        if self.global_group1.main_rows.open_asks.get() {
+            self.global_group1.main_rows.keep_rows();
             return Ok(());
         }
         self.keep_main_rows(Group1Op::OwnRead)

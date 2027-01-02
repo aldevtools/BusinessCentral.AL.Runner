@@ -457,8 +457,8 @@ impl Session {
         // The rows of a page whose table holds a global filter (filter group 1) another record set: only a record that holds
         // the same filters is answered (`group1_sessions.rs` `group1_use`).
         if self.global_group1.has_tables() {
-            if !self.key_entry_page_over_empty(&rec) {
-                let table = rec.borrow().table;
+            let table = rec.borrow().table;
+            if !self.key_entry_page_over_empty(&rec, table) {
                 self.group1_use(&rec, table, crate::group1_sessions::Group1Op::Page, &[])?;
             }
         }

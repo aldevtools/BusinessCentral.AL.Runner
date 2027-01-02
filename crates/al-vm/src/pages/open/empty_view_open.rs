@@ -96,15 +96,19 @@ impl Session {
         // other cell ran over an empty table (`Start(false)`).
         // A SourceTableTemporary page handed a record: the database table too (:851 shows its stored row), every such cell ran
         // over an empty one.
-        let Some(table_rows) = self.page_table_has_rows(st) else {
-            return Ok(None);
+        let has_rows = |s: &mut Self| match s.page_table_has_rows(st) {
+            Some(false) if temp_source => s.page_table_has_rows_in(st, true),
+            answer => answer,
         };
-        let table_rows = match (temp_source, table_rows) {
-            (true, false) => match self.page_table_has_rows_in(st, true) {
-                Some(rows) => rows,
-                None => return Ok(None),
-            },
-            _ => table_rows,
+        // No probe handed a temporary record with a group 1 filter: it asks as any other read does.
+        let table_rows = if temp_rec {
+            has_rows(self)
+        } else {
+            let rec = self.page_rec(st);
+            self.key_entry_open_asks(&rec, has_rows)
+        };
+        let Some(table_rows) = table_rows else {
+            return Ok(None);
         };
         use Opener::*;
         use al_ir::PageType::{Card, List, Worksheet};
