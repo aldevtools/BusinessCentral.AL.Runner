@@ -16,7 +16,7 @@
 //! Entry: [`serve`]. The tables [`CELLS`] and [`PINNED_END`] and [`pinned_time`] do not decide the text: they say which
 //! strings the pinned corpus measures. Every other string runs under the assumption `format-comma-element`.
 
-use super::{FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, separators, write_point};
+use super::{FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, second_dec, separators, write_point};
 use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use crate::describe::Describe;
 use crate::format::{FormatCtx, WithoutRegion, pad};
@@ -320,7 +320,7 @@ fn respelled_point(stripped: &str, elements: &[Element]) -> bool {
 #[derive(Default)]
 pub(super) struct Points {
     /// The number of a code among the codes of the string, and the character that code writes as its decimal point.
-    /// `None`: the region's (`region::named_point`).
+    /// `None`: the region's (`region::point_before_decimals`).
     points: Vec<(usize, Option<char>)>,
     /// The `<Precision,A:B>` pairs the string may use on top of the pinned ones.
     pub(super) precision_pairs: &'static [(u32, u32)],
@@ -478,6 +478,9 @@ pub(super) fn serve(
     places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
+    if let Some(out) = second_dec::under_german_region(v, length, template, places, ctx) {
+        return Some(out);
+    }
     if template.contains("<Comma") {
         return Some(with_elements(v, length, template, places, ctx).map(|out| pad(out, length)));
     }
@@ -596,7 +599,7 @@ fn with_elements(
     }
     if keeps_point {
         // `<Decimals>` is the last code of both strings.
-        let point = region::named_point('.', template, ctx);
+        let point = region::point_before_decimals(template, length, places, ctx);
         points.points = vec![(stripped.matches('<').count() - 1, point)];
     }
     let abs = zero.map(Value::Decimal);
@@ -794,8 +797,8 @@ mod tests {
         );
     }
 
-    /// An element before the decimals names the default point: a measured region replaces it (`region::named_point`, corpus PR
-    /// 3028), but not beside a `<Precision,..>`.
+    /// An element before the decimals names the default point: a measured region replaces it (`region::point_before_decimals`, corpus PR
+    /// 3028). Beside a `<Precision,..>` only on a plain variable or field call (cells D05, D06 of the probe).
     #[test]
     fn a_point_before_the_decimals_under_a_region() {
         let de = Session(1033, Some("de-DE"));
@@ -804,10 +807,50 @@ mod tests {
         let r = serve(&dec("1234.5"), 0, plain, (0, false, false), &de);
         assert_eq!(r, Some(Ok("1234,5".into())));
         assert!(take_hits().contains(&Assumption::DecimalFieldFormatString));
-        assert_eq!(
-            run(&dec("1234.5"), 0, precision, (0, false), &de),
-            Some(Ok("1234.5".into()))
-        );
+        for region in ["de-DE", "fr-CH"] {
+            let ctx = Session(1033, Some(region));
+            let r = serve(&dec("-1234.5"), 0, precision, (0, false, false), &ctx);
+            assert_eq!(r, Some(Ok("-1234,5".into())), "{region}");
+        }
+        // A length, field places and another language keep the `.`.
+        for (length, places, ctx) in [
+            (10, 0, &de),
+            (0, 2, &de),
+            (0, 0, &Session(1031, Some("de-DE"))),
+        ] {
+            let r = serve(&dec("1234.5"), length, precision, (places, false, false), ctx);
+            assert!(r.as_ref().is_some_and(|r| r.as_ref().is_ok_and(|o| o.contains("1234.5"))), "{r:?}");
+        }
+    }
+
+    /// Under a de-DE report region the two measured `<Second dec.>` strings write the region's separator or the element's
+    /// (cells T04, T06). Every other call keeps the `.`.
+    #[test]
+    fn second_decimals_under_a_german_region() {
+        let de = Session(1033, Some("de-DE"));
+        let time = Value::Time(45_296_790);
+        let day = i64::from(crate::format::day_from_civil(2026, 3, 15));
+        let stamp = Value::DateTime((day - 1) * 86_400_000 + 45_296_790);
+        for (v, template, want) in [
+            (&time, "<second dec.><Comma,;>", ";789"),
+            (&stamp, "<second dec.><Comma,;>", ";789"),
+            (&time, "<Second dec.>:<Seconds,2>", ",789:56"),
+            (&stamp, "<Second dec.>:<Seconds,2>", ",789:56"),
+        ] {
+            clear_hits();
+            let r = serve(v, 0, template, (0, false, false), &de);
+            assert_eq!(r, Some(Ok(want.into())), "{template}");
+            assert!(take_hits().contains(&Assumption::FormatCommaElement), "{template}");
+        }
+        let colon = "<Second dec.>:<Seconds,2>";
+        for ctx in [Session(1033, None), Session(1033, Some("fr-CH")), Session(1031, Some("de-DE"))] {
+            clear_hits();
+            let r = serve(&time, 0, colon, (0, false, false), &ctx);
+            assert!(r.is_none(), "{r:?}");
+            assert!(take_hits().is_empty());
+        }
+        assert!(serve(&time, 10, colon, (0, false, false), &de).is_none());
+        assert!(serve(&Value::Time(0), 0, colon, (0, false, false), &de).is_none());
     }
 
     /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run unmarked.

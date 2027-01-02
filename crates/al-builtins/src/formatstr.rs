@@ -517,7 +517,7 @@ fn write_point(out: String, point: Option<char>, v: &Value, ctx: &dyn FormatCtx)
     };
     let text = crate::format::in_region_separators(&out, point, v, ctx);
     assume_region_text(&text, &without, ctx);
-    // `<Comma,.>` under a measured region (`region::named_point`).
+    // `<Comma,.>` under a measured region (`region::point_before_decimals`).
     if point.is_none() && text != crate::format::in_region_separators(&out, Some('.'), v, ctx) {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldFormatString);
     }

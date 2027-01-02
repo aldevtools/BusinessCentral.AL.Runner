@@ -2,8 +2,46 @@
 //! Y64, branch al-runtime-rs-staging-y64 85d86e7b, types/date-time/Format.al:1066-1300; `<Second dec>` and `<Second dec,3>` of
 //! .078 also on master (corpus:"LT DtT Format"/Time_Format_Custom, corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Morning, corpus:"LT DtT Format"/QR_DateTime_Format_StampStrings_Afternoon).
 
-use super::INVALID_FORMAT_MARK;
+use super::{FieldPlaces, INVALID_FORMAT_MARK, comma_point::Points, format_pieces};
+use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, region_in_force};
 use crate::value::Value;
+
+/// The two strings measured under a de-DE report format region (cells T04 and T06 of al-runner issue 12214): the string,
+/// the string without its element, and what stands for the `.` of the fraction, the element's character or the region's.
+const GERMAN_REGION: [(&str, &str, &str); 2] = [
+    ("<second dec.><Comma,;>", "<second dec.>", ";"),
+    ("<Second dec.>:<Seconds,2>", "<Second dec.>:<Seconds,2>", ","),
+];
+
+/// One of [`GERMAN_REGION`] on a defined Time or DateTime, Length 0, language 1033 under de-DE (assumption
+/// `format-comma-element`). `None`: any other call, which this rule does not answer.
+pub(super) fn under_german_region(
+    v: &Value,
+    length: i32,
+    template: &str,
+    places: FieldPlaces,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, String>> {
+    let (_, without, point) = GERMAN_REGION.iter().find(|(measured, ..)| *measured == template)?;
+    let measured_call = matches!(v, Value::Time(1..) | Value::DateTime(1..))
+        && length == 0
+        && matches!(places, (0, false, _))
+        && ctx.language() == 1033
+        && ctx.region_unpinned().is_none()
+        && region_in_force(ctx).as_deref() == Some("de-DE");
+    if !measured_call {
+        return None;
+    }
+    let out = format_pieces(v, 0, without, places, &Points::default(), ctx);
+    Some(out.map(|plain| {
+        let text = plain.replacen('.', point, 1);
+        if text != plain {
+            assume(Assumption::FormatCommaElement);
+        }
+        text
+    }))
+}
 
 /// The part `<Second dec>` writes, in any case and also spelt `<Second dec.>`, with an optional width `,N`. `None`: not this
 /// code, or a value that is no Time or DateTime.
