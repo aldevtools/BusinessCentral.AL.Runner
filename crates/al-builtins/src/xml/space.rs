@@ -15,7 +15,7 @@ use crate::assumptions::{Assumption, assume};
 /// The value of `attr` when it is an `xml:space` attribute.
 fn value_of(attr: &Handle) -> Option<String> {
     with(attr, |d| match d {
-        XData::Attribute { local, ns, value, .. } if ns == XML_URI && local == "space" => Some(value.clone()),
+        XData::Attribute { local, ns, value, .. } if ns == XML_URI && local == "space" => Some(value.to_string()),
         _ => None,
     })
 }

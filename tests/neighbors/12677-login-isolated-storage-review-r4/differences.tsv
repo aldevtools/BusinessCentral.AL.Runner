@@ -1,0 +1,5 @@
+# key	entry
+Repro Login Store Tests 1::ReadsNothing	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
+Repro Login Store Tests 1::ReadsTheStorageOfTheDependency	ASSUMED partner-login-isolated-storage
+Repro Login Store Tests 2::ReadsTheStorageInTheNextCodeunit	ASSUMED partner-login-isolated-storage
+Repro Login Store Open Page::ReadsNothingBesideARunTimeId	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage

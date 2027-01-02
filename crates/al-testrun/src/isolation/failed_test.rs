@@ -100,6 +100,7 @@ pub fn noting_body<V>(
 ) -> Result<V, Signal> {
     // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (runtime/numbers_taken.rs).
     let body = |s: &mut Session| s.at_sequence_site(al_vm::SequenceSite::TestBody, body);
+    let body = |session: &mut Session| crate::effect_check::checked(session, body);
     let Some(sequences) = sequences else {
         // Under Disabled isolation the transaction ends and bodies are noted alone (`runtime/run.rs` `start_isolation`).
         session.note_body(true);

@@ -230,7 +230,7 @@ impl Session {
             if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
                 continue;
             }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
+            match self.validate_relation(&rec, &table, pos, now.clone(), false, None) {
                 Err(Signal::Error(e)) => return Ok(Some(e)),
                 other => other?,
             }
@@ -251,71 +251,72 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a table extension or an event subscriber runs code when field `f` of `table` is validated.
-    fn validate_code_beside_trigger(&mut self, table: &al_data::TableDef, f: &ir::Field) -> Result<bool, Signal> {
-        Ok(!f.ext_before_validate.is_empty()
-            || !f.ext_after_validate.is_empty()
-            || self.listened(table, "onbeforevalidateevent", Some(&f.name))?
-            || self.listened(table, "onaftervalidateevent", Some(&f.name))?)
-    }
-
     /// Whether any code runs when the field at `pos` of `table` is validated.
     pub(in crate::pages) fn validate_code_on(&mut self, table: &al_data::TableDef, pos: usize) -> Result<bool, Signal> {
-        let engine = self.engine();
-        let schema = (engine.program.objects[table.object as usize].table.as_ref()).expect("table");
-        let f = &schema.fields[pos];
-        Ok(f.on_validate.is_some() || self.validate_code_beside_trigger(table, f)?)
+        let (on_validate, _, extra) = self.validation_code(table, pos)?;
+        Ok(on_validate || extra)
     }
 
     /// The values `stamp_from_filters` puts on a fresh buffer of page `st`, in field order, and whether the page sets
     /// PopulateAllFields: each field whose combined filter is a single value, when the field is part of the primary key or
     /// the page sets PopulateAllFields.
     pub(in crate::pages) fn filter_stamps(&mut self, st: &St) -> Result<(bool, Vec<(usize, Value)>), Signal> {
+        let rec = self.page_rec(st);
+        self.filter_stamps_on(st, &rec)
+    }
+
+    /// `filter_stamps` from the filters of `rec`: the record of page `st`, or a copy of it with only the filters that count.
+    pub(in crate::pages) fn filter_stamps_on(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+    ) -> Result<(bool, Vec<(usize, Value)>), Signal> {
         let object = st.borrow().object as usize;
         let populate_all = self.engine().program.objects[object]
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let rec = self.page_rec(st);
-        Self::mark_handed_view_read(&rec);
-        let table = self.table(&rec)?;
+        Self::mark_handed_view_read(&self.page_rec(st));
+        let table = self.table(rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
             if !(populate_all || table.keys[0].contains(&pos)) {
                 continue;
             }
-            let single: Vec<Option<Value>> = rec
-                .borrow()
-                .filters
-                .iter()
-                .filter(|f| f.field == pos)
-                .map(|f| match &f.expr {
-                    al_builtins::filter::FilterExpr::Eq(v) => Some(v.clone()),
-                    al_builtins::filter::FilterExpr::Range(Some(a), Some(b))
-                        if ops::compare(a, b).is_ok_and(|o| o.is_eq()) =>
-                    {
-                        Some(a.clone())
-                    }
-                    _ => None,
-                })
-                .collect();
-            // The combined filter of a field is the intersection of its filters, in every filter group: several
-            // that all name the same value are that single value (Payment Journal: the record the page was run
-            // with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
-            // Attach. FactBox tests, unprobed, docs/probes-needed.md).
-            let Some(Some(v)) = single.first() else { continue };
-            if single
-                .iter()
-                .any(|o| !o.as_ref().is_some_and(|w| ops::compare(v, w).is_ok_and(|c| c.is_eq())))
-            {
+            let Some((v, several)) = Self::single_filter_value(rec, pos) else {
                 continue;
-            }
-            if single.len() > 1 {
+            };
+            if several {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRowEqualFiltersSeveralGroups);
             }
-            stamped.push((pos, v.clone()));
+            stamped.push((pos, v));
         }
         Ok((populate_all, stamped))
+    }
+
+    /// The single value the combined filter of field `pos` of `rec` names, and whether several filters name it.
+    /// The combined filter of a field is the intersection of its filters, in every filter group: several
+    /// that all name the same value are that single value (Payment Journal: the record the page was run
+    /// with carries the batch in group 0 and `OpenJnl` sets it again in group 2; Microsoft's Incom. Doc.
+    /// Attach. FactBox tests, unprobed, docs/probes-needed.md).
+    pub(in crate::pages) fn single_filter_value(rec: &Rec, pos: usize) -> Option<(Value, bool)> {
+        let rec = rec.borrow();
+        let mut values = rec.filters.iter().filter(|f| f.field == pos).map(|f| match &f.expr {
+            al_builtins::filter::FilterExpr::Eq(v) => Some(v),
+            al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) if ops::compare(a, b).is_ok_and(|o| o.is_eq()) => {
+                Some(a)
+            }
+            _ => None,
+        });
+        let first = values.next()??;
+        let mut several = false;
+        for v in values {
+            if !v.is_some_and(|w| ops::compare(first, w).is_ok_and(|c| c.is_eq())) {
+                return None;
+            }
+            several = true;
+        }
+        Some((first.clone(), several))
     }
 
     /// What the client's NewRecord copies onto a fresh buffer of a part: a field whose combined
@@ -327,15 +328,32 @@ impl Session {
         self.stamp_from_filters_in(st, validate, StampOrder::FieldNo)
     }
 
+    /// What a Validate of field `pos` runs: an OnValidate of the table itself, a table relation of it, and (third) a validate
+    /// trigger of a table extension or a subscriber to a validate event.
+    pub(in crate::pages) fn validation_code(
+        &mut self,
+        table: &al_data::TableDef,
+        pos: usize,
+    ) -> Result<(bool, bool, bool), Signal> {
+        let engine = self.engine();
+        let schema = engine.program.objects[table.object as usize].table.as_ref();
+        let f = &schema.expect("table").fields[pos];
+        let extra = !f.ext_before_validate.is_empty()
+            || !f.ext_after_validate.is_empty()
+            || self.listened(table, "onbeforevalidateevent", Some(&f.name))?
+            || self.listened(table, "onaftervalidateevent", Some(&f.name))?;
+        Ok((f.on_validate.is_some(), f.relation, extra))
+    }
+
     /// `stamp_from_filters`, the values validated in `order`.
     fn stamp_from_filters_in(&mut self, st: &St, validate: bool, order: StampOrder) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
-        let engine = self.engine();
         let (populate_all, mut stamped) = match order {
             StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
             StampOrder::FieldNo => self.filter_stamps(st)?,
+            StampOrder::BlankRecord => self.blank_record_stamps(st)?,
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
@@ -354,7 +372,7 @@ impl Session {
         // 87150). A key field from SourceTableView next to one from the link is pinned too (corpus:"LT New Line Stamps Filters" SF_TwoKeyValues_HeaderTypeB_BlankLine,
         // SF_TwoKeyValues_Relation_HeaderTypeB_NewLine). More values, PopulateAllFields, a key order that differs from the field
         // order, a table extension's validate trigger or a validate event subscriber keep the mark.
-        if validate && stamped.len() > 1 {
+        if validate && stamped.len() > 1 && order != StampOrder::BlankRecord {
             let mut seen = false;
             let mut beyond_pin = stamped.len() > 2 || populate_all;
             if let [(a, _), (b, _)] = stamped.as_slice() {
@@ -362,15 +380,10 @@ impl Session {
                 let (ia, ib) = (key.iter().position(|k| k == a), key.iter().position(|k| k == b));
                 beyond_pin |= !matches!((ia, ib), (Some(x), Some(y)) if x < y);
             }
-            let schema = engine.program.objects[table.object as usize]
-                .table
-                .as_ref()
-                .expect("table");
             for (pos, _) in &stamped {
-                let f = &schema.fields[*pos];
-                let extra = self.validate_code_beside_trigger(&table, f)?;
+                let (on_validate, relation, extra) = self.validation_code(&table, *pos)?;
                 beyond_pin |= extra;
-                seen |= f.on_validate.is_some() || f.relation || extra;
+                seen |= on_validate || relation || extra;
             }
             if seen && beyond_pin {
                 al_builtins::assumptions::assume(
@@ -378,7 +391,7 @@ impl Session {
                 );
             }
         }
-        if order == StampOrder::PrimaryKey {
+        if order != StampOrder::FieldNo {
             let key = &table.keys[0];
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
         }
@@ -393,8 +406,9 @@ impl Session {
                 // corpus:"LT Y72 Caption Relation Where" Caption_WhereField_BatchNotInTemplate, `line` blank); whether the relation is checked
                 // without its where() or not at all is not pinned.
                 if top_level
+                    && order != StampOrder::BlankRecord
                     && matches!(
-                        self.validate_relation(&rec, &table, pos, v.clone(), None),
+                        self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
                     )
                 {
@@ -453,7 +467,7 @@ impl Session {
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
         // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
+        self.replace_last_error(al_builtins::native::unpinned_error());
         st.borrow_mut().link_validate_failed = true;
         Ok(())
     }
@@ -556,7 +570,7 @@ impl Session {
                 self.split_view_upper(st, &rec, &key)?
             }
             Some(l) => {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 {
                     let fields = rec.borrow().fields.clone();
                     let mut p = probe.borrow_mut();
@@ -679,6 +693,10 @@ pub(in crate::pages) enum StampOrder {
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
     /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
     PrimaryKey,
+    /// Primary key order, the values of `blank_record_stamps`; a value its table relation does not find raises as Validate
+    /// does (`blank_record_filters.rs`; corpus PR 3217 KeyOrderDiffersFromFieldOrderRunModal,
+    /// SecondRelationAfterTheFirstOnValidate).
+    BlankRecord,
 }
 
 /// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):

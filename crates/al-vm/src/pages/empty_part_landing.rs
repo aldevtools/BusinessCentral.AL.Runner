@@ -22,10 +22,13 @@
 //! blank record, OnAfterGetCurrRecord the line itself. A landing on a row after it reads the row the part stood on last in
 //! OnAfterGetCurrRecord, as before (`PageState::no_row_held`).
 //!
+//! Over a temporary source the runs are the same and xRec is another one (`blank_runs`).
+//!
 //! A move of the host from a stored row to a stored row reads a part again only when it changes a link value: under the same
 //! entry for a part that landed on no row (`empty_part_keeps_link`), under Assumption::ConstLinkedPartKeepsRowsAtHostMove for
 //! every part linked by `const(..)` and `filter(..)` terms only, whose link values never change (`keeps_rows_at_host_move`).
-//! Another part on a row reads as before.
+//! Another part on a row reads as before. From BC 29 on, a write to the part's table since its last read makes the move read
+//! the part again (`reads_again_after_write`); that read is as before too.
 //!
 //! Not here, each as before: a part without a SubPageLink, a part in a Provider chain, another host page type, a host on a new
 //! row (`card_part_new_host.rs`) or on no row, and a ListPart that has a new line (`offers_new_line`).
@@ -58,7 +61,8 @@ impl Session {
             return Ok(false);
         };
         let never_on_row = self.blank_held_xrec(st, &held.row).is_some();
-        if never_on_row {
+        // A temporary source reads a blank record there.
+        if never_on_row && !self.page_rec(st).borrow().temporary {
             for (pos, value) in self.filter_stamps(st)?.1 {
                 held.row[pos] = value;
             }
@@ -87,10 +91,7 @@ impl Session {
             self.blank_xrec(st);
         }
         let held = self.held_row_on_blank_landing(st)?;
-        let ran = match runs {
-            Runs::Once | Runs::Second => self.blank_run_without_validation(st, pinned),
-            Runs::Twice => self.two_blank_runs(st),
-        };
+        let ran = self.blank_runs(st, runs, &held, pinned);
         if runs == Runs::Once {
             ran?;
         } else {
@@ -127,13 +128,29 @@ impl Session {
     /// not measured for a part that keeps its rows, so such a part reads.
     fn follows_between_stored_rows(&self, host: &St, child: &St) -> bool {
         let c = child.borrow();
-        c.open && !c.dirty && c.read_on_host_row && self.on_stored_row_of_top_host(host)
+        c.open
+            && !c.dirty
+            && c.read_on_host_row
+            && self.on_stored_row_of_top_host(host)
+            && self.has_source(child)
+            && self.list_or_card_part(child)
     }
 
     /// Part `child` landed on no row (`land_empty_part`): a move of `host` that keeps its link values reads it no more
     /// (`sync_part` compares them and calls `empty_part_kept`).
-    pub(super) fn empty_part_keeps_link(&self, host: &St, child: &St) -> bool {
-        child.borrow().no_row_held.is_some() && self.follows_between_stored_rows(host, child)
+    pub(super) fn empty_part_keeps_link(&mut self, host: &St, child: &St) -> Result<bool, Signal> {
+        Ok(child.borrow().no_row_held.is_some()
+            && self.follows_between_stored_rows(host, child)
+            && !self.reads_again_after_write(child)?)
+    }
+
+    /// Whether a host move that keeps the link values of `child` still reads it, because its table was written since its last
+    /// read: from BC 29 on (`al_version::host_move_rereads_written_part`). Such a part reads as before.
+    fn reads_again_after_write(&mut self, child: &St) -> Result<bool, Signal> {
+        let target = self.engine.target.as_ref();
+        let major = target.map_or(29, |t| t.bc.major);
+        let rereads = al_builtins::assumptions::inherited_in(target, al_version::host_move_rereads_written_part(major));
+        Ok(rereads && !self.unwritten_since_link_read(child)?)
     }
 
     /// Part `child` was left as it is because its link values are the same: assumed for a part that landed on no row.
@@ -148,18 +165,26 @@ impl Session {
     /// A GoToKey of a host opened for view: corpus:"PG NRP List Temp Tests"/Rec_LT_L3_V0_A#'goto H2' (no row),
     /// corpus:"PG NRP List Table Tests"/Rec_LR_L7_V0_B#'goto H2' (a row). Every other move and mode is
     /// Assumption::ConstLinkedPartKeepsRowsAtHostMove.
-    pub(super) fn keeps_rows_at_host_move(&mut self, host: &St, child: &St, link: Option<&ir::PartLink>) -> bool {
+    pub(super) fn keeps_rows_at_host_move(
+        &mut self,
+        host: &St,
+        child: &St,
+        link: Option<&ir::PartLink>,
+    ) -> Result<bool, Signal> {
         let reads_no_host_field = link.is_some_and(|l| {
             l.provider.is_none() && !l.entries.is_empty() && l.entries.iter().all(|e| e.host_field().is_none())
         });
-        if !reads_no_host_field || !self.follows_between_stored_rows(host, child) {
-            return false;
+        if !reads_no_host_field
+            || !self.follows_between_stored_rows(host, child)
+            || self.reads_again_after_write(child)?
+        {
+            return Ok(false);
         }
         let go_to_key = (self.host_move_running).is_some_and(|m| m.method == PageMethod::GoToKey);
         if !go_to_key || host.borrow().mode != PageMode::View {
             assume(Assumption::ConstLinkedPartKeepsRowsAtHostMove);
         }
-        true
+        Ok(true)
     }
 
     /// How often the blank line of part `st` reads; `None` for a part this module does not own.
@@ -175,6 +200,7 @@ impl Session {
             && self.top_card_or_document(&host)
             && self.has_source(st)
             && self.part_linked(st)
+            && self.list_or_card_part(st)
             && !self.part_in_provider_chain(&host, control);
         if !owned {
             return Ok(None);
@@ -189,6 +215,15 @@ impl Session {
         } else {
             Runs::Twice
         }))
+    }
+
+    /// The two page types of a part that probe pull request 2915 measures.
+    fn list_or_card_part(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        matches!(
+            self.engine.object_facts[object].page_type_lower(),
+            "listpart" | "cardpart"
+        )
     }
 
     /// Whether code can tell how often the blank line of part `st` read: a trigger or subscriber of the two events, or, when
@@ -212,32 +247,52 @@ impl Session {
         Ok(false)
     }
 
-    /// Two runs. The second starts from a fresh record: it does not see what OnNewRecord wrote in the first. A link value that
-    /// failed its OnValidate has had its one run already (`part_open_link_validate_failed`).
-    fn two_blank_runs(&mut self, st: &St) -> Result<(), Signal> {
-        self.blank_runs_of_part(st, 1)?;
-        if st.borrow().link_validate_failed {
-            return Ok(());
-        }
-        self.blank_run_without_validation(st, false)
-    }
-
-    /// One run of the blank line, the link value not validated. `pinned`: a ListPart of a host opened for view, of which only a
-    /// read of xRec is assumed.
-    fn blank_run_without_validation(&mut self, st: &St, pinned: bool) -> Result<(), Signal> {
+    /// The runs of the blank line, each from a fresh record with the link values. The link values are validated before the first
+    /// of two runs only; the rest of a landing whose validation failed is run there (`stamp_from_filters_seen_as`).
+    ///
+    /// What xRec holds (`held`: the row the part stood on last):
+    /// - over a stored source, `held` in the validation and the OnNewRecord of the first of two runs, a blank record in every
+    ///   other OnNewRecord, the line itself in OnAfterGetCurrRecord;
+    /// - over a temporary source, `held` in the validation, the row the part's OnOpenPage left on Rec in every OnNewRecord, a
+    ///   blank record in OnAfterGetCurrRecord (probe pull request 2915, `*Temp_*`, `*TempRow_*`, `*TempRows_*`).
+    fn blank_runs(&mut self, st: &St, runs: Runs, held: &HeldXRec, pinned: bool) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
-        let fresh = self.initial_fields(table);
-        rec.borrow_mut().fields = fresh;
-        self.stamp_from_filters(st, false)?;
-        let blank = self.initial_fields(table);
-        self.xrec_of_landing(st, blank.into_vec(), pinned);
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
-        let line = rec.borrow().fields.clone();
-        self.xrec_of_landing(st, line.into_vec(), pinned);
-        self.populate_expressions(st)?;
-        self.curr_record_trigger(st)
+        let (table, temporary) = {
+            let r = rec.borrow();
+            (r.table as usize, r.temporary)
+        };
+        let blank = self.initial_fields(table).into_vec();
+        let left = st.borrow().temporary_open_row.clone().unwrap_or_else(|| blank.clone());
+        for run in 0..if runs == Runs::Twice { 2 } else { 1 } {
+            let validates = runs == Runs::Twice && run == 0;
+            let fresh = self.initial_fields(table);
+            rec.borrow_mut().fields = fresh;
+            if validates {
+                self.stamp_from_filters_seen_as(st, held.row.clone(), true)?;
+                if st.borrow().link_validate_failed {
+                    return Ok(());
+                }
+            } else {
+                self.stamp_from_filters(st, false)?;
+            }
+            let before = match (temporary, validates) {
+                (true, _) => &left,
+                (false, true) => &held.row,
+                (false, false) => &blank,
+            };
+            self.xrec_of_landing(st, before.clone(), pinned);
+            self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
+            self.page_event(st, "onnewrecordevent", None, Some(true))?;
+            let after = if temporary {
+                blank.clone()
+            } else {
+                rec.borrow().fields.to_vec()
+            };
+            self.xrec_of_landing(st, after, pinned);
+            self.populate_expressions(st)?;
+            self.curr_record_trigger(st)?;
+        }
+        Ok(())
     }
 
     /// xRec holds `row`. `marked`: a read of a field this changes marks Assumption::EmptyPartLandingRuns (`xrec_measured` ends

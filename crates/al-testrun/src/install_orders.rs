@@ -5,9 +5,9 @@
 //!
 //! 1. Microsoft's apps install before partner apps ([`split_microsoft`]): a container's database comes from the BC
 //!    artifact with Microsoft's apps installed, and a pipeline publishes and installs the partner apps into it afterwards.
-//! 2. The partner apps of one group install one after the other in the install order ([`install_partner_apps`]).
+//! 2. The apps of one group install one after the other in the install order ([`install_group`]).
 //!
-//! Entry points: [`split_microsoft`], [`dependency_groups`], [`install_partner_apps`].
+//! Entry points: [`split_microsoft`], [`dependency_groups`], [`install_group`].
 
 use crate::install::InstallView;
 use al_sema::lower::Lowered;
@@ -33,6 +33,26 @@ pub(crate) fn is_microsoft_publisher(publisher: &str) -> bool {
 /// Whether app `app` is a partner app: its manifest names a publisher, and it is not Microsoft ([`is_microsoft`]).
 pub(crate) fn is_partner(lowered: &Lowered, app: u32) -> bool {
     !is_microsoft(lowered, app)
+}
+
+/// Whether codeunit `object` belongs to an app under test or to a partner dependency app: the subscribers of the company open
+/// whose order and errors the corpus measures (corpus-pr2655:"LT COS Tests"). A subscriber of a Microsoft dependency app keeps
+/// main's answer.
+pub(crate) fn of_tested_or_partner_app(lowered: &Lowered, object: usize) -> bool {
+    !lowered.dependency[object] || is_partner(lowered, lowered.program.objects[object].app)
+}
+
+/// Whether two partner apps have no dependency path between them: BC keeps no order for their installs (ADR-082), so the
+/// run's order is one of several.
+pub(crate) fn has_independent_partner_apps(lowered: &Lowered) -> bool {
+    let view = InstallView::new(lowered, Default::default());
+    let partner: Vec<u32> = (0..lowered.program.apps.len() as u32)
+        .filter(|&a| is_partner(lowered, a))
+        .collect();
+    partner
+        .iter()
+        .enumerate()
+        .any(|(i, &a)| partner[i + 1..].iter().any(|&b| !view.needs(a, b) && !view.needs(b, a)))
 }
 
 /// Splits `group` into (Microsoft's side, partner side). An app is on the partner side when its publisher is known and not
@@ -68,16 +88,16 @@ pub(crate) fn dependency_groups(
     (toolkit_group, app_group, partner_group)
 }
 
-/// One kind of install run, for [`install_partner_apps`]: the dependency apps' install baseline or the apps under test.
+/// One kind of install run, for [`install_group`]: the dependency apps' install baseline or the apps under test.
 pub(crate) trait AppInstalls {
     /// Runs the install code of `app`; the session's install view is set.
     fn install(&mut self, session: &mut Session, app: u32);
 }
 
-/// The partner apps of one install group.
-pub(crate) struct PartnerGroup<'a> {
+/// The apps of one install group.
+pub(crate) struct InstallGroup<'a> {
     pub view: &'a InstallView,
-    /// The partner apps that install one after the other.
+    /// The apps that install one after the other: each sees none of the later ones.
     pub group: BTreeSet<u32>,
     /// The apps that are not installed while they install.
     pub held: BTreeSet<u32>,
@@ -85,10 +105,27 @@ pub(crate) struct PartnerGroup<'a> {
     pub apps: Vec<u32>,
 }
 
-/// Installs the apps of `g` with install code once each, in the install order (ADR-082 decisions 1 and 2).
-pub(crate) fn install_partner_apps<I: AppInstalls>(session: &mut Session, g: &PartnerGroup, inst: &mut I) {
-    for app in g.view.in_order(g.apps.iter().copied()) {
+/// Called in an install run that is replayed aside (`runtime/login_points.rs`), with what the session sees at that place:
+/// after each app of an [`InstallGroup`], and after each step that builds the company. `None`: the run's own installs.
+pub(crate) type AtPoint<'p> = Option<&'p mut dyn FnMut(&mut Session)>;
+
+/// Installs the apps of `g` with install code once each, in the install order (ADR-082 decisions 1 and 2). With `at_point`
+/// an app without install code is a point too: BC publishes it.
+pub(crate) fn install_group<I: AppInstalls>(
+    session: &mut Session,
+    g: &InstallGroup,
+    inst: &mut I,
+    at_point: &mut AtPoint,
+) {
+    let points = at_point.is_some();
+    let without = g.group.iter().filter(|a| points && !g.apps.contains(a));
+    for app in g.view.in_order(g.apps.iter().chain(without).copied()) {
         g.view.apply(session, app, &g.group, &g.held);
-        inst.install(session, app);
+        if g.apps.contains(&app) {
+            inst.install(session, app);
+        }
+        if let Some(at_point) = at_point {
+            at_point(session);
+        }
     }
 }

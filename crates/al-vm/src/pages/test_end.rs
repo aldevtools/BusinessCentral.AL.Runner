@@ -107,9 +107,7 @@ impl Session {
                 && !s.draft
                 && !s.save_failed
                 && !s.refused
-                && s.part_save_swallowed
-                    .as_ref()
-                    .is_none_or(|p| p.kind != SwallowedSave::TestField)
+                && s.part_save_swallowed != Some(SwallowedSave::TestField)
         };
         if !measured
             || !self.has_source(st)
@@ -117,7 +115,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().working_copy()));
         let mut key = self.row_key(&probe)?;
         self.ret_used = true;
         Ok(matches!(

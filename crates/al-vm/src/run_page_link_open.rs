@@ -8,6 +8,8 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 
+pub(crate) mod action_open;
+
 impl Session {
     /// A record method on Rec in the OnOpenPage of a page an action opens through `RunPageLink`. Real BC fills the linked fields
     /// there and `GetFilters()` of a copy of Rec reads '' (corpus issue 712, writer QZ), while the runtime holds the link as a
@@ -88,6 +90,13 @@ impl Session {
                 // `after=P1`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_CopyFilter_FlowFilterNotLinked_ToOther _FlowFilterNotLinked_ToOther `after= hasfilter=No`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_PartUpdateForm_VarRec, corpus:"LT Y61 RunPageLink CopyFilter"/G616_HasFilter_GetView_FilterGroup_Count_FindFirst
                 // `hasfilter=Yes;...;view=VERSION(1) SORTING(Field1) WHERE(Field1=1(P1))`, corpus:"LT Y61 RunPageLink CopyFilter"/G616_FlowFilterLink_CopyFilter).
                 RecordOp::HasFilter | RecordOp::GetView | RecordOp::CopyFilter => true,
+                // It reads the primary key out of the filled buffer (corpus PR 3140, "LT RCV Tests", every cell with a link:
+                // `id=LT RCV Row: First,""`). GetPosition does too, but keeps the refusal: its text of an Option key field
+                // differs from BC's (al-runner issue 12742).
+                RecordOp::RecordId if self.action_open_is_rec(rec) => {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunPageActionOpenReads);
+                    true
+                }
                 RecordOp::Insert | RecordOp::Init => rec.borrow().temporary && args.is_empty(),
                 _ => false,
             };

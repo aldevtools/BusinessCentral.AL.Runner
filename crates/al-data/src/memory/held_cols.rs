@@ -1,11 +1,11 @@
 //! The columns a store notes on write so that a read can refuse a row it cannot answer for, at no cost until such a row
-//! was stored: a value a platform row left unknown or a placeholder's size (`unknown_cols`), and a text outside ASCII (`accent_cols`), whose order or
+//! was stored: a value a platform row left unknown or a placeholder's size (`unknown_cols`), and a text outside ASCII (`accent_cols`), whose
 //! `@` match may rest on letters no measurement covers.
 //!
 //! The columns a write notes so a read can refuse rows it cannot answer for: unknown values of a
-//! platform row (`unknown_read`) and texts outside ASCII (`collation_read`: an order or filter
-//! resting on `Æ`/`æ` or on accents under `@` that no measurement covers, decided once per read and
-//! kept per table version, key and filters, `Verdict`, across Modifies that write no column the read
+//! platform row (`unknown_read`) and texts outside ASCII (`collation_read`: a filter
+//! resting on accents under `@` that no measurement covers, decided once per read and
+//! kept per table version and filters, `Verdict`, across Modifies that write no column the read
 //! looks at, `ModifyRun`). Entry points: `note_held` (called by `MemStore::kept`, which every row
 //! write passes), `collation_read`.
 
@@ -69,166 +69,53 @@ impl MemStore {
         Ok(())
     }
 
-    /// A read whose answer rests on an order or a match of letters no measurement covers is refused (al-runner issues 8195 and
-    /// 8196, review of al-runner PR 8220): a row whose passing rests on such a filter answer
-    /// ([`al_builtins::filter::row_passes_collation`]), unless a filter with a measured answer keeps it out; and, among the rows that
-    /// pass, two neighbours in the order of `key` (`None`: a read in no order) whose order rests on `Æ` or `æ`
-    /// ([`al_builtins::collation::ae_decides_order`]). The rows are looked at only when a filter that can refuse
-    /// ([`al_builtins::filter::FilterExpr::collation_open`]) reads a column where a written row held `Æ` or `æ` (any letter outside
-    /// ASCII, for an `@` filter) or holds a letter outside ASCII itself, or the key orders by a column where a written row held
-    /// `Æ` or `æ` and no equality filter holds it to one text. Rows a backing serves are noted once a write copies them
+    /// A read whose answer rests on a match of letters no measurement covers is refused (al-runner issue 8196, review of al-runner
+    /// PR 8220): a row whose passing rests on such a filter answer ([`al_builtins::filter::row_passes_collation`]), unless a
+    /// filter with a measured answer keeps it out. The rows are looked at only when a filter that can refuse
+    /// ([`al_builtins::filter::FilterExpr::collation_open`]) holds a letter outside ASCII itself, or is an `@` filter on a column
+    /// where a written row held one. Rows a backing serves are noted once a write copies them
     /// into the store (`table_mut`), as a baseline exports them; until then, and for a virtual table, they are not. A
     /// store that is not the database (a temporary record's, a CRM connection's) holds no normal records.
     ///
-    /// The answer is decided once per read: it is kept per table, key and filters ([`Verdict`]) and holds while the table is
+    /// The answer is decided once per read: it is kept per table and filters ([`Verdict`]) and holds while the table is
     /// the same, or only Modifies changed it that wrote no column the read looks at ([`ModifyRun`]).
     pub(super) fn collation_read(
         &self,
         cx: &AccessContext,
         t: &TableDef,
         filters: &[FieldFilter],
-        key: Option<usize>,
     ) -> Result<(), StoreError> {
-        // Only `Æ` and `æ` make an order, a range or an equality open; other accents only an `@` filter.
-        let held = self.ae_cols.get(&t.object).map_or(&[][..], Vec::as_slice);
         let accents = self.accent_cols.get(&t.object).map_or(&[][..], Vec::as_slice);
         let looked_at = |f: &FieldFilter| {
-            (held.contains(&f.field) || f.expr.holds_non_ascii() || (accents.contains(&f.field) && f.expr.holds_at()))
-                && f.expr.collation_open()
+            (f.expr.holds_non_ascii() || (accents.contains(&f.field) && f.expr.holds_at())) && f.expr.collation_open()
         };
-        let checked = filters.iter().any(looked_at);
-        let key_fields = |k: usize| t.keys[k].iter().chain(&t.keys[0]).copied();
-        // Rows that pass an equality filter hold the same text in its field, so that field never decides their order.
-        let one_text = |c: usize| {
-            filters
-                .iter()
-                .any(|f| f.field == c && f.group != al_builtins::filter::OR_GROUP && f.expr.text_equality().is_some())
-        };
-        let ordered = key.is_some_and(|k| key_fields(k).any(|c| held.contains(&c) && !one_text(c)));
-        if !checked && !ordered {
+        if !filters.iter().any(looked_at) {
             return Ok(());
         }
         let slot = slot(cx, t);
-        // Equalities alone, in no order that rests on these letters: only the rows that tie with an equality's text can be open.
-        let ties: Option<Vec<(usize, &str)>> = filters
-            .iter()
-            .filter(|f| !ordered && looked_at(f))
-            .map(|f| f.expr.tie_text().map(|x| (f.field, x)))
-            .collect();
-        if let Some(ties) = ties.filter(|_| !ordered) {
-            return self
-                .tie_read(cx, t, &slot, filters, &ties)
-                .map_or(Ok(()), |why| Err(StoreError::Refused(why)));
-        }
-        let cols: Vec<usize> = filters
-            .iter()
-            .map(|f| f.field)
-            .chain(key.into_iter().flat_map(key_fields))
-            .collect();
-        let refusal = match self.kept_verdict(&slot, key, filters, &cols) {
+        let cols: Vec<usize> = filters.iter().map(|f| f.field).collect();
+        let refusal = match self.kept_verdict(&slot, filters, &cols) {
             Some(refusal) => refusal,
             None => {
                 let Some(table) = self.table(cx, t) else {
                     return Ok(());
                 };
-                let order: Vec<usize> = match key {
-                    Some(k) if ordered => key_fields(k).filter(|&c| held.contains(&c) && !one_text(c)).collect(),
-                    _ => Vec::new(),
-                };
-                let refusal = self.collation_verdict(t, &table, filters, key, &order);
-                self.keep_verdict(slot, key, filters, refusal.clone());
+                let refusal = self.collation_verdict(&table, filters);
+                self.keep_verdict(slot, filters, refusal.clone());
                 refusal
             }
         };
         refusal.map_or(Ok(()), |why| Err(StoreError::Refused(why)))
     }
 
-    /// The refusal of [`MemStore::collation_read`] for the rows of `table` as they are; `order`: the noted key fields that can
-    /// decide the order of two rows that pass.
-    fn collation_verdict(
-        &self,
-        t: &TableDef,
-        table: &Table,
-        filters: &[FieldFilter],
-        key: Option<usize>,
-        order: &[usize],
-    ) -> Option<String> {
+    /// The refusal of [`MemStore::collation_read`] for the rows of `table` as they are.
+    fn collation_verdict(&self, table: &Table, filters: &[FieldFilter]) -> Option<String> {
         let normal_record = self.holds_normal_records();
-        let mut passing: Vec<&Row> = Vec::new();
-        let mut holds_ae = false;
-        for row in table.values() {
+        table.values().find_map(|row| {
             #[cfg(test)]
             COLLATION_ROWS.with(|n| n.set(n.get() + 1));
-            match al_builtins::filter::row_passes_collation(row, filters, normal_record) {
-                Err(why) => return Some(why),
-                Ok(false) => continue,
-                Ok(true) => {}
-            }
-            if !order.is_empty() {
-                holds_ae |= order.iter().any(
-                    |&c| matches!(&row[c], Value::Text(s) | Value::Code(s) if al_builtins::collation::holds_ae(s)),
-                );
-                passing.push(row);
-            }
-        }
-        let key = key.filter(|_| holds_ae && passing.len() >= 2)?;
-        let by = KeyOrder::sorting(t, key);
-        passing.sort_by(|a, b| by.cmp_rows(a, b));
-        passing
-            .windows(2)
-            .find_map(|w| order_refusal(t, key, w[0], w[1], normal_record))
-    }
-
-    /// The refusal of [`MemStore::collation_read`] for a read whose open filters are the equalities `ties` (field, text): the rows
-    /// whose text ties with one ([`al_builtins::collation::ae_fold`], found in [`MemStore::fold_index`]) are checked.
-    fn tie_read(
-        &self,
-        cx: &AccessContext,
-        t: &TableDef,
-        slot: &Slot,
-        filters: &[FieldFilter],
-        ties: &[(usize, &str)],
-    ) -> Option<String> {
-        let table = self.table(cx, t)?;
-        for &(c, x) in ties {
-            let index = self.fold_index(slot, c, &table);
-            for k in index.get(&al_builtins::collation::ae_fold(x)).into_iter().flatten() {
-                let row = table.get(k)?;
-                if let Err(why) = al_builtins::filter::row_passes_collation(row, filters, self.holds_normal_records()) {
-                    return Some(why);
-                }
-            }
-        }
-        None
-    }
-
-    /// The rows of `table` whose text in column `c` holds `Æ`, `æ` or `ae` ([`al_builtins::collation::ae_equality_reachable`]), by
-    /// that text folded ([`al_builtins::collation::ae_fold`]); kept like a verdict, for the column alone.
-    fn fold_index(&self, slot: &Slot, c: usize, table: &Table) -> std::rc::Rc<FoldIndex> {
-        let ck = (slot.clone(), c);
-        if let Some((at, index)) = self.fold_indexes.borrow().get(&ck)
-            && self.still_holds(slot, at, &[c])
-        {
-            return index.clone();
-        }
-        let mut index = FoldIndex::new();
-        for (k, row) in table.iter() {
-            #[cfg(test)]
-            COLLATION_ROWS.with(|n| n.set(n.get() + 1));
-            if let Value::Text(s) | Value::Code(s) = &row[c]
-                && al_builtins::collation::ae_equality_reachable(s)
-            {
-                index
-                    .entry(al_builtins::collation::ae_fold(s))
-                    .or_default()
-                    .push(k.clone());
-            }
-        }
-        let index = std::rc::Rc::new(index);
-        self.fold_indexes
-            .borrow_mut()
-            .insert(ck, (self.kept_at(slot), index.clone()));
-        index
+            al_builtins::filter::row_passes_collation(row, filters, normal_record).err()
+        })
     }
 
     /// The version of `slot` now and the Modify run that ended there, to keep an answer computed now ([`KeptAt`]).
@@ -249,34 +136,27 @@ impl MemStore {
             })
     }
 
-    /// The verdict kept for a read of `slot` in `key` through `filters` that still holds: kept at the table's
+    /// The verdict kept for a read of `slot` through `filters` that still holds: kept at the table's
     /// version now, or at a version since which only Modifies ran that changed none of `cols`.
-    fn kept_verdict(
-        &self,
-        slot: &Slot,
-        key: Option<usize>,
-        filters: &[FieldFilter],
-        cols: &[usize],
-    ) -> Option<Option<String>> {
+    fn kept_verdict(&self, slot: &Slot, filters: &[FieldFilter], cols: &[usize]) -> Option<Option<String>> {
         let mut cache = self.collation_verdicts.borrow_mut();
         let kept = cache.get_mut(slot)?;
         let i = kept
             .iter()
-            .position(|v| v.key == key && same_filters(&v.filters, filters) && self.still_holds(slot, &v.at, cols))?;
+            .position(|v| same_filters(&v.filters, filters) && self.still_holds(slot, &v.at, cols))?;
         kept[..=i].rotate_right(1);
         Some(kept[0].refusal.clone())
     }
 
-    fn keep_verdict(&self, slot: Slot, key: Option<usize>, filters: &[FieldFilter], refusal: Option<String>) {
+    fn keep_verdict(&self, slot: Slot, filters: &[FieldFilter], refusal: Option<String>) {
         let at = self.kept_at(&slot);
         let mut cache = self.collation_verdicts.borrow_mut();
         let kept = cache.entry(slot).or_default();
-        kept.retain(|v| !(v.key == key && same_filters(&v.filters, filters)));
+        kept.retain(|v| !same_filters(&v.filters, filters));
         kept.insert(
             0,
             Verdict {
                 at,
-                key,
                 filters: filters.to_vec(),
                 refusal,
             },
@@ -312,8 +192,8 @@ impl MemStore {
         self.database
     }
 
-    /// Writes down the columns of `row` that hold a value no read may compare (see `unknown_cols`, [`unread`]), a text outside ASCII (see
-    /// `accent_cols`), and one with `Æ` or `æ` (see `ae_cols`).
+    /// Writes down the columns of `row` that hold a value no read may compare (see `unknown_cols`, [`unread`]) or a text outside ASCII (see
+    /// `accent_cols`).
     pub(super) fn note_held(&mut self, t: &TableDef, row: &Row) {
         self.note_held_in(t.object, row);
     }
@@ -351,37 +231,11 @@ impl MemStore {
                 _ if unread(v).is_some() => note(&mut self.unknown_cols, i),
                 Value::Text(s) | Value::Code(s) if !s.is_ascii() => {
                     note(&mut self.accent_cols, i);
-                    if al_builtins::collation::holds_ae(s) {
-                        note(&mut self.ae_cols, i);
-                    }
                 }
                 _ => {}
             }
         }
     }
-}
-
-/// The refusal of an order of two rows next to each other in the order of `key`: the first key field where they differ is a text
-/// whose order rests on `Æ` or `æ` ([`al_builtins::collation::ae_decides_order`]).
-fn order_refusal(t: &TableDef, key: usize, a: &[Value], b: &[Value], normal_record: bool) -> Option<String> {
-    let i = t.keys[key]
-        .iter()
-        .chain(&t.keys[0])
-        .copied()
-        .find(|&i| t.cmp_key_field(i, &a[i], &b[i]) != Ordering::Equal)?;
-    let (Value::Text(x) | Value::Code(x), Value::Text(y) | Value::Code(y)) = (&a[i], &b[i]) else {
-        return None;
-    };
-    let both_text = matches!((&a[i], &b[i]), (Value::Text(_), Value::Text(_)));
-    al_builtins::collation::ae_decides_order(x, y, both_text, normal_record).then(|| {
-        format!(
-            "an order by the field {} of table {} between '{}' and '{}' (the letters Æ and æ are measured only in a Text field of a normal record, the capital Æ)",
-            t.fields[i].name,
-            t.name,
-            x.as_str(),
-            y.as_str()
-        )
-    })
 }
 
 /// How many verdicts of [`MemStore::collation_read`] one table keeps, the one used last first.
@@ -394,14 +248,10 @@ pub(super) struct KeptAt {
     run: Option<u64>,
 }
 
-/// Per folded text, the primary keys of the rows that hold it ([`MemStore::fold_index`]).
-pub(super) type FoldIndex = std::collections::HashMap<String, Vec<Key>>;
-
-/// One answer of [`MemStore::collation_read`]: for a table as of `at`, read in `key` through `filters` (compared by [`FieldFilter::identical`]).
+/// One answer of [`MemStore::collation_read`]: for a table as of `at`, read through `filters` (compared by [`FieldFilter::identical`]).
 #[derive(Clone)]
 pub(super) struct Verdict {
     at: KeptAt,
-    key: Option<usize>,
     filters: Vec<FieldFilter>,
     refusal: Option<String>,
 }

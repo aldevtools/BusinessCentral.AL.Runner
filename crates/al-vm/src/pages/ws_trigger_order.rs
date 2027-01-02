@@ -248,7 +248,7 @@ impl Session {
 
     /// The rows of the table of `rec` are the probe's, each by both fields: A/RowA, B/RowB, C/RowC (`Seed`, :208-214).
     fn probe_rows_are_three(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut a = all.borrow_mut();
             a.filters.clear();

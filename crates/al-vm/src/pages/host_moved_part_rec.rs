@@ -190,6 +190,9 @@ impl Session {
             return;
         }
         let fields = self.page_rec(child).borrow().fields.to_vec();
+        if self.page_rec(child).borrow().temporary {
+            child.borrow_mut().temporary_open_row = Some(fields.clone());
+        }
         child.borrow_mut().part_open_row = Some(fields);
     }
 

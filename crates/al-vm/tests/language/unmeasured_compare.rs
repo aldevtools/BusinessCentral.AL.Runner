@@ -101,8 +101,7 @@ const JSON_KINDS: [(&str, &str); 4] = [
 ];
 
 // al-runner issue 8173: how BC compares two JSON values as a Dictionary key is not measured: a key compare refuses for every
-// JSON type. A List search is served by corpus PR 1742 (collections/ListSearchJson.al; the corpus cases "List Json Search"
-// are its tests), so it is not here.
+// JSON type. A List search is pinned (corpus:"List Json Search", corpus:"List Json Search Neighbors"), so it is not here.
 #[test]
 fn a_json_dictionary_key_refuses_when_it_compares() {
     for (ty, make) in JSON_KINDS {

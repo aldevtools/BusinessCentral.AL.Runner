@@ -1,4 +1,5 @@
 use super::*;
+use crate::collections::list_search_not_supported;
 use crate::text::Txt;
 
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
@@ -16,7 +17,6 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatVariant#1", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_variant, false)
     }),
-    ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
@@ -178,6 +178,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
+    ("System.FromFieldClass#1", from_field_class),
     ("System.FromIsolationLevel#1", from_isolation_level),
     ("System.OptionCaptionML#1", option_caption_ml),
     ("System.Evaluate#1", crate::evaluate::evaluate),
@@ -196,6 +197,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateBounded#1", crate::evaluate::evaluate_bounded),
     ("System.EvaluateDateVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
+    ("System.EvaluateEnumTarget#1", crate::evaluate::evaluate_enum_target),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateLocalVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateBooleanVariable#1", crate::evaluate::evaluate_variable),
@@ -257,10 +259,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             .into();
         Ok(Value::Option(0, members))
     }),
-    // 'NAV' on the probed sandbox tier, so System Application's IsOnPrem() is true there together with IsSaaS():
-    // corpus:"Probe Environment Contracts"/SystemFunctions_Answers, corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers.
-    ("Session.ApplicationIdentifier#1", |_, _, _| {
-        Ok(Value::Text("NAV".into()))
+    // The pinned corpus measured 'NAV' on its sandbox server (corpus:"Probe Environment Contracts"/SystemFunctions_Answers,
+    // corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers); a newer server measured 'FIN', not yet in the
+    // pin (corpus-pr2655:"PV Environment Testability"). `Ctx::application_identifier` says which one a run gives. After
+    // the next corpus update, corpus runs and user runs answer System Application's IsOnPrem() differently until
+    // al-runner issue 12168 is closed: on the measured container the tenant id is 'common', so code that expects a Guid
+    // there fails when IsOnPrem is No; an online sandbox is not measured.
+    ("Session.ApplicationIdentifier#1", |c, _, _| {
+        Ok(Value::Text(c.application_identifier().into()))
     }),
     ("ProductName.Full#1", |_, _, _| {
         Ok(Value::Text("Dynamics 365 Business Central".into()))
@@ -390,6 +396,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Report.ObjectId#1", vm_only),
     ("Report.IsReadOnly#1", vm_only),
     ("Report.Preview#1", vm_only),
+    ("Report.TargetFormat#1", vm_only),
     ("RequestPage.Update#1", vm_only),
     ("RequestPage.Caption#1", vm_only),
     ("RequestPage.Editable#1", vm_only),
@@ -607,6 +614,59 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Some(Value::Null) | None => raise("Interface not initialized", "InvalidOperation"),
         Some(v) => Ok(v.clone()),
     }),
+    // Every other read of an interface variable (al-sema `lower/interface_read.rs` says which expressions read):
+    // the same error, under an assumption only when the variable is unset (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Read#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            super::error::interface_use(raise("Interface not initialized", "InvalidOperation"))
+        }
+        Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Contains` and `IndexOf` on a List of interfaces: an assigned one goes on to the List, which
+    // answers that it is not supported; an unset one raises the same here (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Searched#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            list_search_not_supported("NavInterfaceHandle")
+        }
+        Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a List of codeunits: not supported,
+    // whatever the list holds (corpus-pr3226:"TAE Codeunit Search Tests"/Remove_Empty_Alone).
+    ("Codeunit.Searched#1", |_, _, _| {
+        crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+        list_search_not_supported("NavCodeunitHandle")
+    }),
+    // The search value of `Remove` and `LastIndexOf` on a List of interfaces, assigned or not
+    // (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Removed#1", |_, _, a| {
+        crate::assumptions::assume(match a.first() {
+            Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
+            _ => crate::assumptions::Assumption::AssignedInterfaceValue,
+        });
+        list_search_not_supported("NavInterfaceHandle")
+    }),
+    // `I in [J, ...]` of assigned interfaces, `J` the first element; an unset one raised at its read. The third argument
+    // says that `J` was converted to the interface of `I`: BC then names its handle type (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Compare#2", |c, _, a| {
+        let id = |v: &Value| match v {
+            Value::Codeunit(i) => c.codeunit_id(i.borrow().object),
+            _ => None,
+        };
+        let (Some(left), Some(right)) = (a.first().and_then(id), a.get(1).and_then(id)) else {
+            return unsupported("`in` of interface values that hold no codeunit");
+        };
+        crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+        let right = match a.get(2) {
+            Some(Value::Boolean(true)) => "NavInterfaceHandle".to_string(),
+            _ => format!("Codeunit{right}"),
+        };
+        raise(
+            format!("Unable to compare operands of type Codeunit{left} with {right}."),
+            "InvalidComparison",
+        )
+    }),
     // A Variant assigned to an Integer: a BigInteger or a Duration beyond the Integer range raises TypeConversion:Overflow
     // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant). Everything
     // else converts as any value does.
@@ -785,6 +845,12 @@ pub const INVENTED_IDS: &[&str] = &[
     "Media.ToVariant#1",
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
+    "Interface.Read#1",
+    "List.AddRangeInterfaces#1",
+    "Interface.Searched#1",
+    "Interface.Removed#1",
+    "Codeunit.Searched#1",
+    "Interface.Compare#2",
     "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",

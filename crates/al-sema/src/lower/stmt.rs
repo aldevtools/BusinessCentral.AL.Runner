@@ -3,6 +3,7 @@
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
 use crate::workspace::Subscription;
+use al_builtins::conv::{AT_ASSIGNMENT, FROM_VARIABLE, INTO_FIELD, MEASURED};
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -197,19 +198,6 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        // OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
-        // answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed); read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
-        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
-        // tells an unassigned value from an assigned one.
-        let qcp =
-            r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean));
-        if qcp {
-            if let Some(l) = ret_local {
-                let flag = locals.len();
-                locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-                self.qcp_ret = Some((l, flag));
-            }
-        }
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
         let mut body = match r.body() {
@@ -222,24 +210,12 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        if qcp {
-            // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
-            // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            let yes = ir::Expr::Const(ir::Const::Boolean(true));
-            match self.qcp_ret.take() {
-                Some((l, flag)) => {
-                    let guard = vec![ir::Stmt::If(
-                        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-                        vec![ir::Stmt::Assign(ir::Place::Local(l), yes.clone())],
-                        Vec::new(),
-                    )];
-                    body = guard_exits(body, &guard);
-                    body.extend(guard);
-                }
-                None => {
-                    body.push(ir::Stmt::Exit(Some(yes)));
-                }
-            }
+        if query_close_answer::applies(r, ret.as_ref()) {
+            let extension = matches!(
+                self.ws.objects[self.oi].kind,
+                ObjKind::PageExtension | ObjKind::ReportExtension
+            );
+            body = query_close_answer::start(body, ret_local, &mut locals, extension);
         }
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
@@ -646,7 +622,8 @@ impl Lowerer<'_> {
     /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
     /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
     /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
-    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
+    /// and its siblings _2 to _4). Mode 0: the places always hold. Mode 3: they always hold and the field has an
+    /// AutoFormatExpression (`al-builtins` `format_decimal_field`). `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -664,7 +641,7 @@ impl Lowerer<'_> {
         let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
         // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
         if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
-            return Some(("2:2".into(), 0));
+            return Some(("2:2".into(), 3));
         }
         // An amount without an expression and a unit amount with a blank one win over DecimalPlaces as they do without it
         // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
@@ -674,7 +651,7 @@ impl Lowerer<'_> {
                 prop("AutoFormatExpression").as_deref(),
             ) {
                 (Some("1"), None) => return Some(("2:2".into(), 1)),
-                (Some("2"), Some("''")) => return Some(("2:5".into(), 0)),
+                (Some("2"), Some("''")) => return Some(("2:5".into(), 3)),
                 _ => {}
             }
         }
@@ -686,20 +663,21 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
-            return Some((p.replace(' ', ""), 0));
-        }
         let expr = prop("AutoFormatExpression");
+        let auto_formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10")) && expr.is_some();
+        let held = if auto_formatted { 3 } else { 0 };
+        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
+            return Some((p.replace(' ', ""), held));
+        }
         match prop("AutoFormatType").as_deref() {
             Some("10") => {
                 let text = expr?;
                 let rest = text.split("<Precision,").nth(1)?;
                 let p = rest.split('>').next()?.trim().to_string();
-                digits(&p).then_some((p, 0))
+                digits(&p).then_some((p, 3))
             }
-            Some("1") if expr.as_deref() == Some("''") => Some(("2:2".into(), 0)),
             Some("1") if expr.is_none() => Some(("2:2".into(), 1)),
-            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 0)),
+            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 3)),
             Some("2") if expr.is_none() => Some(("2:5".into(), 2)),
             _ => None,
         }
@@ -828,6 +806,7 @@ impl Lowerer<'_> {
                     })
                 });
                 let sub = Subscription {
+                    word: publisher.split_once("::").map_or("", |(word, _)| word.trim()),
                     event: args.get(2).map_or("", String::as_str),
                     element: args.get(3).map_or("", String::as_str),
                     manual,
@@ -907,7 +886,7 @@ impl Lowerer<'_> {
         if !self.emit_pos {
             return None;
         }
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         self.add_pos(start, end).map(ir::Stmt::Pos)
     }
 
@@ -1285,26 +1264,10 @@ impl Lowerer<'_> {
                 })()
             }
             CaseStmt => self.case(&kids),
-            // `with Rec do Stmt`: the names the checker took from the record read and write that record
-            // (corpus:"LT P114 With Statement",
-            // corpus:"LT WithN"). The record is read as a place each time.
-            WithStmt => {
-                self.has_with = true;
-                let start = usize::from(n.text_range().start());
-                let place = match self.ty_ref(&kids[0]) {
-                    Ty::Record { .. } => self.place(&kids[0]),
-                    other => Err(format!("with on a value of type {other} is not lowered (only records)")),
-                };
-                match place {
-                    Ok(p) => {
-                        self.with_places.insert(start, p);
-                        let body = self.stmt_or_empty(kids.get(1));
-                        self.with_places.remove(&start);
-                        return body;
-                    }
-                    Err(e) => Err(e),
-                }
-            }
+            WithStmt => match self.with_stmt(n, &kids) {
+                Ok(body) => return body,
+                Err(e) => Err(e),
+            },
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
@@ -1327,7 +1290,11 @@ impl Lowerer<'_> {
                         return self.convert_to(&decl, &Ty::Variant, v).map(|v| ir::Stmt::Exit(Some(v)));
                     }
                     let v = match (self.ret_decl.clone(), self.ty_ref(e)) {
-                        (Some(decl), Ty::Variant) => self.variant_into(&decl, v)?,
+                        // Every content that is no text raises, as at `:=`.
+                        (Some(decl @ (Ty::Text(_) | Ty::Code(_))), Ty::Variant) if is_variable(&v) => {
+                            self.variant_into_text(&decl, v, FROM_VARIABLE | MEASURED)?
+                        }
+                        (Some(decl), Ty::Variant) => self.variant_into_measured(&decl, v, 0)?,
                         _ => v,
                     };
                     // A one-character literal returned as a number is a Char, as in `:=` (`convert_to`; LT Y31 Cv Literals
@@ -1399,7 +1366,7 @@ impl Lowerer<'_> {
     /// Where statement `n` starts, without adding it to the routine's positions.
     fn src_pos(&self, n: &SyntaxNode) -> Option<ir::SrcPos> {
         let lines = self.lines.as_ref()?;
-        let (start, end) = significant_span(n)?;
+        let (start, end) = self.file_span(n)?;
         let (line, col) = lines.locate(start);
         let (end_line, _) = lines.locate(end.saturating_sub(1).max(start));
         Some(ir::SrcPos {
@@ -1577,6 +1544,7 @@ impl Lowerer<'_> {
                     self.declared_in_both_proc(self.oi, *offset)?;
                     let value = self.expr(&kids[1])?;
                     let value = self.convert_to(&params[0].ty, self.ty_ref(&kids[1]), value)?;
+                    let value = super::convert::checked_store(value);
                     self.calls.push((self.oi, routine));
                     let try_call = self.routine_has_attribute(self.oi, routine, &["tryfunction"]);
                     return Ok(ir::Stmt::Expr(ir::Expr::Call {
@@ -1755,65 +1723,42 @@ impl Lowerer<'_> {
             // a number raises TypeConversion (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result and siblings).
             && matches!(self.ty_ref(&kids[1]), Ty::Unknown)
             && matches!(op_kind, Some(SyntaxKind::Assign) | None);
-        // A Variant holding an Integer or a Date assigned to a Text variable raises TypeConversion (corpus
-        // corpus:"LT VaT Compare"/Concat_After_Conversion, af117 and af121); the conversion into a field, a parameter
-        // or a returned value is another path (corpus:"LT VarNum To Field"; assumption date-to-text-is-format).
-        let variant_into_text_variable = matches!(
-            place,
-            ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)
-        ) && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
-            && matches!(self.ty_ref(&kids[1]), Ty::Variant)
-            && matches!(op_kind, Some(SyntaxKind::Assign) | None)
-            && matches!(&value, ir::Expr::Load(p) if matches!(p, ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)));
-        if variant_into_text_variable {
-            let ir::Expr::Load(src_place) = value.clone() else {
-                unreachable!()
-            };
-            let cond = variant_into_text_guard(&src_place, &target_ty)?;
-            let converted = self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?;
-            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
-            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(converted));
-            return Ok(ir::Stmt::Assign(place, guarded));
-        }
-        // A Variant variable holding an Integer, a BigInteger or a Decimal assigned to a Text or Code field raises the same
-        // TypeConversion as into a variable (corpus:"LT VarNum To Field"/TextField_FromVariantInteger_Result,
-        // _BigInteger_, _Decimal_, CodeField_FromVariantNumbers_Result, TextField_FromVariantNumber_TooLong); a call result such as
-        // `FieldRef.Value()` converts to its Format text (corpus:"LT VarNum FieldRef"/TextField_FromFieldRefValue_Numbers).
-        // Other contents of the Variant keep the unconverted path.
-        if matches!(place, ir::Place::Field(..))
+        // A Variant variable assigned to a Text or Code variable or field raises TypeConversion for every content that is no
+        // text (`Variant.Into#1`, `conv::FROM_VARIABLE`). The field write then converts what is left.
+        if matches!(op_kind, Some(SyntaxKind::Assign) | None)
             && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
-            && matches!(op_kind, Some(SyntaxKind::Assign) | None)
             && matches!(self.ty_ref(&kids[1]), Ty::Variant)
-            && matches!(&value, ir::Expr::Load(p) if matches!(p, ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)))
+            && is_variable(&value)
         {
-            let ir::Expr::Load(src_place) = value.clone() else {
-                unreachable!()
-            };
-            let is = |id: &str| -> L<ir::Expr> {
-                Ok(ir::Expr::Builtin {
-                    id: super::call::builtin_id(id)?,
-                    receiver: Some(Box::new(ir::Arg::Ref(src_place.clone()))),
-                    args: Vec::new(),
-                    ret_used: true,
-                })
-            };
-            let or = |a: ir::Expr, b: ir::Expr| ir::Expr::Binary(ir::BinOp::Or, Box::new(a), Box::new(b));
-            let cond = or(
-                or(
-                    or(is("Variant.IsInteger#1")?, is("Variant.IsBigInteger#1")?),
-                    is("Variant.IsDecimal#1")?,
-                ),
-                // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text field`, `code field`).
-                // A Date as well, as into a Text parameter (reports/request-page/P147DateToText.al:89-105).
-                or(is("Variant.IsOption#1")?, is("Variant.IsDate#1")?),
-            );
-            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
-            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(value));
-            return Ok(ir::Stmt::Assign(place, guarded));
+            if matches!(place, ir::Place::Field(..)) {
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | INTO_FIELD | MEASURED)?;
+                return Ok(ir::Stmt::Assign(place, value));
+            }
+            if is_variable_place(&place) {
+                let value = self.variant_into_text(&target_ty, value, FROM_VARIABLE | AT_ASSIGNMENT | MEASURED)?;
+                let value = self.convert_assigned(&target_ty, &Ty::Variant, value)?;
+                return Ok(ir::Stmt::Assign(place, value));
+            }
         }
+        // Another source or place: the same, as the probe of `variant-no-text-into-text` measured it.
+        let value = match self.ty_ref(&kids[1]) {
+            Ty::Variant
+                if matches!(op_kind, Some(SyntaxKind::Assign) | None)
+                    && matches!(target_ty, Ty::Text(_) | Ty::Code(_))
+                    && (is_variable_place(&place) || matches!(place, ir::Place::Index(..) | ir::Place::Field(..))) =>
+            {
+                self.variant_into_measured(&target_ty, value, AT_ASSIGNMENT)?
+            }
+            _ => value,
+        };
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
+            if target_ty == Ty::Variant && is_variable_place(&place) && self.reads_interface(&kids[1]).is_some() {
+                // Returns before the text constant path, which asks this for every other value into a Variant.
+                self.multi_extends_into_variant(&target_ty, &kids[1])?;
+                return self.assign_interface_to_variant(place, value);
+            }
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
                 (Ty::Object(ObjKind::Interface, _), Ty::Object(ObjKind::Interface, _)) => {
                     Some("Interface.AssertAssigned#1")
@@ -1868,20 +1813,12 @@ impl Lowerer<'_> {
             Some(SyntaxKind::Assign) | None => self.converted_assigned(&place, &target_ty, &kids[1], value)?,
             Some(_) => self.compound_value(&place, &target_ty, value)?,
         };
+        // A table field is the only assigned destination with a length that a `SkuId` is measured into.
+        let value = match place {
+            ir::Place::Field(..) => super::convert::checked_store(value),
+            _ => value,
+        };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some((l, flag)) = self.qcp_ret {
-            if place == ir::Place::Local(l) {
-                // An assignment to the named return value of an OnQueryClosePage notes that it has one.
-                return Ok(ir::Stmt::If(
-                    ir::Expr::Const(ir::Const::Boolean(true)),
-                    vec![
-                        ir::Stmt::Assign(place, value),
-                        ir::Stmt::Assign(ir::Place::Local(flag), ir::Expr::Const(ir::Const::Boolean(true))),
-                    ],
-                    Vec::new(),
-                ));
-            }
-        }
         Ok(ir::Stmt::Assign(place, value))
     }
 
@@ -2321,53 +2258,6 @@ fn member_ident(n: &SyntaxNode) -> Option<String> {
     (!last.is_empty()).then(|| last.to_string())
 }
 
-/// `body` with `guard` in front of every `exit` that gives no value (the named return value of an OnQueryClosePage).
-fn guard_exits(body: Vec<ir::Stmt>, guard: &[ir::Stmt]) -> Vec<ir::Stmt> {
-    use ir::Stmt as S;
-    let mut out = Vec::with_capacity(body.len());
-    for s in body {
-        match s {
-            S::Exit(None) => {
-                out.extend(guard.iter().cloned());
-                out.push(S::Exit(None));
-            }
-            S::If(c, a, b) => out.push(S::If(c, guard_exits(a, guard), guard_exits(b, guard))),
-            S::While(c, b) => out.push(S::While(c, guard_exits(b, guard))),
-            S::Repeat(b, c) => out.push(S::Repeat(guard_exits(b, guard), c)),
-            S::AssertError(b) => out.push(S::AssertError(guard_exits(b, guard))),
-            S::For {
-                var,
-                from,
-                to,
-                down,
-                body,
-            } => out.push(S::For {
-                var,
-                from,
-                to,
-                down,
-                body: guard_exits(body, guard),
-            }),
-            S::Foreach { var, collection, body } => out.push(S::Foreach {
-                var,
-                collection,
-                body: guard_exits(body, guard),
-            }),
-            S::Case {
-                scrutinee,
-                branches,
-                otherwise,
-            } => out.push(S::Case {
-                scrutinee,
-                branches: branches.into_iter().map(|(e, b)| (e, guard_exits(b, guard))).collect(),
-                otherwise: guard_exits(otherwise, guard),
-            }),
-            other => out.push(other),
-        }
-    }
-    out
-}
-
 /// `if <cond> then continue else <stmt>`, the then branch a bare `continue` or a block with a `continue` of its own.
 fn continue_else(n: &SyntaxNode) -> bool {
     if n.kind() != SyntaxKind::IfStmt {
@@ -2517,35 +2407,16 @@ fn xml_property_setter(ty: &str, member: &str) -> Option<&'static str> {
     })
 }
 
-/// The condition under which a Variant read from `src_place` raises when it is assigned to a Text or Code variable of type
-/// `target_ty`, and the `Nav<Type>` its error names (see the caller in `assign`).
-fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<ir::Expr> {
-    let is = |id: &str| -> L<ir::Expr> {
-        Ok(ir::Expr::Builtin {
-            id: super::call::builtin_id(id)?,
-            receiver: Some(Box::new(ir::Arg::Ref(src_place.clone()))),
-            args: Vec::new(),
-            ret_used: true,
-        })
-    };
-    // A Date, Time or DateTime in a Variant raises into a Text and a Code variable alike
-    // (corpus:"LT P147 Date To Text"/QO_DateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_BlankDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_ClosingDateVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_TimeVariant_EachConversion, corpus:"LT P147 Date To Text"/QO_DateTimeVariant_EachConversion, QO_*Variant_EachConversion; the
-    // NavCode text: corpus:"LT VarNum To Field"). Into a Code variable nothing else is settled.
-    let or = |a: ir::Expr, b: ir::Expr| ir::Expr::Binary(ir::BinOp::Or, Box::new(a), Box::new(b));
-    let dates = or(
-        or(is("Variant.IsDate#1")?, is("Variant.IsTime#1")?),
-        is("Variant.IsDateTime#1")?,
-    );
-    Ok(if matches!(target_ty, Ty::Code(_)) {
-        dates
-    } else {
-        // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text variable`), a Boolean as well
-        // (types/variant/Y67VariantNumeric.al:288-317 Variant_Numbers_B `boolean true`).
-        or(
-            or(or(is("Variant.IsInteger#1")?, is("Variant.IsBoolean#1")?), dates),
-            is("Variant.IsOption#1")?,
-        )
-    })
+/// Whether `value` reads a whole variable or parameter, no element, field or call result.
+fn is_variable(value: &ir::Expr) -> bool {
+    matches!(value, ir::Expr::Load(p) if is_variable_place(p))
+}
+
+fn is_variable_place(place: &ir::Place) -> bool {
+    matches!(
+        place,
+        ir::Place::Local(_) | ir::Place::Global(_) | ir::Place::BaseGlobal(_) | ir::Place::ExtGlobal(..)
+    )
 }
 
 /// The publisher argument of an `[EventSubscriber]` as the name parts `Workspace::subscriber_publisher` takes, in exactly two

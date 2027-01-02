@@ -230,8 +230,10 @@ impl Session {
     /// and so does its session state (al-testrun `run.rs` `open_company`).
     pub fn undo_login_writes(&mut self, before: &Baseline) {
         let marks = std::mem::take(&mut self.unmeasured);
+        let login_storage = std::mem::take(&mut self.login_storage);
         self.restore_baseline(before);
         self.unmeasured = marks;
+        self.login_storage = login_storage;
     }
 }
 
@@ -284,8 +286,9 @@ pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 2] = [
 ];
 
 /// What code whose answer the session keeps read of the held login ([`Session::held_reads_in`]): the marks of
-/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity) and the watched tables it
-/// read or wrote (al-data `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
+/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity), those of the company open of a
+/// started session it rests on ([`Session::asked_of_open`]), and the watched tables it read or wrote (al-data
+/// `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
 /// takes the answer again reads them again ([`AskReads::again`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AskReads {
@@ -294,7 +297,7 @@ pub struct AskReads {
 }
 
 impl AskReads {
-    /// The marks of [`HELD_LOGIN_MARKS`] the ask carried.
+    /// The marks the answer carries.
     pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
         self.marks
     }
@@ -323,6 +326,7 @@ impl Session {
             .fold(HitBits::EMPTY, HitBits::with);
         // Every other mark the ask made stays this thread's; the held login's are the answer's.
         add_hit_bits(before | made.without(marks));
+        let marks = marks | self.asked_of_open(made);
         (r, AskReads { marks, tables })
     }
 }
@@ -541,12 +545,16 @@ table 2000000110 "Active Session"
     // corpus:"PBT Child Session Tests"/EnqueueBackgroundTask_Worker_RunsInOtherSessionThanTest).
     #[test]
     fn background_sessions_of_two_runner_codeunits_take_distinct_ids() {
-        let l = al_testkit::compile("codeunit 50100 Worker { trigger OnRun() begin end; }");
+        // Each keys a row on its id, so a shared id is an error; the first one starts a session too.
+        let l = al_testkit::compile(
+            "table 50100 Ids { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } } codeunit 50100 Worker { trigger OnRun() var S: Record Ids; I: Integer; begin S.Id := SessionId(); S.Insert(); Commit(); if S.Count() = 1 then StartSession(I, Codeunit::Worker); end; }",
+        );
         let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
         let own = OwnLogin::after(1);
         let in_own = |s: &mut Session| {
             s.session_id_override = Some(own.id);
             s.set_own_login(Some(own));
+            s.hub_disabled = true;
         };
         let mut first = Session::new(engine.clone());
         first.hold_login(Err("none".into()), Box::new(()));

@@ -284,11 +284,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let key_link_only = rec
-            .borrow()
-            .filters
-            .iter()
-            .all(|f| f.group == LINK_GROUP && table.keys[0].contains(&f.field));
+        let key_link_only = self.filtered_by_link_on(st, &table.keys[0]);
         if !key_link_only {
             return Ok(Shape::Miss(
                 "a filter of the part that is not its SubPageLink on a key field",
