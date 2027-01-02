@@ -126,7 +126,7 @@ pub struct StartedOpen {
     /// or one whose text no cell measured. No AL code runs between the raise and the catch, so it belongs to the error on its way.
     pub(crate) open_error: Option<OpenError>,
     /// A FlowField is being calculated by a route the cells of `startsession-open-change` measure
-    /// ([`Session::on_measured_flow_route`]).
+    /// ([`Session::on_flow_route`]).
     pub(crate) measured_flow_route: bool,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.

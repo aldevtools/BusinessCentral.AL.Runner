@@ -70,11 +70,14 @@ impl OpenChange {
 }
 
 impl Session {
-    /// Runs `read`, which calculates FlowFields by a route the FlowField cells of the assumption measure: `Record.CalcFields`,
-    /// the fields of `SetAutoCalcFields`, `FieldRef.CalcField` and a sort by a FlowField. A FlowField those formulas read on
-    /// the way is part of the same route.
-    pub(crate) fn on_measured_flow_route<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let was = std::mem::replace(&mut self.started_open.measured_flow_route, true);
+    /// Runs `read`, which calculates FlowFields. `measured`: the caller says it is a route of the FlowField cells of the
+    /// assumption, which are `Record.CalcFields`, the fields of `SetAutoCalcFields` at a `Record.Get`, a `Record.FindFirst`
+    /// sorted by a FlowField and `FieldRef.CalcField`; a record call counts only as AL code's own ([`Session::is_al_record_call`]),
+    /// not one of an XmlPort, a report, a page or a RecordRef. A FlowField those formulas read on the way is part of the
+    /// same route.
+    pub(crate) fn on_flow_route<T>(&mut self, measured: bool, read: impl FnOnce(&mut Self) -> T) -> T {
+        let was = self.started_open.measured_flow_route;
+        self.started_open.measured_flow_route = was || measured;
         let result = read(self);
         self.started_open.measured_flow_route = was;
         result

@@ -426,3 +426,39 @@ codeunit 50105 "NB SOC Idle"
     begin
     end;
 }
+
+// The platform reads the holder sorted by the FlowField, not a record call of AL code.
+report 50120 "NB SOC Sorted"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Holder; "NB SOC Holder")
+        {
+            trigger OnPreDataItem()
+            begin
+                SetCurrentKey(Looked);
+            end;
+        }
+    }
+}
+
+// Calculates the FlowField of its holder itself, on export.
+xmlport 50119 "NB SOC Export"
+{
+    Direction = Export;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Holder; "NB SOC Holder")
+            {
+                fieldelement(PK; Holder.PK) { }
+                fieldelement(Looked; Holder.Looked) { }
+            }
+        }
+    }
+}

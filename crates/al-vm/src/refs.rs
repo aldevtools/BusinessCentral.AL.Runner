@@ -2110,7 +2110,9 @@ impl Session {
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
                 let asked = temporary_field_ref_asked(&rec);
                 let r = self.calc_field_ref_in_set_of_now(&t, &rec, pos, |s| {
-                    s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                    s.on_flow_route(true, |s| {
+                        s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                    })
                 });
                 self.unmark_al_record_read(read);
                 r

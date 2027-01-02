@@ -914,6 +914,93 @@ codeunit 50106 "NB SOC Tests"
 
     // The starter reads the changed table through a FlowField of another table.
 
+    // No cell exports the FlowField through an XmlPort, or loads it with another call than the measured one: a report, a
+    // RecordRef, or another record method.
+    [Test]
+    procedure FlowField_ReportSortedByIt_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        Report.Run(Report::"NB SOC Sorted", false);
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_RecordRefSortedByIt_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+        Ref: RecordRef;
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetCurrentKey(Looked);
+        Ref.GetTable(H);
+        Ref.FindFirst();
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_RecordRefAutoCalc_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+        Ref: RecordRef;
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetAutoCalcFields(Looked);
+        Ref.GetTable(H);
+        Ref.FindFirst();
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_XmlPortExport_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+        Buffer: Record "NB SOC Blob" temporary;
+        Target: OutStream;
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        Buffer.Data.CreateOutStream(Target);
+        Xmlport.Export(Xmlport::"NB SOC Export", Target, H);
+        Launch();
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_AutoCalc_FindFirst_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetAutoCalcFields(Looked);
+        H.FindFirst();
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
+    [Test]
+    procedure FlowField_SortByIt_FindSet_AfterTheModify()
+    var
+        H: Record "NB SOC Holder";
+    begin
+        ArmHolder(H);
+        Tool.SetRow('A', 'new');
+        H.SetCurrentKey(Looked);
+        H.FindSet();
+        Launch();
+        Same(H.Looked, 'new');
+        CheckHolder(true);
+    end;
+
     local procedure ArmHolder(var H: Record "NB SOC Holder")
     var
         R: Record "NB SOC Row";

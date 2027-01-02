@@ -1296,7 +1296,8 @@ impl Session {
             .collect::<Result<_, _>>()?;
         match method {
             RecordOp::CalcFields => {
-                self.on_measured_flow_route(|s| s.calc_fields_asked(rec, &positions, asked))?;
+                let al = self.is_al_record_call(RecordOp::CalcFields, rec);
+                self.on_flow_route(al, |s| s.calc_fields_asked(rec, &positions, asked))?;
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
@@ -1354,7 +1355,8 @@ impl Session {
         // Temporary_SetAutoCalcFields_ThenFind).
         self.permission_autocalc = true;
         let asked = self.asked_by_auto_calc(rec);
-        let r = self.on_measured_flow_route(|s| s.calc_fields_asked(rec, &auto, asked));
+        let al = self.is_al_record_call(RecordOp::Get, rec);
+        let r = self.on_flow_route(al, |s| s.calc_fields_asked(rec, &auto, asked));
         self.permission_autocalc = false;
         r
     }
