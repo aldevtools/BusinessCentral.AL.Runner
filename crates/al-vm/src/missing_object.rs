@@ -61,12 +61,14 @@ impl RunById {
 }
 
 /// The handler functions whose code the cells run a missing object in (MissingCaller_MessageHandler_Codeunit and the ones next to it).
-const MEASURED_HANDLERS: [&str; 5] = [
+const MEASURED_HANDLERS: [&str; 7] = [
     "MessageHandler",
     "ConfirmHandler",
     "StrMenuHandler",
     "PageHandler",
     "ModalPageHandler",
+    "SendNotificationHandler",
+    "HyperlinkHandler",
 ];
 
 /// The triggers of an object of `kind` that name the object itself (MissingCaller_PageTrigger_OnOpenPage and the ones next to it).
@@ -193,12 +195,14 @@ impl Session {
     /// The kind of the missing object, the arguments of the call, the attributes of the procedures and the depth do not matter
     /// (corpus:"MOC Missing Caller Tests", and the cells of assumption `missing-object-caller`).
     ///
-    /// - The test method itself: the object that calls it. Under runner 130450 ([`Session::under_runner_130450`]) that is "Test
+    /// - The test method itself (not another procedure or trigger the runner calls): the object that calls it. Under runner 130450 ([`Session::under_runner_130450`]) that is "Test
     ///   Runner - Mgt" (corpus:"MOC Missing Caller Tests"/Direct_XmlPort). On the TestRunnerHub ([`Session::unmeasured_caller`]): `None`.
     /// - A trigger of a page, a report or an XmlPort ([`measured_triggers`]): that object itself, and the page or report an
     ///   extension extends. The triggers that run while it is made ([`runs_while_made`]) are as a procedure.
     /// - A procedure, a subscriber, a handler function ([`MEASURED_HANDLERS`]), a table's trigger and a codeunit's OnRun: the
     ///   object one frame below (corpus:"MOC Missing Caller Tests"/Nested_All, Subscriber_Codeunit, TableTrigger_Codeunit).
+    ///   A write or a run that no AL statement makes has no frame for the page or XmlPort that makes it: `None`
+    ///   ([`Session::of_al_statement`]).
     fn named_caller(&self) -> Option<&str> {
         let base = self.test_frame_base();
         let objects = &self.engine.program.objects;
@@ -209,9 +213,13 @@ impl Session {
         let calling = self.frames.len() - 1;
         if calling == base {
             let on_hub = base == 0 && self.runner_frames.is_empty();
-            return (!on_hub && self.under_runner_130450(base)).then_some(TEST_RUNNER_MGT);
+            let method = self.is_test_method(self.frames[base], self.call_stack[base].routine);
+            return (method && !on_hub && self.under_runner_130450(base)).then_some(TEST_RUNNER_MGT);
         }
         let (object, routine) = self.routine_at(calling);
+        if !self.of_al_statement(calling) {
+            return None;
+        }
         let below = objects[self.frames[calling - 1]].name.as_str();
         match object.kind {
             ObjKind::Codeunit => {
@@ -238,6 +246,22 @@ impl Session {
             }
             _ => None,
         }
+    }
+
+    /// Whether the trigger at frame `i` runs for a statement of the AL code below it: an `Insert`, `Modify`, `Delete` or `Rename` of a
+    /// record variable, for a table's trigger of that name, and a `Codeunit.Run`, for a codeunit's OnRun. `false` where a page, an
+    /// XmlPort import, a RunObject, a RecordRef or a `ModifyAll` or `DeleteAll` makes the run. BC names the page or XmlPort
+    /// there (MissingCaller_PageInsert_OnInsert, MissingCaller_XmlPortImport_OnInsert, MissingCaller_PageAction_RunObject);
+    /// main's answer stays. Every other routine: `true`.
+    fn of_al_statement(&self, i: usize) -> bool {
+        let (object, routine) = self.routine_at(i);
+        if self.codeunit_on_run(i) {
+            return self.run_callers.iter().any(|r| r.at == i);
+        }
+        let write = routine.is_trigger
+            && routine.field.is_none()
+            && matches!(object.kind, ObjKind::Table | ObjKind::TableExtension);
+        !write || (self.running_ops.borrow().iter()).any(|op| op.depth == i && op.facts.of_al)
     }
 
     /// The table or page whose event the platform raised to the subscriber at frame `calling`, which has no frame of its own
@@ -345,6 +369,9 @@ impl Session {
     /// table's OnInsert (TableTrigger_Codeunit), a method an interface call enters (Interface_Codeunit) and a codeunit's OnRun
     /// (OnRun_Codeunit).
     fn pinned_codeunit_step(&self, i: usize) -> bool {
+        if !self.of_al_statement(i) {
+            return false;
+        }
         let of_event = |i: usize| {
             let (object, routine) = self.routine_at(i);
             self.call_stack[i].event && object.kind == ObjKind::Codeunit && Self::integration_event_measured(routine)
@@ -412,9 +439,11 @@ impl Session {
                     al_builtins::assumptions::Assumption::RecordRefGetRecordIdNoTableError,
                 );
                 let sig = self.missing_object_from("Table", n, caller);
-                // corpus PR 1906 measures the statement one call deep at most.
-                let deeper = self.frames.len() > self.test_frame_base() + 2;
-                let sig = if deeper { self.assumed_caller(sig) } else { sig };
+                let sig = if self.record_ref_get_caller_measured() {
+                    sig
+                } else {
+                    self.assumed_caller(sig)
+                };
                 (sig, ExceptionKind::MissingObject)
             }
             None if open_no_table => {
@@ -460,7 +489,18 @@ impl Session {
         }
         (base + 1..self.frames.len())
             .all(|i| self.plain_codeunit_procedure(i) || self.codeunit_on_run(i))
-            .then(|| self.named_caller())?
+            .then(|| self.named_caller().unwrap_or(test_codeunit))
+    }
+
+    /// Whether corpus PR 1906 measures the caller [`Session::record_ref_get_caller`] names: at most one call above the test
+    /// method, of a procedure without an attribute or of an OnRun an AL statement runs.
+    fn record_ref_get_caller_measured(&self) -> bool {
+        let base = self.test_frame_base();
+        let calling = self.frames.len().saturating_sub(1);
+        calling == base
+            || (calling == base + 1
+                && self.routine_at(calling).1.attributes.is_empty()
+                && self.of_al_statement(calling))
     }
 
     /// Whether frame `i` runs the OnRun trigger of a codeunit, which only a run of the codeunit enters.

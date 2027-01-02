@@ -1,4 +1,5 @@
-// The cells of corpus tests/al-language/datatypes/codeunit/run/MissingCallerFacts.al, as a neighbor app, without those that main and this branch refuse.
+// The cells of corpus tests/al-language/datatypes/codeunit/run/MissingCallerFacts.al, as a neighbor app, without those that main and this branch
+// refuse or answer differently from BC (UnmeasuredCaller.al holds three of them).
 codeunit 50800 "MCF State"
 {
     SingleInstance = true;
@@ -157,6 +158,68 @@ codeunit 50801 "MCF Inner"
         TempRow.Data.CreateOutStream(OutS);
         TempRow.Data.CreateInStream(InS);
         Xmlport.Import(99999999, InS);
+    end;
+
+    procedure RunCreateTask()
+    begin
+        TaskScheduler.CreateTask(99999999, 0);
+    end;
+
+    procedure RunDefaultLayout()
+    begin
+        if Report.DefaultLayout(99999999) = DefaultLayout::None then;
+    end;
+
+    procedure RunRdlcLayout()
+    var
+        InS: InStream;
+    begin
+        Report.RdlcLayout(99999999, InS);
+    end;
+
+    procedure RunWordLayout()
+    var
+        InS: InStream;
+    begin
+        Report.WordLayout(99999999, InS);
+    end;
+
+    procedure RunExcelLayout()
+    var
+        InS: InStream;
+    begin
+        Report.ExcelLayout(99999999, InS);
+    end;
+
+    procedure RunWordXmlPart()
+    begin
+        if Report.WordXmlPart(99999999) = '' then;
+    end;
+
+    procedure RunPageNoName()
+    var
+        Row: Record "MCF Row";
+    begin
+        Page.Run('', Row);
+    end;
+
+
+    procedure RunBareFind()
+    var
+        Row: Record "MCF Row";
+    begin
+        Row.SetRange("No Formula", true);
+        Row.FindFirst();
+    end;
+
+    procedure RunRecordRefGetOpen()
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        Ref.Get(NoTable);
     end;
 
     procedure LocalCodeunit()
@@ -565,6 +628,77 @@ codeunit 50801 "MCF Inner"
         Xmlport.Import(99999999, InS);
     end;
 
+    [TryFunction]
+    procedure TryCreateTask()
+    begin
+        TaskScheduler.CreateTask(99999999, 0);
+    end;
+
+    [TryFunction]
+    procedure TryDefaultLayout()
+    begin
+        if Report.DefaultLayout(99999999) = DefaultLayout::None then;
+    end;
+
+    [TryFunction]
+    procedure TryRdlcLayout()
+    var
+        InS: InStream;
+    begin
+        Report.RdlcLayout(99999999, InS);
+    end;
+
+    [TryFunction]
+    procedure TryWordLayout()
+    var
+        InS: InStream;
+    begin
+        Report.WordLayout(99999999, InS);
+    end;
+
+    [TryFunction]
+    procedure TryExcelLayout()
+    var
+        InS: InStream;
+    begin
+        Report.ExcelLayout(99999999, InS);
+    end;
+
+    [TryFunction]
+    procedure TryWordXmlPart()
+    begin
+        if Report.WordXmlPart(99999999) = '' then;
+    end;
+
+    [TryFunction]
+    procedure TryPageNoName()
+    var
+        Row: Record "MCF Row";
+    begin
+        Page.Run('', Row);
+    end;
+
+
+    [TryFunction]
+    procedure TryBareFind()
+    var
+        Row: Record "MCF Row";
+    begin
+        Row.SetRange("No Formula", true);
+        Row.FindFirst();
+    end;
+
+    [TryFunction]
+    procedure TryRecordRefGetOpen()
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        Ref.Get(NoTable);
+    end;
+
     [NonDebuggable]
     procedure NonDebuggableCodeunit()
     begin
@@ -833,6 +967,70 @@ codeunit 50802 "MCF Outer"
         Inner.RunXmlPortImport();
     end;
 
+    procedure RunCreateTask()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunCreateTask();
+    end;
+
+    procedure RunDefaultLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunDefaultLayout();
+    end;
+
+    procedure RunRdlcLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunRdlcLayout();
+    end;
+
+    procedure RunWordLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunWordLayout();
+    end;
+
+    procedure RunExcelLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunExcelLayout();
+    end;
+
+    procedure RunWordXmlPart()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunWordXmlPart();
+    end;
+
+    procedure RunPageNoName()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunPageNoName();
+    end;
+
+
+    procedure RunBareFind()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunBareFind();
+    end;
+
+    procedure RunRecordRefGetOpen()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.RunRecordRefGetOpen();
+    end;
+
     procedure TryCodeunit()
     var
         Inner: Codeunit "MCF Inner";
@@ -978,6 +1176,70 @@ codeunit 50802 "MCF Outer"
         Inner: Codeunit "MCF Inner";
     begin
         Inner.TryXmlPortImport();
+    end;
+
+    procedure TryCreateTask()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryCreateTask();
+    end;
+
+    procedure TryDefaultLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryDefaultLayout();
+    end;
+
+    procedure TryRdlcLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryRdlcLayout();
+    end;
+
+    procedure TryWordLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryWordLayout();
+    end;
+
+    procedure TryExcelLayout()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryExcelLayout();
+    end;
+
+    procedure TryWordXmlPart()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryWordXmlPart();
+    end;
+
+    procedure TryPageNoName()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryPageNoName();
+    end;
+
+
+    procedure TryBareFind()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryBareFind();
+    end;
+
+    procedure TryRecordRefGetOpen()
+    var
+        Inner: Codeunit "MCF Inner";
+    begin
+        Inner.TryRecordRefGetOpen();
     end;
 
     procedure InnerNonDebuggableCodeunit()
@@ -1461,6 +1723,7 @@ table 50809 "MCF Row"
     {
         field(1; Id; Integer) { }
         field(3; Data; Blob) { }
+        field(4; "No Formula"; Boolean) { FieldClass = FlowField; }
         field(2; Number; Integer)
         {
             trigger OnValidate()
@@ -1619,6 +1882,10 @@ page 50810 "MCF Card"
                     Ref.Open(99999999);
                 end;
 
+            }
+            action(ActRunObject)
+            {
+                RunObject = codeunit "MCF Missing OnRun";
             }
             action(ActHelper)
             {
@@ -2059,6 +2326,22 @@ xmlport 50813 "MCF XmlPort"
             Inner.RunCodeunit();
     end;
 
+}
+
+xmlport 50817 "MCF Row XmlPort"
+{
+    Format = Xml;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "MCF Row")
+            {
+                fieldelement(Id; Row.Id) { }
+            }
+        }
+    }
 }
 
 codeunit 50808 "MCF Missing Caller Facts"
@@ -3374,6 +3657,216 @@ codeunit 50808 "MCF Missing Caller Facts"
         asserterror Outer.TryXmlPortImport();
         Observer.ObserveError('error');
         Observer.Expect('error|text', 'You tried to invoke the XmlPort object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_Nested_CreateTask()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.RunCreateTask();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the CodeUnit object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_CreateTask()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryCreateTask();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the CodeUnit object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_DefaultLayout()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryDefaultLayout();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Report object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_RdlcLayout()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryRdlcLayout();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Report object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_WordLayout()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryWordLayout();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Report object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_ExcelLayout()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryExcelLayout();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Report object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_WordXmlPart()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryWordXmlPart();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Report object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_Nested_PageNoName()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.RunPageNoName();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Page object with the ID 0 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+
+    [Test]
+    procedure MissingCaller_NestedTry_PageNoName()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryPageNoName();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Page object with the ID 0 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+
+    [Test]
+    procedure MissingCaller_Nested_BareFind()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.RunBareFind();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 0 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_BareFind()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryBareFind();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 0 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_Nested_RecordRefGetOpen()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.RunRecordRefGetOpen();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure MissingCaller_NestedTry_RecordRefGetOpen()
+    var
+        Observer: Codeunit "MN Observer";
+        Outer: Codeunit "MCF Outer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Outer.TryRecordRefGetOpen();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Outer. An object with that ID does not exist in the current application compiled with emit version n.');
         Observer.Expect('error|code', 'AL:MetadataNotFound');
         Observer.Verify();
     end;
@@ -5394,6 +5887,158 @@ codeunit 50808 "MCF Missing Caller Facts"
         Observer.Verify();
     end;
 
+    [Test]
+    [HandlerFunctions('NotificationCodeunit')]
+    procedure MissingCaller_NotificationHandler_Codeunit()
+    var
+        Observer: Codeunit "MN Observer";
+        Note: Notification;
+    begin
+        Initialize();
+
+        Note.Message('N');
+        ClearLastError();
+        asserterror Note.Send();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the CodeUnit object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('HyperlinkCodeunit')]
+    procedure MissingCaller_HyperlinkHandler_Codeunit()
+    var
+        Observer: Codeunit "MN Observer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Hyperlink('https://localhost');
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the CodeUnit object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('NotificationTable')]
+    procedure MissingCaller_NotificationHandler_Table()
+    var
+        Observer: Codeunit "MN Observer";
+        Note: Notification;
+    begin
+        Initialize();
+
+        Note.Message('N');
+        ClearLastError();
+        asserterror Note.Send();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('HyperlinkTable')]
+    procedure MissingCaller_HyperlinkHandler_Table()
+    var
+        Observer: Codeunit "MN Observer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Hyperlink('https://localhost');
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('NotificationRecordRefGet')]
+    procedure MissingCaller_NotificationHandler_RecordRefGet()
+    var
+        Observer: Codeunit "MN Observer";
+        Note: Notification;
+    begin
+        Initialize();
+
+        Note.Message('N');
+        ClearLastError();
+        asserterror Note.Send();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 0 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('HyperlinkRecordRefGet')]
+    procedure MissingCaller_HyperlinkHandler_RecordRefGet()
+    var
+        Observer: Codeunit "MN Observer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Hyperlink('https://localhost');
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 0 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('NotificationRecordRefGetOpen')]
+    procedure MissingCaller_NotificationHandler_RecordRefGetOpen()
+    var
+        Observer: Codeunit "MN Observer";
+        Note: Notification;
+    begin
+        Initialize();
+
+        Note.Message('N');
+        ClearLastError();
+        asserterror Note.Send();
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('HyperlinkRecordRefGetOpen')]
+    procedure MissingCaller_HyperlinkHandler_RecordRefGetOpen()
+    var
+        Observer: Codeunit "MN Observer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Hyperlink('https://localhost');
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageRecordRefGetOpen')]
+    procedure MissingCaller_MessageHandler_RecordRefGetOpen()
+    var
+        Observer: Codeunit "MN Observer";
+    begin
+        Initialize();
+
+        ClearLastError();
+        asserterror Message('M');
+        Observer.ObserveError('error');
+        Observer.Expect('error|text', 'You tried to invoke the Table object with the ID 99999999 from the object MCF Missing Caller Facts. An object with that ID does not exist in the current application compiled with emit version n.');
+        Observer.Expect('error|code', 'AL:MetadataNotFound');
+        Observer.Verify();
+    end;
+
     [MessageHandler]
     procedure MessageCodeunit(Msg: Text[1024])
     begin
@@ -5456,6 +6101,85 @@ codeunit 50808 "MCF Missing Caller Facts"
         Ref: RecordRef;
     begin
         Ref.Open(99999999);
+    end;
+
+    [MessageHandler]
+    procedure MessageRecordRefGetOpen(Msg: Text[1024])
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        Ref.Get(NoTable);
+    end;
+
+    [SendNotificationHandler]
+    procedure NotificationCodeunit(var Note: Notification): Boolean
+    begin
+        Codeunit.Run(99999999);
+    end;
+
+    [HyperlinkHandler]
+    procedure HyperlinkCodeunit(Url: Text[1024])
+    begin
+        Codeunit.Run(99999999);
+    end;
+
+    [SendNotificationHandler]
+    procedure NotificationTable(var Note: Notification): Boolean
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(99999999);
+    end;
+
+    [HyperlinkHandler]
+    procedure HyperlinkTable(Url: Text[1024])
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(99999999);
+    end;
+
+    [SendNotificationHandler]
+    procedure NotificationRecordRefGet(var Note: Notification): Boolean
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Get(NoTable);
+    end;
+
+    [HyperlinkHandler]
+    procedure HyperlinkRecordRefGet(Url: Text[1024])
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Get(NoTable);
+    end;
+
+    [SendNotificationHandler]
+    procedure NotificationRecordRefGetOpen(var Note: Notification): Boolean
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        Ref.Get(NoTable);
+    end;
+
+    [HyperlinkHandler]
+    procedure HyperlinkRecordRefGetOpen(Url: Text[1024])
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        Ref.Get(NoTable);
     end;
 
     [MessageHandler]

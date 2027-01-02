@@ -1,0 +1,101 @@
+// The shapes that keep main's answer because BC names another object there (a page's own insert, a RunObject, an XmlPort import's
+// insert) or because no cell has the name (a recall notification handler). Each test reads another part of the text.
+codeunit 50841 "MN Kept Callers"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    trigger OnRun()
+    var
+        Ref: RecordRef;
+    begin
+        asserterror Ref.Open(99999999);
+        InOnRun := GetLastErrorText();
+    end;
+
+    var
+        InOnRun: Text;
+
+    // The OnRun of a test codeunit is no test method: main's name, the test codeunit.
+    [Test]
+    procedure OnRunOfTheTestCodeunit_Table()
+    begin
+        if StrPos(InOnRun, 'from the object MN Kept Callers.') = 0 then
+            Error('another text: %1', InOnRun);
+    end;
+
+    [Test]
+    procedure PageInsert_OnInsert()
+    var
+        State: Codeunit "MCF State";
+        Card: TestPage "MCF Card";
+    begin
+        Card.OpenNew();
+        Card.Id.SetValue(7);
+        State.Set('table OnInsert');
+        asserterror Card.Close();
+        Verify();
+    end;
+
+    [Test]
+    procedure PageAction_RunObject()
+    var
+        State: Codeunit "MCF State";
+        Card: TestPage "MCF Card";
+    begin
+        State.Set('');
+        Card.OpenView();
+        asserterror Card.ActRunObject.Invoke();
+        Verify();
+    end;
+
+    [Test]
+    procedure XmlPortImport_OnInsert()
+    var
+        State: Codeunit "MCF State";
+        Blob: Record "MCF Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Blob.Data.CreateOutStream(OutS);
+        OutS.WriteText('<Root><Row><Id>1</Id></Row></Root>');
+        Blob.Data.CreateInStream(InS);
+        State.Set('table OnInsert');
+        asserterror Xmlport.Import(Xmlport::"MCF Row XmlPort", InS);
+        Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('SendNote,RecallGet')]
+    procedure RecallHandler_RecordRefGetOpen()
+    var
+        Note: Notification;
+    begin
+        Note.Message('N');
+        Note.Send();
+        Note.Recall();
+        Verify();
+    end;
+
+    [SendNotificationHandler]
+    procedure SendNote(var Note: Notification): Boolean
+    begin
+    end;
+
+    [RecallNotificationHandler]
+    procedure RecallGet(var Note: Notification): Boolean
+    var
+        Ref: RecordRef;
+        NoTable: RecordId;
+    begin
+        Ref.Open(Database::"MCF Row");
+        Evaluate(NoTable, '99999999: 1');
+        asserterror Ref.Get(NoTable);
+    end;
+
+    local procedure Verify()
+    begin
+        if StrPos(GetLastErrorText(), 'An object with that ID does not exist in the current application') = 0 then
+            Error('another error: %1', GetLastErrorText());
+    end;
+}
