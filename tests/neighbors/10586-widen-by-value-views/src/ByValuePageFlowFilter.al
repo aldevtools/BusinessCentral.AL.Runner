@@ -214,7 +214,6 @@ page 50106 "FFP Card"
     var
         LocalItem: Record "FFP Item";
     begin
-        LocalItem.Get('I1');
         LocalItem.SetFilter("Location Filter", 'L1');
         LocalItem.SetLoadFields("Group Code");
         CurrPage.Lines.Page.Show(LocalItem);
