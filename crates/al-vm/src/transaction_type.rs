@@ -230,19 +230,21 @@ impl Session {
         }
         let from = self.tx.transaction_type;
         let started = open.locks.any() || open.read_started;
-        let raises_once_started = matches!(
-            (from, new),
-            (TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
-                | (BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE)
-        );
+        let raises_once_started = |from: i32| {
+            matches!(
+                (from, new),
+                (TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+                    | (BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE)
+            )
+        };
         let done = match (started, from, new) {
             (false, ..) => {
                 // In a TryFunction or a guarded run too: whether its caller reads the result is not known here.
-                self.started_open.kept_by_cache |= open.listed_read_decided && raises_once_started;
+                self.started_open.kept_by_cache |= open.listed_read_decided.is_some_and(raises_once_started);
                 self.set_company_open_type(new);
                 Ok(())
             }
-            (true, ..) if raises_once_started => Err(cannot_change_type(from, new)),
+            (true, ..) if raises_once_started(from) => Err(cannot_change_type(from, new)),
             (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
             | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
             _ => return None,
@@ -289,9 +291,13 @@ impl Session {
             (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
             _ => false,
         };
+        let from = self.tx.transaction_type;
         let open = &mut self.tx.open;
         match decided {
-            true => open.listed_read_decided |= listed,
+            true if listed => {
+                open.listed_read_decided.get_or_insert(from);
+            }
+            true => {}
             false => open.read_started |= listed,
         }
     }

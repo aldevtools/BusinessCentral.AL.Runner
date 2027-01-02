@@ -123,7 +123,7 @@ codeunit 50231 "CT Subs"
             'int-browse':
                 begin CurrentTransactionType(TransactionType::Browse); if Numbers.Get(7720) then; end;
             'try-set':
-                if TrySetUpdate() then;
+                begin Numbers.SetRange(Number, 7720, 7722); if Numbers.FindSet() then; if TrySetUpdate() then; end;
         end;
         CurrentTransactionType(TransactionType::Update);
     end;

@@ -1,7 +1,7 @@
 # key	entry
 # On the 27 series runner 130450 starts no session, so these differ from 28 on only.
-CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
-CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
+CT Tests::A_Get_Of_AllObj_At_Snapshot_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 CT Tests::A_Get_Of_Integer_At_Browse_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 3202)	28
 CT Tests::A_Get_Of_Integer_At_Browse_Keeps_The_Set	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 3202)	29
 CT Earlier Tests::Writes_A_Row_And_Reads_It_Before_A_Later_Codeunit	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
@@ -40,3 +40,5 @@ CT Tests::Every_Read_Of_Active_Session_Raises	ASSUMED company-open-pending-trans
 CT Tests::Every_Read_Of_Active_Session_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
 CT Tests::FindFirst_After_A_FindSet_Of_1025_Rows_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
 CT Tests::FindFirst_After_A_FindSet_Of_1025_Rows_Raises	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29
+CT Tests::A_Set_Caught_By_A_Try_Function_Is_Flagged	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	28
+CT Tests::A_Set_Caught_By_A_Try_Function_Is_Flagged	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2939)	29

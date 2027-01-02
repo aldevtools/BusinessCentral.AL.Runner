@@ -52,6 +52,21 @@ codeunit 50791 "PR Open"
                         Error('the filtered FindSet started the transaction');
                     exit;
                 end;
+            'twoset':
+                begin
+                    Numbers.SetRange(Number, 1, 3);
+                    if Numbers.FindSet() then;
+                    CurrentTransactionType(TransactionType::Browse);
+                    CurrentTransactionType(TransactionType::Snapshot);
+                    exit;
+                end;
+            'browse':
+                begin
+                    Numbers.SetRange(Number, 1, 3);
+                    if Numbers.FindSet() then;
+                    CurrentTransactionType(TransactionType::Browse);
+                    exit;
+                end;
             'nested':
                 begin
                     Arm.What := 'filtered';
@@ -115,6 +130,22 @@ codeunit 50793 "PR Tests"
         if not StartSession(Id, Codeunit::"PR Started") then
             Error('the set in the TryFunction raised');
     end;
+    [Test] procedure SecondSetAfterASetTheReadListIgnores()
+    var
+        Id: Integer;
+    begin
+        Arm('twoset');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the set to Snapshot raised');
+    end;
+    [Test] procedure SetTheReadListIgnores()
+    var
+        Id: Integer;
+    begin
+        Arm('browse');
+        if not StartSession(Id, Codeunit::"PR Started") then
+            Error('the set to Browse raised');
+    end;
     [Test] procedure OpenInsideAnOpen()
     var
         Id: Integer;
@@ -173,6 +204,9 @@ fn a_method_no_cell_has_keeps_the_answer_of_the_read_list() {
             ("FilteredIsEmpty", &Outcome::Pass, false),
             ("SetInATryFunction", &Outcome::Pass, true),
             ("SetInATryFunctionWhoseResultIsRead", &Outcome::Pass, true),
+            // By the read list the type stays UpdateNoLocks at the set to Browse, and the set to Snapshot raises.
+            ("SecondSetAfterASetTheReadListIgnores", &Outcome::Pass, true),
+            ("SetTheReadListIgnores", &Outcome::Pass, false),
             ("OpenInsideAnOpen", &Outcome::Pass, true),
         ]
     );

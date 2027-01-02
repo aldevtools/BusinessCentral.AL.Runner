@@ -266,7 +266,7 @@ impl Session {
         for (id, codeunit) in waiting {
             self.started_open.again = Some(id);
             let used = std::mem::replace(&mut self.ret_used, true);
-            let ran = self.start_background_session(codeunit, None, None, None);
+            let ran = self.start_background_session(codeunit, None, None);
             self.ret_used = used;
             ran?;
         }
@@ -496,9 +496,11 @@ impl Session {
     }
 
     /// Whether the open left something besides rows that nothing carries `marks` for. The SingleInstance codeunits and the filters
-    /// in filter group 1 do: they are the started session's own, none is there when it opens, and they end with it.
+    /// in filter group 1 do: they are the started session's own, none is there when it opens, and they end with it. Isolated
+    /// storage and the number sequences carry them to who uses them ([`KeptState`]).
     fn left_in_session(&mut self, before: &crate::LeftStamp, marks: HitBits) -> bool {
         let mut change = before.changed(&self.left_stamp());
+        (change.isolated_storage, change.number_sequences) = (false, false);
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);

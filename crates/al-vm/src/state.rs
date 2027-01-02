@@ -140,8 +140,9 @@ pub(crate) struct OpenTx {
     /// A read that starts the transaction ran while the test session opens the company
     /// (`Session::note_company_open_read`).
     pub(crate) read_started: bool,
-    /// The server's data cache decided for a read of that function's list whether it started the transaction.
-    pub(crate) listed_read_decided: bool,
+    /// The transaction type at the first read of that function's list for which the server's data cache decided whether it started
+    /// the transaction: the type the list alone would have kept since.
+    pub(crate) listed_read_decided: Option<i32>,
     /// The rows (table object, company, primary key) a Record Modify wrote, or a Get read while its table was locked by
     /// `LockTable`, since the last Commit or rollback: a stale buffer from the Insert of the transaction before may then be
     /// written (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, `Session::stale_verdict`).

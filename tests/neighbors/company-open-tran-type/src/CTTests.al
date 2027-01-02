@@ -328,7 +328,8 @@ codeunit 50233 "CT Tests"
         Check('set', Start('int-browse'));
     end;
 
-    // The runner does not know how a caught set is used, so it flags the test.
+    // A FindSet of a computed table starts nothing (corpus Virtual_INT), so the caught set takes effect. The runner does not know
+    // how a caught set is used, so it flags the test.
     [Test]
     procedure A_Set_Caught_By_A_Try_Function_Is_Flagged()
     begin

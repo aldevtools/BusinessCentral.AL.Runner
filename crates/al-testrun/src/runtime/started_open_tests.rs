@@ -180,6 +180,41 @@ fn the_open_marks_the_tests_that_see_what_it_left() {
     assert!(marked());
 }
 
+/// A key of isolated storage and a number sequence the open made mark the test that names one, as a row does, not the one that
+/// starts the session and names none.
+#[test]
+fn the_open_marks_the_tests_that_use_the_storage_it_changed() {
+    let base = BASE.replace(
+        "procedure ReadSeen()",
+        "procedure Key(): Text begin exit(Format(IsolatedStorage.Contains('K'))); end;
+        procedure Sequence(): Text begin exit(Format(NumberSequence.Exists('Q'))); end; procedure ReadSeen()",
+    );
+    let mut found = Vec::new();
+    for (open, read, other) in [
+        ("IsolatedStorage.Set('K', 'x');", "Key", "Sequence"),
+        ("NumberSequence.Insert('Q');", "Sequence", "Key"),
+    ] {
+        let row = sub(50920, "OnCompanyOpen", open);
+        let mut s = session(&[("A", &[], &format!("{base} {row}"), true)]);
+        for step in ["Start", other, read] {
+            take_hit_bits();
+            found.push((step, call(&mut s, step), marked()));
+        }
+    }
+    let run = |step, answer: &str, mark| (step, answer.to_string(), mark);
+    assert_eq!(
+        found,
+        [
+            run("Start", "true:run;", false),
+            run("Sequence", "No", false),
+            run("Key", "Yes", true),
+            run("Start", "true:run;", false),
+            run("Key", "No", false),
+            run("Sequence", "Yes", true),
+        ]
+    );
+}
+
 /// What the open left in the started session only, a SingleInstance codeunit's global and a filter in filter group 1, marks the test
 /// whose started codeunit reads it, not one that starts a session which does not (corpus codeunit 88510, RQ_D03_StartSession).
 #[test]
