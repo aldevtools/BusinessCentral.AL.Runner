@@ -242,6 +242,9 @@ pub struct StorageCalls {
     pub kinds: StorageKinds,
     pub sequences: std::collections::BTreeSet<(String, String)>,
     pub isolated: IsoScope,
+    /// An IsolatedStorage call named a key an earlier codeunit under Disabled isolation set, after the session undid a company
+    /// open that may have changed it (`isolated_carry.rs`).
+    pub unknown_key: bool,
 }
 
 impl StorageCalls {
@@ -250,6 +253,7 @@ impl StorageCalls {
         self.kinds |= other.kinds;
         self.sequences.extend(other.sequences.iter().cloned());
         self.isolated.merge(&other.isolated);
+        self.unknown_key |= other.unknown_key;
     }
 
     /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).

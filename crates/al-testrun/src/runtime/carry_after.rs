@@ -145,7 +145,8 @@ impl<'c> After<'c> {
         // The reason covers only what the link that gave it changed (`Carried::unpinned`); a run that read what another link
         // changed, pinned, has no reason of its own, and a link that did not pass has set its own (`Carried::storage_why`).
         let by_reach = self.storage_by_reach && !self.storage.is_empty();
-        if by_reach || calls.read(&self.unpinned) {
+        // A followed key named after an undone company open counts as unpinned (`al_vm::StorageCalls::unknown_key`).
+        if by_reach || calls.unknown_key || calls.read(&self.unpinned) {
             return self.storage_why.as_ref().or(self.unfinished.as_ref());
         }
         if tables.iter().any(|t| self.unknown.contains(t)) {
@@ -651,7 +652,7 @@ mod tests {
         let seq = |name: &str| al_vm::StorageCalls {
             kinds: StorageKinds::only(StorageKind::Sequences),
             sequences: [("CRONUS".to_string(), name.to_string())].into(),
-            isolated: Default::default(),
+            ..Default::default()
         };
         let none = || al_vm::StorageCalls::default();
         let outcomes = |mut r: UnitResult| -> Vec<bool> {

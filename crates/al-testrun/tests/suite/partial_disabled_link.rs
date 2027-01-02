@@ -791,14 +791,23 @@ codeunit 51864 "Kept Reader"
     Subtype = Test;
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
-    [Test] procedure Reads() var Id: Integer; begin {reader} if IsolatedStorage.Contains('KEPT_K') then; end;
+    [Test] procedure Reads() var Id: Integer; W: Record "Kept Written"; begin W.K := '1'; W.Insert(); Commit(); {reader} if IsolatedStorage.Contains('KEPT_K') then; end;
+    [Test] procedure WritesAfter() var W: Record "Kept Written"; begin W.K := '2'; W.Insert(); end;
+}
+table 51865 "Kept Written" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51865 "Kept Written Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+    [Test] procedure TheRowsAreThere() var W: Record "Kept Written"; begin W.Get('1'); W.Get('2'); end;
 }
 "#;
 
 /// An undone open that can change isolated storage leaves no key followed: BC's run of it kept what it set, also where
-/// the open stopped before the statement (the 28 series, tests/neighbors/bump-partial-bound-undone-first). The start
-/// is in the codeunit that set the key, in a later one, and in the reader itself. Only a codeunit under Disabled
-/// isolation can start a session.
+/// al-runner stopped before the statement (measured on the 28 series, tests/neighbors/bump-partial-bound-undone-first). The
+/// start is in the codeunit that set the key, in a later one, and in the reader itself, whose rows stay known (the same
+/// series, tests/neighbors/bump-partial-bound-undone-reader). Only a codeunit under Disabled isolation can start a session.
 #[test]
 fn an_undone_open_that_can_change_isolated_storage_leaves_no_key_followed() {
     const STARTS: &str = "StartSession(Id, Codeunit::\"Kept Quiet\");";
@@ -809,6 +818,8 @@ fn an_undone_open_that_can_change_isolated_storage_leaves_no_key_followed() {
         let o = outcomes_in(app.replace("{later}", later).replace("{reader}", reader));
         assert_eq!(outcome(&o, "Sets"), &Outcome::Pass, "{o:?}");
         assert_eq!(outcome(&o, "Later"), &Outcome::Pass, "{o:?}");
+        // The reader runs to its end before its tests are refused: what it wrote stays known to the later codeunits.
+        assert_eq!(outcome(&o, "TheRowsAreThere"), &Outcome::Pass, "{o:?}");
         outcome(&o, "Reads").clone()
     };
     for (own, later, reader) in [(STARTS, "", ""), ("", STARTS, ""), ("", "", STARTS)] {

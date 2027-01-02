@@ -45,7 +45,7 @@ codeunit 50151 "UF Open"
 }
 
 // Whole starters, each before the failing ones: it sets a key, and the open of its session would change that key or
-// another one. The values the readers expect are what BC's run of those statements leaves; not measured on BC.
+// another one. BC 28.5 keeps what the open did: the readers of these three pass there.
 codeunit 50152 "UF Whole Set Starter"
 {
     Subtype = Test;
