@@ -1,0 +1,6 @@
+# gate: al-vm/src/group1_sessions/key_entry.rs, key_entry_open_asks (called by empty_view_open_cell only)
+group 1 filter of the handed record	cells	one Code value on a key field, set by SetRange
+handed record	cells	database record
+table of the page	rule
+earlier call through a set of another table	rule
+opener	no-shape	The gate asks only whether the table holds a row. Which opens ask is the unchanged page gate of empty_view_open_cell; the app runs each of its opens with BC 28.5 values.

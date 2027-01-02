@@ -1,0 +1,10 @@
+{
+  "id": "5d0f6a1e-27c4-4b0e-9b55-0f6100270102",
+  "name": "Neighbors group 1 lookup open",
+  "publisher": "probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [{ "from": 50100, "to": 50149 }],
+  "dependencies": []
+}

@@ -104,14 +104,14 @@ impl Session {
     }
 
     /// Runs `ask`, the question of a page's open over an empty view whether the table of its `rec` holds a row. While that
-    /// table holds a key entry, a call in this session that only the assumption runs does not refuse the question: its answer
+    /// table holds a key entry and `rec` its filter, a call in this session that only the assumption runs does not refuse the question: its answer
     /// is the table's, not a row of the set, and a login subscriber that makes such a call changes no open
     /// (corpus:"ELK Empty Lookup Tests"/RunModal0_Empty_PkFg1; over a row the set hides,
     /// corpus:"GRL Global Filter Tests"/PageVar_Hidden_KeyFg1_Plain_TpCancel). Fact B holds after it as after any such read.
     pub(crate) fn key_entry_open_asks<T>(&mut self, rec: &Rec, ask: impl FnOnce(&mut Self) -> T) -> T {
         let table = rec.borrow().table;
         let holds_entry = (self.global_group1.filters.read(table))
-            .is_some_and(|e| !e.signature.is_empty() && self.key_entry_form(rec, e));
+            .is_some_and(|e| e.signature == group1_signature(&rec.borrow()) && self.key_entry_form(rec, e));
         let before = self.global_group1.main_rows.open_asks.replace(holds_entry);
         let answer = ask(self);
         self.global_group1.main_rows.open_asks.set(before);

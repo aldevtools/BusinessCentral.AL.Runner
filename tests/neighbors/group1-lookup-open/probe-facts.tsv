@@ -1,0 +1,14 @@
+# axis	value	cell
+# The app itself holds 66 cells of BC 28.5: 22 opens times three modes (group 0; group 1; group 1 after the other call).
+# The three modes gave the same result in every cell. The cells below are the pinned tests of the same facts.
+group 1 filter of the handed record	one Code value on a key field, set by SetRange	corpus:"GRL Global Filter Tests"/RunModal0_Empty_KeyFg1_Plain_TpCancel
+group 1 filter of the handed record	a range of two values	NOT MEASURED main's answer stays
+group 1 filter of the handed record	none, another variable holds the set	NOT MEASURED main's answer stays
+handed record	database record	corpus:"GRL Global Filter Tests"/RunModal0_Empty_KeyFg1_Plain_TpCancel
+handed record	temporary record	NOT MEASURED main's answer stays
+table of the page	empty	corpus:"GRL Global Filter Tests"/PageVar_Empty_KeyFg1_Plain_TpCancel
+table of the page	a row the set hides	corpus:"GRL Global Filter Tests"/PageVar_Hidden_KeyFg1_Plain_TpCancel
+earlier call through a set of another table	none in the test	corpus:"GRL Global Filter Tests"/PageVar_Empty_KeyFg1_Plain_TpCancel
+earlier call through a set of another table	made by a login subscriber	corpus:"ELK Empty Lookup Tests"/RunModal0_Empty_PkFg1
+opener	Page.RunModal(0, Rec)	corpus:"GRL Global Filter Tests"/RunModal0_Empty_KeyFg1_Plain_TpCancel
+opener	Page variable	corpus:"GRL Global Filter Tests"/PageVar_Empty_KeyFg1_Plain_TpCancel

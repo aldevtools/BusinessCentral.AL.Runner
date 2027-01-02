@@ -35,6 +35,17 @@ codeunit 50100 T
 {
     Subtype = Test;
 
+    trigger OnRun()
+    var
+        Setter: Record "FGL Other";
+        Reader: Record "FGL Other";
+    begin
+        Setter.FilterGroup(1);
+        Setter.SetRange(Kind, 1);
+        if Reader.FindFirst() then;
+        Setter.SetRange(Kind);
+    end;
+
     [Test]
     [HandlerFunctions('Cancel')]
     procedure EmptyTable()
@@ -51,14 +62,10 @@ codeunit 50100 T
 
     local procedure Lookup(WithRow: Boolean)
     var
-        Setter: Record "FGL Other";
-        Reader: Record "FGL Other";
         R: Record "FGL Key";
+        Shown: Record "FGL Key";
         Keys: Page "FGL Keys";
     begin
-        Setter.FilterGroup(1);
-        Setter.SetRange(Kind, 1);
-        if Reader.FindFirst() then;
         if WithRow then begin
             R."No." := 'ORD-A';
             R.Insert();
@@ -71,9 +78,11 @@ codeunit 50100 T
         Keys.SetTableView(R);
         Keys.LookupMode(true);
         Keys.RunModal();
-        Keys.GetRecord(R);
-        if R."No." <> 'ORD-X' then
-            Error('GetRecord gave [%1]', R."No.");
+        Keys.GetRecord(Shown);
+        R.FilterGroup(1);
+        R.SetRange("No.");
+        if Shown."No." <> 'ORD-X' then
+            Error('GetRecord gave [%1]', Shown."No.");
     end;
 
     [ModalPageHandler]
