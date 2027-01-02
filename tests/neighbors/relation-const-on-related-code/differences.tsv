@@ -1,6 +1,0 @@
-# key	entry
-NB RC Tests::PlainConst_Code	ASSUMED relation-where-self-code (corpus PR 3249)
-NB RC Tests::PlainFilter_Code	ASSUMED relation-where-self-code (corpus PR 3249)
-NB RC Tests::ElseConst_Code	ASSUMED relation-where-self-code (corpus PR 3249)
-NB RC Tests::PlainConst_ConstantWithoutRow_Code	ASSUMED relation-where-self-code (corpus PR 3249)
-NB RC Tests::OwnFilterElse_Code	ASSUMED relation-where-self-code (corpus PR 3249)
