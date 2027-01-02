@@ -22,3 +22,6 @@ walk before the call	20 Next	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45R
 call after the open	none	corpus-pr3149:"LT TE Temp List Edge Tests"/Plain_45Rows_RecOnRow1_NextPastTheHeldRows
 call after the open	action	corpus-pr3223:"LT TE Temp List Edge Tests"/Call_45Rows_Walked_ActionLast
 call after the open	GoToKey onto the last held row	corpus-pr3268:"LT TE Temp List Edge Tests"/Edge_45Rows_Opened_GoToKeyLastHeld_Next
+call after the open	action	corpus-pr3325:"LT TE Temp List Call Tests"/A_65_Walked_Write_Last
+call after the open	action	corpus-pr3325:"LT TE Temp List Call Tests"/B_65_Get30_Last
+call after the open	property read	corpus-pr3325:"LT TE Temp List Call Tests"/A_65_Walked_Enabled_Last

@@ -447,7 +447,6 @@ impl Session {
             stood_first: false,
             row_one: false,
             above_read: false,
-            unmeasured: false,
         });
         p.moved_rec_open_partial == below
             && (p.part_opened_on_moved_rec.as_ref())
@@ -515,12 +514,12 @@ impl Session {
     /// (`moved_rec_host_reread` does it for the host's action).
     pub(super) fn moved_rec_action_around(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         self.moved_rec_before_action(st, idx)?;
-        let log = self.tx.write_log_mark();
         let r = self.action_invoke_body(st, idx);
-        // A row-1 temporary list is measured after an action that ran to its end and wrote and committed nothing
-        // (`note_row_one_call`). A Commit ends the log (`None`); every insert, modify and delete is an entry of it.
-        if r.is_err() || self.tx.writes_since(log).is_none_or(|w| !w.is_empty()) {
-            Self::mark_row_one_unmeasured(&mut st.borrow_mut());
+        // After an action that raises, BC reads the list again at the next move (`A_*_Error_*` cells), which is not served.
+        if let Some(e) = r.is_err().then(|| st.borrow().moved_rec_open_partial).flatten() {
+            if e.row_one {
+                st.borrow_mut().moved_rec_open_partial = None;
+            }
         }
         match r {
             Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),

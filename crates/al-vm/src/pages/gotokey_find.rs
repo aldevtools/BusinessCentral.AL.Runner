@@ -45,8 +45,6 @@ impl Session {
         walk: Option<MissWalk>,
         result_used: bool,
     ) -> Result<Value, Signal> {
-        // A miss is no call the cells made.
-        Self::mark_row_one_unmeasured(&mut st.borrow_mut());
         let gone = self.gone_row_end(st, from)?;
         self.refuse_statement_miss_off_list(st, from, gone, result_used)?;
         let walk = match walk {

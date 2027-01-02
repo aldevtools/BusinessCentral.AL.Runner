@@ -2254,11 +2254,14 @@ impl Session {
             rows.push(self.read_row_held(st, rec)?);
         }
         self.read_start_after_full_window(st, rows.len(), read_first && !find && !with_current)?;
+        let row_one = Self::row_one_list_reads_again(st, &rec.borrow());
+        if row_one {
+            self.row_one_list_reads_block_again(st, rec, &rows)?;
+        }
         if moved {
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut pk)?;
         }
-        let row_one = Self::row_one_list_reads_again(st, &rec.borrow());
         let one_load_above = row_one || !moved && self.get_record_only_one_load_above(st)?;
         // Is there a row before it? Asked of the table: the page's own OnNextRecord is asked when the client steps.
         self.ret_used = true;

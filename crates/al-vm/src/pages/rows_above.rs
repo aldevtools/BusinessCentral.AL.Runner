@@ -86,7 +86,6 @@ impl Session {
             stood_first: false,
             above_read: false,
             row_one: false,
-            unmeasured: false,
         });
         drop(s);
         Ok(())
@@ -196,25 +195,28 @@ impl Session {
             stood_first: true,
             above_read: false,
             row_one: !finds && !s.window.holds_over_a_load(),
-            unmeasured: false,
         });
         Ok(())
     }
 
     /// A list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`) is measured for First,
-    /// Last, Next, Previous, value reads, a Visible read, GoToKey, GoToRecord and an action whose body
-    /// `row_one_action_measured` takes (the probe's `*_RecOnRow1_*`, `Call_*`, `Forget_*` and `Edge_*` cells). Any other
-    /// test call marks it (`UnreadEdges::unmeasured`).
-    pub(super) fn note_row_one_call(&self, st: &St, call: TestCall, control: Option<usize>) {
+    /// Last, Next, Previous, value reads, the Visible, Enabled, Editable and Caption of a control, GoToKey, GoToRecord and an
+    /// action of the page (the probe's `*_RecOnRow1_*`, `Call_*`, `Forget_*`, `Edge_*` and `LT TE Temp List Call Tests` cells).
+    /// After any other test call the list runs as one without unread rows.
+    pub(super) fn note_row_one_call(&self, st: &St, call: TestCall) {
         use PageMethod as M;
-        if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
+        let mut s = st.borrow_mut();
+        if !s.moved_rec_open_partial.is_some_and(|e| e.row_one) {
             return;
         }
         let measured = match call {
             TestCall::Read => true,
             TestCall::Write(_) => false,
             TestCall::Page(m) | TestCall::Other(m) => match m {
-                M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord | M::Visible => true,
+                M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord | M::Invoke => true,
+                M::Visible | M::Enabled | M::Editable => true,
+                // Right after the open a Caption read reads the next block (`A_65_Opened_Caption_*`), which is not served.
+                M::Caption => s.window.holds_over_a_load(),
                 M::AssertEquals
                 | M::AsBoolean
                 | M::AsDate
@@ -222,99 +224,20 @@ impl Session {
                 | M::AsDecimal
                 | M::AsInteger
                 | M::AsTime => true,
-                M::Invoke => control.is_some_and(|i| self.row_one_action_measured(st, i)),
                 _ => false,
             },
         };
         if !measured {
-            Self::mark_row_one_unmeasured(&mut st.borrow_mut());
+            s.moved_rec_open_partial = None;
         }
     }
 
-    pub(super) fn mark_row_one_unmeasured(s: &mut PageState) {
-        if let Some(e) = s.moved_rec_open_partial.as_mut().filter(|e| e.row_one) {
-            e.unmeasured = true;
-        }
-    }
-
-    /// Whether action `idx` (an actionref is read as its target) is one of the page with no RunObject and no extension trigger
-    /// whose OnAction only calls codeunit variables with values and does `Rec.Get` of constants (the probe's `Noop`, `Mark`
-    /// and `GetRow30`).
-    fn row_one_action_measured(&self, st: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let idx = match page.controls[idx].action_ref {
-            Some(ir::ActionRef::Target(t)) => t,
-            _ => idx,
-        };
-        let c = &page.controls[idx];
-        let object = &engine.program.objects[st.borrow().object as usize];
-        let on_rec = |r: &Option<Box<ir::Arg>>| matches!(r.as_deref(), Some(ir::Arg::Ref(ir::Place::Global(g))) if Some(*g) == object.rec_slot);
-        let constant = |a: &ir::Arg| matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(), ir::Expr::Const(_)));
-        let measured = |s: &ir::Stmt| match s {
-            ir::Stmt::Pos(_) => true,
-            ir::Stmt::Expr(ir::Expr::Builtin { id, receiver, args, .. }) => {
-                id.name().starts_with("Record.Get#") && on_rec(receiver) && args.iter().all(constant)
-            }
-            ir::Stmt::Expr(ir::Expr::Call {
-                object: o,
-                instance: Some(_),
-                args,
-                ..
-            }) => engine.program.objects[*o].is_kind(ir::ObjKind::Codeunit) && args.iter().all(constant),
-            _ => false,
-        };
-        c.owner.is_none()
-            && c.ext_triggers.is_empty()
-            && c.run_object.is_none()
-            && c.trigger("onaction")
-                .and_then(|r| object.routines.get(r))
-                .is_some_and(|r| r.body.stmts().iter().all(measured))
-    }
-
-    /// GoToKey and GoToRecord on such a list are measured only with no row unread above the ones it holds (no cell has an
-    /// action that leaves rows above unread before them).
-    pub(super) fn refuse_row_one_goto(&mut self, st: &St) -> Result<(), Signal> {
-        let first = {
-            let s = st.borrow();
-            let row_one = s.moved_rec_open_partial.is_some_and(|e| e.row_one);
-            s.window.first().filter(|_| row_one).map(|w| w.stored.clone())
-        };
-        let rec = self.page_rec(st);
-        if let Some(first) = first {
-            if self.rows_past(&rec, first, -1)? {
-                return unsupported(
-                    "GoToKey or GoToRecord on a list that opened on a moved Rec, with rows left unread above (not pinned)",
-                );
-            }
-        }
-        Ok(())
-    }
-
-    /// A move of a marked list (`note_row_one_call`) past the rows it holds, on a side with rows unread: BC's reads there
-    /// are not measured.
-    pub(super) fn refuse_unmeasured_row_one_move(&mut self, st: &St, how: PageMethod) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let (edge, off, step) = {
-            let s = st.borrow();
-            let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
-            let (off, step) = match how {
-                PageMethod::First => (true, -1),
-                PageMethod::Last => (true, 1),
-                PageMethod::Next => (at.is_none_or(|at| at + 2 >= s.window.len()), 1),
-                PageMethod::Previous => (at.is_none_or(|at| at == 0), -1),
-                _ => (false, 1),
-            };
-            let edge = if step < 0 { s.window.first() } else { s.window.last() };
-            (edge.map(|w| w.stored.clone()), off, step)
-        };
-        if let Some(edge) = edge.filter(|_| off) {
-            if self.rows_past(&rec, edge, step)? {
-                return unsupported(format!(
-                    "{how}() past the rows a list that opened on a moved Rec holds, after a call no probe cell measures (not pinned)"
-                ));
-            }
+    /// A GoToKey or GoToRecord on such a list with rows unread above the ones it holds (an action left it further down) reads
+    /// them first, as First does (the probe's `C_65_Get30_*` cells).
+    pub(super) fn row_one_list_before_goto(&mut self, st: &St) -> Result<(), Signal> {
+        let partial = st.borrow().moved_rec_open_partial;
+        if let Some(edges) = partial.filter(|e| e.row_one && e.above) {
+            self.move_after_long_moved_rec_open(st, PageMethod::First, edges)?;
         }
         Ok(())
     }
@@ -322,8 +245,7 @@ impl Session {
     /// An action on a list without OnFindRecord that opened on row 1 with rows left below (`UnreadEdges::row_one`): the row
     /// it stands on is read first when another row was read last, as a First or Last past the rows held does (the probe's
     /// `Call_*_Walked_Action*` and `Forget_*_Action*` cells). Whether it was such a list, for `row_one_list_after_action`.
-    /// A GoToKey, GoToRecord or Visible read leaves its unread rows as they are (`Forget_*`). A marked list
-    /// (`note_row_one_call`) runs the action as any list does, and may hold other rows after it.
+    /// A GoToKey, GoToRecord or Visible read leaves its unread rows as they are (`Forget_*`).
     pub(super) fn row_one_list_before_action(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         let runs_code = {
             let engine = self.engine();
@@ -331,9 +253,6 @@ impl Session {
             c.run_object.is_none() && c.trigger("onaction").is_some()
         };
         if !runs_code || !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
-            return Ok(false);
-        }
-        if st.borrow().moved_rec_open_partial.is_some_and(|e| e.unmeasured) {
             return Ok(false);
         }
         let key = self.row_key(&self.page_rec(st))?;
@@ -363,13 +282,14 @@ impl Session {
         };
         let above = self.rows_past(&rec, first, -1)?;
         let below = self.rows_past(&rec, last, 1)?;
+        // The client holds the row Rec stands on now, so the next move steps from it (the probe's `B_*` cells).
+        st.borrow_mut().action_landed_on_new_row = false;
         st.borrow_mut().moved_rec_open_partial = (above || below).then_some(UnreadEdges {
             above,
             below,
             stood_first: true,
             above_read: false,
             row_one: true,
-            unmeasured: false,
         });
         Ok(())
     }
@@ -379,9 +299,7 @@ impl Session {
     pub(super) fn row_one_list_after_goto(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
         let held = {
             let s = st.borrow();
-            let reads_on = s
-                .moved_rec_open_partial
-                .is_some_and(|e| e.row_one && e.below && !e.unmeasured)
+            let reads_on = s.moved_rec_open_partial.is_some_and(|e| e.row_one && e.below)
                 && s.window.last().is_some_and(|w| Self::same_key(&w.key, key));
             if !reads_on || s.window.len() < 2 {
                 return Ok(());
@@ -397,11 +315,7 @@ impl Session {
     /// that changed the view (a filter, MarkedOnly, the key or its direction) is not measured: the list answers as one without
     /// unread rows.
     pub(super) fn row_one_list_reads_again(st: &St, rec: &RecordState) -> bool {
-        if !st
-            .borrow()
-            .moved_rec_open_partial
-            .is_some_and(|e| e.row_one && !e.unmeasured)
-        {
+        if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
             return false;
         }
         let open_view = Self::in_open_view(rec);
@@ -409,6 +323,25 @@ impl Session {
             st.borrow_mut().moved_rec_open_partial = None;
         }
         open_view
+    }
+
+    /// An action left Rec on a row the client did not hold: the client reads the rows from it on again, after the row it
+    /// starts from when more rows follow it (the probe's `B_*_Get21_*`, `Get22`, `Get30`, `Get45`, `Get65` and `C_65_Get30_*`
+    /// cells).
+    pub(super) fn row_one_list_reads_block_again(
+        &mut self,
+        st: &St,
+        rec: &Rec,
+        rows: &[crate::pages::WindowRow],
+    ) -> Result<(), Signal> {
+        if !st.borrow().action_landed_on_new_row {
+            return Ok(());
+        }
+        for row in rows.iter().take(usize::from(rows.len() > 1)).chain(rows) {
+            rec.borrow_mut().fields = row.stored.clone().into();
+            self.populate_current(st)?;
+        }
+        Ok(())
     }
 
     /// Whether `rec` is still in the view of `temp_list_opens_from_rec`: primary key order, no filter, not marked only.
