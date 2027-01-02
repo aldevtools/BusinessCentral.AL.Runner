@@ -524,7 +524,7 @@ impl Session {
     }
 
     /// Whether `rec` stands on the blank primary key of its table.
-    fn on_blank_key(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    pub(in crate::pages) fn on_blank_key(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let key = self.row_key(rec)?;
         let table = self.table(rec)?;
         let blank: Vec<Value> = table.keys[0]

@@ -1346,6 +1346,21 @@ impl<'a> Owner<'a> {
                     unsupported,
                     field,
                     item_field,
+                    // By the source as written: `(Field)`, a variable, a literal, a procedure (also one of the own item's
+                    // table written `Item.Proc`), `Global.Field` and another item's field are no field of the own item.
+                    // A field of a dotted item name stays one where `item_field` leaves it (`dotted_on`).
+                    writes_member_name: field.is_none()
+                        && !source.qualified().is_some_and(|(q, member)| {
+                            let args = sec.args();
+                            let item = crate::scan::unquote_double(args.first().map_or("", String::as_str));
+                            q.eq_ignore_ascii_case(&item)
+                                && table.is_some_and(|t| {
+                                    self.members[t]
+                                        .fields
+                                        .iter()
+                                        .any(|f| f.name.eq_ignore_ascii_case(member))
+                                })
+                        }),
                     include_caption,
                     stated_properties: c.properties().map(|p| p.name().to_ascii_lowercase()).collect(),
                     // A bare field or one written with the own data item's name (also one named like its table,
