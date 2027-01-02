@@ -254,12 +254,15 @@ impl Session {
                 "Value of a field control in a cuegroup on a page without a source table or without a row (not measured)",
             );
         }
-        assume(Assumption::CuegroupValueOtherSource);
-        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        let label =
+            self.has_source(st) && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        if !self.cue_value_in_pinned_place(st, idx, v, place, wide, label) {
+            assume(Assumption::CuegroupValueOtherSource);
+        }
         Ok(match v {
             Value::Integer(_) => None,
             // A label's caption does not come from the row (corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_5).
-            Value::Text(_) if label && self.has_source(st) => None,
+            Value::Text(_) if label => None,
             Value::Option(n, _) | Value::Enum(_, n) => Some(Value::Text(n.to_string().into())),
             _ => Some(Value::Text("0".into())),
         })
