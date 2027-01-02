@@ -555,6 +555,7 @@ impl Session {
                 })
             }
             RecordOp::AreFieldsLoaded => {
+                self.note_crm_fields_loaded(rec);
                 if wanted.is_empty() {
                     return unsupported("AreFieldsLoaded without fields");
                 }

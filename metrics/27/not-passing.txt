@@ -1289,7 +1289,6 @@
 72994 Media_Jpeg_GetImageSizeBlob
 72994 Media_Png_GetImageSizeBlob
 73020 Open_InvalidTableNumbers
-73021 Keys_Active_And_CurrentKeyIndex
 73021 Keys_Errors
 73024 Value_Unassigned_FieldRef
 73025 CalcField_Errors_NonFlowField

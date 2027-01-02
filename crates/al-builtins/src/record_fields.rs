@@ -21,10 +21,11 @@ use crate::value::Value;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 
-/// The values of the buffer that rest on an assumption: their positions (a bit each), and the assumption a read of one of
-/// them marks.
+/// The values of the buffer that rest on an assumption: their positions (a bit each, counted from the first one), and the
+/// assumption a read of one of them marks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueMark {
+    first: u32,
     cols: u32,
     pub assumption: Assumption,
 }
@@ -32,23 +33,31 @@ pub struct ValueMark {
 impl ValueMark {
     /// The mark of the values at `cols`, or none when there is no such value.
     pub fn on(cols: impl IntoIterator<Item = usize>, assumption: Assumption) -> Option<ValueMark> {
+        let cols: Vec<usize> = cols.into_iter().collect();
+        let first = *cols.iter().min()? as u32;
         let bit = |at: usize| {
-            1u32.checked_shl(at as u32)
-                .expect("a marked column is one of the first 32")
+            1u32.checked_shl(at as u32 - first)
+                .expect("the marked columns are within 32 of each other")
         };
         let cols = cols.into_iter().fold(0, |all, at| all | bit(at));
-        (cols != 0).then_some(ValueMark { cols, assumption })
+        Some(ValueMark {
+            first,
+            cols,
+            assumption,
+        })
     }
 
     /// Whether the value at `at` rests on the assumption.
     #[inline]
     pub fn covers(self, at: usize) -> bool {
-        at < 32 && self.cols >> at & 1 == 1
+        at.checked_sub(self.first as usize)
+            .is_some_and(|at| at < 32 && self.cols >> at & 1 == 1)
     }
 
     /// The mark without the value at `at`.
     pub fn without(self, at: usize) -> Option<ValueMark> {
-        ValueMark::on((0..32).filter(|&c| c != at && self.covers(c)), self.assumption)
+        let all = self.first as usize..self.first as usize + 32;
+        ValueMark::on(all.filter(|&c| c != at && self.covers(c)), self.assumption)
     }
 }
 

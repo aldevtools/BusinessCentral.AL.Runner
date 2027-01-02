@@ -813,7 +813,10 @@ impl Session {
                 let name = al_builtins::native::text_of(c).unwrap_or_default();
                 match self.resolve_company(&name)? {
                     Some(company) => company,
-                    None => return Err(Self::company_missing(&name)),
+                    None => {
+                        self.crm_open_missing_company_check(no, temp)?;
+                        return Err(Self::company_missing(&name));
+                    }
                 }
             }
         };
@@ -863,21 +866,12 @@ impl Session {
                 n => Err(self.missing_object("Table", n)),
             };
         };
-        // A table of TableType CRM can only be opened through a registered table connection; with none
-        // registered the open fails (session-system/TestCrmTableNoConnectionContracts.al:111-118, BC 27.5).
-        // With one registered, what the open does is not pinned. A temporary open needs none: its field walk and FieldExist
-        // answer (metadata/platform-tables/FieldTimestampRowTableTypes.al:54-66, :221 on table 5341). Other table types are
-        // not pinned.
-        let table_type = self.engine.object_facts[table].table_type.as_ref();
-        match table_type {
+        // A temporary open of a CRM table needs no connection: its field walk and FieldExist answer (metadata/platform-tables/
+        // FieldTimestampRowTableTypes.al:54-66, :221 on table 5341). Other table types are not pinned.
+        match self.engine.object_facts[table].table_type.as_ref() {
             None | Some(al_ir::TableType::Normal) | Some(al_ir::TableType::Temporary) => {}
             Some(al_ir::TableType::Crm) if temp => {}
-            Some(al_ir::TableType::Crm) if !self.table_connections.iter().any(|(kind, _)| *kind == 0) => {
-                return Err(crate::transactions::al_error_code(
-                    "Table connection  for table type CRM must be registered using RegisterTableConnection or cmdlet New-NAVTableConnection before it can be used.",
-                    "Argument",
-                ));
-            }
+            Some(al_ir::TableType::Crm) => self.crm_open_check(company.is_some())?,
             Some(other) => {
                 return unsupported(format!(
                     "RecordRef.Open of a table with TableType = {} (a table connection is not modelled)",
@@ -894,6 +888,7 @@ impl Session {
             }
             rec.borrow_mut().company = company;
         }
+        self.crm_ref_opened(&rec);
         *lib.borrow_mut() = LibraryValue::RecordRef(rec);
         Ok(Value::Null)
     }
@@ -1447,9 +1442,11 @@ impl Session {
             // exist" naming the Guid (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
             "GetBySystemId" => {
                 // The same read as Record.GetBySystemId (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_*`).
+                self.crm_ref_method_check(&t, &rec, RecordOp::GetBySystemId, args)?;
                 self.recordref_get_by_system_id(&rec, &t, args)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
+                self.crm_ref_method_check(&t, &rec, record_method(method), args)?;
                 self.record_links(record_method(method), &rec, &t, args)
             }
             "Duplicate" => self.rr_duplicate(&rec),
@@ -2092,6 +2089,7 @@ impl Session {
             // error for a field that is not a FlowField (corpus:"CalcFields Field Class Tests");
             // whether FieldRef.CalcField says the same is not pinned, so it is refused.
             "CalcField" => {
+                self.crm_ref_method_check(&t, &rec, RecordOp::CalcFields, &[Value::Integer(pos as i32)])?;
                 // FieldRef.CalcField of a Blob of a row read without CalcFields loads the blob, as Record.CalcFields
                 // does (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField).
                 let blob = self.engine.program.objects[t.object as usize]
@@ -2174,6 +2172,7 @@ impl Session {
                 {
                     return unsupported("FieldRef.CalcSum on a field of another type (not pinned)");
                 }
+                self.crm_ref_method_check(&t, &rec, RecordOp::CalcSums, &[])?;
                 self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());

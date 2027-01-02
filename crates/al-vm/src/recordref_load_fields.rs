@@ -139,7 +139,9 @@ impl Session {
     ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         let mut positions = Vec::with_capacity(args.len());
-        for a in args_of("SetAutoCalcFields", t, args)? {
+        let parsed = args_of("SetAutoCalcFields", t, args)?;
+        self.crm_ref_auto_calc_check(rec, t, &self::positions(&parsed))?;
+        for a in parsed {
             match a {
                 Arg::Field(p) => {
                     if !self.is_blob_field(table, p) {

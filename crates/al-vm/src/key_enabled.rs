@@ -147,8 +147,9 @@ impl Session {
     /// On a table with a Removed key BC raises the array bounds error for an `i` outside, and the overflow error for the
     /// smallest Integer (assumption removed-key-current-key-index). Else KeyNotFound
     /// (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound), which names a disabled key by
-    /// its Key table `No.` (assumption disabled-key-current-key-index).
-    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64) -> Signal {
+    /// its Key table `No.` (assumption disabled-key-current-key-index), and the table by its caption
+    /// (corpus:"LT RfT Meta"/Keys_Active_And_CurrentKeyIndex).
+    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: usize, i: i64) -> Signal {
         let keys = self.table_keys(bt);
         let inside = usize::try_from(i - 1).ok().filter(|k| keys.fields(*k).is_some());
         let (message, code) = if inside.is_none() && keys.has_removed() {
@@ -172,8 +173,9 @@ impl Session {
             } else {
                 i
             };
+            let caption = self.table_caption(table);
             (
-                format!("The {table} table does not have an active key at index {no}."),
+                format!("The {caption} table does not have an active key at index {no}."),
                 "DB:KeyNotFound",
             )
         };

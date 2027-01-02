@@ -49,7 +49,7 @@ impl Session {
             let place = usize::try_from(i - 1).ok();
             let key = place.and_then(|k| Some((k, self.table_keys(&bt).fields(k)?)));
             let Some((k, fields)) = key.filter(|(k, _)| !self.current_key_disabled(&bt, &rec, *k)) else {
-                return Err(self.current_key_index_error(&bt, &t.name, i));
+                return Err(self.current_key_index_error(&bt, t.object as usize, i));
             };
             let mut r = rec.borrow_mut();
             r.key = k;

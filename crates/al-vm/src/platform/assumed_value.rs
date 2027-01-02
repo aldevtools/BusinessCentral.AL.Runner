@@ -31,6 +31,7 @@ use std::rc::Rc;
 
 use super::objects::{ALL_OBJ_WITH_CAPTION, CDS_SUBTYPE, OBJECT_SUBTYPE, object_subtype_assumption};
 use super::relation_field_no_readers::{FIELD_TABLE, RELATION_FIELD_NO, no_field_zero};
+use crate::hostvalues::SYSTEM_ID;
 use crate::{Session, Signal};
 
 #[cfg(test)]
@@ -39,8 +40,12 @@ mod tests;
 type Rec = Rc<RefCell<RecordState>>;
 
 /// The position of the column of platform table `o` whose value may rest on an assumption (`TableFacts::assumed_column`).
-/// The table is known by its object id: an app's own table of the same name has none.
+/// The table is known by its object id: an app's own table of the same name has none. A table with TableType = CRM has one, the
+/// SystemId (assumption `crm-open-and-record-reads`, `crm/record_reads.rs`).
 pub(crate) fn assumed_column_of(o: &al_ir::ObjectHead) -> Option<usize> {
+    if al_ir::ObjectFacts::of_properties(&o.properties).crm() {
+        return o.table.as_ref()?.fields.iter().position(|f| f.id == SYSTEM_ID);
+    }
     let column = match o.id? {
         FIELD_TABLE => RELATION_FIELD_NO,
         ALL_OBJ_WITH_CAPTION => OBJECT_SUBTYPE,
@@ -50,11 +55,12 @@ pub(crate) fn assumed_column_of(o: &al_ir::ObjectHead) -> Option<usize> {
 }
 
 /// Whether `v`, a value of the assumed column of its table, can be one that rests on an assumption: the RelationFieldNo 0
-/// of a Field row, the Object Subtype `CRM` of an AllObjWithCaption row. Every other value skips the lookup by the row's key.
+/// of a Field row, the Object Subtype `CRM` of an AllObjWithCaption row, every SystemId of a CRM table's row. Every other value skips the lookup by the row's key.
 fn may_be_assumed(v: Option<&Value>) -> bool {
     match v {
         Some(Value::Integer(n)) => *n == 0,
         Some(Value::Text(s)) => &**s == CDS_SUBTYPE,
+        Some(Value::Guid(_)) => true,
         _ => false,
     }
 }
@@ -145,6 +151,9 @@ fn mark_database_row(engine: &crate::Engine, object: usize, row: &[Value]) {
 /// its key.
 fn database_row_assumption(engine: &crate::Engine, object: usize, row: &[Value]) -> Option<Assumption> {
     let t = engine.tables[object].as_ref()?;
+    if engine.object_facts[object].crm() {
+        return Some(Assumption::CrmOpenAndRecordReads);
+    }
     match engine.program.objects[object].id? {
         FIELD_TABLE => crate::platform::fields::relation_field_no_assumption(engine, t, row),
         ALL_OBJ_WITH_CAPTION => object_subtype_assumption(engine, t, row),
@@ -395,6 +404,9 @@ impl Session {
         let at = facts.assumed_column?;
         // In the Field table only a relation that names a table and no field: the rest of the rows skip the lookup.
         if !may_be_assumed(row.get(at)) || matches!(row[at], Value::Integer(_)) && !no_field_zero(t, row) {
+            return None;
+        }
+        if self.crm_system_id_kept(r, &row[at]) {
             return None;
         }
         let a = database_row_assumption(&self.engine, r.table as usize, row)?;
