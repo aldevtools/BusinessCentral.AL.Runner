@@ -52,6 +52,7 @@ closed_check! {
     field_captions: field_captions.is_empty(),
     field_format_texts: field_format_texts.is_empty(),
     goto_record_moving: !*goto_record_moving,
+    key_moved_forward: !*key_moved_forward,
     format_procedure_step: untouched(format_procedure_step),
     field_captions_opened: !*field_captions_opened,
     caption_dialogs_refused: !*caption_dialogs_refused,

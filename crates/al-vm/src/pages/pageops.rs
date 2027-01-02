@@ -731,9 +731,8 @@ impl Session {
                         false
                     }
                     _ => {
-                        self.during_host_move(HostMove::moved(name), |s| {
-                            s.sync_parts_after_other_move(st, name, before.is_some() && stayed.is_none())
-                        })?;
+                        let key = before.as_ref().map(|b| b.key.as_slice());
+                        self.sync_parts_after_unstayed_move(st, name, key, stayed.is_some())?;
                         false
                     }
                 };

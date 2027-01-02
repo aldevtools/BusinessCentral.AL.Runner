@@ -1,6 +1,6 @@
 //! The link check of a part that reads its rows again: a part whose SubPageLink filters stay the same keeps what it shows.
 //! Which reads ask for that is the caller's (`parts.rs`: a find-records part on a host move, a part behind a Provider), plus
-//! the measured host GoToRecord here (al-runner issue 11649).
+//! the measured host moves here: GoToRecord (al-runner issue 11649), Next and a forward GoToKey or SetFilter (issue 12885).
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -9,6 +9,7 @@ use al_builtins::value::RtType;
 use al_ir::{self as ir, LinkEntry};
 
 use super::parts::LINK_GROUP;
+use super::walk_parts::WalkParts;
 use super::*;
 
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
@@ -85,16 +86,19 @@ impl Session {
         if !keeps && same && moved {
             child.borrow_mut().read_at_unchanged_link = true;
         }
-        // `Some(false)` during a GoToRecord is `goto_record_link_shape`'s: the other callers ask on First, Last, Next and
-        // Previous (find-records parts) or with `Some(true)` (Provider).
+        // `Some(false)` during a measured host move is `goto_record_link_shape`'s or the find-records callers' (First, Last,
+        // Next and Previous; Provider asks with `Some(true)`).
         // A find-records part is the other caller's even when another page's move runs.
         if keeps
             && asked == Some(false)
-            && self.goes_to_record(host)
             && !self.declares(child, "onfindrecord")
             && !self.declares(child, "onnextrecord")
         {
-            assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
+            if self.goes_to_record(host) {
+                assume(Assumption::GoToRecordUnchangedLinkPartKeeps);
+            } else if self.moves_by_next_key_or_filter(host) {
+                assume(Assumption::HostMoveUnchangedLinkPartKeeps);
+            }
         }
         if !keeps {
             self.note_link_read(child)?;
@@ -192,7 +196,94 @@ impl Session {
         }
     }
 
-    /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
+    /// Whether a TestPage Next, or a GoToKey or SetFilter that goes forward to another row, moves `host` (corpus PR 3230, the
+    /// Lnk_Next*, Lnk_Key* and Lnk_Filter* cells; corpus PR 3319, the Hop_* and Lay_* cells). Previous, First, Last and moves back are not measured.
+    fn moves_by_next_key_or_filter(&self, host: &St) -> bool {
+        host.borrow().key_moved_forward || self.host_move_running == Some(HostMove::moved(PageMethod::Next))
+    }
+
+    /// Whether `host` stands on a row after the one with the primary key `before`, as the cells move.
+    pub(super) fn moved_forward(&mut self, host: &St, before: &[Value]) -> Result<bool, Signal> {
+        if host.borrow().cursor != Cursor::Row || !self.host_as_move_cells(host, true)? {
+            return Ok(false);
+        }
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let after = table.primary_key(&rec.borrow().fields);
+        // Keys that do not compare are no measured move: the parts read as before.
+        Ok(before.len() == 1 && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
+    }
+
+    /// Whether `from` is the key of the first row of the view of `st`, as the GoToKey cells start, and with `want` whether the
+    /// view holds that row too. A view that cannot be read is no measured move.
+    pub(super) fn starts_at_first_row(&mut self, st: &St, from: &[Value], want: Option<&[Value]>) -> bool {
+        let rec = self.page_rec(st);
+        let limit = if want.is_some() { usize::MAX } else { 1 };
+        let (Ok(table), Ok(rows)) = (self.table(&rec), self.view_rows(&rec, limit)) else {
+            return false;
+        };
+        let is = |row: &Vec<Value>, key: &[Value]| Self::same_key(&table.primary_key(row), key);
+        rows.first().is_some_and(|row| is(row, from)) && want.is_none_or(|want| rows.iter().any(|row| is(row, want)))
+    }
+
+    /// `sync_parts_passed` at a row the walk of a GoToKey passes, with the host marked when that row is forward of the row
+    /// `from` the walk was asked at: BC leaves a part with an unchanged link alone there too (corpus PR 3319, the Hop_Key* cells).
+    pub(super) fn sync_parts_passed_from(
+        &mut self,
+        st: &St,
+        walk: Option<WalkParts>,
+        from: Option<&[Value]>,
+    ) -> Result<(), Signal> {
+        let forward = match from {
+            Some(from) if walk == Some(WalkParts::DocumentHost) => self.moved_forward(st, from)?,
+            _ => false,
+        };
+        st.borrow_mut().key_moved_forward = forward;
+        let synced = self.sync_parts_passed(st, walk);
+        st.borrow_mut().key_moved_forward = false;
+        synced
+    }
+
+    /// The parts of `st` after a TestPage move that none of the other arms takes, with the host marked when it is a GoToKey
+    /// that went forward from the row `before`.
+    pub(super) fn sync_parts_after_unstayed_move(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        before: Option<&[Value]>,
+        stayed: bool,
+    ) -> Result<(), Signal> {
+        let forward = match before {
+            Some(b) if name == PageMethod::GoToKey => {
+                self.starts_at_first_row(st, b, None) && self.moved_forward(st, b)?
+            }
+            _ => false,
+        };
+        st.borrow_mut().key_moved_forward = forward;
+        let synced = self.during_host_move(HostMove::moved(name), |s| {
+            s.sync_parts_after_other_move(st, name, before.is_some() && !stayed)
+        });
+        st.borrow_mut().key_moved_forward = false;
+        synced
+    }
+
+    /// Whether `host` is as the Next, GoToKey and filter cells have it: rows in ascending order of a one-field primary key,
+    /// no `SetValue` of the test since it opened, and no test filter, or with `key_filter` one on the primary key only.
+    fn host_as_move_cells(&mut self, host: &St, key_filter: bool) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        let table = self.table(&rec)?;
+        let Some([key]) = table.keys.first().map(Vec::as_slice) else {
+            return Ok(false);
+        };
+        let h = host.borrow();
+        let r = rec.borrow();
+        Ok(r.key == 0
+            && r.ascending
+            && h.set_controls.is_empty()
+            && h.test_filters.iter().all(|f| key_filter && f.field == *key))
+    }
+
+    /// Whether this is a part read of the cells, for a part of the host that moves. For GoToRecord: a Document the test opened with
     /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, at the row found or one the
     /// walk passes, and its shown part as they have it, its table not written since the link last made it read (corpus PR 2765,
     /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
@@ -201,9 +292,10 @@ impl Session {
     /// _GoToKeyThenGoTo_, _Filtered_, _IntZero_, _OptZero_, _EnumS_, _GuidS_, _DecS_, _BigS_, _Group_, _Capt_, _Lines21_ and
     /// _Lines50_Quiet:
     /// after GoToRecord only the host and the page extension log). A Boolean entry runs the part after each host load there (cell
-    /// Lnk_BoolS_Action_Quiet), so it is not this rule.
+    /// Lnk_BoolS_Action_Quiet), so it is not this rule. For Next, GoToKey and SetFilter, see `moves_by_next_key_or_filter`.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
-        if !self.goes_to_record(host) {
+        let goto_record = self.goes_to_record(host);
+        if !goto_record && !self.moves_by_next_key_or_filter(host) {
             return Ok(false);
         }
         {
@@ -269,6 +361,19 @@ impl Session {
         {
             return Ok(false);
         }
+        // The Next, GoToKey and filter cells link Code or Integer entries, with every part of the host measured.
+        // The Next, GoToKey and filter cells have Code and Integer entries (corpus PR 3319, `Lay_IntSib_*`). A Next is under no
+        // test filter; a GoToKey or SetFilter was held to the cells' host by `moved_forward`.
+        let next = !host.borrow().key_moved_forward;
+        if !goto_record
+            && !(matches!(
+                pair,
+                (RtType::Code(_), RtType::Code(_)) | (RtType::Integer, RtType::Integer)
+            ) && self.only_measured_parts(host)
+                && (!next || self.host_as_move_cells(host, false)?))
+        {
+            return Ok(false);
+        }
         // The host value is the one the link was built from, character for character, and not blank: values that differ
         // in case only give the same filter, and BC reads the part again for them (cell Lnk_CodeNameCase_Action_Quiet). Zero
         // is measured for Integer and Option only (cells Lnk_IntZero_ and Lnk_OptZero_Quiet).
@@ -309,6 +414,23 @@ impl Session {
         // A virtual table's stamp never moves, so it shows no write. A rollback puts an earlier stamp back under rows the
         // part read in between, so it keeps the old read too.
         Ok(!store.is_virtual(&table) && noted == Some((store.table_stamp(&cx, &table), rollbacks)))
+    }
+
+    /// Whether every part control of the page of `host`, also one not built yet, holds a measured linked part, as on the
+    /// cells' host: a move also reads the others.
+    fn only_measured_parts(&self, host: &St) -> bool {
+        let parts = host.borrow().parts.clone();
+        let engine = self.engine();
+        page_of(&engine, host)
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind == ir::ControlKind::Part)
+            .all(|(i, _)| {
+                parts
+                    .iter()
+                    .any(|(at, c)| *at == i && self.measured_part_and_link(host, i, c).is_some())
+            })
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,

@@ -534,6 +534,8 @@ pub struct PageState {
     pub field_format_texts: Vec<(usize, Value)>,
     /// A TestPage GoToRecord is moving the page (`format_procedure.rs`).
     pub goto_record_moving: bool,
+    /// A TestPage GoToKey or SetFilter that went forward to another row is syncing the parts (`goto_record_same_link.rs`).
+    pub key_moved_forward: bool,
     /// Where a page whose open ran an AutoFormatExpression procedure stands in the probe's steps (`format_procedure.rs`).
     pub format_procedure_step: FormatProcedureStep,
     /// The open ran the CaptionClass expressions of the source table's fields with an empty record (`field_captions`).

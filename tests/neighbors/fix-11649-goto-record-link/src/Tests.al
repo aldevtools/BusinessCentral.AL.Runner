@@ -829,6 +829,335 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure Served_Next_SameCode()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_Next_ManyRows()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+        No: Integer;
+    begin
+        Seed('A');
+        for No := 2 to 30 do
+            AddLine(No, 'A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToKey_SameCode()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(2);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_Filter_SameCode()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.Filter.SetFilter("No.", '2');
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_Next_SameInt()
+    var
+        Host: TestPage "NGL Doc Int";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToKey_PassedRows()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(3);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToKey_ManyPassedRows()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        AddHost(4);
+        AddHost(5);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(5);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_PassedRowOtherLink()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('B');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(3);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_Backward()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.GoToKey(1);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Filter_Backward()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.Filter.SetFilter("No.", '1');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_Descending()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Filter.Ascending(false);
+        Host.First();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Filter_NonKeyField()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Row.Get(2);
+        Row.Name := 'M';
+        Row.Modify();
+        Host.OpenEdit();
+        Log.Take();
+        Host.Filter.SetFilter(Name, 'M');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_NonKeyFilter()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Filter.SetFilter(Name, 'N');
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_AfterWrite()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Name.SetValue('Z');
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_AfterWrite()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Name.SetValue('Z');
+        Log.Take();
+        Host.GoToKey(2);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_Miss()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        if Host.GoToKey(99) then
+            Error('found');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_FromSecondRow()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        AddHost(4);
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.GoToKey(4);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Previous_SameCode()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.Previous();
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_Next_CaptionedPart()
+    var
+        Host: TestPage "NGL Doc Capt";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Host.Next();
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure GoToRecord_ZeroDecimal()
     var
         Row: Record "NGL Host";
@@ -1231,6 +1560,15 @@ codeunit 79890 "NGL Tests"
         Line: Record "NGL Line";
     begin
         Line.ModifyAll(Name, Value);
+    end;
+
+    local procedure AddHost(No: Integer)
+    var
+        Row: Record "NGL Host";
+    begin
+        Row.Get(1);
+        Row."No." := No;
+        Row.Insert();
     end;
 
     local procedure AddLine(No: Integer; Value: Code[20])

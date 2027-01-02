@@ -471,6 +471,15 @@ impl Session {
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
         self.save_row(st)?;
         let stood_on_row = st.borrow().cursor == Cursor::Row;
+        let row_before = match stood_on_row && self.has_source(st) {
+            true => {
+                let rec = self.page_rec(st);
+                let table = self.table(&rec)?;
+                let key = table.primary_key(&rec.borrow().fields);
+                Some(key)
+            }
+            false => None,
+        };
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
@@ -588,12 +597,20 @@ impl Session {
             Some(before) => self.quiet_parts_after_set_filter(st, &before.key)?,
             None => None,
         };
-        match quiet {
+        // A SetFilter that took the host forward off its row reads the parts as a move does (`goto_record_same_link.rs`).
+        let forward = match &row_before {
+            Some(before) if set_filter => self.moved_forward(st, before)?,
+            _ => false,
+        };
+        st.borrow_mut().key_moved_forward = forward;
+        let r = match quiet {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts_of_host_rows(st),
-        }
+        };
+        st.borrow_mut().key_moved_forward = false;
+        r
     }
 }
 
