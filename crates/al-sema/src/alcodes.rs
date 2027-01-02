@@ -87,11 +87,11 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049); `',' expected` for an event subscriber whose publisher is `Codeunit::<id>`, `Database::<id>` or `Page::<id>` beside the object type of the same kind (alcodes/subscriber_publisher_id.rs; cases 3216-3218)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049); `',' expected` for an event subscriber whose publisher is `Codeunit::<id>`, `Database::<id>` or `Page::<id>` beside the object type of the same kind (alcodes/subscriber_publisher_id.rs; cases 3216-3218); a trigger in an enum, enum extension, permission set or permission set extension, beside AL0198 (alcodes/trigger_names.rs; assumption `trigger-names-per-place`); an enum value declared by its name alone, beside AL0114 (alcodes/object_id.rs; case 0328)",
     ),
     (
         "AL0198",
-        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513, 4527-4595, 4606-4616 and 4632-4658, assumption `property-after-section`); the first section out of its place on the two oldest supported majors, beside AL0104 `'}' expected` at its keyword (cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); after a var section, at the token after the first `}` the compilers meet in reading the rest as declarations, or beside AL0104 `'}' expected` at a word that ends the var section (alcodes/var_recovery.rs; cases 4930-5046, assumption `section-order`); after `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049)",
+        "a property in a body that takes no property, or after a section, trigger, procedure, control add-in event or enum value in the object's body or a body that takes properties first, beside AL0104 `'}' expected` at the property's name; nothing more in the object is judged (alcodes/member_order.rs; the first diagnostics; cases 4330-4380, 4394, 4409, 4411, 4420-4513, 4527-4595, 4606-4616 and 4632-4658, assumption `property-after-section`); the first section out of its place on the two oldest supported majors, beside AL0104 `'}' expected` at its keyword (cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); after a var section, at the token after the first `}` the compilers meet in reading the rest as declarations, or beside AL0104 `'}' expected` at a word that ends the var section (alcodes/var_recovery.rs; cases 4930-5046, assumption `section-order`); after `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049); a trigger in an enum, enum extension, permission set or permission set extension, beside AL0104 (alcodes/trigger_names.rs; assumption `trigger-names-per-place`)",
     ),
     (
         "AL0926",
@@ -154,8 +154,16 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
         "a page extension names a non-protected variable or a local procedure of its base page, or a report extension does; a Cloud app names an internal agent table of the platform; a subscriber to the internal event GetRoleCenterBannerPartID of System Action Triggers; a page customization names a variable of its page in Editable of a modify; `CurrReport.RequestOptionsPage` (case 2514); `xRec` in the OnRun trigger of a codeunit with TableNo (issue 7974)",
     ),
     (
+        "AL0114",
+        "an object of a kind that has an id, declared without one (alcodes/object_id.rs; assumption `object-id-required`); an enum value declared by its name alone, beside AL0104 `';' expected` (alcodes/object_id.rs; case 0328)",
+    ),
+    (
+        "AL0612",
+        "a trigger in an interface (alcodes/trigger_names.rs; case 1776); not another member that is no procedure",
+    ),
+    (
         "AL0162",
-        "OnInit, OnFindRecord and OnNextRecord in a page extension; a trigger the object type does not have (any but OnRun in a codeunit; page, table and report triggers of another object type)",
+        "a trigger name the place does not have (alcodes/trigger_names.rs): an object, a request page, a field control of a page, a `modify` of a data item in a report extension; assumption `trigger-names-per-place`. A trigger in another place is not judged",
     ),
     (
         "AL0169",
@@ -344,6 +352,9 @@ pub fn not_checked_reason_for(code: &str, text: &str) -> Option<&'static str> {
     }
     if code == "AL0246" && !table_extension_properties::is_decided_al0246(text) {
         return Some("AL0246 is decided only for AutoIncrement and SqlTimestamp in the modify of a table extension");
+    }
+    if code == "AL0114" && !text.starts_with("Syntax error, integer literal expected. Provide") {
+        return Some("AL0114 is decided only for an object without its id and for an enum value without its number");
     }
     not_checked_reason(code)
 }
@@ -651,6 +662,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     let mut unreads = std::collections::HashMap::new();
     // The apps in which member order finds an error, for the page member rules below.
     let mut misordered = std::collections::HashSet::new();
+    // The apps with an error of alc's first stage, its parser and the member syntax, for AL0612 below.
+    let mut syntax_errors = std::collections::HashSet::new();
     for oi in first..ws.objects.len() {
         let o = &ws.objects[oi];
         if ws.kinds[o.app] == AppKind::Dependency {
@@ -681,7 +694,6 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         let unread = member_order::check(ws, oi, &obj, &mut order);
         object_properties(ws, oi, &obj, &unread, &mut out);
         permissions_property::check(ws, oi, &obj, &unread, &mut out);
-        object_triggers(ws, oi, &obj, &mut out);
         label_trailing_commas(ws, o.file, &types, &mut out);
         let parsed = !unparsed.contains(&(ws.files[o.file].app, ws.files[o.file].path.as_str()));
         if parsed && !whole.contains(&o.file) {
@@ -690,6 +702,15 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         keyword_section_names::check(ws, oi, &obj, &mut out);
         if !order.is_empty() {
             misordered.insert(o.app);
+        }
+        if parsed {
+            let mut members = Vec::new();
+            object_id::check(ws, oi, &obj, &unread, &mut members);
+            trigger_names::check(ws, oi, &obj, &unread, &mut members);
+            member_order::merge(&mut order, members);
+        }
+        if !parsed || !order.is_empty() {
+            syntax_errors.insert(o.app);
         }
         out.append(&mut order);
         if parsed {
@@ -710,7 +731,6 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         match o.kind {
             ObjKind::XmlPort => xmlport_elements(ws, o.file, obj.sections(), &unread, &mut out),
             ObjKind::PageExtension => {
-                page_extension_triggers(ws, oi, &obj, &mut out);
                 extension_procedures(ws, oi, &obj, ObjKind::Page, &mut out);
                 ambiguous_bare_calls(ws, oi, &obj, &mut out);
             }
@@ -758,6 +778,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
     }
     let judged = |oi: &usize| ws.kinds[ws.objects[*oi].app] != AppKind::Dependency;
     let judged = (first..ws.objects.len()).filter(judged);
+    trigger_names::check_interfaces(ws, judged.clone(), &syntax_errors, &mut out);
     table_extension_properties::check(ws, judged, &misordered, &unreads, &mut out);
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();
@@ -1475,29 +1496,6 @@ fn long_object_names(ws: &Workspace, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// The triggers of a page that a page extension may not declare (corpus 0004, 0017, 0018). The other
-/// twelve page triggers compile in an extension (corpus:table:"PO Trigger Row", corpus:page:"PO Trigger Base Page", corpus:pageextension:"PO Trigger Ext");
-/// any other trigger name is not judged here.
-const PAGE_ONLY_TRIGGERS: &[&str] = &["OnInit", "OnFindRecord", "OnNextRecord"];
-
-/// AL0162. A page has the triggers OnInit, OnFindRecord and OnNextRecord; a page extension does not
-/// (corpus 0004, 0017, 0018).
-fn page_extension_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    for t in obj.triggers() {
-        let name = t.name();
-        if PAGE_ONLY_TRIGGERS.iter().any(|p| p.eq_ignore_ascii_case(&name)) {
-            push(
-                out,
-                ws,
-                ws.objects[oi].file,
-                t.keyword_offset().unwrap_or_else(|| offset_of(t.syntax())),
-                "AL0162",
-                format!("'{name}' is not a valid trigger"),
-            );
-        }
-    }
-}
-
 /// The properties of a codeunit (docs: Codeunit object properties). A name outside the list is AL0124
 /// (corpus must-not-compile 0305, 0310, 0312, over the 3,500 codeunit properties of the corpus: none else occurs).
 /// `TestType` compiles on a Test codeunit (corpus:"LT X Iso None"); on a
@@ -1590,82 +1588,6 @@ fn object_properties(
                     );
                 }
             }
-        }
-    }
-}
-
-/// Triggers an object type does not have (corpus must-not-compile 0316 to 0321): the triggers of the other
-/// object types. A codeunit has more triggers than OnRun (install, upgrade and test runner codeunits, corpus
-/// corpus:"Install Seeder" and corpus:"LT P Runner With Triggers"/OnBeforeTestRun, corpus:"LT P Runner With Triggers"/OnAfterTestRun), so only the
-/// triggers of tables, pages, reports and xmlports are judged there.
-// behavior-coverage: validation-only begin
-fn foreign_triggers(kind: ObjKind) -> &'static [&'static str] {
-    match kind {
-        ObjKind::Codeunit => &[
-            "OnInsert",
-            "OnModify",
-            "OnDelete",
-            "OnRename",
-            "OnOpenPage",
-            "OnClosePage",
-            "OnInitReport",
-            "OnPreReport",
-            "OnPostReport",
-            "OnPreXmlPort",
-            "OnPostXmlPort",
-        ],
-        ObjKind::Page => &[
-            "OnInsert",
-            "OnModify",
-            "OnDelete",
-            "OnRename",
-            "OnRun",
-            "OnInitReport",
-            "OnPreReport",
-            "OnPostReport",
-            "OnPreXmlPort",
-            "OnPostXmlPort",
-        ],
-        ObjKind::Table => &[
-            "OnRun",
-            "OnOpenPage",
-            "OnClosePage",
-            "OnInitReport",
-            "OnPreReport",
-            "OnPostReport",
-            "OnPreXmlPort",
-            "OnPostXmlPort",
-        ],
-        ObjKind::Report => &[
-            "OnPreXmlPort",
-            "OnPostXmlPort",
-            "OnRun",
-            "OnInsert",
-            "OnModify",
-            "OnDelete",
-            "OnRename",
-        ],
-        _ => &[],
-    }
-}
-// behavior-coverage: validation-only end
-
-/// AL0162 for a trigger the object type does not have (corpus must-not-compile 0316 to 0321).
-fn object_triggers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    let kind = ws.objects[oi].kind;
-    for t in obj.triggers() {
-        let name = t.name();
-        if foreign_triggers(kind).iter().any(|f| f.eq_ignore_ascii_case(&name)) {
-            push(
-                out,
-                ws,
-                ws.objects[oi].file,
-                t.keyword_offset().unwrap_or_else(|| offset_of(t.syntax())),
-                "AL0162",
-                format!(
-                    "'{name}' is not a valid trigger for this object type. Check the object documentation for supported triggers."
-                ),
-            );
         }
     }
 }
@@ -2798,6 +2720,8 @@ mod var_recovery;
 pub(crate) use member_order::Unread;
 mod moved_stub_variables;
 mod moved_table_references;
+mod object_id;
+pub use object_id::KINDS_WITH_ID;
 mod page_layout_properties;
 mod page_views;
 mod permissions_property;
@@ -2808,3 +2732,4 @@ mod subscriber_var_param;
 mod table_extension_properties;
 #[cfg(test)]
 mod tests;
+mod trigger_names;

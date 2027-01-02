@@ -9,24 +9,9 @@
 //! Entry points: `objects`, `cells`.
 
 use super::{code_of, name_at, words};
+use al_sema::alcodes::KINDS_WITH_ID;
 use std::ops::Range;
 
-/// The object kinds whose header is `<kind> <id> <name>`.
-const WITH_ID: &[&str] = &[
-    "codeunit",
-    "table",
-    "tableextension",
-    "page",
-    "pageextension",
-    "report",
-    "reportextension",
-    "query",
-    "xmlport",
-    "enum",
-    "enumextension",
-    "permissionset",
-    "permissionsetextension",
-];
 /// The object kinds whose header is `<kind> <name>`.
 const WITHOUT_ID: &[&str] = &["interface", "controladdin", "profile", "entitlement"];
 /// The observation calls whose first argument is a cell's name, as the corpus writes them (`Observer.Expect('cell', ..)`,
@@ -35,7 +20,7 @@ const CELL_CALLS: &[&str] = &["Expect", "Observe", "ObserveError", "Ignore"];
 
 /// Whether `kind` (lower case) is an object kind [`objects`] reads.
 pub fn is_object_kind(kind: &str) -> bool {
-    WITH_ID.contains(&kind) || WITHOUT_ID.contains(&kind)
+    KINDS_WITH_ID.contains(&kind) || WITHOUT_ID.contains(&kind)
 }
 
 /// One object of [`objects`].
@@ -83,7 +68,7 @@ fn walk(src: &str, code: &str, spans: &[(usize, &str)], directives: &[usize]) ->
     for (i, &(at, w)) in spans.iter().enumerate() {
         braces.advance(at, &mut out);
         let is = |k: &str| w.eq_ignore_ascii_case(k);
-        if let Some(&kind) = WITH_ID.iter().chain(WITHOUT_ID).find(|k| is(k))
+        if let Some(&kind) = KINDS_WITH_ID.iter().chain(WITHOUT_ID).find(|k| is(k))
             && let Some((id, name)) = header(src, code, spans, i, kind)
         {
             out.push(ObjectDecl {
@@ -179,7 +164,7 @@ fn header<'a>(
     kind: &str,
 ) -> Option<(Option<u32>, &'a str)> {
     let mut end = spans[i].0 + spans[i].1.len();
-    let id = if WITH_ID.contains(&kind) {
+    let id = if KINDS_WITH_ID.contains(&kind) {
         let &(at, w) = spans.get(i + 1)?;
         code[end..at].trim().is_empty().then_some(())?;
         end = at + w.len();

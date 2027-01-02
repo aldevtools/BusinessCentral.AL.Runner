@@ -62,6 +62,10 @@
 //! - After an AL0926 in a body, no property in the rest of that body or in a body nested there is judged, a property
 //!   right after var included (4381-4389, 4392, 4395); an AL0926 in a request page leaves the report's own members
 //!   judged (4393, 4394). The table AL0104 of a missing `fields` leave them judged (4356).
+//! - The first trigger of an enum, an enum extension, a permission set or a permission set extension gives the pair at
+//!   its keyword and ends the object (5505, 5506, 5508, 5509). A procedure or a var section ends it too: not served.
+//!
+//! [`Unread::stops_before`] is what the checks of triggers, ids and enum values ask: whether alc still reads there.
 //!
 //! Every other shape is not measured, and the walk gives nothing more for it and for the rest of its object, as before
 //! this check: a late property in the object body after a member its kind's list does not name (a page's
@@ -76,6 +80,7 @@
 //! row (profile, permission set, entitlement, dotnet). Like every check here, the position is one of the parsed text,
 //! which is off after a report's dataset column (al-runner issue 8083).
 
+use super::trigger_names::NO_TRIGGERS;
 use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push, var_recovery};
 use crate::workspace::{Diagnostic, Workspace};
 use al_builtins::assumptions::Assumption;
@@ -224,8 +229,11 @@ const OBJECTS: &[(&str, &[Member<'static>])] = &[
     ("enum", &[Section("value")]),
     // value 4365.
     ("enumextension", &[Section("value")]),
-    // procedure 4366.
-    ("interface", &[Procedure]),
+    // procedure 4366; trigger: 6359 of corpus PR 2960.
+    ("interface", &[Procedure, Trigger]),
+    // The first trigger ends these two ([`NO_TRIGGERS`]); no other member is measured before a late property.
+    ("permissionset", &[]),
+    ("permissionsetextension", &[]),
     // event 4367, procedure 4368.
     ("controladdin", &[Section("event"), Procedure]),
 ];
@@ -260,6 +268,10 @@ struct Bodies {
     /// The keywords whose body takes properties before its other members.
     properties_first: &'static [Entry],
 }
+
+/// The members of a request page measured before a late property, the same in a report, a report extension and an
+/// xmlport: a trigger, actions, and a var section with a trigger after it are 6356-6358 of corpus PR 2960.
+const REQUEST_PAGE_MEMBERS: &[Member<'static>] = &[Section("layout"), Section("actions"), Trigger, Var];
 
 /// Every measured context. Each entry cites its cases: the property late after each member it lists, and for
 /// `no_properties` also first (`first`), in a body of that keyword at any depth of the context. The parent is not part
@@ -367,9 +379,9 @@ const BODIES: &[Bodies] = &[
         },
         // dataset: dataitem 4463, first 4464; rendering: layout 4475, first 4476.
         no_properties: &[("dataset", &[Section("dataitem")]), ("rendering", &[Section("layout")])],
-        // requestpage: layout 4349; dataitem: column 4375, trigger 4465, dataitem 4466.
+        // requestpage: layout 4349, the rest [`REQUEST_PAGE_MEMBERS`]; dataitem: column 4375, trigger 4465, dataitem 4466.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("dataitem", &[Section("column"), Trigger, Section("dataitem")]),
         ],
     },
@@ -405,9 +417,10 @@ const BODIES: &[Bodies] = &[
             ("addafter", &[Section("dataitem")]),
             ("addbefore", &[Section("dataitem")]),
         ],
-        // requestpage: layout 4352; modify: trigger 4483; dataitem: trigger 4562, dataitem 4563.
+        // requestpage: layout 4352, the rest [`REQUEST_PAGE_MEMBERS`]; modify: trigger 4483; dataitem: trigger 4562,
+        // dataitem 4563.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("modify", &[Trigger]),
             ("dataitem", &[Trigger, Section("dataitem")]),
         ],
@@ -471,10 +484,11 @@ const BODIES: &[Bodies] = &[
         },
         // schema: textelement 4501, first 4502.
         no_properties: &[("schema", &[Section("textelement")])],
-        // requestpage: layout 4359, 4593; tableelement: fieldelement 4377; textelement: tableelement 4503;
-        // fieldelement: trigger 4504; fieldattribute: trigger 4505; textattribute: trigger 4510.
+        // requestpage: layout 4359, 4593, the rest [`REQUEST_PAGE_MEMBERS`]; tableelement: fieldelement 4377;
+        // textelement: tableelement 4503; fieldelement: trigger 4504; fieldattribute: trigger 4505; textattribute:
+        // trigger 4510.
         properties_first: &[
-            ("requestpage", &[Section("layout")]),
+            ("requestpage", REQUEST_PAGE_MEMBERS),
             ("tableelement", &[Section("fieldelement")]),
             ("textelement", &[Section("tableelement")]),
             ("fieldelement", &[Trigger]),
@@ -626,19 +640,30 @@ pub(super) const OBJECT_KEYWORDS: &[&str] = &[
 pub(crate) struct Unread {
     /// Where each property read as a variable declaration starts.
     variables: Vec<usize>,
-    /// Where the member of the first pair starts, a property or a section.
+    /// Where the member of the first pair starts: a property, a section, or a trigger of a kind without triggers.
     from: Option<usize>,
-    /// Where the first section with an AL0926 starts.
-    misplaced: Option<usize>,
+    /// Each section with an AL0926, to the end of the body it lies in: alc goes on after that body, so a request page
+    /// with one leaves the report's own members read.
+    misplaced: Vec<std::ops::Range<usize>>,
+    /// Where the first member starts at which the walk ends, or alc's reading does, and the walk gives nothing: no
+    /// check serves what alc gives there. Only [`Unread::stops_before`] reads it.
+    unserved: Option<usize>,
 }
 
 impl Unread {
     /// Whether alc judges no property that starts where `node` starts, in a table extension: [`Unread::covers`], and any
-    /// from the first AL0926 on (corpus pull request 2689: must-not-compile 5440). The other checks do not ask this: no
-    /// case has their diagnostics after an AL0926.
+    /// from an AL0926 to the end of its body (corpus pull request 2689: must-not-compile 5440). The checks that existed
+    /// before it do not ask this: no case has their diagnostics after an AL0926.
     pub(super) fn covers_after_misplaced(&self, node: &SyntaxNode) -> bool {
         let at: usize = node.text_range().start().into();
-        self.covers(node) || self.misplaced.is_some_and(|from| at >= from)
+        self.covers(node) || self.misplaced.iter().any(|skipped| skipped.contains(&at))
+    }
+
+    /// Whether alc stops reading the object, or may stop, before what starts where `node` starts. The checks of the
+    /// members' own syntax (a trigger's name, an enum value's number) judge nothing there.
+    pub(super) fn stops_before(&self, node: &SyntaxNode) -> bool {
+        let at: usize = node.text_range().start().into();
+        self.covers_after_misplaced(node) || self.unserved.is_some_and(|from| at >= from)
     }
 
     /// Whether alc does not read what starts where `node` starts, by position only: a property read as a variable
@@ -684,6 +709,16 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     walk.unread
 }
 
+/// Puts `others`, the errors of an object's members that alc reads, into the walk's diagnostics `order` as alc gives
+/// them: by position, two at one position in the order they came.
+pub(super) fn merge(order: &mut Vec<Diagnostic>, mut others: Vec<Diagnostic>) {
+    others.sort_by_key(|d| d.offset);
+    for d in others {
+        let at = order.iter().position(|o| o.offset > d.offset).unwrap_or(order.len());
+        order.insert(at, d);
+    }
+}
+
 /// One object's file, for the diagnostics of a walk over its bodies, and what the walk finds alc does not read.
 struct Walk<'a> {
     ws: &'a Workspace,
@@ -708,19 +743,35 @@ impl Walk<'_> {
             match member.kind() {
                 SyntaxKind::Property => match (state, body.grammar) {
                     (State::Misplaced, _) | (State::Properties, Grammar::PropertiesFirst(_) | Grammar::Unmeasured) => {}
-                    (State::AfterUnmeasured, _) => return ControlFlow::Break(()),
+                    (State::AfterUnmeasured, _) => return self.unserved(&member),
                     (_, Grammar::NoProperties(_)) | (State::AfterMember, _) => {
-                        self.ends_object(&member, out);
-                        return ControlFlow::Break(());
+                        if self.ends_object(&member, out) {
+                            return ControlFlow::Break(());
+                        }
+                        return self.unserved(&member);
                     }
-                    (State::AfterVar, Grammar::PropertiesFirst(_)) => self.read_as_variable(&member, out)?,
-                    // No member is measured in an unmeasured body, so it never reaches AfterVar.
-                    (State::AfterVar, Grammar::Unmeasured) => return ControlFlow::Break(()),
+                    // Only the object's own var section: no case holds a property right after one of a request page.
+                    (State::AfterVar, Grammar::PropertiesFirst(_)) if body.keyword != "requestpage" => {
+                        if self.read_as_variable(&member, out).is_break() {
+                            return self.unserved(&member);
+                        }
+                    }
+                    (State::AfterVar, _) => return self.unserved(&member),
                 },
                 _ if is_code_member(&member) => {
                     // The routine the workspace spliced in after a report column is no member of the author's (4375).
                     if self.ws.is_synthetic_at(self.file, member.text_range().start().into()) {
                         continue;
+                    }
+                    // A kind without triggers ends at its first one, whatever stood before it (5505, 5506, 5508, 5509).
+                    // It ends at a procedure and a var section too, which no check serves: a trigger after one gives
+                    // nothing.
+                    if NO_TRIGGERS.contains(&body.keyword) {
+                        let served = member.kind() == SyntaxKind::Trigger && self.unread.unserved.is_none();
+                        if served && self.ends_object(&member, out) {
+                            return ControlFlow::Break(());
+                        }
+                        let _ = self.unserved(&member);
                     }
                     last = Some(body.list.len());
                     let code = match member.kind() {
@@ -762,7 +813,8 @@ impl Walk<'_> {
                                 body.keyword,
                                 body.list.join(", ")
                             );
-                            self.unread.misplaced.get_or_insert(start_of(&member));
+                            let body_end = node.text_range().end().into();
+                            self.unread.misplaced.push(start_of(&member)..body_end);
                             self.push(start_of(&member), "AL0926", message, out);
                             continue;
                         }
@@ -803,9 +855,15 @@ impl Walk<'_> {
         ControlFlow::Continue(())
     }
 
-    /// AL0104 `'}' expected` and AL0198 at the name of `member`, a property its body does not take there or a section
-    /// out of its place, unless the text alc skips after it holds an object keyword, which no case serves. Whether it
-    /// gave them.
+    /// Ends the walk at `member` with nothing given ([`Unread::stops_before`]).
+    fn unserved(&mut self, member: &SyntaxNode) -> ControlFlow<()> {
+        self.unread.unserved.get_or_insert(member.text_range().start().into());
+        ControlFlow::Break(())
+    }
+
+    /// AL0104 `'}' expected` and AL0198 at the start of `member`, a property its body does not take there, a section
+    /// out of its place or a trigger of a kind without triggers, unless the text alc skips after it holds an object
+    /// keyword, which no case serves. Whether it gave them.
     fn ends_object(&mut self, member: &SyntaxNode, out: &mut Vec<Diagnostic>) -> bool {
         if skips_an_object_keyword(member) {
             return false;
