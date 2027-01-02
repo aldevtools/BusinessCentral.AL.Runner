@@ -77,6 +77,7 @@ codeunit 50113 "Held Readers"
         TrueLbl: Label 'true';
         Lbl: Label 'HelloLbl';
         BreakLbl: Label 'One & <Two>';
+        SameTc: TextConst ENU = 'Same', DAN = 'Same';
 
     local procedure GiveEmpty(): Variant
     begin
@@ -253,6 +254,34 @@ codeunit 50113 "Held Readers"
         V := Give();
         asserterror Writer.OnWrite(V, Give());
         Need('HelloLbl', Format(V));
+    end;
+
+    [Test]
+    procedure SubscriberWritesAPlainTextThenRaises()
+    var
+        V: Variant;
+    begin
+        V := Give();
+        asserterror Writer.OnWrite(V, 'HelloLbl');
+        if not V.IsText() then
+            Error('not Text');
+    end;
+
+    [Test]
+    procedure SameTextsReadIn1030()
+    var
+        V: Variant;
+    begin
+        GlobalLanguage(1033);
+        V := GiveSame();
+        GlobalLanguage(1030);
+        Need('Same', Format(V));
+        GlobalLanguage(1033);
+    end;
+
+    local procedure GiveSame(): Variant
+    begin
+        exit((SameTc));
     end;
 
     [Test]

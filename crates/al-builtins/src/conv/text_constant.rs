@@ -156,16 +156,18 @@ pub fn read_arguments(
     let reads_text = super::option_field_variant::reads_text(name);
     for (i, a) in args.iter_mut().enumerate() {
         // A TextConst with more than one language reads in the language in force at this read
-        // (corpus-pr3238:"TextConst Variant Lang Tests"). `Clear(V)` reads no text. An operator does not come here: it
-        // reads the text taken at the assignment.
+        // (corpus-pr3238:"TextConst Variant Lang Tests"). `Clear(V)` reads no text. An operator does not come here: on a
+        // name in parentheses it reads the text taken at the assignment, on a bare name [`read`] refuses it.
         match a {
             _ if name == "System.Clear#1" => {}
             Value::TextConst(text, TextConstFrom::Languages(texts)) => {
                 *text = crate::native::textconst_in(ctx.language(), texts)?;
             }
             // The text taken at the assignment stays where this language has no pinned text.
+            // With one text in every language nothing changes, so the read asks for none and flags nothing.
             Value::TextConst(text, TextConstFrom::WasText(Some(texts))) => {
-                if let Ok(now) = crate::native::textconst_in(ctx.language(), texts)
+                if texts.iter().any(|(_, t)| t != text)
+                    && let Ok(now) = crate::native::textconst_in(ctx.language(), texts)
                     && now != *text
                 {
                     assume(Assumption::TextConstantIntoVariant);
