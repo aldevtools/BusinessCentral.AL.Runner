@@ -107,7 +107,7 @@ impl Session {
             _ => super::control_as::control_value_as(Value::Integer(number), to),
         };
         assume(Assumption::CuegroupTypedReads);
-        if !self.cue_source_pinned(st, idx, v) {
+        if !self.cue_source_pinned(st, idx, v, self.in_wide_cue_group(st, idx)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Some(answer)
@@ -133,7 +133,7 @@ impl Session {
         };
         let blank = Value::default_for(&field.ty);
         if !self.cue_typed_measured(st, idx, &blank)
-            || !self.cue_source_pinned(st, idx, &blank)
+            || !self.cue_shows_own_normal_field(st, idx)
             || self.cue_has_a_number_format(st, idx)
         {
             return Ok(None);
@@ -177,7 +177,7 @@ impl Session {
     }
 
     /// The text `AssertEquals` compares with for control `idx` with the value `v`, where it is not the control's own.
-    pub(super) fn cue_assert_text(&self, st: &St, idx: usize, v: &Value) -> Result<Option<String>, Signal> {
+    pub(super) fn cue_assert_text(&mut self, st: &St, idx: usize, v: &Value) -> Result<Option<String>, Signal> {
         if let Some(held) = self.cue_held_without_row(st, idx)? {
             let shown = held_text(&held);
             // The text of a control without a row is empty anyway.
@@ -192,7 +192,7 @@ impl Session {
         // A long ordinal was not compared, nor a long Integer off the page kinds of `cue_typed_measured` or in a format of its own.
         let measured = match v {
             Value::Decimal(_) => false,
-            Value::Integer(n) => self.cue_shows_short(st, idx, *n),
+            Value::Integer(_) => self.cue_shows_short(st, idx, v, self.cue_place(st).card),
             Value::Option(n, _) | Value::Enum(_, n) => !is_longer_than_a_cue_shows(*n),
             _ => true,
         };
