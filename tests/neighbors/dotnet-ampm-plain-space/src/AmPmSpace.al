@@ -16,6 +16,11 @@ dotnet
 codeunit 77300 "Nb AmPm Facts"
 {
     // The text with U+202F written as #.
+    procedure Languages() L: List of [Integer]
+    begin
+        L.AddRange(1031, 1036, 2057, 1041, 1025);
+    end;
+
     procedure Spell(S: Text) R: Text
     var
         i: Integer;

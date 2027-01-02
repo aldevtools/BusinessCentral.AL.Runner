@@ -8,6 +8,7 @@ codeunit 77320 "Nb AmPm Starts Log"
         Line: Text;
         Places: Text;
         Texts: Text;
+        InitLanguage: Boolean;
 
     // Places with the same texts stand together.
     procedure Add(S: Text)
@@ -15,8 +16,8 @@ codeunit 77320 "Nb AmPm Starts Log"
         Place: Text;
         At: Text;
     begin
-        Place := S.Substring(1, S.IndexOf(' 1/') - 1);
-        At := S.Substring(S.IndexOf(' 1/') + 1);
+        Place := S.Substring(1, S.IndexOf(' 1') - 1);
+        At := S.Substring(S.IndexOf(' 1') + 1);
         if (Texts <> '') and (At <> Texts) then
             Line += Places + ' ' + Texts + ';';
         if At = Texts then
@@ -33,6 +34,17 @@ codeunit 77320 "Nb AmPm Starts Log"
         Line := '';
         Places := '';
         Texts := '';
+        InitLanguage := false;
+    end;
+
+    procedure SetLanguageInInit()
+    begin
+        InitLanguage := true;
+    end;
+
+    procedure LanguageInInit(): Boolean
+    begin
+        exit(InitLanguage);
     end;
 
     [IntegrationEvent(false, false)]
@@ -315,6 +327,85 @@ report 77328 "Nb AmPm Us Page"
         Log: Codeunit "Nb AmPm Starts Log";
 }
 
+// A report with output that reads only in OnPreReport: no merged corpus test reads one, so no clean pass.
+report 77331 "Nb AmPm Out Layout"
+{
+    UseRequestPage = false;
+    DefaultLayout = RDLC;
+    RDLCLayout = './src/NbAmPm.rdl';
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(No; Number) { }
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre ' + F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Starts Log";
+}
+
+// A region or a language that the variable or OnInitReport sets before only the request page runs.
+report 77332 "Nb AmPm Paged"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+        }
+    }
+
+    requestpage
+    {
+        trigger OnInit()
+        begin
+            Log.Add('rpinit ' + F.ThreePm());
+        end;
+
+        trigger OnOpenPage()
+        begin
+            Log.Add('rpopen ' + F.ThreePm());
+        end;
+
+        trigger OnClosePage()
+        begin
+            Log.Add('rpclose ' + F.ThreePm());
+        end;
+    }
+
+    trigger OnInitReport()
+    begin
+        Log.Add('init ' + F.ThreePm());
+        if Log.LanguageInInit() then
+            CurrReport.Language := 1031;
+    end;
+
+    trigger OnPreReport()
+    begin
+        Log.Add('pre ' + F.ThreePm());
+    end;
+
+    procedure Show()
+    begin
+        Log.Add('show ' + F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Starts Log";
+}
+
 codeunit 77329 "Nb AmPm Starts"
 {
     Subtype = Test;
@@ -514,6 +605,178 @@ codeunit 77329 "Nb AmPm Starts"
         R.Show();
         GlobalLanguage(1033);
         F.Want(Log.Take(), 'rpinit,show 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure Languages_Run()
+    var
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            Report.Run(Report::"Nb AmPm Start", false);
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'init,pre,preitem,row,postitem,post 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    procedure Languages_Execute()
+    var
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            Report.Execute(Report::"Nb AmPm Start", '');
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'init,pre,preitem,row,postitem,post 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    procedure Languages_Extension()
+    var
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            Report.Run(Report::"Nb AmPm Start Ext", false);
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'init,pre,ext pre,preitem,row,postitem,post 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    procedure Languages_Procedure()
+    var
+        R: Report "Nb AmPm Gb Page";
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            Clear(R);
+            R.Show();
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'rpinit,show 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledGb')]
+    procedure Languages_ReportHandler()
+    var
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            if Report.RunRequestPage(Report::"Nb AmPm Gb Page") = '' then;
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'rpinit,handler 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    procedure Languages_NoReport()
+    var
+        Language: Integer;
+    begin
+        foreach Language in F.Languages() do begin
+            GlobalLanguage(Language);
+            Log.Add('codeunit ' + F.ThreePm());
+            GlobalLanguage(1033);
+            F.Want(Log.Take(), 'codeunit 1/15/2023 3:04:05 PM|3:04 PM');
+        end;
+    end;
+
+    [Test]
+    procedure Layout_Run_OnPreReportOnly()
+    begin
+        Report.Run(Report::"Nb AmPm Out Layout", false);
+        F.Want(Log.Take(), 'pre 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('PagePaged')]
+    procedure VariableLanguage_RunRequestPage()
+    var
+        R: Report "Nb AmPm Paged";
+    begin
+        R.Language := 1031;
+        if R.RunRequestPage() = '' then;
+        F.Want(Log.Take(), 'init,rpinit,rpopen,page,rpclose 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledPaged')]
+    procedure VariableLanguage_ReportHandler()
+    var
+        R: Report "Nb AmPm Paged";
+    begin
+        R.Language := 1031;
+        if R.RunRequestPage() = '' then;
+        F.Want(Log.Take(), 'init,rpinit,handler 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('PagePaged')]
+    procedure InitLanguage_RunRequestPage()
+    begin
+        Log.SetLanguageInInit();
+        if Report.RunRequestPage(Report::"Nb AmPm Paged") = '' then;
+        F.Want(Log.Take(), 'init,rpinit,rpopen,page,rpclose 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledPaged')]
+    procedure InitLanguage_ReportHandler()
+    begin
+        Log.SetLanguageInInit();
+        if Report.RunRequestPage(Report::"Nb AmPm Paged") = '' then;
+        F.Want(Log.Take(), 'init,rpinit,handler 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('PagePaged')]
+    procedure InitLanguage_RunPageShown()
+    begin
+        Log.SetLanguageInInit();
+        Report.Run(Report::"Nb AmPm Paged");
+        F.Want(Log.Take(), 'init,rpinit,rpopen,page,rpclose,pre 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    [HandlerFunctions('PagePaged')]
+    procedure VariableDe_RunRequestPage()
+    var
+        R: Report "Nb AmPm Paged";
+    begin
+        R.FormatRegion := 'de-DE';
+        if R.RunRequestPage() = '' then;
+        F.Want(Log.Take(), 'init,rpinit 1/15/2023 3:04:05 PM|3:04 PM;rpopen,page,rpclose 15.01.2023 15:04:05|15:04');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandledPaged')]
+    procedure VariableDe_ReportHandler()
+    var
+        R: Report "Nb AmPm Paged";
+    begin
+        R.FormatRegion := 'de-DE';
+        if R.RunRequestPage() = '' then;
+        F.Want(Log.Take(), 'init,rpinit,handler 1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [RequestPageHandler]
+    procedure PagePaged(var Page: TestRequestPage "Nb AmPm Paged")
+    begin
+        Log.Add('page ' + F.ThreePm());
+        Page.OK().Invoke();
+    end;
+
+    [ReportHandler]
+    procedure HandledPaged(var R: Report "Nb AmPm Paged")
+    begin
+        Log.Add('handler ' + F.ThreePm());
     end;
 
     [ReportHandler]

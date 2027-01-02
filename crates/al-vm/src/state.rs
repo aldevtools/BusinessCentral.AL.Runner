@@ -1039,7 +1039,7 @@ pub(crate) struct ReportState {
     pub(crate) format_region: Option<String>,
     /// .NET texts in this place of a report are not measured (`reports/dotnet_culture.rs`).
     pub(crate) dotnet_culture_unmeasured: bool,
-    /// The report instances whose OnInitReport or request page set a region or a language: it counts for their run.
+    /// The report instances whose code set a region: it counts for their request page and run.
     pub(crate) dotnet_culture_set_before_run: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The instance had a `Language` when the running run started: no trigger changes the running language.
     pub(crate) language_fixed: bool,

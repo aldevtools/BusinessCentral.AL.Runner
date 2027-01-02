@@ -267,7 +267,6 @@ impl Session {
     /// list without its region are not pinned: the dataset is refused when it is written. So is one with captions or labels, unless
     /// they are measured in the language ([`Session::trigger_language_measured`]).
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
-        self.report_culture_set(running);
         if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
             return Ok(());
         }

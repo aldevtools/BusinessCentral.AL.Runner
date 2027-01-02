@@ -3,28 +3,24 @@
 //!
 //! The session has the plain space (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture). Report code has the session's culture:
 //!
-//! - in a started run of a report without a region: in its triggers, in its request page, shown or not, and in the handler, however
-//!   the run starts and whatever its layout. The merged corpus pins the triggers of [`Session::pinned_trigger`], the rest runs on
-//!   an assumption;
-//! - in the OnInitReport of any report and outside a started run, on an assumption.
+//! - in the triggers, the shown request page and its handler in a run of a report without a region, however the run starts and
+//!   whatever its layout. The merged corpus pins the triggers of [`Session::pinned_trigger`], the rest runs on an assumption;
+//! - in the OnInitReport, the OnInit of a request page that is not shown and the [ReportHandler] of any report, and outside a
+//!   started run, on an assumption.
 //!
-//! `Session::assumed_time_text` names the assumption. .NET's text stays in the triggers, the request page and the handler of a
-//! started run of a report with a `FormatRegion` or `Language`, from the property, the variable or a trigger.
+//! `Session::assumed_time_text` names the assumption. .NET's text stays in the triggers, the shown request page and its handler
+//! when the report has a region: from the property `FormatRegion`, from its variable, or set by its code. A language, of the
+//! session, the variable or the report, does not count (corpus-pr2908:"DOT RcTimes Tests"/RcTimes_LanguageSet_Run, RcTimes_Languages_Run).
 
 use super::*;
 use al_builtins::assumptions::Assumption;
 
 impl Session {
     /// The triggers and data items of a run (`report_triggers_and_items`), with .NET's own time texts when the report has a
-    /// region or a language: its own, its variable's, or one that OnInitReport or the request page set. A report that a trigger
-    /// starts takes them over from that trigger.
+    /// region.
     pub(crate) fn report_in_its_culture(&mut self, run: &Run, schema: &Schema, at: Since) -> Result<bool, Signal> {
-        let of_run = |w: &std::rc::Weak<_>| {
-            let is = |i: &Inst| w.as_ptr() == Rc::as_ptr(i);
-            is(&run.base) || run.exts.iter().any(|(i, _)| is(i))
-        };
-        let unmeasured =
-            self.has_region(schema.report()) || self.report.dotnet_culture_set_before_run.iter().any(of_run);
+        let insts = std::iter::once(&run.base).chain(run.exts.iter().map(|(i, _)| i));
+        let unmeasured = self.has_region(schema.report(), insts);
         self.in_unmeasured_culture(unmeasured, |s| s.report_triggers_and_items(run, schema, at))
     }
 
@@ -37,26 +33,34 @@ impl Session {
         done
     }
 
-    /// `f`, OnInitReport of a report: in the session's culture, also with a `FormatRegion` property
-    /// (corpus-pr2908:"DOT RcTimes Tests"/RcTimes_VariableProcedure, _Handler_RunRequestPage, _RefusedSaveAs, _Subscriber_Run).
-    pub(super) fn init_report_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+    /// `f`, the OnInitReport of a report or the OnInit of its request page that is not shown: in the session's culture, also when the report has a
+    /// region (corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Handler_RunRequestPage, _RefusedSaveAs, _RegionSet_Run, _VariableRegionDe_RunRequestPage,
+    /// corpus-pr3143:"LT DtPl Tests"/RunDe_RequestPageOnInit).
+    pub(crate) fn init_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.in_unmeasured_culture(false, f)
     }
 
-    /// `f`, code of `report` beside its triggers: a request page, shown or not, or a [ReportHandler]
-    /// (corpus-pr3143:"LT DtPl Tests"/Shown_RequestPageHandler, ReqPageOnly_OnOpenPage, ExecuteParam_OnOpenPage,
-    /// SaveXmlParam_RequestPageOnInit, ReportHandlerRun_Handler). Outside a started run the code is the session's
-    /// (`report_code_outside_run`).
-    pub(crate) fn beside_report_in_its_culture<T>(&mut self, report: &ir::Report, f: impl FnOnce(&mut Self) -> T) -> T {
-        let started = !self.report.report_preview_pinned.is_empty();
-        self.in_unmeasured_culture(started && self.has_region(report), f)
+    /// `f`, the shown request page of report `inst` and its handler, or OnOpenPage and OnClosePage without the page: with .NET's own time texts when the
+    /// report has a region (corpus-pr3143:"LT DtPl Tests"/Shown_RequestPageHandler, ReqPageOnly_OnOpenPage, ExecuteParam_OnOpenPage,
+    /// corpus-pr2908:"DOT RcTimes Tests"/RcTimes_RegionSet_RunRequestPage, _VariableRegionDe_RunRequestPage).
+    pub(crate) fn request_page_in_its_culture<T>(
+        &mut self,
+        report: &ir::Report,
+        inst: &Inst,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let unmeasured = self.has_region(report, std::iter::once(inst));
+        self.in_unmeasured_culture(unmeasured, f)
     }
 
-    /// Report code runs and no run has started: a procedure of a report variable, or what a call of a report builtin runs before a
-    /// run or without one (the request page's OnInit, a [ReportHandler] that answers `RunRequestPage`). It has the session's
-    /// culture.
+    /// Report code runs and no run has started: OnInitReport at the first use of a report variable, a procedure of it, or what a
+    /// call of a report builtin runs before a run or without one (the request page's OnInit, a [ReportHandler] that answers
+    /// `RunRequestPage`). It has the session's culture.
     fn report_code_outside_run(&self) -> bool {
-        self.report.report_preview_pinned.is_empty() && self.report_code_runs()
+        matches!(
+            self.report.report_preview_pinned.last(),
+            None | Some(ReportStart::FirstUse)
+        ) && self.report_code_runs()
     }
 
     /// The assumption on which the code running now has the session's culture; `None` where the merged corpus pins it, or where
@@ -69,24 +73,26 @@ impl Session {
         (in_run && !self.pinned_trigger()).then_some(Assumption::DotnetTimeTextInReportRun)
     }
 
-    /// OnPreReport or OnAfterGetRecord of a static `Report.Run` without its request page and without an extension, in a session
-    /// with the language 1033 (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion).
+    /// OnPreReport or OnAfterGetRecord of a static `Report.Run` of a processing-only report without its request page and
+    /// without an extension, in a session with the language 1033 and no other one set
+    /// (corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion).
     fn pinned_trigger(&self) -> bool {
         let r = &self.report;
         let plain = |run: &crate::state::RunningReport| {
             let report = run.inst.upgrade().and_then(|i| self.report_schema_of(&i).ok());
-            !run.shows_page && report.is_some_and(|s| s.report().extensions.is_empty())
+            !run.shows_page && report.is_some_and(|s| s.report().extensions.is_empty() && s.report().output.is_empty())
         };
         matches!(r.report_preview_pinned[..], [ReportStart::Run])
             && !(r.run_modal || r.run_by_variable)
             && matches!(r.report_trigger, Some((_, TrigKind::Pre | TrigKind::Row)))
             && self.global_language() == 1033
+            && r.curr_report_language.or(r.run_language).is_none()
             && r.report_running.last().is_some_and(plain)
     }
 
-    /// `CurrReport.FormatRegion :=` or `CurrReport.Language :=` ran in code of `running`: the rest of the run is not measured,
-    /// `en-US` included, which reads back as no region. OnInitReport and the request page end before the run and are noted for it.
-    /// Outside a report no caller would end it.
+    /// `CurrReport.FormatRegion :=` ran in code of `running`: the rest of the run is not measured, `en-US` included, which reads
+    /// back as no region. OnInitReport and the request page end before the run and are noted for it, and so is every other place:
+    /// a later run of the same variable keeps .NET's text too. Outside a report no caller would end it.
     pub(super) fn report_culture_set(&mut self, running: &Inst) {
         self.report.dotnet_culture_unmeasured |= !self.report.report_preview_pinned.is_empty();
         let noted = &mut self.report.dotnet_culture_set_before_run;
@@ -94,17 +100,22 @@ impl Session {
         noted.push(Rc::downgrade(running));
     }
 
-    fn has_region(&self, report: &ir::Report) -> bool {
-        report.format_region.is_some() || self.region_or_language_now()
-    }
-
-    fn region_or_language_now(&self) -> bool {
+    /// The report of `insts` has a region: the property, one that its variable or a SaveAs gave it, or one that its code set.
+    fn has_region<'i>(&self, report: &ir::Report, insts: impl Iterator<Item = &'i Inst>) -> bool {
         let r = &self.report;
-        r.format_region.is_some() || r.curr_report_language.is_some() || r.run_language.is_some()
+        let own = |i: &Inst| {
+            r.dotnet_culture_set_before_run
+                .iter()
+                .any(|w| w.as_ptr() == Rc::as_ptr(i))
+                || self
+                    .variable_culture_of(i)
+                    .is_some_and(|(_, _, region)| region.is_some())
+        };
+        report.format_region.is_some() || r.format_region.is_some() || insts.into_iter().any(own)
     }
 
     /// The region whose .NET culture counts in place of the session's.
     pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
-        (self.report.dotnet_culture_unmeasured || self.region_or_language_now()).then_some("en-US")
+        self.report.dotnet_culture_unmeasured.then_some("en-US")
     }
 }

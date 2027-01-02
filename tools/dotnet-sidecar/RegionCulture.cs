@@ -48,6 +48,7 @@ public sealed class RegionCulture
             case nameof(DateTimeFormatInfo.SetAllDateTimePatterns):
                 longWritten |= value is 'T';
                 shortWritten |= value is 't';
+                if (value is 'D' or 'T') full = null;
                 break;
         }
     }

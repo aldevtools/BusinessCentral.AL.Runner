@@ -1,4 +1,7 @@
 # key	entry
+Nb AmPm Kept::Language1031_InOnInitReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Kept::Language1031_InReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Kept::Language1031_NestedReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Kept::RegionDe_OnInitReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Kept::ReportHandler_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
 Nb AmPm Kept::RequestPage_ReportRun_ToString	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
@@ -16,6 +19,16 @@ Nb AmPm Places Outside::ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-ou
 Nb AmPm Places Outside::ReportVariable_FormatOfOffset	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Places Outside::ReportVariable_Procedure_ToString	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::Unshown_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Starts::InitLanguage_ReportHandler	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::InitLanguage_RunPageShown	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::InitLanguage_RunRequestPage	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Languages_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Languages_Extension	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Languages_NoReport	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage for 1031, 1036 and 2057; 1041 and 1025 in corpus PR 2908, RcTimes_Languages_NoReport
+Nb AmPm Starts::Languages_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Languages_ReportHandler	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Languages_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::Layout_Run_OnPreReportOnly	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Starts::Layout_SaveAsXml	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Starts::NoRegion_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Starts::NoRegion_Extension	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
@@ -36,6 +49,10 @@ Nb AmPm Starts::RegionGb_Subscriber_SaveAs	ASSUMED dotnet-time-text-outside-repo
 Nb AmPm Starts::RegionUs_ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Starts::RegionUs_ReportVariable_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Starts::RegionUs_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::VariableDe_ReportHandler	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::VariableDe_RunRequestPage	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al): OnInitReport; the page keeps the text of main, where BC has the German culture
+Nb AmPm Starts::VariableLanguage_ReportHandler	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
+Nb AmPm Starts::VariableLanguage_RunRequestPage	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Tests Refused::ParseExact_CurrentCulture_Plain	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_shorttimepattern' .NET parses with the pinned pattern
 Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
 Nb AmPm Tests::CodeunitRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the same code in Codeunit.Run
