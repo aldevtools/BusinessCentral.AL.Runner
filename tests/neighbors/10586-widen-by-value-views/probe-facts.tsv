@@ -32,3 +32,5 @@ route to the part	page variable of a page	NOT MEASURED listed in the probe heade
 caller	OpenView with GoToRecord	NOT MEASURED listed in the probe header or not run
 handed record	local record of a SetTableView run	NOT MEASURED listed in the probe header or not run
 caller	other page type or trigger	NOT MEASURED listed in the probe header or not run
+callee attributes	Obsolete	corpus-pr3348:"REC BVPP Tests"/ByValue_FlowFilters_LocalToObsoletePartProc_FromTestMethod_CopyIsFresh
+FlowFilters held	0	corpus-pr3348:"REC BVPP Tests"/ByValue_NoOnly_HostRecToPartProc_FromFieldOnValidate_CopyIsFresh

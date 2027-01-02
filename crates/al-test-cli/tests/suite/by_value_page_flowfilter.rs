@@ -19,6 +19,9 @@ fn a_flowfiltered_record_handed_to_a_part_page_procedure_gets_a_fresh_view_in_th
     ]
     .map(|name| (name, PASS, true));
     check(&o, &want);
+    let o = run(SRC, "FFP S Follow Up");
+    let want = ["Served_NoOnlyFromOnValidate", "Served_ObsoleteCalleeFromATestMethod"].map(|name| (name, PASS, true));
+    check(&o, &want);
 }
 
 /// Each neighbor runs in a test codeunit of its own: a test after a refused one of the same codeunit is not trusted.
@@ -46,6 +49,7 @@ fn the_flowfiltered_hand_offs_no_cell_measures_keep_the_refusal() {
         ("FFP N Attribute", "CardProcedureWithAnAttribute_Refused"),
         ("FFP N Isolation", "ReadIsolation_Refused"),
         ("FFP N OnValidate Local", "LocalFromOnValidate_Refused"),
+        ("FFP N Obsolete Card", "ObsoleteCalleeFromACard_Refused"),
         ("FFP N Plain Codeunit", "PlainCodeunitProcedure_Refused"),
     ];
     for (codeunit, test) in neighbors {

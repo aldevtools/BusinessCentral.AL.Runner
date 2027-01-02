@@ -87,6 +87,12 @@ page 50104 "FFP Part"
         Show(Copy);
     end;
 
+    [Obsolete('neighbor', '1.0')]
+    procedure ShowOld(Copy: Record "FFP Item")
+    begin
+        Show(Copy);
+    end;
+
     [TryFunction]
     procedure TryShow(Copy: Record "FFP Item")
     begin
@@ -144,7 +150,10 @@ page 50106 "FFP Card"
                     OnValidateLocal: Record "FFP Item";
                 begin
                     Rec.SetFilter("Location Filter", Picked);
-                    if Log.GetMode() = 118 then begin
+                    if Log.GetMode() = 119 then begin
+                        Rec.SetRange("Location Filter");
+                        CurrPage.Lines.Page.Show(Rec);
+                    end else if Log.GetMode() = 118 then begin
                         OnValidateLocal.SetFilter("Location Filter", 'L1');
                         CurrPage.Lines.Page.Show(OnValidateLocal);
                     end else if Log.GetMode() = 3 then
@@ -246,6 +255,10 @@ page 50106 "FFP Card"
                     LocalItem.ReadIsolation := IsolationLevel::UpdLock;
                     CurrPage.Lines.Page.Show(LocalItem);
                 end;
+            120:
+#pragma warning disable AL0432
+                CurrPage.Lines.Page.ShowOld(LocalItem);
+#pragma warning restore AL0432
             112:
                 CurrPage.Lines.Page.ShowTwo(LocalItem, 1);
             101:
@@ -1475,3 +1488,106 @@ codeunit 50135 "FFP N Plain Codeunit"
         Page.Run(Page::"FFP Card", Item);
     end;
 }
+
+codeunit 50136 "FFP N Obsolete Card"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure ObsoleteCalleeFromACard_Refused()
+    var
+        Card: TestPage "FFP Card";
+    begin
+        Open(120, false, Card);
+
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50137 "FFP S Follow Up"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure Served_NoOnlyFromOnValidate()
+    var
+        Card: TestPage "FFP Card";
+    begin
+        Open(119, true, Card);
+        Card.Pick.SetValue('L1');
+        Log.Expect('n=5 f= g2= grp=0 key=No. holds=I1');
+
+    end;
+
+    [Test]
+    procedure Served_ObsoleteCalleeFromATestMethod()
+    var
+        LocalItem: Record "FFP Item";
+        Part: Page "FFP Part";
+    begin
+        Init(0);
+        LocalItem.SetFilter("Location Filter", 'L1'); LocalItem.Get('I1');
+#pragma warning disable AL0432
+        Part.ShowOld(LocalItem);
+#pragma warning restore AL0432
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
