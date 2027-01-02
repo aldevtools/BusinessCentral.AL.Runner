@@ -1,8 +1,0 @@
-# key	entry
-NB On Modify::Document_SaveRecord_TableHasOnModify	ASSUMED xrec-triggered-part-ext-after (corpus PR 2931)
-NB Which Tests::Document_FirstRow	ASSUMED part-update-refind-forward (corpus PR 2931)
-NB Which Tests::BothDocument_FirstRow	ASSUMED part-update-refind-forward (corpus PR 2931)
-NB Last Row::Document_LastRow	ASSUMED part-update-refind-forward,error-text-procedure-result (corpus PR 2931)
-NB No Delay::NoDelayedInsert_FirstRow	ASSUMED part-update-refind-forward (corpus PR 2999)
-NB Ext Curr Last::ExtensionCurrRecord_LastRow	ASSUMED part-update-refind-forward,error-text-procedure-result (corpus PR 2999)
-NB Ext Row First::ExtensionRowTriggers_FirstRow	ASSUMED part-update-refind-forward,error-text-procedure-result (corpus PR 2999)

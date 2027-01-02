@@ -98,6 +98,12 @@ pub(super) fn singles_held() -> bool {
     super::run::LANE_SINGLES.with(|c| matches!(*c.borrow(), Some(Some(_))))
 }
 
+/// Whether the next unit gets a single instance, temporary table or manual binding of an earlier codeunit: the slot is
+/// filled after every codeunit, also when it holds none.
+pub(super) fn hands_on_singles() -> bool {
+    super::run::LANE_SINGLES.with(|c| matches!(&*c.borrow(), Some(Some(moved)) if !moved.is_empty()))
+}
+
 /// The first codeunit of a sequential walk that stopped its BC session (ADR-083): every codeunit after it is flagged.
 #[derive(Default)]
 pub(super) struct Stopped(Option<super::after_refused::Step>);
@@ -305,6 +311,7 @@ impl StrictRun<'_> {
                 pool,
                 sequential: true,
                 unpinned: Some(&groups[order[i]].1),
+                lane: None,
             };
             let mut take = |k: usize, r: UnitResult| out.done.push((k, r));
             let mut local = ChainReport::default();

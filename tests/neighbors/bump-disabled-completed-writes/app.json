@@ -1,0 +1,16 @@
+{
+  "id": "3c1d7a92-5e40-4b8f-9d27-78670a1c6e05",
+  "name": "Neighbors: writes that ran to their end in a stopped codeunit",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78670,
+      "to": 78679
+    }
+  ],
+  "dependencies": []
+}

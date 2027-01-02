@@ -642,10 +642,13 @@ codeunit 60813 "Lane Carry Counter"
 }
 "#;
 
-/// Al-runner issue 8593: a chain member after a member that was refused while it ran reads what that member left, which
-/// is not known (`run.rs` `carry_disabled`): it is refused in the `--strict-order` walk as in the default walk, not run from the install baseline.
+/// Al-runner issue 8593: a chain member after a member that was refused while it ran. The refused member only reads, so
+/// the rows the member before it wrote are known: the counter runs in the `--strict-order` walk as in the default walk.
+/// Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal runs, corpus CI route (TestRunnerHub
+/// leg first, then runner 130450; not BcContainerHelper; the Disabled codeunits also declared TestPermissions = Disabled
+/// there): count=3 flag=left.
 #[test]
-fn a_lane_member_after_a_refused_member_is_refused_as_in_the_walk() {
+fn a_lane_member_after_a_refused_reader_reads_the_rows_carried_before_it() {
     let opts = RunOptions {
         required_isolation: true,
         strict_order: true,
@@ -661,7 +664,7 @@ fn a_lane_member_after_a_refused_member_is_refused_as_in_the_walk() {
         .find(|r| r.test == "CountsCarriedRows")
         .map(|r| r.outcome.clone());
     assert!(
-        matches!(&counter, Some(Outcome::NotRun(why)) if why.contains("Lane Carry Refused") && why.contains("not pinned")),
+        matches!(&counter, Some(Outcome::Fail(m)) if m.starts_with("count=3 flag=left")),
         "{counter:?}"
     );
 }
@@ -799,10 +802,12 @@ codeunit 60841 "Lane Storage Member Reader"
 }
 "#;
 
-/// A chain member whose reach touches the isolated storage an earlier member changed is refused in the `--strict-order`
-/// walk as in the default walk (`carry_after.rs` `After::refusal`, `Carried::storage_why`), not run from what that member left.
+/// A chain member whose reach reads the isolated storage key an earlier member set finds it, in the `--strict-order` walk
+/// as in the default walk. Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal runs, corpus
+/// CI route (TestRunnerHub leg first, then runner 130450; not BcContainerHelper; the Disabled codeunits also declared
+/// TestPermissions = Disabled there): storage=kept flag=left.
 #[test]
-fn a_lane_member_after_a_storage_carry_that_reaches_the_storage_is_refused() {
+fn a_lane_member_after_a_storage_carry_reads_the_key_the_carry_set() {
     let opts = RunOptions {
         required_isolation: true,
         strict_order: true,
@@ -818,7 +823,7 @@ fn a_lane_member_after_a_storage_carry_that_reaches_the_storage_is_refused() {
         .find(|r| r.test == "MemberReadsStorage")
         .map(|r| r.outcome.clone());
     assert!(
-        matches!(&o, Some(Outcome::NotRun(why)) if why.contains("changed isolated storage or a number sequence")),
+        matches!(&o, Some(Outcome::Fail(m)) if m == "storage=kept flag=left"),
         "{o:?}"
     );
 }

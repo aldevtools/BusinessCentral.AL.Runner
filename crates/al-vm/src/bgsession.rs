@@ -253,7 +253,7 @@ impl Session {
                 }
                 plain_record = !shaped;
                 drop(r);
-                let copy = self.record_by_value_unmeasured(&rc);
+                let copy = self.record_by_value_unmeasured(&rc, al_builtins::marks::Transfer::ByValueParam);
                 // A temporary record hands over a temporary record with all the caller's rows and its current row; the
                 // caller keeps its rows. Filters, marks with MarkedOnly and values not yet saved are handed over (corpus
                 // probe branch al-runtime-rs-probe-y30-session, session/lt-y30-startsession-isol-disabled/
@@ -329,7 +329,7 @@ impl Session {
             self.rollback_failed_run();
         }
         // The guarded run caught the session's error: it is the session's last error, which the starting session's replaces below.
-        let session_error = std::mem::take(&mut self.last_error);
+        let session_error = self.park_last_error();
         if failed {
             self.bg_drop_uncommitted_media(&media_before);
         }
@@ -361,7 +361,7 @@ impl Session {
         self.events.bindings = parked.bindings;
         self.events.page_held = parked.page_held;
         self.global_group1.filters = parked.global_group1;
-        self.last_error = parked.last_error;
+        self.unpark_last_error(parked.last_error);
         self.session_id_override = parked.session_id_override;
         self.ui_state.scope = parked.ui_scope;
         // Rows the new session committed move the minimum active row version only while the isolation transaction has
@@ -478,7 +478,7 @@ impl Session {
             bindings: std::mem::take(&mut self.events.bindings),
             page_held: std::mem::take(&mut self.events.page_held),
             global_group1: std::mem::take(&mut self.global_group1.filters),
-            last_error: std::mem::take(&mut self.last_error),
+            last_error: self.park_last_error(),
             session_id_override: std::mem::replace(&mut self.session_id_override, id),
             ui_scope: self.ui_state.scope.take(),
             tx: std::mem::replace(&mut self.tx, tx),

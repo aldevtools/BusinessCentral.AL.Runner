@@ -362,8 +362,8 @@ pub(super) fn refuse_after_pass(
 /// Why codeunit `r` cannot be run after what the discovery pass of its session changed. Only the rows and the
 /// SingleInstance state the pass leaves are pinned (the file header of corpus:"LT SW OnRun Writes"), and only for the codeunits the Test Runner
 /// runs after the writer. So the codeunit is refused when the pass changed a number sequence or isolated storage (or the
-/// session language or WorkDate) and its run made a call that reads what changed: an IsolatedStorage call, or a NumberSequence call
-/// that named a changed sequence, or a Get or Set that named a changed isolated storage slot (`Scratch::storage_calls`, `sequence_calls`, `isolated_calls`, as `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
+/// session language or WorkDate) and its run made a call that reads what changed: a NumberSequence call
+/// that named a changed sequence, or an IsolatedStorage call that named a changed slot or any slot (al-vm `iso_named`; `Scratch::storage_calls`, `sequence_calls`, `isolated_calls`, as `carry_after.rs` `After::read_storage`), whichever codeunit's OnRun changed them (its own included);
 /// and when the OnRun of a later codeunit wrote a table the codeunit can read: one its static reach touches, or, when its
 /// reach opens tables through a RecordRef or is partly unknown, one its run read (`read`, measured: every record
 /// operation, FlowField, query and TableRelation read, `Scratch::read_tables`; a part of the reach that is not compiled
@@ -509,7 +509,7 @@ pub(super) fn run_pass(
             Some(why) => {
                 session.rollback_transaction();
                 touched.extend(tables_touched(lowered, oi, r));
-                unbounded |= super::not_run_link::writes_unbounded(engine, lowered, oi, r);
+                unbounded |= super::not_run_link::can_leave(engine, lowered, oi, &[(oi, r)]).unbounded;
                 unfinished.get_or_insert_with(|| {
                     format!(
                         "BcContainerHelper's discovery pass runs the OnRun trigger of {name}, and {why}: what the pass left for the tests is not known"
@@ -521,8 +521,10 @@ pub(super) fn run_pass(
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     tables.extend(touched);
     let mut storage = session.storage_set_differ(&start);
+    let mut changeable = al_vm::StorageKinds::NONE;
     if unfinished.is_some() {
         storage = al_vm::StorageSet::all();
+        changeable = al_vm::StorageKinds::ALL;
     }
     let unpinned = if unfinished.is_some() && !storage.is_empty() {
         storage.clone()
@@ -545,11 +547,8 @@ pub(super) fn run_pass(
         unfinished,
         storage,
         unpinned,
-        storage_by_reach: false,
-        after_refused: None,
-        as_started: false,
-        hub_disabled: false,
-        followed: Default::default(),
+        changeable,
+        ..Carried::nothing()
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
     // Each test codeunit has a session of its own here, which the session language and WorkDate the pass set do not
@@ -591,6 +590,7 @@ pub(super) fn not_known(why: &str) -> Carried {
         unbounded: true,
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
+        changeable: al_vm::StorageKinds::ALL,
         storage_by_reach: true,
         storage_why: Some(why),
         ..Carried::nothing()

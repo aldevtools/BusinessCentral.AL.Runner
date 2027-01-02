@@ -11,6 +11,7 @@
 //! `Procedure[identifier]`. Entry points: `queue`, `list`, `run_case` (called from the test loop of
 //! `run.rs`).
 use super::*;
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, with_marks_apart};
 use al_builtins::value::{Instance, LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -25,15 +26,18 @@ pub(crate) enum Step {
     Source,
     /// One case: `GetTestCase(DataSet, index, identifier)` and then the procedure with the context it returns.
     Case { source: Source, index: i32, id: String },
-    /// A result decided without running anything.
-    Decided(Outcome),
+    /// A result decided without running anything, with the marks of the data source it comes from.
+    Decided(Outcome, HitBits),
 }
+
+/// A [`Step::Decided`]'s result and marks.
+pub(crate) type Decided = (Outcome, HitBits);
 
 impl Step {
     /// The result decided without running anything, and the case to run, whichever this step is.
-    pub(crate) fn into_decided_and_case(self) -> (Option<Outcome>, Option<(Source, i32, String)>) {
+    pub(crate) fn into_decided_and_case(self) -> (Option<Decided>, Option<(Source, i32, String)>) {
         match self {
-            Step::Decided(o) => (Some(o), None),
+            Step::Decided(o, assumed) => (Some((o, assumed)), None),
             Step::Case { source, index, id } => (None, Some((source, index, id))),
             Step::Plain | Step::Source => (None, None),
         }
@@ -54,6 +58,25 @@ pub(crate) struct Source {
     pub list: usize,
     pub get: usize,
     pub data_set: String,
+    /// The mark of a refused call `ListTestCases` made ([`inherited_by_cases`]): every case rests on its list.
+    pub assumed: HitBits,
+}
+
+/// The result of a [`Step::Decided`], its source's marks added to the thread's.
+pub(crate) fn marked((outcome, assumed): (Outcome, HitBits)) -> Outcome {
+    add_hit_bits(assumed);
+    outcome
+}
+
+/// The marks of a data source that its cases, or the result decided from its list, carry: that of the group 1 filter
+/// served to another variable, whose calls no run made before the assumption. A source may clear the set again, so no
+/// case would set the mark itself. Every other mark of a source stays out of its cases.
+fn inherited_by_cases(source: HitBits) -> HitBits {
+    let own = Assumption::GroupOneFilterFormsOtherVariable;
+    match source.has(own) {
+        true => HitBits::EMPTY.with(own),
+        false => HitBits::EMPTY,
+    }
 }
 
 /// Why a session ends on BC: the data-driven procedures of the codeunit report nothing there (BiDataDriven.al:29-34,
@@ -87,17 +110,22 @@ pub(crate) fn queue(lowered: &Lowered, object: usize, plain: &[usize], data_driv
         step: if pinned {
             Step::Source
         } else {
-            Step::Decided(Outcome::NotRun(
-                "the order of data-driven procedures whose names differ in letter case is not pinned".into(),
-            ))
+            let why = "the order of data-driven procedures whose names differ in letter case is not pinned";
+            Step::Decided(Outcome::NotRun(why.into()), HitBits::EMPTY)
         },
     }));
     items
 }
 
-/// The data source of procedure `routine`, or why it cannot be run.
-fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source, String> {
-    let r = &lowered.program.objects[object].routines[routine];
+/// Whether `r` is a data-driven test: a procedure with `[TestDataSource(Codeunit, DataSet)]` and no `[Test]`.
+pub(crate) fn is_data_driven(r: &al_ir::Routine) -> bool {
+    let has = |name: &str| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name));
+    has("TestDataSource") && !has("Test")
+}
+
+/// The data source that data-driven test `r` names, or why it is not known: the codeunit and the two routines of it that
+/// the test framework calls. `source_of` runs them; the static reach of `r` follows them (`written.rs`).
+pub(crate) fn named_source(program: &al_ir::Program, r: &al_ir::Routine) -> Result<Source, String> {
     let attr = r
         .attributes
         .iter()
@@ -112,11 +140,6 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             ));
         }
     };
-    // BiDataDriven.al:146-149 and every data-driven procedure of the file: one parameter, `Interface ITestContext`.
-    if r.params != 1 {
-        return Err("a data-driven test procedure without exactly one parameter".into());
-    }
-    let program = &lowered.program;
     let object = program
         .objects
         .heads()
@@ -133,7 +156,26 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             .position(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(n))
             .ok_or_else(|| format!("the data source codeunit {id} has no {n}"))
     };
-    let (list, get) = (find("ListTestCases")?, find("GetTestCase")?);
+    Ok(Source {
+        object,
+        list: find("ListTestCases")?,
+        get: find("GetTestCase")?,
+        data_set,
+        assumed: HitBits::EMPTY,
+    })
+}
+
+/// The data source of procedure `routine`, or why it cannot be run.
+fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source, String> {
+    let program = &lowered.program;
+    let r = &program.objects[object].routines[routine];
+    // BiDataDriven.al:146-149 and every data-driven procedure of the file: one parameter, `Interface ITestContext`.
+    if r.params != 1 {
+        return Err("a data-driven test procedure without exactly one parameter".into());
+    }
+    let source = named_source(program, r)?;
+    let src = &program.objects[source.object];
+    let id = src.id.unwrap_or(0);
     // the file header of corpus:"LT BI DD Calls": a source whose ListTestCases contains a DataSourceContext member call, even one it never
     // reaches, ends the session of every codeunit that uses it; so does a call in GetTestCase. Any call in the source
     // codeunit counts here.
@@ -157,17 +199,12 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             "the data source codeunit {id} has global variables: whether they keep their values between the calls of the test framework is not pinned"
         ));
     }
-    for r in [list, get] {
-        if let Some(b) = blocked_site(lowered, object, r) {
+    for r in [source.list, source.get] {
+        if let Some(b) = blocked_site(lowered, source.object, r) {
             return Err(b.text);
         }
     }
-    Ok(Source {
-        object,
-        list,
-        get,
-        data_set,
-    })
+    Ok(source)
 }
 
 /// A `DataSourceContext` as the test framework hands it to a data source.
@@ -243,7 +280,7 @@ pub(crate) fn end_session(
         queue.push_back(Item {
             routine: p,
             name: routines[p].name.clone(),
-            step: Step::Decided(why()),
+            step: Step::Decided(why(), HitBits::EMPTY),
         });
     }
 }
@@ -258,9 +295,18 @@ pub(crate) fn expand_source(
     name: &str,
     queue: &mut VecDeque<Item>,
 ) -> bool {
-    match list(session, lowered, object, routine, name) {
+    session.group1_part_begins(al_vm::group1_sessions::Part::Method);
+    // The marks stay on the thread for the caller; the cases take their share of the ones `ListTestCases` made.
+    let (listed, marks) = with_marks_apart(|| list(session, lowered, object, routine, name));
+    add_hit_bits(marks);
+    match listed {
         Listed::Items(items) => {
-            for it in items.into_iter().rev() {
+            for mut it in items.into_iter().rev() {
+                match &mut it.step {
+                    Step::Case { source, .. } => source.assumed = inherited_by_cases(marks),
+                    Step::Decided(_, assumed) => *assumed = inherited_by_cases(marks),
+                    Step::Plain | Step::Source => {}
+                }
                 queue.push_front(it);
             }
             false
@@ -275,7 +321,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
         Listed::Items(vec![Item {
             routine,
             name: name.to_string(),
-            step: Step::Decided(o),
+            step: Step::Decided(o, HitBits::EMPTY),
         }])
     };
     let source = match source_of(lowered, object, routine) {
@@ -375,6 +421,7 @@ pub(crate) fn run_case(
     index: i32,
     id: &str,
 ) -> Result<(Value, Vec<Value>), Signal> {
+    add_hit_bits(source.assumed);
     let instance = session.codeunit_instance(source.object);
     let args = vec![
         Value::Text(source.data_set.clone().into()),
@@ -383,7 +430,7 @@ pub(crate) fn run_case(
         context(lowered, source, source.get, 3),
     ];
     let changes = session.store_mut().change_counter();
-    let (got, _) = session.call(source.object, source.get, instance, args)?;
+    let (got, _) = session.in_data_source(|s| s.call(source.object, source.get, instance, args))?;
     if session.store_mut().change_counter() != changes {
         return Err(Signal::Unsupported(
             "GetTestCase wrote to the database: whether that belongs to the test case is not pinned".into(),

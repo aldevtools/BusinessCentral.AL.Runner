@@ -86,6 +86,8 @@ pub struct StartedOpen {
     /// by a failing subscriber of an isolated event other than the company-open ones. An open during which it moved is not
     /// served.
     pub(crate) unmeasured_changes: u64,
+    /// An open was undone ([`Session::undid_started_open`]).
+    undone: bool,
 }
 
 /// How the open of a started session ended.
@@ -104,10 +106,10 @@ pub(crate) enum Opened {
 struct Before {
     saved: crate::isolated_commit::Saved,
     committed_row_version: i64,
-    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    isolated: crate::IsolatedLeft,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     media: std::collections::HashSet<[u8; 16]>,
     media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
@@ -284,6 +286,12 @@ impl Session {
         self.started_open.plan = plan.into();
     }
 
+    /// Whether the open of a session `StartSession` started was undone, as one al-runner does not serve: BC's run of it kept
+    /// what it changed.
+    pub fn undid_started_open(&self) -> bool {
+        self.started_open.undone
+    }
+
     /// What the sessions `StartSession` starts from now on must not read when they open their company.
     pub fn set_started_open_unknown(&mut self, unknown: UnknownState) {
         self.started_open.unknown = unknown.into();
@@ -302,7 +310,7 @@ impl Session {
         let before = Before {
             saved: self.isolated_subscriber_save(),
             committed_row_version: self.tx.committed_row_version,
-            isolated_storage: self.isolated_storage.clone(),
+            isolated: self.isolated_left(),
             isolated_committed: self.isolated_committed.clone(),
             sequences: self.sequences.clone(),
             autoinc: self.autoinc.clone(),
@@ -408,7 +416,7 @@ impl Session {
             self.started_open.asks = asks | marks;
         }
         self.mark_tables_changed_since(counter, marks);
-        if self.isolated_storage != before.isolated_storage {
+        if self.isolated_storage != before.isolated.storage {
             self.store.write_kept(KeptState::IsolatedStorage, marks);
         }
         if self.sequences != before.sequences {
@@ -427,7 +435,7 @@ impl Session {
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
-        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+        !change.is_empty() || unmarked != HitBits::EMPTY || *self.last_error != Default::default()
     }
 
     /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for
@@ -486,6 +494,7 @@ impl Session {
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
     /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
+        self.started_open.undone = true;
         let (store, demo_written, ..) = before.saved;
         self.store.restore(store);
         self.store.watch_put_back(before.watch);
@@ -497,7 +506,7 @@ impl Session {
             .borrow_mut()
             .retain(|id, _| before.media.contains(id));
         *self.media.sets.borrow_mut() = before.media_sets;
-        self.isolated_storage = before.isolated_storage;
+        self.undo_isolated(&before.isolated);
         self.isolated_committed = before.isolated_committed;
         self.sequences = before.sequences;
         self.autoinc = before.autoinc;

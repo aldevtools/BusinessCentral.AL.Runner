@@ -28,6 +28,7 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     let UiState {
         scope,
         page_handler_depth,
+        handler_depth,
         sent_notifications: _,
         dev_endpoint,
         // Set from the run's session flags before any code runs (`--no-client`), the same in every session of the run.
@@ -38,7 +39,7 @@ pub(crate) fn ui_left_as_new(ui: &UiState) -> bool {
     } = ui;
     // `on`: set from the run's session flags, the same in every session of the run.
     let crate::dev_endpoint_ui::DevEndpointUi { on: _, answered } = dev_endpoint;
-    scope.is_none() && *page_handler_depth == 0 && answered.is_empty()
+    scope.is_none() && *page_handler_depth == 0 && *handler_depth == 0 && answered.is_empty()
 }
 
 /// What the TestPage client keeps between calls: install code opened no page whose state lasts. `weaks` counts the
@@ -69,6 +70,12 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         caption_write_guard,
         bg_drain_after_call,
         page_xrec,
+        spelling,
+        page_save,
+        // Read only while the save that sets it is handled; the next save clears it.
+        stopped_before_any_write: _,
+        beside_action,
+        leaving_gone_row,
         card_insert,
         modify_record_xrec,
         curr_field_no,
@@ -79,14 +86,22 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         own_exited,
         named_false_insert,
         insert_keeps_parts,
+        // Reset before each use, so what a run leaves here is never read.
+        trigger_inserted_row: _,
         parts_read_past_insert,
         early_stored_hosts,
         test_open,
+        // A counter only ever compared with itself across one load.
+        opens_started: _,
+        // An error in flight, which no company keeps.
+        read_denial: _,
         run_page_link_open_moved,
         run_page_link_opening,
+        action_open,
         page_events_running,
         test_close,
         measured_close_walk,
+        closing_after_handler,
         walk_raised,
         close_save_error,
         set_value_insert_error,
@@ -105,6 +120,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         trap_adopted,
         test_methods_started,
         onvalidate_pages,
+        rows_beside_action,
+        pages_in_handler,
         // An id count of TestPage.Close() calls, which install code never makes; only compared.
         query_message_deliveries: _,
     } = p;
@@ -125,6 +142,10 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && caption_write_guard.is_none()
         && bg_drain_after_call.is_none()
         && page_xrec.is_none()
+        && spelling.holds_no_record()
+        && page_save.is_none()
+        && !beside_action
+        && !leaving_gone_row
         && card_insert.is_none()
         && modify_record_xrec.is_empty()
         && weaks.none(curr_field_no, |(w, _)| reads::lives(w))
@@ -140,9 +161,11 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && !test_open
         && !run_page_link_open_moved
         && *run_page_link_opening == 0
+        && action_open.is_none()
         && *page_events_running == 0
         && !test_close
         && !measured_close_walk
+        && !closing_after_handler
         && walk_raised.is_none()
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
@@ -158,6 +181,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && weaks.none(trap_adopted, reads::lives)
         && *test_methods_started == 0
         && onvalidate_pages.is_empty()
+        && rows_beside_action.is_empty()
+        && pages_in_handler.is_empty()
 }
 
 /// The first field (`events.<field>`) of the event subscriptions, what the Event Subscription table reports and the
@@ -198,6 +223,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         caption_context_revision: _,
         binding_revision: _,
         login_bindings: _,
+        partner_bindings: _,
         page_held,
         pages_with_instance,
         // Read only by the `CurrPage.Run()` gate, and only to refuse the pinned serve.
@@ -247,6 +273,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         install_view,
         // `Session::set_install_scope`, off again once install code ended.
         install_scope: _,
+        // `Session::set_dependency_install_session`, none again once the install of a dependency app ended.
+        dependency_install: _,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
@@ -256,6 +284,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         identity_marks: _,
         // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         binding_marks: _,
+        // `Session::watch_login_touched`: set by al-testrun when a session's login starts, never on install code's.
+        login_touched: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(
@@ -397,6 +427,12 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rebind_after_run,
         curr_report_language,
         format_region,
+        // Read only in a run; every run sets its own.
+        language_fixed: _,
+        // Marks a pass and changes no value; every test method starts without it.
+        init_language_set: _,
+        // Read only with a `format_region`, and set again by the setter that writes one.
+        region_after_language: _,
         variable_culture,
         run_language,
         variable_region,
@@ -413,6 +449,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         column_error: _,
         // A counter read only as a difference over one SaveAs run.
         reports_started: _,
+        // A counter read only as a difference over one run or save.
+        management_state_seen: _,
         // Set only while a SaveAs run is in progress, and cleared when it ends.
         save_run: _,
         // Weak references, read only by a RunRequestPage during a SaveAs run.
@@ -494,7 +532,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_bare
         && !run_by_variable
         && !system_printer
-        && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
+        && weaks.none(set_view_filters, |(w, _, _)| reads::lives(w))
         && dataset.is_none()
 }
 

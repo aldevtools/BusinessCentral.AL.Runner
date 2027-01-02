@@ -282,6 +282,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "FormatRecordId",
     "FormatVariant",
     "FormatXmlNode",
+    "FromFieldClass",
     "FromIsolationLevel",
     "GetCollectedErrors",
     "GetDocumentUrl",
@@ -533,6 +534,8 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
                 imports: kind == al_ir::ObjKind::XmlPort,
             }
         }
+        // Only raises: the search of a codeunit in a List of codeunits (al-builtins `collections.rs`).
+        "Codeunit" if method == "Searched" => Neutral,
         "Codeunit" => CodeunitVar,
         "Report" | "Xmlport" => ReportOrXmlportVar {
             files: method.starts_with("SaveAs"),
@@ -693,6 +696,14 @@ mod tests {
         assert_eq!(tables, ["Scheduled Task"]);
         let (tables, _) = written("if TaskScheduler.CanCreateTask() then;", READS_T);
         assert!(tables.is_empty());
+        let state = |call: &str| {
+            let src = format!(
+                "codeunit 50103 Tests {{ Subtype = Test; [Test] procedure Earlier() begin {call} end; [Test] procedure Reader() begin end; }}"
+            );
+            facts(&src, "Earlier").0.state_writes
+        };
+        assert_eq!(state("if TaskScheduler.CanCreateTask() then;"), 0);
+        assert_ne!(state("TaskScheduler.CreateTask(50103, 0);"), 0);
     }
 
     /// Review round 1 (LOW 1): only `CreateTask` can add a row ([`super::super::ReachFacts::inserts`]); `CancelTask` and

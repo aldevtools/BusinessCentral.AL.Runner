@@ -1,0 +1,2 @@
+# key	entry
+CW Reads After Failure First::KeyIsAbsent	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, CW Stops Before Writes

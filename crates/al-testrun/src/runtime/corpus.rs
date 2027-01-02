@@ -5,6 +5,8 @@
 //! `run_suites_with`, `compile_suites`, `run_compiled`.
 use super::carry_after::After;
 use super::narrowing::{Met, Narrowing};
+use super::onrun_held::Earlier;
+use super::single_lane::Lane;
 use super::*;
 use crate::events::Phase;
 
@@ -1388,7 +1390,7 @@ impl CorpusRuntime {
         let snapshot_once =
             super::install_snapshot::InstallSnapshots::new(opts.private_baseline, memory.pool().fixed_adder());
         // What the install code left for the codeunits that start from no install baseline: one for the run (`install_once.rs`).
-        let installs = Arc::new(super::install_once::RunInstalls::default());
+        let installs = Arc::new(super::install_once::RunInstalls::of(opts.company_data.clone()));
         let passes = Pass::of_run(opts, &opts_only, &memory, order, in_program_order);
         let mut entry_ranges: Vec<std::ops::Range<usize>> = Vec::new();
         // Per finished pass: the reason of its first row that triggered its stop (`Scratch::stop_trigger`).
@@ -1462,6 +1464,7 @@ impl CorpusRuntime {
                             watch: false,
                             numbers_unmeasured: None,
                             singles_past_stop: false,
+                            onrun_pass: Default::default(),
                             driver,
                             discovery: None,
                             installs: installs.clone(),
@@ -1595,7 +1598,7 @@ impl CorpusRuntime {
             // and the lane's analysis to do. By default the walk takes the carry chain only, each member with fresh single
             // instances.
             #[rustfmt::skip]
-            let carried = { let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
+            let carried = { let lane = Lane::new(lowered, &units, &place, opts.test_suites.as_deref()); let walk = super::chain_walk::ChainWalk { engine: &engine, lowered, baseline: baseline.as_ref(), units: &units, trace: opts.trace, limit, pool: memory.pool(), sequential: opts.strict_order, unpinned: None, lane: (!opts.strict_order).then_some((&lane, &refused_disabled)) }; if opts.strict_order { super::strict_walk::StrictRun { walk, place: &place, suites: opts.test_suites.as_deref(), refused: &refused_disabled, discovery: &discovery, workers, copies: baseline.is_none() || baseline_engine.is_some(), snapshot: &snapshot_once, thread_baseline: &thread_baseline }.run(&mut slots, &mut details, &mut chain_report); Vec::new() } else { walk.walk(chain, &mut |k, r| slots[k] = Some(r), &mut details, &mut chain_report) } };
             // The other codeunits run as before; one that comes after a Disabled codeunit notes whether it reads a table that
             // codeunit left rows in, and then runs again below, from what it left.
             note_leaks(&mut units, &carried, &sees);
@@ -1624,12 +1627,13 @@ impl CorpusRuntime {
                     |b: Option<&al_vm::Baseline>, k: usize| run_unit(&engine, lowered, b, &units[rest[k]], None, limit);
                 super::threads::run_parallel(memory.pool(), rest.len(), baseline.as_ref(), &own, &run)
             };
+            let lane = Lane::new(lowered, &units, &place, opts.test_suites.as_deref());
             for (k, mut r) in rest.into_iter().zip(results) {
                 let at = carried.iter().rposition(|c| sees(c.0, c.1, c.2, &units[k]));
-                let before = at.map(|i| &carried[i]);
-                let after = before.map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
-                if let Some((after, c)) = after.filter(|(a, _)| a.read(&r)) {
-                    let storage = after.read_storage(&r);
+                let after = (at.map(|i| &carried[i]))
+                    .map(|(_, _, leg, c)| (After::new(&engine, lowered, c, units[k].oi, *leg), c));
+                if let Some((after, c)) = after.filter(|(a, _)| a.read(&r) || a.one_run(&r).is_some()) {
+                    let storage = after.read_storage(&r) || after.one_run(&r).is_some();
                     // A refusal of every test ends the run; else the codeunit runs again from what the carry left, and the
                     // tests a refusal of some tests names are judged again on that run.
                     if let Some(all @ super::carry_after::Refused::All(_)) = after.outside_refusal(&r) {
@@ -1637,20 +1641,21 @@ impl CorpusRuntime {
                             all.apply(&mut done.0);
                         }
                     } else {
-                        // The run again is the one reported, so `--explain` names its site.
-                        let (si, id) = (units[k].si, units[k].id);
-                        let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
-                            details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
+                        let rerun = super::onrun::Rerun {
+                            engine: &engine,
+                            lowered,
+                            unit: &units[k],
+                            limit,
+                            trace: opts.trace,
+                            held: false,
+                            earlier: Some(Earlier::new(&lane, &refused_disabled, k)),
+                            details: &mut details,
                         };
-                        let trace: Option<&mut Observer> = opts.trace.then_some(&mut observe);
-                        r = run_unit(&engine, lowered, c.baseline.as_ref(), &units[k], trace, limit);
-                        if let (Some(refused), Ok(done)) = (after.refused(&r), &mut r.result) {
-                            refused.apply(&mut done.0);
-                        }
+                        r = rerun.after(&after, c.baseline.as_ref());
                         after.mark_read(&mut r);
                         r.note_carry(at, None);
                         chain_report.reruns.push(super::ChainEntry {
-                            id,
+                            id: units[k].id,
                             name: lowered.program.objects[units[k].oi].name.clone(),
                             why: if storage {
                                 super::RerunWhy::ReachesCarriedStorage
@@ -1665,13 +1670,7 @@ impl CorpusRuntime {
                 slots[k] = Some(r);
             }
             if !opts.strict_order {
-                super::single_lane::Lane {
-                    lowered,
-                    units: &units,
-                    place: &place,
-                    suites: opts.test_suites.as_deref(),
-                }
-                .run(&mut slots, &mut chain_report.single_lane);
+                lane.run(&mut slots, &mut chain_report.single_lane);
             }
             super::discovery::refuse_after_pass(&mut slots, &chain_report, &engine, lowered, opts.strict_order);
             let results: Vec<UnitResult> = super::accounted::filled(slots, &units, lowered);
@@ -2305,19 +2304,22 @@ fn take_kept_engines(
     (install, tests)
 }
 
+/// The value of the `RequiredTestIsolation` property of codeunit `oi`, when it declares one.
+fn required_isolation_of(lowered: &Lowered, oi: usize) -> Option<String> {
+    let properties = &lowered.program.objects[oi].properties;
+    let found = properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("RequiredTestIsolation"));
+    found.map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string())
+}
+
 /// The isolation BC's TestRunnerHub runs test codeunit `oi` under: its `RequiredTestIsolation`, `None` when that is
 /// Codeunit or not set (the codeunit then runs as under Microsoft's runner 130450, QuCommitIsolation.al:331-399 and
 /// :719-860 QU_C and QU_N). What the corpus pins are codeunits without handlers (the file header of corpus:"LT QU Codeunit A"), with or
 /// without an `OnRun` trigger (with: corpus:"LT RQ Codeunit A", corpus:"LT RQ Function A", corpus:"LT RQ Disabled A";
 /// without: corpus:"LT RQ Codeunit B", corpus:"LT RQ Function B", corpus:"LT RQ Disabled B"); the rest is refused, with the reason.
-fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, String> {
-    let o = &lowered.program.objects[oi];
-    let Some(value) = o
-        .properties
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("RequiredTestIsolation"))
-        .map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string())
-    else {
+fn hub_isolation(lowered: &Lowered, oi: usize, by_ci_script: bool) -> Result<Option<TestIsolation>, String> {
+    let Some(value) = required_isolation_of(lowered, oi) else {
         return Ok(None);
     };
     let isolation = match TestIsolation::parse(&value) {
@@ -2329,9 +2331,15 @@ fn hub_isolation(lowered: &Lowered, oi: usize) -> Result<Option<TestIsolation>, 
             ));
         }
     };
-    // A codeunit with handlers runs under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation, and
-    // StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version).
-    if super::carry_after::has_handlers(lowered, oi) {
+    // A codeunit the hub does not run is under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation,
+    // and StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version). A codeunit
+    // with handlers is one; on the CI script's route so is one without TestPermissions = Disabled.
+    let reaches = if by_ci_script {
+        ci_script_takes_hub(lowered, oi)
+    } else {
+        !super::carry_after::has_handlers(lowered, oi)
+    };
+    if !reaches {
         return Ok(None);
     }
     // An OnRun trigger runs once, before the first test, with no write open; under Function its writes are part of the
@@ -2438,7 +2446,9 @@ fn unit_runner(
     opts: &RunOptions,
 ) -> Result<(TestIsolation, bool, Option<usize>), String> {
     let this = match isolation {
-        Ok(i) if hub_path => hub_isolation(lowered, oi).map(|h| h.map_or((*i, false), |h| (h, true))),
+        Ok(i) if hub_path => {
+            hub_isolation(lowered, oi, opts.hub_by_ci_script).map(|h| h.map_or((*i, false), |h| (h, true)))
+        }
         Ok(i) => Ok((opts.isolation.unwrap_or(*i), false)),
         Err(why) => Err(why.clone()),
     };
@@ -2446,18 +2456,25 @@ fn unit_runner(
     super::al_runner::with_runner(this, opts.test_runner, engine, hub_path)
 }
 
-/// Whether BC runs test codeunit `oi` on the TestRunnerHub: `hub` (its RequiredTestIsolation is Function or Disabled), or
-/// on the hub path (`RunOptions::required_isolation`, no runner codeunit) a codeunit without handlers and with
-/// TestPermissions = Disabled, which the hub runs under Codeunit isolation (the file header of corpus:"LT RQ Codeunit A"). Whether the hub
-/// runs its codeunits before runner 130450 runs the others is not pinned (the file header of corpus:"LT RQ Codeunit A" states it in the header only; corpus issue
-/// #1559; `strict_walk.rs` `Unpinned`).
-fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
-    let o = &lowered.program.objects[oi];
-    hub || (hub_path
-        && !super::carry_after::has_handlers(lowered, oi)
-        && o.properties
+/// Whether test codeunit `oi` runs on the TestRunnerHub: `hub` (under its RequiredTestIsolation Function or Disabled,
+/// [`hub_isolation`]), or on the hub path (`RunOptions::required_isolation`, no runner codeunit) under Codeunit isolation.
+/// Whether the hub runs its codeunits before runner 130450 runs the others is not pinned (the file header of
+/// corpus:"LT RQ Codeunit A" states it in the header only; corpus issue #1559; `strict_walk.rs` `Unpinned`).
+pub(super) fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
+    hub || (hub_path && ci_script_takes_hub(lowered, oi))
+}
+
+/// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers and with
+/// TestPermissions = Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A",
+/// lines 10-16). `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for
+/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`); `held_login::mark_carried` for the measured
+/// holder of the run's one login.
+pub(super) fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
+    !super::carry_after::has_handlers(lowered, oi)
+        && lowered.program.objects[oi]
+            .properties
             .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled")))
+            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
 }
 
 /// AL_CHECK_BASELINE_RULE=1 (`RunOptions::check_baseline_rule`): the verification of `observe.rs`. The baseline runs as

@@ -127,6 +127,7 @@ pub(crate) fn raised(
 }
 
 /// How the test session of a test codeunit models the login ([`decide`]).
+#[derive(PartialEq)]
 pub(crate) enum Login {
     /// No app under test subscribes to a login event: nothing to model.
     None,
@@ -152,7 +153,7 @@ pub(crate) enum Login {
 }
 
 /// One login event raised to the apps under test's own subscribers ([`Login::Own`]).
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct OwnEvent {
     /// The publisher routine (object, routine).
     pub publisher: (usize, usize),
@@ -265,8 +266,8 @@ pub(crate) fn events_raised_to(lowered: &Lowered, events: &Registry, takes: impl
     out
 }
 
-/// The automatic subscribers, of any app, to "System Initialization".`OnAfterLogin` ([`LOGIN_EVENTS`]): the routines whose
-/// body sets a group 1 filter that ends with the install session (al-vm `group1_sessions.rs`, `Group1InstallShape::Login`).
+/// The automatic subscribers, of any app, to "System Initialization".`OnAfterLogin` ([`LOGIN_EVENTS`]): the routines a
+/// partner app's login runs ([`crate::partner_login`]).
 pub(crate) fn after_login_subscribers(lowered: &Lowered, events: &Registry) -> std::rc::Rc<[(usize, usize)]> {
     let Some(&event) = LOGIN_EVENTS.iter().find(|e| e.2 == "onafterlogin") else {
         return std::rc::Rc::from([]);

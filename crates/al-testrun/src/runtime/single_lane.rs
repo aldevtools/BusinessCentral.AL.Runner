@@ -276,7 +276,21 @@ pub(super) struct Lane<'a> {
     pub suites: Option<&'a crate::test_suites::TestSuites>,
 }
 
-impl Lane<'_> {
+impl<'a> Lane<'a> {
+    pub(super) fn new(
+        lowered: &'a Lowered,
+        units: &'a [Unit],
+        place: &'a dyn Fn(usize, u32) -> u32,
+        suites: Option<&'a crate::test_suites::TestSuites>,
+    ) -> Self {
+        Lane {
+            lowered,
+            units,
+            place,
+            suites,
+        }
+    }
+
     /// Step 3: finds the dependent codeunits of each BC session, notes them, and gives their failed tests the hint.
     pub(super) fn run(&self, slots: &mut [Option<UnitResult>], report: &mut LaneReport) {
         if report.watched == 0 {

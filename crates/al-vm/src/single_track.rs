@@ -85,6 +85,9 @@ pub struct SingleOut {
     /// instance holds (ADR-058 amendment 1, decision 2: a carried value is a suspect only when it differs from this).
     /// An instance moved in from an earlier codeunit (`adopt_single_instances`) has no entry.
     pub fresh: BTreeMap<GlobalKey, Fp>,
+    /// The IsolatedStorage calls before the first test, in order, and the globals read before them: what could decide whether
+    /// they are made. Calls with the same globals before them are one entry.
+    pub looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -116,6 +119,22 @@ pub(crate) struct Track {
     read_in: BTreeMap<GlobalKey, u32>,
     /// `SingleOut::fresh`: taken when an instance is made in this session.
     fresh: BTreeMap<GlobalKey, Fp>,
+    /// `SingleOut::looks`.
+    looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
+}
+
+impl Track {
+    /// IsolatedStorage call `call` is made (`SingleOut::looks`).
+    pub(crate) fn note_look(&mut self, call: &crate::StorageCalls) {
+        if self.test != 0 {
+            return;
+        }
+        match self.looks.last_mut() {
+            // Globals are only added to `observed`.
+            Some((calls, before)) if before.len() == self.observed.len() => calls.merge(call),
+            _ => (self.looks).push((call.clone(), self.observed.keys().copied().collect())),
+        }
+    }
 }
 
 /// What a watched global held when the session made its instance. A handle whose holders `state_stamp.rs` or
@@ -482,6 +501,7 @@ impl Session {
             refill: t.refill.clone(),
             read_in: t.read_in.clone(),
             fresh: t.fresh.clone(),
+            looks: t.looks.clone(),
             ..Default::default()
         };
         for (&object, inst) in &self.singletons {
@@ -566,38 +586,44 @@ pub struct MovedSingles {
     /// Those of `bindings` the earlier session's login left ([`Session::note_login_end`]): in the session they move to, the
     /// single instances they bind replace the ones its own login made, so they are its login's bindings.
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Those of `bindings` a partner app's login subscriber made (`partner_bindings.rs`).
+    partner_bindings: Vec<crate::partner_bindings::PartnerBinding>,
+    /// The manual bindings live before the move were not exactly those the earlier session's login left: one more, or one
+    /// of them gone ([`Session::login_bindings_unchanged`]).
+    binds_unlike_login: bool,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The filter group 1 sets, which BC's one session keeps for the next test codeunit (`group1_sessions.rs`).
+    group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
 
 impl MovedSingles {
+    /// Whether nothing moves: no single instance, no temporary table, no manual binding.
+    pub fn is_empty(&self) -> bool {
+        self.singletons.is_empty() && self.temps.is_empty() && self.bindings.is_empty()
+    }
+
     /// Whether a manual binding moves with the single instances.
     pub fn has_bindings(&self) -> bool {
         !self.bindings.is_empty()
+    }
+
+    /// Whether the session the single instances leave had other manual bindings than the ones its login made.
+    pub fn binds_unlike_login(&self) -> bool {
+        self.binds_unlike_login
     }
 }
 
 impl Session {
     /// Moves the single instances and the temporary tables out of this finished session (see [`MovedSingles`]).
     pub fn take_single_instances(&mut self) -> MovedSingles {
-        // A binding BC keeps for the next test codeunit (corpus:"Test SI Bind Boundary Check"/BindingsASingleInstanceKeepsAliveCrossTheCodeunitBoundary):
-        // that of a single instance, and that of an ordinary instance a single instance's global holds.
-        let mut held: HashSet<usize> = HashSet::new();
-        for inst in self.singletons.values() {
-            held.insert(Rc::as_ptr(inst) as *const () as usize);
-            if let Ok(i) = inst.try_borrow() {
-                for v in &i.globals {
-                    if let Value::Codeunit(c) = v {
-                        held.insert(Rc::as_ptr(c) as *const () as usize);
-                    }
-                }
-            }
-        }
+        // The bindings BC keeps for the next test codeunit (`partner_bindings.rs`).
+        let held = self.carried_by_singles();
         let bindings: Vec<crate::dispatch::Binding> = self
             .events
             .bindings
@@ -614,6 +640,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        // Every live binding counts, also one that does not move (a login's that a single instance holds in an array).
+        let binds_unlike_login = !self.login_bindings_unchanged();
         let login_bindings = (bindings.iter())
             .map(|b| &b.instance)
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
@@ -622,8 +650,10 @@ impl Session {
         let marks = self.marks_of_singles();
         MovedSingles {
             marks,
+            partner_bindings: crate::partner_bindings::moving(&self.events.partner_bindings, &bindings),
             bindings,
             login_bindings,
+            binds_unlike_login,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
             assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),
@@ -631,6 +661,7 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
+            group1: self.global_group1.move_on(),
         }
     }
 
@@ -663,6 +694,7 @@ impl Session {
         self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
+        self.global_group1.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
@@ -670,6 +702,7 @@ impl Session {
         // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
         self.events.login_bindings.retain(|l| l.strong_count() > 0);
         self.events.login_bindings.splice(0..0, moved.login_bindings);
+        crate::partner_bindings::adopt(&mut self.events.partner_bindings, moved.partner_bindings);
         self.sync_active_instances();
     }
 

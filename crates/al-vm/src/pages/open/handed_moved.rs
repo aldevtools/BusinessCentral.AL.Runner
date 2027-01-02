@@ -31,7 +31,7 @@ impl Session {
             return Ok(Some(r));
         }
         marks.insert(Assumption::CardOpensOnHandedRecord);
-        let mut row = r.borrow().clone();
+        let mut row = r.borrow().working_copy();
         row.filters.clear();
         row.key = 0;
         row.adhoc = None;
@@ -53,13 +53,13 @@ impl Session {
         if !measured || !given || r.borrow().filters.is_empty() {
             return Ok(r);
         }
-        let probe = Rc::new(RefCell::new(r.borrow().clone()));
+        let probe = Rc::new(RefCell::new(r.borrow().working_copy()));
         self.ret_used = true;
         let shown = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?;
         if matches!(shown, Value::Boolean(true)) || self.stored_row(&r)?.is_none() {
             return Ok(r);
         }
-        let mut row = r.borrow().clone();
+        let mut row = r.borrow().working_copy();
         row.filters.clear();
         assume(Assumption::ModalBuiltinOkCancelShapes);
         Ok(Rc::new(RefCell::new(row)))
@@ -103,7 +103,7 @@ impl Session {
         let Some(given) = Self::given_by_set_record(st).filter(|_| Self::took_no_view(&rec)) else {
             return Ok(());
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = given.borrow().fields.clone();
         probe.borrow_mut().filters = given.borrow().filters.clone();
         let Some(row) = self.stored_row(&probe)? else {
@@ -152,7 +152,7 @@ impl Session {
             s.host.is_none() && !s.opened_by_test
         };
         let values = (opened_by_code && self.is_card(st)).then(|| {
-            let mut copy = rec.borrow().clone();
+            let mut copy = rec.borrow().working_copy();
             copy.temp_id = None;
             Rc::new(RefCell::new(copy))
         });
@@ -247,7 +247,7 @@ impl Session {
             // OnInit, a procedure or an earlier RunModal of the variable placed Rec: not measured.
             return Ok(None);
         }
-        let from = Rc::new(RefCell::new(rec.borrow().clone()));
+        let from = Rc::new(RefCell::new(rec.borrow().working_copy()));
         from.borrow_mut().fields = before.borrow().fields.clone();
         let Some(row) = self.stored_row(&from)? else {
             return Ok(None);
@@ -267,7 +267,7 @@ impl Session {
         if !asks_find && self.opens_on_same_row(&from, &rec)? {
             return Ok(None);
         }
-        let left_by_onopenpage = rec.borrow().clone();
+        let left_by_onopenpage = rec.borrow().working_copy();
         rec.borrow_mut().fields = from.borrow().fields.clone();
         if asks_find && !with_record && !self.nav_find(st, "=")? {
             *rec.borrow_mut() = left_by_onopenpage;
@@ -346,13 +346,13 @@ impl Session {
     /// (corpus:"TPARPR Tests"/PageRunTargetMovingItsRecAndTheCallersRecord and
     /// PageRunModalTargetMovingItsRecAndTheCallersRecord).
     fn opens_on_same_row(&mut self, from: &Rec, rec: &Rec) -> Result<bool, Signal> {
-        let main = Rc::new(RefCell::new(rec.borrow().clone()));
+        let main = Rc::new(RefCell::new(rec.borrow().working_copy()));
         if let Some(row) = self.stored_row(rec)? {
             Self::take_row(&main, row);
         }
         let mut landed = Vec::new();
         for start in [from, &main] {
-            let probe = Rc::new(RefCell::new(start.borrow().clone()));
+            let probe = Rc::new(RefCell::new(start.borrow().working_copy()));
             probe
                 .borrow_mut()
                 .view_assumptions

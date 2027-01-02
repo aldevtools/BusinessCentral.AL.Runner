@@ -1,0 +1,3 @@
+# key	entry
+OK R Read Only Reader::ReadsEarlierKey	ASSUMED disabled-test-isolated-key-next-codeunit (corpus PR 2941)
+OK R Read Only::ReadsEarlierKey	ASSUMED disabled-test-isolated-key-next-codeunit,test-codeunit-onrun-rows (corpus PR 2941)

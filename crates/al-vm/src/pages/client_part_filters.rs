@@ -135,7 +135,7 @@ impl Session {
             return Ok(None);
         };
         // Read from the store: an AL read here counts for Database.LastUsedRowVersion() (al-runner 11805).
-        let Ok(shown) = self.rows_in_store(rec.borrow().clone()) else {
+        let Ok(shown) = self.rows_in_store(rec.borrow().working_copy()) else {
             return Ok(None);
         };
         let table = self.table(&rec)?;
@@ -205,7 +205,7 @@ impl Session {
                     h.part.borrow_mut().client_place = place;
                     continue;
                 }
-                r.clone()
+                r.working_copy()
             };
             put_back_shown_filters(&mut shown, &h.filters, &h.decimal_cut);
             let row = if h.on_row {
@@ -243,7 +243,7 @@ impl Session {
         let rec = Rc::new(RefCell::new(shown));
         let table = self.table(&rec)?;
         let key = table.primary_key(held);
-        let matching = self.rows_in_store(rec.borrow().clone())?;
+        let matching = self.rows_in_store(rec.borrow().working_copy())?;
         let find = |rows: &[Vec<Value>], key: &[Value]| {
             rows.iter()
                 .find(|r| Self::same_key(&table.primary_key(r), key))
@@ -288,7 +288,7 @@ impl Session {
 
     /// Stored `row` as a read of it into `rec` leaves it: a database Blob not loaded, a Time past the day as BC reads it.
     fn loaded_row(&mut self, rec: &Rec, row: Vec<Value>) -> Result<al_builtins::record_fields::Fields, Signal> {
-        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+        let copy = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.load(&copy, row)?;
         let fields = copy.borrow().fields.clone();
         Ok(fields)
@@ -308,7 +308,7 @@ impl Session {
 
 /// A copy of `rec` under no filter and no marks.
 fn unfiltered(rec: &Rec) -> al_builtins::value::RecordState {
-    let mut r = rec.borrow().clone();
+    let mut r = rec.borrow().working_copy();
     r.filters.retain(|_| false);
     r.marked_only = false;
     r

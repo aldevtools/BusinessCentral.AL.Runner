@@ -706,6 +706,10 @@ pub struct Report {
     /// of the `--no-client` measurement (al-vm `clientless.rs`).
     #[serde(default)]
     pub bare_processing_only: bool,
+    /// The source is, member for member, `ProcessingOnly = true;` and that empty `requestpage`, and nothing else (al-sema
+    /// `reports::empty_request_page_report`): the report al-vm `pages/modify_code_reports.rs` lets run beside an action.
+    #[serde(default)]
+    pub empty_request_page_only: bool,
     /// Why running the report would render output (it is not `ProcessingOnly`, or it declares a
     /// layout): the runtime renders nothing, so a run that gets that far is refused. Its request
     /// page still opens first.
@@ -750,6 +754,10 @@ pub struct Report {
     /// whose effect on the dataset no test pins); empty = it can.
     #[serde(default)]
     pub dataset_unsupported: Vec<String>,
+    /// A `label(Name; ..)` entry of the report's `labels` section, or of an extension's. What it adds to the label list is
+    /// not served, so every reader of the list for a result refuses with this reason.
+    #[serde(default)]
+    pub unserved_label: Option<String>,
     /// `DefaultLayout` names a kind but the report declares no layout file (no `RDLCLayout`, `WordLayout` or
     /// `ExcelLayout` property, no `rendering` section): a rendered `Report.SaveAs` finds no valid layout.
     #[serde(default)]
@@ -772,9 +780,28 @@ pub struct Report {
     /// the section name of any other layout section. Empty: no extension adds a layout.
     #[serde(default)]
     pub extension_layouts: Vec<String>,
+    /// `Visible` of Preview on the request page (`report_layouts::preview_visible`); `None`: not measured.
+    #[serde(default)]
+    pub preview_visible: Option<report_layouts::PreviewVisible>,
+    /// The report alone has no layout and no extension that changes its run brings one: `Visible` of Preview is No on
+    /// every request page (al-vm `pages/request.rs`).
+    #[serde(default)]
+    pub preview_hidden: bool,
 }
 
 impl Report {
+    /// Why a SaveAs cannot write what the report declares.
+    pub fn save_as_refusal(&self) -> Option<&str> {
+        self.unserved_label
+            .as_deref()
+            .or(self.dataset_unsupported.first().map(String::as_str))
+    }
+
+    /// The default layout is an Excel layout that `DefaultRenderingLayout` names.
+    pub fn excel_rendering_default(&self) -> bool {
+        self.default_layout_kind == "excel" && self.default_rendering_layout.is_some()
+    }
+
     /// Why a run of the report is refused: the first of `unsupported`, else `extension_order`. `None`: it can run.
     pub fn run_refusal(&self) -> Option<&String> {
         self.unsupported.first().or(self.extension_order.as_ref())
@@ -821,6 +848,10 @@ pub struct ReportColumn {
     /// reads it (a field the report did not calculate shows what the row stores); `field` stays None for such a source.
     #[serde(default)]
     pub item_field: Option<usize>,
+    /// The source is not written as a field of the column's own data item (`Field`, `Item.Field`): an Xml dataset writes
+    /// an enum value it holds as its member name, not its caption (al-vm `dataset_column`).
+    #[serde(default)]
+    pub writes_member_name: bool,
     /// `IncludeCaption = true`: the dataset's Labels block carries `<Name>Caption`.
     #[serde(default)]
     pub include_caption: bool,
@@ -1183,6 +1214,10 @@ pub struct XmlPort {
     /// with the request window does (al-vm `xmlports.rs`, `XMLPORT_RUN_1`).
     #[serde(default)]
     pub request_page: bool,
+    /// A port of the measured namespace rule (`xmlport-empty-namespace-prefix`): the port as it is without that rule. It answers
+    /// every import of a document the rule does not decide (al-vm `xmlports/namespace_import.rs`).
+    #[serde(default)]
+    pub without_rule: Option<Box<XmlPort>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1302,8 +1337,9 @@ pub struct QueryItem {
     pub parent: Option<usize>,
     /// `SqlJoinType = LeftOuterJoin`, which is also the default of a nested dataitem.
     pub left_outer: bool,
-    /// A left outer join that a static ColumnFilter on this dataitem, and no table filter, makes an inner join
-    /// (`left_outer` is false): it is an outer join again once a run-time call removes the ColumnFilter.
+    /// A left outer join with a static ColumnFilter on this dataitem and no table filter, lowered as an inner join
+    /// (`left_outer` is false) until the VM reopens it: where the outer join is measured (al-vm `query_join`), or once a
+    /// run-time call removed the ColumnFilter.
     #[serde(default)]
     pub inner_by_column_filter: bool,
     /// `SqlJoinType = RightOuterJoin` or `FullOuterJoin`: the rows of this dataitem that no row above links to are kept too.
@@ -1353,6 +1389,10 @@ pub struct QueryColumn {
     /// calculated per row.
     #[serde(default)]
     pub flow_below_join: bool,
+    /// A column over a FlowField of a dataitem its DataItemTableFilter makes an inner join, in the shape of the assumption
+    /// `query-flowfield-of-table-filtered-item`: reading the query assumes it.
+    #[serde(default)]
+    pub flow_table_filtered: bool,
     /// The names of the properties the element sets, lower case, as written.
     #[serde(default)]
     pub properties: Vec<String>,
@@ -1597,6 +1637,9 @@ pub struct Control {
     /// a property it adds leaves no trace in `ext_replaced`.
     #[serde(default)]
     pub ext_modifies: Vec<usize>,
+    /// A page extension's `move...` moved this control. Only a move inside the compiling unit is recorded.
+    #[serde(default)]
+    pub moved: bool,
     /// For actions: what `RunObject` runs (ADR-012 follow-up).
     #[serde(default)]
     pub run_object: Option<RunObject>,
@@ -1607,6 +1650,10 @@ pub struct Control {
     /// form the corpus pins: (lower-case property name, text). An expression property without an entry reports nothing.
     #[serde(default)]
     pub prop_texts: Vec<(String, String)>,
+    /// BC's message for a `visible`, `enabled`, `editable` or `hidevalue` written with `xor` in a form the corpus pins, by the
+    /// lower-case property name (al-sema `xor_client_error`).
+    #[serde(default)]
+    pub client_xor: Vec<(String, String)>,
     /// For a control whose source is a field of a record variable of the page (`Settings."Avail. Filter"`): the table's
     /// object index and the field's position in it.
     #[serde(default)]
@@ -2029,6 +2076,10 @@ pub enum CalcValue {
     UpperLimit(usize),
     /// `field(filter(X))`: X's value read as a filter expression.
     FieldFilter(usize),
+    /// `field(upperlimit(filter(X)))`.
+    UpperLimitOfFilter(usize),
+    /// `filter('...')` written as one string: its content, read as a filter expression whose errors are BC's.
+    QuotedFilter(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2276,6 +2327,10 @@ pub enum PublisherRef {
     NotVisible,
     /// The one object visible from the subscriber's app that has the kind and name (or id).
     Only(u32),
+    /// The publisher constant uses the word of another kind (`ObjectType::Codeunit, Report::"R"`): the one visible object of the
+    /// `ObjectType` that has the id of the named object. Bound through the assumption `event-subscriber-word-constant`.
+    /// `by_name` are the other readings, the objects of the `ObjectType` that have the name: not called, their events marked.
+    ByConstant { object: u32, by_name: Vec<u32> },
     /// Several visible objects have the kind and name (`twins`, `object` among them); the subscriber's file names `object`
     /// (corpus:"LT SN Using Tests", corpus:"LT SN Own Ns Tests", corpus:"LT SN Own Using Tests"); for table twins the TableSubscriber
     /// tests of the first two.
@@ -2380,6 +2435,11 @@ pub enum OperandUse {
     /// An operand of `<`, `<=`, `>`, `>=`: a .NET enum stays an enum (the
     /// comparison orders members of one enum by number), a text stays a text.
     Order,
+    /// A result on its way into a `Text[n]` or `Code[n]` that checks the length: a by-value parameter or a table field.
+    /// The value is left as it is; `dotnet_coerce` reads where it goes.
+    StoreChecked,
+    /// As `Strict`, for a `Code` key or value of a `Dictionary`: the run marks the assumption that covers it.
+    CodeKeyOrValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2445,10 +2505,14 @@ pub enum Expr {
     /// A call of a procedure of a control add-in (`CurrPage.<usercontrol>.Method(..)`). Outside a client the add-in is never
     /// created: from BC 28 the call raises 'The control add-in on control <control> on page <page> has not been instantiated.'
     /// (code DotNetControlAddInNotCreated); before BC 28 it refuses when it runs (al-version
-    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). The arguments are not evaluated.
+    /// `Gate::ControlAddInNotInstantiatedErrorFrom28`). `args` run first, left to right, as BC evaluates them before the
+    /// error; `as_declared` shows the declared usercontrol name instead of BC's converted one. al-sema
+    /// `control_add_in.rs` owns which calls have which.
     ControlAddInCall {
         control: String,
         page: String,
+        as_declared: bool,
+        args: Vec<Expr>,
     },
     /// `value is I` (`cast` false: a Boolean) or `value as I` (`cast` true: the same interface
     /// value) on an interface value. `objects` are the codeunits that implement `I`.

@@ -120,16 +120,13 @@ impl SeqScope {
     }
 
     /// No key at all (not even "any").
-    fn is_none(&self) -> bool {
+    pub(crate) fn is_none(&self) -> bool {
         matches!(self, SeqScope::Keys(k) if k.is_empty())
     }
 }
 
-/// Which isolated storage slots (scope, key) a carry changed, or which a run named: a `Get` or `Set` reads only the slot it
-/// names, so a run that named none of the changed slots saw what the start holds. Pinned by corpus:"LT AC IsoStorage IsoLevel"
-/// (session-system/ACIsolatedStorageIsolation.al:21-24 and 51-72, 119-124 and 151: a Get of another key or of the
-/// same key in another scope finds nothing, and a Set of other slots leaves a slot's value). Keys compare as
-/// [`iso_slot`] writes them. Any other method names no slot: it counts as [`SeqScope::Any`].
+/// Which isolated storage slots (scope, key) a carry changed, or which a run named. A call reads and changes only the slot
+/// it names, so a run that named none of the changed slots saw what the start holds: [`iso_named`] says which slot that is.
 pub type IsoScope = SeqScope;
 
 /// The slot a call of `scope` and `key` names: the key without trailing spaces and in lower case (the runtime matches a key
@@ -137,6 +134,19 @@ pub type IsoScope = SeqScope;
 /// differs in case alone still names the slot).
 pub fn iso_slot(scope: &str, key: &str) -> (String, String) {
     (scope.to_string(), key.trim_end_matches(' ').to_lowercase())
+}
+
+/// The slot an `IsolatedStorage.<method>` call of `scope` and `key` names. `Get`, `Set`, `Delete` and `Contains` name it in
+/// their first argument and reach no other slot: corpus:"LT AC IsoStorage IsoLevel" (session-system/ACIsolatedStorageIsolation.al:21-24
+/// and 51-72, 119-124 and 151: a Get of another key or of the same key in another scope finds nothing, a Set of other
+/// slots leaves a slot's value, and the Delete of :59 empties the slot that the Get of :61 names) and corpus:"Test Isolated Storage"
+/// (session-system/TestIsolatedStorage.al:43-45, 54-56 and 109-110: Contains answers for the key it names). Any other
+/// method (`SetEncrypted`) counts as any slot.
+pub fn iso_named(method: &str, scope: &str, key: &str) -> IsoScope {
+    match method {
+        "Get" | "Set" | "Delete" | "Contains" => IsoScope::Keys([iso_slot(scope, key)].into()),
+        _ => IsoScope::Any,
+    }
 }
 
 /// The slots whose entry differs between two states of the isolated storage: added, removed or changed. Both sides are
@@ -172,10 +182,24 @@ pub struct StorageSet {
 impl StorageSet {
     /// Nothing is known of either store: every call reads it.
     pub fn all() -> StorageSet {
-        StorageSet {
-            kinds: StorageKinds::ALL,
-            seq: SeqScope::Any,
-            iso: IsoScope::Any,
+        StorageSet::any_of(StorageKinds::ALL)
+    }
+
+    /// Nothing is known of the stores `kinds`: every call of one of them reads it.
+    pub fn any_of(kinds: StorageKinds) -> StorageSet {
+        let mut set = StorageSet::default();
+        set.widen(kinds);
+        set
+    }
+
+    /// Nothing more is known of the stores `kinds`; what the set holds of another store stays as it is.
+    pub fn widen(&mut self, kinds: StorageKinds) {
+        self.kinds |= kinds;
+        if kinds.contains(StorageKind::Sequences) {
+            self.seq = SeqScope::Any;
+        }
+        if kinds.contains(StorageKind::IsolatedStorage) {
+            self.iso = IsoScope::Any;
         }
     }
 
@@ -218,6 +242,13 @@ pub struct StorageCalls {
     pub kinds: StorageKinds,
     pub sequences: std::collections::BTreeSet<(String, String)>,
     pub isolated: IsoScope,
+    /// One of them was a `Contains` or a `Delete` (al-testrun `carry_after.rs` `After::one_run`).
+    pub isolated_looked: bool,
+    /// The slots its `Get` and `Contains` calls named (al-testrun `onrun.rs` `served_end`).
+    pub isolated_read: IsoScope,
+    /// An IsolatedStorage call named a key an earlier codeunit under Disabled isolation set, after the session undid a company
+    /// open that may have changed it (`isolated_carry.rs`).
+    pub unknown_key: bool,
 }
 
 impl StorageCalls {
@@ -226,6 +257,9 @@ impl StorageCalls {
         self.kinds |= other.kinds;
         self.sequences.extend(other.sequences.iter().cloned());
         self.isolated.merge(&other.isolated);
+        self.isolated_looked |= other.isolated_looked;
+        self.isolated_read.merge(&other.isolated_read);
+        self.unknown_key |= other.unknown_key;
     }
 
     /// Whether these calls read what `set` holds ([`StorageSet::read_by`]).
@@ -248,6 +282,22 @@ mod tests {
         let got = iso_slots_differ(before.iter().map(|(k, v)| (k, v)), after.iter().map(|(k, v)| (k, v)));
         let want = SeqScope::Keys([k("a", "gone"), k("a", "chg"), k("a", "new")].into());
         assert_eq!(got, want);
+    }
+
+    /// `Get`, `Set`, `Delete` and `Contains` name the slot of their first argument and scope; another method names any slot.
+    #[test]
+    fn four_methods_name_their_slot() {
+        let module = SeqScope::Keys([("app1".to_string(), "key".to_string())].into());
+        let company = SeqScope::Keys([("app1:company:C".to_string(), "key".to_string())].into());
+        for method in ["Get", "Set", "Delete", "Contains"] {
+            assert_eq!(iso_named(method, "app1", "Key "), module, "{method}");
+            assert_eq!(
+                iso_named(method, "app1:company:C", "Key"),
+                company,
+                "{method} in another scope"
+            );
+        }
+        assert_eq!(iso_named("SetEncrypted", "app1", "Key"), SeqScope::Any);
     }
 
     /// A call that named a key reads a changed slot only by that slot; one that named none reads any.

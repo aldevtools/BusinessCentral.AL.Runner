@@ -11,6 +11,7 @@
 //! `sequence_tx.rs`. Entry points: `SequenceStart`, `DataAccess`, `data_access`.
 
 use crate::Session;
+use crate::isolated_carry::OneChange;
 use crate::recmeta::{ISOLATION_READ_UNCOMMITTED, ISOLATION_UPDLOCK};
 use crate::sessionops::Sequence;
 use crate::storage_checkpoint::runner_rollback::Committed;
@@ -110,10 +111,21 @@ pub(crate) struct Notes {
     /// The sequences whose last Insert a Commit statement kept, with where both ran ([`Session::insert_committed`]).
     inserts_committed: HashMap<Key, SequenceSite>,
     /// Where the running code is ([`Session::at_sequence_site`]); `None`: in neither.
-    site: Option<SequenceSite>,
+    pub(crate) site: Option<SequenceSite>,
     /// The sequences the session's baseline holds as a test method of an earlier codeunit inserted them
     /// (`Baseline::sequences_from_tests`), by their loose key.
     pub(crate) from_tests: HashSet<Key>,
+    /// Per isolated storage slot changed since the last baseline: its one change, `None` when it is not followed
+    /// (`isolated_carry.rs`).
+    pub(crate) isolated_one_change: HashMap<(String, String), Option<OneChange>>,
+    /// The isolated storage changes that no test method body made, or that a data source did (`isolated_carry.rs`); only
+    /// grows.
+    pub(crate) isolated_outside_tests: u64,
+    /// A data source method is running ([`Session::in_data_source`]).
+    pub(crate) in_data_source: bool,
+    /// The isolated storage slots the session's baseline holds as followed changes of an earlier codeunit
+    /// (`Baseline::isolated_from_disabled`).
+    pub(crate) isolated_from_disabled: crate::IsoScope,
     /// What the next commit is the commit of ([`Session::commit_as`]).
     pub(crate) commit_by: Option<CommitBy>,
     /// The transaction ends and test method bodies since [`Session::note_tx_ends`]; `None` while not noted.
@@ -141,6 +153,12 @@ pub(crate) struct Notes {
     sequence_calls: std::collections::BTreeSet<Key>,
     /// The isolated storage slots those IsolatedStorage calls named ([`Session::isolated_calls`]).
     isolated_calls: crate::IsoScope,
+    /// [`crate::StorageCalls::isolated_looked`] of those calls.
+    isolated_looked: bool,
+    /// [`crate::StorageCalls::isolated_read`] of those calls.
+    isolated_read: crate::IsoScope,
+    /// One of those calls named a followed key after an undone company open ([`crate::StorageCalls::unknown_key`]).
+    pub(crate) isolated_unknown_key: bool,
     /// The runner-step depth up to which a call counts ([`Session::in_counted_runner_step`]).
     storage_counted_steps: u32,
 }
@@ -540,6 +558,9 @@ impl Session {
         self.access_notes.storage_calls = StorageKinds::NONE;
         self.access_notes.sequence_calls.clear();
         self.access_notes.isolated_calls = Default::default();
+        self.access_notes.isolated_looked = false;
+        self.access_notes.isolated_read = Default::default();
+        self.access_notes.isolated_unknown_key = false;
     }
 
     /// The counted calls so far ([`Session::storage_calls`]), taken out: the count starts from zero. A caller that wants a
@@ -550,6 +571,9 @@ impl Session {
             kinds: std::mem::replace(&mut self.access_notes.storage_calls, StorageKinds::NONE),
             sequences: std::mem::take(&mut self.access_notes.sequence_calls),
             isolated: std::mem::take(&mut self.access_notes.isolated_calls),
+            isolated_looked: std::mem::take(&mut self.access_notes.isolated_looked),
+            isolated_read: std::mem::take(&mut self.access_notes.isolated_read),
+            unknown_key: std::mem::take(&mut self.access_notes.isolated_unknown_key),
         }
     }
 
@@ -558,6 +582,9 @@ impl Session {
         self.access_notes.storage_calls |= calls.kinds;
         self.access_notes.sequence_calls.extend(calls.sequences.iter().cloned());
         self.access_notes.isolated_calls.merge(&calls.isolated);
+        self.access_notes.isolated_looked |= calls.isolated_looked;
+        self.access_notes.isolated_read.merge(&calls.isolated_read);
+        self.access_notes.isolated_unknown_key |= calls.unknown_key;
     }
 
     /// The isolated storage slots the counted IsolatedStorage calls named ([`Session::storage_calls`]); `Any` when a call
@@ -614,12 +641,25 @@ impl Session {
         }
     }
 
-    /// An IsolatedStorage call named the slot `slot` (`None`: a method that names no slot, [`crate::IsoScope`]), counted as
+    /// The IsolatedStorage call `method` named the slot of `scope` and `key` ([`crate::storage_kind::iso_named`]), counted as
     /// [`Session::note_storage_call`].
-    pub(crate) fn note_isolated_named(&mut self, slot: Option<(String, String)>) {
+    pub(crate) fn note_isolated_named(&mut self, method: &str, scope: &str, key: &str) {
         if self.outside_uncounted_step() {
-            let named = slot.map_or(crate::IsoScope::Any, |s| crate::IsoScope::Keys([s].into()));
-            self.access_notes.isolated_calls.merge(&named);
+            let slot = crate::storage_kind::iso_named(method, scope, key);
+            let looked = matches!(method, "Contains" | "Delete");
+            self.access_notes.isolated_calls.merge(&slot);
+            if matches!(method, "Get" | "Contains") {
+                self.access_notes.isolated_read.merge(&slot);
+            }
+            self.access_notes.isolated_looked |= looked;
+            if let Some(track) = self.si_track.as_mut() {
+                track.note_look(&crate::StorageCalls {
+                    kinds: crate::StorageKinds::default().with(StorageKind::IsolatedStorage),
+                    isolated: slot,
+                    isolated_looked: looked,
+                    ..Default::default()
+                });
+            }
         }
     }
 

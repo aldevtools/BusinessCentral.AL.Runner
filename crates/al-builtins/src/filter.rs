@@ -81,6 +81,28 @@ pub fn code_number(v: &Value) -> Option<i64> {
     }
 }
 
+fn exact_order(v: &Value, x: &Value) -> Option<Ordering> {
+    let (v, x) = (blank_if_spaces(v), blank_if_spaces(x));
+    crate::ops::hyphen_filter_order(&v, &x).or_else(|| compare(&v, &x).ok())
+}
+
+/// The order of a value against a bound of a range or a comparison filter, and so of two bounds of one filter: the one
+/// owner. Two texts follow the collation order of the keys, letters without regard to case first (corpus:"LT UC Quoted Values"
+/// SetView_FilterGreaterB `view_txt_plain_ids`, PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>).
+pub fn bound_order(v: &Value, x: &Value) -> Option<Ordering> {
+    match (&*blank_if_spaces(v), x) {
+        (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            Some(crate::collation::text_key_order(a, b))
+        }
+        // A Code field's value: the same order (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges,
+        // corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `codeRangeAtoB`, `codeRangeOtoP`).
+        (Value::Code(a), Value::Code(b)) if !a.has_marker() && !b.has_marker() => {
+            crate::collation::code_filter_order(a, b, || exact_order(v, x)).or_else(|| exact_order(v, x))
+        }
+        _ => exact_order(v, x),
+    }
+}
+
 impl FilterExpr {
     /// Whether a field value passes; a filter whose matching is not pinned ([`FilterExpr::UnpinnedMatch`]) refuses, whoever
     /// asks (hard rule 4).
@@ -106,17 +128,16 @@ impl FilterExpr {
         }
         let raw = v;
         let v = &*blank_if_spaces(v);
-        let cmp = |x: &Value| {
-            let x = blank_if_spaces(x);
-            crate::ops::hyphen_filter_order(v, &x).or_else(|| compare(v, &x).ok())
-        };
-        // A Text field's value against a bound of a range or a comparison: the collation order of the keys, letters without
-        // regard to case first (corpus:"LT UC Quoted Values" SetView_FilterGreaterB `view_txt_plain_ids`,
-        // PageAndQuery_FilterGreaterB `page_txt_ids`: `>B` keeps neither a>b nor a>). Equality stays exact.
-        let ord = |x: &Value| match (v, x) {
-            (Value::Text(a), Value::Text(b) | Value::Code(b)) if !a.has_marker() && !b.has_marker() => Some(
-                crate::collation::text_value_key_order(a, b, matches!(x, Value::Text(_))),
-            ),
+        let cmp = |x: &Value| exact_order(v, x);
+        let ord = |x: &Value| bound_order(v, x);
+        // Equality is exact, but a letter ties with its two-letter spelling: `Straße` finds `Strasse`
+        // (corpus:"Filter Collation Nordic"/Equality_Database_Expansions).
+        let eq = |x: &Value| match (v, x) {
+            (Value::Text(a) | Value::Code(a), Value::Text(b) | Value::Code(b))
+                if !a.has_marker() && !b.has_marker() && crate::collation::same_spelling(a, b) =>
+            {
+                Some(Ordering::Equal)
+            }
             _ => cmp(x),
         };
         match self {
@@ -127,8 +148,8 @@ impl FilterExpr {
                         .as_ref()
                         .is_none_or(|h| matches!(ord(h), Some(Ordering::Equal | Ordering::Less)))
             }
-            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => cmp(x) == Some(Ordering::Equal),
-            FilterExpr::Ne(x) => matches!(cmp(x), Some(Ordering::Less | Ordering::Greater)),
+            FilterExpr::Eq(x) | FilterExpr::RangeSame(x) => eq(x) == Some(Ordering::Equal),
+            FilterExpr::Ne(x) => matches!(eq(x), Some(Ordering::Less | Ordering::Greater)),
             FilterExpr::Lt(x) => ord(x) == Some(Ordering::Less),
             FilterExpr::Le(x) => matches!(ord(x), Some(Ordering::Less | Ordering::Equal)),
             FilterExpr::Gt(x) => ord(x) == Some(Ordering::Greater),
@@ -378,6 +399,9 @@ pub const EMPTY_TERM: &str = "empty filter term";
 /// `setfilter_empty_or_side`).
 pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be empty.";
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
+/// The same for `&` (a Date field: `Parser::and`; `a&` on a Text field: [`set_filter_text_error`]).
+pub const LEFT_OF_AND_EMPTY: &str = "The left side of '&' operators cannot be empty.";
+pub const RIGHT_OF_AND_EMPTY: &str = "The right side of '&' operators cannot be empty.";
 /// The reason BC gives for a range without a value on either side (corpus:"Filter Dots Only Types"/SetFilter_DotsOnly_PerType).
 pub const BOTH_SIDES_EMPTY: &str = "Both sides of the range ('..') cannot be empty.";
 
@@ -391,13 +415,20 @@ pub const NOT_EVALUATED: &str = "filter value not evaluated: ";
 pub const VARIABLE_NOT_UNDERSTOOD: &str = "filter variable not understood: ";
 
 /// The parse error of a Text filter with an unclosed `(` (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `((*`, `(`, `((x`, `(c-a`).
-const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+pub const MISSING_PARENTHESIS: &str = "A ')' is missing.";
+/// The reader's error for an unclosed `(` on every other field.
+pub const UNCLOSED: &str = "missing `)` in filter";
 
 /// The parse error of a Text filter with `)` or `<>` where it cannot stand (corpus:"LT WC Invalid Filter Expr"/WC_InvalidFilter_Malformed `c-a)`, `@<>C-A`, `@<>`).
-fn did_not_expect(what: &str) -> String {
+pub(crate) fn did_not_expect(what: &str) -> String {
     format!(
         "{FILTER_SYNTAX}An error occurred while interpreting the filter: Did not expect '{what}'.\\\\For more information, see https://go.microsoft.com/fwlink/?linkid=2158058."
     )
+}
+
+/// The parse error of a filter with a single quote that has no partner. The wording is BC's.
+pub(crate) fn missing_quote() -> String {
+    format!("{FILTER_SYNTAX}An single quote (') is missing.")
 }
 
 /// The upper case of a Code filter value. Under Turkish or Azerbaijani a value with `i` is not pinned (only an assignment to a Code
@@ -405,6 +436,12 @@ fn did_not_expect(what: &str) -> String {
 fn filter_upper(s: &str) -> Result<String, String> {
     if crate::ops::turkic_code() && s.contains('i') {
         return Err("a Code filter value with `i` under Turkish or Azerbaijani (not pinned)".into());
+    }
+    // A bound or a value keeps `ß`, as a Code holds it (corpus PR 3114, "Filter Collation Letters" CodeExpansionRanges,
+    // assumption `latin-accent-order`). A wildcard pattern with `ß` is not measured: it upper-cases to `SS`.
+    if s.contains('ß') && !s.contains(['*', '?']) {
+        crate::assumptions::assume(crate::assumptions::Assumption::LatinAccentOrder);
+        return Ok(s.split('ß').map(str::to_uppercase).collect::<Vec<_>>().join("ß"));
     }
     Ok(s.to_uppercase())
 }
@@ -796,7 +833,7 @@ pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'
             .strip_suffix('&')
             .is_some_and(|term| !term.is_empty() && term.bytes().all(|b| b.is_ascii_alphanumeric())) =>
         {
-            Some("The right side of '&' operators cannot be empty.")
+            Some(RIGHT_OF_AND_EMPTY)
         }
         _ => None,
     }
@@ -991,17 +1028,29 @@ pub fn media_guid_order(ty: &crate::value::RtType, e: &FilterExpr) -> bool {
     if !matches!(ty, crate::value::RtType::Library(K::Media | K::MediaSet)) {
         return false;
     }
-    fn orders(e: &FilterExpr) -> bool {
-        match e {
-            FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
-            FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => {
-                matches!(v, Value::Guid(_))
-            }
-            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders),
-            _ => false,
-        }
+    orders_guids(e)
+}
+
+/// Whether the content of a quoted `filter('...')` holds `.`, `<`, `>`, `=`, `@` or a parenthesis outside `<>`, `>=`
+/// and `..`: the contents a `CalcFormula` ran only once the filter reader served them (`'@'` and `'<>@'` apart).
+pub fn quoted_content_marked(inner: &str) -> bool {
+    let other = inner.replace("<>", "").replace(">=", "").replace("..", "");
+    other.contains(['.', '<', '>', '=', '@', '(', ')'])
+}
+
+/// Whether the content of a quoted `filter('...')` holds a character that makes it more than one plain value.
+pub fn quoted_content_has_operator(inner: &str) -> bool {
+    inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\''])
+}
+
+/// Whether `e` compares Guids by order.
+pub fn orders_guids(e: &FilterExpr) -> bool {
+    match e {
+        FilterExpr::Range(a, b) => [a, b].iter().any(|v| matches!(v, Some(Value::Guid(_)))),
+        FilterExpr::Lt(v) | FilterExpr::Le(v) | FilterExpr::Gt(v) | FilterExpr::Ge(v) => matches!(v, Value::Guid(_)),
+        FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(orders_guids),
+        _ => false,
     }
-    orders(e)
 }
 
 #[derive(Debug, Clone)]
@@ -1053,7 +1102,7 @@ fn unclosed_quote(rest: &[char], out: &[Tok]) -> Result<Option<String>, String> 
         }
     }
     match out {
-        [] => Err(format!("{FILTER_SYNTAX}An single quote (') is missing.")),
+        [] => Err(missing_quote()),
         [Tok::Op("@")] => Ok(Some(rest.iter().collect())),
         _ => Err("an unclosed quote after an operator in a filter (not pinned)".into()),
     }
@@ -1306,9 +1355,7 @@ impl Parser<'_> {
 
     fn and(&mut self) -> Result<FilterExpr, String> {
         if self.date() && self.peek_op() == Some("&") {
-            return Err(format!(
-                "{FILTER_SYNTAX}The left side of '&' operators cannot be empty."
-            ));
+            return Err(format!("{FILTER_SYNTAX}{LEFT_OF_AND_EMPTY}"));
         }
         let mut xs = vec![self.term()?];
         while self.peek_op() == Some("&") {
@@ -1715,7 +1762,7 @@ impl Parser<'_> {
                     if text_field && self.i == self.toks.len() {
                         return Err(format!("{FILTER_SYNTAX}{MISSING_PARENTHESIS}"));
                     }
-                    return Err("missing `)` in filter".into());
+                    return Err(UNCLOSED.into());
                 }
                 self.i += 1;
                 Ok(e)
@@ -2687,27 +2734,27 @@ mod compare_error_tests {
         assert!(f.compare_error(&Value::Code("".into())).is_none());
     }
 
-    /// al-runner issue 8195: `SetRange(Name, 'A', 'B')` on a Text field finds `Ærø` (assumption `text-key-ae-sorts-as-ae`); on a
-    /// Code field the range keeps main's answer.
+    /// `A..B` finds `Ærø` and `ærø` on a Text and on a Code field (corpus:"Filter Collation Nordic"/SetRange_Database_Ranges `rangeAtoB`
+    /// and `codeRangeAtoB`: N05; `aerø`, N24, has the spelling of `ærø`; al-runner issue 8195).
     #[test]
-    fn a_text_range_holds_the_capital_ae_as_ae() {
+    fn a_range_holds_ae_as_two_letters() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let c = |s: &str| Value::Code(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
         assert!(range.matches_checked(&t("Ærø")));
         assert!(range.matches_checked(&t("Alpha")));
         assert!(!range.matches_checked(&t("Bravo")));
-        assert!(!range.matches_checked(&t("ærø")));
-        assert!(!FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
+        assert!(range.matches_checked(&t("ærø")));
+        assert!(FilterExpr::Range(Some(c("A")), Some(c("B"))).matches_checked(&c("ÆRØ")));
     }
 
-    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so a range on `Æ` and an
-    /// `@` filter on `É` refuse there; equality and plain letters keep their answer.
+    /// Review of al-runner PR 8220: `FilterExpr::matches` does not know whether the record is a normal one, so an `@` filter on `É`
+    /// refuses there; a range on `Æ` is the same on both (corpus:"Filter Collation Nordic"/SetRange_Temporary_Ranges `rangeAtoB`).
     #[test]
     fn matches_refuses_the_letters_measured_on_normal_records_only() {
         let t = |s: &str| Value::Text(s.to_string().into());
         let range = FilterExpr::Range(Some(t("A")), Some(t("B")));
-        assert!(range.matches(&t("Ærø")).is_err());
+        assert!(range.matches(&t("Ærø")).unwrap());
         assert!(range.matches(&t("Alpha")).unwrap());
         assert!(FilterExpr::Eq(t("Ærø")).matches(&t("Ærø")).unwrap());
         assert!(FilterExpr::Like("emile".into(), true).matches(&t("Émile")).is_err());

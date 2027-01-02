@@ -38,6 +38,19 @@ pub enum RemoteError {
     Io(String),
 }
 
+impl RemoteError {
+    /// The server did not hand over the bytes asked for; a local file or a zip that cannot be parsed is not this.
+    pub fn is_download_failure(&self) -> bool {
+        matches!(
+            self,
+            RemoteError::NotFound { .. }
+                | RemoteError::Http { .. }
+                | RemoteError::NoRangeSupport { .. }
+                | RemoteError::Short { .. }
+        )
+    }
+}
+
 impl fmt::Display for RemoteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -6,7 +6,7 @@
 //! filter error. Every other text raises "The value "…" can't be evaluated into type BLOB." naming the first value of the
 //! text: without its operator, a quoted value without its quotes, a wildcard pattern and an `@` value as written.
 
-use crate::filter::{FILTER_SYNTAX, FilterExpr, NOT_EVALUATED};
+use crate::filter::{FILTER_SYNTAX, FilterExpr, NOT_EVALUATED, missing_quote};
 use crate::value::{RtType, Value};
 
 /// Whether `ty` is a Blob field's type.
@@ -34,7 +34,7 @@ pub fn parse(text: &str) -> Result<FilterExpr, String> {
         "<>1" => return Ok(FilterExpr::NotLike("*".into(), false)),
         "<>" => return Err(format!("{FILTER_SYNTAX}A value is expected after the '<>'.")),
         // The wording is BC's (corpus:"LT FRM Binary Tests"/Filter_Blob_Empty#'unterm.Blob' `unterm.Blob`).
-        "'" => return Err(format!("{FILTER_SYNTAX}An single quote (') is missing.")),
+        "'" => return Err(missing_quote()),
         _ => {}
     }
     if t.contains(['(', ')', '%']) {

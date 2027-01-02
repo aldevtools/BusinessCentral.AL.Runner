@@ -159,6 +159,14 @@ fn trivial(e: &ir::Expr) -> bool {
     )
 }
 
+/// An argument whose evaluation cannot fail: [`trivial`], or a plain variable passed by reference.
+fn trivial_arg(a: &ir::Arg) -> bool {
+    match a {
+        ir::Arg::Value(e) => trivial(e),
+        ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
+    }
+}
+
 /// Evaluating `e` cannot write a local or a global: no call, no builtin, no tree node.
 fn pure(e: &ir::Expr) -> bool {
     use ir::Expr as E;
@@ -462,6 +470,7 @@ impl<'a> Compiler<'a> {
             ids::LIST_ADD_1
             | ids::LIST_ADDRANGE_1
             | ids::LIST_ADDRANGE_2
+            | ids::LIST_ADDRANGEINTERFACES_1
             | ids::LIST_INSERT_1
             | ids::LIST_REMOVE_1
             | ids::LIST_REMOVEAT_1
@@ -545,6 +554,20 @@ impl<'a> Compiler<'a> {
         self.emit(Op::Fault { k });
     }
 
+    /// A control add-in call (`ir::Expr::ControlAddInCall`): the arguments run, then the add-in's error is raised.
+    fn add_in_call(&mut self, control: &str, page: &str, as_declared: bool, args: &'a [ir::Expr]) -> R<()> {
+        for a in args {
+            self.expr_any(a)?;
+        }
+        self.fault(FaultKind::ControlAddIn(crate::control_add_in::Call {
+            control: control.to_string(),
+            page: page.to_string(),
+            as_declared,
+            evaluated: !args.is_empty(),
+        }));
+        Ok(())
+    }
+
     fn expr_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
         self.mark_measured_args(e);
         use ir::Expr as E;
@@ -618,18 +641,20 @@ impl<'a> Compiler<'a> {
             } => {
                 // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
                 let guard = (*try_call
-                    && (instance.as_ref().is_some_and(|i| !trivial(i))
-                        || !args.iter().all(|a| match a {
-                            ir::Arg::Value(e) => trivial(e),
-                            ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
-                        })))
-                .then(|| self.emit(Op::TryArgs { end: 0, d }));
+                    && (instance.as_ref().is_some_and(|i| !trivial(i)) || !args.iter().all(trivial_arg)))
+                .then(|| {
+                    self.emit(Op::TryArgs {
+                        end: 0,
+                        d,
+                        nested: false,
+                    })
+                });
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
                     None => None,
                 };
                 self.var_arg_writes(args);
-                let (arg_regs, site_args) = self.arg_regs(args)?;
+                let (arg_regs, site_args) = self.call_arg_regs((*object, *routine), args)?;
                 self.note_refs_into_var_variant(Some((*object, *routine)), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
@@ -641,6 +666,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -744,6 +770,7 @@ impl<'a> Compiler<'a> {
                     recv,
                     arg_regs: Vec::new(),
                     args: Vec::new(),
+                    record_params: self.record_params(args),
                 });
                 let s = (self.chunk.ifaces.len() - 1) as u32;
                 if !plain {
@@ -830,10 +857,12 @@ impl<'a> Compiler<'a> {
                 message: message.clone(),
                 code: code.clone(),
             }),
-            E::ControlAddInCall { control, page } => self.fault(FaultKind::ControlAddIn {
-                control: control.clone(),
-                page: page.clone(),
-            }),
+            E::ControlAddInCall {
+                control,
+                page,
+                as_declared,
+                args,
+            } => self.add_in_call(control, page, *as_declared, args)?,
             // A builtin no native implements: it is refused before an operand is evaluated.
             E::Builtin { id, .. } => self.fault(FaultKind::Unsupported(format!("builtin {id}"))),
         }
@@ -1036,7 +1065,7 @@ impl<'a> Compiler<'a> {
     }
 
     fn arg_reg(&mut self, a: &'a ir::Arg, rest_pure: bool) -> R<(u16, ir::Arg)> {
-        let blank = ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(0)));
+        let blank = late_interface_args::blank();
         match a {
             ir::Arg::Value(e) => {
                 if rest_pure {
@@ -1746,6 +1775,7 @@ impl<'a> Compiler<'a> {
         if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
             *end = here;
         }
+        self.mark_nested_try_args(at);
     }
 
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
@@ -1757,6 +1787,11 @@ impl<'a> Compiler<'a> {
                 ir::Arg::Ref(_) => None,
             })
             .collect()
+    }
+
+    /// `CallSite::record_params` of a call with `args`.
+    fn record_params(&self, args: &'a [ir::Arg]) -> Box<[(u16, crate::variant_copy::RecordArg)]> {
+        crate::variant_copy::record_params(self.program, args, &self.locals_ty, self.params, self.by_var)
     }
 
     /// The by-value arguments of a call that are a plain local Record variable of this routine, not a parameter
@@ -1998,3 +2033,4 @@ mod discarded_operand;
 #[cfg(test)]
 #[path = "in_place_local_tests.rs"]
 mod in_place_local_tests;
+mod late_interface_args;

@@ -34,10 +34,10 @@
 //!   `field perturb`: gated (`NotTaken::Perturbed`). `field trace`, `field driver`: gated (they turn the impact trace
 //!   on, which `Session::notes_code_run` reads: `NotTaken::NotesCode`). `field capture`, `field order`,
 //!   `field messages`, `field captured`, `field frames`, `field traces`, `field stubbed`, `field ui_answered`, `field cells`,
-//!   `field slept`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
+//!   `field slept`, `field errors_before`, `field skipped`, `field no_rows`, `field entered`, `field run_only`, `field hub_leg`, `field leak`,
 //!   `field leak_hits`, `field onrun_carry`, `field read_tables`, `field discovery`, `field on_run_rows`,
 //!   `field report_unpinned_errors`, `field skip_after_timeout`, `field stop`, `field stop_trigger`, `field runner`,
-//!   `field watch`, `field singles_past_stop`, `field singles_out`, `field unfinished_after_start`,
+//!   `field watch`, `field singles_past_stop`, `field onrun_pass`, `field onrun_end`, `field singles_out`, `field unfinished_after_start`,
 //!   `field refused_mid_run`, `field after_refused`, `field refusal_sites`, `field test_panicked`, `field unfinished_at`,
 //!   `field order_hints`, `field numbers_taken`, `field carry_from`, `field carry_at`, `field test_numbers`, `field login_tables`: after (what to capture, the
 //!   runner codeunit, the single instance watch, the carries and the leak are taken after the open; the numbers a test
@@ -72,6 +72,8 @@
 //!   `OnRun`; the login is not a test codeunit).
 //! - `crates/al-testrun/src/runtime/not_run_link.rs` `static STOPPED`: untouched (what a chain codeunit that was not run as
 //!   a whole wrote, filled at its end, `Start::note_stopped`; the login neither reads nor writes it).
+//! - `crates/al-testrun/src/runtime/onrun.rs` `static ONRUN_LEFT`: untouched (what the OnRun of a test codeunit that can need
+//!   a second one left, filled after that OnRun; the login neither reads nor writes it).
 //! - `crates/al-testrun/src/coverage.rs` `static SINK`: gated (coverage: `NotTaken::NotesCode`).
 //! - `crates/al-testrun/src/profiling/mod.rs` `static INTERNER`, `static ON`, `static STATE`, `static GENERATION`,
 //!   `static NEXT`, `static THREAD_ID`, `static LEGACY`: gated (the profiler: `profiling::active()` is in the gate).

@@ -18,6 +18,14 @@
 //! 5. Otherwise refused with DB:RecordChanged (`Session::record_changed`); Modify(true) runs OnModify first
 //!    (`Session::stale_own_insert_modify_refused`).
 //!
+//! A buffer the last Commit did not leave behind is written, but for one case: a read without a lock gave it a committed row
+//! before the open transaction wrote or locked the table (`RecordState::free_read`), and another variable changed the row
+//! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
+//! A Modify raises it at the SQL write, after the events and triggers before it (`refuse_changed_modify`); after a one-statement
+//! ModifyAll the text is "Sorry, we just updated this page" (`swept_since`). The save of a Card at its Close over such a row
+//! raises too (`plain_card_saves`). All of this is BC's page runner. In a codeunit BC runs on the TestRunnerHub such a write
+//! is written, as for every buffer the last Commit did not leave behind (`newer_than_committed_buffer`, the one gate).
+//!
 //! Every input the measured cells did not cover is refused (`OpenTxShape::unknown`), never decided by the rule.
 //! A locking ReadIsolation read in the open transaction changes nothing for the measured reads (`locking_reads.rs`) and in one
 //! shape of reads of other tables (`read_of_others_only`).
@@ -29,7 +37,7 @@
 
 use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::state::{ReadSource, TxWrite, TxWriteKind};
+use crate::state::{ReadSource, TxWrite, TxWriteKind, WriteLogMark};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{ReadBy, RowOrigin};
 
@@ -53,6 +61,23 @@ pub(crate) enum TrappedRollback {
     AssertError,
     /// A failed `if Codeunit.Run` whose rollback undid no write (corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenHandler, corpus:"CRT Codeunit Run Tests"/Guarded_ModifyCommitError_ThenModify).
     GuardedRun,
+}
+
+/// Why the rule has no cell for the open transaction, with the text the refusal gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoCell {
+    /// A one-statement or row-by-row ModifyAll or DeleteAll alone: it matched no row or included the row, which the bulk
+    /// rule's cells measure (`records/bulk_written_stale.rs`).
+    BulkWrite(&'static str),
+    Other(&'static str),
+}
+
+impl NoCell {
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Self::BulkWrite(why) | Self::Other(why) => why,
+        }
+    }
 }
 
 /// What the open transaction did to a stale buffer's row and table, as the rule reads it.
@@ -101,8 +126,31 @@ impl Session {
                 Some(Value::BigInteger(n)) => Some(*n),
                 _ => None,
             });
+        let row = super::bulk_written_stale::StaleRow {
+            company: &company,
+            pk,
+            mine,
+            theirs,
+            committed,
+            origin,
+        };
+        // A buffer that the last Commit left behind, and that no lock or one-statement ModifyAll concerns, keeps the rule
+        // below; `bulk_stale_verdict` answers only where that one refuses.
+        let left_behind = committed.is_some_and(|c| mine < c);
+        if (!left_behind || self.set_version(theirs) || origin.is_some_and(|o| o.locked == Some(true)))
+            && let Some(verdict) = self.bulk_stale_verdict(t, rec, &row, write)?
+        {
+            return Ok(verdict);
+        }
         // Stale: the row changed since the buffer was read, and the last Commit already held a newer row than the buffer.
-        if mine >= theirs || !committed.is_some_and(|c| mine < c) {
+        if mine >= theirs || !left_behind {
+            // A Modify answers at its SQL write, after the code that runs before it (`refuse_changed_modify`).
+            if let StaleWrite::Delete { run_trigger } = write
+                && self.bulk_route_known(t, RecordOp::DeleteAll, run_trigger) == Some(false)
+                && self.changed_since_free_read(t, rec, pk, (mine, theirs, committed), self.tx.open.writes.len())
+            {
+                return Ok(StaleVerdict::ChangedSinceFreeRead);
+            }
             return Ok(StaleVerdict::Fresh);
         }
         match origin.filter(|o| o.version == mine) {
@@ -122,10 +170,19 @@ impl Session {
             Some(o) if o.own_write => match self.open_tx_contact(t, &company, pk, o, theirs, write) {
                 Ok(Contact::Row | Contact::Table) => Ok(StaleVerdict::Written),
                 Ok(Contact::Nothing) => Ok(StaleVerdict::Refused),
-                Err(why) => unsupported(format!(
-                    "a stale {} buffer from its own write, {why} (not pinned)",
-                    t.name
-                )),
+                Err(why) => {
+                    // The bulk rule answers only for the reasons its cells measure.
+                    if matches!(why, NoCell::BulkWrite(_))
+                        && let Some(verdict) = self.bulk_stale_verdict(t, rec, &row, write)?
+                    {
+                        return Ok(verdict);
+                    }
+                    unsupported(format!(
+                        "a stale {} buffer from its own write, {} (not pinned)",
+                        t.name,
+                        why.text()
+                    ))
+                }
             },
             // Rule step 1 is measured without a rollback since the last Commit only (corpus:"REC StaleMx Probe" Rollback has own-write
             // buffers only).
@@ -143,6 +200,273 @@ impl Session {
             }
             None => Ok(StaleVerdict::Refused),
         }
+    }
+
+    /// `RecordState::free_read` of a load into `rec` that read `version`: the committed version, when the read took no lock
+    /// (no level or ReadUncommitted on the variable, no FindSet(true) through it, no LockTable of the table) and the open
+    /// transaction had not written the table (corpus PR 3180, "LT SW Tests" Source_*, Next_*, State_*). What another variable
+    /// locked by its own level or its FindSet(true) does not matter (State_OtherVariable*). `by_find`: a
+    /// Find or a Next. AL code called it on the variable or through a RecordRef; the row the platform reads for a page is
+    /// [`Self::plain_card_saves`]. A read for a report, under another company or lock, or after a rollback, has no cell.
+    pub(crate) fn free_read_of_load(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        version: Option<&Value>,
+        [by_get, by_sysid, by_find]: [bool; 3],
+    ) -> Result<Option<i64>, Signal> {
+        let Some(Value::BigInteger(v)) = version else {
+            return Ok(None);
+        };
+        if rec.borrow().temporary {
+            // The row a buffer with the fact went into, read back (Moved_ThroughTemporary).
+            return Ok((rec.borrow().free_read).filter(|held| (by_get || by_sysid) && held == v));
+        }
+        // Only AL code calls GetBySystemId; a RecordRef's runs without `through_recordref`.
+        if !(by_sysid || self.by_al(rec) && (by_get || by_find)) {
+            return Ok(None);
+        }
+        Ok(self.is_free_read(t, rec, *v)?.then_some(*v))
+    }
+
+    /// Whether the record operation that runs now on `rec` is AL code's, on the variable or through a RecordRef, and not the
+    /// platform's own (a page's).
+    fn by_al(&self, rec: &Rec) -> bool {
+        self.through_recordref || self.al_record_call.is_some_and(|(r, _)| r == Rc::as_ptr(rec) as usize)
+    }
+
+    /// Whether AL code writes through `rec`, whose buffer has the version `v` from a free read. A write by the platform (a
+    /// page's save) of a Rec that got such a buffer is not measured to raise: only [`Self::plain_card_saves`] decides there
+    /// (the cells on a Card with code and a List, corpus PR 3204, are writes by AL code).
+    fn al_writes_free_read(&self, rec: &Rec, v: i64) -> bool {
+        self.by_al(rec) && rec.borrow().free_read == Some(v)
+    }
+
+    /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
+    /// ([`Self::free_read_of_load`]).
+    fn is_free_read(&self, t: &TableDef, rec: &Rec, v: i64) -> Result<bool, Signal> {
+        let open = &self.tx.open;
+        let free = {
+            let r = rec.borrow();
+            r.company.is_none()
+                && matches!(
+                    r.read_isolation.assigned(),
+                    0 | crate::recmeta::ISOLATION_READ_UNCOMMITTED
+                )
+                && !r.read_isolation.found_for_update()
+        };
+        let unlocked = !open.table_locked(t.object)
+            && matches!(
+                open.locks.lock_unpinned,
+                None | Some(crate::state::UnpinnedLock::LockingRead | crate::state::UnpinnedLock::RecordRefLockTable)
+            );
+        if !free
+            || !unlocked
+            || v > self.tx.committed_row_version
+            || self.tx.rolled_back
+            || open.table_writes.any_of(t.object)
+        {
+            return Ok(false);
+        }
+        Ok(!self.store.written_since_commit(&self.cx_for(rec, t)?, t) && self.free_read_measured(t, rec))
+    }
+
+    /// Whether the read that runs now on `rec` is one the cells of [`Self::free_read_of_load`] have; every other read leaves the
+    /// record without the fact, so its write keeps main's answer:
+    /// - code of a test method runs it: not install, upgrade, login, company-open or test runner event code;
+    /// - `rec` is no page's Rec or xRec, also when the page's own code reads through it;
+    /// - no write of the table runs, in whose trigger or subscriber the read would stand (a ModifyAll or DeleteAll is in the
+    ///   write log already).
+    fn free_read_measured(&self, t: &TableDef, rec: &Rec) -> bool {
+        let base = self.test_frame_base();
+        let of_test = matches!((self.frames.get(base), self.call_stack.get(base)),
+            (Some(&o), Some(f)) if !f.event && self.is_test_method(o, f.routine));
+        of_test
+            && !self.running_ops.borrow().iter().any(|o| o.table == t.object)
+            && self.every_page_holding_image(rec, true, |_| false)
+    }
+
+    /// The check of a Modify of the row `pk` at its SQL write: the error when the row changed since the read that gave the buffer
+    /// its version. It comes after OnBeforeModifyEvent, the OnModify triggers and OnDatabaseModify, and nothing runs after it.
+    /// `stored`: the row when the Modify began. A buffer that was not stale then, or that this code read again, keeps main's
+    /// answer. The error of a page's save has the code TestWrapped (corpus PR 3180, "LT SW Loop Tests" CommittedRow_Page_Raises).
+    pub(crate) fn refuse_changed_modify(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        stored: Option<&[Value]>,
+    ) -> Result<(), Signal> {
+        let Some(at_call) = stored else {
+            return Ok(());
+        };
+        let version = |row: &[Value]| crate::version_entry::row_version(t, row);
+        let mine = version(&rec.borrow().fields);
+        if rec.borrow().temporary || mine == 0 || mine >= version(at_call) {
+            return Ok(());
+        }
+        let cx = self.cx_for(rec, t)?;
+        let store = self.store_for(rec)?;
+        let now = (store.get(&cx, t, pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let Some(theirs) = now.map(|row| version(&row)) else {
+            return Ok(());
+        };
+        let committed = store.committed_get(&cx, t, pk).map(|row| version(&row));
+        let versions = (mine, theirs, committed);
+        let free = self.al_writes_free_read(rec, mine);
+        if free && self.swept_since(t, rec, versions) {
+            assume(Assumption::StaleWriteAfterFreeRead);
+            return Err(Self::row_just_updated());
+        }
+        if !self.row_changed_since(t, rec, pk, versions, self.tx.open.writes.len())
+            || !(free || self.plain_card_saves(t, rec, pk))
+        {
+            return Ok(());
+        }
+        let mut raised = self.changed_since_free_read_error(t, rec)?;
+        if let Signal::Error(e) = &mut raised
+            && !free
+        {
+            e.code = "TestWrapped".into();
+        }
+        Err(raised)
+    }
+
+    /// DB:RecordChanged for a write [`Self::changed_since_free_read`] or [`Self::plain_card_saves`] decides. The error carries
+    /// the assumption, so that a page action wraps the code of this error only (`pages/actions.rs` `action_error_code`).
+    pub(crate) fn changed_since_free_read_error(&self, t: &TableDef, rec: &Rec) -> Result<Signal, Signal> {
+        assume(Assumption::StaleWriteAfterFreeRead);
+        let mut raised = self.record_changed(t, rec)?;
+        if let Signal::Error(e) = &mut raised {
+            e.code_read_hit = Some(Assumption::StaleWriteAfterFreeRead);
+        }
+        Ok(raised)
+    }
+
+    /// Whether the save that runs now is the measured page write of the row `pk` (corpus PR 3180, "LT SW Loop Tests"
+    /// CommittedRow_Page_Raises): `TestPage.Close()` saves the Rec of a Card a test opened with OpenEdit, no code of the page or
+    /// its table runs, the page has no part, no lock was taken, and the open transaction wrote no other row of the table. The
+    /// page read the row before the row's first write, so it read it as a free read does. A save by moving to another row keeps
+    /// main's answer: BC drops the typed value there.
+    fn plain_card_saves(&self, t: &TableDef, rec: &Rec, pk: &[Value]) -> bool {
+        let open = &self.tx.open;
+        let by_platform = self.al_record_call.is_none() && !self.through_recordref;
+        let table = t.object as usize;
+        let engine = &self.engine;
+        let plain_card = |s: &crate::pages::PageState| {
+            let page = s.object as usize;
+            engine.object_facts[page].page_type == Some(al_ir::PageType::Card)
+                && s.opened_by_test
+                && s.close.saving
+                && s.mode == crate::pages::PageMode::Edit
+                && crate::pages::listpart_own_caption::runs_no_code(engine, page, table, false)
+                && (engine.program.objects[page].page.as_ref())
+                    .is_some_and(|p| p.controls.iter().all(|c| c.kind != al_ir::ControlKind::Part))
+        };
+        by_platform
+            && !open.table_locked(t.object)
+            && open.locks.lock_unpinned.is_none()
+            && !self.locking_read_in_tx()
+            && (open.writes.iter()).all(|w| w.table != t.object || same_key(&w.pk, pk))
+            // `rec` is the Rec of a page, and every such page is a plain Card.
+            && !self.every_page_holding_rec(rec, |_| false)
+            && self.every_page_holding_rec(rec, plain_card)
+    }
+
+    /// Whether a write through `rec` of the row `pk` raises DB:RecordChanged because the row changed since a free read gave the
+    /// buffer its version ([`Session::free_read_of_load`]; corpus PR 3180, "LT SW Tests"). How the read reached the row does not
+    /// matter: any number and size of Next steps ("LT SW Loop Tests" FindSet_Row60_AfterReach, FindSet_Next2_Row03_AfterReach,
+    /// Get_Next_Row03_AfterReach). The arguments are those of [`Session::row_changed_since`].
+    pub(crate) fn changed_since_free_read(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        versions: (i64, i64, Option<i64>),
+        written: usize,
+    ) -> bool {
+        self.al_writes_free_read(rec, versions.0) && self.row_changed_since(t, rec, pk, versions, written)
+    }
+
+    /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the
+    /// stored row's and the last committed one; `written`: how many entries of the write log come before the write's own.
+    /// The row's writes are the measured ones (OtherWrite_*): a Modify, a Delete, or an Insert or a Rename through a Record. Any
+    /// other write of the table, a write through a variable with a ReadIsolation, a rollback and another LockTimeout keep
+    /// main's answer.
+    fn row_changed_since(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        versions: (i64, i64, Option<i64>),
+        written: usize,
+    ) -> bool {
+        let tx = &self.tx;
+        if !self.newer_than_committed_buffer(rec, versions) || self.set_version(versions.1) {
+            return false;
+        }
+        let mut changes = false;
+        for w in tx.open.writes.iter().take(written).filter(|w| w.table == t.object) {
+            let of_row = w.company.is_none() && same_key(&w.pk, pk);
+            match w.kind {
+                _ if w.by_level => return false,
+                TxWriteKind::Modify | TxWriteKind::Delete => changes |= of_row,
+                TxWriteKind::Insert if !of_row => {}
+                // The log holds the old key: a Rename of another row may have made this one.
+                TxWriteKind::Insert | TxWriteKind::Rename if !w.through_recordref => changes = true,
+                _ => return false,
+            }
+        }
+        changes
+    }
+
+    /// Whether the stored row is newer than the buffer `rec`, which holds the last committed version, in the state of the session
+    /// the cells have: no rollback, another LockTimeout or company. Never on the TestRunnerHub: BC accepts some of these writes
+    /// there and raises others (al-runner issue 12942), so every one keeps the answer of a buffer no Commit left behind. Each
+    /// raise of a write over a changed committed row asks this function.
+    fn newer_than_committed_buffer(&self, rec: &Rec, (mine, theirs, committed): (i64, i64, Option<i64>)) -> bool {
+        let r = rec.borrow();
+        !self.on_test_runner_hub
+            && mine < theirs
+            && committed == Some(mine)
+            && !r.failed_insert.as_ref().is_some_and(|f| f.version == mine)
+            && r.company.is_none()
+            && !self.tx.rolled_back
+            && self.tx.lock_timeout
+    }
+
+    /// Whether a one-statement ModifyAll through another Record changed the row since a free read gave `rec` its version: the
+    /// open transaction holds no other write of the table, and no lock of the row.
+    fn swept_since(&self, t: &TableDef, rec: &Rec, versions: (i64, i64, Option<i64>)) -> bool {
+        self.set_version(versions.1)
+            && self.newer_than_committed_buffer(rec, versions)
+            && self.tx.open.locks.recordref_locks.is_empty()
+            && self.locks_on_row(t, &None, rec) == Some(false)
+            && self.only_swept(t)
+    }
+
+    /// Whether every write of `t` in the open transaction is a ModifyAll sent as one statement, or the note of a row of one.
+    fn only_swept(&self, t: &TableDef) -> bool {
+        let mut writes = self.tx.open.writes.iter();
+        while let Some(w) = writes.next() {
+            if w.table != t.object {
+                continue;
+            }
+            let one_statement = w.kind == TxWriteKind::ModifyAll
+                && w.company.is_none()
+                && !w.by_level
+                && !w.through_recordref
+                && w.by
+                    .is_some_and(|by| self.bulk_route_known(t, RecordOp::ModifyAll, by.run_trigger) == Some(false));
+            let Some(bulk) = w.bulk.filter(|_| one_statement) else {
+                return false;
+            };
+            // The notes of its rows follow it.
+            if bulk.entries > 0 {
+                writes.nth(bulk.entries - 1);
+            }
+        }
+        true
     }
 
     /// Whether the open transaction holds a lock of a locking ReadIsolation read.
@@ -171,10 +495,21 @@ impl Session {
         o: RowOrigin,
         theirs: i64,
         write: StaleWrite,
+    ) -> Result<Contact, NoCell> {
+        let table_written = self.table_writes_known((t, company, pk), o.read_at)?;
+        self.contact_beside_writes((t, company, pk), (o, theirs, write), table_written)
+            .map_err(NoCell::Other)
+    }
+
+    /// [`Session::open_tx_contact`] once the writes of the log are known.
+    fn contact_beside_writes(
+        &self,
+        (t, company, pk): (&TableDef, &Option<String>, &[Value]),
+        (o, theirs, write): (RowOrigin, i64, StaleWrite),
+        table_written: bool,
     ) -> Result<Contact, &'static str> {
         let tx = &self.tx;
         let row_touched = self.row_touched(t, company, pk);
-        let table_written = self.table_writes_known(t, company, pk)?;
         // The row written in the open transaction by something that is not a Record Modify of it (a page, a write the
         // runtime does not note): not measured.
         if theirs > tx.committed_row_version && !row_touched {
@@ -258,19 +593,15 @@ impl Session {
         Ok(Contact::Nothing)
     }
 
-    /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
-    /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
-    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
-    /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
-    /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has: each RecordRef opened or got by GetTable and locked at
-    /// once (no Wait argument, no filter); a RecordRef lock of another table only in the buffer's company; a lock of the table
-    /// outside the buffer's company only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a
-    /// third company keeps main's refusal), with no write of the table there, and then only in the chains of
+    /// Beside a `RecordRef.LockTable`, the shapes corpus PR 2335 has. What the RecordRef holds when it locks (a filter, marks, a row)
+    /// and the arguments it locks with do not matter, nor how often it locks (corpus PRs 3135, "REC RefLf Tests", 3139, "REC RefLs
+    /// Tests", and 3148, "REC RefLx Tests"; the last also for the chains with another company). The
+    /// shapes: a RecordRef lock of another table only in the buffer's company; a lock of the table outside the buffer's company
+    /// only in the other of two companies ([`crate::state::OpenTx::table_locked_elsewhere_only`]; a third company keeps main's refusal), with no write of the table there, and then only in the chains of
     /// [`Session::recordref_chain_elsewhere_measured`]; no write of the table but an Insert or a Modify; at least one Commit
     /// after the buffer's write, as every cell has (one, two, three and five read alike: corpus PR 2335, run 50264884473,
-    /// InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock, InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock); no current row
-    /// on the RecordRef when it locks. Any other shape keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, MED 1
-    /// and LOW 1).
+    /// InsertBuffer_ThreeCommits_ModifyFalse_RecordRefLock, InsertBuffer_FiveCommits_ModifyFalse_RecordRefLock). Any other shape
+    /// keeps main's refusal (review of PR 10898, round 1, HIGH 1; round 3, LOW 1).
     fn recordref_lock_shape(
         &self,
         (t, company, pk): (&TableDef, &Option<String>, &[Value]),
@@ -288,9 +619,7 @@ impl Session {
         });
         // Every cell commits after the buffer's write; the count does not matter (one to five read alike, corpus PR 2335).
         let committed = self.commits > o.commits;
-        let no_cell = locks
-            .iter()
-            .any(|l| !l.plain || l.positioned || (l.table != t.object && l.company != *company))
+        let no_cell = locks.iter().any(|l| l.table != t.object && l.company != *company)
             || (locked_not_here && (!open.table_locked_elsewhere_only(t.object, company) || table_written))
             || (locked_not_here && !self.recordref_chain_elsewhere_measured((t, company, pk), o, write))
             || unmeasured_write
@@ -312,7 +641,7 @@ impl Session {
                 ["onbeforemodifyevent", "onaftermodifyevent"],
                 run_trigger,
             ),
-            StaleWrite::Delete => (
+            StaleWrite::Delete { .. } => (
                 ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
                 ["onbeforedeleteevent", "onafterdeleteevent"],
                 true,
@@ -322,6 +651,10 @@ impl Session {
             || (events.iter()).any(|e| self.engine.events.is_subscribed(t.object as usize, e))
     }
 
+    /// Four Commits after the buffer's own write, a read under ReadIsolation UpdLock (Find, as No. Series takes a number) of
+    /// another table only, beside writes of other tables only, decides as the same writes after a plain Get: DB:RecordChanged
+    /// (corpus:"LT WB P4 Stale Buffer"/UpdLockReadOfAnotherTableFourCommitsLaterRecordChanged, contrast corpus:"LT WB P4 Stale Buffer"/PlainWritesOfAnotherTableFourCommitsLaterRecordChanged; al-runner
+    /// issue 6287). The lock then comes from ReadIsolation alone (no LockTable), on other tables only (the caller checks that).
     fn read_of_others_only(&self, t: &TableDef, o: RowOrigin) -> bool {
         let tx = &self.tx;
         o.commits + 4 == self.commits
@@ -414,45 +747,72 @@ impl Session {
     /// Whether the open transaction wrote another row of `t` by a write the rule knows. `Err` for a write it does not know: one
     /// the runtime did not note, a Truncate, a Rename that rewrote related rows, an Insert, Delete or Rename of the row itself, a
     /// ModifyAll or DeleteAll of `t` that stopped, matched no row or included the row (the file header of corpus:"Test Record Stale Buffer Write" notes a
-    /// Windows and Linux difference for a ModifyAll of the row itself).
-    fn table_writes_known(&self, t: &TableDef, company: &Option<String>, pk: &[Value]) -> Result<bool, &'static str> {
+    /// Windows and Linux difference for a ModifyAll of the row itself). The text is that of the first such write; the kind is
+    /// [`NoCell::BulkWrite`] only when every one is a bulk write, or an Insert of the row that the buffer was read after
+    /// (`read_at`; corpus-pr3137:"Test Bulk Write Held Buffer" inserts the row, reads it, then writes it in bulk).
+    pub(super) fn table_writes_known(
+        &self,
+        (t, company, pk): (&TableDef, &Option<String>, &[Value]),
+        read_at: Option<WriteLogMark>,
+    ) -> Result<bool, NoCell> {
         if !self.stale_writes_noted() {
-            return Err("after a write of the open transaction the runtime does not track");
+            return Err(NoCell::Other(
+                "after a write of the open transaction the runtime does not track",
+            ));
         }
         let writes = &self.tx.open.writes;
+        let read = (read_at.and_then(|m| self.tx.writes_since(m))).map_or(0, |after| writes.len() - after.len());
         let of_table = |w: &TxWrite| w.table == t.object && w.company == *company;
         let mut table_written = false;
+        let (mut bulk, mut first) = (false, None);
         for (i, w) in writes.iter().enumerate() {
-            match w.kind {
-                TxWriteKind::Truncate => return Err("after a Truncate in the open transaction"),
-                TxWriteKind::Other => return Err("after a Rename that rewrote related rows"),
+            let why = match w.kind {
+                TxWriteKind::Truncate => "after a Truncate in the open transaction",
+                TxWriteKind::Other => "after a Rename that rewrote related rows",
                 TxWriteKind::ModifyAll | TxWriteKind::DeleteAll => {
                     let Some(end) = w.bulk else {
-                        return Err("after a ModifyAll or DeleteAll that stopped with an error");
+                        let why = "after a ModifyAll or DeleteAll that stopped with an error";
+                        return Err(NoCell::Other(first.unwrap_or(why)));
                     };
                     if !of_table(w) {
                         continue;
                     }
-                    if end.counter == w.before {
-                        return Err("after a ModifyAll or DeleteAll of its table that matched no row");
-                    }
                     let rows = &writes[i + 1..i + 1 + end.entries];
-                    if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
-                        return Err("after a ModifyAll or DeleteAll that included its row");
-                    }
-                    // corpus:"REC StaleMx Probe" BulkSameTable_1C, BulkSameTable_2C (Linux CI).
-                    table_written = true;
+                    let why = if end.counter == w.before {
+                        "after a ModifyAll or DeleteAll of its table that matched no row"
+                    } else if rows.iter().any(|r| of_table(r) && same_key(&r.pk, pk)) {
+                        "after a ModifyAll or DeleteAll that included its row"
+                    } else {
+                        // corpus:"REC StaleMx Probe" BulkSameTable_1C, BulkSameTable_2C (Linux CI).
+                        table_written = true;
+                        continue;
+                    };
+                    bulk = true;
+                    first.get_or_insert(why);
+                    continue;
                 }
                 TxWriteKind::Insert | TxWriteKind::Delete | TxWriteKind::Rename
                     if of_table(w) && same_key(&w.pk, pk) =>
                 {
-                    return Err("after an Insert, Delete or Rename of its row");
+                    let why = "after an Insert, Delete or Rename of its row";
+                    if w.kind == TxWriteKind::Insert && i < read {
+                        first.get_or_insert(why);
+                        continue;
+                    }
+                    why
                 }
-                _ if of_table(w) && !same_key(&w.pk, pk) => table_written = true,
-                _ => {}
-            }
+                _ => {
+                    table_written |= of_table(w) && !same_key(&w.pk, pk);
+                    continue;
+                }
+            };
+            return Err(NoCell::Other(first.unwrap_or(why)));
         }
-        Ok(table_written)
+        match first {
+            Some(why) if bulk => Err(NoCell::BulkWrite(why)),
+            Some(why) => Err(NoCell::Other(why)),
+            None => Ok(table_written),
+        }
     }
 
     /// Whether every write to the database store since the last Commit or rollback is in `tx.open.writes`, a DeleteAll the store did in
@@ -655,6 +1015,14 @@ impl Session {
             && let Some(r) = &mut self.tx.open.reads.chain.first
         {
             r.source = ReadSource::RecordRefGet;
+        }
+        // The load does not see that AL code asked for the row (`free_read_of_load`; corpus PR 3180, "LT SW Tests"
+        // Source_RecordRefGet).
+        if matches!(got, Ok(Value::Boolean(true))) && !rec.borrow().temporary {
+            let t = self.table(rec)?;
+            let version = crate::version_entry::row_version(&t, &rec.borrow().fields);
+            let free = version != 0 && self.is_free_read(&t, rec, version)?;
+            rec.borrow_mut().free_read = free.then_some(version);
         }
         got
     }

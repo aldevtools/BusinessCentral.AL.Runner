@@ -40,8 +40,8 @@ use scalars::*;
 mod text_number;
 mod used_return;
 mod var;
-pub use var::{array_element_copy, node_handle};
-use var::{handle_of, object_on};
+pub use var::{array_element_copy, node_handle, partial_object, unpinned_object};
+use var::{handle_of, handle_reading, object_on};
 mod walk;
 mod yaml;
 use yaml::{read_from_yaml, write_to_yaml};
@@ -55,6 +55,9 @@ pub struct JsonCell {
     pub parent: Option<Weak<RefCell<LibraryValue>>>,
     /// A value whose content is not pinned: any use of it is refused with this text.
     pub unpinned: Option<&'static str>,
+    /// The assumption the content of this node rests on (a member of `var::partial_object`): every read records it, also
+    /// in a later test that kept the object or a token of it.
+    pub assumed: Option<crate::assumptions::Assumption>,
     /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
     /// `unassigned_null`, which documents its lifecycle.
     pub unassigned_null: bool,
@@ -137,24 +140,12 @@ fn conversion(from: &str, to: &str) -> Signal {
 
 const NAV_JSON_VALUE: &str = "Microsoft.Dynamics.Nav.Runtime.NavJsonValue";
 
-/// A JsonObject whose content is not pinned: every method on it, and its `Format`, is refused with `why`.
-pub fn unpinned_object(why: &'static str) -> Value {
-    let h = Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
-        node: JsonNode::Object(Vec::new()),
-        parent: None,
-        unpinned: Some(why),
-        unassigned_null: false,
-        added_scalar: false,
-        left_behind: false,
-    })));
-    object_on("JsonObject", h)
-}
-
 fn new_handle(node: JsonNode) -> Handle {
     Rc::new(RefCell::new(LibraryValue::Json(JsonCell {
         node,
         parent: None,
         unpinned: None,
+        assumed: None,
         unassigned_null: false,
         added_scalar: false,
         left_behind: false,
@@ -168,7 +159,9 @@ fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
     }
 }
 
+/// The one way to the content of a node, so also a walk or a write of a container records what each member rests on.
 fn with_node<T>(h: &Handle, f: impl FnOnce(&mut JsonNode) -> T) -> T {
+    var::note_assumed(h);
     match &mut *h.borrow_mut() {
         LibraryValue::Json(c) => f(&mut c.node),
         _ => unreachable!("checked by handle_of"),
@@ -193,6 +186,9 @@ fn deep_clone(h: &Handle) -> Handle {
     });
     let out = new_handle(node);
     unassigned_null::copied(h, &out);
+    if let (LibraryValue::Json(from), LibraryValue::Json(to)) = (&*h.borrow(), &mut *out.borrow_mut()) {
+        to.assumed = from.assumed;
+    }
     adopt_children(&out);
     out
 }
@@ -654,7 +650,10 @@ fn object_contains(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 }
 
 fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let h = recv(r)?;
+    let h = match r {
+        Some(v) => handle_reading(v, crate::native::text_of(&a[0]).as_deref())?,
+        None => return unsupported("JSON method without a receiver"),
+    };
     match object_get_child(&h, &a[0])? {
         Some(child) => {
             a[1] = object_on("JsonToken", child);
@@ -2319,6 +2318,38 @@ mod tests {
             Value::Library(_, h) => h,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Of a [`partial_object`] only `Get` of a known key answers.
+    #[test]
+    fn a_partial_object_answers_get_of_a_known_key_only() {
+        let c = &mut crate::native::tests::TestCtx::default();
+        let id = crate::assumptions::Assumption::ReportDocumentReadyEvent;
+        let mut o = partial_object("not pinned", &[("documenttype", "text/xml", id)]);
+        let key = |k: &str| Value::Text(k.into());
+        let mut a = [key("documenttype"), Value::Boolean(false)];
+        // Each read records the assumption, also of an object or a token an earlier test kept.
+        crate::assumptions::clear_hits();
+        assert!(matches!(object_get(c, Some(&mut o), &mut a), Ok(Value::Boolean(true))));
+        assert!(crate::assumptions::take_hits().contains(&id));
+        assert!(matches!(a[1], Value::Library(..)));
+        assert!(handle_of(&a[1]).is_ok());
+        assert!(crate::assumptions::take_hits().contains(&id));
+        let refused = |r: Result<Value, Signal>| matches!(&r, Err(Signal::Unsupported(w)) if w == "not pinned");
+        assert!(refused(object_get(
+            c,
+            Some(&mut o),
+            &mut [key("DocumentType"), Value::Boolean(false)]
+        )));
+        assert!(refused(object_contains(c, Some(&mut o), &mut [key("documenttype")])));
+        assert!(handle_of(&o).is_err());
+        // Also when the token sits in another container that is written.
+        let kept = new_handle(JsonNode::Object(vec![("k".into(), node_handle(cell_of(&a[1])))]));
+        crate::assumptions::clear_hits();
+        let mut out = String::new();
+        write_text(&kept, &mut out).unwrap();
+        assert_eq!(out, r#"{"k":"text/xml"}"#);
+        assert!(crate::assumptions::take_hits().contains(&id));
     }
 
     /// A text that does not parse leaves both variables of a copy over the node they shared.

@@ -1,0 +1,6 @@
+# key	entry
+# Not run on both sides: the read of the followed key marks the test before it is refused.
+UR B Starter And Reader::WritesStartsAndReads	ASSUMED disabled-test-isolated-key-next-codeunit
+UR F First Key Reader::TheKeyOfTheSetterIsThere	ASSUMED disabled-test-isolated-key-next-codeunit
+# The open cannot change isolated storage, so a key that nobody set reads nothing unknown. BC 28.5 passes it.
+UR E Other Key Reader::AKeyNobodySetIsNotThere	PINNED corpus:"Test Isolated Storage"/IsolatedStorage_Delete_RemovesTheEntry

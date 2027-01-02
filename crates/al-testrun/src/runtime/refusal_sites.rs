@@ -54,6 +54,14 @@ impl RefusalSites {
         self.by_test.insert(name.to_string(), Arc::clone(detail));
     }
 
+    /// Takes the sites of the tests `names` from `second`, a second run of the codeunit: the first run's go.
+    pub(super) fn take_tests(&mut self, mut second: RefusalSites, names: &std::collections::BTreeSet<String>) {
+        for name in names {
+            self.by_test.remove(name);
+            self.by_test.extend(second.by_test.remove_entry(name));
+        }
+    }
+
     /// The site of the refusal of test `name`.
     pub(crate) fn of(&self, name: &str) -> Option<Arc<TestDetail>> {
         self.by_test.get(name).cloned()

@@ -26,7 +26,7 @@ use crate::platform::{cell, column, set};
 use std::sync::Arc;
 
 /// The platform table "Object Options".
-const OBJECT_OPTIONS: u32 = 2_000_000_196;
+pub(crate) const OBJECT_OPTIONS: u32 = 2_000_000_196;
 /// The Parameter Name of the row an OK writes (corpus:"OBO Object Options Tests"/SavedRun_WritesOneRow#'Parameter Name' `Parameter Name`).
 const LAST_USED: &str = "Last used options and filters";
 const F_PARAMETER_NAME: u32 = 1;
@@ -59,12 +59,6 @@ pub(crate) struct SavedRow {
 }
 
 impl SavedRow {
-    /// The values are kept outside the rows and AL changed no row since the save: the state of a request page's save
-    /// that `values_test_end.rs` puts back.
-    pub(super) fn kept_outside_rows(&self) -> bool {
-        self.written.is_none() && !self.al_changed
-    }
-
     /// `r` is the row the runtime wrote: it carries the mark of that write and every column as written.
     fn is_written_row(&self, t: &al_data::TableDef, r: &al_data::Row) -> bool {
         let Some(mark) = &self.written else {

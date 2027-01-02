@@ -1,0 +1,16 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-78640fe5e073",
+  "name": "Neighbors: isolated storage the codeunit of a started session sets",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78720,
+      "to": 78729
+    }
+  ],
+  "dependencies": []
+}

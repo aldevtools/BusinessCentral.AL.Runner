@@ -81,7 +81,7 @@ pub enum HostRefill {
     None,
     /// The part reads its window for the refill now.
     Reading,
-    /// The part was refilled (`refill_part`): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
+    /// The part was refilled (`refill_part`, or `reread_rebuilt_part` after a control's OnValidate): its host's close reads the row it stands on (`read_refilled_parts_on_close`)
     /// after the calls of the test the refill's cells measured. Then the part's `CurrPage.Update` asks since, in the test's
     /// call on the host that runs.
     Done(RefillFrom, AsksInHostCall),
@@ -142,6 +142,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         // Not read: the gate answers an error that left an error-collection scope as before the report column PR.
         collection: _,
         handler: _,
+        // Not read: `call` names the builtin.
+        interface_use: _,
         // Not read: a dialog's error is not one the cells raise.
         query_message: _,
     } = e.raised_by
@@ -1037,6 +1039,17 @@ impl Session {
             let HostRefill::Done(from, _) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
             };
+            // Rows filled again since the read after an OnValidate are not the ones it measured
+            // (`OpenCard_RebuildThenRefill_ReadsNothingAtClose`).
+            let reread_at = part.borrow_mut().reread_at_changes.take();
+            if let Some((at, _, calls)) = reread_at
+                && (self.store_changes(&self.page_rec(&part)) != at || !self.calls_since_rebuild_measured(host, calls))
+            {
+                continue;
+            }
+            // On a part that stood below the first row, BC reads the row at the close also when it was the row read last
+            // (`OpenCard_OnThirdRow_StaysOnIt` `close` `R1=201;`).
+            let read_again = reread_at.is_some_and(|(_, stood_below, _)| stood_below);
             // The watched reads of an extension are the host control's refill's rules, not a moved-Rec part's.
             let moved_rec = from.moved_rec();
             let extension_reads = !moved_rec && !page_of(&self.engine(), &part).extensions.is_empty();
@@ -1073,6 +1086,7 @@ impl Session {
             // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR
             // 2516 pages/parts/PartOpenOnMovedRecCalls.al:50).
             if !moved_shown
+                && !read_again
                 && part
                     .borrow()
                     .agr_row
