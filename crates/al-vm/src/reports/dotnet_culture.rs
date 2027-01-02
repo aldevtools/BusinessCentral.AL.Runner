@@ -58,8 +58,9 @@ impl Session {
     }
 
     /// `f`, code of `report` beside its triggers: a request page, shown or not, or a [ReportHandler], in a Run, RunModal, Execute or
-    /// RunRequestPage of a report without output or a SaveAs in Xml of one without a layout (corpus-pr3143:"LT DtPl Tests"/
-    /// Shown_RequestPageHandler, ReqPageOnly_OnOpenPage, ExecuteParam_OnOpenPage, SaveXmlParam_OnOpenPage, ReportHandlerRun_Handler).
+    /// RunRequestPage of a report without output or a SaveAs in Xml of one without a layout
+    /// (corpus-pr3143:"LT DtPl Tests"/Shown_RequestPageHandler, ReqPageOnly_OnOpenPage, ExecuteParam_OnOpenPage,
+    /// SaveXmlParam_RequestPageOnInit, ReportHandlerRun_Handler).
     /// Outside a started run the code is the session's (`report_code_outside_run`).
     pub(crate) fn beside_report_in_its_culture<T>(&mut self, report: &ir::Report, f: impl FnOnce(&mut Self) -> T) -> T {
         let started = !self.report.report_preview_pinned.is_empty();
