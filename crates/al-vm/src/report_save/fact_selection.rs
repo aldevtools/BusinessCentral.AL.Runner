@@ -116,7 +116,7 @@ pub(crate) struct SelectionFacts {
 }
 
 impl Session {
-    fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
+    pub(crate) fn report_id(&self, schema: &Schema) -> Result<i32, Signal> {
         Ok(self.object_id_of(schema.object as u32)? as i32)
     }
 
@@ -221,13 +221,18 @@ impl Session {
     /// Printer Selection row of report 0 is for every report): ReportManagement's subscribers read them.
     pub(super) fn has_layout_or_printer_row(&self, schema: &Schema) -> Result<bool, Signal> {
         let id = self.report_id(schema)?;
-        let tables = [
-            (REPORT_LAYOUT_SELECTION, id),
-            (CUSTOM_REPORT_LAYOUT, id),
-            (PRINTER_SELECTION, id),
-            (PRINTER_SELECTION, 0),
-        ];
-        for (table, report) in tables {
+        Ok(self.has_layout_row(schema)?
+            || self.has_row_of_report(&[(PRINTER_SELECTION, id), (PRINTER_SELECTION, 0)])?)
+    }
+
+    /// Whether "Report Layout Selection" or "Custom Report Layout" holds a row for the report.
+    pub(crate) fn has_layout_row(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        self.has_row_of_report(&[(REPORT_LAYOUT_SELECTION, id), (CUSTOM_REPORT_LAYOUT, id)])
+    }
+
+    fn has_row_of_report(&self, tables: &[(u32, i32)]) -> Result<bool, Signal> {
+        for &(table, report) in tables {
             let Some(t) = self.table_def(table) else {
                 continue;
             };
@@ -251,7 +256,7 @@ impl Session {
     }
 
     /// The object of Base Application's ReportManagement ([`Session::report_management_exempt`]).
-    pub(super) fn report_management_object(&self) -> Option<usize> {
+    pub(crate) fn report_management_object(&self) -> Option<usize> {
         self.report_management_subscriber("selectreportlayoutcode")
             .map(|(o, _)| o)
     }

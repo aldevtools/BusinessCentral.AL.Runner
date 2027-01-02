@@ -21,11 +21,18 @@
 //! `mod.rs` writes the output of a rendering save (`write_save_output`: dataset, nothing, or a
 //! placeholder file, from the row `report_save` answers after the run); `files.rs` the placeholder
 //! bytes (PDF, .docx, .xlsx, html); `run.rs` Run/RunModal/Execute of a report that renders
-//! (`run_without_output`). A stream Html save of a measured shape takes the real Html of
-//! `report_render/` instead of the placeholder.
+//! (`run_without_output`); `run_events.rs` the printer and download events of such a run; `bound_during.rs` who such a
+//! raise still reaches after a subscriber changed the bindings. A stream Html save of a measured shape takes the real Html
+//! of `report_render/` instead of the placeholder.
 
+mod bound_during;
 mod files;
+mod later_events;
 mod run;
+mod run_events;
+
+pub(crate) use later_events::RunRecord;
+pub(crate) use run_events::RunFacts;
 
 pub use files::{Format, outside_format, placeholder_pdf};
 

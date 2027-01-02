@@ -147,8 +147,15 @@ pub fn is_raised_caption_class_event(event: &str) -> bool {
 
 /// The events of `Reporting Triggers` the runtime raises: `CustomDocumentMergerEx` for a custom layout, and
 /// `SubstituteReport` and `OnDocumentReady` around an Xml `SaveAs` (corpus:"LT V Platform Event Tests"/SaveAs_Xml_RaisedEvents), and
-/// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents).
-pub const RAISED_REPORTING_EVENTS: [&str; 4] = [
+/// `SetupPrinters` for the static `Report.RunRequestPage` (corpus:"LT V Platform Event Tests"/RunRequestPage_RaisedEvents), and
+/// the first five in a run that writes no output (al-vm `report_placeholder`: `run_events`, `later_events`). An event that is
+/// not in this list reaches no subscriber, also where the runtime raises it.
+pub const RAISED_REPORTING_EVENTS: [&str; 9] = [
+    "GetPrinterName",
+    "GetPaperTrayForReport",
+    "ApplicationReportMergeStrategy",
+    "GetFilename",
+    "OnDocumentDownload",
     "CustomDocumentMergerEx",
     "SubstituteReport",
     "OnDocumentReady",

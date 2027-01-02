@@ -297,7 +297,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `version_entry.rs`: Buffer row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report run: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/`: `dataset_limit.rs`, `item_view.rs`, `item_restart.rs`, `parameters_after_run.rs`, `run_setup.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`, `end_of_run.rs`
-- `report_placeholder/`: `mod.rs` writes the output of a rendering save.
+- `report_placeholder/`: `mod.rs` writes a rendering save; `run_events.rs`, `later_events.rs`, `bound_during.rs`.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Save answers; `document_ready.rs` event.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
