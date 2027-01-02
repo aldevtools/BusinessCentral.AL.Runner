@@ -576,6 +576,22 @@ codeunit 54040 "NB34 Tests"
     end;
 
     [Test]
+    procedure RowOneTwentyRowsCloseReadsNothing()
+    var
+        Card: TestPage "NB34 Counted Host";
+        Reads: Codeunit "NB34 Reads";
+        Before: Integer;
+    begin
+        Seed(20, 1, false);
+        Card.OpenView();
+        Card.P.Next();
+        Before := Reads.Total();
+        Card.Close();
+        if Reads.Total() <> Before then
+            Error('close read %1 rows', Reads.Total() - Before);
+    end;
+
+    [Test]
     [HandlerFunctions('RowOneCloseInStrMenu')]
     procedure RowOneCloseInStrMenuStaysAsBefore()
     var
