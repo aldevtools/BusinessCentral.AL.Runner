@@ -171,7 +171,14 @@ impl Session {
             let c = child.borrow();
             c.open && c.dirty && !c.draft
         };
-        edited && self.started_factbox(child)
+        edited && self.keeps_edit(child)
+    }
+
+    /// Whether Close and a move leave the edit of a stored row of part `child` pending: such a FactBox that is a ListPart, the
+    /// only page type the cells have. On another page type the edit is saved as on any other part, except after a test write
+    /// while the host was not stored yet, where no other part has an answer to keep.
+    pub(super) fn keeps_edit(&self, child: &St) -> bool {
+        (self.is_list(child) || child.borrow().write_into_blank_link) && self.started_factbox(child)
     }
 
     /// Runs a validate trigger of a control of page `st`: its own OnValidate, or OnBeforeValidate or OnAfterValidate of a page
@@ -207,7 +214,7 @@ impl Session {
             return Ok(SaveStep::Other);
         }
         let now = self.page_rec(st).borrow().fields.to_vec();
-        if Self::same_values(&now, &self.page_xrec_fields(st)) || !self.started_factbox(st) {
+        if Self::same_values(&now, &self.page_xrec_fields(st)) || !self.keeps_edit(st) {
             return Ok(SaveStep::Other);
         }
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());

@@ -229,6 +229,7 @@ page 61219 "COP Saving"
         area(Content)
         {
             field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
+            field(Plain; Rec.Name) { }
             field(Looks; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); end; }
         }
     }
@@ -239,7 +240,7 @@ page 61220 "COP Saved"
     SourceTable = "COP Doc";
     layout
     {
-        area(Content) { field("No."; Rec."No.") { } }
+        area(Content) { field("No."; Rec."No.") { } field(Memo; Rec.Memo) { } }
         area(FactBoxes) { part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); } }
     }
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
@@ -274,6 +275,7 @@ page 61212 "COP Host"
             action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
             action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
             action(Retyped) { RunObject = page "COP Retyped"; RunPageMode = Create; }
+            action(Extended) { RunObject = page "COP Extended"; RunPageMode = Create; }
         }
     }
 }
@@ -303,6 +305,28 @@ page 61221 "COP Retyped"
     trigger OnAfterGetCurrRecord() begin Log.Add('cur'); end;
     trigger OnModifyRecord(): Boolean begin Log.Add('mod'); exit(true); end;
     var Log: Codeunit "COP Log";
+}
+page 61222 "COP Extended"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            field(Memo; Rec.Memo) { }
+            part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+    }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin Log.Add('act'); end; } } }
+    trigger OnModifyRecord(): Boolean begin Log.Add('mod'); exit(true); end;
+    var Log: Codeunit "COP Log";
+}
+pageextension 61222 "COP Extended Ext" extends "COP Extended"
+{
+    trigger OnAfterGetCurrRecord() begin ExtLog.Add('xcur'); end;
+    var ExtLog: Codeunit "COP Log";
 }
 page 61218 "COP Keyed"
 {
@@ -500,6 +524,35 @@ fn a_retyped_value_on_a_caught_create_document_saves_before_the_action() {
 }
 
 #[test]
+fn a_retyped_value_outside_the_measured_shape_keeps_the_read_before_the_action() {
+    // No cell has these, so they answer as before: a value typed for the first time, a row the page moved to, and
+    // OnAfterGetCurrRecord declared by a page extension alone.
+    let first = "C.Sell.SetValue('S1'); C.Act.Invoke(); L.Add('again'); C.Memo.SetValue(''); C.Act.Invoke();";
+    let reached = "C.Memo.SetValue('S1'); C.Act.Invoke(); C.GoToRecord(D); L.Add('again'); C.Memo.SetValue('S1'); C.Act.Invoke();";
+    let typed = "C.Memo.SetValue('S1'); C.Act.Invoke();";
+    let extended = format!("{typed} L.Add('again'); {typed}");
+    let row = "D.\"No.\" := 'D1'; D.Memo := 'S1'; D.Insert();";
+    for (page, action, before, step, trace) in [
+        ("COP Retyped", "Retyped", "", first, "again;cur;act;"),
+        ("COP Retyped", "Retyped", row, reached, "again;cur;act;"),
+        ("COP Extended", "Extended", "", extended.as_str(), "again;mod;xcur;act;"),
+    ] {
+        let step = format!("{step} if StrPos(L.Get(), '{trace}') = 0 then Error(L.Get());");
+        let (outcome, _) = plain_create(page, action, before, &step);
+        assert!(matches!(outcome, Outcome::Pass), "{page} {step}: {outcome:?}");
+    }
+}
+
+#[test]
+fn close_stores_the_edit_of_a_card_part_in_the_factboxes_of_a_stored_create_host() {
+    // The cells where Close leaves the edit (corpus-pr3214:"RPM Create Part Typed Later"/W_F_PR) have a ListPart.
+    let typed = "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1'); C.Close();";
+    let step = format!("{typed} N.Get('H2'); if N.Name <> 'N1' then Error('kept');");
+    let (outcome, _) = plain_create("COP Saved", "Saved", "N.\"No.\" := 'H2'; N.Insert();", &step);
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+}
+
+#[test]
 fn last_after_a_typed_value_on_a_create_host_over_rows_of_the_blank_key_is_refused() {
     let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert(); D.\"No.\" := 'D1'; D.Insert();";
     let (outcome, _) = plain_create("COP Content", "Both", rows, "C.\"No.\".SetValue('A1'); if C.Last() then;");
@@ -557,7 +610,7 @@ fn a_field_of_a_factbox_part_with_the_started_values_is_not_editable() {
 /// (corpus-pr3246:"RPM Create Search Terms"); with `RunPageOnRec` or a `RunPageView` the refusal stays.
 #[test]
 fn search_terms_are_served_only_for_a_create_action_with_a_link_alone() {
-    let run = |action: &str| {
+    let run = |action: &str, page_type: &str| {
         let src = format!(
             r#"
 table 61220 "COS Doc"
@@ -592,7 +645,7 @@ page 61220 "COS Host"
 }}
 page 61221 "COS Card"
 {{
-    PageType = Card;
+    PageType = {page_type};
     SourceTable = "COS Doc";
     SourceTableView = where("Doc Type" = filter(Order));
     AdditionalSearchTerms = 'x';
@@ -616,13 +669,19 @@ codeunit 61220 T
         );
         al_testkit::outcomes_in(&src, "T").pop().expect("one test").1
     };
-    let linked = run("Linked");
+    let linked = run("Linked", "Document");
     assert!(matches!(linked, Outcome::Pass), "Linked: {linked:?}");
-    for action in ["OnRec", "Viewed", "Both"] {
-        let outcome = run(action);
+    // Every target of the cells is a Document.
+    for (action, page_type) in [
+        ("OnRec", "Document"),
+        ("Viewed", "Document"),
+        ("Both", "Document"),
+        ("Linked", "Card"),
+    ] {
+        let outcome = run(action, page_type);
         assert!(
             matches!(&outcome, Outcome::NotRun(why) if why.contains("(not pinned)")),
-            "{action}: {outcome:?}"
+            "{action} {page_type}: {outcome:?}"
         );
     }
 }

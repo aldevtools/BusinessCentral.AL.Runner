@@ -105,9 +105,10 @@ impl Session {
     /// The end of such a SetValue. OnBeforeValidate or OnAfterValidate code of a page extension or a subscriber may change the
     /// filters: the view error is raised when the row as it was inserted, without the typed value, is outside the filters of
     /// that moment, and not otherwise (corpus-pr3246:"RPM Create Validate Filter"/X_Sell_FL, X_Sell_FC, X_Memo_FM and the same
-    /// with S_). A FlowFilter that code sets does not count. A filter change in OnBeforeValidate, and a write, a changed field
-    /// or a raise beside an OnAfterValidate change, do not change this
-    /// (corpus-pr3246:"RPM Create BefValidate Filter"/X_Before_M, X_After_RW, X_After_RN, X_After_MF). Code of a page extension or a subscriber
+    /// with S_). A FlowFilter that code sets does not count. A filter change in OnBeforeValidate, and a written row, a changed
+    /// field or a FlowFilter beside an OnAfterValidate change, do not change this
+    /// (corpus-pr3246:"RPM Create BefValidate Filter"/X_Before_M, X_After_RW, X_After_RN, X_After_MF). A raise beside a filter
+    /// change has no cell; its error comes out before the view error either way. Code of a page extension or a subscriber
     /// may write another table or change a field and the view error is the same (corpus-pr3192:"RPM Create Outside View"/X_W,
     /// X_C, S_W, S_C); an error of that code comes out as the validation error of the field instead of the view error
     /// (X_E, S_E). An OnValidate of the control itself is measured without any of these (O_Q). Any other outcome is refused,
@@ -226,14 +227,16 @@ fn link_alone(ro: &ir::RunObject) -> bool {
 
 /// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
 /// for an action of [`reads_host_row`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
-/// _HostRefreshOnActivate), or search terms for a Create action of [`link_alone`] (they leave its log the same on host and
-/// target: corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order).
-fn stated_properties_measured(engine: &Engine, page: usize, ro: &ir::RunObject) -> bool {
+/// _HostRefreshOnActivate), or search terms for a Create action of [`link_alone`] onto a Document `target` (they leave its log
+/// the same on host and target: corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order).
+fn stated_properties_measured(engine: &Engine, page: usize, target: usize, ro: &ir::RunObject) -> bool {
     let search_terms = ["AdditionalSearchTerms", "AdditionalSearchTermsML"];
+    let onto_document = engine.object_facts[target].page_type == Some(ir::PageType::Document);
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
             || reads_host_row(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
-            || ro.mode == ir::RunMode::Create
+            || onto_document
+                && ro.mode == ir::RunMode::Create
                 && link_alone(ro)
                 && search_terms.iter().any(|p| name.eq_ignore_ascii_case(p))
     })
@@ -281,7 +284,7 @@ fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
         && stored_table
         && page_type_measured(engine, target)
         && source_view_measured(engine, target)
-        && stated_properties_measured(engine, target, ro)
+        && stated_properties_measured(engine, target, target, ro)
         && link_measured
 }
 
@@ -289,7 +292,7 @@ impl Session {
     /// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view:
     /// [`target_measured`] from a host of [`Self::create_onto_host_measured`].
     pub(super) fn create_onto_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
-        target_measured(&self.engine, target, ro) && self.create_onto_host_measured(host, ro)
+        target_measured(&self.engine, target, ro) && self.create_onto_host_measured(host, target, ro)
     }
 
     /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher
@@ -297,7 +300,7 @@ impl Session {
     /// states no `SourceTableView` and only the properties of [`stated_properties_measured`]; it stands on a stored row
     /// of a Rec that is not temporary and holds no filter but on a FlowFilter field; a linked field is a Normal field that holds a non-blank Code.
     /// An action without both reads nothing of the host.
-    fn create_onto_host_measured(&self, host: &St, ro: &ir::RunObject) -> bool {
+    fn create_onto_host_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
         let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
         let mut linked = entries
             .iter()
@@ -323,7 +326,7 @@ impl Session {
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
             && !self.engine.object_facts[object].has_source_table_view
-            && stated_properties_measured(&self.engine, object, ro)
+            && stated_properties_measured(&self.engine, object, target, ro)
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary
