@@ -498,9 +498,15 @@ pub(super) fn serve(
 ) -> Option<Result<String, String>> {
     if template.contains("<Comma") {
         let text = with_elements(v, length, template, places, ctx);
-        return Some(text.map(|out| match cuts(v, length, ctx) {
-            true => fit_length(v, out, length),
-            false => pad(out, length),
+        return Some(text.map(|out| {
+            if !cuts(v, length, ctx) {
+                return pad(out, length);
+            }
+            // Only a text the length shortens differs from main's.
+            if out.chars().count() > length.unsigned_abs() as usize {
+                assume(Assumption::FormatCommaElement);
+            }
+            fit_length(v, out, length)
         }));
     }
     let k = kind(v)?;
@@ -854,6 +860,30 @@ mod tests {
         let german = Session(1031, Some("de-DE"));
         let r = serve(&dec("1234.5"), 0, precision, (0, false, false), &german);
         assert_eq!(r, Some(Ok("1234.5".into())));
+    }
+
+    /// A `Format` length that cuts the text marks the entry: main keeps the whole text there. A length the text fits adds no
+    /// mark (FormatCommaElementSecondDecRegion.al `Length_*`).
+    #[test]
+    fn a_length_that_cuts_the_text_is_marked() {
+        let time = Value::Time(45_296_790);
+        let en = Session(1033, None);
+        for (length, want, marked) in [(2, "34", true), (12, "       34:56", false)] {
+            clear_hits();
+            let got = serve(
+                &time,
+                length,
+                "<Minutes,2>:<Seconds,2><Comma,;>",
+                (0, false, false),
+                &en,
+            );
+            assert_eq!(got, Some(Ok(want.into())), "{length}");
+            assert_eq!(
+                take_hits().contains(&Assumption::FormatCommaElement),
+                marked,
+                "{length}"
+            );
+        }
     }
 
     /// Under de-DE, de-de and fr-CH `<Second dec>` writes `,` unless an element directly behind names the point
