@@ -26,7 +26,7 @@ NB Comma Second Dec Tests::SecondDec_TwoCodes	ASSUMED format-comma-element (corp
 NB Comma Report Region Tests::German_SecondDecElement	ASSUMED format-comma-element (corpus PR 2963)
 NB Comma Report Region Tests::German_SecondDecNoElement	ASSUMED format-comma-element (corpus PR 2963)
 NB Comma Report Region Tests::German_SecondDecLengthLowerCase	ASSUMED format-comma-element (corpus PR 2963)
-NB Comma Report Region Tests::Swiss_SecondDecNoElementASSUMED format-comma-element (corpus PR 2963)
+NB Comma Report Region Tests::Swiss_SecondDecNoElement	ASSUMED format-comma-element (corpus PR 2963)
 NB Comma Report Region Tests::German_SecondDecOtherSpelling	ASSUMED format-comma-element (corpus PR 2963)
 NB Comma Report Region Tests::OtherRegionSpelling_SecondDecAlone	ASSUMED format-comma-element (corpus PR 2963)
 NB Comma Report Region Tests::German_PrecisionString	ASSUMED decimal-field-format-string,format-length-number-string (corpus PR 3028)
