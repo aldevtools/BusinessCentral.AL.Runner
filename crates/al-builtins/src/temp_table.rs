@@ -3,6 +3,7 @@
 //! Entry point: [`TempId`], reached as `al_builtins::value::TempId`. The rows live in the session (al-vm); the marks a
 //! handle carries are owned by al-vm `variant_copy.rs`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::value::{RecordState, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,9 +12,41 @@ use std::rc::Rc;
 /// state clone, `Copy(x, true)`) hold clones of one `TempId`; when the last is dropped the id goes onto
 /// the session's release queue and the session frees the table, as `DotNetObject` hands its handle back
 /// (`Drop` never reaches into the session).
-/// The marks belong to the one handle, not to the table; a clone keeps them.
+/// The marks belong to the one handle, not to the table; a clone keeps them. So does the company the record's FlowFields read
+/// their source tables in ([`TempId::source_company`]).
 #[derive(Clone)]
-pub struct TempId(Rc<TempToken>, HandleMarks);
+pub struct TempId(Rc<TempToken>, HandleMarks, Option<Rc<str>>);
+
+impl RecordState {
+    /// `Clear` or `ClearAll` of a temporary record whose FlowFields read another company: they and `CurrentCompany()` are
+    /// the session company's again (assumption temp-record-flowfield-company). A record without a source company keeps its
+    /// company: that of a TableType = Temporary table never has one, and is not measured.
+    pub fn clear_temporary_company(&mut self) {
+        self.duplicate_temporary_company();
+        if let Some(id) = &mut self.temp_id
+            && id.source_company().is_some()
+        {
+            assume(Assumption::TempRecordFlowfieldCompany);
+            id.set_source_company(None);
+        }
+    }
+
+    /// The copy `RecordRef.Duplicate` makes: as [`Self::temporary_copy_company`] when the record's FlowFields read another
+    /// company, else unchanged (not measured).
+    pub fn duplicate_temporary_company(&mut self) {
+        if self.temp_id.as_ref().is_some_and(|id| id.source_company().is_some()) {
+            self.temporary_copy_company();
+        }
+    }
+
+    /// The copy `RecordRef.GetTable` makes of a temporary record: its `CurrentCompany()` is the session company, and its
+    /// FlowFields keep the source company (assumption temp-record-flowfield-company).
+    pub fn temporary_copy_company(&mut self) {
+        if self.temporary && self.company.take().is_some() {
+            assume(Assumption::TempRecordFlowfieldCompany);
+        }
+    }
+}
 
 /// What al-vm `variant_copy.rs`, the owner of these marks, notes at one handle of a temporary table.
 #[derive(Clone, Copy, Default)]
@@ -160,7 +193,18 @@ impl TempId {
             empty_blob_inserter: RefCell::new(None),
             copy_targets: Default::default(),
         };
-        TempId(Rc::new(token), HandleMarks::default())
+        TempId(Rc::new(token), HandleMarks::default(), None)
+    }
+
+    /// The company the FlowFields of the record read their source tables in; none: the session's. Apart from the record's own
+    /// `CurrentCompany()`: whoever takes the table over (`Copy(x, true)`, `SetTable(x, true)`, `GetTable`) takes the value it
+    /// has then, and a later `ChangeCompany` of either record leaves the other (al-vm `companies.rs` is the owner of the rule).
+    pub fn source_company(&self) -> Option<Rc<str>> {
+        self.2.clone()
+    }
+
+    pub fn set_source_company(&mut self, company: Option<&str>) {
+        self.2 = company.map(Rc::from);
     }
 
     /// The table of a temporary record's copy handed by value; `source` is the record it was copied from.

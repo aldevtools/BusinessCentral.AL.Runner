@@ -1,0 +1,10 @@
+# axis	kind	values
+# gate: al-vm/src/companies.rs, flowfield_source_company
+reader	cells	CalcFields|SetAutoCalcFields|SetRange|FieldRef.CalcField
+how the handle got the company	cells	own ChangeCompany|Copy share
+TableType of the record	cells	Normal
+the named company	cells	exists
+# gate: al-builtins/src/temp_table.rs, temporary_copy_company (GetTable)
+TableType of a GetTable source after ChangeCompany	cells	Normal|Temporary
+# gate: al-vm/src/companies.rs, flowfield_probe_company
+TableType of a record with a nested condition	cells	Normal|Temporary

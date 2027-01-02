@@ -1,0 +1,11 @@
+# key	entry
+NTC Tests::CalcFields_AfterChangeCompany	ASSUMED temp-record-flowfield-company (corpus PR 3299)
+NTC Tests::Clear_AfterChangeCompany	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::Duplicate_AfterChangeCompany	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::Filter_OnAShare	ASSUMED temp-record-flowfield-company (corpus PR 3299, corpus PR 3340)
+NTC Tests::GetTable_AfterChangeCompany	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::NestedCondition_TableTypeTemporary	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::NestedCondition_TemporaryVariable	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::PageControl_ListLoadedByShare	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::PageControl_RunModalOfTheRecord	ASSUMED temp-record-flowfield-company (corpus PR 3340)
+NTC Tests::TableTypeTemporary_GetTable	ASSUMED temp-record-flowfield-company (corpus PR 3340)

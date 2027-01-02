@@ -2321,6 +2321,7 @@ impl Session {
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
         self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
         let mut r = rec.borrow_mut();
+        r.clear_temporary_company();
         r.fields = fresh;
         r.row_id = None;
         r.assigned = false;

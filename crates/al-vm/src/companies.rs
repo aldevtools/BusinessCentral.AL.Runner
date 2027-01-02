@@ -9,10 +9,11 @@
 //! `--companies` (`Session::companies`), `cx_for` refuses a dependency app's per-company table in
 //! another declared company (ADR-046 decision 5) unless the database holds no row of it there
 //! (`starts_empty_in`, amendment 4), and the tables `company_unknown` marks (decision 6). Entry
-//! points: `find_company`, `cx_for`, `change_company`.
+//! points: `find_company`, `cx_for`, `flowfield_source_cx` (the source table of a FlowField), `change_company`.
 
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
@@ -134,6 +135,55 @@ impl Session {
     pub(crate) fn cx_for(&self, rec: &Rec, t: &TableDef) -> Result<AccessContext, Signal> {
         let r = rec.borrow();
         self.cx_in(r.company.as_deref(), r.temporary, t)
+    }
+
+    /// The company (as `RecordState::company`) whose rows of `src_t`, the source table, a FlowField of `rec` is calculated from.
+    /// A stored record's own company. A temporary record keeps it apart from `CurrentCompany()`, at its handle of the
+    /// temporary table (`TempId::source_company`).
+    ///
+    /// A probe row of a temporary record (filters, page controls) keeps the record's handle, so it reads the same company.
+    /// A FlowField of the source table that a condition names: [`Self::flowfield_probe_company`].
+    ///
+    /// Not measured, so as for any record: a source table whose rows in that company this runtime does not know (`cx_in`
+    /// refuses it for a stored record), and a company that no longer exists. There a temporary record reads the session's
+    /// company.
+    pub(crate) fn flowfield_source_company(&self, rec: &Rec, src_t: &TableDef) -> Option<String> {
+        let r = rec.borrow();
+        let source = r.temp_id.as_ref().and_then(|id| id.source_company()).filter(|company| {
+            self.cx_in(Some(company), false, src_t).is_ok() && self.company_exists(company).unwrap_or(false)
+        });
+        if let Some(company) = source {
+            assume(Assumption::TempRecordFlowfieldCompany);
+            return Some(company.to_string());
+        }
+        if r.temporary { None } else { r.company.clone() }
+    }
+
+    /// The company of the row that a `CalcFormula` of `rec` evaluates a condition on a FlowField of its source table `src_t`
+    /// on, so the company that inner FlowField reads: the same as [`Self::flowfield_source_company`] gives. A temporary
+    /// record without a source company reads the session's there too, also when its `CurrentCompany()` names another, as
+    /// after `ChangeCompany` on a TableType = Temporary table (assumption temp-record-flowfield-company). A source company
+    /// that cannot be served is not measured for the inner FlowField: the row takes the record's `CurrentCompany()`.
+    pub(crate) fn flowfield_probe_company(&self, rec: &Rec, src_t: &TableDef) -> Option<String> {
+        let served = self.flowfield_source_company(rec, src_t);
+        let r = rec.borrow();
+        if served.is_some() {
+            return served;
+        }
+        if r.temp_id.as_ref().is_some_and(|id| id.source_company().is_some()) {
+            return r.company.clone();
+        }
+        if r.temporary && r.company.is_some() {
+            assume(Assumption::TempRecordFlowfieldCompany);
+        }
+        None
+    }
+
+    /// The access context a FlowField of `rec` reads its source table `src_t` in ([`Self::flowfield_source_company`]).
+    pub(crate) fn flowfield_source_cx(&self, rec: &Rec, src_t: &TableDef) -> Result<AccessContext, Signal> {
+        let company = self.flowfield_source_company(rec, src_t);
+        let of_session = rec.borrow().temporary && company.is_none();
+        self.cx_in(company.as_deref(), of_session, src_t)
     }
 
     /// [`Self::cx_for`] of a record whose own company is `switched` (none: the session's).
@@ -302,6 +352,14 @@ impl Session {
         // temporary record keeps its rows (:25-30).
         let mut r = rec.borrow_mut();
         r.change_company_called = true;
+        // The FlowFields of a temporary record follow, also when its own company stays: a share of another variable's
+        // table took that variable's source company over. A record of a TableType = Temporary table always reads the
+        // session's (assumption temp-record-flowfield-company).
+        if self.engine.object_facts[r.table as usize].table_type != Some(al_ir::TableType::Temporary)
+            && let Some(id) = &mut r.temp_id
+        {
+            id.set_source_company(target.as_deref());
+        }
         if r.company == target {
             return Ok(Value::Boolean(true));
         }

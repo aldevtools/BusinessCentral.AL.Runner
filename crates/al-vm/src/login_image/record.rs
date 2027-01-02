@@ -327,6 +327,9 @@ impl Walker<'_> {
             Some((t, _)) if t.rows_watched() => {
                 return Err(refuse("temporary Record whose rows rest on an assumption"));
             }
+            Some((t, _)) if t.source_company().is_some() => {
+                return Err(refuse("temporary Record whose FlowFields read another company"));
+            }
             Some((t, _)) => Some(self.handle(Holder::TempTable(t.clone()), 1, format!("{path} temporary table"))),
             None => None,
         };
