@@ -9,7 +9,7 @@ use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{CollectedInternal, ErrorInfoBuilt, ErrorInfoState, LibraryValue, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 mod add_action;
@@ -20,6 +20,8 @@ type Out = Result<Value, Signal>;
 type CallstackEntry = (std::rc::Weak<RefCell<LibraryValue>>, Rc<str>);
 
 thread_local! {
+    /// Whether the running test raised an Internal ErrorInfo in a way a pinned test covers, for `read`.
+    static PINNED_RAISE: Cell<bool> = const { Cell::new(false) };
     /// The `Callstack` of a collected error, by the cell of the `ErrorInfo` value that carries it (`set_callstack_of`; `copy_of`
     /// hands it on to the copy). A side table: the state struct of an `ErrorInfo` has no field for it. A `Weak` keeps its cell's
     /// address from being reused while the entry lives; dead entries go at the next insert.
@@ -116,7 +118,7 @@ const fn bit(p: Prop) -> u16 {
 /// Whether a pinned test on every path makes this write, `s` holding the new value and the history before it. They all build an
 /// Internal ErrorInfo in one order (`Build` of corpus:"LT EIP Internal Props" and of corpus:"LT EIP Last Error Object"): a Message or
 /// none, then one of DetailedMessage, DataClassification and Verbosity or none, ErrorType, one of the two enums if none was written, and
-/// Collectible. Each value is another one than a fresh ErrorInfo has. `ErrorInfo.Create`, a value a fresh ErrorInfo has and any other
+/// Collectible. Each value but Collectible's is another one than a fresh ErrorInfo has. `ErrorInfo.Create`, a value a fresh ErrorInfo has and any other
 /// order are pinned on the raised text only, or not at all. A collected one is `unpinned` already (`collect_measured`).
 fn pinned_write(s: &ErrorInfoState, p: Prop) -> bool {
     let only_after = |allowed: u16| s.history & !allowed == 0;
@@ -155,14 +157,19 @@ pub fn note_unpinned_use(v: &Value) {
     note_use(v, false);
 }
 
-/// A read of `p`. After a pinned raise, the pinned tests read the Message of the ErrorInfo. Any other read after it, and a read
-/// of the Message a measured collection gave, runs through assumption `errorinfo-internal-text`, wherever it happens, also in a later test
-/// that kept the ErrorInfo.
+/// A test method starts: it has raised nothing yet.
+pub fn start_test() {
+    PINNED_RAISE.set(false);
+}
+
+/// A read of `p`. Two reads run through assumption `errorinfo-internal-text`: of the Message a measured collection gave, and, in the test
+/// that raised the ErrorInfo in a pinned way, of any other property than its Message (the pinned tests read the Message only). A later test
+/// that kept the ErrorInfo is not marked for the second: main marked the raise, in the test that made it.
 fn read<R>(r: Option<&mut Value>, p: Prop, f: impl FnOnce(&mut ErrorInfoState) -> R) -> Result<R, Signal> {
     let (answer, unpinned) = with_state(r, |s| {
         let unpinned = match p {
             Prop::Message => s.collected_internal.as_ref().is_some_and(|m| m.message == s.message),
-            _ => s.history & bit(Prop::Used) != 0,
+            _ => s.history & bit(Prop::Used) != 0 && PINNED_RAISE.get(),
         };
         (f(s), unpinned)
     })?;
@@ -524,6 +531,9 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
     assume_if(if raised { !pinned } else { raised_only || after });
     note_use(info, raised && pinned);
+    if raised && pinned {
+        PINNED_RAISE.set(true);
+    }
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),

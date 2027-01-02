@@ -16,3 +16,5 @@ EIN Tests::SystemMetadata_Try	PINNED corpus:"LT EIP Internal Props"/DataClassifi
 EIN Tests::VerbosityWarning_Object	PINNED corpus:"LT EIP Last Error Object"/Verbosity_Warning_LastErrorObject
 EIN Tests::VerbosityWarning_Raise	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
 EIN Tests::VerbosityWarning_Try	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Kept::Raised_Message_1_Keep	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Kept::Raised_Title_1_Keep	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath

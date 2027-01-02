@@ -8,6 +8,7 @@
 // Default_*: a property written once with the value a fresh one has; AfterRaise_*: raised, then a property written, then used again;
 // Order_*: built in another way than the pinned tests do; Returned_*: a returned one in other scopes or used twice; Read_*: its other
 // properties;
+// EIN Kept: one kept in a global and read in a later test;
 // the Held_* tests raise or collect one while the scope holds other errors.
 dotnet
 {
@@ -4872,5 +4873,132 @@ codeunit 78662 "EIN Tests"
         EI := S.Build(0, false);
         asserterror Error(EI);
         Check(EI.Title, '');
+    end;
+}
+
+// A test keeps an ErrorInfo in a global (_1_), the next one reads it (_2_): main marks the first one only.
+codeunit 78663 "EIN Kept"
+{
+    Subtype = Test;
+
+    var
+        S: Codeunit "EIN Shapes";
+        Kept: ErrorInfo;
+
+    [Test]
+    procedure Raised_Title_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Build(0, false);
+        asserterror Error(EI);
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Raised_Title_2_Read()
+    begin
+        if Kept.Title <> '' then
+            Error('%1', Kept.Title);
+    end;
+
+    [Test]
+    procedure Raised_Message_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Build(0, false);
+        asserterror Error(EI);
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Raised_Message_2_Read()
+    begin
+        if Kept.Message <> 'm' then
+            Error('%1', Kept.Message);
+    end;
+
+    [Test]
+    procedure Given_Message_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Build(0, true);
+        S.Collect(EI);
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Given_Message_2_Read()
+    begin
+        if Kept.Message <> 'm' then
+            Error('%1', Kept.Message);
+    end;
+
+    [Test]
+    procedure Given_Title_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Build(0, true);
+        S.Collect(EI);
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Given_Title_2_Read()
+    begin
+        if Kept.Title <> '' then
+            Error('%1', Kept.Title);
+    end;
+
+    [Test]
+    procedure Returned_Title_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Collect(S.Build(0, true));
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Returned_Title_2_Read()
+    begin
+        if Kept.Title <> '' then
+            Error('%1', Kept.Title);
+    end;
+
+    [Test]
+    procedure Returned_ErrorType_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Collect(S.Build(0, true));
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Returned_ErrorType_2_Read()
+    begin
+        if Format(Kept.ErrorType) <> 'Internal' then
+            Error('%1', Format(Kept.ErrorType));
+    end;
+
+    [Test]
+    procedure Returned_MessageWritten_1_Keep()
+    var
+        EI: ErrorInfo;
+    begin
+        EI := S.Collect(S.Build(0, true));
+        EI.Message('n');
+        Kept := EI;
+    end;
+
+    [Test]
+    procedure Returned_MessageWritten_2_Read()
+    begin
+        if Kept.Message <> 'n' then
+            Error('%1', Kept.Message);
     end;
 }
