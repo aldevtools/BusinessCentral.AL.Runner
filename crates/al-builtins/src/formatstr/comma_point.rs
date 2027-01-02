@@ -22,7 +22,7 @@ use super::{
 };
 use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use crate::describe::Describe;
-use crate::format::{FormatCtx, WithoutRegion};
+use crate::format::{FormatCtx, WithoutRegion, pad};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -476,6 +476,16 @@ fn has_number_code(stripped: &str) -> bool {
     })
 }
 
+/// Whether a comma string's text longer than a `Format` length is cut to it: a Time, a positive length, a string with a
+/// `<Second dec>` code, in a measured session (corpus PR 2963, FormatCommaElementSecondDecRegion.al). Every other call keeps
+/// its whole text: no cell cuts one. A Date or a DateTime with a length stops at the gate of `format::length`.
+fn cuts(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> bool {
+    matches!(v, Value::Time(_))
+        && length > 0
+        && template.to_ascii_lowercase().contains("<second dec")
+        && second_dec::measured_session(ctx)
+}
+
 /// `Format(v, length, template)` of a string with a `<Comma` element, and of the few strings without one that only the cells
 /// of this module measure; else `None` (the caller answers or refuses it).
 pub(super) fn serve(
@@ -486,7 +496,11 @@ pub(super) fn serve(
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     if template.contains("<Comma") {
-        return Some(with_elements(v, length, template, places, ctx).map(|out| fit_length(v, out, length)));
+        let text = with_elements(v, length, template, places, ctx);
+        return Some(text.map(|out| match cuts(v, length, template, ctx) {
+            true => fit_length(v, out, length),
+            false => pad(out, length),
+        }));
     }
     let k = kind(v)?;
     if template == NUMBER_STRING
@@ -888,6 +902,17 @@ mod tests {
                 let got = show(&time, length, template, &ctx).map(|s| s.trim_end().to_string());
                 assert_eq!(got, Ok(want.into()), "{region:?} {length} {template}");
             }
+        }
+        // A string without a `<Second dec>` code keeps main's padded text at a Length shorter than it: no cell cuts one.
+        for (template, want) in [
+            ("<Minutes,2>:<Seconds,2><Comma,;>", "34:56"),
+            ("<Hours24><Comma,;><Minutes,2>", "1234"),
+        ] {
+            assert_eq!(
+                show(&time, 2, template, &Session(1033, None)),
+                Ok(want.into()),
+                "{template}"
+            );
         }
         // A value the code writes no point for stays unmarked.
         clear_hits();
