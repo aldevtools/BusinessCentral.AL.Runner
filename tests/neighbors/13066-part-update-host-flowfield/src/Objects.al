@@ -971,3 +971,90 @@ page 50161 "NB Host OnOpen"
     end;
 
 }
+
+page 50170 "NB Part N"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+    InsertAllowed = true;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Grp; Rec.Grp) { }
+                field(Qty; Rec.Qty)
+                {
+                    trigger OnValidate()
+                    var
+                        Stock: Record "NB Stock";
+                    begin
+                        Log.Add('validate ' + Rec.Grp);
+                        
+                        CurrPage.Update();
+                    end;
+                }
+            }
+        }
+    }
+
+    procedure Fill()
+    begin
+        Log.Add('Fill');
+        Rec.Reset();
+        Rec.DeleteAll(false);
+        AddRow(10000, 'A', 4);
+        AddRow(20000, 'B', 6);
+        if Rec.FindSet() then;
+    end;
+
+    local procedure AddRow(LineNo: Integer; Grp: Code[10]; Qty: Integer)
+    begin
+        Rec.Init();
+        Rec."Box No." := 'H';
+        Rec."Line No." := LineNo;
+        Rec.Grp := Grp;
+        Rec.Qty := Qty;
+        Rec.Insert(false);
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50171 "NB Host NewRow"
+{
+    PageType = Card;
+    SourceTable = "NB Box";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Total; Rec."Sum") { }
+            }
+            part(Lines; "NB Part N")
+            {
+                SubPageLink = "Box No." = field("No.");
+                
+            }
+            
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('host');
+        CurrPage.Lines.Page.Fill();
+    end;
+
+}

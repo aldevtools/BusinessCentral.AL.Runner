@@ -1,4 +1,4 @@
-# gate: al-vm/src/pages/part_update_host_flowfield.rs, only_host_flowfields_differ
+# gate: al-vm/src/pages/part_update_host_flowfield.rs, host_unchanged_but_flowfields
 FlowField value	cells	zero|nonzero
 host page type	cells	Card
 open mode	cells	OpenEdit

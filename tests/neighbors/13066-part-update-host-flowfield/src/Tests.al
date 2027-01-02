@@ -296,6 +296,19 @@ codeunit 50101 "NB Tests"
         Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
     end;
 
+    [Test]
+    procedure NewRow()
+    var
+        Card: TestPage "NB Host NewRow";
+    begin
+        Setup(5);
+        Card.OpenEdit();
+        Card.Lines.New();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
     local procedure Setup(Qty: Integer)
     var
         Box: Record "NB Box";

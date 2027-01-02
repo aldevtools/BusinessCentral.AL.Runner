@@ -36,3 +36,4 @@ part row position	last	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_LastR
 part row count	1	corpus-pr3356:"PAG RV Tests"/TotalNotZero_OneRow_RowKept
 part row count	3	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_MiddleRowKept
 part row count	2	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+host page type	other	NOT MEASURED listed in the probe header

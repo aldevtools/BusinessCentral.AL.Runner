@@ -1825,8 +1825,13 @@ impl Session {
         };
         let host_read = self.page_xrec_fields(&host);
         // Both are images of the store, so a Blob is compared by its bytes: a host table with a Blob field did not change by that.
+        let prec = self.page_rec(st);
+        let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         let differs = !Self::same_stored_images(&stored, &host_read);
-        let flowfields = self.host_unchanged_but_flowfields(st, (&host, c), &stored, &host_read)?;
+        // A part that stood on its new row is not measured.
+        let flowfields = new_line.is_none()
+            && part_stored
+            && self.host_unchanged_but_flowfields(st, (&host, c), &stored, &host_read)?;
         if differs && flowfields {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateHostFlowfield);
         }
@@ -1836,8 +1841,6 @@ impl Session {
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
             );
         }
-        let prec = self.page_rec(st);
-        let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         // A part that stood on its new row (`part_new_row_update.rs`).
         let start = new_line.or_else(|| {
             (!part_stored).then(|| NewLineStart {
