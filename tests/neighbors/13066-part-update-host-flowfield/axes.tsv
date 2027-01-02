@@ -23,3 +23,4 @@ part row position	rule	first|middle|last
 part row count	rule	1|2|3
 host without a FlowField	no-shape	the gate reads only fields whose values differ
 action after the change	no-shape	a later call; the gate decides at the update
+part InsertAllowed and DeleteAllowed	no-shape	the gate does not read them: they say what the user may do to a part row, not whether the host row changed
