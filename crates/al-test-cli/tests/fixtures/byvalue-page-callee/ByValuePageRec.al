@@ -590,7 +590,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_CardPartLink_OwnLocalProc_FromOnAfterGetRecord.
     [Test]
-    procedure CardPart_OwnLocalProc_Flagged()
+    procedure CardPart_OwnLocalProc_Fresh()
     var
         Head: Record "BVPG Head";
         HeadCard: TestPage "BVPG Head Card";
@@ -605,7 +605,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_ListPartLink_PageFieldOnValidate_OwnLocalProc.
     [Test]
-    procedure ListPart_FieldOnValidate_OwnLocalProc_Flagged()
+    procedure ListPart_FieldOnValidate_OwnLocalProc_Fresh()
     var
         Head: Record "BVPG Head";
         Row: Record "BVPG Row";
@@ -639,7 +639,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_PageRec_Group0_OwnLocalProc: a declared secondary key and a group 0 filter.
     [Test]
-    procedure List_SecondaryKeyGroup0_OwnLocalProc_Flagged()
+    procedure List_SecondaryKeyGroup0_OwnLocalProc_Fresh()
     var
         Row: Record "BVPG Row";
         List: TestPage "BVPG Row List";
@@ -656,7 +656,7 @@ codeunit 50494 "BVPG Tests"
     // ByValue_PageTrigger_RowProcRow_Group2_StoredRow, ByValue_PageTrigger_ProcNoReceiver_Group2 and (main's answer)
     // ByValue_PageTrigger_Codeunit_Group2.
     [Test]
-    procedure Worksheet_RowProcRow_Group2_Flagged()
+    procedure Worksheet_RowProcRow_Group2_Fresh()
     var
         Jnl: TestPage "BVPG Journal";
     begin
@@ -670,7 +670,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_PageTrigger_RowProcRow_Group2_NewLineSetValue.
     [Test]
-    procedure Worksheet_RowProcRow_NewLine_Flagged()
+    procedure Worksheet_RowProcRow_NewLine_Fresh()
     var
         Jnl: TestPage "BVPG Journal";
     begin
@@ -684,7 +684,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_PageAction_RowProcRow_Group2.
     [Test]
-    procedure Worksheet_Action_RowProcRow_Flagged()
+    procedure Worksheet_Action_RowProcRow_Fresh()
     var
         Jnl: TestPage "BVPG Journal";
     begin
@@ -697,7 +697,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_PageTrigger_RowProcRowTwoParams_Group2.
     [Test]
-    procedure Worksheet_RowProcRowIntParam_Flagged()
+    procedure Worksheet_RowProcRowIntParam_Fresh()
     var
         Jnl: TestPage "BVPG Journal Int Param";
     begin
@@ -709,7 +709,7 @@ codeunit 50494 "BVPG Tests"
 
     // ByValue_PageTrigger_RowProcRow_Group2_SecondKeyField.
     [Test]
-    procedure Worksheet_RowProcRowSecondKeyField_Flagged()
+    procedure Worksheet_RowProcRowSecondKeyField_Fresh()
     var
         Jnl: TestPage "BVPG Journal Line Filter";
     begin

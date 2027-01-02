@@ -1,8 +1,7 @@
 //! A page's `Rec` handed by value from the page's own code (al-runner issue 8596, shapes 1 and 3), and a temporary record with
 //! an ad hoc key handed by value to a parameter that is not temporary (al-runner issue 9662). The copy has the view of a fresh
-//! record in the shapes corpus PR 1691 (record/filters/ByValuePageProcedureView.al, open) measures, flagged by
-//! `by-value-page-rec` and `by-value-temporary-adhoc-key`. The shapes it does not measure keep main's answer. The AL is the
-//! neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
+//! record in the shapes corpus:"REC BVPage Tests" measures; the ad hoc key is flagged by `by-value-temporary-adhoc-key`. The
+//! shapes it does not measure keep main's answer. The AL is the neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
 //! SingleInstance log.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
@@ -13,15 +12,15 @@ const SRC: &str = include_str!("../fixtures/byvalue-page-callee/ByValuePageRec.a
 fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes() {
     let o = run(SRC, "BVPG Tests");
     let want = [
-        ("CardPart_OwnLocalProc_Flagged", PASS, true),
-        ("ListPart_FieldOnValidate_OwnLocalProc_Flagged", PASS, true),
-        ("CardPart_ViaPageProc_FactboxShape", PASS, true),
-        ("List_SecondaryKeyGroup0_OwnLocalProc_Flagged", PASS, true),
-        ("Worksheet_RowProcRow_Group2_Flagged", PASS, true),
-        ("Worksheet_RowProcRow_NewLine_Flagged", PASS, true),
-        ("Worksheet_Action_RowProcRow_Flagged", PASS, true),
-        ("Worksheet_RowProcRowIntParam_Flagged", PASS, true),
-        ("Worksheet_RowProcRowSecondKeyField_Flagged", PASS, true),
+        ("CardPart_OwnLocalProc_Fresh", PASS, false),
+        ("ListPart_FieldOnValidate_OwnLocalProc_Fresh", PASS, false),
+        ("CardPart_ViaPageProc_FactboxShape", PASS, false),
+        ("List_SecondaryKeyGroup0_OwnLocalProc_Fresh", PASS, false),
+        ("Worksheet_RowProcRow_Group2_Fresh", PASS, false),
+        ("Worksheet_RowProcRow_NewLine_Fresh", PASS, false),
+        ("Worksheet_Action_RowProcRow_Fresh", PASS, false),
+        ("Worksheet_RowProcRowIntParam_Fresh", PASS, false),
+        ("Worksheet_RowProcRowSecondKeyField_Fresh", PASS, false),
     ];
     check(&o, &want);
 }

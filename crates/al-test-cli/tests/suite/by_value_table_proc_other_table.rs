@@ -1,6 +1,6 @@
 //! A record handed by value to a procedure of another table, `Buffer.Proc(Entry)` (al-runner issue 8385): the copy has the
-//! view of a fresh record, flagged by `by-value-table-proc-other-table` (corpus PR 1451,
-//! record/filters/ByValueTableProcedureView.al). The callers the probe did not measure keep the refusal.
+//! view of a fresh record from the callers corpus:"BVT By Value Table Proc Tests" measures. The others are flagged by the
+//! assumption that measures them, or refused.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
@@ -25,6 +25,21 @@ table 50170 "BO Entry"
         key(PK; "Entry No.") { Clustered = true; }
         key(ByItem; "Item Code", "Location Code") { SumIndexFields = Quantity; }
     }
+
+    procedure OwnToTry(): Boolean
+    var
+        Entry: Record "BO Entry";
+    begin
+        Entry.SetRange("Item Code", 'ITEM-A');
+        exit(TryOwn(Entry));
+    end;
+
+    [TryFunction]
+    local procedure TryOwn(E: Record "BO Entry")
+    begin
+        if E.GetFilters() <> '' then
+            Error('filters');
+    end;
 
     procedure ViaBuffer(): Text
     var
@@ -61,6 +76,13 @@ table 50171 "BO Buffer"
         Entry.SetRange("Item Code", 'ITEM-A');
         exit(Describe(Entry));
     end;
+
+    [TryFunction]
+    procedure TryDescribe(E: Record "BO Entry")
+    begin
+        if E.GetFilters() <> '' then
+            Error('filters');
+    end;
 }
 
 table 50172 "BO Holder"
@@ -90,6 +112,16 @@ table 50172 "BO Holder"
         Entry.SetCurrentKey("Item Code", "Location Code");
         Entry.SetRange("Item Code", 'ITEM-A');
         Entry.FindFirst();
+        exit(Buffer.Describe(Entry));
+    end;
+
+    [Obsolete('A caller with an attribute.', '1.0')]
+    procedure FromObsolete(): Text
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Entry.SetRange("Item Code", 'ITEM-A');
         exit(Buffer.Describe(Entry));
     end;
 }
@@ -163,7 +195,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure Reporter_FromCodeunit_Flagged()
+    procedure Reporter_FromCodeunit_Fresh()
     var
         Buffer: Record "BO Buffer";
         Availability: Codeunit "BO Availability";
@@ -173,7 +205,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure RichView_FromTestCodeunit_Flagged()
+    procedure RichView_FromTestCodeunit_Fresh()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -191,7 +223,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure SecondaryKey_NoFilter_Flagged()
+    procedure SecondaryKey_NoFilter_Fresh()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -202,7 +234,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure NormalTable_TemporaryVariable_Flagged()
+    procedure NormalTable_TemporaryVariable_Fresh()
     var
         Entry: Record "BO Entry";
         Holder: Record "BO Holder" temporary;
@@ -213,7 +245,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FromOtherTableProcedure_Flagged()
+    procedure FromOtherTableProcedure_Fresh()
     var
         Holder: Record "BO Holder";
     begin
@@ -222,7 +254,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FromOtherTableTrigger_Flagged()
+    procedure FromOtherTableTrigger_Fresh()
     var
         Holder: Record "BO Holder";
     begin
@@ -244,7 +276,7 @@ codeunit 50175 "BO Test"
     end;
 
     [Test]
-    procedure FlowFieldFilter_Flagged()
+    procedure FlowFieldFilter_Fresh()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -255,10 +287,9 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
-    // No cell has a level, no filter and a declared key: the copy keeps main's view, the declared key included (its
-    // ReadIsolation is Default).
+    // Measured by corpus PR 3293 (ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter), not pinned yet: the primary key.
     [Test]
-    procedure ReadIsolation_SecondaryKey_NoFilter_KeepsMain()
+    procedure ReadIsolation_SecondaryKey_NoFilter_Flagged()
     var
         Entry: Record "BO Entry";
         Buffer: Record "BO Buffer";
@@ -266,7 +297,66 @@ codeunit 50175 "BO Test"
         Seed();
         Entry.SetCurrentKey("Item Code", "Location Code");
         Entry.ReadIsolation := IsolationLevel::ReadCommitted;
-        Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
+        Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
+    end;
+
+    // No cell has a level on a descending primary key: refused as before.
+    [Test]
+    procedure ReadIsolation_PrimaryKeyDescending_Refused()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.Ascending(false);
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Expect(Buffer.Describe(Entry), '');
+    end;
+
+    // No cell has a SetLoadFields, or the default level, on a descending secondary key: refused as before.
+    [Test]
+    procedure SetLoadFields_SecondaryKeyDescending_Refused()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.Ascending(false);
+        Entry.SetLoadFields(Quantity);
+        Entry.FindFirst();
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Expect(Buffer.Describe(Entry), '');
+    end;
+
+    // No cell changes the row after its read: main's view, the caller's key.
+    [Test]
+    procedure SetLoadFields_SecondaryKey_InitAfterRead_KeepsMain()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.SetLoadFields(Quantity);
+        Entry.FindFirst();
+        Entry.Init();
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Expect(Buffer.Describe(Entry), 'id=1 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
+    end;
+
+    [Test]
+    procedure SetLoadFields_SecondaryKey_AssignedUnloadedField_KeepsMain()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.SetLoadFields("Item Code");
+        Entry.FindFirst();
+        Entry.Quantity := 7;
+        Expect(Buffer.Describe(Entry), 'id=1 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
     end;
 
     // Served: cells `TableRecCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
@@ -351,23 +441,89 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), '');
     end;
 }
+
+codeunit 50176 "BO N1"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CalleeTryFunction_Flagged()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Entry.SetRange("Item Code", 'ITEM-A');
+        Buffer.TryDescribe(Entry);
+    end;
+}
+
+codeunit 50177 "BO N2"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ThirdTableProcedureWithAttribute_Flagged()
+    var
+        Holder: Record "BO Holder";
+    begin
+        Holder.FromObsolete();
+    end;
+}
+
+codeunit 50178 "BO N3"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadIsolationWithFilter_Flagged()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.SetRange("Item Code", 'ITEM-A');
+        Buffer.Describe(Entry);
+    end;
+}
+
+codeunit 50179 "BO N4"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure OwnTableCalleeTryFunction_Flagged()
+    var
+        Entry: Record "BO Entry";
+    begin
+        Entry.OwnToTry();
+    end;
+}
 "##;
 
 #[test]
 fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
     let o = run(OTHER_TABLE, "BO Test");
     let want = [
-        ("Reporter_FromCodeunit_Flagged", PASS, true),
-        ("RichView_FromTestCodeunit_Flagged", PASS, true),
+        ("Reporter_FromCodeunit_Fresh", PASS, false),
+        ("RichView_FromTestCodeunit_Fresh", PASS, false),
         // Main kept the declared secondary key here (no filter, plain view); BC gives the primary key
-        // (ByValueTableProcedureView.al:528-544).
-        ("SecondaryKey_NoFilter_Flagged", PASS, true),
-        ("NormalTable_TemporaryVariable_Flagged", PASS, true),
-        ("FromOtherTableProcedure_Flagged", PASS, true),
-        ("FromOtherTableTrigger_Flagged", PASS, true),
+        // (corpus:"BVT By Value Table Proc Tests"/ByValueTableProc_OtherTable_SecondaryKey_NoFilter).
+        ("SecondaryKey_NoFilter_Fresh", PASS, false),
+        ("NormalTable_TemporaryVariable_Fresh", PASS, false),
+        ("FromOtherTableProcedure_Fresh", PASS, false),
+        ("FromOtherTableTrigger_Fresh", PASS, false),
         ("NoFilter_KeepsMain", PASS, false),
-        ("FlowFieldFilter_Flagged", PASS, true),
-        ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
+        ("FlowFieldFilter_Fresh", PASS, false),
+        ("ReadIsolation_SecondaryKey_NoFilter_Flagged", PASS, true),
+        ("ReadIsolation_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
+        ("SetLoadFields_SecondaryKeyDescending_Refused", VIEW_REFUSED, false),
+        ("SetLoadFields_SecondaryKey_InitAfterRead_KeepsMain", PASS, false),
+        (
+            "SetLoadFields_SecondaryKey_AssignedUnloadedField_KeepsMain",
+            PASS,
+            false,
+        ),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
@@ -379,4 +535,19 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("FieldDescending_Refused", VIEW_REFUSED, false),
     ];
     check(&o, &want);
+}
+
+/// Shapes beside the pinned cells that corpus PR 2875 measures: the pinned view, flagged
+/// (assumption `by-value-beside-pinned-cells`).
+#[test]
+fn a_by_value_record_in_a_shape_beside_the_pinned_cells_is_flagged() {
+    let neighbors = [
+        ("BO N1", "CalleeTryFunction_Flagged"),
+        ("BO N2", "ThirdTableProcedureWithAttribute_Flagged"),
+        ("BO N3", "ReadIsolationWithFilter_Flagged"),
+        ("BO N4", "OwnTableCalleeTryFunction_Flagged"),
+    ];
+    for (codeunit, test) in neighbors {
+        check(&run(OTHER_TABLE, codeunit), &[(test, PASS, true)]);
+    }
 }
