@@ -2,7 +2,7 @@
 //! part page. Entry: `sourceless_part_hides_caption` (by `part_caption`, `part_caption.rs`).
 //!
 //! Evidence (assumption `sourceless-part-caption` until it is pinned), the same on BC 28.5 and 29.0: probe
-//! testpage/parts/SourcelessPartCaption.al, "TP SPC Tests" (corpus branch sourceless-part-caption, no pull request yet).
+//! testpage/parts/SourcelessPartCaption.al, "TP SPC Tests" (corpus PR 3350).
 //! The part shows its declared caption (its Caption, else its CaptionML's ENU text, else its name; the Caption of a page
 //! extension before these) whatever the host is, however it opened and whatever was called before the read (`<host>_<route>_PartCaption_IsDeclared`, `Card*_After*_PartCaption_IsDeclared`):
 //! - a `CurrPage.Caption` the part sets is never shown, in OnInit, OnOpenPage, OnAfterGetRecord, OnAfterGetCurrRecord, an
