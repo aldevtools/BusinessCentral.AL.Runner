@@ -224,8 +224,9 @@ fn install_code_that_reads_storage_after_a_login() {
     assert_eq!(run(""), Outcome::Pass, "install code that reads no key");
 }
 
-/// A subscriber of Microsoft's, which the walk of the login code leaves out, writes a row at each odd login and deletes
-/// it at each even one. The logins at a point are two, so only what the first of them left differs.
+/// A subscriber of Microsoft's, which the walk of the login code leaves out, writes a row at each even login and deletes
+/// it at each odd one. The logins at a point are two, so the test session's login is odd with and without them: it leaves
+/// no row either way, and without them it writes nothing. Only the logins of a point differ.
 #[test]
 fn a_table_that_differs_only_between_the_logins_of_a_point() {
     let microsoft = "table 60940 Ms { fields { field(1; K; Code[10]) { } } }
@@ -233,13 +234,13 @@ fn a_table_that_differs_only_between_the_logins_of_a_point() {
             [IntegrationEvent(false, false)] local procedure OnGo(Odd: Boolean) begin end; }
         codeunit 60942 \"Ms Hears\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Ms Raise\", 'OnGo', '', false, false)]
             local procedure G(Odd: Boolean) var M: Record Ms; begin
-                if Odd then begin M.K := 'ODD'; if M.Insert() then; end else if M.Get('ODD') then M.Delete(); end; }";
+                if not Odd then begin M.K := 'EVEN'; if M.Insert() then; end else if M.Get('EVEN') then M.Delete(); end; }";
     let more = "codeunit 60943 Tells { trigger OnRun() var M: Codeunit \"Ms Raise\"; T: Text; begin
         IsolatedStorage.Get('Stage', T); M.Go(T in ['1', '3', '5', '7', '9']); end; }";
     let login = format!("{} Codeunit.Run(Codeunit::Tells);", from_the_50th(""));
     let test = format!(
         "Subtype = Test; [Test] procedure A1() var M: Record Ms; T: Text; N: Integer;
-            begin {NO_READ} if M.Get('ODD') then; end;"
+            begin {NO_READ} if M.Get('EVEN') then; end;"
     );
     let rt = run_beside(microsoft, more, "", &login, &test, &RunOptions::default());
     let got = &rt.results()[0].outcome;
