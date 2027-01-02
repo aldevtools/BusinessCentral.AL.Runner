@@ -431,6 +431,7 @@ impl Session {
             return unsupported("a request page without a handler");
         };
         self.check_section_variables(&st)?;
+        self.source_page_reaches_handler(&st);
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
@@ -489,10 +490,12 @@ impl Session {
     /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
     /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
-    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused. Close triggers of an extension run only
+    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused, but for the pages with a source table
+    /// `source_page_left_open_measured` names. Close triggers of an extension run only
     /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
     /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
-    /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
+    /// OnQueryClosePage that answers false runs the report where `left_open_veto` holds (`request_query_close.rs`), else refused.
+    /// On a page with a source table nothing the handler set is written at this close (`request_source_table.rs`).
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| {
@@ -508,7 +511,8 @@ impl Session {
         if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_left_open_measured(st) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty() {
@@ -517,7 +521,7 @@ impl Session {
         if !st.borrow().errors.is_empty() {
             return refuse("a refused entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -528,9 +532,16 @@ impl Session {
         }
         // Closed as the Cancel action closes it: no SaveValues store.
         st.borrow_mut().close.handler_left_it_open();
+        if source {
+            // What the handler set stays in Rec and is not written (`source_page_left_open_measured`).
+            st.borrow_mut().dirty = false;
+        }
         let closed = self.close_with(st, "Cancel", false, true);
         if closed.is_ok() && self.left_open_query_error(st) {
             return Ok(());
+        }
+        if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
+            return refuse("a close trigger that raises, on a request page with a source table");
         }
         if ext_closes && st.borrow().close.error() {
             return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");
@@ -547,7 +558,8 @@ impl Session {
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
     /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
     /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer of those triggers,
-    /// and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run on a page
+    /// and the page events are not pinned and are refused; of the pages with a source table only the shape
+    /// `source_page_row_error_measured` names runs. Close triggers of an extension, and their errors, run on a page
     /// `platform_closes_ext_triggers` names; an error of a close trigger on a page without them is served where
     /// `request_close_error_measured` holds (both assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
     /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the
@@ -563,7 +575,8 @@ impl Session {
         if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_row_error_measured(st, err) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() {
@@ -591,7 +604,7 @@ impl Session {
         if !refused_entry_left {
             return refuse("a refused or unsaved entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -620,13 +633,15 @@ impl Session {
             };
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
-            Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
+            Ok(Some(false)) if source || self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
             // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
-            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
-                assume(Assumption::RpextRequestPageSteps);
+            Err(Signal::Error(e)) if (source || errors_measured) && raised_by_error(&e.code) => {
+                if !source {
+                    assume(Assumption::RpextRequestPageSteps);
+                }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 return match self.ui_message(e.message) {
                     Ok(()) | Err(Signal::Error(_)) => Ok(()),
