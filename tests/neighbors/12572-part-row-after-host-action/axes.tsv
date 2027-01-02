@@ -3,7 +3,7 @@ client row at the action	cells	2|3|10|20
 host action before the set	rule
 Rec left on at the set	rule
 Update calls of the set	cells	one false|none|one true|two
-host Update in the action	cells	alone, save or not|twice|with a fill|with an Update of the part|with the row removed|then an error
+host Update in the action	cells	alone, save or not|twice|with a fill|with an Update of the part|with the row removed, no Update of the part, Rec on the first row
 set without an action	cells	first set|later set, Rec on the first row|later set, Rec below, one false|later set, other Update calls
 rows down to the kept row after the action	cells	unchanged
 part Update calls in the action	cells	none|one false|two false|one true|two with a true, Rec on the kept row

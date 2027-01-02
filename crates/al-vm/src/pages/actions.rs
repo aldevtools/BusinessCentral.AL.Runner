@@ -847,7 +847,7 @@ impl Session {
             Ok(v) => self.settle_rows_after_action(st, view_before).map(|()| v),
             e => e,
         };
-        Self::end_part_rows_at_action(st);
+        let r = Self::end_part_rows_at_action(st, r);
         let r = self.journal_part_after_action_refresh(st, r);
         let held = {
             let mut s = st.borrow_mut();

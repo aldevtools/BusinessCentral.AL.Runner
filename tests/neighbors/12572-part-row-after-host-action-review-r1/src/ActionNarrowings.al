@@ -225,6 +225,17 @@ page 50111 "NRA Card"
                                 CurrPage.Update(false);
                                 Error('stop');
                             end;
+                        'HostUpdateTrueThenRefill':
+                            begin
+                                CurrPage.Update(true);
+                                CurrPage.Lines.Page.Build(7);
+                            end;
+                        'RemoveThenHostUpdate':
+                            begin
+                                CurrPage.Lines.Page.Remove(2);
+                                CurrPage.Lines.Page.AskUpdates();
+                                CurrPage.Update(false);
+                            end;
                         'Refill':
                             CurrPage.Lines.Page.Build(7);
                         'RemoveFirst':
@@ -252,6 +263,77 @@ codeunit 50112 T
 
     var
         Log: Codeunit "NRA Log";
+
+    // A host Update beside an Update of the part, with Rec left on another row, and with more than twenty rows.
+    [Test]
+    procedure UpdateTrueThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 3, 2, 'T', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure HostUpdateThenUpdateTrue()
+    begin
+        Act(3, 2, 'HostUpdateThenRefill', 3, 2, 'T', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure TwoUpdatesThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 3, 2, 'TF', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure UpdateTrueOnFirstThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 3, 1, 'T', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure UpdateFalseOnFirstThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 3, 1, 'F', 'R2;A;B;b;R2;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure HostUpdateTrueThenRefillOnFirst()
+    begin
+        Act(3, 2, 'HostUpdateTrueThenRefill', 3, 1, '', 'R2;A;B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    [Test]
+    procedure TwentyFiveRowsThenHostUpdate()
+    begin
+        Act(25, 3, 'RefillThenHostUpdate', 25, 3, '',
+            'R3;A;B;b;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R22;R3;R2;R1;|R3;');
+    end;
+
+    [Test]
+    procedure TwentyFiveRowsUpdateTrueThenHostUpdate()
+    begin
+        Act(25, 3, 'RefillThenHostUpdate', 25, 3, 'T',
+            'R3;A;B;b;R3;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R22;R3;R2;R1;|R3;');
+    end;
+
+    [Test]
+    procedure TwentyFiveRowsOnFirstUpdateFalse()
+    begin
+        Act(25, 3, 'Refill', 25, 1, 'F',
+            'R3;A;B;b;R3;R3;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R22;R3;R2;R1;|R3;');
+    end;
+
+    // The client's row gone beside a host Update: read from row one, with Rec left there and no Update of the part.
+    [Test]
+    procedure OneRowLeftThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 1, 1, '', 'R2;A;B;b;R1;|');
+    end;
+
+    [Test]
+    procedure NoRowLeftThenHostUpdate()
+    begin
+        Act(3, 2, 'RefillThenHostUpdate', 0, 1, '', 'R2;A;B;b;|');
+    end;
 
     // A host CurrPage.Update in the action changes nothing in the reads of the part.
     [Test]
@@ -296,14 +378,6 @@ codeunit 50112 T
     procedure PartUpdateThenHostUpdate()
     begin
         Act(3, 2, 'PartUpdateThenHostUpdate', 3, 2, 'F', 'R2;A;R2;R2;R3;R2;R1;|R2;');
-    end;
-
-    [Test]
-    procedure HostUpdateThenError()
-    begin
-        asserterror Act(3, 2, 'HostUpdateThenError', 3, 2, '', '');
-        if GetLastErrorText() <> 'stop' then
-            Error('GOT<%1>', GetLastErrorText());
     end;
 
     [Test]
@@ -469,6 +543,27 @@ codeunit 50112 T
     procedure NextAfterActionThenOneRowLeft()
     begin
         Set(true, 'SecondThenNext', 1, 1, 'F', 'B;b;R1;|');
+    end;
+
+    // Issue 13038: Business Central gives the error, and reads the part again at the test's next step on the page.
+    [Test]
+    procedure HostUpdateThenError_Refused()
+    begin
+        asserterror Act(3, 2, 'HostUpdateThenError', 3, 2, '', '');
+    end;
+
+    // The answer given before. Issue 13038: Business Central reads the first row once more, R2;A;R1;R1;R3;R1;|, for an Update of
+    // the part, and also for Rec left below the first row, where the host Update is refused.
+    [Test]
+    procedure RowRemovedUpdateThenHostUpdate()
+    begin
+        Act(3, 2, 'RemoveThenHostUpdate', 3, 1, 'F', 'R2;A;R1;R3;R1;|');
+    end;
+
+    [Test]
+    procedure RowRemovedOnLastThenHostUpdate_Refused()
+    begin
+        Act(3, 2, 'RemoveThenHostUpdate', 3, 3, '', '');
     end;
 
     /// The client stands on row Row of a part of Rows rows; then an action of this body, whose fill is the one planned.

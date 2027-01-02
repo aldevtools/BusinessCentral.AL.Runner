@@ -138,8 +138,9 @@ impl Session {
     }
 
     /// What the cells have for `part`, which stood as `kept` says before the action that returned now. A `CurrPage.Update` of
-    /// the host in the action changes none of it: alone, twice, before or after the part was filled, after the part's own
-    /// Update, or with the row removed (corpus PR 3317, codeunit "PAG HA Update Tests").
+    /// the host in the action, with or without saving, changes none of it: alone, twice, before or after the part was filled or
+    /// its `Rec` moved, before or after the part's own Updates, or with the row removed (corpus PR 3317, codeunit "PAG HA
+    /// Update Tests").
     fn part_after_action(&mut self, host: &St, part: &St, kept: &RowAtHostAction) -> Result<AfterAction, Signal> {
         let rec = self.page_rec(part);
         // A filter or another order the action's code set on the part is not taken over by BC's client; not modelled.
@@ -148,8 +149,16 @@ impl Session {
         }
         let keys = self.row_keys(&rec)?;
         let holds = |key: &[Value]| keys.iter().any(|k| Self::same_key(k, key));
+        let stands = self.row_key(&rec)?;
         if !holds(&kept.row) {
-            return Ok(AfterAction::RowGone);
+            // With an Update of the part or `Rec` left below the first row, BC reads that row once more (`RowRemovedOnLast`,
+            // `RowRemovedThenUpdateFalse`), al-runner issue 13038.
+            let on_first = keys.first().is_none_or(|first| Self::same_key(first, &stands));
+            return Ok(if on_first && kept.asks.is_empty() {
+                AfterAction::RowGone
+            } else {
+                AfterAction::NotMeasured
+            });
         }
         // In the cells that keep the row, the rows down to it stay as they were.
         let row_in_place = keys.get(kept.above.len()).is_some_and(|k| Self::same_key(k, &kept.row))
@@ -161,8 +170,7 @@ impl Session {
         // modelled. As many as before, or few again, are read as ever (`OnRowThreeOfTwentyFive_..`,
         // `TwentyFiveRowsFilledAgain`, `TwentyFiveRowsBecomeThree`).
         let second_go = exceeds_a_load(keys.len()) && keys.len() != kept.rows;
-        let stands = self.row_key(&rec)?;
-        if !row_in_place || !holds(&stands) || second_go {
+        if !row_in_place|| !holds(&stands) || second_go {
             return Ok(AfterAction::NotMeasured);
         }
         let moved = !Self::same_key(&stands, &kept.row);
@@ -202,10 +210,14 @@ impl Session {
         Ok(true)
     }
 
-    /// The action is over, also by an error: no later read starts from the row kept.
-    pub(super) fn end_part_rows_at_action(host: &St) {
-        if let Some((_, part)) = Self::only_part(host) {
-            part.borrow_mut().row_at_host_action = None;
+    /// The action is over with the result `r`: no later read starts from the row kept. After an action that failed BC reads the
+    /// part again at the test's next step on the page (`ErrorThenNext`, al-runner issue 13038); not modelled, so the host's
+    /// Update stays refused in such an action.
+    pub(super) fn end_part_rows_at_action<T>(host: &St, r: Result<T, Signal>) -> Result<T, Signal> {
+        let kept = Self::only_part(host).and_then(|(_, part)| part.borrow_mut().row_at_host_action.take());
+        match r {
+            Err(Signal::Error(_)) if kept.is_some_and(|k| k.host_updated) => Self::update_in_action_refused(),
+            r => r,
         }
     }
 

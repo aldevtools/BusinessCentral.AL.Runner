@@ -2,7 +2,6 @@
 T::FirstAfterActionThenSet	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::FirstRowRemoved	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::HostUpdateAlone	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
-T::HostUpdateThenError	ASSUMED part-reread-after-host-variable-rebuild,ran-after-refused-step (corpus PR 3317)
 T::HostUpdateThenRefill	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::HostUpdateThenRemove	ASSUMED part-reread-after-host-variable-rebuild,ran-after-refused-step (corpus PR 3317)
 T::HostUpdateTwice	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)

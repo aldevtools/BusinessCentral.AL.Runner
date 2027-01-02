@@ -14,13 +14,14 @@ fn unmeasured_shapes_keep_the_previous_answer() {
 }
 
 /// Each body of the action and each set by itself: Business Central's reads, or the answer kept for issue 13038. Of the host
-/// Updates in an action only the one after a filter on the part is still refused.
+/// Updates in an action three are still refused: after a filter on the part, in an action that fails, and with the client's row
+/// gone and `Rec` left below the first row.
 #[test]
 fn the_part_reads_from_its_row_after_each_action() {
     let results = run_with_deps(&[], include_str!("../fixtures/12572-part-row/ActionNarrowings.al"));
     let (refused, served): (Vec<_>, Vec<_>) = results.into_iter().partition(|(name, _)| name.ends_with("_Refused"));
     all_pass(served);
-    assert_eq!(refused.len(), 1);
+    assert_eq!(refused.len(), 3);
     for (name, outcome) in refused {
         assert!(
             matches!(&outcome, Outcome::NotRun(r) if r.contains("CurrPage.Update in a host action while a part stands")),
