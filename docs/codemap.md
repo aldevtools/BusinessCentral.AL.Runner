@@ -122,6 +122,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Blob field streams. Entry: `BlobBuf`.
+- `blob_copies.rs`: Which Blob buffer fields a copy keeps. Entry: `copy_blob`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: .NET Blob position. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.

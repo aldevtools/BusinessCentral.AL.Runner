@@ -2583,8 +2583,7 @@ impl Session {
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
             entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
-            let argument =
-                blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
+            let argument = blob_transfer::Argument::of(&a, measured_call, by_var, &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
                 // A temporary record handed to a Variant parameter keeps its table: the callee counts the
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
@@ -2633,9 +2632,7 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc
-                        .borrow()
-                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
+                    let mut st = self.unmeasured_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

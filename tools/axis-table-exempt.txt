@@ -63,7 +63,6 @@
 9890-element-of-returned-array-review-r10
 9960-report-view-filter-group
 batch-autosplitkey
-blob-compare-moves
 blob-compare-routes
 blob-compare-states
 blob-copy-without-calcfields

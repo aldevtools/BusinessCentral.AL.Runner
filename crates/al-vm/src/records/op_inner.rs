@@ -1753,7 +1753,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    self.write_validated(rec, pos, v);
+                    self.write_validated_moved(rec, pos, v)?;
                 }
                 let (xrec, nest) =
                     self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);
