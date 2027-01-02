@@ -1,0 +1,13 @@
+# key	entry
+NB92 Tests::BoundManualSubscriberOneChar	ASSUMED one-char-field-validate-events (corpus PR 3298)
+NB92 Tests::CodeValidateNoValueOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Tests::CodeValidateValueOneChar	ASSUMED one-char-field-validate-events (corpus PR 3298)
+NB92 Tests::ExtensionFieldOfAnotherAppsTableOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Tests::FieldRefValidateNoValueOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Tests::FieldRefValidateValueOneChar	ASSUMED one-char-field-validate-events (corpus PR 3298)
+NB92 Tests::TemporaryRecordOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Tests::TestPageSetValueOneCharLongControlName	ASSUMED one-char-field-validate-events (corpus PR 3298)
+NB92 Shape Tests::TypesAndNameCharactersOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Shape Tests::LookupFlowFieldOneChar	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Shape Tests::FilledKeyFieldOfOneCharacterOnANewPageRow	ASSUMED one-char-field-validate-events (corpus PR 3308)
+NB92 Shape Tests::WholeSumFlowFieldOneChar	ASSUMED flowfield-sum-validate-rules,one-char-field-validate-events (corpus PR 3308)

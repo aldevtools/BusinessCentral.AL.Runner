@@ -1,0 +1,12 @@
+# axis	kind	values
+# gate: al-vm/src/records.rs, listened
+field name length	cells	1
+event	cells	OnBeforeValidateEvent|OnAfterValidateEvent
+field type	rule
+field declared in	rule
+name character	rule
+route	rule
+subscriber parameters	rule
+subscriber instance	rule
+record	rule
+field class	rule
