@@ -21,7 +21,7 @@ codeunit 91601 C
             Eval('RCT Key: A1," "') + '|' + Eval('RCT Key: A1,x,y') + '|' + Eval('RCT Key: ABCDEFGHIJKLMNOPQRSTU,Hello') + '|' +
             Eval('RCT Key: A1;Hello'));
     end;
-    procedure QuoteAfterBlank(): Text begin exit(Eval('RCT Key: A1, "x"')); end;
+    procedure QuoteAfterTab(): Text begin exit(Eval('RCT Key: A1,	"x"')); end;
 }
 "#;
 
@@ -50,9 +50,9 @@ fn a_code_and_text_key_reads_as_pinned() {
 }
 
 #[test]
-fn a_part_that_starts_with_a_quote_after_blanks_is_refused() {
+fn a_part_that_starts_with_a_quote_after_a_tab_is_refused() {
     assert!(matches!(
-        al_testkit::run_in(SRC, "C", "QuoteAfterBlank"),
+        al_testkit::run_in(SRC, "C", "QuoteAfterTab"),
         Err(al_builtins::native::Signal::Unsupported(_))
     ));
 }

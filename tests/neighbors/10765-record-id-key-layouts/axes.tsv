@@ -1,0 +1,14 @@
+# gate: al-vm/src/recordid_key_values.rs, measured_key_text (ASSUMED_KEYS, BLANKS) and measured_key_value
+new key layout	cells	Integer-Text|Text-Integer|Code-Code-Code|Enum-Code-Integer|Option-Code-Integer|Integer-Integer-Integer|Guid-Integer|Option-Integer|Enum-Integer|Code-Code-Code-Integer|Text-Text|Integer-Date|Integer-Integer-Text
+type of a value with blanks	cells	Code|Text|Integer|BigInteger|Decimal|Option|Enum|Boolean|Date|Time|DateTime|Guid
+place of the value with blanks	rule
+place of the blanks	cells	before the value|after the value|before the quotes|after the quotes|inside the quotes|alone, for a value|alone, for the whole key text of a one-field key
+number of blanks	rule	1|2|10
+blank character	cells	space|tab
+value	rule
+form of the key text	cells	open quote|characters after a closing quote|one value too many|trailing comma
+table by	rule
+call form	rule
+format number	cells	none|9
+declaration of an Option field beside another field	cells	members only
+target	cells	RecordId variable
