@@ -1850,7 +1850,8 @@ fn carry_disabled(
     // An undone open that can change isolated storage: BC's run of it may have set or deleted any key. No key is followed,
     // of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
     let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
-    let keys = !open_may_have_set_keys;    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys, &storage);
+    let keys = !open_may_have_set_keys;
+    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, keys, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
