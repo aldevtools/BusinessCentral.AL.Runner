@@ -1668,6 +1668,9 @@ pub struct PageState {
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
     /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
     pub open_writes: Option<(i64, u64)>,
+    /// An OK or Cancel of a request page could not rename the row to the typed key, and OnQueryClosePage may have refused
+    /// that close (`request_source_table.rs`).
+    pub taken_key: Option<crate::pages::request_source_table::TakenKey>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.
