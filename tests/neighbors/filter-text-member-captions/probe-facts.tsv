@@ -1,0 +1,31 @@
+# axis	value	cell
+field type	Enum	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Paren_Quoted
+field type	Option with OptionCaption	corpus-pr2963:"PKF GetFilter Option Caption"/OptionCaption_1_ParenX_Quoted
+field type	Option without OptionCaption	corpus-pr2963:"PKF GetFilter Option Caption"/OptionMember_1_ParenX_Quoted
+caption holds	letters only	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Plain_Unquoted
+caption holds	a filter operator	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Amp_Quoted
+caption holds	two dots	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_DotDot_Quoted
+caption holds	a wildcard	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Star_Unquoted
+caption holds	a quote inside	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Apos_Unquoted
+caption holds	a quote at the start	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Quoted_Quoted
+caption holds	a leading blank	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Lead_Unquoted
+caption holds	a trailing blank	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Trail_Unquoted
+reader	GetFilter	corpus-pr2963:"PKF GetFilter Reads"/Read_EnumParen_QuotedEverywhere
+reader	RecordRef view	corpus-pr2963:"PKF GetFilter Errors"/RecRefViews_EnumParen
+reader	Find error	corpus-pr2963:"PKF GetFilter Errors"/FindFirstError_EnumParen
+reader	GetRange error	corpus-pr2963:"PKF GetFilter Errors"/RangeMaxError_EnumParen
+caption shared with	the first member	corpus-pr2963:"PKF GetFilter Pages And Dups"/DupView_OptionSameFirst
+caption shared with	the second member	corpus-pr2963:"PKF GetFilter Pages And Dups"/DupView_OptionSameSecond
+caption shared with	the name of another member	corpus-pr2963:"PKF GetFilter Pages And Dups"/DupView_OptionOtherName
+rejected SetFilter text	word with parentheses	corpus-pr2963:"PKF GetFilter Literals"/SetFilter_UnquotedParen_Refused
+rejected SetFilter text	word with parentheses before a list	corpus-pr2963:"PKF GetFilter Literals"/SetFilter_UnquotedParenOr_Refused
+rejected SetFilter text	at sign before a quoted caption with parentheses	corpus-pr2963:"PKF GetFilter Literals"/SetFilter_QuotedWithAt_Refused
+TestFilter text	quoted caption	corpus-pr2963:"PKF GetFilter Pages And Dups"/PageOpt_ParenQuoted
+TestFilter text	Enum caption with a comma	corpus-pr2963:"PKF GetFilter Pages And Dups"/PageEnum_CommaUnquoted
+TestFilter text	Option caption with a leading blank	corpus-pr2963:"PKF GetFilter Pages And Dups"/PageOpt_LeadUnquoted
+page kind	List	corpus-pr2963:"PKF GetFilter Pages And Dups"/PageOpt_ParenQuoted
+CopyFilter source	with a filter	corpus-pr2963:"PKF GetFilter Errors"/CopyFilter_EnumParen_ToTextRefused
+session language	English	corpus-pr2963:"PKF GetFilter Enum Caption"/EnumCaption_Paren_Quoted
+page kind	Card	corpus-pr2997:"PKL TestFilter Captions"/CardViewQuotedEnumParenSetsNoFilter
+page kind	Modal	corpus-pr2997:"PKL TestFilter Captions"/ModalQuotedParenSetsNoFilter
+CopyFilter source	without a filter	corpus-pr2997:"PKL CopyFilter To Text"/EnumWithoutSourceFilterRaises

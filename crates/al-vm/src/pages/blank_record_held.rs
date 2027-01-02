@@ -106,8 +106,8 @@ impl Session {
             .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord")
     }
 
-    /// The page object declares a Caption or CaptionML property (the abort texts are measured without one).
-    fn has_caption(&self, object: usize) -> bool {
+    /// The object declares a Caption or CaptionML property (the abort texts are measured without one).
+    pub(in crate::pages) fn has_caption(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
             .iter()
