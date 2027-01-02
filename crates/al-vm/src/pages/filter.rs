@@ -203,7 +203,7 @@ impl Session {
                 let unfiltered = !rec.borrow().filters.iter().any(|f| f.field == pos && f.group == 0);
                 if unfiltered && self.typed_sets_no_filter(&table, pos, &text) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterTextMemberCaption);
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, None)?;
                     return Ok(Value::Null);
                 }
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
