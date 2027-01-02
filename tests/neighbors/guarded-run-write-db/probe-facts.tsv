@@ -51,3 +51,7 @@ holder depth	3	corpus-pr2125:"GWM Tests"/WM_Post_mall_DV_HeldErr
 holder depth	more than 3	NOT MEASURED the probe header names it
 holder container	codeunit	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
 holder container	interface or list	NOT MEASURED the probe header names it
+holder view at first use	declared	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder view at first use	filtered before the run	NOT MEASURED every cell holder is a variable of the run
+holder codeunit TableNo	none	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder codeunit TableNo	of the written table	NOT MEASURED no cell holder has a TableNo

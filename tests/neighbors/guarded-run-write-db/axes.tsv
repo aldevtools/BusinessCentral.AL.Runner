@@ -16,3 +16,5 @@ write filter	cells	primary key|none
 write position	rule	p|b|a
 holder depth	no-shape	depth is never a shape (CLAUDE.md rule 3)
 holder container	no-shape	a pass-through hop is no shape; the variable that writes is a codeunit variable in every case
+holder view at first use	cells	declared
+holder codeunit TableNo	cells	none
