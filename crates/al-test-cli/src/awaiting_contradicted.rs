@@ -7,10 +7,11 @@
 //! and its one atomic write with the serving list (`awaiting_pending.rs` owns the file; this module owns the rows). A
 //! bump (`--update-awaiting-pending` at a new pin) adds rows; at the same pin that command only deletes them. A case row
 //! put in by hand at the same pin (copied from the check's output) is the one exception of the ratchet. A `pull_request`
-//! run of CI proves, at every pin, that main gives each added case's wrong value: it runs main's binary, with main's .NET
-//! sidecar, on the tree of the pull request and looks for the same case rows in its output
-//! (`tools/contradicted_assumptions.py --added`). So a change of the runtime cannot record a wrong value it introduces,
-//! also not one of an assumption that has a row for another case.
+//! run of CI proves, at every pin, that main ends each added case wrongly too: it runs main's binary, with main's own list
+//! and .NET sidecar, on the tree of the pull request and looks for the same case rows in its output
+//! (`tools/contradicted_assumptions.py --added`). So a change of the runtime cannot record a case it makes wrong, also
+//! not one of an assumption that has a row for another case. The rows hold the case, not the value: another wrong value
+//! for a case that main ends wrongly is not seen (that case is no pass on main either).
 //!
 //! A `push` run compares nothing, also not the one of the bump bot's branch `corpus-bump/**`. The rows are compared
 //! before they reach main all the same: the bump lands through a merge train (`docs/agents/workflow.md`), and the
@@ -82,7 +83,7 @@ fn parse_case(line: &str) -> Option<Result<(&str, Case), String>> {
     };
     Some(
         case()
-            .filter(|c| !c.test.is_empty() && case_row(id, c) == line)
+            .filter(|c| !c.test.is_empty() && !c.test.starts_with(' ') && case_row(id, c) == line)
             .map(|c| (id, c))
             .ok_or_else(|| format!("`{line}` is not `<id> {CASE_WORD} <major> <suite or -> <codeunit> <test>`")),
     )

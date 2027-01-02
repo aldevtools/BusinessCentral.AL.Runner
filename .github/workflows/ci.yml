@@ -992,10 +992,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/contradicted_assumptions.py metrics/awaiting-pending.txt "$RUNNER_TEMP/awaiting.txt"
-      # The same point: a contradicted case comes in only for a wrong value that main already gives. Only when the pull
+      # The same point: a contradicted case comes in only when main already ends it wrongly. Only when the pull
       # request adds a case row (a corpus bump, or a row at the same pin): build the base commit (the first parent of the
       # merge commit) and run its check on this tree, with the same Microsoft apps. Main's check may fail (exit 1), the
-      # rows in its output decide. Main's run takes main's .NET sidecar too: the setup action built the one in
+      # rows in its output decide. Main's run reads main's own list, because main may not know the form of a new one; the
+      # list does not decide which wrong cases it prints. It takes main's .NET sidecar too: the setup action built the one in
       # ALRT_DOTNET_SIDECAR from the pull request. A failed build or publish, a broken run or the time limit refuses
       # every row. Last, because the build replaces target/release/al-test-cli.
       - name: Main gives the added contradicted cases too
@@ -1010,7 +1011,7 @@ jobs:
           (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p al-test-cli)
           dotnet publish "$RUNNER_TEMP/base/tools/dotnet-sidecar" -c Release -o "$RUNNER_TEMP/base-sidecar" --disable-build-servers -p:UseSharedCompilation=false -p:AlReadyToRun=true
           code=0
-          ALRT_DOTNET_SIDECAR="$RUNNER_TEMP/base-sidecar/AlDotNetSidecar.dll" timeout 45m ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || code=$?
+          AL_AWAITING_PENDING_FILE="$RUNNER_TEMP/base-pending.txt" ALRT_DOTNET_SIDECAR="$RUNNER_TEMP/base-sidecar/AlDotNetSidecar.dll" timeout 45m ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || code=$?
           python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt" "$code" "$RUNNER_TEMP/awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job

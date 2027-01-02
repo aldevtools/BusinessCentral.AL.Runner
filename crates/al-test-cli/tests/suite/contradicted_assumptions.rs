@@ -5,6 +5,7 @@
 //! `tools/contradicted_assumptions.py` (run here with a fake `gh`). The fixture is that of `awaiting_assumptions.rs`.
 
 use super::awaiting_assumptions::{FX_NOT_RUN, FX_PRESENT, Fixture, cli_pending, pin};
+use al_test_cli::awaiting_pending::Pending;
 use std::path::Path;
 use std::process::Command;
 
@@ -385,30 +386,137 @@ fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
     }
 }
 
-/// A case row the script cannot read is refused, not skipped: a skipped row is never compared with main.
+/// The two readers of the list, `Pending::parse` and the script, accept the same lines: a line that only one of them reads
+/// would be a case that is never compared with main, or an issue that is never looked up.
 #[test]
-fn an_unreadable_case_row_is_refused() {
+fn both_readers_of_the_list_refuse_every_other_form() {
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
     std::fs::write(at("base"), "corpus 0\n").unwrap();
-    for row in [
-        "a contradicted-case +29 - 1 T",
-        "a contradicted-case 29 - +1 T",
-        "a contradicted-case 29 - 1",
-        "a contradicted-case",
-    ] {
-        std::fs::write(at("head"), format!("corpus 0\na contradicted 7\n{row}\n")).unwrap();
+    std::fs::write(at("output"), "").unwrap();
+    let script = |args: &[&str]| {
         let out = Command::new("python3")
             .arg("-I")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
-            .arg("--added")
-            .args([at("base"), at("head")])
+            .args(args)
+            .current_dir(dir.path())
+            .env("CORPUS_BUMP_GH", "false")
+            .env_remove("GITHUB_STEP_SUMMARY")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(1), "{row}: {out:?}");
-        // On stderr: the CI step captures stdout.
-        assert!(String::from_utf8_lossy(&out.stderr).contains(row), "{row}: {out:?}");
+        (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let refused = "is not a line of this list";
+    for good in [
+        "corpus 0",
+        "corpus 0\n",
+        "corpus 0\n# a comment, contradicted 7\nid\na area 0 7\nb area 0 -\n",
+        "corpus 0\nc contradicted-case 29 Suite 1 T  with \u{a0} spaces\nc contradicted-case 28 - 1 T\nc contradicted -\n",
+    ] {
+        std::fs::write(at("list"), good).unwrap();
+        assert!(Pending::parse(good).is_ok(), "{good:?}: {:?}", Pending::parse(good));
+        let (code, err) = script(&["--added", "base", "list"]);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{good:?}");
+        assert!(!script(&["list", "output"]).1.contains(refused), "{good:?}");
     }
+    let bad_rows = [
+        " c contradicted-case 29 - 1 T",
+        "c contradicted-case 29 - 1 T ",
+        "c contradicted-case 29 - 1  T",
+        "c  contradicted-case 29 - 1 T",
+        "c\tcontradicted-case 29 - 1 T",
+        "c contradicted-case 29 - 1 T\t",
+        "c contradicted-case 29 - 1 T\r",
+        "c contradicted-case 29 - 1 T\u{a0}",
+        "c contradicted-case 29 - 1 T\u{b}x",
+        "c contradicted-case +29 - 1 T",
+        "c contradicted-case 029 - 1 T",
+        "c contradicted-case \u{662} - 1 T",
+        "c contradicted-case 29 - +1 T",
+        "c contradicted-case 29 - 1",
+        "c contradicted-case",
+        " d contradicted 7",
+        "d contradicted 7 ",
+        "d  contradicted 7",
+        "d contradicted  7",
+        "d\tcontradicted\t7",
+        "d contradicted 7\r",
+        "d contradicted +7",
+        "d contradicted 07",
+        "d contradicted x",
+        "d contradicted",
+        "d contradicted 0 7",
+        "d area 0 07",
+        " id",
+        "id ",
+        "id\r",
+        " # comment",
+        "",
+        " ",
+    ];
+    // A line that stands twice, and a first line that names no pin.
+    let twice = ["id", "a area 0 7", "c contradicted 7", "c contradicted-case 28 - 1 T"];
+    let whole = [
+        "",
+        "id\n",
+        " corpus 0\n",
+        "corpus 0 \n",
+        "corpus 0\r\n",
+        "corpus  0\n",
+        "\ncorpus 0\n",
+        "\u{feff}corpus 0\n",
+    ];
+    let texts =
+        bad_rows
+            .iter()
+            .map(|row| format!("corpus 0\nc contradicted 7\n{row}\nz\n"))
+            .chain(twice.iter().map(|row| {
+                format!("corpus 0\nid\na area 0 7\nc contradicted 7\nc contradicted-case 28 - 1 T\n{row}\n")
+            }))
+            .chain(whole.iter().map(|text| text.to_string()));
+    for text in texts {
+        std::fs::write(at("list"), &text).unwrap();
+        assert!(Pending::parse(&text).is_err(), "{text:?}");
+        // On stderr: the CI step captures stdout.
+        for args in [&["--added", "base", "list"][..], &["list", "output"]] {
+            let (code, err) = script(args);
+            assert_eq!(
+                (code, err.contains(refused)),
+                (Some(1), true),
+                "{args:?} {text:?}: {err}"
+            );
+        }
+    }
+}
+
+/// An assumption that the check names as contradicted needs a row the script has read: without one no issue is looked up.
+#[test]
+fn a_contradicted_id_without_a_row_fails() {
+    let good = issue("OPEN", "wrong-result", COUNT, "issues");
+    for output in [BY_PIN.replace("pin a:", "pin b:"), BY_PIN.replace("pin a: ", "pin a ")] {
+        let (code, out, _, _) = script(ROW, Some(&output), Some(&good));
+        assert_eq!((code, out.matches("::error::").count()), (1, 1), "{out}");
+    }
+}
+
+/// Main's run reads main's own list: a base branch from before a change of the form cannot read the one of the pull
+/// request, and then its run proves nothing. The step has written that list from the base commit before.
+#[test]
+fn main_runs_with_the_list_of_the_base_commit() {
+    let ci = include_str!("../../../../.github/workflows/ci.yml");
+    let step = &ci[ci.find("name: Main gives the added contradicted cases too").unwrap()..];
+    let step = &step[..step.find("\n\n").unwrap()];
+    let list = step
+        .find("git show \"$base:metrics/awaiting-pending.txt\" > \"$RUNNER_TEMP/base-pending.txt\"")
+        .unwrap();
+    let run = step.find("--awaiting-assumptions").unwrap();
+    assert!(list < run, "{step}");
+    let line = step.lines().find(|l| l.contains("--awaiting-assumptions")).unwrap();
+    assert!(
+        line.trim_start()
+            .starts_with("AL_AWAITING_PENDING_FILE=\"$RUNNER_TEMP/base-pending.txt\" "),
+        "{line}"
+    );
 }
 
 /// Main's run takes no input that the pull request built: its .NET sidecar is published from the base commit. A publish

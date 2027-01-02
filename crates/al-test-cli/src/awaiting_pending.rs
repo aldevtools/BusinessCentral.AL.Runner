@@ -37,24 +37,46 @@ pub struct Pending {
 }
 
 impl Pending {
-    /// The file's text read; an error names the expected form.
+    /// The file's text read; an error names the expected form. Each line but a comment is exactly one that `render`
+    /// writes, and stands once: `tools/contradicted_assumptions.py` (`read_list`) reads the same lines, and CI compares
+    /// them as text. So no white space is trimmed and no second spelling of a number is read. The order is free.
     pub fn parse(text: &str) -> Result<Pending, String> {
-        let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-        let pin = lines
-            .next()
-            .and_then(|l| l.strip_prefix(PIN))
-            .filter(|p| !p.is_empty() && !p.contains(' '))
+        let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
+        if let Some(l) = lines.iter().find(|l| !is_plain(l)) {
+            return Err(format!(
+                "{PATH}: {l:?} is empty, or has white space at its start or end or a control character"
+            ));
+        }
+        let pin = lines[0]
+            .strip_prefix(PIN)
+            .filter(|p| !p.contains(' '))
             .ok_or_else(|| format!("{PATH}: the first line is not `{PIN}<commit>`"))?;
+        let lines: Vec<&str> = lines[1..].iter().copied().filter(|l| !l.starts_with('#')).collect();
+        let file = Self::of_lines(pin, &lines)?;
+        let written = file.render();
+        let written: BTreeSet<&str> = written.lines().collect();
+        let mut seen = BTreeSet::new();
+        match lines.iter().find(|l| !written.contains(*l) || !seen.insert(**l)) {
+            Some(l) => Err(format!(
+                "{PATH}: `{l}` stands twice or is not in the form that the tool writes"
+            )),
+            None => Ok(file),
+        }
+    }
+
+    /// The ids and rows of `lines`, still without the check that each line has its one form.
+    fn of_lines(pin: &str, lines: &[&str]) -> Result<Pending, String> {
         let mut ids = BTreeSet::new();
         let mut rows = Vec::new();
-        let (contradicted, lines) =
-            contradicted::parse(lines.filter(|l| !l.starts_with('#'))).map_err(|e| format!("{PATH}: {e}"))?;
-        for l in lines {
+        let (contradicted, others) = contradicted::parse(lines.iter().copied()).map_err(|e| format!("{PATH}: {e}"))?;
+        for l in others {
             match l.split(' ').collect::<Vec<_>>()[..] {
                 [id] => {
                     ids.insert(id.to_string());
                 }
-                [a, b, c, d] => rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?),
+                [a, b, c, d] if !b.is_empty() && !c.is_empty() && b != contradicted::WORD => {
+                    rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?)
+                }
                 _ => {
                     return Err(format!(
                         "{PATH}: `{l}` is no id, no `<id> <area> <corpus pin> <issue or ->` and no `<id> {} <issue or ->`",
@@ -83,6 +105,12 @@ impl Pending {
         s.push_str(&contradicted::render(&self.contradicted));
         s
     }
+}
+
+/// Whether `line` has text, no white space at its start or end and no control character (a tab, the CR of a Windows line
+/// end).
+fn is_plain(line: &str) -> bool {
+    !line.is_empty() && line.trim() == line && !line.contains(char::is_control)
 }
 
 /// What a run found, to judge the file by (the evidence rule above).

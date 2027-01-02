@@ -3,14 +3,15 @@
 
     python3 -I tools/contradicted_assumptions.py LIST OUTPUT
 
-LIST is metrics/awaiting-pending.txt; its rows `<id> contradicted <issue>` are the landed assumptions whose pin shows a
+LIST is metrics/awaiting-pending.txt, read by `read_list` in the one form that `Pending::parse` (awaiting_pending.rs)
+accepts: any other line exits 1, in both modes. Its rows `<id> contradicted <issue>` are the landed assumptions whose pin shows a
 wrong value that main already gives (crates/al-test-cli/src/awaiting_contradicted.rs owns them). OUTPUT is what
 `al-test-cli --awaiting-assumptions` printed; its lines `contradicted-by-pin <id>: <cases>` name the wrong cases.
 
 1. Writes a warning with every contradicted assumption to the job summary ($GITHUB_STEP_SUMMARY, else stdout).
 2. Exits 1 unless the issue of every row is an open issue with the label `wrong-result` whose body has the line
    "Passes that rest on `<id>`: N" (printed by `al-test-cli --passes-through <id>`): those passes are suspect.
-   An issue that cannot be read fails too, after three attempts.
+   An issue that cannot be read fails too, after three attempts, and so does an id of OUTPUT without a row.
 
 `al-test-cli --awaiting-assumptions` itself fails on a contradicted assumption without a row, without an issue number or
 with a case on no not-passing list; this script holds only what needs the network. Without a row it calls no `gh`.
@@ -18,10 +19,11 @@ with a case on no not-passing list; this script holds only what needs the networ
     python3 -I tools/contradicted_assumptions.py --added BASE_LIST LIST [MAIN_OUTPUT MAIN_EXIT [HEAD_OUTPUT]]
 
 The case rows (`<id> contradicted-case ...`) that LIST has and the base branch's BASE_LIST has not. Without MAIN_OUTPUT it
-prints them, one per line. A case row of LIST that it cannot read exits 1. CI runs this on `pull_request` runs only (see
+prints them, one per line. CI runs this on `pull_request` runs only (see
 awaiting_contradicted.rs for the bump bot's push). MAIN_OUTPUT is what the base branch's `al-test-cli --awaiting-assumptions` printed on the tree
-of LIST, MAIN_EXIT its exit code: exit 1 unless it has every added row, so a wrong value that main does not give cannot
-enter, at a new pin or at the same one. A run of main that broke or timed out (an exit code above 1), or that passed no
+of LIST, MAIN_EXIT its exit code: exit 1 unless it has every added row, so a case that main does not end wrongly cannot
+enter, at a new pin or at the same one. A row names the case and not the value: that main gives another wrong value for it
+is not seen. A run of main that broke or timed out (an exit code above 1), or that passed no
 corpus test of a major with an added row (no Microsoft apps), gives no row: every added row is refused. The job summary
 shows how many rows came in. HEAD_OUTPUT, the output of this tree's own check, serves one case only, see `given`.
 """
@@ -31,13 +33,18 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from corpus_bump_area_issues import gh_and_repo  # noqa: E402
 
 LABEL = "wrong-result"
-ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
-CASE_ROW = re.compile(r"^\S+ contradicted-case [0-9]+ \S+ [0-9]+ \S")
+# The lines of LIST besides its comments; matched whole.
+NUMBER = "(?:0|[1-9][0-9]*)"
+PIN = re.compile("corpus [^ ]+")
+ROW = re.compile(f"([^ ]+) contradicted (-|{NUMBER})")
+CASE_ROW = re.compile(f"([^ ]+) contradicted-case {NUMBER} [^ ]+ {NUMBER} [^ ].*")
+OTHER = re.compile(f"[^ ]+(?: (?!contradicted(?:-case)? )[^ ]+ [^ ]+ (?:-|{NUMBER}))?")
 PASSED = re.compile(r"^BC (\d+)\.\S+: [1-9]\d*/\d+ pass", re.M)
 # The form of a base branch from before the case rows (pull request 12982): the cases first, then the id.
 OLD_BY_PIN = re.compile(r"end otherwise than on real BC: (.*)\.\ncontradicted-by-pin (\S+)$", re.M)
@@ -102,15 +109,53 @@ def summary(rows, cases, counts):
     return "\n".join(out) + "\n"
 
 
+def read(path):
+    """The text of `path`, with its line ends as they are."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def read_list(path):
+    """(issue by id, case rows) of LIST, and whether every line has its one form. A line in another form is named on
+    stderr: skipped, its case would never be compared with the base branch and its issue never looked up."""
+    first, *lines = read(path).removesuffix("\n").split("\n")
+    rows, cases, seen = {}, set(), set()
+    bad = [] if PIN.fullmatch(first) and plain(first) else [first]
+    for l in lines:
+        row, case = ROW.fullmatch(l), CASE_ROW.fullmatch(l)
+        if not plain(l) or (l[:1] != "#" and (l in seen or not (row or case or OTHER.fullmatch(l)))):
+            bad.append(l)
+        elif l[:1] == "#":
+            continue
+        elif row and row[1] in rows:
+            bad.append(l)
+        elif row:
+            rows[row[1]] = row[2]
+        elif case:
+            cases.add(l)
+        seen.add(l)
+    bad += sorted(l for l in cases if l.split(" ")[0] not in rows)
+    for l in bad:
+        print(f"::error::{l!r} is not a line of this list (its form, once, a case row with the row of its issue)",
+              file=sys.stderr)
+    return rows, cases, not bad
+
+
+def plain(line):
+    """No control character (a tab, the CR of a Windows line end), and no white space at the start or the end."""
+    return line == line.strip() and not any(unicodedata.category(c) == "Cc" for c in line)
+
+
 def main(list_file, output_file):
-    with open(list_file, encoding="utf-8") as f:
-        rows = dict(ROW.findall(f.read()))
+    rows, _, whole = read_list(list_file)
     # A check that broke before it wrote its output is red by itself; the rows are checked and shown all the same.
-    cases = {}
-    if os.path.exists(output_file):
-        with open(output_file, encoding="utf-8") as f:
-            cases = dict(BY_PIN.findall(f.read()))
-    counts, failed = {}, False
+    output = read(output_file) if os.path.exists(output_file) else ""
+    cases = dict(BY_PIN.findall(output))
+    counts, failed = {}, not whole
+    lost = [l for l in output.split("\n") if l.startswith("contradicted-by-pin ") and not BY_PIN.fullmatch(l)]
+    for l in lost + [f"contradicted-by-pin {i}" for i in sorted(cases.keys() - rows.keys())]:
+        failed = True
+        print(f"::error::`{l}`: no row `<id> contradicted <issue>` of {list_file} was read for it (ADR-081 amendment 2)")
     for assumption, number in sorted(rows.items()):
         counts[assumption], problems = check(assumption, number)
         for p in problems:
@@ -124,13 +169,8 @@ def main(list_file, output_file):
     return 1 if failed else 0
 
 
-def read(path):
-    with open(path, encoding="utf-8") as f:
-        return f.read()
-
-
 def case_rows(text):
-    return {l for l in text.splitlines() if CASE_ROW.match(l)}
+    return {l for l in text.split("\n") if CASE_ROW.fullmatch(l)}
 
 
 def given(text, head_output):
@@ -148,13 +188,10 @@ def given(text, head_output):
 
 def added(base_list, list_file, main_output=None, main_exit=None, head_output=None):
     base, now = read(base_list), read(list_file)
-    # Fail closed: a case row in a form this script does not read would never be compared with the base branch.
-    unread = [l for l in now.splitlines() if l.split(" ")[1:2] == ["contradicted-case"] and not CASE_ROW.match(l)]
-    for l in unread:
-        print(f"::error::`{l}` is not a case row this script can read", file=sys.stderr)
-    if unread:
+    _, cases, whole = read_list(list_file)
+    if not whole:
         return 1
-    rows = sorted(case_rows(now) - case_rows(base))
+    rows = sorted(cases - case_rows(base))
     if main_output is None:
         print("".join(f"{r}\n" for r in rows), end="")
         return 0
@@ -164,21 +201,21 @@ def added(base_list, list_file, main_output=None, main_exit=None, head_output=No
         f"its check passed no corpus test on BC {', '.join(sorted(without))} (no Microsoft apps?)" if without else None
     if broken:
         for r in rows:
-            print(f"::error::no proof that the base branch gives the wrong value of `{r}`: {broken}")
+            print(f"::error::no proof that the base branch ends the case of `{r}` wrongly too: {broken}")
         return 1
     have = given(text, head_output)
     new = [r for r in rows if r not in have]
     for r in new:
-        print(f"::error::the base branch does not give the wrong value of `{r}`: this pull request introduces it, so "
+        print(f"::error::the base branch does not end the case of `{r}` wrongly: this pull request introduces that, so "
               "fix the code (ADR-081 amendment 2)")
-    print(f"added contradicted cases: {len(rows)}, not given by the base branch: {len(new)}")
+    print(f"added contradicted cases: {len(rows)}, not wrong on the base branch: {len(new)}")
     if new:
         return 1
     pin = "the same corpus pin" if base.split("\n")[0] == now.split("\n")[0] else "a new corpus pin"
     if rows and os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write(f"\n> {len(rows)} contradicted case row(s) came in at {pin}: the base branch gives each of these wrong "
-                    "values too. They count as not passing (ADR-081 amendment 2).\n")
+            f.write(f"\n> {len(rows)} contradicted case row(s) came in at {pin}: the base branch ends each of these "
+                    "cases wrongly too (compared by case, not by value). They count as not passing (ADR-081 amendment 2).\n")
     return 0
 
 
