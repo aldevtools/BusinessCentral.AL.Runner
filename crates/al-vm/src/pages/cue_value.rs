@@ -224,18 +224,19 @@ impl Session {
         })
     }
 
-    /// The digits of an Integer the cue shows in full, where the control's own text is another one: on a Card a cue ignores
-    /// BlankZero and BlankNumbers (corpus-pr3315:"TP Cue Source Tests"/ControlBlankZero_Plain_0 and the tests after it).
+    /// The digits of an Integer the cue shows in full, where the control's own text may be another one: on a Card a cue ignores HideValue
+    /// and the properties that format a number (corpus-pr3315:"TP Cue Source Tests"/ControlBlankZero_Plain_0 and the tests after it,
+    /// corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_5, corpus-pr3315:"TP Cue Hide Tests"/Card_AutoFormat_Plain_5).
     fn cue_integer_in_full(&mut self, st: &St, idx: usize, n: i32, card: bool) -> Result<Option<Value>, Signal> {
-        if !(card && self.cue_has_a_number_format(st, idx)) {
+        if !(card && self.cue_states_a_format(st, idx)) {
             return Ok(None);
         }
-        let digits = n.to_string();
         let read = auto_format_writer_cell::ControlRead::Value;
-        if self.control_text_for(st, idx, &Value::Integer(n), read)? == digits {
-            return Ok(None);
+        let own = self.control_text_for(st, idx, &Value::Integer(n), read)?;
+        let digits = n.to_string();
+        if own != digits {
+            assume(Assumption::CuegroupValueOtherSource);
         }
-        assume(Assumption::CuegroupValueOtherSource);
         Ok(Some(Value::Text(digits.into())))
     }
 
@@ -255,15 +256,16 @@ impl Session {
     }
 
     /// Whether control `idx` holding `v` is one of the controls of the pinned cue pages (corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById
-    /// and its neighbors): a control of the page itself, bound to a Normal field of the source table, that states no number format, and
-    /// holds a value they hold (`cue_value_pinned`).
+    /// and its neighbors): a control of the page itself, bound to a Normal field of the source table, that states no number format and no
+    /// HideValue, and holds a value they hold (`cue_value_pinned`).
     pub(super) fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value, wide: bool) -> bool {
-        self.cue_shows_own_normal_field(st, idx) && !self.cue_has_a_number_format(st, idx) && cue_value_pinned(v, wide)
+        self.cue_shows_own_normal_field(st, idx) && !self.cue_states_a_format(st, idx) && cue_value_pinned(v, wide)
     }
 
-    /// Whether the cue shows the long Integer or ordinal `v` as `999+`. On a Card whatever the control shows and whatever number format
-    /// it states (corpus-pr3315:"TP Cue Source Tests"/Variable_Plain_1000 and the tests beside it). On the other kinds a Normal field
-    /// without a number format: an Integer in a control of the page itself, an Enum also in one of a page extension
+    /// Whether the cue shows the long Integer or ordinal `v` as `999+`. On a Card whatever the control shows and whatever number format or
+    /// HideValue it states (corpus-pr3315:"TP Cue Source Tests"/Variable_Plain_1000 and the tests beside it,
+    /// corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_1000). On the other kinds a Normal field without one of those properties: an
+    /// Integer in a control of the page itself, an Enum also in one of a page extension
     /// (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesList_ValueByNameAndById). No cell has a long Option there.
     pub(super) fn cue_shows_short(&self, st: &St, idx: usize, v: &Value, card: bool) -> bool {
         let (n, measured) = match v {
@@ -272,11 +274,11 @@ impl Session {
             Value::Option(n, _) => (n, false),
             _ => return false,
         };
-        is_longer_than_a_cue_shows(*n) && (card || measured && !self.cue_has_a_number_format(st, idx))
+        is_longer_than_a_cue_shows(*n) && (card || measured && !self.cue_states_a_format(st, idx))
     }
 
-    /// Whether control `idx`, or the table field it shows, states a property that formats a number.
-    pub(super) fn cue_has_a_number_format(&self, st: &St, idx: usize) -> bool {
+    /// Whether control `idx`, or the table field it shows, states a property that formats a number or hides the value.
+    pub(super) fn cue_states_a_format(&self, st: &St, idx: usize) -> bool {
         let field = self.control_field(st, idx);
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
@@ -286,6 +288,7 @@ impl Session {
             "decimalplaces",
             "autoformattype",
             "autoformatexpression",
+            "hidevalue",
         ]
         .iter()
         .any(|p| {

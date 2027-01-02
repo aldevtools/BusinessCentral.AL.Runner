@@ -1,6 +1,7 @@
 // Cues over no table field, with a number format of their own and with a long Option. On a Card corpus PR 3315 measures them
 // (TestCuePageKinds.al NoSource_*, TestCueNumberFormats.al and TestCueSources.al): a long number shows 999+ whatever the source or the
-// format. On a List no test measures them: those tests hold main's text, and no test says what BC shows.
+// format. On a List the runner keeps main's text:
+// those tests hold it. Only HideValue and AutoFormatType are measured there (TestCueHideValue.al), the rest is not.
 table 60100 "LT CUN Row"
 {
     fields
@@ -122,6 +123,9 @@ page 60103 "LT CUN List"
                 field(ListBlankZero; Rec.Plain) { BlankZero = true; }
                 field(ListBlankPos; Rec.Plain) { BlankNumbers = BlankPos; }
                 field(ListOption; Rec.Long) { }
+                field(ListHidden; Rec.Plain) { HideValue = true; }
+                field(ListAutoFormat; Rec.Plain) { AutoFormatType = 11; AutoFormatExpression = '<Precision,1:1><Standard Format,0>'; }
+                field(ListHiddenDecimal; Rec.Plain + 0.5) { HideValue = true; }
             }
         }
     }
@@ -294,5 +298,18 @@ codeunit 60100 "LT CUN Tests"
         Initialize();
         Pg.OpenView();
         Assert.AreEqual('1000', Pg.ListOption.Value(), 'option');
+    end;
+
+    // BC shows 999+, 999+ and 1,000.50 here (corpus PR 3315, TestCueHideValue.al List_HideTrue_Plain_1000 and List_AutoFormat_Plain_1000).
+    [Test]
+    procedure List_HiddenAndFormattedNumbers_KeepMainsText()
+    var
+        Pg: TestPage "LT CUN List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('', Pg.ListHidden.Value(), 'hidden');
+        Assert.AreEqual('1000', Pg.ListAutoFormat.Value(), 'auto format');
+        Assert.AreEqual('', Pg.ListHiddenDecimal.Value(), 'hidden decimal');
     end;
 }

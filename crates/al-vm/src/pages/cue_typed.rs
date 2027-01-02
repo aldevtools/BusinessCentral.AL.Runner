@@ -66,10 +66,11 @@ fn zero_is_blank(to: &RtType) -> bool {
 
 impl Session {
     /// Whether the typed reads and `AssertEquals` of control `idx` with the value `v` were measured: a control in a cuegroup that is no
-    /// label, on a page with a source table. A DateFormula was not, nor off a Card a type other than Code and Integer in a wide cuegroup.
+    /// label and states neither a number format nor HideValue, on a page with a source table. A DateFormula was not, nor off a Card a type other than Code and Integer in a wide cuegroup.
     fn cue_typed_measured(&self, st: &St, idx: usize, v: &Value) -> bool {
         self.in_cue_group(st, idx)
             && self.has_source(st)
+            && !self.cue_states_a_format(st, idx)
             && !matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption)
             && !matches!(v, Value::DateFormula(_))
             && self.cue_place(st).kind.is_some_and(|kind| {
@@ -132,10 +133,7 @@ impl Session {
             return Ok(None);
         };
         let blank = Value::default_for(&field.ty);
-        if !self.cue_typed_measured(st, idx, &blank)
-            || !self.cue_shows_own_normal_field(st, idx)
-            || self.cue_has_a_number_format(st, idx)
-        {
+        if !self.cue_typed_measured(st, idx, &blank) || !self.cue_shows_own_normal_field(st, idx) {
             return Ok(None);
         }
         let number = matches!(
@@ -189,10 +187,11 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             return Ok(None);
         }
-        // A long ordinal was not compared, nor a long Integer off the page kinds of `cue_typed_measured` or in a format of its own.
+        // A long ordinal was not compared, nor a long Integer off the page kinds of `cue_typed_measured` or in another control than one of
+        // the page itself over a Normal field.
         let measured = match v {
             Value::Decimal(_) => false,
-            Value::Integer(_) => self.cue_shows_short(st, idx, v, self.cue_place(st).card),
+            Value::Integer(_) => self.cue_shows_short(st, idx, v, false),
             Value::Option(n, _) | Value::Enum(_, n) => !is_longer_than_a_cue_shows(*n),
             _ => true,
         };
