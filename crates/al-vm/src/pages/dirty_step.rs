@@ -362,6 +362,7 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        Self::refuse_call_with_unsaved_key(st, call, None)?;
         self.filter_line_call_begins(st, call, None)?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
@@ -484,6 +485,7 @@ impl Session {
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        Self::refuse_call_with_unsaved_key(st, call, Some(&c.target))?;
         self.filter_line_call_begins(st, call, Some(&c.target))?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);

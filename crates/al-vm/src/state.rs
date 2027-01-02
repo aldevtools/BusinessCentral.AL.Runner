@@ -666,6 +666,9 @@ pub(crate) struct UiState {
     pub(crate) scope: Option<ui::UiScope>,
     /// Page handler functions running right now (`[PageHandler]`, `[ModalPageHandler]`).
     pub(crate) page_handler_depth: usize,
+    /// Handler functions of any kind running now, counted where the runtime starts one (`Session::call_as`), so that a
+    /// new handler path cannot miss the count as it can a mark per kind.
+    pub(crate) handler_depth: usize,
     /// Ids of the notifications a `[SendNotificationHandler]` took in this session.
     pub(crate) sent_notifications: Vec<[u8; 16]>,
     /// `--dev-endpoint-ui` (al-runner issue 3697).
@@ -808,6 +811,8 @@ pub(crate) struct PageClients {
     /// The close that starts next is the walk after a handler's error (taken by `close_with`;
     /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
     pub(crate) measured_close_walk: bool,
+    /// The next close is the one asked for a page its handler left open; taken by `close_with` (`pages/part_filled_before_read.rs`).
+    pub(crate) closing_after_handler: bool,
     pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
@@ -1295,6 +1300,8 @@ pub(crate) struct RunningReport {
     pub(crate) typed_world: Option<(i32, usize)>,
     /// Who has control while this run's request page is open.
     pub(crate) request_page: RequestPagePhase,
+    /// The Preview (true) or Print (false) action closed this run's request page (`reports/preview_print.rs`).
+    pub(crate) preview_action: Option<bool>,
 }
 
 /// [`RunningReport::request_page`].

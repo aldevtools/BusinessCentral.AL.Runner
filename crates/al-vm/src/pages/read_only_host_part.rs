@@ -336,7 +336,7 @@ fn editable_code_measured(s: &PageState) -> bool {
 }
 
 /// Page `object` has only the page properties `measured` lists, each with a measured value (case ignored).
-fn page_props_measured(engine: &Engine, object: usize, measured: &[(&str, Option<&str>)]) -> bool {
+pub(super) fn page_props_measured(engine: &Engine, object: usize, measured: &[(&str, Option<&str>)]) -> bool {
     engine.program.objects[object].properties.iter().all(|(k, v)| {
         measured
             .iter()

@@ -30,6 +30,10 @@ pub(crate) struct SessionLanguage {
     started_with: Option<i32>,
     /// `GlobalLanguage(n)` replaced this language while it was also the language of the running report.
     replaced_in_report: Option<i32>,
+    /// The running test called `SessionSettings.RequestSessionUpdate`, here or in the session that started this one: what
+    /// `SessionSettings.Init` reads after it is not measured (`Session::session_settings_locale`). Ends with the test: an
+    /// Init in a later test is measured (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage).
+    pub(crate) update_requested: bool,
 }
 
 /// The test session's part of [`SessionLanguage`] while a page background task's worker or a session `StartSession` started runs.
@@ -47,6 +51,7 @@ impl SessionLanguage {
             set_by: Vec::new(),
             started_with: None,
             replaced_in_report: None,
+            update_requested: false,
         }
     }
 
@@ -217,16 +222,38 @@ impl Session {
     /// corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetBeforeAnError).
     /// `None` in a session StartSession started: what it starts with is not measured.
     pub(crate) fn platform_text_language(&self) -> Option<i32> {
-        if self.background_session {
-            return None;
+        match self.background_session {
+            true => None,
+            false => Some(self.language_of_running_calls()),
         }
+    }
+
+    /// The language of the error of a `Get` without a row ([`Session::word_get_miss`]): the rule of
+    /// [`Session::platform_text_language`], in a test codeunit under Disabled isolation on BC's TestRunnerHub and in a
+    /// session started from one with a client. `None` in any other session, which is not measured.
+    pub(crate) fn get_miss_language(&self) -> Option<i32> {
+        let measured = match self.background_session {
+            true => self.started_with_client(),
+            false => self.in_test_codeunit && self.hub_disabled && self.isolation_from_hub,
+        };
+        measured.then(|| self.language_of_running_calls())
+    }
+
+    /// The codeunit of a session StartSession started begins in the language the company open left: a subscriber's
+    /// `GlobalLanguage(n)` does not reach the texts of the later subscribers, but those of the codeunit
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_LOGIN, corpus-pr2924:"LT SHV Tests"/StartedSession_SETOPEN_RUN).
+    pub(crate) fn started_codeunit_language(&mut self) {
+        self.global_language.started_with = Some(self.global_language());
+    }
+
+    fn language_of_running_calls(&self) -> i32 {
         let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
         let set = self.global_language.set_by.iter().rev().find(|(s, _)| running(*s));
         let started_with = || {
             let host = || self.host.identity.global_language();
             self.global_language.started_with.unwrap_or_else(host)
         };
-        Some(set.map_or_else(started_with, |(_, language)| *language))
+        set.map_or_else(started_with, |(_, language)| *language)
     }
 
     /// Whether `GlobalLanguage(n)` replaced the session language while the running report had `language` too.

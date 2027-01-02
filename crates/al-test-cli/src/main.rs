@@ -1750,9 +1750,8 @@ fn run_version_inner(
     }
     let layout_sources = deps.layout_sources();
     deps.extend_run(&mut kinds, &mut manifests);
-    let dependency_summary = deps.summary;
-    let skipped_dependencies = deps.skipped;
-    let unsourced_objects = deps.unsourced;
+    let w1_database = deps.w1_database();
+    let (dependency_summary, skipped_dependencies, unsourced_objects) = (deps.summary, deps.skipped, deps.unsourced);
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1858,6 +1857,7 @@ fn run_version_inner(
         test_data: None,
         license: license.license.clone(),
         emit_version,
+        w1_database,
         company_data: None,
         workspace_cache: al_test_cli::workspace_leg::options(compile_cache.is_some()),
         compile_cache,
@@ -1866,8 +1866,9 @@ fn run_version_inner(
         test_runner: args.test_runner.unwrap_or_default(),
         // The corpus CI script runs a test codeunit through BC's TestRunnerHub, which takes its isolation from the
         // codeunit's RequiredTestIsolation, on BC 28 and later, and only without handlers and with TestPermissions =
-        // Disabled; every other codeunit, and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation =
-        // Codeunit), where the property has no effect. A difference of the CI's harness, not of the platform (the file
+        // Disabled and no source-text rule of the script against it (al-testrun runtime/hub_leg.rs); every other codeunit,
+        // and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation = Codeunit), where the property has
+        // no effect. A difference of the CI's harness, not of the platform (the file
         // headers of corpus:"LT QU Codeunit A" and corpus:"LT RQ Codeunit A").
         required_isolation: chosen
             .target

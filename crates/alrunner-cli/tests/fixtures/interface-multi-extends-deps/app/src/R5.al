@@ -1,5 +1,5 @@
-// Families with a list of bases that span another app: all not run, until the corpus measures them (runner follow-up
-// issue "Serve cross-app interface lists once the corpus measures them").
+// Families with a list of bases that span another app: the shapes IxMultiExtendsCrossApp.al of the corpus measures run,
+// the others do not (crates/alrunner-cli/tests/interface_multi_extends.rs).
 
 // The shape of cell BaseFromAnotherApp: a dependency root as a direct base of a local list.
 interface "R5 LocC" { procedure C(): Text; }

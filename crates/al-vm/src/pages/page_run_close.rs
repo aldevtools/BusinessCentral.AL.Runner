@@ -901,6 +901,7 @@ impl Session {
         modal: bool,
         caught_before: u64,
     ) -> Result<Option<AlError>, Signal> {
+        self.refuse_filled_part_after_handler_error(st)?;
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }

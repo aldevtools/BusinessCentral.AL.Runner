@@ -1,0 +1,23 @@
+# axis	value	cell
+overload	Timeout	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+overload	Timeout, Company	corpus-pr3254:"LT STO Tests"/Function_TimeoutCompany_SessionRuns
+overload	Timeout, Company, Record	corpus-pr3254:"LT STO Tests"/Function_TimeoutCompanyRecord_SessionRuns
+overload	Company, Record, Timeout	corpus-pr3254:"LT STO Tests"/Function_CompanyRecordTimeout_SessionRuns
+form	function	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+form	statement	corpus-pr3254:"LT STO Tests"/Statement_Timeout_SessionRuns
+type of the Timeout	Duration	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+type of the Timeout	Integer	corpus-pr3254:"LT STO Tests"/Function_IntegerVariable_SessionRuns
+type of the Timeout	BigInteger	corpus-pr3254:"LT STO Tests"/Function_BigIntegerVariable_SessionRuns
+type of the Timeout	Decimal, Byte or Variant	NOT MEASURED no cell has one
+milliseconds of the Timeout	60000	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+milliseconds of the Timeout	0	corpus-pr3254:"LT STO Tests"/Function_ZeroTimeout
+milliseconds of the Timeout	-1000	corpus-pr3254:"LT STO Tests"/Function_NegativeTimeout
+end of the session	its codeunit ends	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+end of the session	its company open fails	corpus-pr3254:"LT STO Tests"/Function_Timeout_OpenFails
+end of the session	Error with a literal	corpus-pr3254:"LT STO Tests"/Function_Timeout_RunFails
+end of the session	another error	NOT MEASURED with a Timeout
+end of the session	its Timeout	NOT MEASURED in this probe
+company	of the test	corpus-pr3254:"LT STO Tests"/Function_TimeoutCompany_SessionRuns
+company	another one	NOT MEASURED with a Timeout
+caller	the test session	corpus-pr3254:"LT STO Tests"/Function_Timeout_SessionRuns
+caller	the codeunit of a started session	NOT MEASURED with a Timeout

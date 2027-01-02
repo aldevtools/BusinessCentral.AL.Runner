@@ -1826,9 +1826,7 @@ impl Session {
     /// caller (an unmarked fresh view is main's). Every other copy keeps the
     /// caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
-        let mut st = rc
-            .borrow()
-            .copy_as_new_variable(al_builtins::marks::Transfer::ByValueParam);
+        let mut st = self.new_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::ByValueParam);
         default_read_isolation(&mut st);
         st.temporary = false;
         st.temp_id = None;
