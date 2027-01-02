@@ -211,3 +211,43 @@ xmlport-text-column-states
 xmlport-unused-namespace-prefix
 zip-blob-writes
 zone-datetime-utc-instant
+# contradicted (ADR-081 amendment 2, point 3): landed assumptions whose pin shows a wrong value that main already gives.
+# id `contradicted` wrong-result-issue (`-` until it is open), then id `contradicted-case` major suite codeunit test per
+# wrong case; a row goes when the wrong value is fixed.
+recordref-get-record-id-no-table-error contradicted 11116
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 28 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_Blank_Unopened_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N2000000000_Unopened_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Open_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Open_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Open_TextTrue
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_Message
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_Text
+recordref-get-record-id-no-table-error contradicted-case 29 onprem-dotnet 95319 RRGet_InTest_N98765_Unopened_TextTrue
