@@ -16,7 +16,7 @@
 //! Entry: [`serve`]. The tables [`CELLS`] and [`PINNED_END`] and [`pinned_time`] do not decide the text: they say which
 //! strings the pinned corpus measures. Every other string runs under the assumption `format-comma-element`.
 
-use super::{INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, separators, write_point};
+use super::{FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, separators, write_point};
 use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use crate::describe::Describe;
 use crate::format::{FormatCtx, WithoutRegion, pad};
@@ -321,7 +321,8 @@ fn respelled_point(stripped: &str, elements: &[Element]) -> bool {
 #[derive(Default)]
 pub(super) struct Points {
     /// The number of a code among the codes of the string, and the character that code writes as its decimal point.
-    points: Vec<(usize, char)>,
+    /// `None`: the region's (`region::named_point`).
+    points: Vec<(usize, Option<char>)>,
     /// The `<Precision,A:B>` pairs the string may use on top of the pinned ones.
     pub(super) precision_pairs: &'static [(u32, u32)],
     /// An element at a place whose effect no cell measures.
@@ -348,7 +349,7 @@ impl Points {
             match writes_point(k, codes[n].0, any_case) {
                 Some(true) => {
                     read.points.retain(|(i, _)| *i != n);
-                    read.points.push((n, x));
+                    read.points.push((n, Some(x)));
                     // Literals behind are measured, another code is not.
                     let time = matches!(k, Kind::Time | Kind::DateTime);
                     read.unmeasured |= time && stripped[at..].contains('<') && x != '.';
@@ -385,20 +386,21 @@ impl Points {
         add_hit_bits(before);
         read?;
         let plain = code(v, text, numeric, &WithoutRegion(ctx))?;
-        Ok(write_point(plain, Some(*x), ctx))
+        Ok(write_point(plain, *x, v, ctx))
     }
 }
 
 /// Length 0, no field places and the session's own region.
-pub(super) fn plain_call(length: i32, places: (u32, bool), ctx: &dyn FormatCtx) -> bool {
-    length == 0 && places == (0, false) && ctx.region().is_none() && ctx.region_unpinned().is_none()
+pub(super) fn plain_call(length: i32, places: FieldPlaces, ctx: &dyn FormatCtx) -> bool {
+    length == 0 && matches!(places, (0, false, _)) && ctx.region().is_none() && ctx.region_unpinned().is_none()
 }
 
 /// What the entry of the assumption covers: a string that is not pinned, on a plain call, on no closing date. 0D, 0T and 0DT
-/// take only the strings that have a cell for them.
+/// take only the strings that have a cell for them. No cell of it has a filler character.
 fn covered(v: &Value, k: Kind, template: &str, plain_call: bool) -> bool {
     let undefined = matches!(v, Value::Date(0, _) | Value::Time(0) | Value::DateTime(0));
-    plain_call && k != Kind::ClosingDate && (!undefined || MEASURED_UNDEFINED.contains(&template))
+    let filler = template.to_ascii_lowercase().contains("<filler character");
+    plain_call && !filler && k != Kind::ClosingDate && (!undefined || MEASURED_UNDEFINED.contains(&template))
 }
 
 /// Whether [`CELLS`] has the string for this value and call.
@@ -475,7 +477,7 @@ pub(super) fn serve(
     v: &Value,
     length: i32,
     template: &str,
-    places: (u32, bool),
+    places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     if template.contains("<Comma") {
@@ -499,11 +501,32 @@ pub(super) fn serve(
     Some(format_pieces(v, 0, template, places, &points, ctx))
 }
 
+/// The one string measured with both a `<Comma,x>` element and a filler character that no pin covers (assumption
+/// `format-filler-element`).
+const FILLED: &str = "<Integer,6><Comma,,><Filler Character,*><Decimals,4>|";
+
+/// [`FILLED`]: an Integer and a BigInteger raise the invalid-format error; a Decimal writes what the string writes without
+/// the `<Comma,,>`. `None`: a Decimal 0, a Decimal field with fewest places, a format region other than en-US, or another type.
+fn filled_comma(v: &Value, places: FieldPlaces, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
+    let region_measured =
+        ctx.region_unpinned().is_none() && crate::format::region_in_force(ctx).is_none_or(|r| r == "en-US");
+    let out = match v {
+        Value::Integer(_) | Value::BigInteger(_) => Err(format!("{INVALID_FORMAT_MARK}{FILLED}")),
+        Value::Decimal(d) if !d.is_zero() && places.0 == 0 && region_measured => {
+            let without = FILLED.replace("<Comma,,>", "");
+            format_pieces(v, 0, &without, places, &Points::default(), ctx)
+        }
+        _ => return None,
+    };
+    assume(Assumption::FormatFillerElement);
+    Some(out)
+}
+
 fn with_elements(
     v: &Value,
     length: i32,
     template: &str,
-    places: (u32, bool),
+    places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     let refuse = || {
@@ -514,6 +537,9 @@ fn with_elements(
     };
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let Some(k) = kind(v) else { return refuse() };
+    if template == FILLED {
+        return filled_comma(v, places, ctx).unwrap_or_else(refuse);
+    }
     let plain_call = plain_call(length, places, ctx);
     let mut pinned = pinned_cell(v, k, template, plain_call, ctx);
     let covered = covered(v, k, template, plain_call);
@@ -543,7 +569,7 @@ fn with_elements(
         }
     };
     let keeps_point = k == Kind::Decimal && KEEPS_ITS_POINT.contains(&template);
-    if !keeps_point && let Some(read) = separators::format(v, template, &stripped, &elements, covered, ctx) {
+    if !keeps_point && let Some(read) = separators::format(v, template, &stripped, &elements, covered, places, ctx) {
         return read;
     }
     if let [(x, at)] = elements[..] {
@@ -572,10 +598,12 @@ fn with_elements(
     }
     if keeps_point {
         // `<Decimals>` is the last code of both strings.
-        points.points = vec![(stripped.matches('<').count() - 1, '.')];
+        let point = region::named_point('.', template, ctx);
+        points.points = vec![(stripped.matches('<').count() - 1, point)];
     }
     let abs = zero.map(Value::Decimal);
-    let out = match format_pieces(abs.as_ref().unwrap_or(v), 0, &stripped, (0, false), &points, ctx) {
+    let places = if zero.is_some() { (0, false, false) } else { places };
+    let out = match format_pieces(abs.as_ref().unwrap_or(v), 0, &stripped, places, &points, ctx) {
         Err(e) if !e.starts_with(INVALID_FORMAT_MARK) && !e.starts_with(RAISE_MARK) => {
             // A Time and a DateTime get here past the gate above (`pinned_time`): outside what the entry covers, the
             // refusal stays.
@@ -645,7 +673,7 @@ mod tests {
         ctx: &Session,
     ) -> Option<Result<String, String>> {
         clear_hits();
-        let r = serve(v, length, template, places, ctx);
+        let r = serve(v, length, template, (places.0, places.1, false), ctx);
         assert!(take_hits().is_empty(), "{template}: marks no assumption");
         r
     }
@@ -653,9 +681,40 @@ mod tests {
     /// The text of a string that only the assumption covers, or `None` when it is refused.
     fn assumed(v: &Value, template: &str, ctx: &Session) -> Option<Result<String, String>> {
         clear_hits();
-        let r = serve(v, 0, template, (0, false), ctx).filter(|r| !is_refused(r));
+        let r = serve(v, 0, template, (0, false, false), ctx).filter(|r| !is_refused(r));
         assert_eq!(take_hits().contains(&Assumption::FormatCommaElement), r.is_some());
         r
+    }
+
+    /// An element beside a `<Filler Character,c>`: only the pinned strings and [`FILLED`] have a cell. Every other string stays
+    /// refused, in any spelling of the filler code.
+    #[test]
+    fn an_element_beside_a_filler_character_is_refused() {
+        let en = Session(1033, None);
+        let day = crate::format::day_from_civil(2026, 6, 15);
+        let stamp = Value::DateTime((i64::from(day) - 1) * 86_400_000 + 13 * 3_600_000 + 1);
+        for (v, template) in [
+            (dec("12.5"), "<Integer,6><Filler Character,*><Decimals><Comma,,>"),
+            (dec("12.5"), "<Integer,6><filler character,*><Decimals><Comma,,>"),
+            (dec("12.5"), "<Integer,6><Comma,,><Filler Character,0><Decimals,4>|"),
+            (dec("12.5"), "<Integer,6><Filler Character,*><Comma>"),
+            (Value::Integer(12), "<Integer,6><Filler Character,*><Comma,,>"),
+            (Value::BigInteger(12), "<Integer,6><Filler Character,*><Comma,,>"),
+            (Value::Date(day, false), "<Day,4><Filler Character,*><Comma,,>"),
+            (
+                Value::Time(45_296_790),
+                "<Hours24,4><Filler Character,*><second dec.><Comma,,>",
+            ),
+            (stamp, "<Hours24,4><Filler Character,*><Second dec.><Comma,,>Z"),
+        ] {
+            clear_hits();
+            let r = serve(&v, 0, template, (0, false, false), &en);
+            let hits = take_hits();
+            // A Time keeps main's `.` for the respelled code.
+            let time = matches!(v, Value::Time(_));
+            assert!(r.as_ref().is_some_and(|r| is_refused(r) != time), "{template}: {r:?}");
+            assert!(!hits.contains(&Assumption::FormatCommaElement), "{template}");
+        }
     }
 
     fn is_refused(r: &Result<String, String>) -> bool {
@@ -737,16 +796,20 @@ mod tests {
         );
     }
 
-    /// Two strings keep main's `.` under a report region.
+    /// An element before the decimals names the default point: a measured region replaces it (`region::named_point`, corpus PR
+    /// 3028), but not beside a `<Precision,..>`.
     #[test]
-    fn a_point_before_the_decimals_stays_under_a_region() {
+    fn a_point_before_the_decimals_under_a_region() {
         let de = Session(1033, Some("de-DE"));
-        for template in KEEPS_ITS_POINT {
-            assert_eq!(
-                run(&dec("1234.5"), 0, template, (0, false), &de),
-                Some(Ok("1234.5".into()))
-            );
-        }
+        let [plain, precision] = KEEPS_ITS_POINT;
+        clear_hits();
+        let r = serve(&dec("1234.5"), 0, plain, (0, false, false), &de);
+        assert_eq!(r, Some(Ok("1234,5".into())));
+        assert!(take_hits().contains(&Assumption::DecimalFieldFormatString));
+        assert_eq!(
+            run(&dec("1234.5"), 0, precision, (0, false), &de),
+            Some(Ok("1234.5".into()))
+        );
     }
 
     /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run unmarked.
@@ -837,8 +900,8 @@ mod tests {
             let without = "<Sign><Integer Thousand><1000Character,.><Decimals>";
             assert!(crate::formatstr::format_with_string(&dec("1234.5"), 0, without, &de).is_err());
             for r in [
-                serve(&v, 0, template, (0, false), &de),
-                serve(&v, 0, template, (0, false), &Unpinned),
+                serve(&v, 0, template, (0, false, false), &de),
+                serve(&v, 0, template, (0, false, false), &Unpinned),
             ] {
                 assert!(
                     r.as_ref().is_none_or(is_refused),
@@ -857,7 +920,7 @@ mod tests {
         let stamp = Value::DateTime(63_915_000_000_001);
         let time = Value::Time(52_259_124);
         clear_hits();
-        let r = serve(&stamp, 0, "<Text><Comma,.>", (0, false), &en);
+        let r = serve(&stamp, 0, "<Text><Comma,.>", (0, false, false), &en);
         assert!(take_hits().is_empty(), "main's answer: {r:?}");
         assert_eq!(r, Some(Err(format!("{INVALID_FORMAT_MARK}<Text>"))));
         // A string that only the assumption covers: the same text, marked.
@@ -931,7 +994,7 @@ mod tests {
             (&took, "<standard format,9><Comma,,>"),
             (&dec("-0.0004"), "<precision,2:3><Sign><Integer><Decimals><Comma,.>"),
         ] {
-            let r = serve(v, 0, template, (0, false), &en);
+            let r = serve(v, 0, template, (0, false, false), &en);
             assert!(r.as_ref().is_some_and(is_refused), "{template}: {r:?}");
         }
     }
@@ -941,7 +1004,7 @@ mod tests {
     fn an_undefined_value_takes_only_its_measured_strings() {
         let en = Session(1033, None);
         // A new string on a Date; on a Time and a DateTime the same element is one main reads (`pinned_time`).
-        let new = serve(&Value::Date(0, false), 0, "<Integer><Comma,;>", (0, false), &en);
+        let new = serve(&Value::Date(0, false), 0, "<Integer><Comma,;>", (0, false, false), &en);
         assert!(new.as_ref().is_some_and(is_refused), "{new:?}");
         let measured = "<Integer><Comma,z>";
         assert_eq!(

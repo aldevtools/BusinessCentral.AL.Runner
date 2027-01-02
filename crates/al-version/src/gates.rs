@@ -379,8 +379,9 @@ pub enum Gate {
     /// BC 28 (corpus:"LT AG Cs Holder"/ExpectedRunnerFrames, corpus bump e01709f4). Corpus bump 1110c adds the per-frame pins
     /// (corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session). Consumed by `al-testrun` runtime/run.rs `runner_frames`.
     CallStackRunnerFramesGoneFrom28,
-    /// The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub from BC 28, under the codeunit's
-    /// `RequiredTestIsolation`; on BC 27 it runs every codeunit under runner 130450 (Codeunit isolation). A difference of the
+    /// The corpus CI runs a test codeunit without handlers and with TestPermissions = Disabled through BC's TestRunnerHub
+    /// from BC 28, under the codeunit's `RequiredTestIsolation`; every other one, and on BC 27 every one, under runner
+    /// 130450 (Codeunit isolation). A difference of the
     /// CI's harness, not of the platform (codeunits/run-onrun/QuCommitIsolation.al:10-16, 36-39; the BC28PLUS
     /// guards of codeunits/run-onrun/RqIsolationModes.al mark the same difference, :38-41). Consumed by
     /// `al-test-cli` (`RunOptions::required_isolation`). The same harness difference keeps the Test Runner app's frames out of
@@ -1190,6 +1191,20 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// How the Rec of a Page variable takes a record of another table whose slots do not match its own. BC 27.5 and 28.5 copy
+/// between a stored field and one that is not, and a FlowField past the other table's last slot reads its blank value. BC 29.0
+/// gives the field's initial value in the first case, and raises its index error at each read and write in the second (corpus
+/// pull request 3207, `LT PVQ Tests`). Assumption `page-var-setrecord-after-tableview` until the corpus pins it, so not a
+/// [`Gate`] yet.
+pub fn other_table_slots_strict(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
 /// [`Gate::OtherRecordOptionCaptionFrom29`] are confirmed on Windows for `bc_major`: BC 28.5 on a Windows OnPrem container
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/
@@ -1211,6 +1226,18 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
         (Span::major(27), true),
         (Span::major(28), false),
         (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
+/// Whether a filter on SystemId is listed right after the filters on stored fields on `bc_major`, instead of last: BC 29 does,
+/// BC 27 and 28 list it after the FlowFields. Corpus PR 3085 (open), FilterOrderFieldClassTests.al
+/// `SystemIdField_GetFilters`. Consumed by `al-vm` filter_order.rs.
+pub fn system_id_filter_after_stored_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
     ];
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
@@ -1244,20 +1271,6 @@ pub fn report_column_operator_error_wrapped(bc_major: u16) -> Resolved<bool> {
 /// their CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so this becomes
 /// one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
 pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
-    const TABLE: &[(Span, bool)] = &[
-        (Span::major(27), false),
-        (Span::major(28), false),
-        (Span::major(29), true),
-    ];
-    resolve(TABLE, Key::new(bc_major, 0, 0))
-}
-
-/// Whether a `Record.Validate` statement hands Rec on by value as a fresh record on `bc_major` (assumption
-/// `by-value-validate-hand-on`): measured on BC 29 only (corpus PR 2060, open, cells ByValueHandOnView.al,
-/// ByValueHandOnTableProcedure.al and ByValueHandOnEdgeCells.al; its BC 27.5 and 28.5 legs have not run). BC 27 and 28 keep
-/// main's answer until they run, so this is false there on purpose and not a measured `false`. Consumed by `al-vm`
-/// records/by_value_view/hand_on.rs `Session::validate_statement_measured`.
-pub fn by_value_validate_statement_served(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), false),

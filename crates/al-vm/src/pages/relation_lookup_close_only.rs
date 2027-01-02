@@ -369,7 +369,7 @@ impl Session {
             rollbacks: self.rollbacks,
             handlers: self.ui_handler_runs(),
             caught_errors: self.caught_errors(),
-            last_error: self.last_error.clone(),
+            last_error: (*self.last_error).clone(),
             traps: self.pages.traps.len(),
             bindings: self.bound_subscriptions(),
             random: self.random_state(),

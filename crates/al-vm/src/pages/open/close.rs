@@ -1,8 +1,11 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::lookup_ok_assigned::refuse_raising_query;
 use crate::pages::page_run_close::PageRunClose;
+use crate::pages::part_close_order::CloseAsked;
 use crate::pages::platform_close::action_value;
 use crate::state::ImmediateErrors;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -130,17 +133,19 @@ impl Session {
     /// temp=Yes;P.OnQueryClosePage:LookupOK:CUSTOM`, :480 after a Copy from a stored row, :530 _Cancel `T.OnRename:CUSTOM x=DEF
     /// temp=Yes;P.AGCR:CUSTOM;P.OnQueryClosePage:LookupCancel:CUSTOM`, :551 a database source). Another page type, close action
     /// or a page with parts keeps the refusal of `save_row`.
+    ///
+    /// A request page with a typed key: OK and Cancel rename the row too, temporary or stored, in the shape
+    /// `request_ok_writes_changed_row` names (assumption `request-page-source-table`).
     pub(super) fn rename_changed_key_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();
             s.dirty && !s.draft && s.cursor == Cursor::Row && s.host.is_none() && s.parts.is_empty()
         };
         let object = st.borrow().object as usize;
-        if !shape
-            || !self.has_source(st)
-            || self.engine.object_facts[object].page_type != Some(al_ir::PageType::StandardDialog)
-            || !matches!(action, "LookupOK" | "LookupCancel")
-        {
+        let dialog = self.engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog)
+            && matches!(action, "LookupOK" | "LookupCancel");
+        let request = self.is_request_page(st) && matches!(action, "OK" | "Cancel");
+        if !shape || !self.has_source(st) || !(dialog || request) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -152,6 +157,7 @@ impl Session {
             return Ok(());
         }
         // The row is renamed from the key the page read it under.
+        let typed = rec.borrow().fields.to_vec();
         {
             let mut r = rec.borrow_mut();
             for (&field, v) in table.keys[0].iter().zip(old_key.iter()) {
@@ -160,7 +166,10 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.rename_from_al = false;
-        self.record_op(RecordOp::Rename, &rec, &mut new_key)?;
+        match self.record_op(RecordOp::Rename, &rec, &mut new_key) {
+            Err(Signal::Error(e)) if request => return self.typed_key_taken(st, action, *e, typed, held),
+            renamed => renamed?,
+        };
         st.borrow_mut().dirty = false;
         self.set_xrec(st);
         if action == "LookupCancel" {
@@ -191,8 +200,12 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
+        if self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
             return Ok(false);
+        }
+        let held = self.page_xrec_fields(st);
+        if !Self::same_key(&table.primary_key(&held), &table.primary_key(&rec.borrow().fields)) {
+            return self.request_page_renames_row(st, &table, &held);
         }
         // The table's own code at that write (OnModify, its extensions', the table events) is not observed by the pinning
         // cases, and no Microsoft test needs it, so it is refused (needs probe: docs/probes-needed.md
@@ -201,6 +214,10 @@ impl Session {
             return unsupported(format!(
                 "{action} on a request page with a changed row of a table that runs code when it is written (only a table without OnModify, extension triggers and table events is pinned)"
             ));
+        }
+        // A temporary row is written the same way (assumption `request-page-source-table`).
+        if rec.borrow().temporary {
+            assume(Assumption::RequestPageSourceTable);
         }
         Ok(true)
     }
@@ -219,6 +236,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
+        let handler_end = std::mem::take(&mut self.pages.closing_after_handler);
         self.require_open(st)?;
         if !handler_walk {
             self.refuse_no_source_close_outside_walk(st)?;
@@ -228,8 +246,10 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filled_parts_read_at_close(st, action, test_close, via_action, handler_end)?;
+        self.filter_line_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
-        st.borrow_mut().close.close_started();
+        let after_refused_ok = st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);
         let page_run = self.page_run_close(st, action, via_action, test_close)?;
         let mapped = self.close_action(st, action);
@@ -286,20 +306,22 @@ impl Session {
         // its edits (the earlier behavior; not pinned: docs/probes-needed.md, Close after a refused entry).
         let list = self.is_list(st);
         let list_trigger_refusal = list && !st.borrow().trigger_errors.is_empty();
-        if !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
+        // Not the error of a save before another page's action that left the edit for this close (H_TestField_Card).
+        let left = st.borrow().save_failed_beside_action;
+        if !left && !st.borrow().errors.is_empty() && (!list || list_trigger_refusal) {
             let trigger_errors = st.borrow().trigger_errors.clone();
             match trigger_errors.as_slice() {
                 [] => {}
-                _ if list => self.last_error = al_builtins::native::unpinned_error(),
+                _ if list => self.replace_last_error(al_builtins::native::unpinned_error()),
                 [(_, message)] => {
-                    self.last_error = al_builtins::native::AlError {
+                    self.replace_last_error(al_builtins::native::AlError {
                         message: message.clone(),
                         code: "ClientValidateField:NSValidateField".into(),
                         call_stack: String::new(),
                         ..Default::default()
-                    };
+                    });
                 }
-                _ => self.last_error = al_builtins::native::unpinned_error(),
+                _ => self.replace_last_error(al_builtins::native::unpinned_error()),
             }
             let mut s = st.borrow_mut();
             s.draft = false;
@@ -330,6 +352,8 @@ impl Session {
             self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
+        self.close_with_unsaved_key(st, action)?;
+        let only_write = self.source_page_before_save(st)?;
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
@@ -358,11 +382,12 @@ impl Session {
             }
             other => other?,
         }
+        self.source_page_row_saved(st, only_write);
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows
         // (corpus:"Probe Part Close Link":
-        // Parts_CloseTriggers_AllPartsQueryClose_ThenHost_ThenPartsClose_ThenHost).
+        // Parts_CloseTriggers_AllPartsQueryClose_ThenHost_ThenPartsClose_ThenHost). Their order: `part_close_order.rs`.
         // A part hidden by a Visible expression opened with the host and closes with it; one a literal `Visible = false` left
         // out never opened (corpus:"W1 Parts Tests"/Part_HiddenByExpressionOrStatically_OnInit). When no shown part runs close code, a hidden part's close triggers run
         // as with no shown part (corpus:"TP HX Hidden Ext Part"/Hidden_OpenEdit_HostActions#'closed' Hidden_OpenEdit_HostActions `closed`
@@ -380,6 +405,11 @@ impl Session {
             all.sort_by_key(|(i, _, _)| *i);
             all
         };
+        let row_gone = st.borrow().close.row_gone_by();
+        if let Some(by) = row_gone {
+            let parts = open_parts.into_iter().map(|(_, c, _)| c).collect();
+            return self.close_code_without_row(st, by, parts, action);
+        }
         let observes = |hidden: bool| {
             open_parts
                 .iter()
@@ -398,32 +428,22 @@ impl Session {
             }
             return self.finish_close(st, action, via_action, test_close);
         }
-        self.no_source_host_part_close_order(st, &mut open_parts)?;
-        for part in &open_parts {
-            if !part.borrow().parts.is_empty() {
-                return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
-            }
-            let answer = match self.query_close_answer(part, vec![action_value("None")]) {
-                Err(Signal::Error(_)) => {
-                    return unsupported("an error in a part's OnQueryClosePage (not pinned)");
-                }
-                other => other?,
-            };
-            // A modal page whose part's own OnQueryClosePage answers false is refused like the host's own veto, and the host
-            // is not asked (pages/triggers/PageModalQueryCloseVeto.al:530 RP_ListWithFactBox_PartVetoes_HostAllows:
-            // `part_noinvoke_hostcount` 0, None, FormCloseNotAllowed). A part's veto of a page not run modally is not pinned.
-            if answer == Some(false) && st.borrow().modal {
-                self.refuse_veto_after_previous_on_top_row(st)?;
-                st.borrow_mut().close.vetoed_by_part();
-                return Ok(Value::Null);
-            }
-            if answer == Some(false) || !self.page_event(part, "onqueryclosepageevent", Some(true), None)? {
-                return unsupported("a part's OnQueryClosePage that refuses the close (not pinned)");
-            }
+        let kept = self.begin_later_close(st)?;
+        let asked = CloseAsked {
+            action,
+            via_action,
+            test_close,
+            after_refused_ok,
+            page_run,
+        };
+        if !self.ask_parts_at_close(st, &mut open_parts, &asked)? {
+            return Ok(Value::Null);
         }
         // Cancelling a report's request page runs OnAfterGetCurrRecord once more before OnQueryClosePage; OK does not
-        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order).
+        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order). The platform's own Cancel after the
+        // handler returned does not run it (`swallow_save_errors` is false there; corpus PR 2391 N1_End_HandlerLeaves).
         if via_action
+            && swallow_save_errors
             && action == "Cancel"
             && !st.borrow().request_new_blank
             && self.engine.program.objects[st.borrow().object as usize].is_kind(al_ir::ObjKind::Report)
@@ -433,7 +453,9 @@ impl Session {
             if self.has_source(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
-            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            if !self.no_row_cancel_skips_curr_record(st) {
+                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            }
         }
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
@@ -442,24 +464,10 @@ impl Session {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
-                    st.borrow_mut().close.refused_by_error();
+                    st.borrow_mut().close.refused_by_error(&e.code);
                     return Err(raised);
                 }
-                if let Some(r) = self.page_run_query_close_error(page_run, st, &e) {
-                    return r;
-                }
-                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                st.borrow_mut().close.refused_by_error();
-                // The error stays the last error once a MessageHandler consumed it: GetLastErrorText after Close() is its text, with
-                // its code (corpus master corpus:"LT QCM Close Error Tests": clean row, row dirty from another
-                // field, row dirty after a confirmed OnValidate; al-runner issue 7457).
-                self.hold_error((*e).clone())?;
-                self.ui_message(e.message)?;
-                // With a MessageHandler, Close() returns and the variable is not open (corpus:"QCV Close Veto Tests"/ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen
-                // ErrorConsumedByMessageHandler_SecondCloseRaisesNotOpen, corpus:"QCM Query Close Msg Tests"/ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl
-                // ErrorInQueryClosePage_TestPageClose_MessageConsumed_CallerRegainsControl, corpus:"TPNO Never Opened Tests"/ErrorConsumedClose_VariableOpensAgain
-                // ErrorConsumedClose_VariableOpensAgain).
-                return Ok(Value::Null);
+                return self.show_query_close_error(st, e, page_run);
             }
             other => other?,
         };
@@ -473,7 +481,17 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+        let allowed = self.later_query_close_event(st, kept);
+        if matches!(allowed, Err(Signal::Error(_))) {
+            refuse_raising_query(st)?;
+        }
+        let allowed = match allowed {
+            Err(Signal::Error(e)) if !via_action && self.is_kept_page_error(st, &e) => {
+                return self.kept_page_query_error(st, e, page_run);
+            }
+            other => other,
+        };
+        if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
@@ -516,6 +534,8 @@ impl Session {
             return Err(e);
         } else if let Some(e) = self.document_close_page_error(st, &r)? {
             return Err(e);
+        } else if let Some(e) = self.request_close_page_error(st, &r, via_action.then_some(action)) {
+            return Err(e);
         } else if let Some(closed) = self.page_run_close_page_error(page_run, st, &r) {
             closed?;
         } else {
@@ -527,7 +547,13 @@ impl Session {
     }
 
     /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
-    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
+    pub(in crate::pages) fn finish_close(
+        &mut self,
+        st: &St,
+        action: &str,
+        via_action: bool,
+        test_close: bool,
+    ) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
@@ -575,7 +601,7 @@ impl Session {
 
     /// `page_table_has_rows`, of the database table when `stored` (whatever the page's Rec holds).
     pub(in crate::pages) fn page_table_has_rows_in(&mut self, st: &St, stored: bool) -> Option<bool> {
-        let mut rec = self.page_rec(st).borrow().clone();
+        let mut rec = self.page_rec(st).borrow().working_copy();
         if stored {
             rec.temporary = false;
             rec.temp_id = None;

@@ -236,7 +236,7 @@ pub fn listed(bits: HitBits) -> Vec<Assumption> {
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 
-pub use crate::inherited::{inherited_in, inherited_noted, inherited_summary, measured_in};
+pub use crate::inherited::{inherited_build, inherited_in, inherited_noted, inherited_summary, measured_in};
 
 /// The entry with this id.
 pub fn by_id(id: &str) -> Option<Assumption> {

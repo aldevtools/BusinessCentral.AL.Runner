@@ -1,4 +1,7 @@
 use super::*;
+use crate::assumptions::{Assumption, assume};
+use crate::library_kind::LibraryKind;
+use crate::value::TextConstFrom;
 
 pub(super) fn abs(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     Ok(match &args[0] {
@@ -52,27 +55,128 @@ pub(super) fn abs_other(v: &Value) -> Result<Value, Signal> {
     }
 }
 
-/// `Variant2Date(Variant)`: the Date a Variant holds (corpus:"Test Final Coverage"/Variant2Date_WithValidDateVariant_ReturnsDate). Another
-/// content raises a conversion error whose text is not pinned: refused.
-pub(super) fn variant_2_date(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+/// `Variant2Date(Variant)`: the Date a Variant holds (corpus:"Test Final Coverage"/Variant2Date_WithValidDateVariant_ReturnsDate).
+/// A DateTime gives its date part and every other content raises InvalidType, through the assumption
+/// `variant-to-date-time-contents` (datatypes/system/data-type/Variant2DateTimeSources.al, corpus PR 2963).
+pub(super) fn variant_2_date(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
         Some(d @ Value::Date(..)) => Ok(d.clone()),
-        other => unsupported(format!(
-            "Variant2Date of {other} (the conversion error is not pinned)",
-            other = other.describe()
-        )),
+        Some(Value::DateTime(_)) => {
+            assume(Assumption::VariantToDateTimeContents);
+            crate::datefns::dt2date(c, None, args)
+        }
+        other => not_of_variant_type(c, "Variant2Date", "NavDate", other),
     }
 }
 
 /// `Variant2Time(Variant)`: the Time a Variant holds (corpus:"Test Final Coverage"/Variant2Time_WithValidTimeVariant_ReturnsTime).
-pub(super) fn variant_2_time(_: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+/// The other contents follow [`variant_2_date`].
+pub(super) fn variant_2_time(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
     match args.first() {
         Some(t @ Value::Time(_)) => Ok(t.clone()),
-        other => unsupported(format!(
-            "Variant2Time of {other} (the conversion error is not pinned)",
-            other = other.describe()
-        )),
+        Some(Value::DateTime(_)) => {
+            assume(Assumption::VariantToDateTimeContents);
+            crate::datefns::dt2time(c, None, args)
+        }
+        other => not_of_variant_type(c, "Variant2Time", "NavTime", other),
     }
+}
+
+/// `Variant2Date` and `Variant2Time` of a content they do not take: InvalidType for the measured contents
+/// (Variant2DateTimeSources.al, Variant2DateTimeObjects.al and Variant2DateTimeKinds.al, corpus PR 2963), a refusal for every
+/// other: among them a report or XmlPort, which BC does not store in a Variant, a page, a DotNet object and a test action.
+#[cold]
+#[inline(never)]
+fn not_of_variant_type(c: &dyn Ctx, function: &str, class: &str, content: Option<&Value>) -> Result<Value, Signal> {
+    use LibraryKind as K;
+    use Value::*;
+    let measured = match content {
+        // A codeunit variable and an interface variable hold one; a report and an XmlPort variable do too.
+        Some(Codeunit(instance)) => c.is_codeunit_instance(instance.borrow().object),
+        // A TableFilter field's value.
+        Some(Library(K::Other(name), _)) if name == "TableFilter" => true,
+        // Measured for Variant2Date only.
+        Some(Library(K::WebServiceActionContext, _)) => class == "NavDate",
+        content => matches!(
+            content,
+            Some(
+                Null | Date(..)
+                    | Time(_)
+                    | Integer(_)
+                    | BigInteger(_)
+                    | Decimal(_)
+                    | Duration(_)
+                    | Text(_)
+                    | Code(_)
+                    | TextConst(_, TextConstFrom::Label)
+                    | Boolean(_)
+                    | Guid(_)
+                    | DateFormula(_)
+                    | Option(..)
+                    | CaptionedOption(_)
+                    | Enum(..)
+                    | Char(_)
+                    | Byte(_)
+                    | Record(_)
+                    | List(_)
+                    | Dictionary(_)
+                    | Blob(_)
+                    | Library(
+                        K::RecordId
+                            | K::RecordRef
+                            | K::FieldRef
+                            | K::KeyRef
+                            | K::JsonObject
+                            | K::JsonArray
+                            | K::JsonToken
+                            | K::JsonValue
+                            | K::InStream
+                            | K::OutStream
+                            | K::File
+                            | K::BigText
+                            | K::TextBuilder
+                            | K::Notification
+                            | K::ErrorInfo
+                            | K::FilterPageBuilder
+                            | K::Version
+                            | K::ModuleInfo
+                            | K::ModuleDependencyInfo
+                            | K::SessionSettings
+                            | K::HttpHeaders
+                            | K::Cookie
+                            | K::XmlDocument
+                            | K::XmlElement
+                            | K::XmlNode
+                            | K::XmlAttribute
+                            | K::XmlAttributeCollection
+                            | K::XmlCData
+                            | K::XmlComment
+                            | K::XmlDeclaration
+                            | K::XmlDocumentType
+                            | K::XmlNameTable
+                            | K::XmlNamespaceManager
+                            | K::XmlNodeList
+                            | K::XmlProcessingInstruction
+                            | K::XmlText
+                            | K::Media
+                            | K::MediaSet
+                            | K::Blob,
+                        _
+                    )
+            )
+        ),
+    };
+    if !measured {
+        return unsupported(format!(
+            "{function} of {other} (the conversion error is not pinned)",
+            other = content.describe()
+        ));
+    }
+    assume(Assumption::VariantToDateTimeContents);
+    raise(
+        format!("The supplied object is not of type Microsoft.Dynamics.Nav.Runtime.{class}."),
+        "InvalidType",
+    )
 }
 
 /// `Clear(var X)` of a global `[WithEvents]` System.Timers.Timer with an Elapsed trigger (al-sema `lower/with_events.rs` picks
@@ -125,7 +229,6 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                 "RecordId"
                     | "WebServiceActionContext"
                     | "SessionSettings"
-                    | "Notification"
                     // A cleared XML document, document type or declaration is an unassigned one (xml/xml/
                     // corpus:"LT P83 DocType Errors" Uninitialised_*, corpus:"LT P83 DocType Read": `Clear(Doc)`).
                     | "XmlDocument"
@@ -298,7 +401,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // (corpus:"BC ErrorInfo SystemId"/SystemId_Method_DefaultsAndValues), TestField given it raises the plain text
         // (corpus:"LT R RTF A"/BigInteger_ErrorInfo), and `B := A; Clear(A)` empties B's Message too
         // (errorinfo Copy_Semantics, codeunit 73026).
-        Value::Library(name, cell) if name.as_str() == "ErrorInfo" => {
+        // Clear empties a Notification too, and every other holder of it sees that (corpus-pr2811:"COL ASO NT Tests"/Notification_VarElement_Clear_InCallee,
+        // corpus-pr2811:"COL ASO NT Tests"/Notification_ValueElement_ClearAndAssign_InCallee).
+        Value::Library(name, cell) if matches!(name.as_str(), "ErrorInfo" | "Notification") => {
+            if name.as_str() == "Notification" && Rc::strong_count(cell) > 2 {
+                crate::assumptions::assume(crate::assumptions::Assumption::ArrayElementsShareOneObject);
+            }
             *cell.borrow_mut() = crate::value::LibraryValue::Empty;
             return Ok(Value::Null);
         }
@@ -359,6 +467,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         Value::Library(name, _) if name.as_str() == "XmlNameTable" => {
             crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
             Value::Library(name.clone(), crate::xml::cleared_name_table())
+        }
+        // A cleared XmlNamespaceManager is a new one, and a variable that shares the old one keeps it (corpus-pr2103:"LRE XmlNamespaceManager Tests"/Scalar_Clear,
+        // corpus-pr2811:"COL ASO NM Tests"/XmlNamespaceManager_ValueElement_ClearAndAssign_InCallee).
+        Value::Library(name, _) if name.as_str() == "XmlNamespaceManager" => {
+            crate::assumptions::assume(crate::assumptions::Assumption::ArrayElementsShareOneObject);
+            Value::Library(name.clone(), Default::default())
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).

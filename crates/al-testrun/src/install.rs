@@ -38,7 +38,6 @@ use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_sema::lower::Lowered;
 use al_vm::app_graph::{AppGraph, View};
-use al_vm::group1_sessions::Group1InstallShape;
 use al_vm::{Engine, InstallFacts, Session};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -564,6 +563,7 @@ fn refuse_company_open_elsewhere(
 pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: MethodOrder) -> &'a InstallFacts {
     engine.install_facts.get_or_init(|| {
         let mut f = facts(lowered, &engine.events, order);
+        f.pinned_group1_sets = pinned_group1_sets(lowered, &engine.events);
         assume_by_id_install_tables(engine, lowered, order, &mut f);
         assume_partner_dependency_company_triggers(lowered, &engine.events, order, None, &mut f);
         assume_implied_install_order(engine, lowered, order, &mut f);
@@ -575,6 +575,21 @@ pub(crate) fn ensure_facts<'a>(engine: &'a Engine, lowered: &Lowered, order: Met
         }
         f
     })
+}
+
+/// `InstallFacts::pinned_group1_sets`: every OnInstallAppPerCompany trigger (corpus:"LT G1S XA Install"/OnInstallAppPerCompany)
+/// and every OnAfterLogin subscriber (corpus:"LT G1S XA Log"/OnAfterLogin).
+fn pinned_group1_sets(
+    lowered: &Lowered,
+    events: &al_vm::events::Registry,
+) -> std::collections::HashSet<(usize, usize)> {
+    let objs = &lowered.program.objects;
+    let trigger = |oi: usize| crate::baseline::trigger(&objs[oi], Part::Company.event());
+    (objs.heads().iter().enumerate())
+        .filter(|(_, head)| is_install(head))
+        .filter_map(|(oi, _)| Some((oi, trigger(oi)?)))
+        .chain(crate::login::after_login_subscribers(lowered, events).iter().copied())
+        .collect()
 }
 
 /// The tables `install-company-triggers-all-apps` marks once the install run ended: where it followed the Company Triggers
@@ -653,6 +668,7 @@ pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
     order: MethodOrder,
+    at_point: &mut crate::install_orders::AtPoint,
 ) -> Vec<al_vm::SkippedInstall> {
     let engine = session.engine.clone();
     ensure_facts(&engine, lowered, order);
@@ -672,25 +688,21 @@ pub(crate) fn run_apps_under_test(
         company: &company,
         skipped: &mut skipped,
     };
-    for app in plans.iter().filter(|a| microsoft.contains(&(a.app as u32))) {
-        if app.company.is_empty() && app.database.is_empty() {
-            continue;
-        }
-        // One app at a time: the apps under test after it are not installed yet (`InstallView`).
-        view.apply(session, app.app as u32, &microsoft, &partner);
-        crate::install_orders::AppInstalls::install(&mut inst, session, app.app as u32);
-    }
-    let group = crate::install_orders::PartnerGroup {
-        view: &view,
-        group: partner.clone(),
-        held: BTreeSet::new(),
-        apps: plans
+    // One app at a time: the apps under test after it are not installed yet (`InstallView`).
+    for (group, held) in [(microsoft, partner.clone()), (partner, BTreeSet::new())] {
+        let apps = plans
             .iter()
-            .filter(|a| partner.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
+            .filter(|a| group.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
             .map(|a| a.app as u32)
-            .collect(),
-    };
-    crate::install_orders::install_partner_apps(session, &group, &mut inst);
+            .collect();
+        let group = crate::install_orders::InstallGroup {
+            view: &view,
+            group,
+            held,
+            apps,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
     session.set_install_session_id(None);
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
@@ -704,7 +716,7 @@ pub(crate) fn run_apps_under_test(
     skipped
 }
 
-/// The apps under test, for `install_orders::install_partner_apps` and the Microsoft apps before them.
+/// The apps under test, for `install_orders::install_group`.
 struct UnderTestInstalls<'a> {
     lowered: &'a Lowered,
     plans: &'a [AppInstall],
@@ -735,7 +747,6 @@ fn install_app_under_test(
     session.set_install_session_id(Some(2 + k as i32));
     // The group 1 filters of the install session before it are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
-    let login = crate::login::after_login_subscribers(lowered, &engine.events);
     // Why the session's state outside the database is not known since install code stopped (`stopped_state`) or ran on
     // rows that are not known ([`leaves_outside_rows`]): what the rest of the app's install code writes is watched
     // ([`run_watched`]).
@@ -763,14 +774,6 @@ fn install_app_under_test(
             // (ADR-046 amendment 9).
             let with_dependencies = in_company == company || engine.test_data.is_some();
             let at = (in_company.as_str(), company.as_str());
-            // The group 1 probe measured the per-company part in the session company (al-vm `group1_sessions.rs`): there the
-            // Company Triggers run in the `Login` shape. Off again before the next company or part.
-            let measured = part == Part::Company && in_company == company;
-            session.set_group1_install_shape(if measured {
-                Group1InstallShape::Login(login.clone())
-            } else {
-                Group1InstallShape::Off
-            });
             // The Company Triggers subscribers of the installed apps, for the refusals below (`company_open` runs them).
             let order = installed_open_order(lowered, session, with_dependencies);
             let events = if with_dependencies {
@@ -820,7 +823,6 @@ fn install_app_under_test(
             } else {
                 Ok(None)
             };
-            session.end_group1_install_routine(open.is_ok());
             // ADR-083 decision 2: the routines run after a Company Triggers subscriber that could not run too; what they
             // write is watched.
             let open_stopped = match open {
@@ -862,7 +864,6 @@ fn install_app_under_test(
                 }
             };
             for &(oi, ri) in routines {
-                session.set_group1_install_shape(group1_trigger_shape(lowered, measured, (oi, ri)));
                 let after = open_stopped.clone().or_else(|| unknown.clone());
                 let what = format!("install code {}", label(lowered, oi, ri));
                 match run_watched(
@@ -875,7 +876,6 @@ fn install_app_under_test(
                     |s| run_routine(lowered, s, oi, ri),
                 ) {
                     Err(stopped) => {
-                        session.end_group1_install_routine(false);
                         unknown = stopped
                             .roll_back(lowered, session, skipped, at, &[(oi, ri)])
                             .or(unknown);
@@ -887,7 +887,6 @@ fn install_app_under_test(
                         refuse(lowered, session, skipped, &in_company, &company, ((oi, ri), why));
                     }
                     Ok(left) => {
-                        session.end_group1_install_routine(true);
                         unknown = left.or(unknown);
                         // A routine that ran is durable before the next one starts: a later one that cannot run must
                         // not take its writes with it.
@@ -895,24 +894,8 @@ fn install_app_under_test(
                     }
                 }
             }
-            session.set_group1_install_shape(Group1InstallShape::Off);
         }
         session.set_company(&company);
-    }
-}
-
-/// The group 1 shape install routine `(oi, ri)` runs in (al-vm `group1_sessions.rs`): `InstallTrigger` of it for an install
-/// codeunit's OnInstallAppPerCompany trigger where the probe measured it (`measured`: the per-company part in the session
-/// company, corpus:"LT G1S XA Log"/OnAfterLogin); `Off` for every other routine (an "Extension Triggers" subscriber among them).
-pub(crate) fn group1_trigger_shape(lowered: &Lowered, measured: bool, (oi, ri): (usize, usize)) -> Group1InstallShape {
-    let objs = &lowered.program.objects;
-    if measured
-        && is_install(&objs.heads()[oi])
-        && crate::baseline::trigger(&objs[oi], Part::Company.event()) == Some(ri)
-    {
-        Group1InstallShape::InstallTrigger((oi, ri))
-    } else {
-        Group1InstallShape::Off
     }
 }
 
@@ -1753,13 +1736,14 @@ pub(crate) fn test_session_company_open(
 ) -> Result<CompanyOpenWrites, NotOpened> {
     match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
         s.opening_company = true;
+        s.group1_part_begins(al_vm::group1_sessions::Part::Open);
         let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
         s.opening_company = false;
         // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
         // closes on every exit.
         let end = s.store_mut().watch_window_end();
-        let wrote = opened?;
-        match wrote.partner_login.after_open(end, lowered) {
+        let mut wrote = opened?;
+        match wrote.partner_login.after_open(s, end, lowered) {
             Some(why) => Err(why.into()),
             None => Ok(wrote),
         }
@@ -2057,6 +2041,7 @@ fn own_login(
 /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
 /// application areas) does not run here, as before. Without the codeunit, or in a session without a client, nothing changes.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
+    session.watch_login_touched();
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers
     // GuiAllowed with false is assumed (`no-client-session`): the session marks its WorkDate reads when there is login
     // code that a session with a client would have run.
@@ -2152,7 +2137,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     session.enable_impact_trace();
     let called = session.call(object, routine, instance.clone(), Vec::new());
@@ -2164,7 +2149,7 @@ pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut 
         session.store_mut().change_counter(),
         session.work_date(),
         session.clock_offset_ms(),
-        session.last_error.clone(),
+        (*session.last_error).clone(),
     );
     let recorded = match &called {
         Ok((Value::Date(day, false), _)) if before == after => {
@@ -2628,6 +2613,7 @@ fn guarded(
     }
     session.clear_fault_site();
     session.note_raised_mark();
+    session.group1_part_begins(al_vm::group1_sessions::Part::Open);
     match session.mark_tables_written_by(call) {
         Ok(()) => Ok(true),
         // The reason names the routine and statement the refusal left from (al-runner issue 8142).

@@ -1,0 +1,5 @@
+# key	entry
+ZY Year 2026 Tests::WestEurope_Transitions	ASSUMED zone-datetime-utc-instant
+ZY Year 2026 Tests::AusEastern_Transitions	ASSUMED zone-datetime-utc-instant
+ZY Year 2026 Tests::FirstAndLastSecondOfTheYear	ASSUMED zone-datetime-utc-instant
+ZY Year 2026 Tests::India_2026	ASSUMED zone-datetime-utc-instant

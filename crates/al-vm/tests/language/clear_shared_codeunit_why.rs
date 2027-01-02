@@ -64,7 +64,19 @@ codeunit 50924 OLabel { var S: Codeunit WyLabel;
     procedure Shared(): Text var X: Codeunit WyLabel; begin X := S; X.Bump(); ClearAll(); exit(Format(S.Get())); end; }
 codeunit 50925 OLocked { var S: Codeunit WyLocked;
     procedure Shared(): Text var X: Codeunit WyLocked; begin X := S; X.Bump(); ClearAll(); exit(Format(S.Get())); end; }
+codeunit 50927 WyOuterByte { var Inner: Codeunit WyByte; N: Integer;
+    procedure Bump() begin Inner.Bump(); N += 1; end;
+    procedure Get(): Integer begin exit(N); end; }
+codeunit 50928 OOuterByte { var S: Codeunit WyOuterByte;
+    procedure Shared(): Text var X: Codeunit WyOuterByte; begin X := S; X.Bump(); ClearAll(); exit(Format(S.Get())); end; }
+codeunit 50929 WyFaceUsed { var N: Integer; F: Interface WyFace;
+    procedure Bump() var L: Codeunit WyByteLeaf; begin F := L; F.Get(); N += 1; end;
+    procedure Get(): Integer begin exit(N); end; }
+codeunit 50930 OFaceUsed { var S: Codeunit WyFaceUsed;
+    procedure Shared(): Text var X: Codeunit WyFaceUsed; begin X := S; X.Bump(); ClearAll(); exit(Format(S.Get())); end; }
 codeunit 50920 T {
+    procedure NestedByteShared(): Text var O: Codeunit OOuterByte; begin exit(O.Shared()); end;
+    procedure FaceUsedShared(): Text var O: Codeunit OFaceUsed; begin exit(O.Shared()); end;
     procedure ByteShared(): Text var O: Codeunit OByte; begin exit(O.Shared()); end;
     procedure NestedShared(): Text var O: Codeunit OOuter; begin exit(O.Shared()); end;
     procedure CycleShared(): Text var O: Codeunit OCycle; begin exit(O.Shared()); end;
@@ -108,35 +120,37 @@ fn a_global_kind_outside_the_list_is_named() {
 #[test]
 fn a_nested_store_names_the_codeunit_and_its_depth() {
     refused_naming(
-        "NestedShared",
+        "NestedByteShared",
         &[
-            "store \"WyOuter\"",
-            "global \"F\" of \"WyInner\" is a DateFormula",
+            "store \"WyOuterByte\"",
+            "global \"B\" of \"WyByte\" is a Byte",
             "depth 1",
         ],
     );
 }
 
+// A DateFormula two levels down, and an Interface global holding an instance no call made, are reset in place (assumption
+// clear-all-shared-instance; issue 12493 third set A09, U-cells, second set C34).
 #[test]
-fn a_cycle_names_the_codeunit_past_depth_three() {
-    refused_naming("CycleShared", &["store \"WyA\"", "nests deeper than 3", "depth 4"]);
+fn a_date_formula_or_an_uncalled_interface_instance_is_no_refusal() {
+    for name in ["NestedShared", "FaceShared"] {
+        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
+    }
 }
 
+// Assumption clear-all-shared-instance: types that name each other while no instance reaches itself, nothing written (C06),
+// a SingleInstance owner (C07), and an untouched JsonObject or RecordRef (C10 of the second set) all read the reset.
 #[test]
-fn an_unpinned_holding_names_the_cell() {
-    refused_naming(
+fn a_shape_the_shared_instance_rule_measures_is_no_refusal() {
+    for name in [
+        "CycleShared",
         "UnwrittenShared",
-        &[
-            "store \"WyKinds\"",
-            "owner \"OUnwritten\"",
-            "a plain codeunit",
-            "called but nothing written",
-        ],
-    );
-    refused_naming(
         "SingleShared",
-        &["store \"WyKinds\"", "a SingleInstance codeunit", "written"],
-    );
+        "JsonShared",
+        "RefShared",
+    ] {
+        assert_eq!(run_cell(SOURCE, name, vec![]).0, "0", "{name}");
+    }
 }
 
 #[test]
@@ -145,13 +159,6 @@ fn a_tableno_store_is_named() {
         "TableNoShared",
         &["store \"WyTableNo\"", "codeunit \"WyTnInner\" has a TableNo", "depth 1"],
     );
-}
-
-#[test]
-fn an_untouched_handle_global_is_no_write() {
-    for (name, owner) in [("JsonShared", "OJson"), ("RefShared", "ORef")] {
-        refused_naming(name, &[&format!("owner \"{owner}\""), "called but nothing written"]);
-    }
 }
 
 #[test]
@@ -175,9 +182,9 @@ fn a_label_with_a_property_is_named() {
 #[test]
 fn an_interface_holding_an_unmeasured_codeunit_is_named() {
     refused_naming(
-        "FaceShared",
+        "FaceUsedShared",
         &[
-            "store \"WyFaceStore\"",
+            "store \"WyFaceUsed\"",
             "an Interface global holds an instance of a codeunit that is no store",
         ],
     );

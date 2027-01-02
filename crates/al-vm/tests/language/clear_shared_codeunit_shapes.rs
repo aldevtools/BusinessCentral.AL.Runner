@@ -155,24 +155,23 @@ fn clear_all_of_a_shared_price_store_with_no_row_runs() {
 }
 
 // The shapes Z lists as not measured refuse: shared and Copy-shared at once, Copy-shared while T1 holds no row, under
-// a SingleInstance or a TableNo owner, a store whose Label has no Comment or is Locked, or that has one more global.
+// a SingleInstance or a TableNo owner, a store whose Label is Locked, or that has one more global.
 #[test]
 fn clear_all_of_a_price_store_in_an_unmeasured_shape_refuses() {
     assert_refused("AliasAndCopy", "a temporary table that another record shares");
     assert_refused("CopySharedEmpty", "a temporary table that another record shares");
-    for name in ["SiOwner", "TableNoOwner", "PlainLabel", "LockedLabel", "More"] {
+    for name in ["SiOwner", "TableNoOwner", "LockedLabel", "More"] {
         assert_refused(name, "whose instance holds temporary rows");
     }
+    // A Label without properties is a measured kind: assumption clear-all-shared-instance keeps the rows and the Label
+    // (issue 12493 third set A07 unshared with rows, second set "Label (kept)").
+    assert_eq!(cell("PlainLabel").0, "done");
 }
 
-// ClearAll in a codeunit whose interface global shares a store instance: Z:2001 measures it for another store only (BC
-// resets the instance in place), so it refuses; main cleared the interface and left the instance as it was. A Variant
-// global that holds the shared instance keeps main's answer, with no mark.
+// ClearAll in a codeunit whose interface global shares a store instance resets the instance in place (cell C13, assumption
+// clear-all-shared-instance). A Variant global that holds the shared instance keeps main's answer, with no mark.
 #[test]
 fn clear_all_of_an_interface_or_variant_global_sharing_a_store() {
-    assert_refused(
-        "FaceHolder",
-        "ClearAll of a global interface variable whose codeunit instance another variable shares",
-    );
+    assert_eq!(cell("FaceHolder").0, "0");
     assert_eq!(cell("VariantHolder"), ("7".to_string(), false));
 }

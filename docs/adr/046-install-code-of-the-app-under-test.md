@@ -1115,7 +1115,7 @@ this refused, while they pass on real BC:
 
 ### Built
 
-- `al-testrun/src/install_orders.rs`: `split_microsoft`, `install_partner_apps` (the orders, the comparison, the
+- `al-testrun/src/install_orders.rs`: `split_microsoft`, `install_group` (the orders, the comparison, the
   fallback), the `AppInstalls` trait for the two kinds of install run.
 - `al-testrun/src/baseline_roots.rs`: one root of the dependency baseline, split from `baseline.rs` so the partner roots
   can run again.

@@ -29,6 +29,14 @@ const THOUSAND_AND_CHARACTER: &str = "<Integer Thousand><1000Character,,>";
 const THOUSAND_CHARACTER_DECIMALS: &str = "<Sign><Integer Thousand><1000Character,.><Decimals>";
 const THOUSAND_THEN_CHARACTER: &str = "<Integer Thousand><1000Character,";
 
+/// The strings measured with a `<1000Character>` before `<Integer Thousand>`: the character changes nothing, the groups keep the
+/// default separator (`1,234.5678`) or the region's (assumption `decimal-field-format-string`, on a Decimal variable, a field
+/// and a FieldRef; regions: `region::measured`).
+const CHARACTER_BEFORE_THOUSAND: [&str; 2] = [
+    "<1000Character,.><Integer Thousand><Decimals>",
+    "<1000Character, ><Integer Thousand><Decimals>",
+];
+
 /// One code of a template of this family.
 pub(super) enum Code {
     Sign,
@@ -71,13 +79,15 @@ pub(super) fn parse(stripped: &str) -> Option<(Vec<Code>, Option<char>)> {
 }
 
 /// The text of a number for `template`, whose `<Comma,x>` elements [`super::comma_point::split`] took out (`stripped`, `elements`),
-/// or `None` when it is not of this family (the caller refuses or reads it otherwise).
+/// or `None` when it is not of this family (the caller refuses or reads it otherwise). A field's `min_decimals` show in
+/// `<Decimals>`, its `negative_zero` in `<Sign>` (assumption `decimal-field-format-string`).
 pub(super) fn format(
     v: &Value,
     template: &str,
     stripped: &str,
     elements: &[Element],
     covered: bool,
+    (min_decimals, negative_zero, _): super::FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     let (value, whole_number_type) = match v {
@@ -86,9 +96,13 @@ pub(super) fn format(
         Value::BigInteger(i) => (Decimal::from(*i), true),
         _ => return None,
     };
-    let (codes, thousand) = parse(stripped)?;
+    let (codes, mut thousand) = parse(stripped)?;
     if elements.len() > 1 || (thousand.is_none() && elements.is_empty()) {
         return None;
+    }
+    if CHARACTER_BEFORE_THOUSAND.contains(&template) && !whole_number_type && super::region::measured(ctx) {
+        assume(Assumption::DecimalFieldFormatString);
+        thousand = None;
     }
     let integers = codes
         .iter()
@@ -126,6 +140,7 @@ pub(super) fn format(
     if template == THOUSAND_AND_CHARACTER {
         assume(Assumption::FormatLengthNumberString);
     }
+    let (thousands, region_point) = crate::format::region_separators(!whole_number_type, ctx);
     let named_point = elements
         .first()
         .filter(|(_, at)| stripped[..*at].contains("<Decimal"))
@@ -137,7 +152,7 @@ pub(super) fn format(
         let mut out = String::new();
         for c in &codes {
             match c {
-                Code::Sign if value.is_sign_negative() && !value.is_zero() => out.push('-'),
+                Code::Sign if negative_zero || (value.is_sign_negative() && !value.is_zero()) => out.push('-'),
                 Code::Sign => {}
                 Code::Integer => out.push_str(&grouped(abs.trunc(), thousand)),
                 Code::IntegerThousand => {
@@ -147,11 +162,11 @@ pub(super) fn format(
                     let digits = abs.fract().normalize().to_string();
                     let digits = digits.strip_prefix("0.").unwrap_or("");
                     match width {
-                        None if !digits.is_empty() => {
+                        None if digits.is_empty() && min_decimals == 0 => {}
+                        None => {
                             out.push(point);
-                            out.push_str(digits);
+                            out.push_str(&format!("{digits:0<width$}", width = min_decimals as usize));
                         }
-                        None => {}
                         Some(w) if digits.len() > w - 1 => out.push_str(&"*".repeat(*w)),
                         Some(w) => {
                             out.push(point);
@@ -163,10 +178,9 @@ pub(super) fn format(
         }
         out
     };
-    let (thousands, point) = crate::format::region_separators(ctx);
-    let out = write(thousands, point);
+    let out = write(thousands, region_point);
     // A text the region changes is assumed.
-    super::assume_region_text(&out, &write(',', '.'));
+    super::assume_region_text(&out, &write(',', '.'), ctx);
     Some(Ok(out))
 }
 

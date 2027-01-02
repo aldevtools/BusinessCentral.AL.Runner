@@ -359,6 +359,8 @@ pub(crate) enum Op {
     TryArgs {
         end: u32,
         d: u16,
+        /// The call is itself inside the arguments of another such call (`compile/late_interface_args.rs`).
+        nested: bool,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
     /// `lone`: what the body is when it is one statement ([`LoneBody`]).
@@ -533,6 +535,9 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
+    /// The by-value arguments that are a `var` Record parameter of the calling routine or a procedure's Record result
+    /// (`variant_copy::record_params`). Empty for almost every call.
+    pub record_params: Box<[(u16, crate::variant_copy::RecordArg)]>,
 }
 
 /// How `Op::SingleWrite` writes its global.
@@ -567,9 +572,10 @@ pub(crate) struct BuiltinSite {
     /// A registered native whose receiver and arguments are all values (nothing is written back) and that has no
     /// special handling in `run_builtin`: it runs on the short path (`Session::run_plain_builtin`).
     pub plain: bool,
-    /// `InStream.Read` or `OutStream.Write` on a local stream variable, with at most two arguments: that local. While it
-    /// holds a stream the call runs on the stream path (`Session::run_stream_builtin`), the native on the local in place.
-    pub stream_local: Option<u16>,
+    /// `InStream.Read`, `OutStream.Write`, `TextBuilder.Append` or `AppendLine` on a local variable, with at most two
+    /// arguments: that local. While it holds such a handle the native runs on the local in place
+    /// (`Session::run_in_place_builtin`).
+    pub in_place_local: Option<u16>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
     /// A static `Page.Run` whose record is written as a Variant (`unopened_refs::page_run_names_variant`). Never `plain`.
@@ -623,6 +629,11 @@ pub(crate) enum AuxSite {
         max: u32,
         why: String,
     },
+    /// The interface value in `a`, whose read for a parameter waits for the later arguments (`compile/late_interface_args.rs`):
+    /// at its place, or read after them with the register of the first value in `early` (`interfaces::note_late_read`).
+    InterfaceWaits {
+        early: Option<u16>,
+    },
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
     /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
     HeldBackCompare {
@@ -645,10 +656,7 @@ pub(crate) enum FaultKind {
         code: String,
     },
     /// A call of a control add-in procedure: the error the add-in that was never created raises (`ir::Expr::ControlAddInCall`).
-    ControlAddIn {
-        control: String,
-        page: String,
-    },
+    ControlAddIn(crate::control_add_in::Call),
 }
 
 pub(crate) struct SpecialSite {
@@ -679,6 +687,8 @@ pub(crate) struct IfaceSite {
     pub recv: u16,
     pub arg_regs: Vec<u16>,
     pub args: Vec<ir::Arg>,
+    /// As [`CallSite::record_params`].
+    pub record_params: Box<[(u16, crate::variant_copy::RecordArg)]>,
 }
 
 pub(crate) struct AppendSite {

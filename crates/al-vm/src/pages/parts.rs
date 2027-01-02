@@ -8,6 +8,7 @@ use super::part_held_row::HeldXRec;
 use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
+use super::runobject::HostFlowFilter;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -175,12 +176,13 @@ impl Session {
             }
             let writes = self.tx.write_counts.all;
             self.open_page_as(&child, mode, None, None, true)?;
+            self.note_part_positioned_at_open(&child)?;
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
             self.note_part_open_row(&child);
             self.note_part_left_a_row(&child)?;
         }
-        Ok(())
+        self.sheet_drop_open_filters(st)
     }
 
     /// Sets the mode of the pages `st` shows as parts, and of theirs.
@@ -475,10 +477,15 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
-            return self.sync_parts_with(st, Sync::GoToKeyMoved);
+        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+            Sync::GoToKeyMoved
+        } else {
+            Sync::HostRows
+        };
+        if name == PageMethod::GoToKey {
+            return self.walk_part_read(st, |s| s.sync_parts_with(st, how));
         }
-        self.sync_parts_of_host_rows(st)
+        self.sync_parts_with(st, how)
     }
 
     /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
@@ -639,8 +646,10 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
-                        && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
+                    let goto_record = how == Sync::HostRows && self.goto_record_link_shape(st, *i, child)?;
+                    self.part_sync_keeps_same_link = (goto_record
+                        || matches!(how, Sync::Move { .. })
+                            && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
@@ -665,7 +674,7 @@ impl Session {
     /// A host of another type than Document: the parts with a SubPageLink read their rows again from the first, as after a
     /// refresh of the host (corpus:"Probe Part Triggers": HostCurrPageUpdate_ReReadsThePart), without the host
     /// reading its own row. Not pinned: assumption host-save-record-refreshes-linked-parts.
-    fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn refresh_linked_parts_after_save(&mut self, st: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let parts: Vec<(usize, St)> = st
@@ -1242,33 +1251,9 @@ impl Session {
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            let rec = self.page_rec(child);
-            let keeps_link = self.part_sync_keeps_same_link.take();
-            if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
-                if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return Ok(());
-                }
+            self.note_link_host_value(host, link, child);
+            if self.part_keeps_same_link(host, child, link, &fresh, &fields)? {
+                return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
         }
@@ -1301,6 +1286,7 @@ impl Session {
             s.focus_in_row = false;
             s.refused = false;
             s.pending = None;
+            s.update_reread_no_row = false;
         }
         self.part_rec_back_to_open_row(host, control, child, open_row)?;
         let mode = child.borrow().mode;
@@ -1322,6 +1308,9 @@ impl Session {
         {
             let mut c = child.borrow_mut();
             c.provider_loaded_no_row = no_row;
+            // Recorded on every fill: a part that had a row at its first one is not empty since the open.
+            let first = !std::mem::replace(&mut c.provider_filled, true);
+            c.provider_empty_since_open = no_row && first;
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
@@ -1330,6 +1319,77 @@ impl Session {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
+    }
+
+    /// What `field(F)` of a SubPageLink passes when F is a FlowFilter: the host's filter on F, not its value, or `Some(None)`
+    /// for no filter (testpage/filters/ExtendedWorksheetHostTests.al of corpus PR 2919, Flow_* and FlowFilter_*; assumption
+    /// `subpagelink-host-flowfilter`). Measured: F and the part's field are FlowFilters of one type, Code, Integer, Date or
+    /// Enum, and F has at most one filter (also corpus PR 2983, "XA FFL Tests"). `None` for every other shape: the link takes F's value, as before.
+    fn passed_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        part_rec: &Rec,
+        pf: usize,
+    ) -> Result<Option<Option<FilterExpr>>, Signal> {
+        let part_table = self.table(part_rec)?;
+        let ty = &part_table.fields[pf].ty;
+        let part_flow = self.engine.field_facts[part_table.object as usize][pf].class == ir::FieldClass::FlowFilter;
+        let listed = matches!(ty, RtType::Code(_) | RtType::Integer | RtType::Date | RtType::Enum(_));
+        if !(part_flow && listed && self.table(host_rec)?.fields[hf].ty == *ty) {
+            return Ok(None);
+        }
+        // Only filter groups 0 and 2 of the host are measured (corpus PR 2983, Groups_*).
+        let measured_group = host_rec
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.field != hf || matches!(f.group, 0 | 2));
+        // A filter the host no longer has is not measured: a part that holds one takes the blank value again.
+        let part_holds_one = || {
+            let r = part_rec.borrow();
+            r.filters.iter().any(|f| f.group == LINK_GROUP && f.field == pf)
+        };
+        let passed = match self.host_flow_filter(host_rec, hf, ty)? {
+            HostFlowFilter::Unfiltered if !part_holds_one() => None,
+            // A Date filter is served for a date or a range of dates, none blank: with a blank one the 28 series passes `''`
+            // to the part and the 29 series passes nothing (corpus PR 2983, Date_BlankValue).
+            HostFlowFilter::One(expr) if measured_group && (*ty != RtType::Date || filters_on_dates(&expr)) => {
+                Some(expr)
+            }
+            _ => return Ok(None),
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SubpagelinkHostFlowfilter);
+        Ok(Some(passed))
+    }
+
+    /// A link filter on part field `field`.
+    pub(in crate::pages) fn link_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+        FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: LINK_GROUP,
+        }
+    }
+
+    /// The link filter of a `const(..)` or `filter(..)` entry on part field `field` of type `ty`.
+    /// An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
+    /// SubPageLink).
+    pub(in crate::pages) fn link_term_filter(
+        &mut self,
+        field: usize,
+        text: &str,
+        ty: &al_builtins::value::RtType,
+    ) -> Result<FieldFilter, Signal> {
+        let expr = match blank_record_id_link(text, ty) {
+            Some(expr) => expr,
+            None => self
+                .parse_filter_text(text, ty)
+                .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
+        };
+        Ok(Self::link_filter(field, expr))
     }
 
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
@@ -1362,6 +1422,7 @@ impl Session {
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
         let mut empty = Vec::new();
+        let mut unfiltered = false;
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1382,6 +1443,25 @@ impl Session {
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
                     self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
+                    // The FlowFilter cells stand on a stored row, also for a host that is itself a part.
+                    let on_new_row = {
+                        let p = src_page.borrow();
+                        p.draft && !p.draft_stored
+                    };
+                    if link.provider.is_none() && src_page.borrow().cursor != Cursor::None && !on_new_row {
+                        let src_rec = self.page_rec(src_page);
+                        if let Some(filter) = self.passed_flow_filter(&src_rec, *hf, &rec, *pf)? {
+                            unfiltered |= filter.is_none();
+                            fresh.extend(filter.map(|expr| FieldFilter {
+                                equal_ends: None,
+                                lang: al_builtins::filter::filter_language(),
+                                field: *pf,
+                                expr,
+                                group: LINK_GROUP,
+                            }));
+                            continue;
+                        }
+                    }
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
@@ -1402,13 +1482,10 @@ impl Session {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr: FilterExpr::Range(Some(value.clone()), Some(value)),
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(Self::link_filter(
+                        *pf,
+                        FilterExpr::Range(Some(value.clone()), Some(value)),
+                    ));
                 }
                 ir::LinkEntry::FieldFilter(pf, hf) => {
                     fields.push(*pf);
@@ -1427,13 +1504,7 @@ impl Session {
                     let ty = table.fields[*pf].ty.clone();
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
-                        fresh.push(FieldFilter {
-                            equal_ends: None,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr,
-                            group: LINK_GROUP,
-                        });
+                        fresh.push(Self::link_filter(*pf, expr));
                     }
                 }
                 ir::LinkEntry::Filter(pf, text) => {
@@ -1441,26 +1512,12 @@ impl Session {
                     if link.not_blank.contains(&at) {
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
                     }
-                    // An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
-                    // SubPageLink).
                     fields.push(*pf);
-                    let ty = table.fields[*pf].ty.clone();
-                    let expr = match blank_record_id_link(text, &ty) {
-                        Some(expr) => expr,
-                        None => self
-                            .parse_filter_text(text, &ty)
-                            .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
-                    };
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr,
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(self.link_term_filter(*pf, text, &table.fields[*pf].ty)?);
                 }
             }
         }
+        child.borrow_mut().link_names_no_row = !empty.is_empty();
         if !empty.is_empty() {
             self.note_editable_factbox_provider_without_row(host, control, link);
             // The blank value and "no row" differ only while a row is stored under the blank value.
@@ -1471,6 +1528,7 @@ impl Session {
                 fresh[at].expr = FilterExpr::Or(Vec::new());
             }
         }
+        child.borrow_mut().link_flow_unfiltered = unfiltered;
         Ok((fresh, fields))
     }
 
@@ -1710,7 +1768,8 @@ impl Session {
             return Ok(());
         }
         if !Rc::ptr_eq(&a, &b) {
-            a.borrow_mut().take_buffer(&b.borrow());
+            a.borrow_mut()
+                .take_buffer(&b.borrow(), al_builtins::marks::Transfer::PageRun);
         }
         let r = (|| {
             self.populate_current(&host)?;
@@ -1855,15 +1914,27 @@ impl Session {
             // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
             // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
             // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            let refind = self.part_refind_measured(host, c, st)?;
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st)?
+                && !self.part_keeps_later_row(st, refind)?
             {
-                self.sync_part(host, c, st)?;
+                if refind {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+                    self.refinding(st, |s| s.sync_part(host, c, st))?;
+                } else {
+                    self.sync_part(host, c, st)?;
+                }
             }
             return Ok(true);
         }
-        self.refresh_host_after_part(st, host, false, later, kept)?;
+        // With Both the part is read with its host, on its first row here (a later row asks `=>` already).
+        if later.is_none() && kept.is_none() && self.part_refind_measured(host, c, st)? {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+            self.refinding(st, |s| s.refresh_host_after_part(st, host, false, None, None))?;
+        } else {
+            self.refresh_host_after_part(st, host, false, later, kept)?;
+        }
         Ok(true)
     }
 
@@ -1957,7 +2028,7 @@ impl Session {
     /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
     /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, refind: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -1971,9 +2042,25 @@ impl Session {
         if on_card {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
         }
+        // The last row of a part measured with OnFindRecord (`part_refind_measured`): an existing last row of 2, 3
+        // and 5 lines gives `find =>`, the row, the rows above it, the row, `find =` (28 series, corpus PR 2999
+        // `V0_Last*`; the new-line cells `*_NewLine_UpdateTrue_*` of corpus PR 2931 read the same walk). Without
+        // OnAfterGetCurrRecord BC asks no `find =` there (`OpenFind_*_NewLine_UpdateTrue_*`): that walk is not
+        // built, so such a part keeps the refusal. BC runs a page extension's trigger like the part's own (`XG*`, `XC*`,
+        // `XA*` against `OG*`, `OC*`, `OA*`). With an OnAfterGetRecord the walk equals BC only when the part declares it
+        // and OnAfterGetCurrRecord itself (`OA_Last`, `OA_New`): with either one only in an extension OnAfterGetRecord
+        // gets another xRec than BC (`XA_Last`, `XA_New`, `YC_Last`, `YC_New`), so such a part keeps the refusal too.
+        let refind_last = refind
+            && at == rows.len().checked_sub(1)
+            && self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && (!self.declares_or_ext_declares(st, "onaftergetrecord")
+                || (self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord")));
+        if refind_last {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
+        }
         if !self.is_list(st)
             || !(self.list_part_on_document_host(st) || on_card)
-            || self.declares(st, "onfindrecord")
+            || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {
             return unsupported(
@@ -2471,7 +2558,7 @@ impl Session {
             // landed on the blank line (`PageState::empty_part_xrec`, blank in both probes).
             let view_empty = empty_line && {
                 let rec = self.page_rec(st);
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 !matches!(
                     self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -2688,4 +2775,14 @@ fn blank_record_id_link(text: &str, ty: &al_builtins::value::RtType) -> Option<F
     }
     let blank = Value::default_for(ty);
     Some(FilterExpr::Range(Some(blank.clone()), Some(blank)))
+}
+
+/// A date, or a range between two dates, none of them blank or a closing date.
+fn filters_on_dates(expr: &FilterExpr) -> bool {
+    let dated = |v: &Value| matches!(v, Value::Date(d, false) if *d != 0);
+    match expr {
+        FilterExpr::Eq(v) => dated(v),
+        FilterExpr::Range(Some(a), Some(b)) => dated(a) && dated(b),
+        _ => false,
+    }
 }

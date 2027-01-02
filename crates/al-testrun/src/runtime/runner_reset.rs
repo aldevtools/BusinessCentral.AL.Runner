@@ -65,7 +65,7 @@ impl RunnerReset {
     ) -> Result<(), String> {
         run(session, &self.mock, "TestRunnerMgt.Codeunit.al:105")?;
         // ClearLastError and ApplicationArea('') (ALTestRunnerResetEnvironment.Codeunit.al:26-27).
-        session.last_error = Default::default();
+        session.replace_last_error(Default::default());
         session.start_test_method();
         session.test_method_permissions = Some((session.test_object_by_content(), test_permissions(obj, routine)));
         run(

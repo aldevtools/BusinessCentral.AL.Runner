@@ -47,16 +47,18 @@ pub(super) fn boolean_variable_prop(
         return None;
     };
     match code_stmts(program, host, *r).as_slice() {
-        [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(g))))]
-            if program.objects[host]
-                .globals
-                .get(*g)
-                .is_some_and(|s| s.ty == RtType::Boolean) =>
-        {
-            Some(*g)
-        }
+        [ir::Stmt::Exit(Some(value))] => boolean_global(program, host, value),
         _ => None,
     }
+}
+
+/// The global of `object` that `value` reads, when `value` is one Boolean variable of `object`.
+pub(super) fn boolean_global(program: &ir::Program, object: usize, value: &ir::Expr) -> Option<usize> {
+    let ir::Expr::Load(ir::Place::Global(g)) = value else {
+        return None;
+    };
+    let global = program.objects[object].globals.get(*g)?;
+    (global.ty == RtType::Boolean).then_some(*g)
 }
 
 /// Which codeunit calls the code checks let through in the host's page triggers, the part's triggers and the part's procedure.

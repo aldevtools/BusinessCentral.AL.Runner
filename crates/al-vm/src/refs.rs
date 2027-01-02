@@ -40,7 +40,7 @@ mod open_target;
 
 type Lib = Rc<RefCell<LibraryValue>>;
 /// Whether a field is an Enum (not an Option) and its members as (ordinal, name, caption).
-type FieldMembers = (bool, Vec<(i32, String, String)>);
+pub(crate) type FieldMembers = (bool, Vec<(i32, String, String)>);
 
 /// First number of the platform's system fields (`SystemId`, ...); they are
 /// not counted by `FieldCount` (docs/probes-needed.md).
@@ -76,7 +76,7 @@ fn handle(name: &str, v: LibraryValue) -> Value {
 
 /// A `RecordRef` handle on a copy of the record `rec` (what an event hands its subscriber).
 pub(crate) fn record_ref_value(rec: &crate::records::Rec) -> Value {
-    let mut copy = rec.borrow().clone();
+    let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::EventArgument);
     copy.crm_opened.into_new_record();
     handle("RecordRef", LibraryValue::RecordRef(Rc::new(RefCell::new(copy))))
 }
@@ -167,7 +167,7 @@ impl Session {
         }
         self.open_crm_record(rec)?;
         self.open_crm_record(&dst)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefSetTable);
         // The target keeps its own connection (RecordRef_SetTable_ToVariantOfRefA of corpus PR 2598).
         copy.crm_opened = dst.borrow().crm_opened.clone();
         own_unloaded_blobs(&mut copy);
@@ -213,8 +213,6 @@ impl Session {
                 crate::state::RecordRefLock {
                     table: st.table,
                     company: st.company.clone(),
-                    plain: args.is_empty() && st.filters.is_empty(),
-                    positioned: st.position.is_some(),
                     at,
                 }
             };
@@ -419,7 +417,8 @@ impl Session {
                 }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if let (LibraryValue::FieldRef(rec, pos), true) = (&*lib.borrow(), reads_for_field(&sig.name)) {
-                    self.held_options_into_field(rec, *pos, sig.name == "SetRange", args)?;
+                    let call = (sig.name == "SetRange").then_some(crate::setrange_convert::Call::FieldRefSetRange);
+                    self.held_options_into_field(rec, *pos, call, args)?;
                 }
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
@@ -559,7 +558,7 @@ impl Session {
             _ => tables,
         };
         let tables = if prefix && tables.is_empty() && qualified.is_none() {
-            self.record_id_tables_by_prefix(name)?
+            self.record_id_tables_by_prefix(name)
         } else {
             tables
         };
@@ -619,6 +618,7 @@ impl Session {
         number: i64,
         into_variable: bool,
     ) -> Result<Option<LibraryValue>, Signal> {
+        self.note_login_object(object);
         let o = &self.engine.program.objects[object];
         if o.uncompiled {
             return unsupported("Evaluate into a RecordId of a table of an app that is not compiled");
@@ -1235,7 +1235,7 @@ impl Session {
 
     /// What `RecordRef.GetTable` refuses or raises for its source record before it looks at the ref.
     fn get_table_source_check(&self, src: &Rec) -> Result<(), Signal> {
-        if crate::records::media_key_marked(src) {
+        if self.lookup_key_copy_mark(src)?.is_none() && crate::records::media_key_marked(src) {
             return Err(Signal::unsupported(format!(
                 "RecordRef.GetTable of a record {}",
                 crate::records::MEDIA_KEY
@@ -1246,7 +1246,13 @@ impl Session {
 
     fn recordref_op_inner(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         match method {
-            "Open" => return self.rr_open(lib, args),
+            "Open" => {
+                let opened = self.rr_open(lib, args)?;
+                if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
+                    self.note_login_object(rec.borrow().table as usize);
+                }
+                return Ok(opened);
+            }
             "Get" if matches!(args.first(), Some(Value::Library(n, _)) if n.eq_ignore_ascii_case("RecordId")) => {
                 if let Some(v) = self.rr_get_record_id(lib, args)? {
                     return Ok(v);
@@ -1292,6 +1298,8 @@ impl Session {
                 // as any RecordRef: GetView, SetView, SetFilter, FindFirst (corpus
                 // corpus:"LT RSV RunPageLink SetView", RSV_LinkAndView_SameViewOfRecordRef, RSV_LinkAndView_ViewOfACopyWithItsOwnFilter).
                 forget_run_page_link_open(&mut copy);
+                copy.get_table_lookup_key =
+                    matches!(args.first(), Some(Value::Record(_))) && self.lookup_key_copy_mark(&src)?.is_some();
                 self.variant_refs
                     .install_get_table_buffer(lib, copy, record_source(from_variant, args))?;
                 return Ok(Value::Null);
@@ -1376,6 +1384,7 @@ impl Session {
         }
         let rec = self.open_ref_by_value(lib, method)?;
         let t = self.table(&rec)?;
+        Self::ref_method_on_walk(method, &rec, args);
         match method {
             "Number" => Ok(Value::Integer(crate::object_ids::declared_id(
                 self.engine.program.objects[t.object as usize].id,
@@ -1467,9 +1476,8 @@ impl Session {
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
-            // As Record.Truncate: every row the filters select goes, with or without the argument
-            // (corpus:"LT P92 Counts"/Truncate_Unfiltered, corpus:"LT P92 Counts"/Truncate_WithFilter, corpus:"LT P92 Counts"/Truncate_WithoutTriggerArgument, Truncate_Unfiltered, Truncate_WithFilter,
-            // Truncate_WithoutTriggerArgument).
+            // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
+            // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
                 self.recordref_permission_call();
                 self.recordref_record_op(method, &rec, args)
@@ -1480,7 +1488,10 @@ impl Session {
             "Field" if !matches!(args.first(), Some(Value::Integer(_) | Value::BigInteger(_))) => {
                 let pos = self.field_by_name(&t, args, "Field")?;
                 match pos {
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     None => {
                         let name = al_builtins::native::text_of(&args[0]).unwrap_or_default();
                         Err(self.field_not_found(&t, name.as_str()))
@@ -1518,7 +1529,10 @@ impl Session {
                             "MetadataObsolete",
                         ))
                     }
-                    Some(pos) => Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos))),
+                    Some(pos) => {
+                        self.note_login_field(&t, pos);
+                        Ok(handle("FieldRef", LibraryValue::FieldRef(rec, pos)))
+                    }
                     // A number no field has: -1, a gap, 99999, the largest Integer and 10000 raise FieldNotFound
                     // (corpus:"LT RfT Meta"/Field_Invalid_Numbers). The rest of the system range is not pinned.
                     None if no < i64::from(SYSTEM_FIELD_BASE) || no == i64::from(i32::MAX) => {
@@ -1596,7 +1610,7 @@ impl Session {
     /// corpus:"PA RecordRef Contracts"/Duplicate_OfTemporaryRef: `istemporary=Yes count=1`).
     fn rr_duplicate(&self, rec: &Rec) -> Result<Value, Signal> {
         self.copied_crm_record_check(rec)?;
-        let mut copy = rec.borrow().clone();
+        let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
         Ok(handle(
             "RecordRef",
@@ -1731,7 +1745,25 @@ impl Session {
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
             d.position = s.position.clone();
-            d.take_buffer_marks(&s);
+            self.set_table_key_mark(rec, &s, &mut d)?;
+            d.take_buffer_marks(&s, al_builtins::marks::Transfer::RecordRefSetTable);
+            // Mark and MarkedOnly are part of the view SetTable hands over: the target's own are replaced
+            // (corpus-pr3011:"LT Marks SetTable"/SetTable_OtherMarks_Replaced).
+            if d.marked_only != s.marked_only
+                || d.marks.len() != s.marks.len()
+                || !d.marks.iter().zip(&s.marks).all(|(a, b)| Self::same_values(a, b))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesMarks);
+            }
+            d.take_mark_set(&s);
+            // The RecordRef's SetAutoCalcFields replaces the target's, a Blob as a FlowField, also with a temporary record on
+            // either side or on both; with ShareTable true the target gets none.
+            let auto_calc = if share { Vec::new() } else { s.auto_calc.clone() };
+            if d.auto_calc != auto_calc {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SetTableCarriesAutoCalc);
+            }
+            d.auto_calc = auto_calc;
+            d.auto_calc_dropped = !share && s.auto_calc_dropped;
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
             d.load.write_mark = s.load.write_mark;
@@ -2004,6 +2036,7 @@ impl Session {
                     )?;
                     crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
+                    Self::end_field_mark(&mut r, pos);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2035,7 +2068,7 @@ impl Session {
                 let m = al_builtins::sysenum::option_members("FieldClass").expect("known");
                 Ok(Value::Option(ord, m.into()))
             }
-            "Relation" => self.field_relation(&rec, &t, pos).map(Value::Integer),
+            "Relation" => self.field_relation(&rec, &t, pos, true).map(Value::Integer),
             "GetFilter" => self.field_filter_text(&rec, pos).map(|s| Value::Text(s.into())),
             // corpus:"LT RfT Field Filters"/GetRangeMinMax (GetRangeMinMax); the rules are the Record ones.
             "GetRangeMin" | "GetRangeMax" => {
@@ -2076,12 +2109,10 @@ impl Session {
                 self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
-                let r = self.flow_op_asked(
-                    RecordOp::CalcFields,
-                    &rec,
-                    &[Value::Integer(pos as i32)],
-                    temporary_field_ref_asked(&rec),
-                );
+                let asked = temporary_field_ref_asked(&rec);
+                let r = self.calc_field_ref_in_set_of_now(&t, &rec, pos, |s| {
+                    s.flow_op_asked(RecordOp::CalcFields, &rec, &[Value::Integer(pos as i32)], asked)
+                });
                 self.unmark_al_record_read(read);
                 r
             }
