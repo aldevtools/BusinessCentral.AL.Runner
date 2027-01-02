@@ -1,6 +1,7 @@
 //! `TestPage.GetField(Id)` and `TestPart.GetField(Id)` (al-runner issue 8832): the id is the one the compiler gives a page
 //! control, `pages::control_id` of the page and the control name (the compiled app's SymbolReference.json lists the same ids),
-//! measured by corpus pull request 1538, testpage/GetFieldByControlId.al (open; assumption `testpage-getfield-control-id`).
+//! pinned by testpage/GetFieldByControlId.al (corpus:"LT GFI Tests" and the codeunits after it). The page kinds and calls it
+//! leaves out run under the assumption `getfield-control-id-other-pages` (`get_field_kind_pinned`, `by_id_call`).
 //! The page's own field control with the id is the field (a field bound to a field of Rec, to a page variable, or a label, in a
 //! repeater, a group, a nested group, a fixed, a grid or a cuegroup, :449 :503 :630 :653, a base field a page extension
 //! modifies, :705); the handle reads and writes as the control by its name in the calls the cells make (`BY_ID_CALLS`, :570
@@ -16,10 +17,12 @@
 //! (al-runner issue 8887, :1631-:2702). The ids of page extension controls and of actionrefs on a Worksheet, a Card's CardPart
 //! and a RoleCenter, a RoleCenter's cue field and the Caption and Visible of a part's id: `get_field_cells.rs`, the pinned
 //! shapes only (al-runner issue 10807); next to them they refuse (`get_field_id_owner`).
+//! A field in a cuegroup is found on every page kind and in every part of `cue_reads_measured`, and its typed reads and AssertEquals answer
+//! as by its name, under the assumption `cuegroup-typed-reads`.
 //! `get_field_kind`, `get_field_missing`.
 //!
 //! `TestPage.GetField(Id)` / `TestPart.GetField(Id)` by the compiler's control id
-//! (`pages::control_id`; al-runner issues 8832 and 8887, assumption `testpage-getfield-control-id`): the page's
+//! (`pages::control_id`; al-runner issues 8832 and 8887): the page's
 //! own field control (a hidden one is not found), or an empty field for a part, a cuegroup, a fixed
 //! or a grid, on the page kinds the cells open (`get_field_kind`); any other id is not found where
 //! the cells measure it (`get_field_missing`). Entries: `get_field_by_id`, `by_id_call` (the calls on
@@ -42,6 +45,16 @@ const BY_ID_CALLS: [PageMethod; 11] = [
     PageMethod::HideValue,
     PageMethod::ShowMandatory,
     PageMethod::ValidationErrorCount,
+    PageMethod::AssertEquals,
+];
+
+/// The calls measured on a field in a cuegroup that GetField found.
+const CUE_CALLS: [PageMethod; 6] = [
+    PageMethod::AsInteger,
+    PageMethod::AsDecimal,
+    PageMethod::AsBoolean,
+    PageMethod::AsDate,
+    PageMethod::AsTime,
     PageMethod::AssertEquals,
 ];
 
@@ -135,13 +148,15 @@ impl Session {
             (GetFieldKind::FieldValue | GetFieldKind::Worksheet, ir::ControlKind::Field) => ById::ValueOnly,
             // An action or an action group of a Worksheet is not found (:2559).
             (GetFieldKind::Worksheet, ir::ControlKind::Action | ir::ControlKind::ActionGroup) => {
-                drop(engine);
-                assume(Assumption::TestPageGetFieldControlId);
                 return not_found(id);
             }
             // A RoleCenter's cue field: its Value raises (`cue_value.rs`), as by its name.
             (GetFieldKind::Missing, ir::ControlKind::Field) if self.role_center_cue_cell(st, idx)? => {
                 return Ok(test_control_by_id(st.clone(), idx, ById::RoleCenterCue));
+            }
+            (GetFieldKind::Missing, ir::ControlKind::Field) if self.cue_reads_measured(st, idx) => {
+                assume(Assumption::CuegroupTypedReads);
+                ById::ValueOnly
             }
             _ => return unsupported("TestPage.GetField by a control id on a page kind no cell opens (not measured)"),
         };
@@ -156,8 +171,33 @@ impl Session {
             }
             return not_found(id);
         }
-        assume(Assumption::TestPageGetFieldControlId);
+        if !self.get_field_kind_pinned(st, by_id) {
+            assume(Assumption::GetFieldControlIdOtherPages);
+        }
         Ok(test_control_by_id(st.clone(), idx, by_id))
+    }
+
+    /// Whether a pinned test reads Value on what GetField found (`by_id`) on a page of the kind of `st`: a field control on every
+    /// kind `get_field_kind` serves (corpus:"LT GFI Tests"/List_GetFieldByControlId_ReadsTheRow, corpus:"LT GFI Tests"/Document_GetFieldByControlId,
+    /// corpus:"LT GFI Tests"/CueTypesCardPart_ValueByNameAndById, corpus:"LT GFI Tests"/CueTypesListPart_ValueByNameAndById), but a ListPart
+    /// only of its own or on a Card (corpus:"LT GFI Tests"/Card_PartControls); a part, a cuegroup, a fixed and a grid on a Card only
+    /// (corpus:"LT GFI Tests"/Card_OtherControlKinds, corpus:"LT GFI Tests"/CueCard_OtherContainers).
+    fn get_field_kind_pinned(&self, st: &St, by_id: ById) -> bool {
+        match (by_id, self.get_field_page_types(st)) {
+            (ById::Empty, _) => self.is_card_of_its_own(st),
+            (_, (_, Some(host))) => host == Some(al_ir::PageType::Card),
+            (_, (_, None)) => true,
+        }
+    }
+
+    /// Whether `st` is a Card and no part of a host.
+    fn is_card_of_its_own(&self, st: &St) -> bool {
+        matches!(self.get_field_page_types(st), (Some(al_ir::PageType::Card), None))
+    }
+
+    /// Whether `st` is a List and no part of a host.
+    fn is_list_of_its_own(&self, st: &St) -> bool {
+        matches!(self.get_field_page_types(st), (Some(al_ir::PageType::List), None))
     }
 
     /// The page type of `st` and, for a part, of its host.
@@ -182,7 +222,7 @@ impl Session {
     }
 
     /// `GetField(id)` where no control of the page has the id as its own, nor a page extension's control by the extension's
-    /// id: not found where a cell measures it (al-runner issue 8887), under the entry; any other shape refuses.
+    /// id: not found where a cell pins it (al-runner issue 8887); any other shape refuses.
     /// - An id no control of the page, of an extension, of the host or of a part's page has, on the kinds of `Full`, and on a
     ///   Worksheet (:1631), a ListPlus (:1648), a CardPart a Card (:1665) or a RoleCenter (:2604) shows, a page without PageType
     ///   (:1682), a RoleCenter (:1729), a NavigatePage (:1746), a StandardDialog (:1763), a ConfirmationDialog (:1780), a
@@ -241,7 +281,6 @@ impl Session {
                 "TestPage.GetField with an id no control of the page has, on a page kind or of a kind no cell measures (not measured)",
             );
         }
-        assume(Assumption::TestPageGetFieldControlId);
         Ok(())
     }
 
@@ -341,10 +380,12 @@ impl Session {
         let inherit = |r| al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), r);
         let kind = self.get_field_kind(st);
         if area == Some(true) {
-            let card = matches!(self.get_field_page_types(st), (Some(al_ir::PageType::Card), None));
+            let card = self.is_card_of_its_own(st);
+            // A field in a cuegroup is found on a List too (corpus-pr3315:"TP Cue Place Tests"/List_Plain_StoredRow).
+            let cue_of_a_list = self.is_list_of_its_own(st) && self.cue_reads_measured(st, idx);
             // Every cell's base page states ApplicationArea = All itself (:2804, :2576); a page extension cannot state one (AL0246).
             if ctl_kind != ir::ControlKind::Field
-                || !(card || kind == GetFieldKind::Worksheet)
+                || !(card || cue_of_a_list || kind == GetFieldKind::Worksheet)
                 || !self.page_states_area_all(st)
                 || self.control_eliminated(st, idx)
                 || self.off_page(st, idx)
@@ -353,8 +394,10 @@ impl Session {
                     "TestPage.GetField with the id of a page extension's field with ApplicationArea = All, on a page kind or of a shape no cell measures (not measured)",
                 );
             }
+            if cue_of_a_list {
+                assume(Assumption::CuegroupTypedReads);
+            }
             inherit(finds);
-            assume(Assumption::TestPageGetFieldControlId);
             return Ok(test_control_by_id(st.clone(), idx, ById::ValueOnly));
         }
         if kind != GetFieldKind::Full {
@@ -368,7 +411,10 @@ impl Session {
         match (ctl_kind, inherit(finds)) {
             (_, false) => not_found(id),
             (ir::ControlKind::Field, true) => {
-                assume(Assumption::TestPageGetFieldControlId);
+                // Pinned on a Card (corpus:"LT GFI Tests"/Card_ExtensionControl).
+                if !self.is_card_of_its_own(st) {
+                    assume(Assumption::GetFieldControlIdOtherPages);
+                }
                 Ok(test_control_by_id(st.clone(), idx, ById::ValueOnly))
             }
             (_, true) => unsupported(
@@ -393,9 +439,21 @@ impl Session {
     /// on a Worksheet, a ListPlus or a CardPart a TestPart shows (:2676-:2702) answer Value only.
     pub(super) fn by_id_call(&self, c: &ControlRef, m: PageMethod, args: &[Value]) -> Result<Option<Value>, Signal> {
         let read = args.is_empty();
+        // Reading Value is pinned on every kind; the other calls are pinned on a field of a Card only
+        // (corpus:"LT GFI Tests"/Card_ReadsThroughGetField, corpus:"LT GFI Tests"/Card_SetValueThroughGetField). The setter form of
+        // Value is pinned on no page.
+        let assigns = m == PageMethod::Value && !read;
+        let assume_other_pages = |pinned: bool| {
+            if !pinned {
+                assume(Assumption::GetFieldControlIdOtherPages);
+            }
+        };
         match (c.by_id, m) {
             (None, _) => return Ok(None),
-            (Some(ById::Empty), PageMethod::Value) => return Ok(Some(Value::Text("".into()))),
+            (Some(ById::Empty), PageMethod::Value) => {
+                assume_other_pages(read);
+                return Ok(Some(Value::Text("".into())));
+            }
             (Some(ById::ActionRef), PageMethod::Value) if read => return Ok(Some(Value::Text("".into()))),
             (Some(ById::Empty), PageMethod::Caption | PageMethod::Visible) if read => {
                 if let ControlTarget::Control(idx) = c.target
@@ -404,11 +462,26 @@ impl Session {
                     return Ok(Some(v));
                 }
             }
-            (Some(ById::ValueOnly), PageMethod::Value) => return Ok(None),
+            (Some(ById::ValueOnly), PageMethod::Value) => {
+                assume_other_pages(read);
+                return Ok(None);
+            }
             // The cell reads the text: whether GetField or Value raises, which a call whose result is thrown away would show,
             // is not measured.
             (Some(ById::RoleCenterCue), PageMethod::Value) if read && self.pages.result_used => return Ok(None),
-            (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => return Ok(None),
+            (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => {
+                assume_other_pages(!assigns && (m == PageMethod::Value || self.is_card_of_its_own(&c.page)));
+                return Ok(None);
+            }
+            // The typed reads and AssertEquals of a cue answer as by its name (corpus-pr3315:"TP Cue Place Tests").
+            (Some(ById::Field | ById::ValueOnly), m) if CUE_CALLS.contains(&m) => {
+                if let ControlTarget::Control(idx) = c.target
+                    && self.cue_reads_measured(&c.page, idx)
+                {
+                    assume(Assumption::CuegroupTypedReads);
+                    return Ok(None);
+                }
+            }
             _ => {}
         }
         unsupported(format!(

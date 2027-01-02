@@ -1537,6 +1537,8 @@ pub struct PageState {
     pub handler_set_record: bool,
     /// The page opened on a source table with no row to show (a card over an empty table): its Rec was never a stored row.
     pub never_stored: bool,
+    /// How the page came to show no row, when it shows none (`cue_typed.rs`).
+    pub no_row_by: super::cue_typed::NoRowBy,
     /// For a part: the page that hosts it and the index of the part control on that page.
     pub host: Option<(std::rc::Weak<RefCell<PageState>>, usize)>,
     /// The instances of the page's extensions (extension object, instance): they share the page's
@@ -1662,7 +1664,7 @@ pub struct PageState {
     /// Since that refresh only events happened that are pinned to leave this page as it is.
     pub shown_current: bool,
     /// The kinds of unpinned events since that refresh (bits of al-vm `pages/shown.rs`).
-    pub shown_doubts: u16,
+    pub shown_doubts: u32,
     /// A `TestPage.Next` alone, or the `Previous` after it (`expr_set_value.rs`).
     pub next_mark: super::expr_set_value::NextMark,
     /// The first call since that refresh after which a read of an expression it does not keep is refused.
@@ -2053,6 +2055,7 @@ impl PageState {
         self.object_opened_before = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.no_row_by = Default::default();
         self.unmeasured_new_line_call = false;
         self.moved_since_open = false;
         self.client_arrival = Default::default();

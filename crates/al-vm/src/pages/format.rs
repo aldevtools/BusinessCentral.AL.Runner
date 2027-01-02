@@ -173,6 +173,10 @@ impl Session {
             if matches!(to, RtType::DateTime) && measured {
                 return Err(super::control_as::uncatchable("AsDateTime"));
             }
+            let held = self.cue_held_without_row(st, idx, None)?;
+            if let Some(answer) = held.and_then(|h| cue_typed::held_without_row_as(h, to)) {
+                return answer;
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to).or_else(|| self.no_row_as(st, idx, to)) {
@@ -183,6 +187,9 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
+        if let Some(answer) = self.cue_typed_read(st, idx, &v, to) {
+            return answer;
+        }
         // No label control is measured: its caption converts as any Text does.
         let engine = self.engine();
         if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
@@ -1010,12 +1017,15 @@ impl Session {
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
         let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
-        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
+        let expected = args.first().cloned().unwrap_or(Value::Null);
+        let cue_text = self.cue_assert_text(st, idx, &actual, &expected)?;
+        let actual_text = if let Some(shown) = &cue_text {
+            shown.clone()
+        } else if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
-        let expected = args.first().cloned().unwrap_or(Value::Null);
         let refused_option = match &expected {
             Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
             _ => None,
@@ -1023,10 +1033,15 @@ impl Session {
         let actual_text = refused_option.unwrap_or(actual_text);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
+        let cue_expected = match (&cue_text, &expected) {
+            (None, _) | (_, Value::Text(_) | Value::Code(_)) => None,
+            _ => self.cue_expected_text(st, idx, &actual, &expected)?,
+        };
         let expected_text = match &expected {
+            _ if cue_expected.is_some() => cue_expected.unwrap_or_default().into(),
             Value::Text(t) | Value::Code(t) => t.clone(),
             other => {
-                let converted = match self.control_type(st, idx, &actual) {
+                let converted = match self.cue_control_type(st, idx, &actual, cue_text.is_some()) {
                     Some(RtType::Text(_) | RtType::Code(_)) if matches!(other, Value::Enum(..)) => {
                         return unsupported(
                             "AssertEquals of an Enum on a text control (how BC writes it is not pinned)",
@@ -1062,7 +1077,7 @@ impl Session {
                     Some(rt) => ops::convert(other.clone(), &rt)?,
                     None => other.clone(),
                 };
-                self.control_text(st, idx, &converted)?.into()
+                self.cue_or_control_text(st, idx, converted, cue_text.is_some())?.into()
             }
         };
         // A text on a Code control is compared in upper case: 'abc' against 'ABC' passes

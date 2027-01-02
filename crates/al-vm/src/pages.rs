@@ -323,6 +323,7 @@ mod client_xor;
 mod computed_hide_value;
 mod controls;
 mod cue_part_visible;
+mod cue_typed;
 mod cue_value;
 mod currpage_run_typed_key;
 mod data_caption_get_body;

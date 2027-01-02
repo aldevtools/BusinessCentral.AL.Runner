@@ -1650,10 +1650,16 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
+                if let Some(shown) = self.cue_value_without_row(st, idx)? {
+                    return Ok(Value::Text(shown.into()));
+                }
                 if self.value_reads_blank(st, idx)? || self.control_reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;
+                if let Some(shown) = self.cue_variable_value_without_row(st, idx, &v)? {
+                    return Ok(Value::Text(shown.into()));
+                }
                 // A field control in a cuegroup (`cue_value.rs`).
                 if let Some(shown) = self.cue_value_shown(st, idx, &v)? {
                     return Ok(shown);

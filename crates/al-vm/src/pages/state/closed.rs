@@ -428,6 +428,7 @@ closed_check! {
     typed_run_handler: !*typed_run_handler,
     handler_set_record: !*handler_set_record,
     never_stored: !*never_stored,
+    no_row_by: *no_row_by == Default::default(),
     host: host.is_none(),
     ext_instances: ext_instances.is_empty(),
     parameters_wanted: !*parameters_wanted,
