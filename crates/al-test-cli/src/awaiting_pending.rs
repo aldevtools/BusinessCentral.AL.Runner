@@ -44,7 +44,7 @@ impl Pending {
         let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
         if let Some(l) = lines.iter().find(|l| !is_plain(l)) {
             return Err(format!(
-                "{PATH}: {l:?} is empty, or has white space at its start or end or a control character"
+                "{PATH}: line `{l}` is empty, or has white space at its start or end or a control character"
             ));
         }
         let pin = lines[0]
