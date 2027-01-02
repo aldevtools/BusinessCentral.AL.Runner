@@ -145,9 +145,7 @@ fn assert_refused_without_a_read(objects: &str, login: &str, body: &str) {
 #[test]
 fn a_modified_row_work_date_or_language_of_a_later_login_is_refused_by_itself() {
     let later = |later: &str| {
-        format!(
-            "if IsolatedStorage.Contains('Init') then begin {later} end else IsolatedStorage.Set('Init', '1');"
-        )
+        format!("if IsolatedStorage.Contains('Init') then begin {later} end else IsolatedStorage.Set('Init', '1');")
     };
     let row = "codeunit 60950 Inst { Subtype = Install;
         trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'OLD'; R.Insert(); end; }";
@@ -184,6 +182,58 @@ fn a_count_of_the_app_under_test_refuses_its_table() {
         );
         assert_refused_without_a_read(&objects, "IsolatedStorage.Set('Fixed', '1');", "Codeunit.Run(60961);");
     }
+}
+
+#[test]
+fn what_else_of_the_session_an_unsure_codeunit_meets() {
+    let global = "codeunit 60910 G { SingleInstance = true; var V: Text; procedure S(X: Text) begin V := X; end;
+            procedure Get(): Text begin exit(V); end; }
+        codeunit 60911 Fill { trigger OnRun() var G: Codeunit G; T: Text; begin if IsolatedStorage.Get('K', T) then; G.S('x' + T); end; }
+        codeunit 60912 Use { trigger OnRun() var G: Codeunit G; begin if G.Get() = '' then Error('empty'); end; }";
+    let reader =
+        "codeunit 60913 Reader { trigger OnRun() var T: Text; begin if IsolatedStorage.Get('Stage', T) then; end; }";
+    let session = format!(
+        "{reader} codeunit 60914 Starts {{ trigger OnRun() var S: Integer; begin StartSession(S, 60913); end; }}"
+    );
+    let task = format!(
+        "{reader} page 60916 Pg {{ trigger OnOpenPage() var Id: Integer; begin CurrPage.EnqueueBackgroundTask(Id, 60913); end; }}
+        codeunit 60915 Opens {{ trigger OnRun() var P: TestPage Pg; begin P.OpenView(); P.Close(); end; }}"
+    );
+    let filtering = "R.SecurityFiltering(SecurityFilter::Filtered); IsolatedStorage.Set('Stage', 'login');";
+    let global_login = format!("Codeunit.Run(Codeunit::Fill); {UNLISTED}");
+    let run = |more: &str, objects: &str, login: &str, body: &str| {
+        let rt = run_body(
+            more,
+            objects,
+            login,
+            &format!("{NO_READ} {body}"),
+            &RunOptions::default(),
+        );
+        let [result] = rt.results() else {
+            panic!("one test: {}", rt.results().len());
+        };
+        result.outcome.clone()
+    };
+    let read = run(global, "", &global_login, "Codeunit.Run(Codeunit::Use);");
+    assert!(
+        matches!(&read, Outcome::NotRun(why) if why.contains("SingleInstance")),
+        "{read:?}"
+    );
+    let unread = run(global, "", &global_login, "if N = 1 then Codeunit.Run(Codeunit::Use);");
+    assert_eq!(unread, Outcome::Pass);
+    // Base Application's login calls Record.SecurityFiltering, which is listed: the logins compare and settle.
+    let own = "T := Pub.Stage(); if T <> 'login' then Error(T);";
+    assert_eq!(run("", "", filtering, own), Outcome::Pass);
+    let task = run("", &task, UNLISTED, "Codeunit.Run(60915);");
+    assert!(
+        matches!(&task, Outcome::NotRun(why) if why.contains(UNSURE)),
+        "{task:?}"
+    );
+    let session = run("", &session, UNLISTED, "Codeunit.Run(60914);");
+    assert!(
+        matches!(&session, Outcome::Fail(why) if why.contains("TestIsolation set to Disabled")),
+        "{session:?}"
+    );
 }
 
 #[test]
