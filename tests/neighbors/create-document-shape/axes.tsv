@@ -60,7 +60,10 @@ new host part link entry	cells	field only
 part move: link entries	cells	1
 part move: part Rec	cells	persistent
 part move: test filter on the part	cells	none
-FactBox line edit: part page type	cells	ListPart
+FactBox line edit: part page type	cells	ListPart|CardPart
+CardPart write: call before	cells	none|field read|SetValue on the host
+CardPart write: then	cells	field read or SetValue of the part
+CardPart write: row of the linked value	cells	present
 host axes: target PageType	cells	Document
 retype: page type	cells	Document
 retype: same value typed again	cells	yes

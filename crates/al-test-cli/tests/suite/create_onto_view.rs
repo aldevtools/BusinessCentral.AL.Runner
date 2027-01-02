@@ -224,7 +224,16 @@ page 61219 "COP Saving"
 {
     PageType = CardPart;
     SourceTable = "COP Row";
-    layout { area(Content) { field(Plain; Rec.Name) { } } }
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; Rec.Name) { }
+            field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
+            field(Updates; Rec.Name) { trigger OnValidate() begin CurrPage.Update(false); end; }
+        }
+    }
+    actions { area(Processing) { action(Act) { trigger OnAction() begin end; } } }
 }
 page 61223 "COP Saving Rows"
 {
@@ -610,33 +619,60 @@ fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
 }
 
 #[test]
-fn a_write_into_a_card_part_in_the_factboxes_after_a_read_stores_no_host() {
-    // No cell has a CardPart here. The write goes to the row the read showed, the one of the started value, and stores
-    // no host.
-    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert();";
-    let step = "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1'); C.Close(); \
-                N.Get('H2'); if N.Name <> 'N1' then Error('row'); if D.Count() <> 0 then Error('stored');";
-    let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+fn a_write_into_a_card_part_in_the_factboxes_stores_the_host_and_no_part_row() {
+    // corpus-pr3246:"RPM Create Part Card Write": the five ways to the write, the same end.
+    for step in [
+        "if C.Info.Plain.Value <> 'H' then Error('shown'); C.Info.Plain.SetValue('N1');",
+        "C.Info.Plain.SetValue('N1');",
+        "C.Info.Plain.Value := 'N1';",
+        "C.Info.Plain.SetValue('N1'); if C.Info.Plain.Value <> 'N1' then Error('back'); C.Info.Plain.SetValue('N2');",
+        "C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1');",
+    ] {
+        let step = format!("{step} if D.Count() <> 1 then Error('host'); C.Close(); {UNCHANGED}");
+        let (outcome, flagged) = plain_create("COP Saved", "Saved", BOTH_ROWS, &step);
+        assert!(
+            flagged && matches!(outcome, Outcome::Pass),
+            "{step}: flagged {flagged}, {outcome:?}"
+        );
+    }
+}
+
+const BOTH_ROWS: &str =
+    "N.\"No.\" := ''; N.Name := 'B'; N.Insert(); N.\"No.\" := 'H2'; N.Name := 'H'; N.Insert(); N.Get('H2');";
+const UNCHANGED: &str = "N.Get(''); if N.Name <> 'B' then Error('blank row'); \
+                         N.Get('H2'); if N.Name <> 'H' then Error('row'); if D.Count() <> 1 then Error('stored');";
+
+#[test]
+fn any_other_call_between_a_card_part_write_and_close_is_refused() {
+    for call in [
+        "C.Memo.SetValue('M1');",
+        "if C.Memo.Value = 'x' then;",
+        "C.Info.Act.Invoke();",
+        "if C.Info.First() then;",
+        "if C.Rows.Saves.Value = 'x' then;",
+        "if C.Next() then;",
+        "C.Info.Saves.SetValue('N2');",
+        "C.Info.Updates.SetValue('N2');",
+    ] {
+        let step = format!("C.Info.Plain.SetValue('N1'); {call}");
+        let (outcome, _) = plain_create("COP Saved", "Saved", BOTH_ROWS, &step);
+        let why = format!("{outcome:?}");
+        assert!(why.contains("after a write into a CardPart FactBox"), "{call}: {why}");
+    }
 }
 
 #[test]
 fn a_write_that_inserts_a_line_into_a_card_part_in_the_factboxes_under_a_blank_link_key_is_refused() {
-    // The cells that keep such a write (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM) have a ListPart.
-    // A first write is refused too: no cell has it.
-    let row = "N.\"No.\" := 'H2'; N.Insert();";
-    for (rows, step) in [
-        (
-            "",
-            "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');",
-        ),
-        (row, "C.Info.Plain.SetValue('N1');"),
+    // No cell of corpus-pr3246:"RPM Create Part Card Write" has a part without a row.
+    for step in [
+        "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');",
+        "C.Info.Plain.SetValue('N1');",
     ] {
-        let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
+        let (outcome, _) = plain_create("COP Saved", "Saved", "", step);
         let why = format!("{outcome:?}");
         assert!(
             why.contains("a part line inserted while its host is a new record"),
-            "{rows}: {why}"
+            "{step}: {why}"
         );
     }
 }

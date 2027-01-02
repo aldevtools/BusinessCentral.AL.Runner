@@ -2377,7 +2377,7 @@ impl Session {
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
         // A part write (`.Value :=` arrives as Value with an argument) saves on its own way.
         let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
-        if self.call_on_started_part(&host, child, m, writes, !reached_before)? {
+        if self.call_on_started_part(&host, child, m, writes)? {
             return Ok(());
         }
         if writes {

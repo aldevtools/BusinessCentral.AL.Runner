@@ -11,9 +11,12 @@
 //! flagged `run-object-create-onto-view` only where one of them answers differently than a blank link would (`flag`).
 
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
+use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use super::{Cursor, PageState, St, page_of, unsupported};
 use crate::records::same_key;
@@ -107,7 +110,6 @@ impl Session {
         child: &St,
         m: PageMethod,
         writes: bool,
-        first_call: bool,
     ) -> Result<bool, Signal> {
         let control = child.borrow().host.as_ref().map(|(_, c)| *c);
         let Some(control) = control else { return Ok(false) };
@@ -119,22 +121,29 @@ impl Session {
             return Ok(false);
         }
         let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
+        let text_link = writes && self.links_text_key(host, control, child)?;
+        // A CardPart that shows a stored row has cells for the edit a write under a text-key link leaves pending, as a list
+        // part has (corpus-pr3246:"RPM Create Part Card Write").
+        let other_factbox =
+            text_link && page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child);
+        let card_part_row = other_factbox
+            && self.page_type(child) == Some(&ir::PageType::from_text("cardpart"))
+            && self.view_has_rows(child)?;
         if !unsaved_host(&host.borrow()) {
+            let host_edited = host.borrow().dirty;
+            // The value typed into the host stored it, and its edit is still pending
+            // (corpus-pr3246:"RPM Create Part Card Write"/HostFirstThenWrite).
+            if card_part_row && host_edited {
+                child.borrow_mut().write_into_blank_link = flag(true);
+            }
             // A call passed on answers as any other part; a FactBox call kept here does too, unless the host holds an edit
             // that a part call would save.
-            flag(!stores && host.borrow().dirty);
+            flag(!stores && host_edited);
             return Ok(!stores);
         }
-        let text_link = writes && self.links_text_key(host, control, child)?;
-        // Only a ListPart has cells for the edit a write under a text-key link leaves pending. A write into another
-        // FactBox stores no host: the row the part was read on takes it, as on any part of an unstored host. A write
-        // that inserts a line, and a first call on the part (no cell, and refused without this rule), stay refused.
-        if text_link && page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child) {
-            let on_row = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
-            if first_call || !on_row || host.borrow().dirty {
-                return unsupported(super::draft::BLANK_LINK_PART_LINE);
-            }
-            return Ok(false);
+        // No cell has another page type, or a write that inserts a line.
+        if other_factbox && !card_part_row {
+            return unsupported(super::draft::BLANK_LINK_PART_LINE);
         }
         flag(true);
         let content = self.part_call_stores_host(host, control, false);
@@ -148,6 +157,13 @@ impl Session {
         // The host stays unsaved and takes its key next, also while another part shows rows of the blank key.
         host.borrow_mut().new_host_part_rows = false;
         Ok(true)
+    }
+
+    /// Whether the table of part `child` holds a row inside the filters its link gave it.
+    fn view_has_rows(&mut self, child: &St) -> Result<bool, Signal> {
+        let probe = self.page_rec(child).borrow().working_copy();
+        let empty = self.record_op(RecordOp::IsEmpty, &Rc::new(RefCell::new(probe)), &mut [])?;
+        Ok(matches!(empty, Value::Boolean(false)))
     }
 
     /// Whether the link of the part `control` sets a Code or Text field of the primary key of `child`'s table from a host field:
@@ -186,10 +202,38 @@ impl Session {
         edited && self.keeps_edit(child)
     }
 
-    /// Whether Close and a move leave the edit of a stored row of part `child` pending: such a FactBox that is a ListPart, the
-    /// only page type the cells have. On another page type the edit is saved as on any other part.
+    /// Whether Close and a move leave the edit of a stored row of part `child` pending: such a FactBox that is a list part, or
+    /// a CardPart whose write stored the host (`written_card_part`). On another part the edit is saved as on any other page.
     pub(super) fn keeps_edit(&self, child: &St) -> bool {
-        self.is_list(child) && self.started_factbox(child)
+        (self.is_list(child) || self.written_card_part(child)) && self.started_factbox(child)
+    }
+
+    /// Whether a test write into part `child`, a CardPart in the FactBoxes, stored its Create host: the edit shows in the part
+    /// and Close drops it (corpus-pr3246:"RPM Create Part Card Write").
+    fn written_card_part(&self, child: &St) -> bool {
+        child.borrow().write_into_blank_link && !self.is_list(child)
+    }
+
+    /// The cells of `written_card_part` have only field reads and writes of that part, and Close, after the write. Any other
+    /// client call on the page or a part of it, and a save or an update from page code, refuse.
+    pub(super) fn refuse_after_card_part_write(&self, st: &St, method: PageOp, control: bool) -> Result<(), Signal> {
+        let host = Self::root_page(st);
+        if host.borrow().create_action_filters.is_none() || !host.borrow().open {
+            return Ok(());
+        }
+        let m = method.method();
+        let on_written = self.written_card_part(st);
+        let measured = match method.recv() {
+            PageRecv::Page => !matches!(m, PageMethod::Update | PageMethod::SaveRecord),
+            _ if control => on_written && (Self::field_read(m) || m == PageMethod::SetValue),
+            _ => m == PageMethod::Close,
+        };
+        if measured || !host.borrow().parts.iter().any(|(_, c)| self.written_card_part(c)) {
+            return Ok(());
+        }
+        unsupported(format!(
+            "{m} after a write into a CardPart FactBox of a page opened with RunPageMode = Create (not measured)"
+        ))
     }
 
     /// Runs a validate trigger of a control of page `st`: its own OnValidate, or OnBeforeValidate or OnAfterValidate of a page
