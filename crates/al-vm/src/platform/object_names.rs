@@ -40,11 +40,13 @@ fn is_long(o: &ObjectHead) -> bool {
     o.name.chars().count() > LENGTH
 }
 
-/// The object kinds whose long name BC cuts in "Object Caption" too.
+/// The object kinds whose "Object Caption" comes from a long name: cut like the name up to the 28 series, whole from the 29
+/// series on ([`full_captions`]).
 const CUT_CAPTION_KINDS: [ObjKind; 3] = [ObjKind::Enum, ObjKind::EnumExtension, ObjKind::PermissionSetExtension];
 
-/// An enum, enum extension or permission set extension whose name is longer than 30 characters: BC cuts its name and its
-/// caption (corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30).
+/// An enum, enum extension or permission set extension whose name is longer than 30 characters: BC cuts its name
+/// (corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30), and its caption only as [`CUT_CAPTION_KINDS`]
+/// says. The app that declares the object does not matter (assumption `long-object-name`).
 fn cuts_caption(o: &ObjectHead) -> bool {
     CUT_CAPTION_KINDS.contains(&o.kind) && is_long(o)
 }
@@ -165,8 +167,8 @@ pub(super) fn marked_from(t: &TableDef, o: &ObjectHead, rows: &mut Vec<Entry>, f
     }
 }
 
-/// The mark of the cut values of `row`, a row of the database table AllObj or AllObjWithCaption (object id `table`) of an
-/// enum kind with a long name. Told by the row's key (Object Type, Object ID).
+/// The mark of the name and caption of `row`, a row of the database table AllObj or AllObjWithCaption (object id `table`)
+/// of one of [`CUT_CAPTION_KINDS`] with a long name. Told by the row's key (Object Type, Object ID).
 pub(crate) fn value_mark(engine: &Engine, table: u32, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
     let ids: &[u32] = match table {
         ALL_OBJ => &[OBJECT_NAME],

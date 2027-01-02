@@ -110,6 +110,7 @@ codeunit 50300 "NOC Tests"
         Check(Row."Object Caption", 'NOC30 ABCDEFGHIJ KLMNOPQRSTUVW');
     end;
 
+    // Main's answer, kept: Business Central holds the name here (al-runner issue 13027).
     [Test]
     procedure ShortNameKeepsTheDeclaredCaption()
     var
@@ -119,6 +120,7 @@ codeunit 50300 "NOC Tests"
         Check(Row."Object Caption", 'Declared short');
     end;
 
+    // Main's answer, kept: no non-ASCII name is measured.
     [Test]
     procedure NonAsciiNameStaysCut()
     var
@@ -140,6 +142,25 @@ codeunit 50300 "NOC Tests"
         Check(Format(Row."Object ID"), '50306');
     end;
 
+    [Test]
+    procedure CaptionOfAnotherAppsEnum()
+    var
+        Row: Record AllObjWithCaption;
+    begin
+        Row.Get(Row."Object Type"::Enum, 50350);
+        Check(Row."Object Caption", 'NOC Other ABCDEFGHIJ KLMNOPQRSTUVWXYZ');
+    end;
+
+    [Test]
+    procedure CaptionOfAMicrosoftEnum()
+    var
+        Row: Record AllObjWithCaption;
+    begin
+        Row.Get(Row."Object Type"::Enum, 1993);
+        Check(Row."Object Caption", 'Checklist Completion Requirements');
+    end;
+
+    // Main's answer, kept: Business Central lists an interface from the 29 series on (al-runner issue 13015).
     [Test]
     procedure InterfaceHasNoRow()
     var

@@ -8,3 +8,5 @@ NOC Tests::FilterOnTheCutCaption	ASSUMED long-object-name (corpus PR 3162)	29
 NOC Tests::OrderByCaption	ASSUMED long-object-name (corpus PR 3162)	29
 NOC Tests::RecordRefCaption	ASSUMED long-object-name (corpus PR 3162)	29
 NOC Tests::CopiedRowCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::CaptionOfAnotherAppsEnum	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::CaptionOfAMicrosoftEnum	ASSUMED long-object-name (corpus PR 3162)	29
