@@ -374,10 +374,7 @@ impl Session {
             return Err(why);
         }
         Ok(InstallLeft {
-            carried: crate::CarriedState {
-                language: self.global_language(),
-                work_date: self.work_date,
-            },
+            carried: self.carried_state(),
             last_error: (*self.last_error).clone(),
             error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,

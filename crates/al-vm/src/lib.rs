@@ -1774,10 +1774,7 @@ impl Session {
             dotnet: Default::default(),
             application_areas: String::new(),
             login_areas: None,
-            tx: TxState {
-                committed_row_version: restored_row_version,
-                ..TxState::fresh()
-            },
+            tx: TxState::of_first_session(restored_row_version),
             ui_state: UiState::default(),
             latest_selects: (0, 0),
             pages: PageClients::default(),
