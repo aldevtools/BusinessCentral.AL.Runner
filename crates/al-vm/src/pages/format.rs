@@ -179,7 +179,7 @@ impl Session {
             }
             return Ok(Value::default_for(to));
         }
-        if let Some(answer) = self.failed_step_as(st, idx, to) {
+        if let Some(answer) = self.failed_step_as(st, idx, to).or_else(|| self.no_row_as(st, idx, to)) {
             return answer;
         }
         let read = match to {
@@ -1012,7 +1012,7 @@ impl Session {
         let cue_text = self.cue_assert_text(st, idx, &actual)?;
         let actual_text = if let Some(shown) = &cue_text {
             shown.clone()
-        } else if no_row || self.failed_step_reads_blank(st, idx) {
+        } else if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?

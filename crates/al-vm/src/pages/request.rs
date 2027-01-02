@@ -30,6 +30,9 @@ pub(crate) enum RequestClosed {
     /// The handler cancelled: no parameters, and a run stops
     /// (corpus:"Test Report Run RequestPage"/Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
     Cancel,
+    /// The page of a `RunRequestPage` whose close OnQueryClosePage refused, closed by the platform (`left_open_veto`): the
+    /// report runs, and the parameters hold no options. Under a Run or RunModal that close is `Ok`.
+    Vetoed,
     /// The handler called `SaveAsXml`: the report ran there, and the page is closed.
     SavedAsXml,
     /// The handler invoked the Preview action: the report runs as a preview.
@@ -72,6 +75,7 @@ impl Session {
     /// run was started (`al_ir::report_layouts::preview_visible`, assumption `report-extension-layout-properties`). A
     /// declaration without a cell is refused.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
+        self.mark_new_lookup(st, name, false)?;
         if name != "Preview" || !self.is_request_page(st) {
             return Ok(Value::Boolean(true));
         }
@@ -98,7 +102,7 @@ impl Session {
 
     /// The measured `Visible` of Preview for the run now open: a run on a report variable has none for the declarations
     /// measured only under `Report.Run` and `Report.RunModal` (`PreviewVisible::by_variable`).
-    fn preview_cell(&self, report: &ir::Report) -> Option<bool> {
+    pub(super) fn preview_cell(&self, report: &ir::Report) -> Option<bool> {
         report
             .preview_visible
             .filter(|p| p.by_variable || !self.report.run_by_variable)
@@ -115,55 +119,6 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
         }
         known
-    }
-
-    /// The Preview and Print actions are pinned on the request page of a report that renders, started by `Report.Run`
-    /// (reports/W3ReportObjectIdPreviewLanguage.al:717-752 QV_Preview_Run_PreviewAction, QV_Preview_Run_PrintAction; :484-511
-    /// Preview_RequestPagePreviewAction) and, with an Excel rendering default, by `RunModal` (corpus pull request 3053,
-    /// codeunit 98355). The page `RunRequestPage` opens has no Preview action (codeunit 98354; assumption
-    /// `report-extension-layout-properties`): the caller's lookup then finds none. On a processing-only report, for Print on
-    /// the page of `RunRequestPage`, in another `RunModal` and on a report with SaveValues they are not pinned and refused.
-    /// The CloseAction they close with formats as their name (:731 `rp close Preview`, :750 `rp close Print`), a member the
-    /// Action type here does not have: a request page with an OnQueryClosePage is refused.
-    ///
-    /// The lookup of the action and its `Invoke` (`invoking`) both ask. In another `RunModal` only the lookup of a Preview
-    /// with a measured `Visible` passes, so that `Visible` and `Enabled` can be read; `Invoke` stays refused.
-    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str, invoking: bool) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        let o = &self.engine.program.objects[object];
-        let report = o.report.as_ref();
-        let save_values = o
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("SaveValues") && v.trim().eq_ignore_ascii_case("true"));
-        let on_query_close = self.declares(st, "onqueryclosepage")
-            || o.page
-                .as_ref()
-                .is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage"));
-        let why = if report.is_some_and(|r| r.processing_only) {
-            "the request page of a processing-only report"
-        } else if st.borrow().parameters_wanted {
-            // Codeunit 98354 has neither SaveValues nor OnQueryClosePage: with one of them the lookup stays refused.
-            if which == "Preview" && !save_values && !on_query_close {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
-                return Ok(());
-            }
-            "the page RunRequestPage opens"
-        } else if self.report.run_modal
-            && !report.is_some_and(|r| r.excel_rendering_default())
-            && (invoking || which != "Preview" || report.and_then(|r| self.preview_cell(r)).is_none())
-        {
-            "the request page of a report started by RunModal"
-        } else if save_values {
-            "the request page of a report with SaveValues"
-        } else if on_query_close {
-            return unsupported(format!(
-                "the {which} action on a request page with OnQueryClosePage (its CloseAction {which} is not built)"
-            ));
-        } else {
-            return Ok(());
-        };
-        unsupported(format!("the {which} action on {why} (not pinned)"))
     }
 
     /// The moves and searches of a `TestRequestPage` whose request page has no SourceTable: it shows one set of
@@ -428,6 +383,7 @@ impl Session {
             return unsupported("a request page without a handler");
         };
         self.check_section_variables(&st)?;
+        self.source_page_reaches_handler(&st);
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
@@ -461,12 +417,17 @@ impl Session {
         match result.as_deref() {
             Some("OK") => {
                 self.refuse_ext_save_values_close(&st, "OK")?;
-                let parameters = if want_parameters {
-                    Some(self.request_parameters(inst, &exts, object, seed.is_some_and(|x| !x.is_empty()))?)
-                } else {
-                    None
-                };
-                Ok((RequestClosed::Ok, parameters))
+                if !want_parameters {
+                    return Ok((RequestClosed::Ok, None));
+                }
+                // On a RunRequestPage only `left_open_veto` closes the page as the platform with the result OK.
+                // The report then runs first, and its parameters are read after it (`parameters_after_run`).
+                if st.borrow().closed_by == Some(ClosedBy::Platform) {
+                    return Ok((RequestClosed::Vetoed, None));
+                }
+                let seeded = seed.is_some_and(|x| !x.is_empty());
+                let parameters = self.request_parameters(inst, &exts, object, seeded)?;
+                Ok((RequestClosed::Ok, Some(parameters)))
             }
             Some("Cancel") => Ok((RequestClosed::Cancel, None)),
             Some("Preview") => Ok((RequestClosed::Preview, None)),
@@ -481,10 +442,12 @@ impl Session {
     /// stores nothing (corpus:"W3 Order Probe"/Run_HandlerLeavesThePageOpen, corpus:"W3 Order Probe"/RunRequestPage_HandlerLeavesThePageOpen
     /// RunRequestPage_HandlerLeavesThePageOpen; corpus:"LT RpT Request Page"/Handler_DoesNotClosePage;
     /// corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_SaveValues_NextRunShows_ProcessingOnly, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_SetValue, corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing, corpus:"LT Y42 Rq Left Open"/RqOpen_RunRequestPage_NotProcessing_Layout, corpus:"LT Y42 Rq Left Open"/NotProcHandler, corpus:"LT Y42 Rq Left Open"/ProcHandler, al-runner issue 6996). Those pins hold no source table, parts, refused
-    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused. Close triggers of an extension run only
+    /// entries, OnAfterGetCurrRecord or close event subscribers: such a page is refused, but for the pages with a source table
+    /// `source_page_left_open_measured` names. Close triggers of an extension run only
     /// on a page `platform_closes_ext_triggers` names (assumption `rpext-request-page-steps`). An OnQueryClosePage that raises
     /// here shows its message and the report runs as after OK where `left_open_query_error` holds (same assumption). An
-    /// OnQueryClosePage that answers false is pinned (corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse, the report then runs) but not implemented: refused.
+    /// OnQueryClosePage that answers false runs the report where `left_open_veto` holds (`request_query_close.rs`), else refused.
+    /// On a page with a source table nothing the handler set is written at this close (`request_source_table.rs`).
     fn close_left_open_request_page(&mut self, st: &St) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let refuse = |what: &str| {
@@ -497,10 +460,11 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes && !self.platform_closes_ext_triggers(st) {
+        if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_left_open_measured(st) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() || !st.borrow().hidden_parts.is_empty() {
@@ -509,7 +473,7 @@ impl Session {
         if !st.borrow().errors.is_empty() {
             return refuse("a refused entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -520,9 +484,16 @@ impl Session {
         }
         // Closed as the Cancel action closes it: no SaveValues store.
         st.borrow_mut().close.handler_left_it_open();
+        if source {
+            // What the handler set stays in Rec and is not written (`source_page_left_open_measured`).
+            st.borrow_mut().dirty = false;
+        }
         let closed = self.close_with(st, "Cancel", false, true);
         if closed.is_ok() && self.left_open_query_error(st) {
             return Ok(());
+        }
+        if source && (st.borrow().close.error() || matches!(closed, Err(Signal::Error(_)))) {
+            return refuse("a close trigger that raises, on a request page with a source table");
         }
         if ext_closes && st.borrow().close.error() {
             return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");
@@ -539,7 +510,8 @@ impl Session {
     /// OnQueryClosePage(Cancel), then OnClosePage, and the handler's error is the one raised
     /// (corpus:"LT RpT Request Page"/Defaults_SeenByHandler, corpus:"LT RpT Request Page"/Field_VisibleEditableEnabledCaption, corpus:"LT RpT Request Page"/SetValue_HiddenField). The corpus pins this for a page without a
     /// source table, parts, close triggers of an extension or refused entries; any other shape, an answer of those triggers,
-    /// and the page events are not pinned and are refused. Close triggers of an extension, and their errors, run on a page
+    /// and the page events are not pinned and are refused; of the pages with a source table only the shape
+    /// `source_page_row_error_measured` names runs. Close triggers of an extension, and their errors, run on a page
     /// `platform_closes_ext_triggers` names; an error of a close trigger on a page without them is served where
     /// `request_close_error_measured` holds (both assumption `rpext-request-page-steps`). With SaveValues the values are not stored,
     /// as after a Cancel action (corpus:"Page SaveValues Tests"); whether BC stores them here is not pinned, and the
@@ -552,10 +524,11 @@ impl Session {
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage" || n == "onclosepage");
-        if ext_closes && !self.platform_closes_ext_triggers(st) {
+        if ext_closes && !self.ext_query_close_served(st) && !self.platform_closes_ext_triggers(st) {
             return refuse("close triggers in a request page extension");
         }
-        if self.has_source(st) {
+        let source = self.has_source(st);
+        if source && !self.source_page_row_error_measured(st, err) {
             return refuse("a request page with a source table");
         }
         if !st.borrow().parts.is_empty() {
@@ -583,7 +556,7 @@ impl Session {
         if !refused_entry_left {
             return refuse("a refused or unsaved entry on the request page");
         }
-        if self.declares(st, "onaftergetcurrrecord") {
+        if !source && self.declares(st, "onaftergetcurrrecord") {
             return refuse("OnAfterGetCurrRecord on the request page");
         }
         let engine = self.engine();
@@ -604,17 +577,23 @@ impl Session {
         }
         // An error of a close trigger at this close is measured with code Dialog on both sides, the handler's and the trigger's
         // (corpus PR 2966 `*HandlerRaises`); without close triggers of an extension also only at a page no earlier close failed.
+        // Of the extension pages only those `platform_closes_ext_triggers` names, not those of `ext_query_close_served`.
         let errors_measured = raised_by_error(&err.code)
-            && (ext_closes || (!st.borrow().close.error() && self.request_close_error_measured(st)));
+            && match ext_closes {
+                true => self.platform_closes_ext_triggers(st),
+                false => !st.borrow().close.error() && self.request_close_error_measured(st),
+            };
         match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
-            Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
+            Ok(Some(false)) if source || self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
             // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
             // The error of OnQueryClosePage is shown as a message (corpus PR 2966 `*QueryCloseError_HandlerRaises`).
-            Err(Signal::Error(e)) if errors_measured && raised_by_error(&e.code) => {
-                assume(Assumption::RpextRequestPageSteps);
+            Err(Signal::Error(e)) if (source || errors_measured) && raised_by_error(&e.code) => {
+                if !source {
+                    assume(Assumption::RpextRequestPageSteps);
+                }
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 return match self.ui_message(e.message) {
                     Ok(()) | Err(Signal::Error(_)) => Ok(()),
@@ -999,8 +978,9 @@ impl Session {
 
     /// The parameters of the request page as BC returns them from `RunRequestPage`: the report's
     /// options (the controls bound to variables) and the view of every data item.
-    /// `seeded`: the page opened with a parameters text.
-    pub(crate) fn request_parameters(
+    /// `seeded`: the page opened with a parameters text. The text after `RequestClosed::Vetoed` is
+    /// `reports/parameters_after_run.rs`.
+    fn request_parameters(
         &mut self,
         inst: &Inst,
         exts: &[(usize, Inst)],
@@ -1067,11 +1047,7 @@ impl Session {
                         }
                     };
                     let view = self.parameter_view(&rec)?;
-                    items.push_str(&format!(
-                        "<DataItem name=\"{}\">{}</DataItem>",
-                        xml_escape(&c.name),
-                        xml_text(&view)
-                    ));
+                    items.push_str(&data_item_element(&c.name, &view));
                 }
                 // A field of the request page's SourceTable is not in the text
                 // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
@@ -1098,7 +1074,6 @@ impl Session {
                 _ => {}
             }
         }
-        let id = o.id.map_or(String::new(), |i| i.to_string());
         // A page with no option control has no `Options` element
         // (corpus:"Probe RPS Source Table"/RunRequestPage_RequestPageRecIsUnfiltered).
         let options = if options.is_empty() {
@@ -1116,10 +1091,7 @@ impl Session {
         } else {
             format!("<DataItems>{items}</DataItems>")
         };
-        Ok(format!(
-            "{PARAMETERS_DECLARATION}<ReportParameters name=\"{}\" id=\"{id}\">{options}{items}</ReportParameters>",
-            xml_escape(&o.name)
-        ))
+        Ok(parameters_element(o, &format!("{options}{items}")))
     }
 
     /// Loads a parameters string into the request page before it opens: the report's options and
@@ -1615,6 +1587,26 @@ fn xml_escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// One `DataItem` element of a parameters text: the data item `name` with its `view`.
+pub(crate) fn data_item_element(name: &str, view: &str) -> String {
+    format!("<DataItem name=\"{}\">{}</DataItem>", xml_escape(name), xml_text(view))
+}
+
+/// The parameters text of report `object` around `content`, the `Options` and `DataItems` elements; without either the root is
+/// an empty element (corpus-pr3194:"QCL Ext Tests"/ParamsNoItems_Leave).
+pub(crate) fn parameters_element(object: &ir::Object, content: &str) -> String {
+    let id = object.id.map_or(String::new(), |i| i.to_string());
+    let root = format!(
+        "{PARAMETERS_DECLARATION}<ReportParameters name=\"{}\" id=\"{id}\"",
+        xml_escape(&object.name)
+    );
+    if content.is_empty() {
+        format!("{root} />")
+    } else {
+        format!("{root}>{content}</ReportParameters>")
+    }
 }
 
 /// One `Field` element of `<Options>`. An empty value is an empty element, `<Field name="TxtVal" />`, for Text, Code, Date, Time

@@ -551,6 +551,12 @@ impl Session {
                 // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
                 if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                } else if self.application_areas.is_empty() && !self.has_login_list() {
+                    // BC answers the list the login set (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST, issue 12841).
+                    self.known_wrong_read("ApplicationArea() answered an empty text")?;
+                }
+                if let Some(marks) = self.served_areas() {
+                    crate::login_areas::mark_served(marks);
                 }
                 Ok(Value::Text(self.application_areas.clone().into()))
             }
@@ -572,7 +578,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
-                self.application_areas = t.to_string();
+                self.set_areas(t.to_string());
                 Ok(Value::Null)
             }
             Some(other) => Err(Signal::unsupported(format!("ApplicationArea({})", other.describe()))),
@@ -1698,7 +1704,7 @@ impl Session {
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
                             Some((arr, start, len)) => {
-                                let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
+                                let row = crate::shared_elements::row(&arr, start, len);
                                 self.array_origins.note(&row, &arr, start);
                                 Ok(Value::Array(row))
                             }
@@ -1710,6 +1716,7 @@ impl Session {
                 let v = arr.borrow()[flat].clone();
                 // An OutStream read from an array element (`dotnet::note_element_stream`).
                 crate::dotnet::note_element_stream(&mut self.dotnet, &v);
+                self.note_shared_element_read(&v, base, f);
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
@@ -1732,6 +1739,7 @@ impl Session {
                     }
                     return Err(Signal::Unsupported(why.into()));
                 }
+                Self::past_source_end(&rc, *pos)?;
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
@@ -1816,6 +1824,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
+        Self::past_source_end(rc, pos)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,
@@ -1860,6 +1869,7 @@ impl Session {
         r.assigned |= written;
         if written {
             crate::partial::note_buffer_write(&mut r);
+            Self::end_field_mark(&mut r, pos);
         } else {
             r.load.write_mark.handed_back();
         }
@@ -2018,17 +2028,10 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
-        let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
-            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
-            v if assign => crate::unopened_refs::ref_assigned(v),
-            v => v,
-        };
+        if how == Store::Assign && self.assign_notification(p, &v, f)? {
+            return Ok(());
+        }
+        let v = handle_as_stored(v, assign);
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
         // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
@@ -2108,7 +2111,7 @@ impl Session {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
                 let copy = match how {
                     Store::Move { .. } => self.out_of_variant(rc, true),
-                    Store::MoveBack => crate::variant_copy::moved(&rc.borrow(), true),
+                    Store::MoveBack => self.moved_record(&rc.borrow(), true),
                     Store::AssignOwn(crate::variant_copy::OwnRecord::Shares) => self.own_into_variant(rc),
                     _ => {
                         let copy = self.record_into_variant(rc);
@@ -2160,11 +2163,13 @@ impl Session {
                         .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
                 }
             }
-            // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
-            // the Blob came from. A field read stored in another Variant is moved before it comes here
-            // (`blob_transfer::FieldRead`, `Op::BlobFieldRead`).
-            Value::Blob(_)
-                if assign && matches!(p, ir::Place::Local(_)) && matches!(self.place_type(p, f), RtType::Variant) =>
+            // A Blob assigned to a Variant: the Variant holds a copy (`blob_transfer::moved`), whatever Variant it is and
+            // whatever field or holder the Blob came from. A field read that `Op::BlobFieldRead` moved already
+            // (`blob_transfer::FieldRead`) has no other holder.
+            Value::Blob(b)
+                if assign
+                    && (matches!(p, ir::Place::Local(_)) || std::sync::Arc::strong_count(b) > 1)
+                    && matches!(self.place_type(p, f), RtType::Variant) =>
             {
                 let how = BlobMove::Variant;
                 crate::blob_transfer::moved(None, v, how, Holder::Other, || FieldKind::Plain)?
@@ -2218,11 +2223,15 @@ impl Session {
                                 "a row of an array written from an array of another length (not pinned)".into(),
                             ));
                         }
+                        self.note_replacing(&arr, base, f);
                         arr.borrow_mut()[start..start + len].clone_from_slice(&row.borrow());
                         return Ok(());
                     }
                     Err(e) => return Err(e),
                 };
+                if self.store_into_shared_element(&arr, flat, &v, how, base, f)? {
+                    return Ok(());
+                }
                 let value = self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?;
                 arr.borrow_mut()[flat] = value;
             }
@@ -2776,6 +2785,20 @@ pub(crate) fn date_key(v: &Value) -> i64 {
 /// The Date a [`date_key`] stands for.
 pub(crate) fn date_of_key(k: i64) -> Value {
     Value::Date((k.div_euclid(2)) as i32, k.rem_euclid(2) == 1)
+}
+
+/// `:=` between FilterPageBuilders copies the control collection and shares the records
+/// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+fn handle_as_stored(v: Value, assign: bool) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
+            al_builtins::library_kind::LibraryKind::FilterPageBuilder,
+            filterpage::copy_for_assignment(&cell),
+        ),
+        // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+        v if assign => crate::unopened_refs::ref_assigned(v),
+        v => v,
+    }
 }
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a

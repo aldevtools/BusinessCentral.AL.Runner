@@ -51,6 +51,42 @@ codeunit 50904 "SR Sweep Tests"
     // transaction state.
     [Test] procedure Sweep() begin H.Seed(); H.Swept(); end;
 }
+table 50905 "SR Master" { fields { field(1; "Code"; Code[20]) { } field(2; Name; Text[30]) { } } keys { key(PK; "Code") { Clustered = true; } } }
+table 50906 "SR Child"
+{
+    fields { field(1; Id; Integer) { } field(2; Ref; Code[20]) { TableRelation = "SR Master" where(Name = const('N')); } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50907 "SR Rename Runner"
+{
+    var Same: Boolean;
+    procedure SetSame() begin Same := true; end;
+    trigger OnRun() var M: Record "SR Master"; Other: Record "SR Master";
+    begin
+        M.Get('X');
+        if Same then M.Modify();
+        Other.Get('X'); Other.Name := 'CHANGED'; Other.Modify();
+        M.Rename('Y');
+    end;
+}
+codeunit 50908 "SR Rename Tests"
+{
+    Subtype = Test; TestPermissions = Disabled; var Runner: Codeunit "SR Rename Runner";
+    local procedure Seed() var M: Record "SR Master";
+    begin
+        M.DeleteAll(); M."Code" := 'X'; M.Name := 'N'; M.Insert(); Commit();
+    end;
+    [Test] procedure PinnedRename() begin
+        Seed();
+        if Runner.Run() then Error('renamed');
+        if GetLastErrorCode() <> 'DB:RecordChanged' then Error('code %1', GetLastErrorCode());
+    end;
+    [Test] procedure RenameAfterSame() var M: Record "SR Master"; begin
+        Seed(); Runner.SetSame();
+        if not Runner.Run() then Error('not renamed: %1', GetLastErrorText());
+        M.Get('Y');
+    end;
+}
 "#;
 
 /// The tests that write over the changed row.
@@ -100,6 +136,18 @@ fn through_the_page_runner_every_write_raises() {
     for test in WRITES {
         let (_, outcome, _) = of(&results, test);
         assert!(matches!(outcome, Outcome::Fail(_)), "{test}: {outcome:?}");
+    }
+}
+
+/// The stale Rename that corpus:"RBK Rename Blank Shapes"/StaleRecord_NonBlank pins raises without the assumption's flag. With a
+/// Modify that changes nothing through the record before it, the assumption answers: the Rename is written.
+#[test]
+fn through_the_page_runner_the_pinned_rename_raises_without_a_flag() {
+    let results = run(false);
+    for (test, by_assumption) in [("PinnedRename", false), ("RenameAfterSame", true)] {
+        let (_, outcome, flagged) = of(&results, test);
+        assert!(matches!(outcome, Outcome::Pass), "{test}: {outcome:?}");
+        assert_eq!(*flagged, by_assumption, "{test} flagged");
     }
 }
 

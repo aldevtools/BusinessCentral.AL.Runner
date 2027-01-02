@@ -62,6 +62,7 @@ fn session_of((l, engine): (al_sema::lower::Lowered, std::sync::Arc<Engine>)) ->
     let mut session = Session::new(engine);
     session.in_test_codeunit = true;
     session.hub_disabled = true;
+    session.begin_ui_scope(Vec::new(), None).expect("a test method");
     session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
     take_hit_bits();
     session
@@ -119,6 +120,20 @@ fn a_started_session_runs_the_company_open_subscribers_before_its_codeunit() {
 fn an_error_in_an_on_company_open_subscriber_makes_start_session_return_false() {
     let open = sub(50920, "OnCompanyOpen", "L.E := 'gone'; L.Insert(); Error('boom');");
     assert_eq!(started(&[open]), "false:");
+}
+
+/// The same with a Timeout answers false too, and the pass carries the Timeout assumption beside the one of the open
+/// (corpus-pr3254:"LT STO Tests").
+#[test]
+fn a_start_with_a_timeout_whose_open_fails_carries_the_timeout_assumption() {
+    let timed = "codeunit 50947 Timed { procedure Start(): Text var I: Integer; begin exit(Format(StartSession(I, Codeunit::Started, 60000), 0, 9)); end; }";
+    let src = format!("{BASE} {timed} {}", sub(50920, "OnCompanyOpen", "Error('boom');"));
+    assert_eq!(
+        call_of(&mut session(&[("A", &[], &src, true)]), "Timed", "Start"),
+        "false"
+    );
+    assert!(marked());
+    assert!(hit_bits().has(Assumption::StartSessionTimeoutNotReached));
 }
 
 /// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
@@ -450,6 +465,125 @@ fn the_tests_own_statement_at_the_end_of_a_chain_raises() {
         let mut s = session(&[("A", &[], &src, true)]);
         assert_eq!(call(&mut s, "StartAsserted"), "open;".repeat(13));
     });
+}
+
+/// What the test reads of that error. In a TryFunction: DB:Ok and the error of the chain wrapped once per company open that
+/// failed (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementInTryFunction_WrappedError). In an asserterror right at the call:
+/// the last error as it was (corpus-pr2924:"LT SCH Tests"/StartSession_OwnStatementAssertError_EmptyError).
+#[test]
+fn the_error_of_the_tests_own_statement_is_wrapped_once_per_company_open() {
+    on_test_stack(|| {
+        let reader = r#"codeunit 50947 Reader {
+            [TryFunction] local procedure Try(var Id: Integer) begin StartSession(Id, Codeunit::Started); end;
+            procedure Tried(): Text var Id: Integer; T: Text; L: Text; C: Integer; begin
+                if Try(Id) then exit('opened');
+                T := GetLastErrorText();
+                L := 'While opening company ''' + CompanyName() + ''', the following error occurred: ''';
+                while StrPos(T, L) = 1 do begin C += 1; T := CopyStr(T, StrLen(L) + 1); end;
+                exit(GetLastErrorCode() + ' ' + Format(C) + ' ' + Format(StrPos(T, 'Excessive recursive session creation detected, ')) + ' ' + Format(StrPos(T, L)));
+            end;
+            procedure Asserted(): Text var Id: Integer; begin
+                asserterror Error('earlier error');
+                asserterror StartSession(Id, Codeunit::Started);
+                exit(GetLastErrorCode() + '|' + GetLastErrorText());
+            end;
+        }"#;
+        let src = format!("{BASE} {reader} {}", chain("OnCompanyOpen", 13, STATEMENT));
+        for (procedure, answer) in [("Tried", "DB:Ok 13 1 0"), ("Asserted", "Dialog|earlier error")] {
+            take_hit_bits();
+            let mut s = session(&[("A", &[], &src, true)]);
+            assert_eq!(call_of(&mut s, "Reader", procedure), answer);
+            assert!(hit_bits().has(Assumption::StartedSessionChain));
+        }
+    });
+}
+
+/// A subscriber's own error raised by the test's own statement (issue 12200). A corpus test cannot hold its own failure, so the
+/// uncaught form is here: the test fails with the wrapped text (measured on a standalone app). So is a TryFunction two
+/// procedures away from the statement, which gets what one right around it gets
+/// (corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry).
+#[test]
+fn a_subscribers_own_error_is_the_result_of_the_tests_statement() {
+    let reader = r#"codeunit 50947 Reader {
+        local procedure Inner() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+        [TryFunction] local procedure Try() begin Inner(); end;
+        procedure Tried(): Text begin if Try() then exit('opened'); exit(GetLastErrorCode() + '|' + GetLastErrorText()); end;
+    }"#;
+    let src = format!(
+        "{BASE} {reader} {}",
+        sub(50920, "OnCompanyOpen", "Error('of the subscriber');")
+    );
+    let mut s = session(&[("A", &[], &src, true)]);
+    let result = call_starter(&mut s, "StartStatement");
+    let Err(Signal::Error(e)) = s.uncaught_not_opened(result) else {
+        panic!("the statement raises")
+    };
+    let opening = "the following error occurred: 'of the subscriber'\\\\AL stack trace:\\";
+    assert!(e.message.contains(opening), "{}", e.message);
+    assert!(hit_bits().has(Assumption::StartedSessionCompanyOpen));
+    let mut s = session(&[("A", &[], &src, true)]);
+    let tried = call_of(&mut s, "Reader", "Tried");
+    assert!(
+        tried.starts_with("DB:Ok|While opening company ") && tried.contains(opening),
+        "{tried}"
+    );
+}
+
+/// No cell measures the call stack, `GetLastErrorText(true)` and `GetLastErrorObject` of that error, nor an isolated event that
+/// ends it: each of them still reads the error from before the call, as on main, and none is refused.
+#[test]
+fn what_no_cell_reads_of_a_subscribers_own_error_is_the_earlier_error() {
+    let reader = r#"codeunit 50947 Reader {
+        [TryFunction] local procedure Try() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+        procedure Earlier(): Text var Stack: Text; Plain: Text; begin
+            asserterror Error('earlier error');
+            Stack := GetLastErrorCallStack();
+            Plain := GetLastErrorText(true);
+            if Try() then exit('opened');
+            exit(Format(Stack <> '', 0, 9) + Format(Stack = GetLastErrorCallStack(), 0, 9) + Format(Plain = GetLastErrorText(true), 0, 9));
+        end;
+        procedure Twice(): Text var Stack: Text; begin
+            asserterror Error('earlier error');
+            Stack := GetLastErrorCallStack();
+            if Try() then exit('opened');
+            if Try() then exit('opened');
+            exit(Format(Stack = GetLastErrorCallStack(), 0, 9));
+        end;
+        procedure NoneBefore(): Text begin
+            ClearLastError();
+            if Try() then exit('opened');
+            exit('[' + GetLastErrorCallStack() + GetLastErrorText(true) + ']');
+        end;
+        procedure Isolated(): Text begin
+            asserterror Error('earlier error');
+            OnIsolated();
+            exit(GetLastErrorText());
+        end;
+        [IntegrationEvent(false, false, true)] procedure OnIsolated() begin end;
+    }
+    codeunit 50948 IsolatedSub {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::Reader, 'OnIsolated', '', false, false)]
+        local procedure S() var Id: Integer; begin StartSession(Id, Codeunit::Started); end;
+    }"#;
+    let src = format!(
+        "{BASE} {reader} {}",
+        sub(50920, "OnCompanyOpen", "Error('of the subscriber');")
+    );
+    let answers = ["Earlier", "Twice", "NoneBefore", "Isolated"].map(|procedure| {
+        let mut s = session(&[("A", &[], &src, true)]);
+        call_routine(&mut s, "Reader", procedure).map_or_else(|e| format!("{e:?}"), |v| format!("{v:?}"))
+    });
+    let text = |t: &str| format!("{:?}", Value::Text(t.to_string().into()));
+    assert_eq!(answers, ["truetruetrue", "true", "[]", "earlier error"].map(text));
+}
+
+/// The same statement where no test method runs (the OnRun of the test codeunit) is not measured: it raises nothing, as on main.
+#[test]
+fn a_subscribers_own_error_does_not_reach_a_statement_outside_a_test_method() {
+    let src = format!("{BASE} {}", sub(50920, "OnCompanyOpen", "Error('of the subscriber');"));
+    let mut s = session(&[("A", &[], &src, true)]);
+    s.end_ui_scope();
+    assert!(call_starter(&mut s, "StartStatement").is_ok());
 }
 
 /// A session of the test's own call that did not open leaves its id in the SessionId variable, in the function form and in the

@@ -98,7 +98,7 @@ impl Session {
         }
     }
 
-    fn own_new_record_failed(&self, st: &St) -> bool {
+    pub(super) fn own_new_record_failed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         self.pages
             .failed_trigger
@@ -106,8 +106,8 @@ impl Session {
             .is_some_and(|(o, n)| *o as usize == object && n == "onnewrecord")
     }
 
-    /// The page object declares a Caption or CaptionML property (the abort texts are measured without one).
-    fn has_caption(&self, object: usize) -> bool {
+    /// The object declares a Caption or CaptionML property (the abort texts are measured without one).
+    pub(in crate::pages) fn has_caption(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
             .iter()

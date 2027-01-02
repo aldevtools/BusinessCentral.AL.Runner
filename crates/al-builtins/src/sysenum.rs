@@ -8,6 +8,58 @@
 //!
 //! Entry points: `members`, `option_members`.
 
+/// [`crate::value::ACTION_MEMBERS`] and the two actions only the CloseAction of a request page holds: the Print and the Preview button close
+/// it (corpus:"W3 ObjId Probe"/QV_Preview_Run_PreviewAction `rp close Preview`, corpus:"W3 ObjId Probe"/QV_Preview_Run_PrintAction
+/// `rp close Print`). AL has no name for them (`Action::Preview` does not compile), so they are not in [`crate::value::ACTION_MEMBERS`]. Their
+/// positions are BC's numbers, which a Variant or a FieldRef hands on (assumption `request-page-preview-print`); the two empty
+/// places are no member.
+pub const CLOSE_ACTION_MEMBERS: [&str; 13] = [
+    "None",
+    "OK",
+    "Cancel",
+    "LookupOK",
+    "LookupCancel",
+    "Yes",
+    "No",
+    "RunObject",
+    "RunSystem",
+    "",
+    "",
+    "Print",
+    "Preview",
+];
+
+/// Whether `members` is the list of an `Action` that names no member of [`crate::value::ACTION_MEMBERS`]: Print or Preview.
+pub fn is_close_action(members: &[String]) -> bool {
+    members.iter().eq(CLOSE_ACTION_MEMBERS.iter())
+}
+
+/// Whether the option `ordinal` of the list `members` is Print or Preview itself, not a member of [`crate::value::ACTION_MEMBERS`] in a
+/// variable that held one of the two.
+pub fn is_close_action_value(ordinal: i32, members: &[String]) -> bool {
+    is_close_action(members) && usize::try_from(ordinal).is_ok_and(|o| o >= crate::value::ACTION_MEMBERS.len())
+}
+
+/// Whether the option `ordinal` with the members `from` is the CloseAction Print or Preview and `target`, the declared members of an
+/// `Action`, lacks both.
+pub fn holds_close_action(ordinal: i32, from: &[String], target: &[String]) -> bool {
+    is_close_action_value(ordinal, from) && target.iter().eq(crate::value::ACTION_MEMBERS.iter())
+}
+
+/// The members an option value with the members `from` has after an assignment to a slot that declares `target`: the slot's.
+/// The Print or Preview a request page closed with keeps its name in an `Action` (assumption `request-page-preview-print`).
+pub fn members_after_assign(
+    ordinal: i32,
+    from: std::sync::Arc<[String]>,
+    target: &std::sync::Arc<[String]>,
+) -> std::sync::Arc<[String]> {
+    if holds_close_action(ordinal, &from, target) {
+        from
+    } else {
+        target.clone()
+    }
+}
+
 pub fn members(name: &str) -> Option<&'static [&'static str]> {
     match name.to_ascii_lowercase().as_str() {
         "fieldclass" => Some(&["Normal", "FlowField", "FlowFilter"]),
@@ -264,22 +316,48 @@ pub fn is_field_table_type(members: &[String]) -> bool {
 /// Whether `members` is the `FieldType` option. AL cannot read its ordinals, so `Format(x, 0, 2)`
 /// prints the member name like any other format (corpus:"Probe Platform Options":
 /// 76, "format 2 prints the name too, not an ordinal").
-pub fn ordinals_hidden(members: &[String], standard: i32) -> bool {
+pub fn ordinals_hidden(members: &std::sync::Arc<[String]>, standard: i32) -> bool {
     let known = members_static("fieldtype");
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
-    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (corpus:"LT PnG Action Ordinals"/MemberOrdinals). A FieldClass
-    // value shows its name in numbers 2 and 9 (format-evaluate/SoEvaluateSystemOptions.al:3769 FormatOfVariable_Members
-    // `Normal|Normal|Normal|Normal|Normal`). The Field table's Class column has the same members but shows its number: the
-    // lowering sends it to `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
+    // The Action option too: `Format(Action::OK, 0, 2)` is `OK` (corpus:"LT PnG Action Ordinals"/MemberOrdinals). A value
+    // declared FieldClass shows its name in numbers 2 and 9 (format-evaluate/SoEvaluateSystemOptions.al:3769 FormatOfVariable_Members
+    // `Normal|Normal|Normal|Normal|Normal`); it is told by identity ([`field_class_members`]), so an Option with the same
+    // members shows its number. The Field table's Class column shows its number too: the lowering sends it to
+    // `System.FormatOptionColumn#1` (:3826, corpus:"LT R6890 System Field Class"/R6890_SystemFieldRows_CustomerContentTable).
     same(known)
         || same(&crate::value::ACTION_MEMBERS)
-        || (matches!(standard, 2 | 9) && same(members_static("fieldclass")))
+        || same(&CLOSE_ACTION_MEMBERS)
+        || (matches!(standard, 2 | 9) && std::sync::Arc::ptr_eq(members, field_class_list()))
 }
 
-/// Whether `members` is the `FieldClass` option (also the members of the Field table's Class column).
-pub fn is_field_class(members: &[String]) -> bool {
-    let known = members_static("fieldclass");
-    members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b)
+/// The member list a value whose declared type is FieldClass carries into `Format` and into a Variant (al-sema writes
+/// `System.FromFieldClass#1` there): one shared list, which an Option with the same members does not have.
+pub fn field_class_members() -> std::sync::Arc<[String]> {
+    field_class_list().clone()
+}
+
+fn field_class_list() -> &'static std::sync::Arc<[String]> {
+    static LIST: SharedList = SharedList::new();
+    shared_list(&LIST, "fieldclass")
+}
+
+/// Whether `code` of a `Format` string raises the invalid-format error on a value declared FieldClass, told by identity
+/// ([`field_class_members`]): an Option with the same members, and the Field table's Class column, are not. `<Text>` is
+/// pinned (format-evaluate/SoEvaluateSystemOptions.al:3793 FormatOfVariable_Default `default text error`); the other
+/// codes are assumption `format-field-class-element`. `<Integer>`, `<Sign>` and `<Decimals>` are not listed: every
+/// Option raises on them, so the error needs no assumption. Any other code is not measured on it.
+pub fn field_class_rejects(members: &std::sync::Arc<[String]>, code: &str) -> bool {
+    if !std::sync::Arc::ptr_eq(members, field_class_list()) {
+        return false;
+    }
+    if code == "Text" {
+        return true;
+    }
+    let element = matches!(code.split(',').next(), Some("Text" | "Number"));
+    if element {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatFieldClassElement);
+    }
+    element
 }
 
 /// Whether `members` is the `PageBackgroundTaskErrorLevel` option.
@@ -351,7 +429,7 @@ pub fn is_declared_isolation_level(members: &std::sync::Arc<[String]>) -> bool {
 /// not `IsOption`). The members decide, so a user option with exactly these members counts as the platform one.
 pub fn kind_of(members: &[String]) -> Option<&'static str> {
     let same = |known: &[&str]| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b);
-    if same(&crate::value::ACTION_MEMBERS) {
+    if same(&crate::value::ACTION_MEMBERS) || same(&CLOSE_ACTION_MEMBERS) {
         return Some("action");
     }
     if same(&crate::value::PROMPT_MODE_MEMBERS) {

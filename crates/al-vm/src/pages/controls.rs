@@ -1512,7 +1512,7 @@ impl Session {
                 return self.test_filter_op(m, st, args);
             }
             ControlTarget::BuiltIn(name) if m == PageMethod::Invoke => {
-                if name == "Preview" && self.is_request_page(st) {
+                if matches!(name.as_str(), "Preview" | "Print") && self.is_request_page(st) {
                     self.request_preview_print_pinned(st, name, true)?;
                 }
                 self.reread_after_goto(st, name)?;
@@ -1535,7 +1535,7 @@ impl Session {
                     }
                     return self.close_with(st, "Cancel", true, true);
                 }
-                return self.close_with(st, name, true, true);
+                return self.close_by_built_in(st, name);
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
@@ -1653,7 +1653,7 @@ impl Session {
                 if let Some(shown) = self.cue_value_without_row(st, idx)? {
                     return Ok(Value::Text(shown.into()));
                 }
-                if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
+                if self.value_reads_blank(st, idx)? || self.control_reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;

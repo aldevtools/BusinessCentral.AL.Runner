@@ -1,0 +1,6 @@
+# gate: al-testrun/src/runtime/hub_leg.rs, takes_hub
+codeunit TestPermissions	cells	Disabled
+codeunit handlers	cells	none
+a test method names a test runner	rule
+a test method has a TestPermissions attribute	rule
+the attribute is alone on its source line	cells	yes

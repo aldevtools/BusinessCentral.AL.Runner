@@ -37,10 +37,13 @@ pub struct MarkedUses {
 
 impl Session {
     /// Marks the single instance of codeunit `object`, if the session has one: what it holds is not BC's value, for `why`.
-    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) {
-        if let Some(inst) = self.singletons.get(&object) {
+    /// Returns whether the session has one.
+    pub fn mark_single_unmeasured(&mut self, object: usize, why: Rc<str>) -> bool {
+        let inst = self.singletons.get(&object);
+        if let Some(inst) = inst {
             inst.borrow_mut().unmeasured = Some(SingleMark::Refused(why));
         }
+        inst.is_some()
     }
 
     /// Marks the single instance of codeunit `object`, if the session has one and it carries no mark yet: what it holds is
