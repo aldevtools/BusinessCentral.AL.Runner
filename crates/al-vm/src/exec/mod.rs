@@ -539,6 +539,8 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
+    /// The instance is `CurrPage.<part>.Page` of the calling page (`records::Session::flow_filtered_page_call`).
+    pub own_part: bool,
     /// The by-value arguments that are a `var` Record parameter of the calling routine or a procedure's Record result
     /// (`variant_copy::record_params`). Empty for almost every call.
     pub record_params: Box<[(u16, crate::variant_copy::RecordArg)]>,

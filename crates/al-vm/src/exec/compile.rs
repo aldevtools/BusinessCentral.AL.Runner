@@ -649,6 +649,7 @@ impl<'a> Compiler<'a> {
                         nested: false,
                     })
                 });
+                let own_part = matches!(instance.as_deref(), Some(ir::Expr::Control { runtime: true, .. }));
                 let instance = match instance {
                     Some(i) => Some(self.expr_copy(i)?),
                     None => None,
@@ -666,6 +667,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    own_part,
                     record_params: self.record_params(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
