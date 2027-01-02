@@ -1,6 +1,6 @@
 //! `TestField.HideValue()` of a computed `HideValue` on the measured shapes (al-runner issues 12839 and 12973,
 //! assumption `computed-hide-value`): a field of Rec, `not` one, a field `= 0` or a page variable a trigger set, on a
-//! List or a Card. BC answers for the row the TestPage stands on (corpus-pr3208:"HVC Computed HideValue Tests"). Every
+//! List or a Card. BC answers for the record the TestPage stands on, blank on an empty page or a new one (corpus-pr3208:"HVC Computed HideValue Tests"). Every
 //! other shape keeps the refusal of `client_xor_hide_value`.
 //! Entry point: `computed_hide_value`.
 use super::*;
@@ -25,20 +25,12 @@ impl Session {
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
         let c = &page.controls[idx];
-        let (stored_row, opened) = {
-            let s = st.borrow();
-            // The open is not in the call set (the open resets it), so the mode it used is read here.
-            let stored = s.opened_by_test && s.cursor == Cursor::Row && !s.draft;
-            (stored, s.opened_in())
-        };
         let card = match engine.object_facts[object].page_type {
             Some(al_ir::PageType::List) => false,
             Some(al_ir::PageType::Card) => true,
             _ => return false,
         };
-        // The cells open a Card with OpenView only.
-        stored_row
-            && (opened == PageMode::View || (!card && opened == PageMode::Edit))
+        Self::hide_value_state_measured(st, card)
             && Rc::ptr_eq(&Self::tree_root(st).0, st)
             && self.hide_value_page_measured(object, page)
             && Self::hide_value_controls_measured(&engine.program.objects[object], page, card)
@@ -47,7 +39,7 @@ impl Session {
             && self.page_source_table(st).is_some()
             && !self.page_rec(st).borrow().temporary
             && self.hide_value_served_form(st, idx)
-            && Self::calls_of_the_hide_value_cells(st)
+            && (st.borrow().cursor == Cursor::Row && !st.borrow().draft || self.hide_value_blank_record_measured(st))
     }
 
     /// No extension, subscriber, dropped part or further page property, and no page trigger but `OnOpenPage`,
@@ -125,29 +117,54 @@ impl Session {
             if g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty() && rest.iter().all(plain))
     }
 
-    /// The opens, value reads and moves the cells make. A write by the test, or a move that answered No, has no cell.
-    /// A Card is here only after OpenView, which its moves need.
-    fn calls_of_the_hide_value_cells(st: &St) -> bool {
+    /// A state a cell reads in, reached by the calls of that cell: a stored row, an empty page or the record of
+    /// `OpenNew`. The test wrote nothing and no move answered No.
+    fn hide_value_state_measured(st: &St, card: bool) -> bool {
+        use PageMethod as M;
         let s = st.borrow();
-        // Without a write, the cells make Next only after OpenView and GoToKey only after OpenEdit. In view mode a Next
-        // cannot reach the new line, which no cell leaves again.
+        // The open is not in the call set (the open resets it), so the mode it used is read here.
         let opened = s.opened_in();
-        !s.tree_call_set.written_between()
-            && !s.tree_call_set.move_unanswered()
-            && s.tree_call_set.all(|part, call| {
+        if !s.opened_by_test || s.tree_call_set.written_between() || s.tree_call_set.move_unanswered() {
+            return false;
+        }
+        let only = |moves: &dyn Fn(M) -> bool| {
+            s.tree_call_set.all(|part, call| {
                 part.is_none()
                     && match call {
-                        TestCall::Read | TestCall::Other(PageMethod::HideValue) => true,
-                        TestCall::Page(m) => match m {
-                            PageMethod::OpenView | PageMethod::OpenEdit => true,
-                            PageMethod::First | PageMethod::Last => true,
-                            PageMethod::Next | PageMethod::Previous => opened == PageMode::View,
-                            PageMethod::GoToKey => opened == PageMode::Edit,
-                            _ => false,
-                        },
+                        TestCall::Read | TestCall::Other(M::HideValue) => true,
+                        TestCall::Page(m) => moves(m),
                         TestCall::Write(_) | TestCall::Other(_) => false,
                     }
             })
+        };
+        if opened == PageMode::New {
+            return s.draft && only(&|_| false);
+        }
+        if s.cursor == Cursor::None {
+            return opened == PageMode::View && !s.draft && only(&|m| m == M::OpenView);
+        }
+        // `New()` has one cell, from a row whose flag is false: a trigger variable could keep another row's value.
+        if s.draft {
+            return false;
+        }
+        // Without a write, the cells make Next and Previous only after OpenView and GoToKey only after OpenEdit, and open
+        // a Card with OpenView only. In view mode a Next cannot reach the new line, which no cell leaves again.
+        s.cursor == Cursor::Row
+            && (opened == PageMode::View || !card)
+            && only(&|m| match m {
+                M::OpenView | M::OpenEdit | M::First | M::Last => true,
+                M::Next | M::Previous => opened == PageMode::View,
+                M::GoToKey => opened == PageMode::Edit,
+                _ => false,
+            })
+    }
+
+    /// The cells' blank record has no `InitValue`.
+    fn hide_value_blank_record_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        self.page_source_table(st)
+            .and_then(|t| engine.program.objects[t].table.as_ref())
+            .is_some_and(|t| t.fields.iter().all(|f| f.init_text.is_none()))
     }
 
     /// The control's expression is a stored Boolean field of Rec, `not` one, a stored Integer field `= 0`, or a page

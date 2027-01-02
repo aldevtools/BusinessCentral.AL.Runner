@@ -1,0 +1,6 @@
+# axis	value	cell
+page type	List	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+page type	Card	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValueFollowsCurrentRow
+row state	stored	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
+row state	empty	corpus-pr3208:"HVC Computed HideValue Tests"/List_Empty_FieldExprBlankRecord_TriggerVarsNo
+row state	OpenNew	corpus-pr3208:"HVC Computed HideValue Tests"/List_OpenNew_FieldExprBlankRecord_TriggerVarsNo

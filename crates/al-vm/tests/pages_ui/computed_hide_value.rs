@@ -113,8 +113,25 @@ page 69964 "HC Group Card"
     PageType = Card; SourceTable = "HC Row"; ApplicationArea = All;
     layout { area(Content) { group(General) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
 }
+table 69965 "HC Init Row" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { InitValue = true; } field(3; Qty; Integer) { } } keys { key(PK; Id) { } } }
+page 69966 "HC Init List"
+{
+    PageType = List; SourceTable = "HC Init Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
+}
 codeunit 69953 C
 {
+    procedure EmptyOpenVar(): Boolean var P: TestPage "HC Trigger Var List"; begin P.OpenView(); exit(P.OpenVar.HideValue()); end;
+    procedure OpenNewRecordVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenNew(); exit(not P.RecordVar.HideValue()); end;
+    procedure NewAfterLast() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.New(); if P.Served.HideValue() then; end;
+    procedure InitBlank() var P: TestPage "HC Init List"; begin P.OpenView(); if P.Served.HideValue() then; end;
+    procedure EmptyServed(): Boolean var P: TestPage "HC List"; begin P.OpenView(); exit(not P.Served.HideValue()); end;
+    procedure EmptyCard(): Boolean var P: TestPage "HC Card"; begin P.OpenView(); exit(not P.Served.HideValue()); end;
+    procedure OpenNewServed(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenNew(); exit(not P.Served.HideValue()); end;
+    procedure OpenNewCard(): Boolean var P: TestPage "HC Card"; begin Row(); P.OpenNew(); exit(not P.Served.HideValue()); end;
+    procedure CardNew() var P: TestPage "HC Card"; begin Row(); P.OpenEdit(); P.Last(); P.New(); if P.Served.HideValue() then; end;
+    procedure EmptyMoved() var P: TestPage "HC List"; begin P.OpenView(); if P.First() then; if P.Served.HideValue() then; end;
+    procedure EmptyEdit() var P: TestPage "HC Card"; begin P.OpenEdit(); if P.Served.HideValue() then; end;
     procedure RecordVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.RecordVar.HideValue()); end;
     procedure CurrVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.CurrVar.HideValue()); end;
     procedure OpenVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenView(); exit(P.OpenVar.HideValue()); end;
@@ -140,7 +157,6 @@ codeunit 69953 C
     procedure PageVar() var P: TestPage "HC List"; begin Row(); P.OpenView(); if P.VarCtl.HideValue() then; end;
     procedure NewLine() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.New(); if P.Served.HideValue() then; end;
     procedure Written() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.FlagCtl.SetValue(false); if P.Served.HideValue() then; end;
-    procedure Empty() var P: TestPage "HC List"; begin P.OpenView(); if P.Served.HideValue() then; end;
     procedure WritingTrigger() var P: TestPage "HC Trigger List"; begin Row(); P.OpenView(); if P.Served.HideValue() then; end;
     procedure Served(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenView(); exit(P.Served.HideValue()); end;
     local procedure Row() var R: Record "HC Row"; begin R.Id := 1; R.Flag := true; R.Insert(); end;
@@ -150,7 +166,11 @@ codeunit 69953 C
         "PageVar",
         "NewLine",
         "Written",
-        "Empty",
+        "CardNew",
+        "EmptyMoved",
+        "EmptyEdit",
+        "NewAfterLast",
+        "InitBlank",
         "WritingTrigger",
         "Sibling",
         "WithAction",
@@ -180,6 +200,12 @@ codeunit 69953 C
         "NotFlagServed",
         "ZeroServed",
         "CardServed",
+        "EmptyServed",
+        "EmptyCard",
+        "OpenNewServed",
+        "OpenNewCard",
+        "EmptyOpenVar",
+        "OpenNewRecordVar",
     ] {
         let value = al_testkit::run_in(src, "C", procedure);
         assert!(

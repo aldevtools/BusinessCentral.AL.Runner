@@ -1,0 +1,3 @@
+# gate: al-vm/src/pages/computed_hide_value.rs, computed_hide_value_measured
+page type	cells	List|Card
+row state	cells	stored|empty|OpenNew

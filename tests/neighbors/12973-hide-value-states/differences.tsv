@@ -1,0 +1,5 @@
+# key	entry
+NB HVS Tests::EmptyList	ASSUMED computed-hide-value (corpus PR 3208)
+NB HVS Tests::EmptyCard	ASSUMED computed-hide-value (corpus PR 3208)
+NB HVS Tests::OpenNewList	ASSUMED computed-hide-value (corpus PR 3208)
+NB HVS Tests::OpenNewCard	ASSUMED computed-hide-value (corpus PR 3208)
