@@ -337,6 +337,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `test_object.rs`: Session's test codeunit; one noting accessor.
 - `started_elsewhere.rs`: `StartSession` into another company. Entry: `start_session`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
+- `started_open_change.rs`: `StartSession` over an uncommitted change. Entry: `hold_open_change`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.
 - `temp_blob_impl_field.rs`: Streamed temp record Blobs. Entry: `note_temp_blob_impl_field`.

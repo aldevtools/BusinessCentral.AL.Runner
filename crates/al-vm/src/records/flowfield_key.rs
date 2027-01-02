@@ -163,7 +163,8 @@ impl Session {
                     }
                 }
             };
-            row[p] = self.calc_value_in(&probe, p, &mut Vec::new(), asked)?;
+            let al = self.is_al_record_call(RecordOp::FindFirst, rec);
+            row[p] = self.on_flow_route(al, |s| s.calc_value_in(&probe, p, &mut Vec::new(), asked))?;
         }
         Ok(row)
     }

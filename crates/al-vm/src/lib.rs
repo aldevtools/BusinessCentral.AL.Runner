@@ -226,6 +226,7 @@ mod report_render;
 mod setup_ask_cells;
 mod started_elsewhere;
 pub mod started_open;
+mod started_open_change;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
 pub(crate) mod missing_object;

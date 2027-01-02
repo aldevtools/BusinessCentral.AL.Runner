@@ -94,16 +94,23 @@ impl Session {
     }
 
     /// The User Personalization table and the session user's row of it, as the running session reads it now.
-    fn session_user_personalization(&self) -> Option<(Arc<TableDef>, Vec<Value>)> {
+    /// `held_served`: what the caller answers is measured for a row the starting session changed and did not commit, so that
+    /// read does not count as reaching its table.
+    fn session_user_personalization(&self, held_served: bool) -> Option<(Arc<TableDef>, Vec<Value>)> {
         let t = self.table_def(2_000_000_073)?;
         let sid = self.host.identity.user_security_id();
-        let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        let key = [Value::Guid(sid)];
+        let row = match held_served && self.reads_held_row(t.object, &key) {
+            true => (self.store.clone()).read_silently(|s| s.get(&self.cx, &t, &key).ok().flatten()),
+            false => self.store.get(&self.cx, &t, &key).ok().flatten(),
+        }?;
         Some((t, row.to_vec()))
     }
 
     /// Profile id, profile app id and company of the User Personalization row of the session user, if the row is there.
     pub(crate) fn personalization_of_session_user(&self) -> Option<(String, [u8; 16], String)> {
-        let (t, row) = self.session_user_personalization()?;
+        // No cell reads a profile or company that the starting session changed.
+        let (t, row) = self.session_user_personalization(self.held_profile_is_committed())?;
         let text = |p: usize| match &row[p] {
             Value::Text(s) | Value::Code(s) => s.to_string(),
             _ => String::new(),
@@ -145,7 +152,7 @@ impl Session {
 
     /// Language id, locale id and time zone of the session user's row; `None` without a row.
     fn personalization_locale(&self) -> Option<(i32, i32, String)> {
-        let (t, row) = self.session_user_personalization()?;
+        let (t, row) = self.session_user_personalization(true)?;
         let id_of = |id: u32| match &row[t.fields.iter().position(|f| f.id == id)?] {
             Value::Integer(n) => Some(*n),
             _ => None,

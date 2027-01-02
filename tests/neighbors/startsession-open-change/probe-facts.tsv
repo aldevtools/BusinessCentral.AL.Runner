@@ -1,0 +1,78 @@
+# axis	value	cell
+write of the changed row	Modify	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+write of the changed row	Delete	corpus-pr3267:"LT SOC Tests"/Delete_Get_Commit
+write of the changed row	Insert	corpus-pr3267:"LT SOC Tests"/GetInsert_Get_Commit
+read of the table before the write	one Get by primary key	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+read of the table before the write	none	corpus-pr3267:"LT SOC Tests"/Starter_InsertWithoutGet
+read of the table before the write	FindFirst	corpus-pr3267:"LT SOC Tests"/Starter_FindsTheRow
+changed rows of one table	1	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+changed rows of one table	2	corpus-pr3267:"LT SOC Tests"/Starter_TwoRowsOfATable
+changed tables	1	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+changed tables	2	corpus-pr3267:"LT SOC Tests"/TwoTables_Both_Commit
+lock of the starter	none	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+lock of the starter	LockTable	corpus-pr3267:"LT SOC Tests"/Starter_LocksTheTable
+read of the session	Get by primary key	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+read of the session	SessionSettings.Init	corpus-pr3267:"LT SOC Tests"/PersModify_InitOnly
+read of the session	FindSet	corpus-pr3267:"LT SOC Tests"/Session_FindSet
+state of the record of the Get	nothing set	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+state of the record of the Get	ReadIsolation	corpus-pr3267:"LT SOC Tests"/Session_GetReadUncommitted
+state of the record of the Get	a filter	corpus-pr3267:"LT SOC Tests"/Session_GetWithAFilter
+session before the read	nothing ended	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+session before the read	its own Commit	corpus-pr3267:"LT SOC Tests"/Session_GetAfterCommit
+session before the read	SelectLatestVersion	corpus-pr3267:"LT SOC Tests"/Session_GetAfterSelectLatestVersion
+end of the session	its codeunit ends	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+end of the session	Error with a literal	corpus-pr3267:"LT SOC Tests"/Modify_SessionFailsAfterCommit
+start form	function	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+start form	statement	corpus-pr3267:"LT SOC Tests"/Modify_StatementForm
+start form	function with a Timeout	corpus-pr3267:"LT SOC Tests"/Modify_Timeout
+record handed over	none	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+record handed over	one	corpus-pr3267:"LT SOC Tests"/Starter_HandsOverARecord
+field types of the changed table	no Blob or Media	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+field types of the changed table	Blob	corpus-pr3267:"LT SOC Tests"/Starter_ModifiesATableWithABlob
+code on the changed table	none	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+code on the changed table	table trigger	NOT MEASURED no cell has one
+code on the changed table	table extension	NOT MEASURED no cell has one
+code on the changed table	event subscriber	NOT MEASURED no cell has one
+code that starts the session	the test codeunit	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+code that starts the session	Codeunit.Run	NOT MEASURED no cell has one
+code that starts the session	page trigger	NOT MEASURED no cell has one
+TransactionType	default	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+company of the session	of the test	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+company of the session	another	NOT MEASURED no cell has one
+profile of the personalization row	unchanged	corpus-pr3267:"LT SOC Tests"/PersModify_InitThenGet
+profile of the personalization row	changed	NOT MEASURED no cell has one
+end of the starter	Commit	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+end of the starter	rollback	corpus-pr3267:"LT SOC Tests"/Modify_Get_Rollback
+writes of the one row	one	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+writes of the one row	Modify Modify	corpus-pr3267:"LT SOC Tests"/Writes_ModifyModify_Rollback
+writes of the one row	Modify Delete	corpus-pr3267:"LT SOC Tests"/Writes_ModifyDelete_Commit
+writes of the one row	Delete Insert	corpus-pr3267:"LT SOC Tests"/Writes_DeleteInsert_Commit
+writes of the one row	Insert Modify	corpus-pr3267:"LT SOC Tests"/Writes_InsertModify_Commit
+writes of the one row	Insert Delete	corpus-pr3267:"LT SOC Tests"/Writes_InsertDelete_Commit
+writes of the one row	three	corpus-pr3267:"LT SOC Tests"/Writes_DeleteInsertModify
+FlowField read of the changed table	none	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+FlowField read of the changed table	before the Get	corpus-pr3267:"LT SOC Tests"/FlowField_BeforeTheGet
+FlowField read of the changed table	between the Get and the write	corpus-pr3267:"LT SOC Tests"/FlowField_BetweenGetAndModify
+FlowField read of the changed table	after the write	corpus-pr3267:"LT SOC Tests"/FlowField_AfterTheModify_Commit
+FlowField read of the changed table	the only read	corpus-pr3267:"LT SOC Tests"/FlowField_WithoutAGet
+record that holds the FlowField	nothing set	corpus-pr3267:"LT SOC Tests"/FlowField_AfterTheModify_Commit
+record that holds the FlowField	SetAutoCalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_AutoCalc_AfterTheModify
+record that holds the FlowField	temporary	corpus-pr3267:"LT SOC Tests"/FlowField_OfATemporaryRecord
+record that holds the FlowField	a filter	corpus-pr3267:"LT SOC Tests"/FlowField_OfAFilteredRecord
+company open of the session	opens	corpus-pr3267:"LT SOC Tests"/Modify_Get_Commit
+company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/OpenFails_Function_Commit
+company open of the session	a subscriber's Error	corpus-pr3267:"LT SOC Tests"/InitFails_Modify_Commit
+company open of the session	a subscriber reads the changed row	corpus-pr3267:"LT SOC Tests"/OpenFails_ReadsTheChangedRow
+end of the session	Error with a literal before a Commit	corpus-pr3267:"LT SOC Tests"/SessionFailsBeforeACommit_Function_Commit
+record that holds the FlowField	marked	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
+record that holds the FlowField	MarkedOnly	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedOnlyRecord_BeforeTheModify and FlowField_OfAMarkedOnlyRecord
+route of the FlowField read	CalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
+route of the FlowField read	SetAutoCalcFields	corpus-pr3267:"LT SOC Tests"/FlowField_AutoCalc_AfterTheModify
+route of the FlowField read	sort by the FlowField	corpus-pr3267:"LT SOC Tests"/FlowField_SortByIt_BeforeTheModify and FlowField_SortByIt_AfterTheModify
+route of the FlowField read	FieldRef.CalcField of a temporary record	corpus-pr3267:"LT SOC Tests"/FlowField_FieldRef_OfATemporaryRecord_BeforeTheModify and FlowField_FieldRef_OfATemporaryRecord
+route of the FlowField read	FieldRef.CalcField of a stored record	corpus-pr3267:"LT SOC Tests"/FlowField_FieldRef_OfAStoredRecord_BeforeTheModify and FlowField_FieldRef_OfAStoredRecord
+route of the FlowField read	a page control	corpus-pr3267:"LT SOC Tests"/FlowField_OnATemporaryPage_BeforeTheModify and FlowField_OnATemporaryPage
+route of the FlowField read	a page control	corpus-pr3267:"LT SOC Tests"/FlowField_OnAPage_BeforeTheModify and FlowField_OnAPage
+FlowField the formula reads on the way	none	corpus-pr3267:"LT SOC Tests"/FlowField_OfAMarkedRecord_BeforeTheModify and FlowField_OfAMarkedRecord
+FlowField the formula reads on the way	in a condition on a source row	corpus-pr3267:"LT SOC Tests"/FlowField_BySourceCondition_BeforeTheModify and FlowField_BySourceCondition
+FlowField the formula reads on the way	in a field() condition	corpus-pr3267:"LT SOC Tests"/FlowField_ByFieldCondition_BeforeTheModify and FlowField_ByFieldCondition

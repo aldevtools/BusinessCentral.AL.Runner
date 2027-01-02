@@ -196,4 +196,41 @@ impl MemStore {
         self.commit();
         self
     }
+
+    /// This store, whose committed rows of `tables` are those of `held`, with the uncommitted rows `held` has of them: a
+    /// commit keeps those rows, and a rollback goes back to what this store has committed. Every table keeps its stamps.
+    pub fn with_open_tables(mut self, held: &MemStore, tables: &std::collections::BTreeSet<u32>) -> MemStore {
+        for (slot, version) in held.versions.iter().filter(|((_, object), _)| tables.contains(object)) {
+            match held.tables.get(slot) {
+                Some(table) => {
+                    self.note_held_rows(slot.1, table);
+                    self.tables.insert(slot.clone(), table.clone());
+                }
+                None => _ = self.tables.remove(slot),
+            }
+            self.versions.insert(slot.clone(), *version);
+            match held.shapes.get(slot) {
+                Some(shape) => _ = self.shapes.insert(slot.clone(), *shape),
+                None => _ = self.shapes.remove(slot),
+            }
+            match held.emptied.get(slot) {
+                Some(()) => _ = self.emptied.insert(slot.clone(), ()),
+                None => _ = self.emptied.remove(slot),
+            }
+        }
+        for (moved, stamp) in held
+            .moves
+            .iter()
+            .filter(|(((_, object), _), _)| tables.contains(object))
+        {
+            self.moves.insert(moved.clone(), *stamp);
+        }
+        for object in tables.iter().filter(|t| held.written.contains(t)) {
+            self.written.insert(*object);
+        }
+        for (object, stamp) in held.written_stamps.iter().filter(|(t, _)| tables.contains(t)) {
+            self.written_stamps.insert(*object, *stamp);
+        }
+        self
+    }
 }

@@ -1368,6 +1368,10 @@ pub(crate) struct OpenReads {
     pub(crate) outside_record_methods: std::cell::Cell<bool>,
     /// How many record methods that read are running (`Session::note_open_read`, `Session::left_read_method`).
     pub(crate) in_read_method: u32,
+    /// How each table was read, of fixed size per table (`started_open_change.rs`).
+    pub(crate) by_table: crate::started_open_change::ReadsByTable,
+    /// SelectLatestVersion ran (`started_open_change.rs`).
+    pub(crate) latest_selected: bool,
 }
 
 impl OpenReads {

@@ -1,0 +1,25 @@
+# gate: al-vm/src/started_open_change.rs, open_change_rows, note_flowfield_read, hold_open_change, put_back_open_change, plain_get and reads_held_row
+write of the changed row	cells	Insert|Modify|Delete
+read of the table before the write	cells	one Get by primary key
+writes of the one row	cells	one|Modify Modify|Modify Delete|Delete Insert|Insert Modify|Insert Delete|three
+FlowField read of the changed table	cells	none|before the Get|between the Get and the write|after the write
+record that holds the FlowField	cells	nothing set|SetAutoCalcFields|temporary|marked|MarkedOnly
+route of the FlowField read	cells	CalcFields|SetAutoCalcFields|sort by the FlowField|FieldRef.CalcField of a temporary record
+FlowField the formula reads on the way	cells	none|in a condition on a source row|in a field() condition
+changed rows of one table	cells	1
+changed tables	no-shape	each changed table is the same step again, one Get and one write of one row (CLAUDE.md rule 3: a count is no shape)
+lock of the starter	cells	none
+read of the session	cells	Get by primary key|SessionSettings.Init
+state of the record of the Get	cells	nothing set
+session before the read	cells	nothing ended
+company open of the session	cells	opens|a subscriber's Error
+end of the session	cells	its codeunit ends|Error with a literal|Error with a literal before a Commit
+start form	cells	function|statement|function with a Timeout
+record handed over	cells	none
+field types of the changed table	cells	no Blob or Media
+code on the changed table	cells	none
+code that starts the session	cells	the test codeunit
+TransactionType	cells	default
+company of the session	cells	of the test
+profile of the personalization row	cells	unchanged
+end of the starter	rule

@@ -505,7 +505,11 @@ impl Session {
             _ => None,
         };
         let al_read = self.mark_al_record_read(method, false);
+        let held_get = self.tx.get_from_al && self.held_get_begin(rec, args);
         let r = self.record_op(method, rec, args);
+        if held_get {
+            self.held_get_end();
+        }
         super::row_source::after_method(self, &mut rec.borrow_mut(), method, args, &r);
         self.note_codeunit_read(method, rec, &r);
         self.unmark_al_record_read(al_read);
