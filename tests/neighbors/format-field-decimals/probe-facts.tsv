@@ -1,0 +1,39 @@
+# axis	value	cell
+AutoFormatType	none	corpus-pr3244:"FFD Open Max Places Tests"/D3Min_OpenMax_Value_FormatNumbers
+AutoFormatType	0	corpus-pr3244:"FFD Field Format Tests"/A0Cur_FormatStrings
+AutoFormatType	1	corpus-pr3244:"FFD Field Format Tests"/A1Cur_FormatStrings
+AutoFormatType	2	corpus-pr3244:"FFD Field Format Tests"/A2Cur_FormatStrings
+AutoFormatType	4	corpus-pr3244:"FFE Field Format Tests"/T4_FormatStrings
+AutoFormatType	5	corpus-pr3244:"FFE Field Format Tests"/T5_FormatStrings
+AutoFormatType	10	corpus-pr3244:"FFD Field Format Tests"/A10Min_FormatNumbers
+AutoFormatExpression	none	corpus-pr3244:"FFE Field Format Tests"/U1_FormatNumbers
+AutoFormatExpression	blank	corpus-pr3244:"FFD Field Format Tests"/A1Empty_FormatNumbers
+AutoFormatExpression	constant currency code	corpus-pr3244:"FFD Field Format Tests"/A1Cur_FormatStrings
+AutoFormatExpression	constant unknown code	corpus-pr3244:"FFD Field Format Tests"/A1No_FormatStrings
+AutoFormatExpression	field of the row	corpus-pr3244:"FFD Field Format Tests"/A1Fld_FormatStrings
+AutoFormatExpression	procedure	corpus-pr3244:"FFE Field Format Tests"/P1_FormatStrings
+AutoFormatExpression	constant precision	corpus-pr3244:"FFD Field Format Tests"/A10Min_FormatNumbers
+DecimalPlaces	none	corpus-pr3244:"FFD Field Format Tests"/A1Cur_FormatNumbers
+DecimalPlaces	a	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+DecimalPlaces	a : b	corpus-pr3244:"FFD Field Format Tests"/D33_FormatNumbers
+DecimalPlaces	a :	corpus-pr3244:"FFD Open Max Places Tests"/D3Min_OpenMax_Value_FormatNumbers
+call form	Format plain and number	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+call form	Format string	corpus-pr3244:"FFD Field Format Tests"/D3_FormatStrings
+call form	StrSubstNo	corpus-pr3244:"FFD Open Max Places Tests"/D3Min_OpenMax_Value_FormatStrings
+call form	FieldRef	corpus-pr3244:"FFD Field Format Tests"/D3_FieldRef
+Length	zero	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+Length	positive longer	corpus-pr3244:"FFE Field Format Tests"/U1_Lengths
+Length	positive shorter	corpus-pr3244:"FFE Field Format Tests"/U1_Lengths
+Length	negative not passed	corpus-pr3244:"FFE Field Format Tests"/U1_Lengths
+field object	table	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+field object	tableextension	corpus-pr3244:"FFD Field Format Tests"/XA1Cur_FormatNumbers
+value	zero	corpus-pr3244:"FFD Open Max Places Tests"/D3Min_OpenMax_Zero_FormatNumbers
+value	positive	corpus-pr3244:"FFD Open Max Places Tests"/D3Min_OpenMax_Value_FormatNumbers
+value	negative rounds to zero	corpus-pr3244:"FFE Open Max Places Tests"/D3Min_OpenMax_TinyNegative_FormatNumbers
+value	negative	corpus-pr3244:"FFE Open Max Places Tests"/D3Min_OpenMax_Negative_FormatNumbers
+language	en-US	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+language	other	NOT MEASURED other languages
+General Ledger Setup	W1	corpus-pr3244:"FFD Field Format Tests"/U1_FormatNumbers
+General Ledger Setup	other	NOT MEASURED GL setup other than W1
+format region	none	corpus-pr3244:"FFD Field Format Tests"/D3_FormatNumbers
+format region	de-DE	NOT MEASURED in corpus PR 3244; the field keeps main's answer there (issue 13001)

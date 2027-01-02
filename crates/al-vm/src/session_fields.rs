@@ -266,6 +266,8 @@ macro_rules! session_fields {
                 walk_test_locals,
                 // Weak handles of this session's own arrays (`returned_array.rs`).
                 array_origins,
+                // Reset at each `Ctx::auto_format_field_places` and read right after it (`pages/format.rs`).
+                auto_format_procedure_returned,
                 ret_used,
                 receiver,
                 exited_with_value,

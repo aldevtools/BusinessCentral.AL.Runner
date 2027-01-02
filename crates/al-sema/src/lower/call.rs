@@ -1,4 +1,5 @@
 //! Lowering of calls.
+use super::decimal_format::{DecimalFieldFormat, FormatForm};
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_syntax::ast::NodeText;
@@ -808,32 +809,23 @@ impl Lowerer<'_> {
                     .by_id(&id)
                     .ok_or_else(|| format!("{id} not in catalog"))?
                     .clone();
-                if id == "System.Format#1" || id == "System.Format#2" {
-                    if let Some(why) = args.first().and_then(|a| self.decimal_field_format_unpinned(a)) {
-                        return Ok(ir::Expr::Refused(why));
+                let form = match (id.as_str(), args.len()) {
+                    ("System.Format#1", 1) => Some(FormatForm::Plain),
+                    ("System.Format#1", _) => Some(FormatForm::Number),
+                    ("System.Format#2", _) => Some(FormatForm::Text),
+                    _ => None,
+                };
+                let (mut decimal_field_places, mut auto_format_field) = (None, None);
+                if let (Some(form), Some(a)) = (form, args.first()) {
+                    match self.decimal_field_format(a, form) {
+                        DecimalFieldFormat::Refused(why) => return Ok(ir::Expr::Refused(why)),
+                        DecimalFieldFormat::Places(places, mode) => decimal_field_places = Some((places, mode)),
+                        DecimalFieldFormat::Expression(record, pos, kind) => {
+                            auto_format_field = Some((record, pos, kind));
+                        }
+                        DecimalFieldFormat::Value => {}
                     }
                 }
-                // `Format(Rec.Field)` of an AutoFormatType 2, 4 or 5 field without an expression takes the setup's places when it runs
-                // (`auto_format_field_without_expression`); with a length or format, `decimal_field_places` decides as before.
-                let without_expression = if id == "System.Format#1" && args.len() == 1 {
-                    args.first().and_then(|a| self.auto_format_field_without_expression(a))
-                } else {
-                    None
-                };
-                let decimal_field_places =
-                    if (id == "System.Format#1" || id == "System.Format#2") && without_expression.is_none() {
-                        args.first().and_then(|a| self.decimal_field_places(a))
-                    } else {
-                        None
-                    };
-                let auto_format_field = if id == "System.Format#1" && decimal_field_places.is_none() {
-                    match &without_expression {
-                        Some((record, pos, kind)) => Some((record.clone(), *pos, *kind)),
-                        None => args.first().and_then(|a| self.auto_format_expression_field(a)),
-                    }
-                } else {
-                    None
-                };
                 self.with_events_clear_all(&id)?;
                 let option_captions = if id == "System.Evaluate#1" {
                     if let Some(a) = args.first() {
@@ -854,9 +846,9 @@ impl Lowerer<'_> {
                     typed_id.to_string()
                 } else if let Some(field_value_id) = self.field_value_argument_id(&id, args) {
                     field_value_id.to_string()
-                } else if (id == "System.Format#1" || id == "System.Format#2") && decimal_field_places.is_some() {
+                } else if decimal_field_places.is_some() {
                     "System.FormatDecimalField#1".to_string()
-                } else if id == "System.Format#1" && auto_format_field.is_some() {
+                } else if auto_format_field.is_some() {
                     "System.FormatAutoFormatField#1".to_string()
                 } else if id == "System.Format#1" && args.first().is_some_and(|a| self.field_table_class_column(a)) {
                     "System.FormatOptionColumn#1".to_string()
@@ -1097,24 +1089,12 @@ impl Lowerer<'_> {
                         // constant code or no expression, Message and Error too). The places are lost through any other carrier
                         // (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_Carriers: a variable, `(Rec.F)`, `Rec.F + 0`, a FieldRef; corpus:"LT SA UA Tests"
                         // `varA2`). The shapes no corpus test measures are refused (DecimalPlaces beside another AutoFormat).
-                        let unpinned = self.decimal_field_format_unpinned(a);
-                        let without_expression = self.auto_format_field_without_expression(a);
-                        let places = if without_expression.is_none() {
-                            self.decimal_field_places(a)
-                        } else {
-                            None
-                        };
-                        let expression = if without_expression.is_none() && places.is_none() {
-                            self.auto_format_expression_field(a)
-                        } else {
-                            None
-                        };
-                        let lowered = match (places, without_expression.or(expression)) {
+                        let lowered = match self.decimal_field_format(a, FormatForm::Substitution) {
                             _ if !self.decimal_field_declares_format(a) || self.decimal_field_is_plain(a) => {
                                 ir::Arg::Value(self.format_option_field(true, false, a)?)
                             }
-                            _ if unpinned.is_some() => ir::Arg::Value(ir::Expr::Refused(unpinned.expect("checked"))),
-                            (Some((places, mode)), _) => ir::Arg::Value(ir::Expr::Builtin {
+                            DecimalFieldFormat::Refused(why) => ir::Arg::Value(ir::Expr::Refused(why)),
+                            DecimalFieldFormat::Places(places, mode) => ir::Arg::Value(ir::Expr::Builtin {
                                 id: builtin_id("System.FormatDecimalField#1")?,
                                 receiver: None,
                                 args: vec![
@@ -1126,7 +1106,7 @@ impl Lowerer<'_> {
                                 ],
                                 ret_used: true,
                             }),
-                            (None, Some((record, field_no, kind))) => ir::Arg::Value(ir::Expr::Builtin {
+                            DecimalFieldFormat::Expression(record, field_no, kind) => ir::Arg::Value(ir::Expr::Builtin {
                                 id: builtin_id("System.FormatAutoFormatField#1")?,
                                 receiver: None,
                                 args: vec![
@@ -1139,7 +1119,7 @@ impl Lowerer<'_> {
                                 ],
                                 ret_used: true,
                             }),
-                            (None, None) => ir::Arg::Value(ir::Expr::Refused(
+                            DecimalFieldFormat::Value => ir::Arg::Value(ir::Expr::Refused(
                                 "StrSubstNo, Message or Error %n of a Decimal field with this DecimalPlaces or AutoFormat: its places are not pinned (docs/probes-needed.md)".into(),
                             )),
                         };

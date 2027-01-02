@@ -94,6 +94,8 @@ impl Session {
             xp_last_starts: _,
             frames: _,
             runner_steps: _,
+            // Read only right after the call that set it (`pages/format.rs`).
+            auto_format_procedure_returned: _,
             next_interface_call: _,
             next_call: _,
             xp_unlinked_passes: _,
