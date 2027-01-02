@@ -313,6 +313,8 @@ impl Session {
             part_sync_keeps_same_link: _,
             dotnet: _,
             application_areas: _,
+            // Set only when a test session opens the company, which install code never does.
+            login_areas: _,
             // Its files are checked below (`FileSystem::changed`); its clock, identity and seeds are made from the same
             // scratch settings in every session of the run (al-testrun `install_once.rs` `Key`).
             host: _,

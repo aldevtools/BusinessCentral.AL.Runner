@@ -106,6 +106,8 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         interface_use: _,
         // Not read: its code, MissingUIHandler, is not listed either.
         query_message: _,
+        // Not read: the codes of a chain end, 19@1439 and the unpinned mark, are not listed either.
+        chain_end: _,
     } = e.raised_by
     else {
         return false;
@@ -185,7 +187,7 @@ enum Ext {
 
 /// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
 /// Narrower than [`crate::effects::reads_only`]: an operator or a builtin can raise an error.
-fn constant_or_place(e: &ir::Expr) -> bool {
+pub(super) fn constant_or_place(e: &ir::Expr) -> bool {
     match e.unconverted() {
         ir::Expr::Const(_) => true,
         ir::Expr::Load(p) => crate::effects::place_reads_only(p, constant_or_place),

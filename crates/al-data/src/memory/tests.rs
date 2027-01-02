@@ -506,6 +506,22 @@ fn noting_a_copy_to_a_deleted_backed_company_restores_its_source_rows() {
     assert_eq!(s.count(&copy, &t, &[]).unwrap(), 3);
 }
 
+// A Company row inserted with trailing blanks in its name has the key without them: a delete or rename of the company takes
+// what it holds under either spelling, its own rows and those of the company it is a copy of.
+#[test]
+fn a_company_spelled_with_trailing_blanks_goes_and_moves_with_its_rows() {
+    let t = crate::contract::table();
+    let count = |s: &MemStore, company| s.count(&crate::contract::cx(company), &t, &[]).unwrap();
+    let (mut s, _) = backed();
+    s.note_copy("X ", "C");
+    assert_eq!(count(&s, "X "), 3);
+    let mut renamed = s.clone();
+    renamed.rename_company("X", "Y");
+    assert_eq!((count(&renamed, "X "), count(&renamed, "Y")), (0, 3));
+    s.drop_company("X");
+    assert_eq!((count(&s, "X "), count(&s, "C")), (0, 3));
+}
+
 #[test]
 fn renaming_to_a_deleted_backed_company_moves_its_source_rows() {
     let (mut s, _) = backed();

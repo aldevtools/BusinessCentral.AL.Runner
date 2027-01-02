@@ -1,6 +1,7 @@
-//! `TestField.HideValue()` of a list field whose `HideValue` is a Boolean field of Rec, on the measured shape (al-runner
-//! issue 12839, assumption `computed-hide-value`). BC reads the field for the row the TestPage stands on
-//! (corpus-pr3208:"HVC Computed HideValue Tests"). Every other shape keeps the refusal of `client_xor_hide_value`.
+//! `TestField.HideValue()` of a computed `HideValue` on the measured shapes (al-runner issues 12839 and 12973,
+//! assumption `computed-hide-value`): a field of Rec, `not` one, a field `= 0` or a page variable a trigger set, on a
+//! List or a Card. BC answers for the row the TestPage stands on (corpus-pr3208:"HVC Computed HideValue Tests"). Every
+//! other shape keeps the refusal of `client_xor_hide_value`.
 //! Entry point: `computed_hide_value`.
 use super::*;
 use crate::pages::pinned_shape::TestCall;
@@ -24,21 +25,28 @@ impl Session {
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
         let c = &page.controls[idx];
-        let stored_row = {
+        let (stored_row, opened) = {
             let s = st.borrow();
             // The open is not in the call set (the open resets it), so the mode it used is read here.
-            s.opened_by_test && s.opened_in() != PageMode::New && s.cursor == Cursor::Row && !s.draft
+            let stored = s.opened_by_test && s.cursor == Cursor::Row && !s.draft;
+            (stored, s.opened_in())
         };
+        let card = match engine.object_facts[object].page_type {
+            Some(al_ir::PageType::List) => false,
+            Some(al_ir::PageType::Card) => true,
+            _ => return false,
+        };
+        // The cells open a Card with OpenView only.
         stored_row
+            && (opened == PageMode::View || (!card && opened == PageMode::Edit))
             && Rc::ptr_eq(&Self::tree_root(st).0, st)
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::List)
             && self.hide_value_page_measured(object, page)
-            && Self::hide_value_siblings_measured(&engine.program.objects[object], page)
+            && Self::hide_value_controls_measured(&engine.program.objects[object], page, card)
             && c.client_xor.is_empty()
             && !c.factbox
             && self.page_source_table(st).is_some()
             && !self.page_rec(st).borrow().temporary
-            && self.hide_value_reads_boolean_field(st, idx)
+            && self.hide_value_served_form(st, idx)
             && Self::calls_of_the_hide_value_cells(st)
     }
 
@@ -80,9 +88,10 @@ impl Session {
             })
     }
 
-    /// The page holds one repeater and field controls in it, each bound to a table field, with no trigger and no property
-    /// but `ApplicationArea` and a `HideValue` of a form a cell has: code of another control could change the row.
-    fn hide_value_siblings_measured(o: &ir::Object, page: &ir::Page) -> bool {
+    /// A List holds one repeater and field controls in it, a Card field controls only, each bound to a table field, with
+    /// no trigger and no property but `ApplicationArea` and a `HideValue` of a form a cell has: code of another control
+    /// could change the row.
+    fn hide_value_controls_measured(o: &ir::Object, page: &ir::Page, card: bool) -> bool {
         // The expression forms of the cells' controls: a field of Rec, a page variable, `not` a field, a field `= 0`.
         let rec_field = |e: &ir::Expr| matches!(e, ir::Expr::Load(ir::Place::Field(r, _)) if is_rec(o, r));
         let cell_form = |e: &ir::Expr| match e {
@@ -93,9 +102,10 @@ impl Session {
             }
             e => rec_field(e),
         };
+        let parent = (!card).then_some(0);
         let plain = |c: &ir::Control| {
             c.kind == ir::ControlKind::Field
-                && c.parent == Some(0)
+                && c.parent == parent
                 && matches!(c.binding, ir::Binding::Field(_))
                 && c.triggers.is_empty()
                 && c.owner.is_none()
@@ -108,11 +118,15 @@ impl Session {
                     _ => false,
                 })
         };
+        if card {
+            return page.controls.iter().all(plain);
+        }
         matches!(page.controls.split_first(), Some((g, rest))
             if g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty() && rest.iter().all(plain))
     }
 
     /// The opens, value reads and moves the cells make. A write by the test, or a move that answered No, has no cell.
+    /// A Card is here only after OpenView, which its moves need.
     fn calls_of_the_hide_value_cells(st: &St) -> bool {
         let s = st.borrow();
         // Without a write, the cells make Next only after OpenView and GoToKey only after OpenEdit. In view mode a Next
@@ -127,7 +141,7 @@ impl Session {
                         TestCall::Page(m) => match m {
                             PageMethod::OpenView | PageMethod::OpenEdit => true,
                             PageMethod::First | PageMethod::Last => true,
-                            PageMethod::Next => opened == PageMode::View,
+                            PageMethod::Next | PageMethod::Previous => opened == PageMode::View,
                             PageMethod::GoToKey => opened == PageMode::Edit,
                             _ => false,
                         },
@@ -136,25 +150,64 @@ impl Session {
             })
     }
 
-    /// The expression is one Boolean field of Rec.
-    fn hide_value_reads_boolean_field(&self, st: &St, idx: usize) -> bool {
+    /// The control's expression is a stored Boolean field of Rec, `not` one, a stored Integer field `= 0`, or a page
+    /// variable set as the cells set theirs.
+    fn hide_value_served_form(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let o = &engine.program.objects[object];
-        let Some(ir::PropVal::Routine(r)) = page_of(&engine, st).controls[idx].prop("hidevalue") else {
+        let page = page_of(&engine, st);
+        let Some(ir::PropVal::Routine(r)) = page.controls[idx].prop("hidevalue") else {
             return false;
         };
-        let Some([ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Field(record, field))))]) =
-            o.routines.get(*r).map(|r| r.body.stmts().as_slice())
-        else {
+        let Some([ir::Stmt::Exit(Some(expr))]) = o.routines.get(*r).map(|r| r.body.stmts().as_slice()) else {
             return false;
         };
-        is_rec(o, record)
-            && self
-                .page_source_table(st)
-                .and_then(|t| engine.program.objects[t].table.as_ref())
+        let table = self
+            .page_source_table(st)
+            .and_then(|t| engine.program.objects[t].table.as_ref());
+        let field_of_type = |e: &ir::Expr, ty: RtType| match e {
+            ir::Expr::Load(ir::Place::Field(record, field)) if is_rec(o, record) => table
                 .and_then(|t| t.fields.get(*field))
-                .is_some_and(|f| f.stored && f.ty == RtType::Boolean)
+                .is_some_and(|f| f.stored && f.ty == ty),
+            _ => false,
+        };
+        match expr {
+            ir::Expr::Unary(ir::UnOp::Not, a) => field_of_type(a, RtType::Boolean),
+            ir::Expr::Binary(ir::BinOp::Eq, a, b) => {
+                field_of_type(a, RtType::Integer) && matches!(**b, ir::Expr::Const(ir::Const::Integer(0)))
+            }
+            ir::Expr::Load(ir::Place::Global(g)) => {
+                Some(*g) != o.rec_slot && Self::trigger_variable(o, page, *g, &|e| field_of_type(e, RtType::Boolean))
+            }
+            e => field_of_type(e, RtType::Boolean),
+        }
+    }
+
+    /// The page has all three triggers of the cells' pages and sets the variable once: to `true` in `OnOpenPage`, or to a
+    /// Boolean field of Rec in `OnAfterGetRecord` or `OnAfterGetCurrRecord`.
+    fn trigger_variable(o: &ir::Object, page: &ir::Page, var: usize, rec_boolean: &dyn Fn(&ir::Expr) -> bool) -> bool {
+        let mut set = Vec::new();
+        for (name, r) in &page.triggers {
+            let Some(r) = o.routines.get(*r) else {
+                return false;
+            };
+            for s in r.body.stmts() {
+                if let ir::Stmt::Assign(ir::Place::Global(g), value) = s {
+                    if *g == var {
+                        set.push((name.as_str(), value));
+                    }
+                }
+            }
+        }
+        page.triggers.len() == 3
+            && match set.as_slice() {
+                [("onopenpage", value)] => {
+                    matches!(value, ir::Expr::Const(ir::Const::Boolean(true)))
+                }
+                [(_, value)] => rec_boolean(value),
+                _ => false,
+            }
     }
 }
 

@@ -435,7 +435,7 @@ pub(crate) fn lone_insert(body: &[crate::ir::Stmt]) -> bool {
 }
 
 /// The one statement of `body`, when it holds one and nothing else. Lowering's position markers are no statement.
-fn sole_statement(body: &[crate::ir::Stmt]) -> Option<&crate::ir::Stmt> {
+pub(crate) fn sole_statement(body: &[crate::ir::Stmt]) -> Option<&crate::ir::Stmt> {
     let mut real = body.iter().filter(|s| !matches!(s, crate::ir::Stmt::Pos(_)));
     match (real.next(), real.next()) {
         (one, None) => one,

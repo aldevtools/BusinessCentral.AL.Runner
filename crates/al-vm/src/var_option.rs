@@ -88,6 +88,10 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
     };
+    // The Print or Preview a request page closed with (assumption `request-page-preview-print`).
+    if al_builtins::sysenum::holds_close_action(*o, has, d) {
+        return None;
+    }
     let own: Arc<[String]> = if memberless(d) {
         match current()? {
             Value::Option(_, m) => m,
@@ -110,6 +114,13 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
 /// the first member of that list (CalleeOps_VarHop_Other `Clear inside` `>First|0`). Any other value is stored as it is.
 pub(crate) fn param_store(v: Value, declared: &RtType, var_param: bool, current: &Value) -> Value {
     match (&v, declared, current) {
+        // An `Action` that held the Print or Preview of a request page takes its own list back with another value
+        // (assumption `request-page-preview-print`).
+        (Value::Option(o, has), RtType::Option(d), Value::Option(held, own))
+            if al_builtins::sysenum::holds_close_action(*held, own, d) =>
+        {
+            Value::Option(*o, al_builtins::sysenum::members_after_assign(*o, has.clone(), d))
+        }
         (Value::Option(o, _), RtType::Option(d), Value::Option(_, own)) if var_param && own != d => {
             Value::Option(*o, own.clone())
         }

@@ -480,12 +480,16 @@ pub(crate) enum LoneBody {
     No,
     /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
     Insert,
+    /// One `StartSession(SessionId, CodeunitId)` in its statement form (`started_open::lone_start`).
+    StartSession,
 }
 
 impl LoneBody {
     pub(crate) fn of(body: &[ir::Stmt]) -> Self {
         if crate::records::lone_insert(body) {
             LoneBody::Insert
+        } else if crate::started_open::lone_start(body) {
+            LoneBody::StartSession
         } else {
             LoneBody::No
         }
