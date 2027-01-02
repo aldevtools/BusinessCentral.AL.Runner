@@ -89,8 +89,10 @@ impl Session {
             }
             _ => false,
         });
-        let (flow, other): (Vec<_>, Vec<_>) =
-            s.filters.iter().partition(|f| field(f.field).is_some_and(|d| d.flow_filter));
+        let (flow, other): (Vec<_>, Vec<_>) = s
+            .filters
+            .iter()
+            .partition(|f| field(f.field).is_some_and(|d| d.flow_filter));
         let flow = flow.len();
         matches!(call.dispatch, Dispatch::Direct)
             && callee.kind == ObjKind::Page
@@ -108,7 +110,9 @@ impl Session {
             && s.auto_calc.is_empty()
             && matches!(flow, 1 | 2)
             && other.len() <= 1
-            && other.iter().all(|f| table.and_then(|t| t.keys.first()).is_some_and(|key| *key == [f.field]))
+            && other
+                .iter()
+                .all(|f| table.and_then(|t| t.keys.first()).is_some_and(|key| *key == [f.field]))
             && group0_declared_view(s)
     }
 }
