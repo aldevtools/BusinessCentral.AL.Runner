@@ -1,0 +1,11 @@
+# gate: al-vm/src/permissions/permission_probed/reads.rs, probed_no_row_read, under ReadUncommitted
+isolation	cells	ReadUncommitted
+access	cells	Record variable
+order	cells	primary key ascending
+method	cells	IsEmpty|FindSet|FindLast|Count
+grant of the reading object	rule
+app of the reading object and the table	rule
+filtered field	rule
+filter count	no-shape	the gate asks only whether a row matches, as it does under ReadIsolation Default; 1 and 2 are measured
+row count	rule	1|4|20
+permission set count	rule	1|3|5

@@ -1,0 +1,25 @@
+# axis	value	cell
+# The cell of corpus PR 2294 with a filter on the key, and the cells of corpus PR 2376, read under ReadIsolation Default.
+isolation	ReadUncommitted	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+access	Record variable	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+order	primary key ascending	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+method	IsEmpty	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+method	FindSet	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+method	FindLast	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+method	Count	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+grant of the reading object	none	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+grant of the reading object	rm	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_GrantedCodeunitTwoFiltersReadUncommitted_IsEmptyTrueOthersIndirectReadDenied
+app of the reading object and the table	under test	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+app of the reading object and the table	Base Application	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BaseAppCodeUpdateAll_Returns
+filtered field	outside the key	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+filtered field	the key	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_OtherFilterValue_IsEmptyTrueOthersDenied
+filter count	1	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+filter count	2	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_GrantedCodeunitTwoFiltersReadUncommitted_IsEmptyTrueOthersIndirectReadDenied
+row count	1	corpus-pr2376:"LT NRC Read Counts"/NRC_R1_OneRow
+row count	2	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+row count	4	corpus-pr2376:"LT NRC Read Counts"/NRC_R4_FourRows
+row count	20	corpus-pr2376:"LT NRC Read Counts"/NRC_R20_TwentyRows
+permission set count	1	corpus-pr2294:"LT NMR No Match Reads"/Record_NoMatchReads_BooleanFilterReadUncommitted_IsEmptyTrueOthersDenied
+permission set count	3	corpus-pr2376:"LT NRC Read Counts"/NRC_S3_ThreeSets
+permission set count	4	corpus-pr2376:"LT NRC Read Counts"/NRC_S4_FourSets
+permission set count	5	corpus-pr2376:"LT NRC Read Counts"/NRC_S5_FiveSets

@@ -1,6 +1,6 @@
 //! al-runner issue 7854: a read whose filter matches no row of a table that has rows, when the session has no Read on the table.
 //! Main answers the shape corpus:"LT PC Probes"/PC_C_NoMatchReadsAndDelete pins, clean. A read one fact away from it, with the
-//! value a cell of corpus PR 2294 or 2329 (open) measures, answers as the cell, flagged; one test per fact value here. A
+//! value a cell of corpus PR 2294 or 2329 measures, answers as the cell, flagged; one test per fact value here. A
 //! read two facts away, or outside the cells' context, keeps main's refusal. Another company needs `--companies`, so its cell is
 //! in the neighbor app `7854-no-match-reads` of runner PR 10879 only.
 
@@ -11,8 +11,24 @@ use al_testrun::runtime::{CorpusRuntime, RunOptions, TestResult};
 const DEP: &str = r#"
 table 52500 "NR Dep"
 {
-    fields { field(1; Id; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Blocked; Boolean) { } field(3; "On Posting"; Boolean) { } }
     keys { key(PK; Id) { Clustered = true; } }
+}
+
+// The first read of Microsoft's "Update Analysis View".UpdateAll (corpus PR 2294, cells U and UK), on a table of its own app.
+codeunit 52503 "NR Dep Update"
+{
+    Permissions = tabledata "NR Dep" = rm;
+
+    procedure NothingToUpdate(OnPosting: Boolean; Level: IsolationLevel): Boolean
+    var
+        Row: Record "NR Dep";
+    begin
+        Row.ReadIsolation := Level;
+        Row.SetRange(Blocked, false);
+        Row.SetRange("On Posting", OnPosting);
+        exit(Row.IsEmpty());
+    end;
 }
 
 table 52501 "NR Dep Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
@@ -382,7 +398,38 @@ codeunit 52521 "NR Refused"
         if FlagsFindSet(false) then;
     end;
 
-    // A Code key, three rows, two Boolean filters and ReadUncommitted: no cell has them together.
+    // No row has "On Posting" = true (cell U).
+    [Test]
+    procedure DependencyCodeIsEmptyReadUncommitted()
+    var
+        Update: Codeunit "NR Dep Update";
+    begin
+        Steps.Lower('NR Dep None');
+        if not Update.NothingToUpdate(true, IsolationLevel::ReadUncommitted) then
+            Error('a row matched');
+    end;
+
+    // Every row matches (cell UK).
+    [Test]
+    procedure DependencyCodeIsEmptyReadUncommittedMatch()
+    var
+        Update: Codeunit "NR Dep Update";
+    begin
+        Steps.Lower('NR Dep None');
+        if Update.NothingToUpdate(false, IsolationLevel::ReadUncommitted) then;
+    end;
+
+    // No cell reads under UpdLock.
+    [Test]
+    procedure DependencyCodeIsEmptyUpdLock()
+    var
+        Update: Codeunit "NR Dep Update";
+    begin
+        Steps.Lower('NR Dep None');
+        if Update.NothingToUpdate(true, IsolationLevel::UpdLock) then;
+    end;
+
+    // A Code key, three rows, two Boolean filters and ReadUncommitted: under ReadUncommitted the read answers as under Default.
     [Test]
     procedure CodeKeyBooleanFiltersReadUncommittedThreeRows()
     begin
@@ -390,7 +437,7 @@ codeunit 52521 "NR Refused"
         if FlagsFindSet(true) then;
     end;
 
-    // An Integer key with Id = 99 (cell C) under ReadUncommitted (cell GI, a Code key with a Boolean filter): no cell has both.
+    // An Integer key with Id = 99 (cell C) under ReadUncommitted (cell GI, a Code key with a Boolean filter): as under Default.
     [Test]
     procedure IntegerKeyOtherValueReadUncommitted()
     begin
@@ -466,8 +513,8 @@ codeunit 52521 "NR Refused"
         if Row.FindSet() then;
     end;
 
-    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit until corpus PR 2376
-    // measures 1, 4 and 20 rows (round 6, HIGH 1), main's answer.
+    // Corpus PR 2294, cell B: three rows. Measured, not served: a row count of the cells is no limit (round 6, HIGH 1), main's
+    // answer. Corpus PR 2376 reads 1, 4 and 20 rows.
     [Test]
     procedure ThreeRows()
     begin
@@ -643,8 +690,7 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
     let mut wrong = Vec::new();
     for test in [
         "RecordRefInTestMethod",
-        "CodeKeyBooleanFiltersReadUncommittedThreeRows",
-        "IntegerKeyOtherValueReadUncommitted",
+        "DependencyCodeIsEmptyUpdLock",
         "RecordRefFindLast",
         "FindSetWithArgument",
         // ReadIsolation and the order in the arms other than the target (round 6, HIGH 2).
@@ -685,6 +731,33 @@ fn two_facts_away_or_outside_the_cells_keeps_mains_refusal() {
             "{test}: {outcome:?}"
         );
     }
+}
+
+/// Under ReadUncommitted a Record variable's no-match read answers as under Default (corpus PR 2294, cells G, GI and U; UK is the
+/// control with a matching row).
+#[test]
+fn read_uncommitted_changes_nothing_for_a_read_without_a_match() {
+    let entry = "read-no-match-without-grant";
+    let flagged = |r: &TestResult| r.assumptions.iter().any(|a| a.info().id == entry);
+    let empty = result("DependencyCodeIsEmptyReadUncommitted");
+    assert!(empty.outcome == Outcome::Pass && flagged(empty), "{:?}", empty.outcome);
+    for test in [
+        "CodeKeyBooleanFiltersReadUncommittedThreeRows",
+        "IntegerKeyOtherValueReadUncommitted",
+    ] {
+        let r = result(test);
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.starts_with("Sorry, ") && why.contains(" Read: "))
+                && flagged(r),
+            "{test}: {:?}",
+            r.outcome
+        );
+    }
+    let matching = &result("DependencyCodeIsEmptyReadUncommittedMatch").outcome;
+    assert!(
+        matches!(matching, Outcome::Fail(why) if why.contains("(TableData 52500 NR Dep IndirectRead: ")),
+        "{matching:?}"
+    );
 }
 
 /// Two apps under test: "app" holds a table, a set and a codeunit whose Permissions property grants rm on that table; "tests"

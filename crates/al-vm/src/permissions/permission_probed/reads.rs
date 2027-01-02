@@ -37,8 +37,7 @@ enum Fact {
 /// main's, and outside the `Target` arm the read is also on the primary key, ascending, under ReadIsolation Default, as every
 /// cell reads ([`cells_read_order`]). The read answers as that cell: IsEmpty true, FindSet, FindLast, Find('-') and Count denied.
 /// A count of rows or of sets is not a fact with values here: cell B's three rows and cell SA's two sets keep main's answer
-/// until corpus PR 2376 (NoMatchReadCounts.al, open) measures 1, 4 and 20 rows and three to five sets (review of PR 10879, round 6,
-/// HIGH 1).
+/// (review of PR 10879, round 6, HIGH 1). Corpus PR 2376 (NoMatchReadCounts.al) reads 1, 4 and 20 rows and three to five sets.
 ///
 /// | fact | measured value | denied right | cells |
 /// |---|---|---|---|
@@ -82,7 +81,9 @@ impl Session {
 
     /// The read that finds no row, where no cell of [`OneAway`] answers, as corpus PR 2487 measures it for a Record variable
     /// reading in the cells' order: FindSet, FindLast and Count are denied as a FindFirst is; IsEmpty, Next and Find('<') raise
-    /// nothing. `None` for every other read.
+    /// nothing. Under ReadUncommitted the same holds for IsEmpty, FindSet, FindLast and Count (corpus PR 2294, NoMatchReads.al: cells
+    /// GI, a plain reader; G, a codeunit with the grant and two filters; U, IsEmpty in Microsoft's own code on its own table).
+    /// `None` for every other read.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn probed_no_row_read(
         &self,
@@ -95,15 +96,23 @@ impl Session {
         caller: RecordCaller,
     ) -> Option<Result<(), Signal>> {
         // No cell has a license that limits the table: main's refusal there.
-        if caller != RecordCaller::Record || !cells_read_order(rec) || !self.engine.license_leaves_read(access.id) {
+        if caller != RecordCaller::Record || !self.engine.license_leaves_read(access.id) {
+            return None;
+        }
+        let uncommitted = !cells_read_order(rec);
+        if uncommitted && !primary_key_order(rec, crate::recmeta::ISOLATION_READ_UNCOMMITTED) {
             return None;
         }
         let denied = match (method, args) {
             (RecordOp::FindSet | RecordOp::FindLast | RecordOp::Count, []) => true,
-            (RecordOp::IsEmpty | RecordOp::Next, []) => false,
-            (RecordOp::Find, [Value::Text(s)]) if s.as_str() == "<" => false,
+            (RecordOp::IsEmpty, []) => false,
+            (RecordOp::Next, []) if !uncommitted => false,
+            (RecordOp::Find, [Value::Text(s)]) if s.as_str() == "<" && !uncommitted => false,
             _ => return None,
         };
+        if uncommitted {
+            assume(Assumption::ReadNoMatchWithoutGrant);
+        }
         assume(Assumption::InherentPermissionsLowerCaseLetters);
         Some(if denied {
             Err(self.read_denial_no_match(access, indirect, by))
@@ -552,6 +561,11 @@ fn probed_read_target(t: &Target) -> bool {
 /// Whether `rec` reads as every cell of corpus PRs 2294 and 2329 reads: on its primary key, ascending, under ReadIsolation Default
 /// (review of PR 10879, round 6, HIGH 2). The `Target` arm checks the same facts per cell (`target_cell_measured`).
 fn cells_read_order(rec: &crate::records::Rec) -> bool {
+    primary_key_order(rec, 0)
+}
+
+/// Whether `rec` reads on its primary key, ascending, under ReadIsolation `isolation` (0 is Default).
+fn primary_key_order(rec: &crate::records::Rec, isolation: i32) -> bool {
     let r = rec.borrow();
-    r.key == 0 && r.ascending && r.read_isolation.assigned() == 0
+    r.key == 0 && r.ascending && r.read_isolation.assigned() == isolation
 }
