@@ -133,7 +133,7 @@ impl Session {
             | TrappedBy::GuardedRun
             | TrappedBy::IsolatedSubscriber
             | TrappedBy::TryArguments => Err(Signal::Error(e)),
-            TrappedBy::AssertError | TrappedBy::FailedCommit => Err(Self::abort_not_measured()),
+            TrappedBy::AssertError { .. } | TrappedBy::FailedCommit => Err(Self::abort_not_measured()),
         }
     }
 
