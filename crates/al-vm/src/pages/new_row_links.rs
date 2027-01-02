@@ -110,6 +110,10 @@ impl Session {
     ) -> Result<bool, Signal> {
         let control = child.borrow().host.as_ref().map(|(_, c)| *c);
         let Some(control) = control else { return Ok(false) };
+        let card_write = writes && !self.is_list(child);
+        if card_write {
+            Self::refuse_after_create_step(host)?;
+        }
         let open = {
             let h = host.borrow();
             h.open && h.cursor != Cursor::None && !h.part_insert_swallowed
@@ -118,8 +122,8 @@ impl Session {
             return Ok(false);
         }
         let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
-        if writes && !self.is_list(child) {
-            self.leave_create_at_card_part_write(host, control, child, m)?;
+        if card_write {
+            self.leave_create_at_card_part_write(host)?;
             return Ok(false);
         }
         let text_link = writes && self.links_text_key(host, control, child)?;
@@ -130,6 +134,7 @@ impl Session {
             return Ok(!stores);
         }
         flag(true);
+        self.note_refused_part_call(host, m, writes, text_link)?;
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {

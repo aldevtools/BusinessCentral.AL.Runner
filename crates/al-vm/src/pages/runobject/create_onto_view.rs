@@ -232,13 +232,14 @@ fn link_alone(ro: &ir::RunObject) -> bool {
 /// for an action of [`host_axes_measured`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
 /// _HostRefreshOnActivate), or search terms for a Create action of [`link_alone`] onto a Document `target` (they leave its log
 /// the same on host and target: corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order).
-fn stated_properties_measured(engine: &Engine, page: usize, target: usize, ro: &ir::RunObject) -> bool {
+fn stated_properties_measured(engine: &Engine, page: usize, target: usize, ro: &ir::RunObject, axes: bool) -> bool {
     let search_terms = ["AdditionalSearchTerms", "AdditionalSearchTermsML"];
     let onto_document = engine.object_facts[target].page_type == Some(ir::PageType::Document);
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
-            || host_axes_measured(engine, target, ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
-            || onto_document
+            || axes && host_axes_measured(engine, target, ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
+            || axes
+                && onto_document
                 && ro.mode == ir::RunMode::Create
                 && link_alone(ro)
                 && search_terms.iter().any(|p| name.eq_ignore_ascii_case(p))
@@ -261,7 +262,7 @@ fn source_view_measured(engine: &Engine, target: usize) -> bool {
 /// Whether the action's target side is measured: a measured page type over a table that is Normal, with a measured
 /// `SourceTableView` or none and the properties of [`stated_properties_measured`]; `RunPageOnRec` alone; a `RunPageLink`
 /// of one `field()` entry on a plain Code field; a `RunPageView` of [`view_measured`].
-fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject, axes: bool) -> bool {
     let link_measured = ro.link.as_ref().is_none_or(|link| {
         let Some(table) = page_table(&engine.program, target) else {
             return false;
@@ -287,15 +288,57 @@ fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
         && stored_table
         && page_type_measured(engine, target)
         && source_view_measured(engine, target)
-        && stated_properties_measured(engine, target, target, ro)
+        && stated_properties_measured(engine, target, target, ro, axes)
         && link_measured
+}
+
+/// The refusal of a Create action that no measured shape covers.
+pub(super) const CREATE_ONTO_REFUSAL: &str =
+    "RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)";
+
+/// Which measured Create action opens a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreateOpen {
+    /// Its shape needs none of the axes below.
+    Plain,
+    /// Its shape is measured only with a host opened with OpenView, a FlowFilter on it, `RefreshOnActivate` or search terms.
+    WithAxes,
 }
 
 impl Session {
     /// The measured shapes, the one rule for the open, the OnOpenPage reads and the reads after a row left the view:
     /// [`target_measured`] from a host of [`Self::create_onto_host_measured`].
     pub(super) fn create_onto_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
-        target_measured(&self.engine, target, ro) && self.create_onto_host_measured(host, target, ro)
+        self.create_onto_measured_by(host, target, ro, true)
+    }
+
+    /// The same; `axes` false leaves out those of [`CreateOpen::WithAxes`].
+    fn create_onto_measured_by(&self, host: &St, target: usize, ro: &ir::RunObject, axes: bool) -> bool {
+        target_measured(&self.engine, target, ro, axes) && self.create_onto_host_measured(host, target, ro, axes)
+    }
+
+    /// How a Create action `ro` of `host` opens the page `target`; `None` for one that is not measured. A target that
+    /// `run_object_record` opens in any shape is never `WithAxes`.
+    pub(super) fn create_open(&self, host: &St, target: usize, ro: &ir::RunObject) -> Option<CreateOpen> {
+        let facts = &self.engine.object_facts[target];
+        let any_shape = !facts.has_source_table_view && !(ro.on_rec && facts.page_type == Some(ir::PageType::List))
+            || !ro.on_rec && ro.link.is_none();
+        self.create_onto_measured(host, target, ro).then(|| {
+            if any_shape || self.create_onto_measured_by(host, target, ro, false) {
+                CreateOpen::Plain
+            } else {
+                CreateOpen::WithAxes
+            }
+        })
+    }
+
+    /// The page `st` opens by such an action: notes its filters, and the refusal of an open with the axes.
+    pub(in crate::pages) fn note_create_open(&mut self, st: &St, create: CreateOpen) {
+        let filters = self.page_rec(st).borrow().filters.to_vec();
+        st.borrow_mut().create_action_filters = Some(filters);
+        if create == CreateOpen::WithAxes {
+            Self::note_create_step_refusal(st, CREATE_ONTO_REFUSAL);
+        }
     }
 
     /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher
@@ -303,7 +346,7 @@ impl Session {
     /// states no `SourceTableView` and only the properties of [`stated_properties_measured`]; it stands on a stored row
     /// of a Rec that is not temporary and holds no filter but on a FlowFilter field; a linked field is a Normal field that holds a non-blank Code.
     /// An action without both reads nothing of the host.
-    fn create_onto_host_measured(&self, host: &St, target: usize, ro: &ir::RunObject) -> bool {
+    fn create_onto_host_measured(&self, host: &St, target: usize, ro: &ir::RunObject, with_axes: bool) -> bool {
         let entries = ro.link.as_ref().map_or(&[][..], |l| l.entries.as_slice());
         let mut linked = entries
             .iter()
@@ -323,13 +366,13 @@ impl Session {
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
         // corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView, _HostFlowFilter.
-        let axes = host_axes_measured(&self.engine, target, ro);
+        let axes = with_axes && host_axes_measured(&self.engine, target, ro);
         (host.test_open_edit() || axes && host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
             && !self.engine.object_facts[object].has_source_table_view
-            && stated_properties_measured(&self.engine, object, target, ro)
+            && stated_properties_measured(&self.engine, object, target, ro, with_axes)
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary

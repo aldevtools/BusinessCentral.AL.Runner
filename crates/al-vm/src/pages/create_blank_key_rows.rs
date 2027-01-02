@@ -49,6 +49,10 @@ impl Session {
             let mut s = host.borrow_mut();
             s.blank_key_rows = BlankKeyRows::Unreached;
             s.blank_rows_noted = true;
+            drop(s);
+            if self.is_list_page(&host) {
+                Self::note_create_step_refusal(&host, super::create_refused_step::LIST_HOST_PART_ROWS);
+            }
         }
         Ok(())
     }
@@ -85,32 +89,27 @@ impl Session {
         Ok(())
     }
 
-    /// The test writes into part `child` of `host`, a part that is no list. BC's answer is measured
-    /// (corpus-pr3246:"RPM Create Part Card Write") and not served (al-runner issue 13035): from this write on the host is no
-    /// page of a Create action for any rule of this area, as in `leave_create_over_empty_part`. Nothing typed and not stored:
-    /// the part goes back to the blank link first. A host typed into over rows of the blank key before a part call read them
-    /// was refused at that SetValue before these rules, so the write refuses.
-    pub(super) fn leave_create_at_card_part_write(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-        m: PageMethod,
-    ) -> Result<(), Signal> {
-        let (rows, untouched, typed) = {
+    /// The test writes into a part of `host` that is no list, and every step before it has an answer on any other new host
+    /// (`refuse_after_create_step`). BC's answer is measured (corpus-pr3246:"RPM Create Part Card Write") and not served
+    /// (al-runner issue 13035): from this write on the host is no page of a Create action for any rule of this area, as in
+    /// `leave_create_over_empty_part`. Nothing typed and not stored: every part that links the values the row started with goes
+    /// back to the blank link first.
+    pub(super) fn leave_create_at_card_part_write(&mut self, host: &St) -> Result<(), Signal> {
+        let (rows, untouched, parts) = {
             let h = host.borrow();
             let untouched = super::new_row_links::unsaved_host(&h) && !h.dirty;
-            (h.blank_key_rows, untouched, h.typed_over_blank_rows)
+            (h.blank_key_rows, untouched, h.parts.clone())
         };
-        if typed || rows == BlankKeyRows::Unreached && !untouched {
-            return blank_part_host_refusal(m);
-        }
+        let linked: Vec<_> = parts
+            .into_iter()
+            .filter(|(control, _)| untouched && self.all_link_values(host, *control, true).unwrap_or(false))
+            .collect();
         host.borrow_mut().create_action_filters = None;
-        if untouched {
-            self.sync_part(host, control, child)?;
-            if rows == BlankKeyRows::Reached {
-                host.borrow_mut().new_host_part_rows = false;
-            }
+        for (control, part) in &linked {
+            self.sync_part(host, *control, part)?;
+        }
+        if untouched && rows == BlankKeyRows::Reached {
+            host.borrow_mut().new_host_part_rows = false;
         }
         Ok(())
     }
@@ -160,7 +159,6 @@ impl Session {
         if first_read && host.borrow().blank_key_rows == BlankKeyRows::Unreached && !self.is_list_page(host) {
             let mut s = host.borrow_mut();
             s.blank_rows_noted = false;
-            s.typed_over_blank_rows = s.dirty;
             s.blank_key_rows = if stores {
                 BlankKeyRows::None
             } else {

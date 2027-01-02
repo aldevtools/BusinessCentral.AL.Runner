@@ -767,7 +767,7 @@ pub struct PageState {
     /// (`runobject/create_onto_view.rs` `measured`); every open clears it.
     pub create_action_filters: Option<Vec<al_builtins::filter::FieldFilter>>,
     /// Set by the opener for the page's next open: such an action.
-    pub open_create_measured: bool,
+    pub open_create: Option<crate::pages::runobject::CreateOpen>,
     /// Set by the opener for the page's next open: an action whose OnOpenPage reads of Rec the corpus measured
     /// (`runobject/create_onto_view.rs` `open_reads_measured`).
     pub open_reads_measured: bool,
@@ -1274,8 +1274,8 @@ pub struct PageState {
     pub blank_key_rows: crate::pages::create_blank_key_rows::BlankKeyRows,
     /// Such rows and no part read since: it stays set after the host is stored (`refuse_blank_key_host_retyped`).
     pub blank_rows_noted: bool,
-    /// The first part read over such rows found a value the test had typed into the host (`leave_create_at_card_part_write`).
-    pub typed_over_blank_rows: bool,
+    /// The refusal of the first step such a page took that any other new host refuses (`create_refused_step.rs`).
+    pub create_step_refusal: Option<String>,
     /// What the test typed into fields of the row a Create action started, the last value of each (`action_save.rs`
     /// `note_typed_on_created_row`).
     pub typed_on_created_row: Vec<(usize, Value)>,

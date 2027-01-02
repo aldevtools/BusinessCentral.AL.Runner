@@ -1335,7 +1335,7 @@ impl Session {
         // inserts the host as without the rows, and the part then links to the new key; of the key field it does nothing
         // (corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField, corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateKeyControl _ActivateKeyControl,
         // corpus:"LT Y17 AH Tests"/QH_BlankRows_ActivateHostField_CardHost _CardHost). Nothing else.
-        if st.borrow().new_host_part_rows && st.borrow().host.is_none() {
+        if (st.borrow().new_host_part_rows || Self::blank_key_rows_unread(st)) && st.borrow().host.is_none() {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
             let activate = m == PageMethod::Activate && matches!(c.target, ControlTarget::Control(_));
             let host_field_read = field_read && matches!(c.target, ControlTarget::Control(_));
@@ -1349,7 +1349,7 @@ impl Session {
             // A second edit may move focus and save the measured two-part draft. The single-part shape is read/Close only.
             let guarded_edit = st.borrow().trapped_blank_part_edit;
             if !host_field_read && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
-                return blank_part_host_refusal(m);
+                return self.refuse_over_blank_rows(st, blank_part_host_refusal(m));
             }
         }
         Ok(())
