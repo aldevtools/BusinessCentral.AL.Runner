@@ -1,5 +1,5 @@
-// Opens that no BC cell measured, after the same call of another record variable: they answer as on main. Each test ends in an
-// error that holds its result, so that the comparison of main and head shows any change.
+// Opens that no BC cell measured, after the same call of another record variable: main does not run them, and the head must not
+// either. A test that runs ends in an error that holds its result, so that the comparison shows any change.
 codeunit 50113 "FGP Not Measured After"
 {
     Subtype = Test;
