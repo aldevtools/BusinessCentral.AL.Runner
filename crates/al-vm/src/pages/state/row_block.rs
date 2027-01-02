@@ -8,7 +8,8 @@
 //! The load is 20 rows: the corpus pins it only between 20 and 24 (the file header of corpus:"AFT Expression Timing Tests":
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
-use super::{Window, WindowRow};
+use super::{Window, WindowRow, same_key};
+use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
 const LOAD: usize = 20;
@@ -89,6 +90,29 @@ pub struct RowBlock {
     /// The last row held came with a full load after the fill (`note_later_load`), which leaves the end of the view open
     /// also when that row is the last of it.
     end_left_open: bool,
+    /// The rows a move saved, held as the save stored them (`saved_row_shown.rs`). Every new set of rows clears it, and so
+    /// does a read of the row (`row_read`).
+    saved_on_leave: Vec<SavedRow>,
+    /// The client has read the rows again since the block was loaded (a page action, or `Last`), so a row whose save moved
+    /// it in the view no longer has the place it has in the block. Every new set of rows clears it.
+    pub order_read_again: bool,
+    /// The cursor came back to a row a move saved, and neither the test nor page code has read it yet
+    /// (`saved_row_read_by`).
+    pub saved_row_unread: bool,
+    /// `Last` is running.
+    pub last_runs: bool,
+    /// The key the GoToKey or GoToRecord that is running goes to.
+    pub goes_to: Option<Vec<Value>>,
+}
+
+/// A row held as a move saved it.
+pub struct SavedRow {
+    pub key: Vec<Value>,
+    /// What the client held of the row before: the stored row and what it showed, as read before the edit.
+    stored: Vec<Value>,
+    pub shown: Vec<Value>,
+    /// The refresh after an action read the row again.
+    pub read_again: bool,
 }
 
 impl Deref for RowBlock {
@@ -111,12 +135,112 @@ impl RowBlock {
         self.by_last = false;
         self.dropped = 0;
         self.above_unread = false;
+        self.saved_on_leave.clear();
+        self.order_read_again = false;
+    }
+
+    /// Puts rows a read brought above the rows held, which stay as they are.
+    pub fn put_above(&mut self, mut rows: Vec<WindowRow>) {
+        rows.append(&mut self.rows.take());
+        self.set_rows_around_held(rows);
+    }
+
+    /// Replaces the rows with `rows`, which hold every row held so far as it was, and rows a read brought beside them.
+    pub fn set_rows_around_held(&mut self, rows: Vec<WindowRow>) {
+        let saved = std::mem::take(&mut self.saved_on_leave);
+        let order_read_again = self.order_read_again;
+        self.set_rows(rows);
+        self.saved_on_leave = saved;
+        let rows = &self.rows;
+        self.saved_on_leave.retain(|s| rows.at(&s.key).is_some());
+        self.order_read_again = order_read_again;
+    }
+
+    /// A move saved the row at `at`: the block holds it as `stored`, showing `shown`.
+    pub fn hold_saved(&mut self, at: usize, stored: Vec<Value>, shown: Vec<Value>) {
+        let row = &mut self.rows[at];
+        let (stored, shown) = (
+            std::mem::replace(&mut row.stored, stored),
+            std::mem::replace(&mut row.shown, shown),
+        );
+        let key = row.key.clone();
+        if self.saved_at(at).is_none() {
+            self.saved_on_leave.push(SavedRow {
+                key,
+                stored,
+                shown,
+                read_again: false,
+            });
+        }
+    }
+
+    /// The cursor lands on the row at `at`, by `Last` when `last_runs`: a row that is not the last one held has another place in
+    /// the view now.
+    pub fn last_lands_on(&mut self, at: usize) {
+        self.order_read_again |= self.last_runs && at + 1 < self.rows.len();
+    }
+
+    /// The row at `at`, when the block holds it as a move saved it.
+    pub fn saved_at(&self, at: usize) -> Option<&SavedRow> {
+        let key = &self.rows.get(at)?.key;
+        self.saved_on_leave.iter().find(|s| same_key(&s.key, key))
+    }
+
+    /// The places of the rows held as a move saved them.
+    pub fn saved_rows(&self) -> Vec<usize> {
+        self.saved_on_leave
+            .iter()
+            .filter_map(|s| self.rows.at(&s.key))
+            .collect()
+    }
+
+    /// A read replaces the row at `at`.
+    pub fn replace(&mut self, at: usize, row: WindowRow) {
+        self.saved_on_leave.retain(|s| !same_key(&s.key, &row.key));
+        self.rows.replace(at, row);
+    }
+
+    /// The refresh after an action read the row at `at`, which a move saved: the block holds it as read now.
+    pub fn saved_row_read_again(&mut self, at: usize, stored: Vec<Value>, shown: Vec<Value>) {
+        self.hold_saved(at, stored, shown);
+        let key = &self.rows[at].key;
+        if let Some(saved) = self.saved_on_leave.iter_mut().find(|s| same_key(&s.key, key)) {
+            saved.read_again = true;
+        }
+    }
+
+    /// Whether the refresh after an action read every row again that a move saved, also when none is held any more.
+    pub fn every_saved_row_read_again(&self) -> bool {
+        self.saved_on_leave.iter().all(|s| s.read_again)
+    }
+
+    /// The row at `at` goes back to what the client held before a move saved it: a move that lands on it compares it with the
+    /// stored row, as for any row held.
+    pub fn forget_save(&mut self, at: usize) {
+        let key = &self.rows[at].key;
+        let Some(i) = self.saved_on_leave.iter().position(|s| same_key(&s.key, key)) else {
+            return;
+        };
+        let saved = self.saved_on_leave.remove(i);
+        let row = &mut self.rows[at];
+        row.stored = saved.stored;
+        row.shown = saved.shown;
+    }
+
+    /// A read replaces what the row at `at` shows.
+    pub fn row_read(&mut self, at: usize, shown: Vec<Value>) {
+        let row = &mut self.rows[at];
+        row.shown = shown;
+        let key = row.key.clone();
+        self.saved_on_leave.retain(|s| !same_key(&s.key, &key));
     }
 
     /// Drops every row. What the reads showed about the view stays as it is.
     pub fn clear(&mut self) {
         self.rows.clear();
         self.above_unread = false;
+        self.saved_on_leave.clear();
+        self.order_read_again = false;
     }
 
     /// Whether no row is held and no read showed anything about the view.

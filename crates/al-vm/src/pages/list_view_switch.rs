@@ -346,9 +346,11 @@ impl Session {
         rec.borrow_mut().fields = stored.clone().into();
         self.populate_current(st)?;
         let shown = rec.borrow().fields.clone();
-        if let Some(w) = st.borrow_mut().window.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
-            w.stored = stored;
-            w.shown = shown.into_vec();
+        let at = st.borrow().window.at(&key);
+        if let Some(at) = at {
+            let window = &mut st.borrow_mut().window;
+            window[at].stored = stored;
+            window.row_read(at, shown.into_vec());
         }
         self.current_record_trigger(st, None)
     }

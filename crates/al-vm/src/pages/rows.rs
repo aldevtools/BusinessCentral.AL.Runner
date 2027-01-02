@@ -993,13 +993,13 @@ impl Session {
         }
         new_rows.reverse();
         let mut s = st.borrow_mut();
-        new_rows.append(&mut s.window.take());
-        s.window.set_rows(new_rows);
+        s.window.put_above(new_rows);
         s.window.whole = true;
         s.window_top_unread = false;
         let shown = s.window[0].shown.clone();
         let stored = s.window[0].stored.clone();
         drop(s);
+        self.saved_row_shown(st, 0);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
@@ -1222,7 +1222,7 @@ impl Session {
             let key = self.row_key(&self.page_rec(st))?;
             if !self.in_window(st, &key) {
                 self.populate_window(st)?;
-            } else {
+            } else if !self.arrive_on_saved_row(st, &key)? {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
@@ -1271,6 +1271,13 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        st.borrow_mut().window.last_runs = how == PageMethod::Last;
+        let r = self.page_move_that_runs(st, how);
+        st.borrow_mut().window.last_runs = false;
+        r
+    }
+
+    fn page_move_that_runs(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
         let result_used = self.pages.result_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
@@ -1345,11 +1352,12 @@ impl Session {
                 return Ok(Value::Boolean(r));
             }
         }
+        if how == PageMethod::Previous && self.previous_keeps_second_edit(st)? {
+            return Ok(Value::Boolean(false));
+        }
         // Leaving a row saves it.
-        let saves_row = {
-            let s = st.borrow();
-            s.cursor == Cursor::Row && s.dirty && !s.draft
-        } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        let saves_row = self.leaves_edited_row(st);
+        let holds_row = saves_row && !Self::on_line_new_started(st);
         let anchor = st.borrow_mut().take_after_new();
         let writes = self.write_mark();
         let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
@@ -1375,6 +1383,9 @@ impl Session {
         }
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
+        }
+        if holds_row {
+            self.note_row_saved_on_leave(st, how)?;
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1867,6 +1878,7 @@ impl Session {
         let rec = self.page_rec(st);
         let held = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         if let Some(i) = held {
+            self.saved_row_shown(st, i);
             let shown = st.borrow().window[i].shown.clone();
             rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);
@@ -1982,6 +1994,9 @@ impl Session {
         }
         if let Some(answer) = self.filter_line_move(st, how)? {
             return Ok(answer);
+        }
+        if how == PageMethod::Previous && self.previous_on_saved_first_row(st)? {
+            return Ok(false);
         }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
@@ -2107,6 +2122,12 @@ impl Session {
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
+        let r = self.page_go_to_key_inner(st, key);
+        st.borrow_mut().window.goes_to = None;
+        r
+    }
+
+    fn page_go_to_key_inner(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
@@ -2126,7 +2147,11 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
+        let holds_row = self.leaves_edited_row(st) && !Self::on_line_new_started(st);
         self.save_row(st)?;
+        if holds_row {
+            self.note_row_saved_on_leave(st, PageMethod::GoToKey)?;
+        }
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
         let rec = self.page_rec(st);
@@ -2169,6 +2194,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        st.borrow_mut().window.goes_to = Some(want.clone());
         self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {

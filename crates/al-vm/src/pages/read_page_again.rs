@@ -584,9 +584,11 @@ impl Session {
         if row_code || !Self::same_values(&before, &shown) {
             assume(Assumption::TestPageRowReread);
         }
-        if let Some(w) = st.borrow_mut().window.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
-            w.stored = stored;
-            w.shown = shown;
+        let at = st.borrow().window.at(&key);
+        if let Some(at) = at {
+            let window = &mut st.borrow_mut().window;
+            window[at].stored = stored;
+            window.row_read(at, shown);
         }
         self.shown_refresh(st);
         Ok(true)

@@ -332,6 +332,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                Self::saved_row_read_by(&st, method.method());
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.client_call_after_action(&st, method.method(), None)?;
@@ -357,6 +358,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                Self::saved_row_read_by(&page, method.method());
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;

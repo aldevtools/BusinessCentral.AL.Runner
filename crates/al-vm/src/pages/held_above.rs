@@ -91,12 +91,11 @@ impl Session {
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
         self.close_code_around_previous_on_top_row(st)?;
-        let mut new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
+        let new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
         let left_on = new_rows.len();
         let (shown, stored) = {
             let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window.take());
-            s.window.set_rows(new_rows);
+            s.window.put_above(new_rows);
             let triggers_run = s.triggers_run;
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
@@ -108,6 +107,7 @@ impl Session {
             (s.window[left_on].shown.clone(), s.window[left_on].stored.clone())
         };
         let rec = self.page_rec(st);
+        self.saved_row_shown(st, left_on);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(false)
@@ -167,6 +167,7 @@ impl Session {
                     }
                     (s.window[0].shown.clone(), s.window[0].stored.clone())
                 };
+                self.saved_row_shown(st, 0);
                 self.page_rec(st).borrow_mut().fields = shown.into();
                 self.set_xrec_fields(st, stored);
                 Some(true)
@@ -280,7 +281,7 @@ impl Session {
     /// (WD_DayListDesc_OpensOnDayThirty_First).
     fn first_over_rows_held_above(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<bool, Signal> {
         assume(Assumption::ListFirstAboveHeldRows);
-        let mut new_rows = self.step_up_from_the_rows_held(st, at, held)?;
+        let new_rows = self.step_up_from_the_rows_held(st, at, held)?;
         if new_rows.is_empty() {
             return unsupported(
                 "First() on a list whose open read stepped back from a full first window, with no row above the rows it holds (what Close then reads is not modeled)",
@@ -288,8 +289,7 @@ impl Session {
         }
         let (shown, stored) = {
             let mut s = st.borrow_mut();
-            new_rows.append(&mut s.window.take());
-            s.window.set_rows(new_rows);
+            s.window.put_above(new_rows);
             s.window_held_above = Some(HeldAbove {
                 rows: s.window.len(),
                 stopped: false,
@@ -299,6 +299,7 @@ impl Session {
             });
             (s.window[0].shown.clone(), s.window[0].stored.clone())
         };
+        self.saved_row_shown(st, 0);
         self.page_rec(st).borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
@@ -377,6 +378,7 @@ impl Session {
             }
             (s.window[last].shown.clone(), s.window[last].stored.clone())
         };
+        self.saved_row_shown(st, last);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
@@ -389,7 +391,7 @@ impl Session {
         rec.borrow_mut().fields = stored.into();
         self.populate_current(st)?;
         let shown = rec.borrow().fields.to_vec();
-        st.borrow_mut().window[at].shown = shown;
+        st.borrow_mut().window.row_read(at, shown);
         Ok(())
     }
 }

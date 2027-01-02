@@ -70,6 +70,7 @@ impl Session {
         if !self.declares(st, "onaftergetcurrrecord")
             && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
         {
+            self.saved_row_shown(st, target);
             let shown = st.borrow().window[target].shown.clone();
             rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);

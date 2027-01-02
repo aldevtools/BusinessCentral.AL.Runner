@@ -106,7 +106,7 @@ impl Session {
             })
             .collect::<Vec<_>>();
         let mut s = st.borrow_mut();
-        s.window.set_rows(window);
+        s.window.set_rows_around_held(window);
         if full {
             // The view gained a row past a full window: it goes on after the window.
             s.window.eof = false;

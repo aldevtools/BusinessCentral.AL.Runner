@@ -482,6 +482,7 @@ mod rows;
 mod rows_above;
 mod rows_client;
 mod runobject;
+mod saved_row_shown;
 mod server_row_lag;
 mod shown;
 mod sourceless_host_filter;
@@ -1148,6 +1149,7 @@ impl Session {
     /// the platform's last word. `allow` is the `var Allow...` parameter some of them carry; the
     /// returned flag is what the subscribers left in it.
     fn page_event(&mut self, st: &St, event: &str, allow: Option<bool>, below: Option<bool>) -> Result<bool, Signal> {
+        self.subscribers_see_saved_row(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         self.note_event(object, event, None);
@@ -1372,6 +1374,7 @@ impl Session {
         inst: Rc<RefCell<al_builtins::value::Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        Self::page_code_sees_saved_row(st);
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
