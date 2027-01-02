@@ -1,0 +1,24 @@
+# gate: al-vm/src/pages/part_update_host_flowfield.rs, only_host_flowfields_differ
+FlowField value	cells	zero|nonzero
+host page type	cells	Card
+open mode	cells	OpenEdit
+part page type	cells	ListPart
+parts on the host	cells	1
+part link	cells	SubPageLink field
+UpdatePropagation	cells	none
+update call	cells	Update()
+part storage	cells	temporary
+part row	cells	stored
+host dirty	cells	no
+host row triggers	cells	AGR
+part row triggers	cells	none
+extensions and subscribers	cells	none
+FlowField type	cells	Integer
+FlowField method	cells	sum
+FlowField negated	cells	no
+FlowField control	cells	yes
+FlowField value moved	cells	no
+test filter on the part	rule
+part row position	no-shape	the gate does not read where the part stands
+host without a FlowField	no-shape	the gate reads only fields whose values differ
+action after the change	no-shape	a later call; the gate decides at the update

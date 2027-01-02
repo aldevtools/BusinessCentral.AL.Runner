@@ -1,0 +1,35 @@
+# axis	value	cell
+FlowField value	zero	corpus-pr3349:"PAG RU Tests"/TotalZero_PartUpdate_SecondRowKept
+FlowField value	nonzero	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+host page type	Card	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+open mode	OpenEdit	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part page type	ListPart	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+parts on the host	1	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part link	SubPageLink field	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+UpdatePropagation	none	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+update call	Update()	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part storage	temporary	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part row	stored	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+host dirty	no	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+host row triggers	AGR	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part row triggers	none	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+extensions and subscribers	none	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+FlowField type	Integer	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+FlowField method	sum	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+FlowField negated	no	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+FlowField control	yes	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+FlowField value moved	no	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+test filter on the part	filtered	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_RowKept
+test filter on the part	none	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part row position	second	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
+part row position	only	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_RowKept
+update call	Update(false)	NOT MEASURED listed in the probe header
+part storage	stored	NOT MEASURED listed in the probe header
+host without a FlowField	yes	NOT MEASURED listed in the probe header
+FlowField type	other	NOT MEASURED listed in the probe header
+FlowField control	no	NOT MEASURED listed in the probe header
+FlowField value moved	yes	NOT MEASURED listed in the probe header
+host row triggers	AGR+AGCR	NOT MEASURED listed in the probe header
+part link	none	NOT MEASURED listed in the probe header
+part row position	unfiltered first	NOT MEASURED listed in the probe header
+action after the change	row reached by Next	NOT MEASURED listed in the probe header

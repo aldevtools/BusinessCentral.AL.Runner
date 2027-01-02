@@ -1825,7 +1825,8 @@ impl Session {
         };
         let host_read = self.page_xrec_fields(&host);
         // Both are images of the store, so a Blob is compared by its bytes: a host table with a Blob field did not change by that.
-        let host_changed = !Self::same_stored_images(&stored, &host_read);
+        let host_changed = !Self::same_stored_images(&stored, &host_read)
+            && !self.only_host_flowfields_differ(st, (&host, c), &stored, &host_read)?;
         if host_changed && host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
@@ -2058,8 +2059,9 @@ impl Session {
         if refind_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
         }
+        let flowfield_card = !on_card && self.flowfield_part_keeps_later_row(st)?;
         if !self.is_list(st)
-            || !(self.list_part_on_document_host(st) || on_card)
+            || !(self.list_part_on_document_host(st) || on_card || flowfield_card)
             || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {
