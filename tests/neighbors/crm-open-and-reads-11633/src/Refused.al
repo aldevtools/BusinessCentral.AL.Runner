@@ -217,6 +217,43 @@ codeunit 50927 "NCO Refused Tests"
         Other.CopyLinks(Row);
     end;
 
+    [Test] procedure InTrigger_CalcFieldsBlob()
+    var
+        Row: Record "NCO Trigger Reads";
+    begin
+        Modify(Row, Row.Kind::Blob);
+    end;
+
+    [Test] procedure InTrigger_RefCalcFieldBlob()
+    var
+        Row: Record "NCO Trigger Reads";
+    begin
+        Modify(Row, Row.Kind::BlobRef);
+    end;
+
+    [Test] procedure InTrigger_RefCalcSum()
+    var
+        Row: Record "NCO Trigger Reads";
+    begin
+        Modify(Row, Row.Kind::Sum);
+    end;
+
+    [Test] procedure InTrigger_RefGetBySystemId()
+    var
+        Row: Record "NCO Trigger Reads";
+    begin
+        Modify(Row, Row.Kind::Id);
+    end;
+
+    local procedure Modify(var Row: Record "NCO Trigger Reads"; Kind: Option)
+    begin
+        Lib.Connect('A');
+        Row.K := Lib.IdOf(1);
+        Row.Insert();
+        Row.Kind := Kind;
+        Row.Modify(true);
+    end;
+
     local procedure OtherCompany(): Text[30]
     var
         Company: Record Company;

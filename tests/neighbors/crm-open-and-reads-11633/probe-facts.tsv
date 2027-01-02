@@ -91,6 +91,12 @@ route to GetBySystemId	RecordRef from GetTable	corpus-prNNNN:"REC CrmLinks Tests
 rows at GetBySystemId	just inserted	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdKept
 rows at GetBySystemId	after a caught error	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdAfterError
 rows at GetBySystemId	without a connection	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdNoConn
+form of GetBySystemId	result used	corpus-prNNNN:"REC CrmLinks Tests"/Record_GetBySystemIdKept
+form of GetBySystemId	statement, a row	corpus-prNNNN:"REC CrmLinks Tests"/Record_GetBySystemIdNullStatement
+form of GetBySystemId	statement, no row	corpus-prNNNN:"REC CrmLinks Tests"/Record_GetBySystemIdOtherStatement
+filter at CalcSums	none	corpus-prNNNN:"REC CrmLinks Tests"/Record_CalcSums
+filter at CalcSums	another field	corpus-prNNNN:"REC CrmLinks Tests"/Record_CalcSumsFiltered
+filter at CalcSums	the null SystemId	corpus-prNNNN:"REC CrmLinks Tests"/Bound_CalcSumNullId
 record link method	AddLink	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
 record link method	DeleteLink	corpus-prNNNN:"REC CrmLinks Tests"/Opened_DeleteLink
 record link method	DeleteLinks	corpus-prNNNN:"REC CrmLinks Tests"/Opened_DeleteLinks
@@ -108,5 +114,7 @@ change of the row with a link	Delete	corpus-prNNNN:"REC CrmLinks Tests"/Opened_D
 change of the row with a link	Rename	NOT MEASURED the header of the probe names it
 company of the record	its own	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
 company of the record	another	NOT MEASURED refused, the runner has no rows there
+a trigger of a CRM table runs	no	corpus-pr2912:"REC CrmOpen Tests"/Record_Insert_BoundNoConn
+a trigger of a CRM table runs	yes	NOT MEASURED the rows refuse there
 triggers and events of the table	none	corpus-pr2912:"REC CrmOpen Tests"/Record_Insert_BoundNoConn
 triggers and events of the table	some	NOT MEASURED the header of the probe names them

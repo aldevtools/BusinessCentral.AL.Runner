@@ -201,3 +201,37 @@ table 50929 "NCO Cleared"
         Clear(SystemId);
     end;
 }
+
+// Triggers that read a stored value of the row that is being written.
+table 50931 "NCO Trigger Reads"
+{
+    TableType = CRM;
+
+    fields
+    {
+        field(1; K; Guid) { }
+        field(2; Kind; Option) { OptionMembers = None,Blob,BlobRef,Sum,Id; }
+        field(3; Amount; Integer) { }
+        field(4; Picture; Blob) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+
+    trigger OnModify()
+    var
+        Row: Record "NCO Trigger Reads";
+        Ref: RecordRef;
+    begin
+        Row := Rec;
+        Ref.GetTable(Row);
+        case Kind of
+            Kind::Blob:
+                Row.CalcFields(Picture);
+            Kind::BlobRef:
+                Ref.Field(4).CalcField();
+            Kind::Sum:
+                Ref.Field(3).CalcSum();
+            Kind::Id:
+                if Ref.GetBySystemId(SystemId) then;
+        end;
+    end;
+}

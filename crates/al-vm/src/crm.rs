@@ -518,8 +518,8 @@ impl Session {
                 | RecordOp::DeleteAll
                 | RecordOp::Rename
         );
-        if rows && self.crm_stores.trigger_runs {
-            return refuse("the rows while a trigger of such a table runs are not pinned");
+        if rows {
+            self.crm_trigger_check(method)?;
         }
         // GetBySystemId reads neither the filters nor the sorting.
         if rows && method != RecordOp::GetBySystemId {

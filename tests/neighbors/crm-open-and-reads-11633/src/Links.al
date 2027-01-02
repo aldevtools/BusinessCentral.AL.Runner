@@ -66,6 +66,21 @@ codeunit 50930 "NCO Ref Method Tests"
         Lib.Same(Format(Ref.Field(3).Value()), '30');
     end;
 
+    // Only the rows without an id of their own are counted.
+    [Test] procedure CalcSum_FieldRef_Bound_NullId()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+        Empty: Guid;
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Ref.GetTable(Row);
+        Ref.Field(Ref.SystemIdNo()).SetRange(Empty);
+        Ref.Field(3).CalcSum();
+        Lib.Same(Format(Ref.Field(3).Value()), '60');
+    end;
+
     [Test] procedure GetBySystemId_Record_Null()
     var
         Row: Record "NCO Row";

@@ -57,8 +57,9 @@ impl Session {
     }
 
     /// A method that the platform runs on a RecordRef or a FieldRef without the Record method behind it: `GetBySystemId`, the record
-    /// links, `CalcField` and `CalcSum`. On a stored record of a CRM table it has the checks of that Record method. A RecordRef that took its
-    /// record by GetTable ran these before, so here only an answer that differs marks the assumption, where it is given.
+    /// links, `CalcField` and `CalcSum`. On a stored record of a CRM table it has the checks of that Record method. On a RecordRef that
+    /// took its record by GetTable these calls ran before without a check, and most answers are the same, so the call itself does not mark the
+    /// assumption: an answer that differs marks it where it is given.
     pub(crate) fn crm_ref_method_check(
         &self,
         t: &TableDef,
@@ -70,11 +71,11 @@ impl Session {
             return Ok(());
         }
         self.method_connection_check(rec, method)?;
-        if self.crm_stores.trigger_runs && matches!(method, RecordOp::GetBySystemId | RecordOp::CalcSums) {
-            return unsupported(format!(
-                "{} on a TableType = CRM table through a table connection: the rows while a trigger of such a table runs are not pinned",
-                method.name()
-            ));
+        if matches!(method, RecordOp::GetBySystemId | RecordOp::CalcSums) {
+            self.crm_trigger_check(method)?;
+        }
+        if method == RecordOp::CalcSums {
+            self.note_crm_system_id_scan(t, rec);
         }
         self.crm_read_measured(t, rec, method, args)
     }
@@ -114,6 +115,11 @@ impl Session {
             // with a connection (`crm_rows_check`) or without.
             RecordOp::CalcFields => {
                 self.crm_company_check(rec)?;
+                // A Blob is read from the stored row; a FlowField reads an ordinary table.
+                if args.iter().any(|a| crm_field(t, a).is_some_and(is_blob)) {
+                    self.crm_trigger_check(method)?;
+                    self.crm_rows_check(rec)?;
+                }
                 !(args.iter()).any(|a| crm_field(t, a).is_none() || self.crm_flow_filter(t, a))
             }
             // LockTable of no argument locks nothing a test sees; CountApprox counts the rows.
@@ -288,6 +294,17 @@ impl Session {
         if sorted || r.filters.iter().any(|f| f.field == at && !other_id(&f.expr)) {
             assume(Assumption::CrmOpenAndRecordReads);
         }
+    }
+
+    /// Refuses `method`, which reads or writes the rows, while a trigger of a CRM table runs.
+    pub(super) fn crm_trigger_check(&self, method: RecordOp) -> Result<(), Signal> {
+        if self.crm_stores.trigger_runs {
+            return unsupported(format!(
+                "{} on a TableType = CRM table through a table connection: the rows while a trigger of such a table runs are not pinned",
+                method.name()
+            ));
+        }
+        Ok(())
     }
 
     /// The rows of a record that `ChangeCompany` moved: on BC they are the connection's in every company (the ChangeCompanyOther tests),
