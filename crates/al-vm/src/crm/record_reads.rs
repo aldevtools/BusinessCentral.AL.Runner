@@ -173,10 +173,10 @@ impl Session {
     }
 
     /// Whether an Insert of `rec` stores the null SystemId its trigger left in the buffer, which rests on the assumption.
-    pub(crate) fn crm_keeps_null_system_id(&self, rec: &Rec) -> bool {
+    pub(crate) fn crm_keeps_null_system_id(&mut self, rec: &Rec) -> bool {
         let crm = self.crm_rows_without_system_id(rec);
         if crm {
-            self.mark_crm_system_id(rec);
+            self.crm_system_id_inserted(rec, false);
         }
         crm
     }

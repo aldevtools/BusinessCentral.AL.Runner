@@ -130,4 +130,30 @@ codeunit 50927 "NCO Refused Tests"
         Lib.Seed();
         Row.LockTable(true);
     end;
+
+    [Test] procedure SystemId_ClearedByTrigger_Kept()
+    var
+        Row: Record "NCO Cleared";
+        Empty: Guid;
+    begin
+        Lib.Connect('A');
+        Row.K := Lib.IdOf(1);
+        Row.SystemId := Lib.IdOf(9);
+        Row.Insert(true, true);
+        Row.SetRange(SystemId, Empty);
+        Lib.Same(Format(Row.Count()), '1');
+    end;
+
+    [Test] procedure SystemId_ClearedByTrigger_Given()
+    var
+        Row: Record "NCO Cleared";
+        Empty: Guid;
+    begin
+        Lib.Connect('A');
+        Row.K := Lib.IdOf(1);
+        Row.SystemId := Lib.IdOf(9);
+        Row.Insert(true);
+        Row.SetRange(SystemId, Empty);
+        Lib.Same(Format(Row.Count()), '1');
+    end;
 }

@@ -183,3 +183,21 @@ table 50928 "NCO Wide"
     }
     keys { key(PK; K) { Clustered = true; } }
 }
+
+// The trigger clears the SystemId that Insert was to keep.
+table 50929 "NCO Cleared"
+{
+    TableType = CRM;
+    ExternalName = 'nco_cleared';
+
+    fields
+    {
+        field(1; K; Guid) { ExternalName = 'nco_clearedid'; ExternalType = 'Uniqueidentifier'; }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+
+    trigger OnInsert()
+    begin
+        Clear(SystemId);
+    end;
+}
