@@ -67,9 +67,6 @@ impl Session {
         self.permissions.is_some() || self.engine.license_caps()
     }
 
-    /// The license's part of the decision for an access the permission sets allow (see the module text). `target` is the
-    /// accessed table's object index; `flowfield`: a FlowField calculation, which counts as an object grant
-    /// (corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock).
     /// Whether the license, if one applies, gives `access` itself, not only indirectly.
     pub(crate) fn license_reads_directly(&self, access: Access) -> bool {
         !self.engine.license_caps()
@@ -81,6 +78,9 @@ impl Session {
             })
     }
 
+    /// The license's part of the decision for an access the permission sets allow (see the module text). `target` is the
+    /// accessed table's object index; `flowfield`: a FlowField calculation, which counts as an object grant
+    /// (corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock).
     pub(crate) fn license_verdict(&mut self, access: Access, target: Option<usize>, flowfield: bool) -> Verdict {
         if access.kind != 0 || access.id >= SYSTEM_FIRST {
             return Verdict::Allow;
