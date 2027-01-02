@@ -4,6 +4,7 @@ LRC Tests::ComeBackAndClose_ExtensionQueryClosePage_SeesTheRow	ASSUMED list-row-
 LRC Tests::ComeBackAndClose_QueryClosePage_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
 LRC Tests::ComeBackAndClose_SubscriberBoundAfterTheMove_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
 LRC Tests::OtherKey_ActionInsertsARow_GoToRecord	ASSUMED list-row-saved-on-leave-shown
+LRC Tests::OtherKey_Read_NoteEdited_ActionOnTheNextRow_Previous	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::EditedRow_OtherKey_FirstRow_Previous_StaysFirst	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Actions_ActionAssignsRec_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Actions_ActionChangesTheRow_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown

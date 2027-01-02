@@ -1246,6 +1246,13 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        st.borrow_mut().window.last_runs = how == PageMethod::Last;
+        let r = self.page_move_that_runs(st, how);
+        st.borrow_mut().window.last_runs = false;
+        r
+    }
+
+    fn page_move_that_runs(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
         let result_used = self.pages.result_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
@@ -1963,7 +1970,6 @@ impl Session {
         if how == PageMethod::Previous && self.previous_on_saved_first_row(st)? {
             return Ok(false);
         }
-        st.borrow_mut().window.last_runs = how == PageMethod::Last;
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2088,7 +2094,6 @@ impl Session {
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
-        st.borrow_mut().window.last_runs = false;
         let r = self.page_go_to_key_inner(st, key);
         st.borrow_mut().window.goes_to = None;
         r

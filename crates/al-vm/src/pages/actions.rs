@@ -845,7 +845,7 @@ impl Session {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
             Ok(v) if std::mem::take(&mut st.borrow_mut().empty_tree_part_landed) => Ok(v),
             Ok(_) if empty_tree_part_in_key && self.view_row_count(st)? > 0 => self.refuse_empty_tree_part_action(),
-            Ok(v) if reordered && st.borrow().window.saved_rows().is_empty() => {
+            Ok(v) if reordered && st.borrow().window.every_saved_row_read_again() => {
                 // The action's refresh read the row in its new place. The rows are not held as stored
                 // (`hold_rows_an_action_inserted`): a later move or GoToRecord reads them from the view, and so finds a row the
                 // action inserted, with its FlowFields (neighbor `OtherKey_ActionInsertsARow_GoToRecord`). The mark is raised

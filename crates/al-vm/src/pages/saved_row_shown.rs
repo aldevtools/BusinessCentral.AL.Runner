@@ -69,7 +69,7 @@ impl Session {
     pub(super) fn saved_row_shown(&self, st: &St, at: usize) {
         let differs = {
             let s = st.borrow();
-            (s.window.saved_at(at)).is_some_and(|row| !Self::same_values(&row.as_read, &s.window[at].shown))
+            (s.window.saved_at(at)).is_some_and(|row| !Self::same_values(&row.shown, &s.window[at].shown))
         };
         if differs {
             self.assume_saved_row(st);
@@ -125,9 +125,9 @@ impl Session {
         let held = {
             let s = st.borrow();
             let at = s.window.at(key).filter(|&at| s.window.saved_at(at).is_some());
-            at.map(|at| (at, s.window[at].shown.clone()))
+            at.and_then(|at| Some((at, s.window[at].shown.clone(), s.window.saved_at(at)?.shown.clone())))
         };
-        let Some((at, held)) = held else {
+        let Some((at, held, before)) = held else {
             return Ok(false);
         };
         st.borrow_mut().window.last_lands_on(at);
@@ -140,6 +140,8 @@ impl Session {
                 self.populate_current(st)?;
                 let shown = rec.borrow().fields.to_vec();
                 st.borrow_mut().window.row_read(at, shown);
+            } else if !Self::same_values(&held, &before) {
+                self.assume_saved_row(st);
             }
             self.set_xrec(st);
             return Ok(true);
@@ -227,7 +229,8 @@ impl Session {
                 continue;
             };
             let is_current = current.as_ref().is_some_and(|key| Self::same_key(key, &row.key));
-            if Self::same_values(&stored, &row.stored) && !is_current && !other_key {
+            let read_again = (st.borrow().window.saved_at(at)).is_some_and(|saved| saved.read_again);
+            if !is_current && (read_again || !other_key) && Self::same_values(&stored, &row.stored) {
                 continue;
             }
             let shown = if is_current {
@@ -239,9 +242,7 @@ impl Session {
                 self.calc_current_flowfields(st)?;
                 rec.borrow().fields.to_vec()
             } else if self.declares(st, "onaftergetrecord") || other_key {
-                let as_read = st.borrow().window.saved_at(at).map(|s| s.as_read.clone());
-                let Some(as_read) = as_read else { continue };
-                st.borrow_mut().window.row_read(at, as_read);
+                st.borrow_mut().window.forget_save(at);
                 continue;
             } else {
                 self.with_flowfields(st, stored.clone())?
@@ -252,7 +253,7 @@ impl Session {
     }
 
     /// The refresh after an action read `row` with its row trigger: when a move saved it, the client holds it as read now, with
-    /// its FlowFields. In another key than the primary key it is a row read like any other.
+    /// its FlowFields.
     pub(super) fn saved_row_read_again(&mut self, st: &St, row: &WindowRow) -> Result<(), Signal> {
         let at = {
             let s = st.borrow();
@@ -261,12 +262,10 @@ impl Session {
         let Some(at) = at else {
             return Ok(());
         };
-        if self.page_rec(st).borrow().key != 0 {
-            st.borrow_mut().window.row_read(at, row.shown.clone());
-        } else {
-            let shown = self.with_flowfields(st, row.shown.clone())?;
-            st.borrow_mut().window.hold_saved(at, row.stored.clone(), shown);
-        }
+        let shown = self.with_flowfields(st, row.shown.clone())?;
+        st.borrow_mut()
+            .window
+            .saved_row_read_again(at, row.stored.clone(), shown);
         Ok(())
     }
 

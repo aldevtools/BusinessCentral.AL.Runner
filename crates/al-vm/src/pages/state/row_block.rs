@@ -108,8 +108,11 @@ pub struct RowBlock {
 /// A row held as a move saved it.
 pub struct SavedRow {
     pub key: Vec<Value>,
-    /// What the client held of the row before: the row as it was read before the edit.
-    pub as_read: Vec<Value>,
+    /// What the client held of the row before: the stored row and what it showed, as read before the edit.
+    stored: Vec<Value>,
+    pub shown: Vec<Value>,
+    /// The refresh after an action read the row again.
+    pub read_again: bool,
 }
 
 impl Deref for RowBlock {
@@ -148,17 +151,26 @@ impl RowBlock {
         let order_read_again = self.order_read_again;
         self.set_rows(rows);
         self.saved_on_leave = saved;
+        let rows = &self.rows;
+        self.saved_on_leave.retain(|s| rows.at(&s.key).is_some());
         self.order_read_again = order_read_again;
     }
 
     /// A move saved the row at `at`: the block holds it as `stored`, showing `shown`.
     pub fn hold_saved(&mut self, at: usize, stored: Vec<Value>, shown: Vec<Value>) {
         let row = &mut self.rows[at];
-        row.stored = stored;
-        let as_read = std::mem::replace(&mut row.shown, shown);
+        let (stored, shown) = (
+            std::mem::replace(&mut row.stored, stored),
+            std::mem::replace(&mut row.shown, shown),
+        );
         let key = row.key.clone();
         if self.saved_at(at).is_none() {
-            self.saved_on_leave.push(SavedRow { key, as_read });
+            self.saved_on_leave.push(SavedRow {
+                key,
+                stored,
+                shown,
+                read_again: false,
+            });
         }
     }
 
@@ -186,6 +198,33 @@ impl RowBlock {
     pub fn replace(&mut self, at: usize, row: WindowRow) {
         self.saved_on_leave.retain(|s| !same_key(&s.key, &row.key));
         self.rows.replace(at, row);
+    }
+
+    /// The refresh after an action read the row at `at`, which a move saved: the block holds it as read now.
+    pub fn saved_row_read_again(&mut self, at: usize, stored: Vec<Value>, shown: Vec<Value>) {
+        self.hold_saved(at, stored, shown);
+        let key = &self.rows[at].key;
+        if let Some(saved) = self.saved_on_leave.iter_mut().find(|s| same_key(&s.key, key)) {
+            saved.read_again = true;
+        }
+    }
+
+    /// Whether the refresh after an action read every row again that a move saved, also when none is held any more.
+    pub fn every_saved_row_read_again(&self) -> bool {
+        self.saved_on_leave.iter().all(|s| s.read_again)
+    }
+
+    /// The row at `at` goes back to what the client held before a move saved it: a move that lands on it compares it with the
+    /// stored row, as for any row held.
+    pub fn forget_save(&mut self, at: usize) {
+        let key = &self.rows[at].key;
+        let Some(i) = self.saved_on_leave.iter().position(|s| same_key(&s.key, key)) else {
+            return;
+        };
+        let saved = self.saved_on_leave.remove(i);
+        let row = &mut self.rows[at];
+        row.stored = saved.stored;
+        row.shown = saved.shown;
     }
 
     /// A read replaces what the row at `at` shows.

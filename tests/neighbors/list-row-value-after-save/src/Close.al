@@ -155,6 +155,82 @@ codeunit 70663 "LRC Subscriber"
     end;
 }
 
+page 70668 "LRC Key Quiet"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+}
+
+page 70669 "LRC Key Read"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Nothing)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
 codeunit 70664 "LRC Tests"
 {
     Subtype = Test;
@@ -278,5 +354,35 @@ codeunit 70664 "LRC Tests"
         Row.Get('BB');
         Found := Rows.GoToRecord(Row);
         Equal('Yes BB 3', Format(Found) + ' ' + Rows."No.".Value() + ' ' + Rows."Same Value".Value());
+    end;
+
+    [Test]
+    procedure OtherKey_Quiet_NoteEdited_ActionOnTheNextRow_Previous()
+    var
+        Rows: TestPage "LRC Key Quiet";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Note.SetValue('new');
+        Rows.Next();
+        Rows.Nothing.Invoke();
+        Rows.Previous();
+        Equal('B modified ', Rows."No.".Value() + ' ' + Rows.Note.Value());
+    end;
+
+    [Test]
+    procedure OtherKey_Read_NoteEdited_ActionOnTheNextRow_Previous()
+    var
+        Rows: TestPage "LRC Key Read";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Note.SetValue('new');
+        Rows.Next();
+        Rows.Nothing.Invoke();
+        Rows.Previous();
+        Equal('B modified ', Rows."No.".Value() + ' ' + Rows.Note.Value());
     end;
 }
