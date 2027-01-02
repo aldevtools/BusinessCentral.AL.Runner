@@ -218,7 +218,8 @@ impl Session {
     /// view holds that row too. A view that cannot be read is no measured move.
     pub(super) fn starts_at_first_row(&mut self, st: &St, from: &[Value], want: Option<&[Value]>) -> bool {
         let rec = self.page_rec(st);
-        let (Ok(table), Ok(rows)) = (self.table(&rec), self.view_rows(&rec, usize::MAX)) else {
+        let limit = if want.is_some() { usize::MAX } else { 1 };
+        let (Ok(table), Ok(rows)) = (self.table(&rec), self.view_rows(&rec, limit)) else {
             return false;
         };
         let is = |row: &Vec<Value>, key: &[Value]| Self::same_key(&table.primary_key(row), key);
