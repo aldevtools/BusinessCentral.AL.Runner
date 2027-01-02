@@ -39,3 +39,36 @@ fn a_missing_codeunit_names_the_test_runner_or_the_test_codeunit() {
         assert_eq!(o, Outcome::Pass, "{n}");
     }
 }
+
+const CODE_ONLY: &str = r#"
+codeunit 69997 "MC Opener"
+{
+    procedure Open(Id: Integer) var Ref: RecordRef; begin Ref.Open(Id); end;
+}
+codeunit 69998 "MC Code"
+{
+    Subtype = Test;
+    [Test] procedure Table()
+    var Ref: RecordRef;
+    begin
+        asserterror Ref.Open(80748);
+        if GetLastErrorCode() <> 'AL:MetadataNotFound' then Error(GetLastErrorCode());
+    end;
+    [Test] procedure TableFromAHelper()
+    var Opener: Codeunit "MC Opener";
+    begin
+        asserterror Opener.Open(80748);
+        if GetLastErrorCode() <> 'AL:MetadataNotFound' then Error(GetLastErrorCode());
+    end;
+}
+"#;
+
+/// The caller stands in the text only: a test that reads the code passes without a mark, as in a run that does not know the build
+/// (`--no-deps`).
+#[test]
+fn a_read_of_the_code_alone_carries_no_assumption() {
+    for (name, outcome, marks) in al_testkit::outcomes_and_marks_in(CODE_ONLY, "MC Code") {
+        assert_eq!(outcome, Outcome::Pass, "{name}");
+        assert!(marks.is_empty(), "{name}: {marks:?}");
+    }
+}

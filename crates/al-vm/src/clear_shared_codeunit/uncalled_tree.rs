@@ -16,14 +16,14 @@ use super::*;
 /// A `Codeunit.Run` of a codeunit variable that runs (`Session::run_callers`): who ran which instance, how.
 pub(crate) struct RunCaller {
     /// The length of `Session::call_stack` when the Run began: the index of the frame of the run codeunit's OnRun.
-    at: usize,
+    pub(crate) at: usize,
     /// The instance of the routine that called `Run`.
     caller: Weak<RefCell<Instance>>,
     /// The instance `Run` runs; `None` for `Codeunit.Run(Id, ...)`, the form by id (`Codeunit.Run#3`): the frame at `at`
     /// then runs the new instance.
     run: Option<Weak<RefCell<Instance>>>,
     /// The Run's result is used (`if X.Run(...) then`).
-    guarded: bool,
+    pub(crate) guarded: bool,
     /// The one variable of the calling routine that holds the instance run, declared as its codeunit ([`Held`]); `None`
     /// for the form by id.
     held: Option<Held>,

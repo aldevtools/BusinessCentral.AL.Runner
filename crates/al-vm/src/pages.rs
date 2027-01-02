@@ -694,6 +694,14 @@ impl Session {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
         }
+        let r = match r {
+            Err(Signal::Error(e)) if name == "onaftergetcurrrecord" => {
+                let s = st.borrow();
+                let test_opens = s.open_read && (s.test_open_edit() || s.test_open_view());
+                Err(crate::missing_object::out_of_curr_record(e, test_opens))
+            }
+            r => r,
+        };
         // Asked before the trigger's own error goes out: an `asserterror` can go on with the filter the trigger left.
         self.refuse_filtered_variable_lookup(st, name)?;
         let r = r?;

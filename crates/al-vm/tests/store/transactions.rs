@@ -340,7 +340,7 @@ fn a_nested_guarded_run_that_fails_leaves_the_outer_run_working() {
 }
 
 // corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_Guarded_SameCode: text and code of a run of an id no object declares. The number
-// is the emit version of the run's build (assumption `missing-object-emit-version-from-artifact`).
+// is the emit version of the run's build (corpus:"LT P160 Emit Version"/MissingCodeunit_InTestMethod).
 #[test]
 fn running_a_codeunit_id_that_does_not_exist_raises_the_metadata_error() {
     let body = "procedure F(): Text begin Codeunit.Run(99990); exit(''); end;";

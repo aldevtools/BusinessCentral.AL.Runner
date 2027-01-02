@@ -500,6 +500,13 @@ impl Session {
                 assume(Assumption::RequestPageHandlerNoTransaction);
                 Err(Signal::Error(e))
             }
+            // A missing object's code comes out as it is (assumption `missing-object-caller`, its handler cells).
+            Err(Signal::Error(mut e))
+                if matches!(kind, UiKind::Message | UiKind::Confirm) && e.code == "AL:MetadataNotFound" =>
+            {
+                e.read_hits = e.read_hits.with(Assumption::MissingObjectCaller);
+                Err(Signal::Error(e))
+            }
             // The TryFunctionWrite keeps it without a request page handler too (corpus PR 2532, C2 and C3; C4, a plain Error, is wrapped).
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm)

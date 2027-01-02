@@ -3231,6 +3231,13 @@ impl Session {
 /// - `DB:RecordExists` of an Insert of a duplicate primary key ("The record in table ... already exists."): corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert
 ///   (`TestWrapped:CSideDuplicateKey`). The same code of a unique index violation is not pinned.
 ///
+/// Assumption `missing-object-caller`: a missing object, `TestWrapped:AL`, out of an OnAction (MissingCaller_PageAction_Codeunit),
+/// a page extension's OnAction, OnBeforeAction and OnAfterAction (MissingCaller_SourcePageExtension_OnBeforeAction), a subscriber of
+/// the action's events, with and without an OnAction (MissingCaller_SourcePageEvent_OnBeforeActionEvent_ActPlain,
+/// MissingCaller_SourcePageEvent_OnAfterActionEvent_ActNoTrigger), and a RunObject (MissingCaller_PageAction_RunObject).
+/// An action of a request page never gets here: BC does not find it and runs no trigger of it
+/// (corpus:"Test Report ReqPage Action"/RequestPageAction_EveryDeclaredAction_IsRefusedWithItsOwnId).
+///
 /// A code that is already wrapped, or already unpinned, stays. Every other code has no pinned wrapped form: it becomes the
 /// unpinned mark, so a read of it refuses the test (docs/probes-needed.md, "TestPage action error codes").
 pub(super) fn action_error_code(e: &AlError) -> String {
@@ -3242,6 +3249,10 @@ pub(super) fn action_error_code(e: &AlError) -> String {
         c if crate::permission_triggers::wraps_as_permission(c, message) => "TestWrapped:Permission".into(),
         "DB:RecordNotFound" => "TestWrapped:CSideRecordNotFound".into(),
         "DB:RecordExists" if message.starts_with("The record in table ") => "TestWrapped:CSideDuplicateKey".into(),
+        "AL:MetadataNotFound" if message.starts_with("You tried to invoke the ") => {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MissingObjectCaller);
+            "TestWrapped:AL".into()
+        }
         // Only the raise of that assumption (`Session::changed_since_free_read_error`): no other DB:RecordChanged has a cell.
         "DB:RecordChanged"
             if e.code_read_hit == Some(al_builtins::assumptions::Assumption::StaleWriteAfterFreeRead) =>

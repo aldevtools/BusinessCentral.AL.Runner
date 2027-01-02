@@ -540,7 +540,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         reads::as_new(*try_depth == 0, "tx.try_depth"),
         reads::as_new(assert_frames.is_empty(), "tx.assert_frames"),
         reads::as_new(used_tries.is_empty(), "tx.used_tries"),
-        reads::as_new(*set_aside_tries == 0, "tx.set_aside_tries"),
+        reads::as_new(set_aside_tries.is_empty(), "tx.set_aside_tries"),
         reads::as_new(guarded_runs.is_empty(), "tx.guarded_runs"),
         reads::as_new(guarded_bodies.is_empty(), "tx.guarded_bodies"),
         reads::as_new(xp_export_try_world.is_none(), "tx.xp_export_try_world"),
