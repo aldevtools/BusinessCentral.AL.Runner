@@ -5,10 +5,11 @@
 //! Per assumption, sorted, one row `<id> contradicted <issue>` (`-` until a person has opened the issue) and below it one
 //! row `<id> contradicted-case <major> <suite or -> <codeunit> <test>` per wrong case. The rows share the file, its pin
 //! and its one atomic write with the serving list (`awaiting_pending.rs` owns the file; this module owns the rows). A
-//! bump (`--update-awaiting-pending` at a new pin) adds rows; at the same pin a row is only deleted or gets its issue
-//! number, so a change of the runtime cannot record a wrong value it introduces, also not one of an assumption that has
-//! a row for another case. At a new pin CI proves that main gives each added case's wrong value: it runs main's binary on
-//! the new pin and looks for the same case rows in its output (`tools/contradicted_assumptions.py`).
+//! bump (`--update-awaiting-pending` at a new pin) adds rows; at the same pin that command only deletes them. A case row
+//! put in by hand at the same pin (copied from the check's output) is the one exception of the ratchet. At every pin CI
+//! proves that main gives each added case's wrong value: it runs main's binary on the tree of the pull request and looks
+//! for the same case rows in its output (`tools/contradicted_assumptions.py --added`). So a change of the runtime cannot
+//! record a wrong value it introduces, also not one of an assumption that has a row for another case.
 //!
 //! The check fails on a contradicted assumption without a row or without an issue number and on a wrong case without a
 //! row (`problems`), and on a row whose assumption or case is not wrong any more (`check`). That the issue is open and
@@ -181,6 +182,14 @@ pub fn check(path: &str, rows: &Rows, now: &Now, kept: &BTreeSet<String>) -> Vec
         }
     }
     out
+}
+
+/// How many case rows `now` has that `was` has not.
+pub fn added_cases(was: &Rows, now: &Rows) -> usize {
+    now.iter()
+        .flat_map(|(id, row)| row.cases.iter().map(move |c| (id, c)))
+        .filter(|(id, c)| !was.get(*id).is_some_and(|r| r.cases.contains(c)))
+        .count()
 }
 
 /// The rows to write: per id of `now` the issue it has and its wrong cases, and every row of an id in `kept`. With

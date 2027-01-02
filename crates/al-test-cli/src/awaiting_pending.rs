@@ -214,6 +214,20 @@ pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
     })
 }
 
+/// What a pull request adds to the file `was` of its base branch (`--list-changes`): an error for an id or row that
+/// needs a new pin, else the number of contradicted case rows added at the same pin. Those are the one kind that may come
+/// in there, for a wrong value that main gives already; this function has no run of main, so CI judges them
+/// (`tools/contradicted_assumptions.py --added`, at every pin). A contradicted assumption without a case row is refused.
+pub fn grown(was: &Pending, now: &Pending) -> Result<usize, String> {
+    let mut run = Run::of(now);
+    run.contradicted.retain(|_, cases| cases.is_empty());
+    update(was, &now.pin, &run)?;
+    Ok(match was.pin == now.pin {
+        true => contradicted::added_cases(&was.contradicted, &now.contradicted),
+        false => 0,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,8 +254,8 @@ mod tests {
         }
     }
 
-    /// The contradicted rows share the file; the base check of a pull request (`Run::of`) refuses a row added at the
-    /// same pin and accepts an issue number filled in.
+    /// The contradicted rows share the file; `--update-awaiting-pending` writes no row at the same pin and keeps an issue
+    /// number filled in.
     #[test]
     fn contradicted_rows_share_the_file_and_are_added_only_at_a_new_pin() {
         let text = |issue: &str| format!("corpus abc\ns\n{}c contradicted {issue}\n", contradicted::HEADER);
@@ -261,6 +275,32 @@ mod tests {
         for bad in ["c contradicted x", "c other 7", "c contradicted 7\nc contradicted 8"] {
             assert!(Pending::parse(&format!("corpus abc\n{bad}\n")).is_err(), "{bad}");
         }
+    }
+
+    /// At the same pin a pull request may add contradicted case rows only (CI judges them); each other kind is an error.
+    #[test]
+    fn only_contradicted_case_rows_may_be_added_at_the_same_pin() {
+        let at = |pin: &str, rows: &str| Pending::parse(&format!("corpus {pin}\n{rows}")).unwrap();
+        let case = "c contradicted 7\nc contradicted-case 29 - 1 T\n";
+        let was = at("abc", "s\n");
+        assert_eq!(grown(&was, &at("abc", &format!("s\n{case}"))), Ok(1));
+        let two = format!("s\n{case}c contradicted-case 28 - 1 T\n");
+        assert_eq!(grown(&at("abc", case), &at("abc", &two.replace("s\n", ""))), Ok(1));
+        for other in ["new\n", "c contradicted 7\n", "c area abc 7\n"] {
+            assert!(grown(&was, &at("abc", &format!("s\n{other}"))).is_err(), "{other}");
+            assert!(
+                grown(
+                    &was,
+                    &at(
+                        "abc",
+                        &format!("s\nd contradicted 7\nd contradicted-case 29 - 1 T\n{other}")
+                    )
+                )
+                .is_err()
+            );
+            assert_eq!(grown(&was, &at("def", &format!("s\n{other}"))), Ok(0), "{other}");
+        }
+        assert_eq!(grown(&was, &at("def", &two)), Ok(0));
     }
 
     #[test]

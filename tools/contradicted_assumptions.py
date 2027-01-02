@@ -15,11 +15,14 @@ wrong value that main already gives (crates/al-test-cli/src/awaiting_contradicte
 `al-test-cli --awaiting-assumptions` itself fails on a contradicted assumption without a row, without an issue number or
 with a case on no not-passing list; this script holds only what needs the network. Without a row it calls no `gh`.
 
-    python3 -I tools/contradicted_assumptions.py --added BASE_LIST LIST [MAIN_OUTPUT]
+    python3 -I tools/contradicted_assumptions.py --added BASE_LIST LIST [MAIN_OUTPUT MAIN_EXIT [HEAD_OUTPUT]]
 
 The case rows (`<id> contradicted-case ...`) that LIST has and the base branch's BASE_LIST has not. Without MAIN_OUTPUT it
 prints them, one per line. MAIN_OUTPUT is what the base branch's `al-test-cli --awaiting-assumptions` printed on the tree
-of LIST: exit 1 unless it has every added row, so a wrong value that main does not give cannot enter with a new pin.
+of LIST, MAIN_EXIT its exit code: exit 1 unless it has every added row, so a wrong value that main does not give cannot
+enter, at a new pin or at the same one. A run of main that broke or timed out (an exit code above 1), or that passed no
+corpus test of a major with an added row (no Microsoft apps), gives no row: every added row is refused. The job summary
+shows how many rows came in. HEAD_OUTPUT, the output of this tree's own check, serves one case only, see `given`.
 """
 import json
 import os
@@ -34,6 +37,9 @@ from corpus_bump_area_issues import gh_and_repo  # noqa: E402
 LABEL = "wrong-result"
 ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
 CASE_ROW = re.compile(r"^\S+ contradicted-case \d+ \S+ \d+ \S")
+PASSED = re.compile(r"^BC (\d+)\.\S+: [1-9]\d*/\d+ pass", re.M)
+# The form of a base branch from before the case rows (pull request 12982): the cases first, then the id.
+OLD_BY_PIN = re.compile(r"end otherwise than on real BC: (.*)\.\ncontradicted-by-pin (\S+)$", re.M)
 BY_PIN = re.compile(r"^contradicted-by-pin ([^\s:]+): (.*)$", re.M)
 ATTEMPTS = 3
 
@@ -117,26 +123,60 @@ def main(list_file, output_file):
     return 1 if failed else 0
 
 
-def case_rows(path):
+def read(path):
     with open(path, encoding="utf-8") as f:
-        return {l for l in f.read().splitlines() if CASE_ROW.match(l)}
+        return f.read()
 
 
-def added(base_list, list_file, main_output=None):
-    rows = sorted(case_rows(list_file) - case_rows(base_list))
+def case_rows(text):
+    return {l for l in text.splitlines() if CASE_ROW.match(l)}
+
+
+def given(text, head_output):
+    """The case rows of main's output `text`. A base branch from before pull request 12982 prints the cases of an
+    assumption in one line and no rows. Then the rows of this tree's own check count for an assumption when main's line has
+    every case of this tree's line. Delete this with OLD_BY_PIN and HEAD_OUTPUT once 12982 is on main."""
+    rows = case_rows(text)
+    old = {i: set(cases.split(", ")) for cases, i in OLD_BY_PIN.findall(text)}
+    if rows or not old or not head_output:
+        return rows
+    head = read(head_output)
+    same = {i for i, cases in BY_PIN.findall(head) if set(cases.split(", ")) <= old.get(i, set())}
+    return {r for r in case_rows(head) if r.split(" ")[0] in same}
+
+
+def added(base_list, list_file, main_output=None, main_exit=None, head_output=None):
+    base, now = read(base_list), read(list_file)
+    rows = sorted(case_rows(now) - case_rows(base))
     if main_output is None:
         print("".join(f"{r}\n" for r in rows), end="")
         return 0
-    new = [r for r in rows if r not in case_rows(main_output)]
+    text = read(main_output)
+    without = {r.split(" ")[2] for r in rows} - set(PASSED.findall(text))
+    broken = f"its check ended with exit code {main_exit}" if main_exit not in ("0", "1") else \
+        f"its check passed no corpus test on BC {', '.join(sorted(without))} (no Microsoft apps?)" if without else None
+    if broken:
+        for r in rows:
+            print(f"::error::no proof that the base branch gives the wrong value of `{r}`: {broken}")
+        return 1
+    have = given(text, head_output)
+    new = [r for r in rows if r not in have]
     for r in new:
         print(f"::error::the base branch does not give the wrong value of `{r}`: this pull request introduces it, so "
               "fix the code (ADR-081 amendment 2)")
     print(f"added contradicted cases: {len(rows)}, not given by the base branch: {len(new)}")
-    return 1 if new else 0
+    if new:
+        return 1
+    pin = "the same corpus pin" if base.split("\n")[0] == now.split("\n")[0] else "a new corpus pin"
+    if rows and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(f"\n> {len(rows)} contradicted case row(s) came in at {pin}: the base branch gives each of these wrong "
+                    "values too. They count as not passing (ADR-081 amendment 2).\n")
+    return 0
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--added"] and len(sys.argv) in (4, 5):
+    if sys.argv[1:2] == ["--added"] and len(sys.argv) in (4, 6, 7):
         sys.exit(added(*sys.argv[2:]))
     if len(sys.argv) != 3:
         sys.exit(__doc__)

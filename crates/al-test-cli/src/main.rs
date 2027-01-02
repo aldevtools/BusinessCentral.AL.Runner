@@ -754,8 +754,8 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     }))
 }
 
-/// Whether `metrics/awaiting-pending.txt` gained an id against `base` while its pin stayed (`awaiting_pending::update`
-/// refuses that, ADR-081 decision 2); prints the ids. A base without the file adds nothing to check.
+/// Whether `metrics/awaiting-pending.txt` gained an id or row against `base` that needs a new pin
+/// (`awaiting_pending::grown`, ADR-081 decision 2); prints them. A base without the file adds nothing to check.
 fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) -> Result<bool, String> {
     use awaiting_pending::{PATH, Pending};
     let Some(was) = base.show(PATH)? else {
@@ -763,8 +763,15 @@ fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) ->
     };
     let was = Pending::parse(&was)?;
     let now = Pending::parse(&read(&root.join(PATH))?)?;
-    match awaiting_pending::update(&was, &now.pin, &awaiting_pending::Run::of(&now)) {
-        Ok(_) => Ok(false),
+    match awaiting_pending::grown(&was, &now) {
+        Ok(0) => Ok(false),
+        Ok(n) => {
+            println!(
+                "\n### {n} contradicted case row(s) added to {PATH} at the same corpus pin: the CI step \"Main gives the \
+                 added contradicted cases too\" refuses each one that the base branch does not give\n"
+            );
+            Ok(false)
+        }
         Err(e) => {
             println!("\n### {e}\n");
             Ok(true)

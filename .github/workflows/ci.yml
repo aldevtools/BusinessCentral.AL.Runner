@@ -993,9 +993,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/contradicted_assumptions.py metrics/awaiting-pending.txt "$RUNNER_TEMP/awaiting.txt"
       # The same point: a contradicted case comes in only for a wrong value that main already gives. Only when the pull
-      # request adds a case row (a corpus bump): build the base commit (the first parent of the merge commit) and run its
-      # check on this tree. Its exit code says nothing here; the rows in its output do. Last, because the build replaces
-      # target/release/al-test-cli.
+      # request adds a case row (a corpus bump, or a row at the same pin): build the base commit (the first parent of the
+      # merge commit) and run its check on this tree, with the same Microsoft apps. Main's check may fail (exit 1), the
+      # rows in its output decide. A failed build, a broken run or the time limit refuses every row. Last, because the
+      # build replaces target/release/al-test-cli.
       - name: Main gives the added contradicted cases too
         if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.binary == 'awaiting_registry' }}
         run: |
@@ -1006,8 +1007,9 @@ jobs:
           [ -n "$added" ] || { echo "no contradicted case added"; exit 0; }
           git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
           (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p al-test-cli)
-          ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || true
-          python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt"
+          code=0
+          timeout 45m ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || code=$?
+          python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt" "$code" "$RUNNER_TEMP/awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails

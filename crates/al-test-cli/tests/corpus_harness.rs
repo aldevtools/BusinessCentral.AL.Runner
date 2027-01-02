@@ -884,6 +884,18 @@ fn list_changes_refuses_a_pending_id_added_at_the_same_pin() {
     );
     assert_eq!(changes("corpus abc\n").0, 0);
     assert_eq!(changes("corpus def\nadded\nkept\n").0, 0);
+    // A contradicted case row is the one row that may come in at the same pin: CI runs main's check and refuses the row
+    // that main does not give (`tools/contradicted_assumptions.py --added`). Every other row stays refused here.
+    let case = "c contradicted-case 29 - 1 T";
+    let (code, md) = changes(&format!("corpus abc\nkept\nc contradicted 7\n{case}\n"));
+    assert_eq!(code, 0, "{md}");
+    assert!(md.contains("1 contradicted case row"), "{md}");
+    for other in ["c contradicted 7", "c area abc 7"] {
+        let (code, md) = changes(&format!("corpus abc\nkept\n{other}\n"));
+        assert_eq!(code, 3, "{other}: {md}");
+    }
+    let (code, md) = changes(&format!("corpus abc\nadded\nkept\nc contradicted 7\n{case}\n"));
+    assert_eq!(code, 3, "{md}");
 }
 
 /// The base oracle of the rename-map tests: `FailsOnPurpose` was called `WasFailing` on the old pin.

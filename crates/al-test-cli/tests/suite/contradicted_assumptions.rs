@@ -318,37 +318,135 @@ fn script(rows: &str, awaiting: Option<&str>, issue: Option<&str>) -> (i32, Stri
     )
 }
 
-/// A new pin adds a case row only for a wrong value that the base branch's binary gives on the new pin too
-/// (`tools/contradicted_assumptions.py --added`, run by CI).
-#[test]
-fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
+/// `tools/contradicted_assumptions.py --added` for a base list with the case of BC 27 and a list with the cases of `ALL`,
+/// at the pin `pin` (the base list's is `0`). `main`: the output of main's check and its exit code. Returns the exit code,
+/// the output and the job summary.
+fn added(pin: &str, main: Option<(&str, &str)>) -> (i32, String, String) {
     let dir = tempfile::tempdir().unwrap();
     let at = |name: &str| dir.path().join(name);
-    let added = |files: &[&str]| {
+    std::fs::write(at("base"), format!("corpus 0\n{}", rows("7", &[27]))).unwrap();
+    std::fs::write(at("head"), format!("corpus {pin}\n{}", rows("7", &ALL))).unwrap();
+    let mut run = Command::new("python3");
+    run.arg("-I")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
+        .arg("--added")
+        .args([at("base"), at("head")])
+        .env("GITHUB_STEP_SUMMARY", at("summary"));
+    if let Some((output, exit)) = main {
+        std::fs::write(at("main"), output).unwrap();
+        run.arg(at("main")).arg(exit);
+    }
+    let out = run.output().unwrap();
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr),
+        std::fs::read_to_string(at("summary")).unwrap_or_default(),
+    )
+}
+
+fn case_row(major: u32) -> String {
+    format!("{ID} contradicted-case {major} - 50100 Fixture_AlsoPasses\n")
+}
+
+/// The pass lines of a run with the Microsoft apps, as `al-test-cli` prints them.
+const WITH_APPS: &str = "BC 27.5: 7/9 pass (77.7%), 2 fail, 0 not run\nBC 28.5: 7/9 pass (77.7%), 2 fail, 0 not run\n\
+                         BC 29.0: 7/9 pass (77.7%), 2 fail, 0 not run\n";
+
+/// A case row comes in, at a new pin and at the same one, only for a wrong value that the base branch's binary gives on
+/// the same tree (run by CI); the job summary shows how many came in.
+#[test]
+fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
+    let all = WITH_APPS.to_string() + &case_row(27) + &case_row(28) + &case_row(29);
+    for pin in ["0", "1"] {
+        assert_eq!(
+            added(pin, None),
+            (0, case_row(28) + &case_row(29), String::new()),
+            "pin {pin}"
+        );
+        // Main's check fails on a contradicted assumption that its list does not have: exit 1 is a whole run.
+        for exit in ["0", "1"] {
+            let (code, out, summary) = added(pin, Some((&all, exit)));
+            assert_eq!(code, 0, "pin {pin}: {out}");
+            let at_pin = if pin == "0" {
+                "the same corpus pin"
+            } else {
+                "a new corpus pin"
+            };
+            let line = format!("2 contradicted case row(s) came in at {at_pin}");
+            assert!(summary.contains(&line), "{summary}");
+        }
+        let (code, out, summary) = added(pin, Some((&all.replace(&case_row(29), ""), "1")));
+        assert_eq!(code, 1, "pin {pin}: {out}");
+        assert!(
+            out.contains(case_row(29).trim_end()) && !out.contains(case_row(28).trim_end()),
+            "{out}"
+        );
+        assert_eq!(summary, "");
+    }
+}
+
+/// Fail closed: what main's check printed is no proof when its run broke, timed out or had no Microsoft apps.
+#[test]
+fn a_broken_run_of_main_refuses_every_added_case_row() {
+    let cases = case_row(27) + &case_row(28) + &case_row(29);
+    let good = WITH_APPS.to_string() + &cases;
+    let without_apps = good.replace("BC 29.0: 7/9", "BC 29.0: 0/9");
+    let one_major_missing = good.replace("BC 28.5: 7/9", "28.5");
+    for (output, exit) in [
+        (good.as_str(), "2"),
+        (&good, "124"),
+        (&good, "137"),
+        (&without_apps, "1"),
+        (&one_major_missing, "1"),
+        (&cases, "1"),
+        ("", "1"),
+    ] {
+        let (code, out, summary) = added("0", Some((output, exit)));
+        assert_eq!((code, summary.as_str()), (1, ""), "exit {exit}: {out}");
+        for major in [28, 29] {
+            assert!(out.contains(case_row(major).trim_end()), "exit {exit}: {out}");
+        }
+    }
+    // The step ends red before the script when the build of main fails or its run is cut: no `|| true`, a time limit.
+    let ci = include_str!("../../../../.github/workflows/ci.yml");
+    let step = &ci[ci.find("name: Main gives the added contradicted cases too").unwrap()..];
+    let step = &step[..step.find("\n\n").unwrap()];
+    assert!(
+        !step.contains("|| true") && !step.contains("continue-on-error"),
+        "{step}"
+    );
+    assert!(
+        step.contains("timeout ") && step.contains("|| code=$?") && step.contains("\"$code\""),
+        "{step}"
+    );
+}
+
+/// A base branch from before the case rows names the cases in one line: the rows count when that line has every case that
+/// this tree's check names, and none counts when it misses one.
+#[test]
+fn the_old_output_of_main_counts_when_it_names_every_case() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    let cases = "corpus:\"X\"/A on BC 28.5, corpus:\"X\"/A on BC 29.0";
+    std::fs::write(at("base"), "corpus 0\n").unwrap();
+    std::fs::write(at("list"), format!("corpus 0\n{}", rows("7", &[28, 29]))).unwrap();
+    let own = format!("contradicted-by-pin {ID}: {cases}\n{}{}", case_row(28), case_row(29));
+    std::fs::write(at("own"), own).unwrap();
+    for (named, code) in [(cases, 0), ("corpus:\"X\"/A on BC 28.5", 1)] {
+        let old = format!(
+            "{WITH_APPS}assumption `{ID}`: fix the code. Awaited test(s) that end otherwise than on real BC: {named}.\ncontradicted-by-pin {ID}\n"
+        );
+        std::fs::write(at("main"), old).unwrap();
         let out = Command::new("python3")
             .arg("-I")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
             .arg("--added")
-            .args(files.iter().map(|f| at(f)))
+            .args([at("base"), at("list"), at("main"), "1".into(), at("own")])
+            .env_remove("GITHUB_STEP_SUMMARY")
             .output()
             .unwrap();
-        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
-    };
-    let case = |major: u32| format!("{ID} contradicted-case {major} - 50100 Fixture_AlsoPasses\n");
-    std::fs::write(at("base"), format!("corpus 0\n{}", rows("7", &[27]))).unwrap();
-    std::fs::write(at("head"), format!("corpus 1\n{}", rows("7", &ALL))).unwrap();
-    std::fs::write(at("both"), format!("text\n{}{}{}", case(27), case(28), case(29))).unwrap();
-    std::fs::write(at("one"), format!("text\n{}{}", case(27), case(28))).unwrap();
-    assert_eq!(added(&["base", "base"]), (Some(0), String::new()));
-    assert_eq!(added(&["base", "head"]), (Some(0), case(28) + &case(29)));
-    let (code, out) = added(&["base", "head", "both"]);
-    assert_eq!(code, Some(0), "{out}");
-    let (code, out) = added(&["base", "head", "one"]);
-    assert_eq!(code, Some(1), "{out}");
-    assert!(
-        out.contains(case(29).trim_end()) && !out.contains(case(28).trim_end()),
-        "{out}"
-    );
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+    }
 }
 
 /// Without the Microsoft apps a corpus app does not compile (`System Initialization`), so the check runs no corpus test and
