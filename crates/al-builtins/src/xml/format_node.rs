@@ -3,13 +3,14 @@
 use super::*;
 
 /// `Format` of an `XmlDocumentType` or `XmlDeclaration`: its markup. An unassigned variable raises `NotInitialized` naming
-/// `XmlNode` (corpus:"LT P83 DocType Errors"/FormatOfUninitialisedAndInitialised).
+/// `XmlNode` (corpus:"LT P83 DocType Errors"/FormatOfUninitialisedAndInitialised). That pin has a type made with four
+/// arguments; `Format` of one made with fewer is assumption `xml-document-type-optional-parts`.
 pub fn format_node(h: &Handle) -> Result<String, Signal> {
     if matches!(&*h.borrow(), LibraryValue::Empty) {
         return Err(uninitialized("XmlNode"));
     }
-    if with(h, |d| matches!(d, XData::DocType { ready: false, .. })) {
-        return unsupported("Format of a document type made without a subset (not pinned)");
+    if with(h, |d| matches!(d, XData::DocType { args: 1..=3, .. })) {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlDocumentTypeOptionalParts);
     }
     serialize(h)
 }
