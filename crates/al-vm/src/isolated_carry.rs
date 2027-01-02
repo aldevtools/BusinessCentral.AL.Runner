@@ -11,7 +11,9 @@ type Slot = (String, String);
 
 impl Session {
     /// Notes a `Set`, `SetEncrypted` or `Delete` (`method`) of `slot`: the slot stays "only set" while its one change since
-    /// the baseline is a plain `Set` that ran in a test method body.
+    /// the baseline is a plain `Set` that ran in a test method body. A session the body starts runs within it: BC keeps the
+    /// key its codeunit or a company-open subscriber sets, also in another company and with no Commit statement
+    /// (corpus-pr2934:"SKS Reads"/RunPlain, corpus-pr2934:"SKS Reads"/OtherPlain, corpus-pr2934:"SKS Reads"/OpenPlain).
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
         let set_by_test = method == "Set" && notes.site == Some(SequenceSite::TestBody);
