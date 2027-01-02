@@ -46,6 +46,16 @@ const BY_ID_CALLS: [PageMethod; 11] = [
     PageMethod::AssertEquals,
 ];
 
+/// The calls measured on a field in a cuegroup that GetField found.
+const CUE_CALLS: [PageMethod; 6] = [
+    PageMethod::AsInteger,
+    PageMethod::AsDecimal,
+    PageMethod::AsBoolean,
+    PageMethod::AsDate,
+    PageMethod::AsTime,
+    PageMethod::AssertEquals,
+];
+
 /// How far the cells measure `GetField` on a page kind (`Session::get_field_kind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GetFieldKind {
@@ -142,6 +152,10 @@ impl Session {
             (GetFieldKind::Missing, ir::ControlKind::Field) if self.role_center_cue_cell(st, idx)? => {
                 return Ok(test_control_by_id(st.clone(), idx, ById::RoleCenterCue));
             }
+            (GetFieldKind::Missing, ir::ControlKind::Field) if self.cue_reads_measured(st, idx) => {
+                assume(Assumption::CuegroupTypedReads);
+                ById::ValueOnly
+            }
             _ => return unsupported("TestPage.GetField by a control id on a page kind no cell opens (not measured)"),
         };
         drop(engine);
@@ -177,6 +191,11 @@ impl Session {
     /// Whether `st` is a Card and no part of a host.
     fn is_card_of_its_own(&self, st: &St) -> bool {
         matches!(self.get_field_page_types(st), (Some(al_ir::PageType::Card), None))
+    }
+
+    /// Whether `st` is a List and no part of a host.
+    fn is_list_of_its_own(&self, st: &St) -> bool {
+        matches!(self.get_field_page_types(st), (Some(al_ir::PageType::List), None))
     }
 
     /// The page type of `st` and, for a part, of its host.
@@ -360,9 +379,11 @@ impl Session {
         let kind = self.get_field_kind(st);
         if area == Some(true) {
             let card = self.is_card_of_its_own(st);
+            // A field in a cuegroup is found on a List too (corpus-pr3315:"TP Cue Place Tests"/List_Plain_StoredRow).
+            let cue_of_a_list = self.is_list_of_its_own(st) && self.cue_reads_measured(st, idx);
             // Every cell's base page states ApplicationArea = All itself (:2804, :2576); a page extension cannot state one (AL0246).
             if ctl_kind != ir::ControlKind::Field
-                || !(card || kind == GetFieldKind::Worksheet)
+                || !(card || cue_of_a_list || kind == GetFieldKind::Worksheet)
                 || !self.page_states_area_all(st)
                 || self.control_eliminated(st, idx)
                 || self.off_page(st, idx)
@@ -370,6 +391,9 @@ impl Session {
                 return unsupported(
                     "TestPage.GetField with the id of a page extension's field with ApplicationArea = All, on a page kind or of a shape no cell measures (not measured)",
                 );
+            }
+            if cue_of_a_list {
+                assume(Assumption::CuegroupTypedReads);
             }
             inherit(finds);
             return Ok(test_control_by_id(st.clone(), idx, ById::ValueOnly));
@@ -446,6 +470,15 @@ impl Session {
             (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => {
                 assume_other_pages(!assigns && (m == PageMethod::Value || self.is_card_of_its_own(&c.page)));
                 return Ok(None);
+            }
+            // The typed reads and AssertEquals of a cue answer as by its name (corpus-pr3315:"TP Cue Place Tests").
+            (Some(ById::Field | ById::ValueOnly), m) if CUE_CALLS.contains(&m) => {
+                if let ControlTarget::Control(idx) = c.target
+                    && self.cue_reads_measured(&c.page, idx)
+                {
+                    assume(Assumption::CuegroupTypedReads);
+                    return Ok(None);
+                }
             }
             _ => {}
         }

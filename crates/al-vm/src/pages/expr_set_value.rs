@@ -26,7 +26,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 /// The calls after which this module serves a SetValue although a read is refused.
-const MEASURED_CALLS: u16 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
+const MEASURED_CALLS: u32 = DOUBT_NEW | DOUBT_LAST | DOUBT_PREVIOUS | DOUBT_ACTION;
 
 /// The page's Rec as an action found it, and the write mark (`action_keeps`).
 pub(super) struct ActionKeeps {
@@ -95,7 +95,7 @@ pub(crate) enum NextMark {
 
 impl NextMark {
     /// The state after a call that leaves the mark `kind` on a page holding the marks `doubts`.
-    pub(super) fn after(self, kind: u16, doubts: u16, moved_next: bool) -> Self {
+    pub(super) fn after(self, kind: u32, doubts: u32, moved_next: bool) -> Self {
         match self {
             _ if kind == 0 => self,
             _ if moved_next && doubts == 0 => Self::Alone,

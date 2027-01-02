@@ -1633,7 +1633,7 @@ pub struct PageState {
     /// Since that refresh only events happened that are pinned to leave this page as it is.
     pub shown_current: bool,
     /// The kinds of unpinned events since that refresh (bits of al-vm `pages/shown.rs`).
-    pub shown_doubts: u16,
+    pub shown_doubts: u32,
     /// A `TestPage.Next` alone, or the `Previous` after it (`expr_set_value.rs`).
     pub next_mark: super::expr_set_value::NextMark,
     /// The first call since that refresh after which a read of an expression it does not keep is refused.
