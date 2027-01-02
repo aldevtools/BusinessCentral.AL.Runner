@@ -18,11 +18,11 @@ pub(crate) mod region;
 mod second_dec;
 mod separators;
 pub(crate) mod sign_standard;
-mod std_comma;
 mod text_codes;
 use crate::describe::Describe;
 use crate::format::{FormatCtx, civil_from_day, date_names, format_value};
 use crate::value::Value;
+use comma_point::Points;
 use field_places::FieldPlaces;
 use region::assume_region_text;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -257,24 +257,23 @@ fn format_codes(
     places: FieldPlaces,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
-    // The measured `<Comma,x>` rows that the strings below refuse (owner: `comma_point`).
-    if let Some(r) = comma_point::serve(v, length, template, (places.0, places.1), ctx) {
+    // Every string with a `<Comma,x>` element (owner: `comma_point`).
+    if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
         return r;
     }
     if let Some(text) = date_names::closing_month_text(v, template, ctx).filter(|_| length == 0) {
         return Ok(text);
     }
-    format_pieces(v, length, template, places, &[], ctx)
+    format_pieces(v, length, template, places, &Points::default(), ctx)
 }
 
-/// [`format_codes`] without the `comma_point` cells. `precision_pairs`: the `<Precision,A:B>` pairs its one caller
-/// (`comma_point`) takes on top of the pinned ones below; empty for every other caller.
+/// [`format_codes`] of a string without `<Comma,x>` elements. `points`: what the elements that `comma_point` took out of it do.
 fn format_pieces(
     v: &Value,
     length: i32,
     template: &str,
     places: FieldPlaces,
-    precision_pairs: &[(u32, u32)],
+    points: &Points,
     ctx: &dyn FormatCtx,
 ) -> Result<String, String> {
     // A Guid takes no format string without codes: the platform asks for the standard format number -1
@@ -284,16 +283,11 @@ fn format_pieces(
             "{RAISE_MARK}InvalidStandardFormat{RAISE_MARK}Standard format number -1 does not exist for the type 'GUID'."
         ));
     }
-    if template.contains("<1000Character,") && !template.contains("<Comma") {
-        if let Some(r) = separators_template(v, template, places, ctx) {
+    if template.contains("<1000Character,") {
+        let plain = comma_point::plain_call(length, places, ctx);
+        if let Some(r) = separators::format(v, template, template, &[], plain, places, ctx) {
             return r;
         }
-    }
-    if template.contains("<Comma") {
-        if let Some(r) = std_comma::standard_comma(v, template, places, ctx) {
-            return r;
-        }
-        return comma_template(v, length, template, places, ctx);
     }
     let canon = canonical_template(template, matches!(v, Value::Decimal(_)));
     let template = canon.as_deref().unwrap_or(template);
@@ -408,7 +402,7 @@ fn format_pieces(
             )),
         };
     }
-    let numeric = numeric_of(v, &pieces, places, precision_pairs).map_err(|e| {
+    let numeric = numeric_of(v, &pieces, places, points.precision_pairs).map_err(|e| {
         if e == INVALID_FORMAT_MARK {
             format!("{INVALID_FORMAT_MARK}{template}")
         } else {
@@ -459,7 +453,7 @@ fn format_pieces(
             ));
         }
         if is_code && filler_after(i) {
-            let part = code(v, text, numeric.as_ref(), ctx).map_err(|e| {
+            let part = points.code(v, i, text, numeric.as_ref(), ctx).map_err(|e| {
                 if e == INVALID_FORMAT_MARK {
                     format!("{INVALID_FORMAT_MARK}{template}")
                 } else {
@@ -491,7 +485,7 @@ fn format_pieces(
             continue;
         }
         if is_code {
-            let part = code(v, text, numeric.as_ref(), ctx).map_err(|e| {
+            let part = points.code(v, i, text, numeric.as_ref(), ctx).map_err(|e| {
                 if e == INVALID_FORMAT_MARK {
                     format!("{INVALID_FORMAT_MARK}{template}")
                 } else if e.starts_with(RAISE_MARK) {
@@ -509,33 +503,18 @@ fn format_pieces(
         }
     }
     filler::mark(differs);
-    // A result longer than the length is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation `date len 5 custom`;
-    // a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
-    // (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
-    let cut = crate::format::length::cuts_to_length(v, length);
-    if cut && out.chars().count() > length.unsigned_abs() as usize {
-        return Ok(out.chars().take(length.unsigned_abs() as usize).collect());
-    }
-    Ok(crate::format::pad(out, length))
+    Ok(fit_length(v, out, length))
 }
 
-/// A template with `<1000Character,x>` or `<Comma,y>` on a number, read by [`separators::format`]; `None` when it is not of that family.
-fn separators_template(
-    v: &Value,
-    template: &str,
-    places: FieldPlaces,
-    ctx: &dyn FormatCtx,
-) -> Option<Result<String, String>> {
-    let (value, whole) = match v {
-        Value::Decimal(d) => (*d, false),
-        Value::Integer(i) => (Decimal::from(*i), true),
-        Value::BigInteger(i) => (Decimal::from(*i), true),
-        _ => return None,
-    };
-    Some(match separators::format(value, whole, template, places, ctx)? {
-        Ok(out) => Ok(out),
-        Err(()) => Err(format!("{INVALID_FORMAT_MARK}{template}")),
-    })
+/// The text in a `Format` length: a result longer than it is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation
+/// `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames), a shorter one is padded. Which values take a
+/// length: `format::length` (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
+fn fit_length(v: &Value, out: String, length: i32) -> String {
+    let cut = crate::format::length::cuts_to_length(v, length);
+    if cut && out.chars().count() > length.unsigned_abs() as usize {
+        return out.chars().take(length.unsigned_abs() as usize).collect();
+    }
+    crate::format::pad(out, length)
 }
 
 /// `out`, rendered without a region, with its decimal point written as `point` (a `<Comma,x>` element's x, or `.` for
@@ -547,7 +526,7 @@ fn write_point(out: String, point: Option<char>, v: &Value, ctx: &dyn FormatCtx)
     };
     let text = crate::format::in_region_separators(&out, point, v, ctx);
     assume_region_text(&text, &without, ctx);
-    // `<Comma,.>` under a measured region (`region::named_point`).
+    // `<Comma,.>` under a measured region (`region::point_before_decimals`).
     if point.is_none() && text != crate::format::in_region_separators(&out, Some('.'), v, ctx) {
         crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldFormatString);
     }
@@ -559,184 +538,6 @@ fn element(plain: String, v: &Value, ctx: &dyn FormatCtx) -> String {
     let text = crate::format::in_region_separators(&plain, None, v, ctx);
     assume_region_text(&text, &plain, ctx);
     text
-}
-
-/// The format strings with a `<Comma,...>` element that the corpus pins (format-evaluate/
-/// FormatCommaFormatString.al): any other string with a `<Comma` element, or a value of another type, is refused.
-/// On a Decimal, `<Comma,.>` and `<Comma,,>` set the character that `<Decimals>` writes and write nothing themselves
-/// (:37-55 Decimal, :59-84 negative, :88-113 zero); `<Comma>` without an argument is an invalid format. `,` is pinned
-/// after `<Decimals>` only. On an Integer, a Text and a Date the element alone writes nothing and every
-/// longer string is an invalid format (:117-200).
-fn comma_template(
-    v: &Value,
-    length: i32,
-    template: &str,
-    places: FieldPlaces,
-    ctx: &dyn FormatCtx,
-) -> Result<String, String> {
-    let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
-    let pinned_other = [
-        "<Sign><Integer><Decimals><Comma,.>",
-        "<Integer><Comma,.><Decimals>",
-        "<Sign><Integer><Decimals><Comma,,>",
-        "<Sign><Integer><Decimals><Comma>",
-        "<Decimals><Comma,.>",
-        // corpus:"LT FCM Tests" (an Integer value; the same strings on a Decimal read below).
-        "<Integer><Comma,,><Decimals>",
-        "<Integer Thousand><Comma,.><Decimals,3>",
-    ];
-    // The strings that read on a Decimal as the same string without the `<Comma,..>` element, the decimal point staying a point
-    // (corpus:"LT FCM Tests"/Format_CommaBeforeDecimals_Decimal, corpus:"LT FCM Tests"/Format_CommaWithThousandAndWidth_Decimal).
-    const COMMA_DROPPED: [(&str, &str); 7] = [
-        ("<Integer><Comma,,><Decimals>", "<Integer><Decimals>"),
-        ("<Integer Thousand><Comma,,><Decimals>", "<Integer Thousand><Decimals>"),
-        (
-            "<Integer Thousand><Comma,.><Decimals,3>",
-            "<Integer Thousand><Decimals,3>",
-        ),
-        ("<Integer,10><Comma,.><Decimals,3>", "<Integer,10><Decimals,3>"),
-        (
-            "<Integer Thousand,12><Comma,.><Decimals,3>",
-            "<Integer Thousand,12><Decimals,3>",
-        ),
-        (
-            "<Sign><Integer Thousand><Comma,.><Decimals,2>",
-            "<Sign><Integer Thousand><Decimals,2>",
-        ),
-        (
-            "<Integer,8><Filler Character,0><Comma,.><Decimals,2>",
-            "<Integer,8><Filler Character,0><Decimals,2>",
-        ),
-    ];
-    match v {
-        Value::Decimal(_) => {
-            // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
-            if let Some((plain, point)) = comma_point::pinned_end(template) {
-                let out = format_with_field_places(v, 0, &plain, places, &crate::format::WithoutRegion(ctx))?;
-                return Ok(crate::format::pad(write_point(out, Some(point), v, ctx), length));
-            }
-            let (plain, point) = match template {
-                "<Integer><Comma,.><Decimals>" => ("<Integer><Decimals>", '.'),
-                // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Comma_First_Prec03: with `<Comma,.>` first,
-                // which reads as the string without it.
-                "<Comma,.><Precision,0:3><Sign><Integer><Decimals>" => {
-                    ("<Precision,0:3><Sign><Integer><Decimals>", '.')
-                }
-                "<Comma,.>" => return Ok(crate::format::pad(String::new(), length)),
-                "<Sign><Integer><Decimals><Comma>" => return invalid(),
-                t if COMMA_DROPPED.iter().any(|(k, _)| *k == t) => {
-                    let plain = COMMA_DROPPED
-                        .iter()
-                        .find(|(k, _)| *k == t)
-                        .map(|(_, p)| *p)
-                        .unwrap_or(t);
-                    let out = format_with_field_places(v, 0, plain, places, ctx)?;
-                    return Ok(crate::format::pad(out, length));
-                }
-                _ => {
-                    if let Some(r) = separators_template(v, template, places, ctx) {
-                        return r;
-                    }
-                    return Err(format!(
-                        "format string `{template}`: the `<Comma` element is pinned for six strings only"
-                    ));
-                }
-            };
-            let out = format_with_field_places(v, 0, plain, places, &crate::format::WithoutRegion(ctx))?;
-            let point = region::named_point(point, template, ctx);
-            Ok(crate::format::pad(write_point(out, point, v, ctx), length))
-        }
-        Value::Integer(_) if separators_template(v, template, places, ctx).is_some() => {
-            separators_template(v, template, places, ctx).expect("checked")
-        }
-        Value::Integer(_) | Value::Text(_) | Value::Date(..) => {
-            if template == "<Comma,.>" {
-                Ok(crate::format::pad(String::new(), length))
-            } else if pinned_other.contains(&template) {
-                invalid()
-            } else {
-                Err(format!(
-                    "format string `{template}`: the `<Comma` element is pinned for six strings only"
-                ))
-            }
-        }
-        // A BigInteger, a Duration and a DateTime (corpus:"LT FCM Tests"/Format_CommaOnOtherTypes, corpus:"LT FCM Tests"/Format_CommaWithoutDecimals_OtherTypes):
-        // the element alone writes nothing; `<Integer Thousand>` before it reads on a BigInteger and is invalid on the others;
-        // a `<Decimals>` after it is invalid on all three.
-        Value::BigInteger(_) | Value::Duration(_) | Value::DateTime(_) => match template {
-            "<Comma,.>" => Ok(crate::format::pad(String::new(), length)),
-            "<Integer Thousand><Comma,.>" if matches!(v, Value::BigInteger(_)) => Ok(crate::format::pad(
-                format_with_string(v, 0, "<Integer Thousand>", ctx)?,
-                length,
-            )),
-            "<Integer Thousand><Comma,.>"
-            | "<Integer Thousand><Comma,.><Decimals>"
-            | "<Integer><Comma,,><Decimals>" => invalid(),
-            _ if matches!(v, Value::DateTime(_)) => time_comma(v, length, template, ctx),
-            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template, places, ctx).is_some() => {
-                separators_template(v, template, places, ctx).expect("checked")
-            }
-            _ => Err(format!(
-                "format string `{template}`: the `<Comma` element is pinned for six strings only"
-            )),
-        },
-        Value::Time(_) => time_comma(v, length, template, ctx),
-        _ => Err(format!(
-            "format string `{template}`: the `<Comma` element is not pinned for {}",
-            v.describe()
-        )),
-    }
-}
-
-/// `<Comma,x>` in a format string of a Time or a DateTime (corpus:"DT Format Second Dec Comma", corpus branch
-/// al-runtime-rs-staging-r6963, Time_Format_SecondDecComma, _More, DateTime_Format_SecondDecComma): the element writes nothing.
-/// Right after `<Second dec>` or `<Second dec.>` (without a width) it sets the character that code writes before the fraction
-/// (`143059,123` for `<Comma,,>`); before it, after `<Seconds,2>`, or with `<Thousands>` it changes nothing. Pinned only with the
-/// `<Second dec>` and its `<Comma,x>` at the end of the string; other places of that pair, and `<Comma>` without a character,
-/// are refused.
-fn time_comma(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -> Result<String, String> {
-    let refuse = || {
-        Err(format!(
-            "format string `{template}`: this `<Comma` element is not pinned for {}",
-            v.describe()
-        ))
-    };
-    let mut stripped = String::new();
-    let mut point: Option<(char, &str)> = None;
-    let mut rest = template;
-    while let Some(at) = rest.find("<Comma,") {
-        let after = &rest[at + "<Comma,".len()..];
-        let mut chars = after.chars();
-        let (Some(c), Some('>')) = (chars.next(), chars.next()) else {
-            return refuse();
-        };
-        let before = &rest[..at];
-        stripped.push_str(before);
-        rest = &after[c.len_utf8() + 1..];
-        let dec = ["<Second dec>", "<Second dec.>"]
-            .into_iter()
-            .find(|d| before.ends_with(d));
-        if let Some(d) = dec {
-            if !rest.is_empty() || point.is_some() {
-                return refuse();
-            }
-            point = Some((c, d));
-        }
-    }
-    stripped.push_str(rest);
-    if stripped.contains("<Comma") {
-        return refuse();
-    }
-    let mut out = format_with_string(v, 0, &stripped, ctx)?;
-    if let Some((c, d)) = point {
-        let code = &d[1..d.len() - 1];
-        if let Some(Ok(part)) = second_dec::part(v, code) {
-            if let Some(head) = out.strip_suffix(part.as_str()) {
-                out = format!("{head}{}", part.replacen('.', &c.to_string(), 1));
-            }
-        }
-    }
-    Ok(crate::format::pad(out, length))
 }
 
 fn numeric_of(
@@ -1188,7 +989,7 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
     if let Some(part) = time_code_alias(v, code)? {
         return Ok(part);
     }
-    if let Some(part) = second_dec::part(v, code) {
+    if let Some(part) = second_dec::part(v, code, ctx) {
         return part;
     }
     let (day_no, closing) = match v {
@@ -2517,11 +2318,11 @@ mod tests {
                 other => panic!("{v:?}: {other:?}"),
             }
         }
-        // Not measured: the pair in the middle of the string.
-        assert!(matches!(
-            fmt(time(1, 2, 3, 4), "<Second dec.><Comma,,>:<Seconds,2>"),
-            Err(Signal::Unsupported(_))
-        ));
+        // The pair in the middle of the string (corpus PR 2963, FormatCommaElement.al `SpeltThenSeconds`).
+        match fmt(time(1, 2, 3, 4), "<Second dec.><Comma,,>:<Seconds,2>") {
+            Ok(Value::Text(got)) => assert_eq!(got.as_str(), ",004:03"),
+            other => panic!("{other:?}"),
+        }
     }
 
     /// AL Runner issue 7033: `<Comma,.>` after `<Second dec.>` in a format string of a Time.

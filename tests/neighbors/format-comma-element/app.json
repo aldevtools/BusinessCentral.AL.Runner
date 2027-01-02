@@ -1,0 +1,11 @@
+{
+  "id": "7c1d5a90-2e4b-4f6a-9b37-12214c0a0e01",
+  "name": "Neighbors format string comma element",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 79800, "to": 79809 }],
+  "dependencies": []
+}

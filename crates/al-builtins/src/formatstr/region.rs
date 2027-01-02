@@ -48,10 +48,12 @@ pub(super) fn standard_separators(plain: &str, std: i32, v: &Value, ctx: &dyn Fo
     in_region_separators(plain, None, v, ctx)
 }
 
-/// The decimal separator that a `<Comma,x>` code of `template` names. `<Comma,.>` names the default one, which a measured region
-/// replaces (`None`); every other character stays. Not measured next to a `<Standard Format,..>` or `<Precision,..>` code.
-pub(super) fn named_point(point: char, template: &str, ctx: &dyn FormatCtx) -> Option<char> {
-    (point != '.' || !measured(ctx) || comma_with_standard_or_precision(template)).then_some(point)
+/// The decimal separator of the two strings whose `<Comma,.>` stands before the decimals. `None`: the region's, which a
+/// measured region writes (corpus PR 3028). Beside a `<Precision,..>` only language 1033 is measured (corpus PR 2963,
+/// FormatCommaElementSecondDecRegion.al `PointFirstWithPrecision_Region`); another language keeps the `.`.
+pub(super) fn point_before_decimals(template: &str, ctx: &dyn FormatCtx) -> Option<char> {
+    let replaced = measured(ctx) && (!template.contains("<Precision,") || ctx.language() == 1033);
+    (!replaced).then_some('.')
 }
 
 /// Whether the string has a `<Comma,x>` and a `<Standard Format,..>` or `<Precision,..>` code: not measured under a region.

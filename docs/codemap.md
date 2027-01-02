@@ -77,7 +77,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of JsonObject, JsonArray, JsonValue, JsonToken.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
-- `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
+- `formatstr/comma_point.rs`: `<Comma,x>` in a format string, every type. Entry: `serve`.
 - `formatstr/field_places.rs`: Decimal field places in `<Standard Format,N>`. Entry: `standard_format`.
 - `formatstr/region.rs`: report region separators for a Decimal format string. Entry: `measured`.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
