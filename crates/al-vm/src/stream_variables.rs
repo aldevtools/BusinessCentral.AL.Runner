@@ -66,8 +66,10 @@ impl Session {
         value: Option<&Value>,
         f: &Frame,
     ) {
-        if let (Some(stream @ Value::Library(LibraryKind::InStream, _)), Some(ir::Arg::Ref(p))) = (receiver, target) {
-            let text = matches!(self.place_type(p, f), RtType::Text(_)) && matches!(value, Some(Value::Text(_)));
+        if let Some(Value::Text(_) | Value::Code(_)) = value
+            && let (Some(stream @ Value::Library(LibraryKind::InStream, _)), Some(ir::Arg::Ref(p))) = (receiver, target)
+        {
+            let text = matches!(value, Some(Value::Text(_))) && matches!(self.place_type(p, f), RtType::Text(_));
             stream_text_reader::note_target(stream, text);
         }
     }

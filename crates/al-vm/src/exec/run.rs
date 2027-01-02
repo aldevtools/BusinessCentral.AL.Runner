@@ -1285,6 +1285,7 @@ impl Session {
         if let Some(answer) = self.value_builtin_guards(site, Some(&f.locals[i]), values)? {
             return Ok(answer);
         }
+        self.note_read_target(Some(&f.locals[i]), site.args.first(), values.first(), f);
         self.ret_used = site.ret_used;
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let ret = native(self, Some(&mut f.locals[i]), values).map_err(|e| Self::name_builtin_refusal(site, e))?;
