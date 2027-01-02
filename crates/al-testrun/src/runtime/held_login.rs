@@ -237,6 +237,18 @@ pub(super) fn held_reads(
     (!reads.tables.is_empty() || !reads.singles.is_empty()).then_some(reads)
 }
 
+/// Why `test` (object, routine: a test or the OnRun) is not run, before it starts (`CompanyOpenWrites::refuses`).
+pub(super) fn refuses_before(
+    engine: &al_vm::Engine,
+    lowered: &Lowered,
+    wrote: &crate::install::CompanyOpenWrites,
+    test: (usize, usize),
+) -> Option<String> {
+    wrote.can_refuse().then_some(())?;
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    wrote.refuses(&test_reach_facts(&engine.events, lowered, &index, test, false), lowered)
+}
+
 /// Why test `test` (object, routine), which ran and raised an event with a subscriber served during a test method only, is
 /// not run: its reach through that subscriber can read a global of a SingleInstance codeunit of [`held_reads`]. The check
 /// before the test does not know the subscriber (al-vm `events/during_test.rs`); the tables are watched while it runs.

@@ -38,7 +38,7 @@ use al_ir::ObjKind;
 use std::collections::HashMap;
 
 mod by_id_codeunit;
-mod during_test;
+pub(crate) mod during_test;
 
 /// One `[EventSubscriber(...)]` routine bound to a publisher in the workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]

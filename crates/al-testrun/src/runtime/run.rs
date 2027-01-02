@@ -907,12 +907,7 @@ fn run_codeunit_inner(
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
-    let company_open_refuses = |r: usize| -> Option<String> {
-        company_open.can_refuse().then_some(())?;
-        let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-        let facts = test_reach_facts(&engine.events, lowered, &index, (object, r), false);
-        company_open.refuses(&facts, lowered)
-    };
+    let company_open_refuses = |r: usize| held_login::refuses_before(engine, lowered, &company_open, (object, r));
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).

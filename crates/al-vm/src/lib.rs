@@ -1185,11 +1185,8 @@ pub struct Session {
     pub(crate) started_open: started_open::StartedOpen,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
-    /// The call of a `[Test]` method runs (`events/during_test.rs`).
-    pub(crate) in_test_method: bool,
-    /// The `[Test]` method of this test raised an event with a subscriber served there only (`events/during_test.rs`,
-    /// [`Session::take_raised_in_test_method`]).
-    pub(crate) raised_in_test_method: bool,
+    /// Whether the call of a `[Test]` method runs, and what it raised (`events/during_test.rs`).
+    pub(crate) test_method: events::during_test::TestMethodState,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
@@ -1698,8 +1695,7 @@ impl Session {
             tx_model: TxModel::default(),
             started_open: Default::default(),
             in_test_codeunit: false,
-            in_test_method: false,
-            raised_in_test_method: false,
+            test_method: Default::default(),
             opening_company: false,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,

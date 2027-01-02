@@ -81,6 +81,15 @@ impl Registry {
     }
 }
 
+/// What the session knows of the `[Test]` method of the running test.
+#[derive(Default, PartialEq)]
+pub(crate) struct TestMethodState {
+    /// Its call runs, and no code that only a static walk checked ([`Session::run_walked_code`]).
+    pub(crate) runs: bool,
+    /// It raised an event with a subscriber served there only ([`Session::take_raised_in_test_method`]).
+    pub(crate) raised: bool,
+}
+
 impl Session {
     /// Runs `call`, the call of a `[Test]` method (al-testrun `data_driven.rs`). Nothing else sets the state.
     pub fn calling_test_method<T>(&mut self, call: impl FnOnce(&mut Self) -> T) -> T {
@@ -90,7 +99,7 @@ impl Session {
     /// Whether the test that ended raised, from its `[Test]` method, an event with a subscriber served there only. Asked once
     /// after each test: the next one starts without it.
     pub fn take_raised_in_test_method(&mut self) -> bool {
-        std::mem::take(&mut self.raised_in_test_method)
+        std::mem::take(&mut self.test_method.raised)
     }
 
     /// Runs `call`, code that only a static walk checked (`effects.rs`). The walk does not know the subscribers served during
@@ -100,15 +109,15 @@ impl Session {
     }
 
     fn with_in_test_method<T>(&mut self, value: bool, call: impl FnOnce(&mut Self) -> T) -> T {
-        let before = std::mem::replace(&mut self.in_test_method, value);
+        let before = std::mem::replace(&mut self.test_method.runs, value);
         let result = call(self);
-        self.in_test_method = before;
+        self.test_method.runs = before;
         result
     }
 
     /// The call of a `[Test]` method runs, and no step of the test runner inside it.
     pub(crate) fn runs_a_test_method(&self) -> bool {
-        self.in_test_method && self.runner_steps == 0
+        self.test_method.runs && self.runner_steps == 0
     }
 
     /// [`Registry::subscriptions_of`] of the routine of frame `i`, and the event right below it on the stack when that event
