@@ -171,11 +171,30 @@ impl Session {
     }
 
     /// Whether the part's read that noted `mark` calls of the test was the one after a host action. A part left with one row,
-    /// its own gone, then reads nothing at the close (corpus PR TODO-HA, `Set_OneRow`).
+    /// its own gone, then reads nothing at the close (corpus PR 3317, `Set_OneRow`).
     pub(super) fn part_read_after_action(host: &St, mark: usize) -> bool {
         let h = host.borrow();
         let last = mark.checked_sub(1).and_then(|at| h.tree_calls.get(at));
         last.is_some_and(|c| c.part.is_none() && matches!(c.call, TestCall::Other(PageMethod::Invoke)))
+    }
+
+    /// How the host's control set again is served for the row the client stands on: `None` keeps main's answer, else whether
+    /// the part's first read of that row is skipped. After a host action (`part_read_after_action`) the cells stand on row two
+    /// or three, never the first (`client_first`); with `Rec` left on the client's row (`left_on_it`) they ask one
+    /// `CurrPage.Update(false)` (corpus PR 3317, `Set_RecOnTwo`). Without an action the row is always read first, and `Rec`
+    /// moved off the first row was not measured.
+    pub(super) fn served_client_row(
+        after_action: bool,
+        client_first: bool,
+        moved_off: bool,
+        left_on_it: bool,
+        asks: &[bool],
+    ) -> Option<bool> {
+        if !after_action {
+            return (!(client_first && moved_off)).then_some(false);
+        }
+        let measured = !client_first && (!left_on_it || asks == [false]);
+        measured.then_some(left_on_it)
     }
 
     /// The one part of a host without hidden parts. Several parts on one host are al-runner issue 12546.

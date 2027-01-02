@@ -274,6 +274,7 @@ mod part_filter_find_shape;
 mod part_left_view_test_filter;
 mod part_refill_trapped_run;
 mod part_reread_after_assert_equals;
+mod part_row_after_host_action;
 mod part_unsettled_reread;
 mod part_update_left_view;
 mod part_view_host_new;

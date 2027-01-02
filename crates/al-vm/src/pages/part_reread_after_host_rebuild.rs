@@ -230,7 +230,7 @@ impl Session {
         }
         let variable_run = host.borrow().trapped_run_after_view_and_record();
         // BC's client stays on its own row while the fill keeps that row, wherever the code left `Rec`
-        // (corpus PR TODO-HA, `Plain_Set`, `Set_RecOnThree`, `NoAction_Set`).
+        // (corpus PR 3317, `Plain_Set`, `Set_RecOnThree`, `NoAction_Set`).
         let kept = keys_after.iter().any(|k| Self::same_key(k, &b.standing));
         let moved_off = !keys_before.is_empty() && kept && !Self::same_key(&standing, &b.standing);
         let shape = Rebuild {
@@ -268,10 +268,6 @@ impl Session {
         if !kept && keys_after.len() > 1 && !on_gone_or_first {
             return Ok(());
         }
-        assume(Assumption::PartRereadAfterHostVariableRebuild);
-        if moved_off {
-            self.stand_on_row(part, &b.standing)?;
-        }
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
         // not when it last read after a host action.
@@ -282,21 +278,26 @@ impl Session {
         let stood_below = !keys_before.is_empty()
             && (kept || (keys_after.len() == 1 && !after_action))
             && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
+        // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row, below the
+        // first (corpus PR 3317, `Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`). `row_at_update` is
+        // where `Rec` was at the code's `CurrPage.Update`; without one `Rec` still stands there.
+        let left_at_update = part.borrow_mut().row_at_update.take();
+        let left_on_it = kept && Self::same_key(left_at_update.as_ref().unwrap_or(&standing), &b.standing);
+        let client_first = kept && !keys_before.is_empty() && !stood_below;
+        let served = Self::served_client_row(after_action, client_first, moved_off, left_on_it, asks);
+        let Some(skip_first_read) = served else {
+            return Ok(());
+        };
+        assume(Assumption::PartRereadAfterHostVariableRebuild);
+        if moved_off {
+            self.stand_on_row(part, &b.standing)?;
+        }
         // The parts read in the order the host declares them (`Many_FurtherPartDeclaredFirstAsked`), whatever order they
         // were asked in (`Many_ThreeFurtherPartsAskedBackwards`).
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
-                // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row,
-                // below the first (corpus PR TODO-HA, `Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`).
-                let code_left_on_it = stood_below
-                    && kept
-                    && part
-                        .borrow_mut()
-                        .row_at_update
-                        .take()
-                        .is_some_and(|key| Self::same_key(&key, &b.standing));
-                self.reread_rebuilt_part(part, stood_below, usize::from(!code_left_on_it), calls)?;
+                self.reread_rebuilt_part(part, stood_below, usize::from(!skip_first_read), calls)?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
