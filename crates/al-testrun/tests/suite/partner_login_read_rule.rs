@@ -223,7 +223,8 @@ fn a_login_that_reaches_a_single_instance_codeunit_with_state() {
             procedure GiveItems() var T: Codeunit Take; begin T.Items(L); end; procedure GiveDict() var T: Codeunit Take; begin T.Dict(D); end;
             procedure GiveJson() var T: Codeunit Take; begin T.Json(J); end; procedure GiveBuild() var T: Codeunit Take; begin T.Build(B); end; }
         codeunit 60943 RunMemo { SingleInstance = true; var V: Text; trigger OnRun() begin V := 'x'; end; }";
-    let vars = "M: Codeunit Memo; C: Codeunit Cell; I: Interface IAdd; L: List of [Text]; D: Dictionary of [Text, Text];
+    let vars =
+        "M: Codeunit Memo; C: Codeunit Cell; I: Interface IAdd; L: List of [Text]; D: Dictionary of [Text, Text];
         J: JsonObject; B: TextBuilder; N: Integer;";
     let ran = served(
         "",
@@ -358,11 +359,10 @@ fn install_code_that_reads_storage_after_a_login() {
     assert_eq!(run(""), Outcome::Pass, "install code that reads no key");
 }
 
-/// A subscriber of Microsoft's, which the walk of the login code leaves out, writes a row at each even login and deletes
-/// it at each odd one. The logins at a point are two, so the test session's login is odd with and without them: it leaves
-/// no row either way, and without them it writes nothing. Only the logins of a point differ.
+/// A subscriber of Microsoft's to an event the login code raises writes a row at each even login and deletes it at each
+/// odd one: login code that changes a table, whosever the subscriber is.
 #[test]
-fn a_table_that_differs_only_between_the_logins_of_a_point() {
+fn a_table_that_a_microsoft_subscriber_of_the_login_code_writes() {
     let microsoft = "table 60940 Ms { fields { field(1; K; Code[10]) { } } }
         codeunit 60941 \"Ms Raise\" { procedure Go(Odd: Boolean) begin OnGo(Odd); end;
             [IntegrationEvent(false, false)] local procedure OnGo(Odd: Boolean) begin end; }
@@ -378,10 +378,7 @@ fn a_table_that_differs_only_between_the_logins_of_a_point() {
     );
     let rt = run_beside(microsoft, more, "", &login, &test, &RunOptions::default());
     let got = &rt.results()[0].outcome;
-    assert!(
-        matches!(got, Outcome::NotRun(why) if why.contains("table Ms")),
-        "{got:?}"
-    );
+    assert!(matches!(got, Outcome::NotRun(why) if why.contains(NOT_RUN)), "{got:?}");
 }
 
 /// What only a later login leaves, each read by a test that reads no key (`partner_login_later_branch.rs` has the same

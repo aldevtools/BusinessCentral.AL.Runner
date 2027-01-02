@@ -288,11 +288,13 @@ pub(crate) fn subscribers(
         .collect()
 }
 
-/// Whether the code of the partner apps' `OnAfterLogin` subscribers, the apps under test too, can change anything that lasts
-/// but isolated storage, in whichever login: a table, a number sequence, a SingleInstance global, a binding, a group 1
-/// filter or other session state (`written::partner_login_reach_without`: its calls, the objects it runs, the table
-/// triggers and the partner apps' subscribers of the events it raises). Microsoft's subscribers of those events are left
-/// out, as is the session language where only Microsoft's code sets it (`Feature Telemetry` sets it and sets it back).
+/// Whether the code of the partner apps' `OnAfterLogin` subscribers, the apps under test too, may change anything that lasts
+/// but isolated storage, in whichever login. It does not only where all of its reach is known
+/// (`written::login_reach_with_every_event`: its calls, the objects it runs, the table triggers and every subscriber of the
+/// events it raises) and that writes no table, number sequence, binding, group 1 filter or other session state, and runs no
+/// procedure of a SingleInstance codeunit that has a global variable: what such a global holds can change behind a
+/// reference (a list, another codeunit) that no write of the global shows. The session language does not count where only
+/// Microsoft's code sets it (`Feature Telemetry` sets it and sets it back).
 fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool {
     use crate::runtime::written::{self, state};
     /// The answer, which depends on the program only.
@@ -305,14 +307,16 @@ fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool 
     let made = engine.derived(|| {
         let roots = walked_subscribers(lowered, engine);
         let reach =
-            |skip: &[usize]| written::partner_login_reach_without(&engine.events, lowered, &index, &roots, skip);
+            |skip: &[usize]| written::login_reach_with_every_event(&engine.events, lowered, &index, &roots, skip);
+        // No code assigns a label.
+        let keeps_state =
+            |o: usize| crate::login::single_instance(lowered, o) && !objs[o].globals.iter().all(|g| g.label);
         let (all, visited) = reach(&[]);
         let more = all.unknown.is_some()
             || all.writes_any
             || !all.writes.is_empty()
             || all.state_writes & !(state::ISOLATED_STORAGE | state::LANGUAGE) != 0
-            || (all.globals_written.iter()).any(|g| crate::login::single_instance(lowered, g.0))
-            || (visited.iter()).any(|&at| crate::write_reach::enters_group1(&bodies, lowered, at));
+            || (visited.iter()).any(|&at| keeps_state(at.0) || crate::write_reach::enters_group1(&bodies, lowered, at));
         ChangesMore(
             more || {
                 let microsoft: Vec<usize> = (0..objs.len()).filter(|&o| !partner(o)).collect();
