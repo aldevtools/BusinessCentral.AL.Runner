@@ -80,19 +80,6 @@ impl Session {
         if mine > self.tx.committed_row_version {
             return Ok(());
         }
-        // A Rename, through a Record or a RecordRef, of a row that changed since a read without a lock (corpus PR 3180, "LT SW
-        // Tests" Write_Rename_RaisesRecordChanged, Write_RecordRefRename_RaisesRecordChanged): on a table with no code or
-        // subscriber of its Rename, as the cells have.
-        let committed = (self.store.committed_get(cx, t, &old_pk)).and_then(|row| row_version(t, &row));
-        if !self.rename_runs_code(t) {
-            let versions = (mine, theirs, committed);
-            if self.changed_since_free_read(t, rec, &old_pk, versions, own_note) {
-                return Err(self.changed_since_free_read_error(t, rec)?);
-            }
-            if self.rewritten_rename_writes(t, rec, &old_pk, versions, own_note) {
-                return Ok(());
-            }
-        }
         let new_stored = self
             .store
             .get(cx, t, &Self::sql_key(rec, t, new))
@@ -101,6 +88,22 @@ impl Session {
         let measured = self
             .measured_stale_rename(rec, t, &old_pk, mine, new_stored, from_al, own_note)
             .and_then(|()| self.measured_stale_table(t, refs));
+        // The measured shape is pinned, so it does not ask the rule below, which an assumption holds. A record that a Modify
+        // without a change ran through is not that shape.
+        let pinned = measured.is_ok() && !rec.borrow().free_read.is_some_and(|f| f.rewritten);
+        // A Rename, through a Record or a RecordRef, of a row that changed since a read without a lock (corpus PR 3180, "LT SW
+        // Tests" Write_Rename_RaisesRecordChanged, Write_RecordRefRename_RaisesRecordChanged): on a table with no code or
+        // subscriber of its Rename, as the cells have.
+        if !pinned && !self.rename_runs_code(t) {
+            let committed = (self.store.committed_get(cx, t, &old_pk)).and_then(|row| row_version(t, &row));
+            let versions = (mine, theirs, committed);
+            if self.changed_since_free_read(t, rec, &old_pk, versions, own_note) {
+                return Err(self.changed_since_free_read_error(t, rec)?);
+            }
+            if self.rewritten_rename_writes(t, rec, &old_pk, versions, own_note) {
+                return Ok(());
+            }
+        }
         match measured {
             Ok(()) => Err(self.record_changed(t, rec)?),
             Err(what) => unsupported(format!(
