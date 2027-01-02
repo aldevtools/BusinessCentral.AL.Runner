@@ -520,7 +520,11 @@ impl Session {
             || st.borrow().changed_row.is_none()
             || self.is_list_page(st)
             || !self.has_one_unlinked_list_part(st)
-            || st.borrow().parts.iter().any(|(_, part)| part.borrow().served_as_filled())
+            || st
+                .borrow()
+                .parts
+                .iter()
+                .any(|(_, part)| part.borrow().served_as_filled())
         {
             return Ok(false);
         }
