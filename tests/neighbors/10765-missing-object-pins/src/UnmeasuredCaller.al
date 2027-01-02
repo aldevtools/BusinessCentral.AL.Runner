@@ -65,6 +65,36 @@ codeunit 50841 "MN Kept Callers"
         Verify();
     end;
 
+    // BC names the page behind a field the page writes, also from a helper.
+    [Test]
+    procedure PageField_OnValidate_FromHelper()
+    var
+        State: Codeunit "MCF State";
+        Inner: Codeunit "MCF Inner";
+        Row: Record "MCF Row";
+        Card: TestPage "MCF Card";
+    begin
+        Row.DeleteAll();
+        Row.Insert();
+        Card.OpenEdit();
+        State.Set('OnValidate field');
+        asserterror Inner.SetPageField(Card);
+        State.Set('');
+        if StrPos(GetLastErrorText(), 'from the object MN Kept Callers.') = 0 then
+            Error('another text: %1', GetLastErrorText());
+    end;
+
+    // An attribute no cell has on the procedure that asks: main's name, the test codeunit.
+    [Test]
+    procedure ErrorBehaviorAttribute_Nested()
+    var
+        Unmeasured: Codeunit "MN Unmeasured Attribute";
+    begin
+        asserterror Unmeasured.RunMissing();
+        if StrPos(GetLastErrorText(), 'from the object MN Kept Callers.') = 0 then
+            Error('another text: %1', GetLastErrorText());
+    end;
+
     [Test]
     [HandlerFunctions('SendNote,RecallGet')]
     procedure RecallHandler_RecordRefGetOpen()
@@ -97,5 +127,14 @@ codeunit 50841 "MN Kept Callers"
     begin
         if StrPos(GetLastErrorText(), 'An object with that ID does not exist in the current application') = 0 then
             Error('another error: %1', GetLastErrorText());
+    end;
+}
+
+codeunit 50842 "MN Unmeasured Attribute"
+{
+    [ErrorBehavior(ErrorBehavior::Collect)]
+    procedure RunMissing()
+    begin
+        Codeunit.Run(99999999);
     end;
 }

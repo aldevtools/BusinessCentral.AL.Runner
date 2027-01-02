@@ -3231,7 +3231,10 @@ impl Session {
 /// - `DB:RecordExists` of an Insert of a duplicate primary key ("The record in table ... already exists."): corpus:"LT AZ Error Texts"/PageAction_DuplicateInsert
 ///   (`TestWrapped:CSideDuplicateKey`). The same code of a unique index violation is not pinned.
 ///
-/// Assumption `missing-object-caller` (its PageAction cells): a missing object, `TestWrapped:AL`.
+/// Assumption `missing-object-caller`: a missing object, `TestWrapped:AL`, out of an OnAction (MissingCaller_PageAction_Codeunit),
+/// a page extension's OnAction, OnBeforeAction and OnAfterAction (MissingCaller_SourcePageExtension_OnBeforeAction), a subscriber of
+/// the action's events, with and without an OnAction (MissingCaller_SourcePageEvent_OnBeforeActionEvent_ActPlain,
+/// MissingCaller_SourcePageEvent_OnAfterActionEvent_ActNoTrigger), and a RunObject (MissingCaller_PageAction_RunObject).
 ///
 /// A code that is already wrapped, or already unpinned, stays. Every other code has no pinned wrapped form: it becomes the
 /// unpinned mark, so a read of it refuses the test (docs/probes-needed.md, "TestPage action error codes").

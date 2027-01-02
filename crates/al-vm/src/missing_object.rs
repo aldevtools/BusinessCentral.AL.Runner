@@ -8,9 +8,11 @@
 //! `Session::missing_object_of_run` (a run by id, whose cells are pinned in more forms), `Session::missing_object_from`.
 
 use al_builtins::assumptions::Assumption;
+use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
 
 use crate::Session;
+use crate::records::running_ops::RunningOp;
 use crate::transactions::al_error_code;
 
 /// Microsoft's runner codeunit that calls a test method under runner 130450 (Test Runner app, `RunTests`).
@@ -71,6 +73,19 @@ const MEASURED_HANDLERS: [&str; 7] = [
     "HyperlinkHandler",
 ];
 
+/// The other attributes of a codeunit's procedures the cells run a missing object under (MissingCaller_NestedTry_Codeunit,
+/// MissingCaller_Nested_NonDebuggable_Codeunit and the ones next to them, corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit,
+/// corpus-pr2875:"MOC Missing Caller Tests"/Deep_CodeunitObsolete, MissingScope_Nested_Codeunit).
+const MEASURED_ATTRIBUTES: [&str; 7] = [
+    "TryFunction",
+    "NonDebuggable",
+    "InherentPermissions",
+    "CommitBehavior",
+    "Obsolete",
+    "Scope",
+    "EventSubscriber",
+];
+
 /// The triggers of an object of `kind` that name the object itself (MissingCaller_PageTrigger_OnOpenPage and the ones next to it).
 fn measured_triggers(kind: ObjKind) -> &'static [&'static str] {
     match kind {
@@ -86,7 +101,14 @@ fn measured_triggers(kind: ObjKind) -> &'static [&'static str] {
             "OnAction",
             "OnValidate",
         ],
-        ObjKind::PageExtension => &["OnOpenPage", "OnAfterGetRecord", "OnAction"],
+        ObjKind::PageExtension => &[
+            "OnOpenPage",
+            "OnAfterGetRecord",
+            "OnAfterGetCurrRecord",
+            "OnAction",
+            "OnBeforeAction",
+            "OnAfterAction",
+        ],
         ObjKind::Report => &[
             "OnPreReport",
             "OnPreDataItem",
@@ -116,22 +138,29 @@ fn runs_while_made(name: &str) -> bool {
 }
 
 /// The error `e` as it leaves a page's OnAfterGetCurrRecord. A missing object's code is `AL:TargetInvocation` there while the test's
-/// own open runs (`test_opens`; assumption `missing-object-caller`, MissingCaller_PageTrigger_OnAfterGetCurrRecord); every other error stays.
+/// own open runs (`test_opens`), in a page's trigger and in a page extension's, for OpenView and OpenEdit (assumption
+/// `missing-object-caller`, MissingCaller_PlainPage_OnAfterGetCurrRecord_OpenView, MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenEdit
+/// and the ones next to them); every other error stays. Every other way to open keeps main's code
+/// under the same mark: BC has AL:TargetInvocation behind a `Page.Run` too (MissingCaller_PlainPage_OnAfterGetCurrRecord_PageRun).
 pub(crate) fn out_of_curr_record(mut e: Box<al_builtins::native::AlError>, test_opens: bool) -> Signal {
-    if test_opens && e.code == "AL:MetadataNotFound" {
-        e.code = "AL:TargetInvocation".into();
+    if e.code == "AL:MetadataNotFound" {
+        if test_opens {
+            e.code = "AL:TargetInvocation".into();
+        }
         e.read_hits = e.read_hits.with(Assumption::MissingObjectCaller);
     }
     Signal::Error(e)
 }
 
 /// The platform events whose subscribers the cells run a missing object in, by the kind of the publisher
-/// (MissingCaller_TableEvent_OnAfterInsertEvent and the ones next to it, MissingCaller_PageEvent_OnOpenPage).
-const MEASURED_PLATFORM_EVENTS: [(ObjKind, &str); 4] = [
+/// (MissingCaller_TableEvent_OnAfterInsertEvent and the ones next to it, MissingCaller_PageEvent_OnOpenPage, MissingCaller_PageEvent_OnBeforeActionEvent_ActNoTrigger and the ones next to it).
+const MEASURED_PLATFORM_EVENTS: [(ObjKind, &str); 6] = [
     (ObjKind::Table, "onbeforeinsertevent"),
     (ObjKind::Table, "onafterinsertevent"),
     (ObjKind::Table, "onaftermodifyevent"),
     (ObjKind::Page, "onopenpageevent"),
+    (ObjKind::Page, "onbeforeactionevent"),
+    (ObjKind::Page, "onafteractionevent"),
 ];
 
 impl Session {
@@ -154,7 +183,10 @@ impl Session {
         // codeunit for one of the hub.
         let direct = self.frames.len() == self.test_frame_base() + 1;
         match self.named_caller() {
-            _ if pinned && direct => self.missing_object_from(run.kind(), id, TEST_RUNNER_MGT),
+            _ if pinned && direct => {
+                let sig = self.missing_object_from(run.kind(), id, TEST_RUNNER_MGT);
+                if self.on_hub() { self.assumed_caller(sig) } else { sig }
+            }
             Some(caller) if pinned => self.missing_object_from(run.kind(), id, caller),
             None if run == RunById::QuerySaveAsXml => Signal::unsupported(
                 "Query.SaveAsXml(Number, OutStream) of an unknown id with the answer dropped, from a caller no cell measures (not pinned)",
@@ -201,8 +233,9 @@ impl Session {
     ///   extension extends. The triggers that run while it is made ([`runs_while_made`]) are as a procedure.
     /// - A procedure, a subscriber, a handler function ([`MEASURED_HANDLERS`]), a table's trigger and a codeunit's OnRun: the
     ///   object one frame below (corpus:"MOC Missing Caller Tests"/Nested_All, Subscriber_Codeunit, TableTrigger_Codeunit).
-    ///   A write or a run that no AL statement makes has no frame for the page or XmlPort that makes it: `None`
-    ///   ([`Session::of_al_statement`]).
+    ///   Only what a cell measures: the attributes [`MEASURED_ATTRIBUTES`], a codeunit's own events and [`MEASURED_PLATFORM_EVENTS`],
+    ///   a table extension's OnBeforeInsert, and the triggers of [`Session::of_al_statement`].
+    /// - Everything else: `None`, and main's answer stays.
     fn named_caller(&self) -> Option<&str> {
         let base = self.test_frame_base();
         let objects = &self.engine.program.objects;
@@ -212,9 +245,8 @@ impl Session {
         }
         let calling = self.frames.len() - 1;
         if calling == base {
-            let on_hub = base == 0 && self.runner_frames.is_empty();
             let method = self.is_test_method(self.frames[base], self.call_stack[base].routine);
-            return (method && !on_hub && self.under_runner_130450(base)).then_some(TEST_RUNNER_MGT);
+            return (method && !self.on_hub() && self.under_runner_130450(base)).then_some(TEST_RUNNER_MGT);
         }
         let (object, routine) = self.routine_at(calling);
         if !self.of_al_statement(calling) {
@@ -223,18 +255,24 @@ impl Session {
         let below = objects[self.frames[calling - 1]].name.as_str();
         match object.kind {
             ObjKind::Codeunit => {
-                if Self::has_attribute(routine, "EventSubscriber") && !self.call_stack[calling - 1].event {
+                let measured = |name: &str| {
+                    let mut names = MEASURED_HANDLERS.iter().chain(&MEASURED_ATTRIBUTES);
+                    names.any(|m| m.eq_ignore_ascii_case(name))
+                };
+                if !routine.attributes.iter().all(|a| measured(&a.name)) {
+                    return None;
+                }
+                let subscriber = Self::has_attribute(routine, "EventSubscriber");
+                if subscriber && !self.call_stack[calling - 1].event {
                     return self.platform_publisher(calling);
                 }
-                let handler = |name: &str| name.to_ascii_lowercase().ends_with("handler");
-                let measured = |name: &str| MEASURED_HANDLERS.iter().any(|h| h.eq_ignore_ascii_case(name));
-                let unmeasured = routine
-                    .attributes
-                    .iter()
-                    .any(|a| handler(&a.name) && !measured(&a.name));
-                (!unmeasured).then_some(below)
+                // The cells raise a codeunit's own events.
+                (!subscriber || objects[self.frames[calling - 1]].kind == ObjKind::Codeunit).then_some(below)
             }
-            ObjKind::Table | ObjKind::TableExtension => Some(below),
+            ObjKind::Table => Some(below),
+            ObjKind::TableExtension if !routine.is_trigger || routine.name.eq_ignore_ascii_case("OnBeforeInsert") => {
+                Some(below)
+            }
             ObjKind::Page | ObjKind::Report if !routine.is_trigger => Some(below),
             ObjKind::Page | ObjKind::Report | ObjKind::XmlPort if runs_while_made(&routine.name) => Some(below),
             kind if routine.is_trigger
@@ -248,24 +286,48 @@ impl Session {
         }
     }
 
-    /// Whether the trigger at frame `i` runs for a statement of the AL code below it: an `Insert`, `Modify`, `Delete` or `Rename` of a
-    /// record variable, for a table's trigger of that name, and a `Codeunit.Run`, for a codeunit's OnRun. `false` where a page, an
-    /// XmlPort import, a RunObject, a RecordRef or a `ModifyAll` or `DeleteAll` makes the run. BC names the page or XmlPort
-    /// there (MissingCaller_PageInsert_OnInsert, MissingCaller_XmlPortImport_OnInsert, MissingCaller_PageAction_RunObject);
-    /// main's answer stays. Every other routine: `true`.
+    /// Whether the trigger at frame `i` is one a measured statement of the AL code below it runs: a table's trigger that an `Insert`,
+    /// `Modify`, `Delete` or `Rename` of a record variable runs or a `RecordRef.Insert` (MissingCaller_NestedTableTrigger_Insert and
+    /// the ones next to it, MissingCaller_RecordRefInsert_Helper), a field's OnValidate that `Record.Validate` or `FieldRef.Validate`
+    /// runs (MissingCaller_NestedTableTrigger_Validate, MissingCaller_FieldRefValidate_Helper), and a codeunit's OnRun that
+    /// `Codeunit.Run` runs. Every other trigger of a table or a codeunit: `false`, and main's answer stays. BC names the page or
+    /// XmlPort where it makes the write or the run itself (MissingCaller_PageInsert_OnInsert,
+    /// MissingCaller_PageField_OnValidate_FromHelper, MissingCaller_XmlPortImport_OnInsert, MissingCaller_PageAction_RunObject).
+    /// Every routine that is no such trigger: `true`.
     fn of_al_statement(&self, i: usize) -> bool {
         let (object, routine) = self.routine_at(i);
-        if self.codeunit_on_run(i) {
-            return self.run_callers.iter().any(|r| r.at == i);
+        if !routine.is_trigger {
+            return true;
         }
-        let write = routine.is_trigger
-            && routine.field.is_none()
-            && matches!(object.kind, ObjKind::Table | ObjKind::TableExtension);
-        !write || (self.running_ops.borrow().iter()).any(|op| op.depth == i && op.facts.of_al)
+        match object.kind {
+            ObjKind::Codeunit => self.codeunit_on_run(i) && self.run_callers.iter().any(|r| r.at == i),
+            ObjKind::Table | ObjKind::TableExtension if routine.field.is_some() => {
+                use crate::records::ValidateSite;
+                self.validate_sites.iter().any(|v| {
+                    v.depth == i && matches!(v.site, Some(ValidateSite::AlRecordValidate | ValidateSite::FieldRef))
+                })
+            }
+            ObjKind::Table | ObjKind::TableExtension => self.in_write_statement(i),
+            _ => true,
+        }
+    }
+
+    /// Whether a write statement of [`Session::of_al_statement`] that began at depth `i` runs.
+    fn in_write_statement(&self, i: usize) -> bool {
+        let of_ref = |op: &RunningOp| op.facts.of_recordref && op.facts.method == RecordOp::Insert;
+        self.in_record_statement(i) || self.running_ops.borrow().iter().any(|op| op.depth == i && of_ref(op))
+    }
+
+    /// Whether a write statement of AL code on a record variable that began at depth `i` runs.
+    fn in_record_statement(&self, i: usize) -> bool {
+        self.running_ops
+            .borrow()
+            .iter()
+            .any(|op| op.depth == i && op.facts.of_al)
     }
 
     /// The table or page whose event the platform raised to the subscriber at frame `calling`, which has no frame of its own
-    /// ([`MEASURED_PLATFORM_EVENTS`]); `None`: another event.
+    /// ([`MEASURED_PLATFORM_EVENTS`]); `None`: another event, or a table's event that no write statement of AL code raises.
     fn platform_publisher(&self, calling: usize) -> Option<&str> {
         let running = (self.frames[calling], self.call_stack[calling].routine);
         let objects = &self.engine.program.objects;
@@ -277,7 +339,8 @@ impl Session {
             .filter_map(|((object, event), subscribers)| {
                 let subscribed = subscribers.iter().any(|s| (s.object, s.routine) == running);
                 let publisher = subscribed.then(|| objects.get(*object)).flatten()?;
-                let measured = MEASURED_PLATFORM_EVENTS.contains(&(publisher.kind, event.as_str()));
+                let measured = MEASURED_PLATFORM_EVENTS.contains(&(publisher.kind, event.as_str()))
+                    && (publisher.kind != ObjKind::Table || self.in_write_statement(calling));
                 measured.then_some(publisher.name.as_str())
             });
         // A subscriber of two such events names neither: which one runs is not known here.
@@ -366,7 +429,7 @@ impl Session {
 
     /// Whether frame `i` is a step, other than a procedure call, that corpus:"MOC Missing Caller Tests" runs a `Codeunit.Run` behind: the
     /// event frame of a codeunit's `[IntegrationEvent(false, false)]` and the subscriber above it (Subscriber_Codeunit), a
-    /// table's OnInsert (TableTrigger_Codeunit), a method an interface call enters (Interface_Codeunit) and a codeunit's OnRun
+    /// table's OnInsert that a statement on a record variable runs (TableTrigger_Codeunit), a method an interface call enters (Interface_Codeunit) and a codeunit's OnRun
     /// (OnRun_Codeunit).
     fn pinned_codeunit_step(&self, i: usize) -> bool {
         if !self.of_al_statement(i) {
@@ -378,8 +441,10 @@ impl Session {
         };
         let (object, routine) = self.routine_at(i);
         let subscriber = routine.attributes.len() == 1 && Self::has_attribute(routine, "EventSubscriber");
-        let on_insert =
-            object.kind == ObjKind::Table && routine.is_trigger && routine.name.eq_ignore_ascii_case("OnInsert");
+        let on_insert = object.kind == ObjKind::Table
+            && routine.is_trigger
+            && routine.name.eq_ignore_ascii_case("OnInsert")
+            && self.in_record_statement(i);
         let interface = self.iface_frames.contains(&i) && routine.attributes.is_empty();
         let subscribed = of_event(i - 1) && !self.call_stack[i].event && subscriber;
         of_event(i) || subscribed || on_insert || interface || self.codeunit_on_run(i)
@@ -395,7 +460,7 @@ impl Session {
     fn pinned_named_caller(&self, kind: &str) -> bool {
         let base = self.test_frame_base();
         if self.in_test_method_itself() {
-            return matches!(kind, "Report" | "Page") && self.under_runner_130450(base);
+            return matches!(kind, "Report" | "Page") && !self.on_hub() && self.under_runner_130450(base);
         }
         let calling = self.frames.len().saturating_sub(1);
         let attributes = |i: usize| &self.routine_at(i).1.attributes[..];
@@ -482,7 +547,7 @@ impl Session {
                 return None;
             }
             // al-runner's own runner on the TestRunnerHub leg: no frame below the test codeunit and none replayed.
-            if base == 0 && self.runner_frames.is_empty() {
+            if self.on_hub() {
                 return Some(test_codeunit);
             }
             return self.under_runner_130450(base).then_some(TEST_RUNNER_MGT);
@@ -513,6 +578,11 @@ impl Session {
                 .routines
                 .get(frame.routine)
                 .is_some_and(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+    }
+
+    /// Whether al-runner's own runner runs the test codeunit as the TestRunnerHub does: no frame below it and none replayed.
+    fn on_hub(&self) -> bool {
+        self.test_frame_base() == 0 && self.runner_frames.is_empty()
     }
 
     /// Whether the test method at `base` runs as runner 130450 runs it, the runner the direct cells are measured under
@@ -572,7 +642,8 @@ impl Session {
     /// The missing-object error with the object it names as the caller. The text ends in the emit version of the run's
     /// build, read from its platform artifact (`Engine::emit_version`): corpus:"LT P160 Emit Version"/MissingCodeunit_InTestMethod and
     /// corpus:"LT P160 Emit Version"/MissingTablePageReport_SameNumber compare the exact number on BC 29, and on BC 27 and 28 its major
-    /// and that the kinds have the same number. For an XmlPort and a query: assumption `missing-object-emit-version-from-artifact`.
+    /// and that the kinds have the same number. For an XmlPort and a query, and for every
+    /// kind before BC 29: assumption `missing-object-emit-version-from-artifact`.
     /// When the number is not known the error is raised with its pinned code and no text, so only a read of the text is
     /// refused.
     pub(crate) fn missing_object_from(&self, kind: &str, id: i64, caller: &str) -> Signal {
@@ -597,8 +668,9 @@ impl Session {
             ),
             "AL:MetadataNotFound",
         );
+        let exact = self.engine.target.as_ref().map_or(29, |t| t.bc.major) >= 29;
         if let Signal::Error(e) = &mut sig
-            && matches!(kind, "XmlPort" | "Query")
+            && (!exact || matches!(kind, "XmlPort" | "Query"))
         {
             e.text_hits = e.text_hits.with(Assumption::MissingObjectEmitVersionFromArtifact);
         }

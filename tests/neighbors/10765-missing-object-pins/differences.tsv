@@ -19,6 +19,9 @@ MCF Missing Caller Facts::MissingCaller_Deep_Table	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_Deep_XmlPort	ASSUMED missing-object-emit-version-from-artifact
 MCF Missing Caller Facts::MissingCaller_Deep_XmlPortExport	ASSUMED missing-object-emit-version-from-artifact
 MCF Missing Caller Facts::MissingCaller_Deep_XmlPortImport	ASSUMED missing-object-caller,missing-object-emit-version-from-artifact
+MCF Missing Caller Facts::MissingCaller_FieldRefValidate_FromTest	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_FieldRefValidate_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_FieldRefValidate_Nested	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_HelperLocal_AddTable	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_HelperLocal_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/HelperLocal_Codeunit
 MCF Missing Caller Facts::MissingCaller_HelperLocal_CodeunitGuarded	ASSUMED missing-object-caller
@@ -165,6 +168,14 @@ MCF Missing Caller Facts::MissingCaller_PageTrigger_OnOpenPage_Helper	ASSUMED mi
 MCF Missing Caller Facts::MissingCaller_PageTrigger_OnQueryClosePage	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_PageTrigger_OnQueryClosePage_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_PageVariable_OnOpenPage	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenEdit	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenEdit_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenView	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenView_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPage_OnAfterGetCurrRecord_OpenView	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_PlainPage_OnAfterGetCurrRecord_OpenView_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_Nested	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExecute_OnAfterGetRecord	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExecute_OnPreReport	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExtension_OnPreReport	ASSUMED missing-object-caller
@@ -186,6 +197,14 @@ MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreDataItem	ASSUMED miss
 MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreDataItem_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreReport	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportTrigger_OnPreReport_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageEvent_OnAfterActionEvent_ActNoTrigger	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageEvent_OnAfterActionEvent_ActPlain	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageEvent_OnBeforeActionEvent_ActNoTrigger	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageEvent_OnBeforeActionEvent_ActPlain	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageExtension_OnAfterAction	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageExtension_OnAfterAction_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageExtension_OnBeforeAction	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_SourcePageExtension_OnBeforeAction_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_StrMenuHandler_Codeunit	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_Subscriber_BusinessEvent	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_Subscriber_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit
@@ -221,8 +240,10 @@ MCG Missing Caller Scope Facts::MissingCaller_Nested_CallerScope	ASSUMED missing
 MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Codeunit	ASSUMED missing-object-caller
 MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Report	ASSUMED missing-object-caller
 MCG Missing Caller Scope Facts::MissingCaller_Nested_Scope_Table	ASSUMED missing-object-caller
+MN Kept Callers::ErrorBehaviorAttribute_Nested	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::OnRunOfTheTestCodeunit_Table	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::PageAction_RunObject	ASSUMED missing-object-caller,test-codeunit-onrun-rows
+MN Kept Callers::PageField_OnValidate_FromHelper	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::PageInsert_OnInsert	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::RecallHandler_RecordRefGetOpen	ASSUMED evaluate-record-id-unknown-table-number,missing-object-caller,recordref-get-record-id-no-table-error,test-codeunit-onrun-rows
 MN Kept Callers::XmlPortImport_OnInsert	ASSUMED missing-object-caller,test-codeunit-onrun-rows

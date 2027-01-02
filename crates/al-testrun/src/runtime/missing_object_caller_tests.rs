@@ -120,3 +120,24 @@ fn on_the_hub_a_table_and_an_xmlport_export_of_the_test_method_name_the_test_cod
         }
     }
 }
+
+// A codeunit the test method itself asks for. On the hub BC names the test codeunit, so "Test Runner - Mgt" there carries the mark of
+// assumption `missing-object-caller`. The number at the end of the text is compared exactly on BC 29 only
+// (corpus:"LT P160 Emit Version"/MissingCodeunit_InTestMethod), so it carries its own mark before.
+#[test]
+fn the_kept_name_on_the_hub_and_the_number_before_bc_29_are_marked() {
+    use super::record_ref_get_caller_tests::fails_and_hits;
+    const CALLER: &str = "missing-object-caller";
+    const NUMBER: &str = "missing-object-emit-version-from-artifact";
+    for (bc, hub_leg, marks) in [
+        ("27.5", false, &[NUMBER][..]),
+        ("28.5", false, &[NUMBER]),
+        ("28.5", true, &[CALLER, NUMBER]),
+        ("29.0", false, &[]),
+        ("29.0", true, &[CALLER]),
+    ] {
+        let mut hits = fails_and_hits(SRC, 60406, bc, hub_leg).swap_remove(0).1;
+        hits.sort_unstable();
+        assert_eq!(hits, marks, "BC {bc}, hub {hub_leg}");
+    }
+}
