@@ -229,7 +229,9 @@ impl Session {
             }
             let mut copy = b.borrow().clone();
             copy.inserted = false;
-            *recv = Some(Value::Blob(Arc::new(BlobCell::new(copy))));
+            // One shared buffer would not show the writes that follow either: they are no difference to flag.
+            copy.shared_before = None;
+            *recv = Some(Value::Blob(al_builtins::stream::BlobRef::of(BlobCell::new(copy))));
             p.open.detached = true;
             return Ok(pending);
         }
@@ -609,7 +611,9 @@ fn measured_open(
         && t.fields.iter().filter(|f| is_blob(&f.ty)).count() == 1
         && (integer_key || code_key)
         && !xrec;
-    let pinned = !h.at_key && h.all_found && integer_key && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2));
+    // A record that took its own copy of the buffer is a holder the pinned cells do not have, as one that shares it is.
+    let all_found = h.found >= Arc::strong_count(b) + b.borrow().split_holders();
+    let pinned = !h.at_key && all_found && integer_key && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2));
     if measured && !pinned {
         assume(Assumption::TempBlobManyEmptyRows);
     }

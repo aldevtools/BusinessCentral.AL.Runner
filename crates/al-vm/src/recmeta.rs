@@ -143,7 +143,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         Value::Blob(b) => {
             let buf = b.borrow();
             al_builtins::stream_live_view::look_at_left(&buf);
-            if let Some(what) = &buf.render_pending {
+            if let Some(what) = buf.content_mark() {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
                 }
@@ -437,7 +437,9 @@ impl Session {
                 t.fields[pos].name
             ));
         }
-        let class = self.call_on_record(object, routine, rec.clone(), None, Vec::new())?.0;
+        let class = self
+            .run_walked_code(|s| s.call_on_record(object, routine, rec.clone(), None, Vec::new()))?
+            .0;
         Self::refuse_rendered_caption_class(&class)?;
         match class {
             Value::Text(c) | Value::Code(c) => Ok(c.into_string()),
@@ -757,7 +759,9 @@ impl Session {
                     let text = || -> Result<String, Signal> {
                         let table = self.table(rec)?;
                         self.enum_ml_filter_check(&table, only)?;
-                        self.filter_text(&self.with_option_captions(&table, pos, &only.expr))
+                        // GetRange errors quote a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
+                        let shown = self.with_option_captions(&table, pos, &only.expr);
+                        self.filter_text_with(&shown, crate::views::FilterForm::Read)
                     };
                     let no_bound = |side: &str| -> Result<Value, Signal> {
                         Err(Signal::Error(Box::new(AlError {
@@ -996,21 +1000,26 @@ impl Session {
                 // target field (corpus:"Probe Type Forms"/CopyFilter_InsideFilterGroupTwo_AndAcrossFieldTypes, BC 27.5). The other combinations of
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
-                    if matches!(
-                        (&t.fields[from].ty, &dt.fields[to].ty),
-                        (RtType::Code(_), RtType::Text(_))
-                    ) {
-                        return Err(error(
-                            format!(
-                                "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- Code\\Field: {to_name} <-- {from_name}\\Table: {table}",
-                                to_name = dt.fields[to].name,
-                                from_name = t.fields[from].name,
-                                table = dt.name,
-                            ),
-                            "NCLCSRTS:TableEqualValue",
-                        ));
-                    }
-                    return unsupported("CopyFilter between fields of different types (not pinned)");
+                    // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
+                    // sentence; assumption `filter-text-member-captions` for the rest), with a filter on the source or without.
+                    // In another language than 1033 BC translates it: an Enum or Option source stays refused there.
+                    let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
+                        (RtType::Code(_), RtType::Text(_)) => "Code",
+                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) if self.global_language() == 1033 => {
+                            assume(Assumption::FilterTextMemberCaption);
+                            "Option"
+                        }
+                        _ => return unsupported("CopyFilter between fields of different types (not pinned)"),
+                    };
+                    return Err(error(
+                        format!(
+                            "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- {source}\\Field: {to_name} <-- {from_name}\\Table: {table}",
+                            to_name = dt.fields[to].name,
+                            from_name = t.fields[from].name,
+                            table = dt.name,
+                        ),
+                        "NCLCSRTS:TableEqualValue",
+                    ));
                 }
                 al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
@@ -1674,8 +1683,12 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let version = crate::version_entry::row_version(t, &src_fields);
             let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
+            let held_row = Self::holds_free_read_row(t, &r);
             r.take_buffer_marks(&src.borrow(), Transfer::TransferFields);
             r.row_id = row_id;
+            if let Some(f) = &mut r.free_read {
+                f.rewritten &= held_row;
+            }
         }
         crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {

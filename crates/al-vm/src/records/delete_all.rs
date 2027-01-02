@@ -293,9 +293,12 @@ impl Session {
                 unmeasured: global || user_rows,
                 media_rule: set_rule.is_some(),
             };
-            self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
             if let Some(rule) = &set_rule {
+                // The walk of `on_delete_measured` let OnDelete through.
+                self.run_walked_code(|s| s.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, Some(rule)))?;
                 self.release_statement_media(cx, t, rule)?;
+            } else {
+                self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, None)?;
             }
             return Ok(Value::Null);
         }

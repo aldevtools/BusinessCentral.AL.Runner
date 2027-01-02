@@ -183,6 +183,9 @@ impl Session {
                 let inst = self.language_variable(&receiver, args).expect("checked");
                 self.report_variable_language(Value::Codeunit(inst), args)
             }
+            ids::REPORT_LANGUAGE_1 | ids::REPORT_FORMATREGION_1 if self.preview_action().is_some() => {
+                self.refuse_culture_after_action()
+            }
             ids::REPORT_LANGUAGE_1 => match args.first() {
                 Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
                     "Invalid language ID supplied: 0.",
@@ -414,9 +417,9 @@ impl Session {
             // page) and `RunModal` (corpus:"Probe Report RPU":
             // RequestPageUpdate_RefreshesTheOtherControls, ObjectIdAndPreview_WithoutTheRequestPage_AndWithRunModal).
             // It is false in every trigger of a report run by `SaveAs`, as Xml and as Pdf (corpus:"W3 ObjId Probe":
-            // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666). The request page's
-            // preview action is refused.
+            // 626-673 QV_Preview_SaveAsXml_Column, QV_Preview_SaveAsPdf; AL Runner issue 5666).
             ids::REPORT_PREVIEW_1 => match self.report.report_preview_pinned.last() {
+                _ if self.preview_action().is_some() => Ok(Value::Boolean(self.preview_action() == Some(true))),
                 // OnInitReport answers false whatever started the report: Run, Execute, SaveAs and RunRequestPage
                 // (W3ReportObjectIdPreviewLanguage.al:651, :673, :690, :711, :730, :749 `init preview=No`).
                 Some(
@@ -432,7 +435,7 @@ impl Session {
                 // QV_Preview_RunRequestPage `rp open preview=No;rp close OK preview=No`).
                 Some(crate::state::ReportStart::RequestOnly) => Ok(Value::Boolean(false)),
                 _ => unsupported(
-                    "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (a request page preview, or OnInitReport run by the first call of a procedure, is not pinned)",
+                    "Report.Preview outside a report started by Run, RunModal, Execute or SaveAs (OnInitReport run by the first call of a procedure is not pinned)",
                 ),
             },
             ids::REPORT_USEREQUESTPAGE_1 => {
@@ -1349,6 +1352,7 @@ impl Session {
             base: base.clone(),
             exts,
             dataset,
+            columns: None,
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
@@ -1409,6 +1413,7 @@ impl Session {
             base: inst.clone(),
             exts,
             dataset: false,
+            columns: None,
             rows: Default::default(),
             wrote_row: Default::default(),
             items_done: Default::default(),
@@ -1529,43 +1534,8 @@ impl Session {
                 // (corpus:"Probe RP SaveAsXml":
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
-                // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
-                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
-                // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
-                // and either action on a report with neither a layout nor columns, are not pinned.
-                closed @ (RequestClosed::Preview | RequestClosed::Print) => {
-                    match (self.no_valid_layout(schema)?, closed) {
-                        (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
-                        // An Excel rendering default fails as a run does (`run_without_output`, its "excel" arm).
-                        (None, _) if schema.report().excel_rendering_default() => {
-                            let why = schema.report().output.first().cloned().unwrap_or_default();
-                            self.run_without_output(schema, &why)?;
-                        }
-                        // The runtime renders no output, and what these actions print or show is not pinned.
-                        (None, _) if !schema.report().output.is_empty() => {
-                            return unsupported(format!(
-                                "report \"{}\" renders output after the {} action of its request page, which the \
-                                 runtime does not produce",
-                                schema.name(),
-                                if closed == RequestClosed::Preview {
-                                    "Preview"
-                                } else {
-                                    "Print"
-                                }
-                            ));
-                        }
-                        _ => {
-                            return unsupported(format!(
-                                "a run of report \"{}\" after the {} action of its request page (not pinned)",
-                                schema.name(),
-                                if closed == RequestClosed::Preview {
-                                    "Preview"
-                                } else {
-                                    "Print"
-                                }
-                            ));
-                        }
-                    }
+                RequestClosed::Preview | RequestClosed::Print => {
+                    return self.report_after_preview_print(&mut run, schema, closed == RequestClosed::Preview);
                 }
                 RequestClosed::Ok | RequestClosed::Vetoed => {}
             }
@@ -1656,6 +1626,7 @@ impl Session {
             self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
             return Ok(false);
         }
+        self.refuse_or_raise_empty(run, schema)?;
         self.end_of_run(run, schema, at)?;
         Ok(true)
     }
@@ -1810,6 +1781,8 @@ impl Session {
                 self.modify_triggers(run, r, &modifies, ModifyTrigger::AfterRow)?;
                 if run.dataset {
                     self.dataset_begin(run, r, &rec)?;
+                } else if run.columns.is_some() {
+                    self.evaluate_columns(run, r)?;
                 }
                 let mut inside = enclosing.to_vec();
                 inside.push((r, rec.clone()));
@@ -1894,6 +1867,8 @@ pub(crate) struct Run {
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
+    /// The run writes no dataset and evaluates the columns of each row all the same (`preview_print.rs`): whether a row had one.
+    columns: Option<std::cell::Cell<bool>>,
     /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
     rows: std::cell::Cell<u64>,
     /// Whether the run gave a dataset row: a record of an item that does not wait for detail rows (`Dataset::end_row`).
@@ -3276,6 +3251,7 @@ impl Session {
             }
             r => r?,
         };
+        let value = al_builtins::conv::text_constant::as_before(value);
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
             self.evaluate_column_format(c, &name, object, format, owner)?;
         }
@@ -3418,8 +3394,30 @@ impl Session {
                     None => n.to_string(),
                 }
             }
+            // `ReportFormat::Xml`: an enum value of a column (of the report or of a reportextension) whose source is no field
+            // of its own data item is written as its member name, the ordinal where no member has it (assumption
+            // `report-column-enum-member-name`). A value whose name and caption are the same text does not depend on it.
+            Value::Enum(id, n) if c.writes_member_name && self.report.dataset.as_ref().is_some_and(|d| d.xml) => {
+                let name = self.enum_member_name(*id, *n);
+                if al_builtins::format::try_format(&value, 0, 0, self).ok().as_ref() != Some(&name) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportColumnEnumMemberName);
+                }
+                Dataset::escape_caption(self.report.dataset.as_ref(), &name)?
+            }
             Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
-                let shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                let mut shown = al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?;
+                // `ReportFormat::Xml`, a field of the column's own data item: an enum member with `Caption = ''` is written
+                // empty, where `Format` gives the ordinal (assumption `report-column-enum-member-name`).
+                if let Value::Enum(id, n) = value {
+                    let own_field = c.field.or(c.item_field).is_some();
+                    let xml = self.report.dataset.as_ref().is_some_and(|d| d.xml);
+                    if own_field && xml && shown == n.to_string() && self.enum_caption_declared_empty(id, n) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::ReportColumnEnumMemberName,
+                        );
+                        shown.clear();
+                    }
+                }
                 Dataset::escape_caption(self.report.dataset.as_ref(), &shown)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,
@@ -3497,6 +3495,7 @@ pub(crate) mod item_view;
 mod object_id;
 mod permission_gates;
 mod pre_rendering;
+mod preview_print;
 mod property_gates;
 mod quit_in_init;
 pub(crate) mod target_format;

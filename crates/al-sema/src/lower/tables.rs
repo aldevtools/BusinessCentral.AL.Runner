@@ -243,9 +243,13 @@ impl Lowerer<'_> {
                     .iter()
                     .map(|w| match w {
                         crate::relation::ParsedWhere::Value {
-                            related, text, filter, ..
+                            related,
+                            text,
+                            filter,
+                            raw,
                         } => {
                             let p = field_pos(&self.members[t], related)?;
+                            let literal = crate::relation::one_literal(raw, *filter, &self.members[t].fields[p].ty);
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
                             // CalcFormula const (corpus:table:"CDC Owner").
@@ -282,6 +286,7 @@ impl Lowerer<'_> {
                                 related: p,
                                 text,
                                 filter: *filter,
+                                literal,
                             })
                         }
                         // One AL string with a doubled quote in it is the filter its content spells: `filter('<>''''')` is
@@ -314,6 +319,7 @@ impl Lowerer<'_> {
                                 related: p,
                                 text: text.clone(),
                                 filter: true,
+                                literal: None,
                             })
                         }
                         crate::relation::ParsedWhere::QuotedFilter { .. } => None,

@@ -39,6 +39,7 @@ const TEMP_READ: u32 = 1 << 17;
 const CALL_STACK_TEXT: u32 = 1 << 18;
 const DOTNET_AHEAD: u32 = 1 << 19;
 const XML_POSITION: u32 = 1 << 20;
+const OWN_TEMP_READ: u32 = 1 << 21;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -69,6 +70,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         unread_content,
         never_loaded_insert,
         temp_read,
+        own_temp_read,
+        replaced_longer,
         utf16_binary,
         call_stack_text,
         unicode_read,
@@ -78,6 +81,9 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         // Links between live buffers (`stream_live_view`, `BlobBuf::replaced`): a baseline has no reader and no unsaved value,
         // so the bytes form keeps none.
         live_view: _,
+        // The count belongs with the slots that saved (`BlobRef`): a stored row has none.
+        saved_epoch: _,
+        shared_before: _,
         replaced: _,
         // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
         file_streams: _,
@@ -101,6 +107,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*unread_content, UNREAD_CONTENT),
         (*never_loaded_insert, NEVER_LOADED_INSERT),
         (*temp_read, TEMP_READ),
+        (*own_temp_read, OWN_TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
         (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
@@ -122,6 +129,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
             put_str(out, mark);
         }
     }
+    // A mark stands for content of at least one byte, so 0 is no mark.
+    put_u64(out, replaced_longer.unwrap_or(0) as u64);
     put_u8(out, u8::from(b.saved_mark().is_some()));
     put_u32(out, *dotnet_view);
     put_u8(out, assigned_write_byte(*assigned_write));
@@ -156,6 +165,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         1 => Some(r.str()?.into()),
         _ => return None,
     };
+    let replaced_longer = Some(usize::try_from(r.u64()?).ok()?).filter(|n| *n > 0);
     // Whether the content is what the save that left the mark wrote (`BlobBuf::saved_mark`).
     let saved_output = match r.u8()? {
         0 => None,
@@ -195,6 +205,8 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         unread_content: on(UNREAD_CONTENT),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
+        own_temp_read: on(OWN_TEMP_READ),
+        replaced_longer,
         call_stack_text: on(CALL_STACK_TEXT),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
@@ -211,6 +223,8 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         },
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
+        saved_epoch: 0,
+        shared_before: None,
         replaced: Default::default(),
         file_streams: Default::default(),
     })
@@ -282,6 +296,8 @@ impl BlobBuf {
             unread_content,
             never_loaded_insert,
             temp_read,
+            own_temp_read,
+            replaced_longer,
             utf16_binary,
             call_stack_text,
             unicode_read,
@@ -289,6 +305,8 @@ impl BlobBuf {
             shared_pos,
             line_breaks,
             live_view,
+            saved_epoch: _,
+            shared_before: _,
             // A link to a live buffer, on no bytes form.
             replaced: _,
             // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
@@ -324,6 +342,8 @@ impl BlobBuf {
             ("unread_content", *unread_content == other.unread_content),
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
+            ("own_temp_read", *own_temp_read == other.own_temp_read),
+            ("replaced_longer", *replaced_longer == other.replaced_longer),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
             ("call_stack_text", *call_stack_text == other.call_stack_text),
             ("unicode_read", *unicode_read == other.unicode_read),
@@ -384,6 +404,8 @@ mod tests {
             unread_content: true,
             never_loaded_insert: true,
             temp_read: true,
+            own_temp_read: true,
+            replaced_longer: Some(8),
             utf16_binary: true,
             call_stack_text: true,
             unicode_read: Some(Encoding::Windows),
@@ -392,6 +414,8 @@ mod tests {
             line_breaks,
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
+            saved_epoch: 0,
+            shared_before: Default::default(),
             replaced: Default::default(),
             // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
             file_streams: Default::default(),
@@ -420,7 +444,10 @@ mod tests {
         // The fields `copy_blob` does not carry over; every other one it keeps. A new `BlobBuf` field shows up here until
         // `copy_blob` decides whether a copy keeps it.
         let a = every_field_set();
-        let copy = crate::stream::copy_blob(&std::sync::Arc::new(crate::stream::BlobCell::new(a.clone())), false);
+        let copy = crate::stream::copy_blob(
+            &crate::stream::BlobRef::of(crate::stream::BlobCell::new(a.clone())),
+            false,
+        );
         let dropped = a.differing_fields(&copy.borrow());
         assert_eq!(
             dropped,
@@ -445,6 +472,7 @@ mod tests {
                 "unread_content",
                 "never_loaded_insert",
                 "temp_read",
+                "own_temp_read",
                 "unicode_read",
                 "content_edits",
                 "shared_pos",
@@ -465,7 +493,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            32,
+            34,
             "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }

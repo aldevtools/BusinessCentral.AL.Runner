@@ -88,6 +88,10 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
     let (Value::Option(o, has), RtType::Option(d)) = (v, declared) else {
         return None;
     };
+    // The Print or Preview a request page closed with (assumption `request-page-preview-print`).
+    if al_builtins::sysenum::holds_close_action(*o, has, d) {
+        return None;
+    }
     let own: Arc<[String]> = if memberless(d) {
         match current()? {
             Value::Option(_, m) => m,
@@ -110,6 +114,13 @@ pub(crate) fn written_back(v: &Value, declared: &RtType, current: impl FnOnce() 
 /// the first member of that list (CalleeOps_VarHop_Other `Clear inside` `>First|0`). Any other value is stored as it is.
 pub(crate) fn param_store(v: Value, declared: &RtType, var_param: bool, current: &Value) -> Value {
     match (&v, declared, current) {
+        // An `Action` that held the Print or Preview of a request page takes its own list back with another value
+        // (assumption `request-page-preview-print`).
+        (Value::Option(o, has), RtType::Option(d), Value::Option(held, own))
+            if al_builtins::sysenum::holds_close_action(*held, own, d) =>
+        {
+            Value::Option(*o, al_builtins::sysenum::members_after_assign(*o, has.clone(), d))
+        }
         (Value::Option(o, _), RtType::Option(d), Value::Option(_, own)) if var_param && own != d => {
             Value::Option(*o, own.clone())
         }
@@ -885,8 +896,7 @@ impl crate::Session {
         let mut taken: Option<&RtType> = None;
         // A `Manual` subscriber that is not bound hears nothing (`publisher_heard`).
         let subscribers_measured = events
-            .subscribers
-            .get(&(publisher.object, publisher.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), publisher.object, &publisher.event)
             .is_some_and(|subs| {
                 let mut live = subs
                     .iter()
@@ -1155,8 +1165,7 @@ impl crate::Session {
             return false;
         };
         events
-            .subscribers
-            .get(&(p.object, p.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), p.object, &p.event)
             .is_some_and(|subs| {
                 let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
                 matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
@@ -1171,8 +1180,7 @@ impl crate::Session {
         };
         let program = &self.engine.program;
         events
-            .subscribers
-            .get(&(p.object, p.event.clone()))
+            .subscribers_now(self.runs_a_test_method(), p.object, &p.event)
             .is_some_and(|subs| {
                 subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o))).any(|s| {
                     let r = &program.objects[s.object].routines[s.routine];

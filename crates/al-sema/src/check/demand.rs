@@ -51,20 +51,30 @@ pub const TEST_SUITE_MGT: u32 = 130_456;
 pub const LOGIN_MANAGEMENT: u32 = 40;
 /// The procedure of [`LOGIN_MANAGEMENT`] the test session's start calls.
 pub const LOGIN_WORK_DATE: &str = "GetDefaultWorkDate";
+/// Base Application's facade (id, name) whose [`LOGIN_AREAS`] the login calls after it set WorkDate, to set the session's
+/// application areas (al-testrun `login_areas.rs`).
+pub const AREA_FACADE: (u32, &str) = (9179, "Application Area Mgmt. Facade");
+/// The procedure of [`AREA_FACADE`] the login calls.
+pub const LOGIN_AREAS: &str = "SetupApplicationArea";
 
 /// The roots of [`LOGIN_WORK_DATE`] in the dependency apps of `ws`: (object, start of the routine's syntax). Empty when no
 /// dependency has a usable codeunit [`LOGIN_MANAGEMENT`] with that procedure.
 pub fn login_work_date_roots(ws: &Workspace) -> Vec<(usize, usize)> {
+    dependency_codeunit_roots(ws, (LOGIN_MANAGEMENT, "LogInManagement"), LOGIN_WORK_DATE)
+}
+
+/// The procedures named `routine` of the dependency apps' usable codeunit `id` `name`.
+fn dependency_codeunit_roots(ws: &Workspace, (id, name): (u32, &str), routine: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     for (i, o) in ws.objects.iter().enumerate() {
         if o.kind == ObjKind::Codeunit
-            && o.id == Some(LOGIN_MANAGEMENT)
-            && o.name.eq_ignore_ascii_case("LogInManagement")
+            && o.id == Some(id)
+            && o.name.eq_ignore_ascii_case(name)
             && ws.is_dependency(i)
             && ws.usable(i)
         {
             for r in ast::routines_in(ws.object_ast(i).syntax()) {
-                if !r.is_trigger() && r.name().eq_ignore_ascii_case(LOGIN_WORK_DATE) {
+                if !r.is_trigger() && r.name().eq_ignore_ascii_case(routine) {
                     out.push((i, usize::from(r.syntax().text_range().start())));
                 }
             }
@@ -653,13 +663,14 @@ impl Checker<'_> {
         }
     }
 
-    /// [`LOGIN_WORK_DATE`] of a dependency's codeunit [`LOGIN_MANAGEMENT`]: the test session calls it when it opens the
-    /// company, and nothing in the apps names that call.
-    pub(super) fn reach_login_work_date(&self) {
+    /// [`LOGIN_WORK_DATE`] of a dependency's codeunit [`LOGIN_MANAGEMENT`] and [`LOGIN_AREAS`] of its [`AREA_FACADE`]: the
+    /// test session calls them when it opens the company, and nothing in the apps names that call.
+    pub(super) fn reach_login_code(&self) {
         if self.demand.borrow().is_none() {
             return;
         }
-        for (i, start) in login_work_date_roots(self.ws) {
+        let areas = dependency_codeunit_roots(self.ws, AREA_FACADE, LOGIN_AREAS);
+        for (i, start) in login_work_date_roots(self.ws).into_iter().chain(areas) {
             self.reach(i, start);
         }
     }

@@ -1,0 +1,7 @@
+# gate: al-sema/src/lower/held_text.rs, text_constant_into_variant and pinned_global
+declaration	cells	Label|TextConstEnuDan|TextConstEnu
+parentheses	rule
+site	cells	AssignToLocalVariant|AssignToNamedReturn|AssignToLocalVariantElement|ArgumentOfSameObjectProcedure|ArgumentOfIntegrationEvent|ExitOfProcedure
+read language	rule
+routine attribute	cells	none|Test
+codeunit	cells	Subtype = Test

@@ -365,16 +365,21 @@ impl ReachIndex {
 }
 
 /// The reach facts of test (or trigger) `routine` of `object` together with the handler functions it names
-/// (`handlers::test_roots`), which the test runner calls while it runs: one walk of their joined reach.
+/// (`handlers::test_roots`), which the test runner calls while it runs: one walk of their joined reach. `raised`: the test
+/// ran and raised an event with a subscriber served during a test method only
+/// (`Session::take_raised_in_test_method`), so the walk enters those subscribers too.
 pub(crate) fn test_reach_facts(
     events: &al_vm::events::Registry,
     lowered: &Lowered,
     index: &ReachIndex,
-    object: usize,
-    routine: usize,
+    (object, routine): (usize, usize),
+    raised: bool,
 ) -> ReachFacts {
-    let roots = super::handlers::test_roots(lowered, object, routine);
-    walk_reach(events, lowered, index, &roots, &|_| false)
+    let mut walk = Walk::new(events, lowered, index);
+    walk.raised_in_a_test = raised;
+    (walk.stack).extend(super::handlers::test_roots(lowered, object, routine).iter().rev());
+    walk.run(&|_| false);
+    walk.out
 }
 
 /// The reach facts of routine `routine` of `object`.
@@ -804,6 +809,10 @@ struct Walk<'a> {
     /// Whether a walk of calls only also enters the table triggers, without the table's events, and the subscribers in
     /// apps under test of the events raised ([`login_subscriber_reach_facts`]).
     login: bool,
+    /// Whether the walk also enters the subscribers that only a test method's raise calls (al-vm `events/during_test.rs`): the
+    /// reach of a test that made such a raise ([`test_reach_facts`]). Every other walk, that of a test before it runs among
+    /// them, leaves them out: the event may not be raised.
+    raised_in_a_test: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
 }
@@ -826,6 +835,7 @@ impl<'a> Walk<'a> {
             calls_only: false,
             runs_in_calls: false,
             login: false,
+            raised_in_a_test: false,
             visited: None,
         }
     }
@@ -1044,6 +1054,10 @@ impl<'a> Walk<'a> {
                 }
                 return;
             }
+        }
+        if self.raised_in_a_test {
+            let served = self.events.served_in_a_test((o, r));
+            self.stack.extend(served.iter().map(|s| (s.object, s.routine)));
         }
         let index = self.index;
         let fresh;

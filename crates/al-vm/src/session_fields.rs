@@ -166,6 +166,7 @@ macro_rules! session_fields {
                 blob_sources: crate::blob_transfer::Sources,
                 marks: crate::tables::SessionMarks,
                 application_areas: String,
+                login_areas: Option<crate::login_areas::LoginAreas>,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).
@@ -189,7 +190,8 @@ macro_rules! session_fields {
                 isolation_from_hub,
                 on_test_runner_hub,
                 hub_disabled,
-                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`).
+                // A function of the program and the isolation, both in the login replay key (al-testrun `started_open::plan`),
+                // besides `wrong_read`, which the image carries next to these fields (`Session::take_wrong_read`).
                 started_open [own_key_field],
                 // TestIsolation = Codeunit (`records/blob_saves.rs`).
                 blob_saves,
@@ -264,6 +266,8 @@ macro_rules! session_fields {
                 walk_test_locals,
                 // Weak handles of this session's own arrays (`returned_array.rs`).
                 array_origins,
+                // Reset at each `Ctx::auto_format_field_places` and read right after it (`pages/format.rs`).
+                auto_format_procedure_returned,
                 ret_used,
                 receiver,
                 exited_with_value,
@@ -393,6 +397,8 @@ macro_rules! session_fields {
                 company_build => |s: &Session| !s.company_build,
                 // Set around the test session's company open (al-testrun `install::test_session_company_open`).
                 opening_company => |s: &Session| !s.opening_company,
+                // Set around one test method's call (al-testrun `run.rs`).
+                test_method => |s: &Session| s.test_method == Default::default(),
                 company_open_assumed => |s: &Session| s.company_open_assumed.get() == al_builtins::assumptions::HitBits::EMPTY,
                 background_session => |s: &Session| !s.background_session,
                 install_without_client => |s: &Session| !s.install_without_client,
