@@ -166,6 +166,32 @@ impl PartnerLogin {
         &self.bound
     }
 
+    /// What the earlier logins left in isolated storage is unsure (`runtime/login_settled.rs`), and so are `tables`: they
+    /// refuse their readers from now on, and where a partner subscriber read isolated storage, so does each SingleInstance
+    /// codeunit one changed. Returns whether more than that may be made from the storage: session-open code read it, or a
+    /// subscriber that may have read it left a binding or a group 1 filter.
+    pub fn made_from_unsure_storage(
+        &mut self,
+        lowered: &Lowered,
+        session: &mut Session,
+        tables: BTreeSet<u32>,
+    ) -> bool {
+        let read = session.login_read_storage();
+        if session.storage_read_outside_login() || (read && !(self.bound.is_empty() && self.group1.is_empty())) {
+            return true;
+        }
+        self.tables.extend(tables);
+        for &changed in self.changed_by.keys().filter(|_| read) {
+            refuse_reads(
+                lowered,
+                session,
+                changed,
+                "may have made it from isolated storage that an earlier login wrote",
+            );
+        }
+        false
+    }
+
     /// The tables a test is watched for.
     pub fn watched(&self) -> impl Iterator<Item = &u32> {
         self.tables.iter().chain(&self.group1)

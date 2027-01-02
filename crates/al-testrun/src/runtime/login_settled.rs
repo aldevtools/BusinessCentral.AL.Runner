@@ -47,7 +47,7 @@ use crate::login_replay::{LinesDigest, store_table_digests};
 use al_builtins::assumptions::{Assumption, HitBits};
 use al_sema::lower::Lowered;
 use al_vm::{AutoIncrementCounters, Baseline, COUNTS_LOGINS, Engine, LeftStamp, Session, TextsRead, TimeAt};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// A login of another session before the test session's, without a client, as one that installs an app (al-vm
@@ -186,6 +186,19 @@ impl Data {
             && self.marks == other.marks
             && self.auto_increment.tables_differing(&other.auto_increment).is_empty()
     }
+
+    /// The tables whose rows or AutoIncrement counter differ from `other`'s. `None`: other data than tables and isolated
+    /// storage differs.
+    fn tables_differing(&self, other: &Data) -> Option<BTreeSet<u32>> {
+        if self.stamp.changed(&other.stamp).number_sequences || self.marks != other.marks {
+            return None;
+        }
+        let rows = (self.rows.iter().filter(|(table, rows)| other.rows.get(*table) != Some(*rows)))
+            .chain(other.rows.iter().filter(|(table, _)| !self.rows.contains_key(*table)));
+        let mut tables = self.auto_increment.tables_differing(&other.auto_increment);
+        tables.extend(rows.map(|((_, table), _)| *table));
+        Some(tables)
+    }
 }
 
 /// Whether `text` holds `number` in its decimal digits, not as a part of a longer number.
@@ -196,9 +209,10 @@ fn holds_number(text: &str, number: i32) -> bool {
 
 /// The logins that ran aside.
 pub(super) struct Others {
-    /// What the test session's leaves after the others; `None`: at a point the second of these leaves otherwise after the
-    /// first.
+    /// What the test session's leaves after the others; `None`: one of these logins did not end.
     pub(super) last: Option<Data>,
+    /// At a point the second leaves otherwise after the first, or one met what the comparison cannot show.
+    pub(super) unsure: bool,
     pub(super) hits: HitBits,
     /// The resource texts each of these logins read.
     pub(super) read: Vec<TextsRead>,
@@ -259,12 +273,14 @@ impl Before {
 
     /// Settles `session`, whose login just ran, where its codeunit can read the isolated storage the login changed
     /// (`partner_login::login_storage_unsettled`). `login`: a new session on the data given, after its login, as the
-    /// session given; `None`: the login did not end. `kept`: what the run knows of these logins. Returns the assumptions
-    /// the other logins took. `Err`, main's answer: the codeunit is not run.
+    /// session given; `None`: the login did not end. `kept`: what the run knows of these logins. `left`: what the login
+    /// left, which gets what is unsure besides isolated storage. Returns the assumptions the other logins took. `Err`: the
+    /// codeunit is not run.
     pub(super) fn settle(
         self,
         lowered: &Lowered,
         session: &mut Session,
+        left: &mut crate::partner_login::PartnerLogin,
         kept: &RunLogins,
         replay: &super::login_points::Replay,
         login: impl Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>,
@@ -281,9 +297,6 @@ impl Before {
             return Err(not_run());
         };
         let (at, key) = *installed;
-        if not_compared(lowered, session) {
-            return Err(not_run());
-        }
         let run = || super::login_points::run_others(lowered, at, replay, &login);
         let others = match key {
             Some(key) => kept.get(key, &session.engine.clone(), run),
@@ -291,9 +304,7 @@ impl Before {
         }
         .ok_or_else(not_run)?;
         let last = others.last.as_ref().ok_or_else(not_run)?;
-        let own = Data::of(session)
-            .filter(|own| own.same(last, &[&FIRST, &SECOND]))
-            .ok_or_else(not_run)?;
+        let own = Data::of(session).ok_or_else(not_run)?;
         let differ = own.stamp.changed(&last.stamp);
         if differ.session.is_some() || !own.stamp.group1_changed(&last.stamp).is_empty() {
             return Err(not_run());
@@ -306,6 +317,16 @@ impl Before {
                     "a later login made its instance, the test session's did not: {why}"
                 )));
             }
+        }
+        if others.unsure || not_compared(lowered, session) || !own.same(last, &[&FIRST, &SECOND]) {
+            let tables = own.tables_differing(last).ok_or_else(not_run)?;
+            return match left.made_from_unsure_storage(lowered, session, tables) {
+                true => Err(not_run()),
+                false => {
+                    session.login_storage_is_unsure();
+                    Ok(HitBits::default())
+                }
+            };
         }
         session.login_storage_is_settled();
         // The replay logged in at the places of the run's install order, which is one of several BC may take.
@@ -363,6 +384,7 @@ mod tests {
                 runs.set(runs.get() + 1);
                 let others = Others {
                     last: None,
+                    unsure: false,
                     hits: Default::default(),
                     read: Vec::new(),
                 };
