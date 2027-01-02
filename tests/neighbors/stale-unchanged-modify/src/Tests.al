@@ -691,11 +691,11 @@ codeunit 50110 "SUM Tests"
         Moved('readnone', 'modify', RC);
     end;
 
-    // Not measured: the runner keeps its error.
+    // Not measured: main writes the row, and so does this head.
     [Test]
     procedure TransferReadPartial_Modify()
     begin
-        Moved('readpartial', 'modify', RC);
+        Moved('readpartial', 'modify', 'N=11 M=1');
     end;
 
     [Test]
