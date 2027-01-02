@@ -1,0 +1,32 @@
+# key	entry
+NB RS Tests::NoRowLeftOpen	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::OneRowSetLeftOpen	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::OneRowSetVetoed	ASSUMED request-page-source-table (corpus PR 2892)
+NB RS Tests::ReporterPageLeftOpen	ASSUMED query-close-answer-starts-yes,request-page-control-binding,request-page-source-table (the reporter shape, runner issue 11500)
+NB RS Tests::ReporterPageOk	ASSUMED request-page-control-binding,request-page-source-table (the reporter shape, runner issue 11500)
+NB RS Tests::SeveralRowsLeftOpen	ASSUMED request-page-source-table (the number of rows is no fact, corpus PR 3247)
+NB RS Tests::SeveralRowsFilteredToOne	ASSUMED request-page-source-table (a filter set in OnOpenPage, corpus PR 3247)
+NB RS Tests::QueryCloseRaises	ASSUMED request-page-source-table (OnQueryClosePage raises, corpus PR 3247)
+NB RS Tests::OkRefusedThenClosed	ASSUMED request-page-source-table (OK refused, then allowed, corpus PR 3247)
+NB RS Tests::SetBeforeRefusedOk	ASSUMED request-page-source-table (typed row saved at a refused OK, corpus PR 3247)
+NB RS Tests::SetWithoutRow	ASSUMED request-page-source-table (TestRowNotFound without a row, corpus PR 3247)
+NB RS Tests::SetWithoutRowVetoed	ASSUMED request-page-source-table (TestRowNotFound without a row, corpus PR 3247)
+NB RS Tests::CancelWithoutRowReadsBlank	ASSUMED request-page-source-table (corpus PR 2680 Empty cells)
+NB RS Tests::SectionVariableWithoutRow	ASSUMED request-page-control-binding,request-page-source-table (corpus PR 2680 Empty cells)
+NB RS Tests::DataItemControlVetoed	ASSUMED request-page-source-table (a data item control, corpus PR 3247)
+NB RS Tests::WriteAtQueryCloseVetoed	REFUSED a request page handler that left the page open, with an OnQueryClosePage that answers false or raises
+NB RS Key Tests::FreeKeyWithModifyTrigger	ASSUMED request-page-source-table (OnModifyRecord does not run at a typed key)
+NB RS Key Tests::OtherPageWithoutRow	ASSUMED ran-after-refused-step,request-page-source-table (TestRowNotFound of another page; the first flag comes from a refused test above it)
+NB RS Key Tests::TakenKeyOk	ASSUMED request-page-source-table (taken key at OK)
+NB RS Key Tests::TakenKeyCancel	ASSUMED request-page-source-table (taken key at Cancel)
+NB RS Key Tests::TakenKeyStoredOk	ASSUMED request-page-source-table (taken key, stored source)
+NB RS Key Tests::TakenKeyTryFunction	ASSUMED request-page-source-table (taken key inside a TryFunction)
+NB RS Key Tests::TakenKeyRefusedOkThenOk	ASSUMED request-page-source-table (second OK after a refused OK)
+NB RS Key Tests::SetValueAfterRefusedOk	REFUSED a call on a request page after an OK or Cancel that could not save the typed key
+NB RS Key Tests::TakenKeySecondCloseWithOnAfterGetRecord	REFUSED a second close of a request page with OnAfterGetRecord or OnAfterGetCurrRecord whose typed key another row has
+NB RS Key Tests::TakenKeySecondCloseWithOnAfterGetCurrRecord	REFUSED a second close of a request page with OnAfterGetRecord or OnAfterGetCurrRecord whose typed key another row has
+NB RS Key Tests::TakenKeyRefusedCancelThenRead	REFUSED a call on a request page after an OK or Cancel that could not save the typed key
+NB RS Key Tests::TakenKeyRefusedCancelThenOk	REFUSED a call on a request page after an OK or Cancel that could not save the typed key
+NB RS Key Tests::TakenKeyRefusedCancelThenPlatformCancel	ASSUMED ran-after-refused-step,request-page-source-table (refused Cancel with a taken key, round 3 probe; the first flag comes from a refused test above it)
+NB RS Key Tests::TakenKeyRefusedCancelThenCancel	ASSUMED ran-after-refused-step,request-page-source-table (second Cancel after a refused Cancel, round 3 probe; the first flag comes from a refused test above it)
+NB RS Key Tests::TakenKeyRaisedOkThenOk	ASSUMED ran-after-refused-step,request-page-source-table (OnQueryClosePage raises at OK with a taken key, round 3 probe; the first flag comes from a refused test above it)
