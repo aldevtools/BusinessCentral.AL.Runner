@@ -368,9 +368,7 @@ impl Session {
             coverage: _,
             report: _,
         } = self;
-        if let Some(why) = (self.at_rest_why()).or_else(|| self.not_as_new_why()) {
-            return Err(why);
-        }
+        self.not_as_new_why().map_or(Ok(()), Err)?;
         Ok(InstallLeft {
             carried: crate::CarriedState {
                 language: self.global_language(),
@@ -390,13 +388,16 @@ impl Session {
         })
     }
 
-    /// The first of the fields a test reads, and of the owners' sub-states, that does not hold what a new session
-    /// holds, by its name; `None` when each does: the `refuse` predicates of the session field table
+    /// First what keeps the session from rest ([`Session::at_rest_why`]), then the first of the fields a test reads, and of
+    /// the owners' sub-states, that does not hold what a new session holds, by its name; `None` when each does: the
+    /// `refuse` predicates of the session field table
     /// (`session_fields.rs`, [`Session::install_refused_field`]), then the rows of the table of what a later read sees
     /// (`install_left/reads.rs`, [`Session::read_rows`]), which stopped Company Triggers are held to as well
     /// (`stop_left.rs`).
     fn not_as_new_why(&self) -> Option<&'static str> {
-        (self.install_refused_field()).or_else(|| reads::first_not_held(self.read_rows()))
+        (self.at_rest_why())
+            .or_else(|| self.install_refused_field())
+            .or_else(|| reads::first_not_held(self.read_rows()))
     }
 
     /// The rows (`tx.<field>`) of the transaction state after the install's last Commit ([`tx_rows`] besides). Not

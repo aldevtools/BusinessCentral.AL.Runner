@@ -1543,7 +1543,6 @@ impl Session {
         let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
-        let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
@@ -1562,6 +1561,7 @@ impl Session {
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),
+            clock_key: al_host::seed::clock_key(host.run_seed, 0, ""),
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
@@ -1582,7 +1582,6 @@ impl Session {
             temp_blob_impl_fields: Default::default(),
             test_local_blob_fields: Default::default(),
             last_stamp: i64::MIN / 2,
-            clock_key,
             clock_draws: 0,
             work_date: None,
             engine,
