@@ -374,6 +374,7 @@ impl Session {
             .borrow_mut()
             .retain(|id, _| before.media.contains(id));
         *self.media.sets.borrow_mut() = before.media_sets;
+        self.forget_known_storage();
         self.isolated_storage = before.isolated_storage;
         self.isolated_committed = before.isolated_committed;
         self.sequences = before.sequences;

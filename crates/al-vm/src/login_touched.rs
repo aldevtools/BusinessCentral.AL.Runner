@@ -92,6 +92,7 @@ const ROWS: &[&str] = &[
     "ReadIsolation",
     "Relation",
     "Rename",
+    "SecurityFiltering",
     "SetBaseLoadFields",
     "SetCurrFieldNo",
     "SetPosition",

@@ -12,8 +12,12 @@
 //! - Session-open code and the test runner's steps may keep a copy of the value in a row, a global or another key. Their
 //!   read is noted (`read_aside`), and the tests that begin after it take the assumption.
 //! - BC logs in several times before the first test, how often depends on the tool that publishes the apps. For a codeunit
-//!   whose reach is not known or uses isolated storage al-testrun (`runtime/login_settled.rs`) runs other logins aside, and
-//!   the codeunit only where they change nothing of what the login leaves ([`Session::login_storage_is_settled`]).
+//!   whose reach is not known or uses isolated storage al-testrun (`runtime/login_settled.rs`) runs other logins aside.
+//!   Where they change nothing of what the login leaves, its storage is settled ([`Session::login_storage_is_settled`]).
+//!   Otherwise it is unsure ([`Session::login_storage_is_unsure`]): an earlier login may have left any key, also one this
+//!   login never names, so every call that reads a key is refused, until the test codeunit writes that key itself. A
+//!   rollback or a test isolation may take such a write back: then the key is unsure again
+//!   ([`Session::forget_known_storage`]).
 //! - The same assumption covers two places where an entry the login wrote differs from a key the test wrote, changed by the
 //!   login or not: the hub's TestIsolation Function puts it back after a test ([`Session::put_back_login_storage`]), and a
 //!   page background task reads it as stored, behind no lock ([`Session::worker_reads_login_storage`]).
@@ -22,7 +26,8 @@
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
-use std::collections::{BTreeMap, HashMap};
+use al_builtins::native::{Signal, unsupported};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// One entry: the scope, and the key without trailing spaces.
 type Entry = (String, String);
@@ -35,6 +40,20 @@ type Stored = (String, bool, bool);
 
 /// Why a read of what one more login changes is refused, after the name of what is read.
 pub const COUNTS_LOGINS: &str = "that the login of a dependency app changes at each login: how often BC ran that login depends on how the apps were published";
+
+/// Why a read of an unsure key is refused.
+const UNSURE: &str = "a read of isolated storage after a login subscriber of a dependency app changed it: what the earlier logins left there depends on how the apps were published";
+
+/// What al-testrun found about the logins before the test session's.
+#[derive(Debug, Default, Clone, PartialEq)]
+enum Earlier {
+    #[default]
+    NotAsked,
+    /// Any number of them leaves what the login left.
+    Settled,
+    /// They may have left any key but these, which other code than the login wrote since.
+    Unsure { known: BTreeSet<Entry> },
+}
 
 /// Whether code of the test codeunit wrote an entry after the login.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,8 +97,12 @@ pub(crate) struct LoginStorage {
     left: BTreeMap<Entry, Left>,
     /// Code that is not the test's read a changed entry: session-open code or a step of the test runner.
     read_aside: bool,
-    /// [`Session::login_storage_is_settled`] ran: the codeunit's reach is not known or uses isolated storage.
-    settled: bool,
+    /// A partner login subscriber read a key, changed or not.
+    read_in_login: bool,
+    /// Code that is neither the login's nor the test's read a key, changed or not.
+    read_outside: bool,
+    /// Asked where the codeunit's reach is not known or uses isolated storage.
+    earlier: Earlier,
     /// The first test method began.
     test_began: bool,
 }
@@ -88,7 +111,7 @@ impl LoginStorage {
     /// A test method begins, after the steps the test runner takes before it: it may read the copy such code made.
     pub(crate) fn begin_test(&mut self) {
         self.test_began = true;
-        if self.settled && self.read_aside {
+        if self.earlier == Earlier::Settled && self.read_aside {
             assume(Assumption::PartnerLoginIsolatedStorage);
         }
     }
@@ -107,6 +130,13 @@ impl Session {
 
     /// `slot` is about to hold `value` (`None`: a Delete).
     pub(crate) fn note_login_storage_write(&mut self, slot: &Slot, value: Option<&Stored>) {
+        if let Earlier::Unsure { known } = &mut self.login_storage.earlier {
+            // A background session logs in again: what it writes is the login's.
+            match self.login_storage.writing {
+                Some(_) => known.remove(&entry(&slot.0, &slot.1)),
+                None => known.insert(entry(&slot.0, &slot.1)),
+            };
+        }
         if let Some(writing) = &mut self.login_storage.writing {
             let before = self.isolated_storage.get(slot);
             let noted = writing.wrote.entry(slot.clone()).or_insert_with(|| Noted {
@@ -146,14 +176,38 @@ impl Session {
         }
     }
 
-    /// Whether a partner login subscriber changed an entry, and [`Session::login_storage_is_settled`] did not run since.
+    /// Whether a partner login subscriber changed an entry, and nobody asked yet whether the earlier logins matter.
     pub fn login_storage_unsettled(&self) -> bool {
-        !self.login_storage.settled && self.login_storage.left.values().any(|left| left.changed)
+        self.login_storage.earlier == Earlier::NotAsked && self.login_storage.left.values().any(|left| left.changed)
     }
 
     /// What the login left does not depend on how many logins ran before it (al-testrun `runtime/login_settled.rs`).
     pub fn login_storage_is_settled(&mut self) {
-        self.login_storage.settled = true;
+        self.login_storage.earlier = Earlier::Settled;
+    }
+
+    /// What the login left may depend on the logins before it: a read of any key is refused from now on (module header).
+    pub fn login_storage_is_unsure(&mut self) {
+        self.login_storage.earlier = Earlier::Unsure {
+            known: BTreeSet::new(),
+        };
+    }
+
+    /// Whether a partner login subscriber read isolated storage: what else it left may be made from it.
+    pub fn login_read_storage(&self) -> bool {
+        self.login_storage.read_in_login
+    }
+
+    /// Whether session-open code after or between the partner login subscribers read isolated storage.
+    pub fn storage_read_outside_login(&self) -> bool {
+        self.login_storage.read_outside
+    }
+
+    /// The storage went back to an earlier state, maybe to what the logins left.
+    pub(crate) fn forget_known_storage(&mut self) {
+        if let Earlier::Unsure { known } = &mut self.login_storage.earlier {
+            known.clear();
+        }
     }
 
     /// A test's isolation gives the storage back and `then` is the checkpoint: the entries the login wrote go back to it
@@ -215,17 +269,31 @@ impl Session {
     }
 
     /// Notes that the IsolatedStorage call `method` reads `slot`: of an entry the login changed, a read of a test takes the
-    /// assumption, and one of other code is noted. A Set reads nothing of it.
-    pub(crate) fn note_login_storage_read(&mut self, slot: &Slot, method: &str) {
-        let left = || self.login_storage.left.get(&entry(&slot.0, &slot.1));
-        if !matches!(method, "Get" | "Contains" | "Delete") || !left().is_some_and(|left| left.changed) {
-            return;
+    /// assumption, and one of other code is noted. A Set reads nothing of it. `Err`: the key is unsure (module header).
+    pub(crate) fn note_login_storage_read(&mut self, slot: &Slot, method: &str) -> Result<(), Signal> {
+        if !matches!(method, "Get" | "Contains" | "Delete") {
+            return Ok(());
         }
-        if self.login_storage.writing.is_some() || !self.in_login_storage_test() {
+        let read = entry(&slot.0, &slot.1);
+        if let Earlier::Unsure { known } = &self.login_storage.earlier {
+            return match known.contains(&read) {
+                true => Ok(()),
+                false => unsupported(UNSURE),
+            };
+        }
+        let in_login = self.login_storage.writing.is_some();
+        let outside = !in_login && !self.in_login_storage_test();
+        self.login_storage.read_in_login |= in_login;
+        self.login_storage.read_outside |= outside;
+        if !(self.login_storage.left.get(&read)).is_some_and(|left| left.changed) {
+            return Ok(());
+        }
+        if in_login || outside {
             self.login_storage.read_aside = true;
-            return;
+        } else {
+            assume(Assumption::PartnerLoginIsolatedStorage);
         }
-        assume(Assumption::PartnerLoginIsolatedStorage);
+        Ok(())
     }
 }
 

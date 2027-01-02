@@ -636,7 +636,7 @@ impl Session {
         self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
-        self.note_login_storage_read(&slot, method);
+        self.note_login_storage_read(&slot, method)?;
         let changes = matches!(method, "Set" | "SetEncrypted" | "Delete");
         self.use_kept_state(al_data::memory::KeptState::IsolatedStorage, changes);
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is

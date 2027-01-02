@@ -407,6 +407,7 @@ impl Session {
             };
             changes.ended_by_test = self.end_rule_marks(&served_again).into_iter().map(ended).collect();
         }
+        self.forget_known_storage();
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
         self.sequences = sequences;
