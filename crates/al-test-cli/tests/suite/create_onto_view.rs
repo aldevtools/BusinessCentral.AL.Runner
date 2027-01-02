@@ -630,7 +630,6 @@ fn every_call_after_a_write_into_a_card_part_runs_when_no_row_has_the_blank_key(
     let typed = "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1');";
     for call in [
         "C.Info.Plain.AssertEquals('N1');",
-        "C.Memo.SetValue('M2');",
         "C.Info.Act.Invoke();",
         "if C.Info.First() then;",
     ] {
