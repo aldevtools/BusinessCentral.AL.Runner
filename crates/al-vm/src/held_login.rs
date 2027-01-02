@@ -610,7 +610,8 @@ table 2000000110 "Active Session"
     // The marks a session's start data puts on number sequences (`Baseline::later_codeunit_sequences`) are not the
     // login's: a session that starts with them takes the held login from its image and keeps them, neither lost nor
     // doubled. The runner login of such a session leaves an image too. A mark that is not the start's (a call of the
-    // login's code) refuses both, as before.
+    // login's code) refuses both, as before. A plain `NumberSequence.Next` of the login adds no mark, so its state is
+    // still held, and a later session takes its numbers from its own start data.
     #[test]
     fn a_session_with_marks_of_its_start_data_takes_and_leaves_a_held_login() {
         use al_builtins::assumptions::{self as a, Assumption, HitBits};
@@ -658,6 +659,56 @@ table 2000000110 "Active Session"
         assert!(other.single_states().is_empty(), "a refused thaw changed the session");
         assert!(other.check_unmeasured_sequence(&key).is_err());
         assert_eq!(logged_in(&mut other).err(), Some("field unmeasured".to_string()));
+    }
+
+    #[test]
+    fn a_login_that_takes_a_number_of_a_marked_sequence_leaves_a_held_login() {
+        use al_builtins::assumptions::{self as a, Assumption, HitBits};
+        use al_builtins::value::Value::BigInteger;
+        let l = al_testkit::compile(
+            "codeunit 50102 Memo { SingleInstance = true; var N: BigInteger; \
+             procedure Login() begin N := NumberSequence.Next('Seq'); Commit(); end; \
+             procedure Make() begin NumberSequence.Insert('Seq', 10, 5); end; \
+             procedure Take(): BigInteger begin exit(NumberSequence.Next('Seq')); end; }",
+        );
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let call = |s: &mut Session, method| {
+            let inst = s.codeunit_instance(0);
+            s.call(0, method, inst, vec![]).expect("call")
+        };
+        let mut maker = Session::new(engine.clone());
+        call(&mut maker, 1);
+        let mut start = maker.capture_baseline();
+        let key = (maker.cx.company.to_string(), "Seq".to_string());
+        let mark = Assumption::DisabledTestSequenceNextCodeunit;
+        start.later_codeunit_sequences.insert((key, mark));
+        let started = || {
+            let mut s = Session::new(engine.clone());
+            s.restore_baseline(&start);
+            s
+        };
+        let take = |s: &mut Session| {
+            a::clear_hits();
+            let (n, _) = call(s, 2);
+            (n, a::take_hit_bits())
+        };
+
+        let mut runner = started();
+        let base = runner.login_base();
+        call(&mut runner, 0);
+        let image = runner.held_login_image(&base);
+        assert_eq!(image.as_ref().err(), None);
+        runner.hold_login(image, Box::new(()));
+        let held = runner.login_held().expect("held");
+
+        let mut later = started();
+        assert_eq!(later.thaw_held_login(&held), Ok(()));
+        assert_eq!(later.single_states(), runner.single_states());
+        let marked = HitBits::EMPTY.with(mark);
+        let (n, hits) = take(&mut runner);
+        assert!(matches!(n, BigInteger(15)) && hits == marked, "{n:?}");
+        let (n, hits) = take(&mut later);
+        assert!(matches!(n, BigInteger(10)) && hits == marked, "{n:?}");
     }
 
     // What two sessions hold in a SingleInstance codeunit compares equal only when its globals are equal; a marked
