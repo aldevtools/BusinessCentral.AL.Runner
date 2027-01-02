@@ -103,7 +103,7 @@ fn another_test_runner() {
 fn a_run_that_leaves_out_tests() {
     assert_eq!(
         NotKept::outside(true, false, true).to_string(),
-        "a run that does not start with the codeunit's first test, or leaves one out"
+        "a run with the tests in another order, or with a data-driven test"
     );
 }
 

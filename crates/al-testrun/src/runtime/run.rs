@@ -10,6 +10,7 @@ use super::held_login::{
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
+use al_vm::LoggedTests;
 use al_vm::group1_sessions::Part;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
@@ -940,11 +941,11 @@ fn run_codeunit_inner(
         // decide what the end of a test leaves of a key or sequence there before (al-vm `storage_checkpoint/
         // runner_rollback.rs`, `hub_rollback.rs`).
         let hub_function = isolation == TestIsolation::Function && scratch.hub && !execute;
-        let from_the_first_test = runs_from_the_first_test(obj, &tests, &data_driven);
+        let logged = logged_tests(obj, &tests, &data_driven);
         if hub_function {
-            session.begin_storage_log(from_the_first_test);
+            session.begin_storage_log(logged == Some(LoggedTests::FromTheFirst));
         } else {
-            session.begin_runner_log(runner_function && from_the_first_test);
+            session.begin_runner_log(logged.filter(|_| runner_function));
         }
         let measured_bindings = measured_runner.then_some((lowered, &instance));
         // The ITestHandler callbacks (BC 29): OnBeforeTestCodeunitRun comes before OnRun (the file header of corpus:"LT BI DD Only", corpus:"LT BI DH Default Only"/BiDh_Z_Observe).
@@ -1895,14 +1896,20 @@ fn test_routines(obj: &al_ir::Object, scratch: &Scratch, execute: bool) -> Vec<u
         .collect()
 }
 
-/// The tests that run (`tests`, after `--run-selected-only` and a stability run's method order) are the codeunit's
-/// `[Test]` methods in declaration order from its first one, none left out or moved before or between them, and no
-/// data-driven case runs (`data_driven`). Every cell of corpus PR 1624 runs test a as the codeunit's first `[Test]`
-/// method and test b, the next one, right after it (assumption `runner-function-storage`); a test BC's runner skips
-/// before them, or a data-driven case, is a shape no cell measures.
-fn runs_from_the_first_test(obj: &al_ir::Object, tests: &[usize], data_driven: &[usize]) -> bool {
+/// How the tests that run (`tests`, after the filters of `RunOnly` and a stability run's method order) stand to the
+/// codeunit's `[Test]` methods: in declaration order, from the first one or with some left out before or between them
+/// (corpus PR 3270, SqLeftOutFunction.al). Every cell of corpus PR 1624 runs test a as the codeunit's first `[Test]`
+/// method and test b, the next one, right after it (assumption `runner-function-storage`). `None`: another order, or a
+/// data-driven case (`data_driven`), which no cell has.
+fn logged_tests(obj: &al_ir::Object, tests: &[usize], data_driven: &[usize]) -> Option<LoggedTests> {
     let declared: Vec<usize> = (0..obj.routines.len()).filter(|&r| is_test(&obj.routines[r])).collect();
-    (tests.first(), data_driven.first()) == (declared.first(), None) && declared.starts_with(tests)
+    if !data_driven.is_empty() || !tests.is_sorted() {
+        return None;
+    }
+    Some(match declared.starts_with(tests) {
+        true => LoggedTests::FromTheFirst,
+        false => LoggedTests::SomeLeftOut,
+    })
 }
 
 /// The routine is a `[Test]` method.

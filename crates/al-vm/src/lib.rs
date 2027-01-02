@@ -60,7 +60,7 @@ pub use test_runner_host::effective_test_permissions;
 mod storage_checkpoint;
 pub use autoinc::AutoIncrementCounters;
 pub use pages::{FunctionRunner, PageValuesCheckpoint};
-pub use storage_checkpoint::{StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
+pub use storage_checkpoint::{LoggedTests, StorageCheckpoint, TestEnd, Unkept, UnkeptSequence};
 mod capture;
 mod ctx;
 mod debug;

@@ -165,3 +165,34 @@ fn a_test_under_auto_rollback_may_read_and_write_rows_only() {
         assert_eq!(under(step).0, Some(NotKept::TransactionModel));
     }
 }
+
+#[test]
+fn a_run_that_leaves_a_test_out_marks_every_draw_and_has_no_other_step() {
+    let left_out = || {
+        let mut log = Log::of(LoggedTests::SomeLeftOut);
+        log.begin_tests();
+        log
+    };
+    let mut log = left_out();
+    range(&mut log);
+    commit(&mut log);
+    let test = log.end_test();
+    let marks = log.forms_with(&test, TestEnd::Passed).into_iter().collect::<Vec<_>>();
+    assert_eq!(marks, sorted(&[RULE, Assumption::RunnerFunctionLeftOutTest]));
+    assert_eq!(log.note_ended(Some(test), Some(TestEnd::Passed)), None);
+    let steps: [(&dyn Fn(&mut Log), NotKept); 4] = [
+        (&|log| log.went_beyond(Beyond::Run), NotKept::BesideLeftOut),
+        (&|log| log.went_beyond(Beyond::TrappedError), NotKept::BesideLeftOut),
+        (&|log| report(log, true, &|_| {}), NotKept::BesideLeftOut),
+        // It did a step, so it is not the idle test the cells have.
+        (&|log| log.begins_auto_rollback(), NotKept::TransactionModel),
+    ];
+    for (step, why) in steps {
+        let mut log = left_out();
+        step(&mut log);
+        let test = log.end_test();
+        assert_eq!(log.note_ended(Some(test), Some(TestEnd::Passed)), Some(why));
+    }
+    let whole = Log::of(LoggedTests::FromTheFirst);
+    assert!(whole.forms_with(&Stretch::default(), TestEnd::Passed).is_empty());
+}
