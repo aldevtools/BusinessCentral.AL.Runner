@@ -143,6 +143,7 @@ pub(crate) struct Parked {
     tx: TxState,
     tx_model: TxModel,
     in_test_codeunit: bool,
+    in_test_method: bool,
     test_object: Option<usize>,
     hub_disabled: bool,
     isolation_from_hub: bool,
@@ -383,6 +384,7 @@ impl Session {
         self.tx.committed_row_version = committed_row_version;
         self.tx_model = parked.tx_model;
         self.in_test_codeunit = parked.in_test_codeunit;
+        self.test_method.runs = parked.in_test_method;
         self.test_object.restore(parked.test_object);
         self.hub_disabled = parked.hub_disabled;
         self.isolation_from_hub = parked.isolation_from_hub;
@@ -501,6 +503,7 @@ impl Session {
             tx: std::mem::replace(&mut self.tx, tx),
             tx_model: std::mem::take(&mut self.tx_model),
             in_test_codeunit: std::mem::replace(&mut self.in_test_codeunit, false),
+            in_test_method: std::mem::replace(&mut self.test_method.runs, false),
             test_object: self.test_object.park(),
             hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
             isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),

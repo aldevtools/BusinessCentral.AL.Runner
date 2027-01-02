@@ -256,3 +256,36 @@ fn the_impact_points_of_an_extension_are_listed_from_the_compiled_program() {
         .unwrap();
     assert!(!t.runs_code);
 }
+
+// Its event is raised to it in a `[Test]` method only (al-vm `events/during_test.rs`), and then it can change the result.
+#[test]
+fn a_subscriber_served_during_a_test_only_is_an_impact_point() {
+    let base = al_ir::BASE_APPLICATION_APP_ID;
+    let publisher = r#"
+codeunit 50980 "IX Base Pub"
+{
+    procedure Raise() begin OnPing(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let subscriber = r#"
+codeunit 50981 "IX Ping Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, 50980, 'OnPing', '', false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let (ws, mut lowered) = al_sema::lower::compile(
+        vec![app(base, &[], publisher), app("ext", &[base], subscriber)],
+        &Default::default(),
+    );
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    let apps = &mut Arc::make_mut(&mut lowered.program).apps;
+    let of = |apps: &[al_ir::AppInfo], id: &str| apps.iter().position(|a| a.id == id).expect("the app");
+    let (base, ext) = (of(apps, base), of(apps, "ext") as u32);
+    (apps[base].publisher, apps[base].dependency) = ("Microsoft".into(), true);
+    let points = impact_points(&lowered, |oi| lowered.program.objects[oi].app == ext);
+    let on_ping = Matcher::Key("event codeunit 50980 onping".into());
+    assert_eq!(points.iter().filter(|p| p.matcher == on_ping).count(), 1, "{points:?}");
+}

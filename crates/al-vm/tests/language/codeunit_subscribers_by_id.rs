@@ -9,7 +9,7 @@ use al_testkit::text;
 /// (app id, publisher, dependency app, source); dependencies come first, the last app is the app under test and depends on all.
 type App<'a> = (&'a str, &'a str, bool, &'a str);
 
-fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value::Value, Signal> {
+pub(super) fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value::Value, Signal> {
     use al_sema::workspace::{AppKind, AppSource};
     let sources = apps
         .iter()
@@ -30,7 +30,13 @@ fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value:
     for (info, app) in std::sync::Arc::make_mut(&mut l.program).apps.iter_mut().zip(apps) {
         info.publisher = app.1.to_string();
     }
-    al_testkit::Built::new(l).run_in(object, proc)
+    // As a test method raises them: some shapes run during one only (`events/during_test.rs`).
+    let mut built = al_testkit::Built::new(l);
+    let (oi, ri) = built.routine_in(object, proc);
+    let instance = built.session.instance(oi);
+    built
+        .session
+        .calling_test_method(|s| s.call(oi, ri, instance, Vec::new()).map(|(value, _)| value))
 }
 
 fn refused(r: Result<al_builtins::value::Value, Signal>) -> String {
@@ -223,29 +229,75 @@ fn a_format_address_event_by_id_runs_flagged() {
     );
 }
 
-/// An event of Format Address that the probe did not raise, a manual subscriber, mixed flags and another app than Base
-/// Application's refuse.
+/// Corpus PR 3273: mixed Skip flags on Format Address, and any other integration event of a Base Application codeunit with
+/// any flags, run in the order of the apps, flagged `by-id-base-application-codeunit`.
 #[test]
-fn unmeasured_format_address_shapes_refuse() {
+fn every_integration_event_of_a_base_application_codeunit_runs_flagged() {
     let base = al_ir::BASE_APPLICATION_APP_ID;
-    let other_event = FORMAT_ADDRESS_SUB.replace(
-        "OnBeforeFormatAddr', '', false, false",
-        "OnOtherEvent', '', false, false",
-    );
-    let mixed = FORMAT_ADDRESS_SUB.replace("false, false)]", "true, false)]");
-    for (app_id, sub) in [
-        (base, other_event),
-        (base, mixed),
-        ("other", FORMAT_ADDRESS_SUB.to_string()),
+    for (event, flags) in [
+        ("OnBeforeFormatAddr", "true, false"),
+        ("OnBeforeFormatAddr", "false, true"),
+        ("OnOtherEvent", "false, false"),
+        ("OnOtherEvent", "true, true"),
     ] {
+        let sub = FORMAT_ADDRESS_SUB
+            .replace("OnBeforeFormatAddr", event)
+            .replace("false, false)]", &format!("{flags})]"));
+        let lib = sub.replace("50201 Sub", "50202 Lib").replace("'before;'", "'lib;'");
         let ws = format!("{CALL_FORMAT}{sub}");
         let apps = [
-            (app_id, "Microsoft", true, FORMAT_ADDRESS),
+            (base, "Microsoft", true, FORMAT_ADDRESS),
+            ("lib", "Partner", true, lib.as_str()),
+            ("ws", "", false, ws.as_str()),
+        ];
+        assert_eq!(
+            flagged(&apps, ("C", "F"), Assumption::ByIdBaseApplicationCodeunit),
+            ("lib;before;".to_string(), true),
+            "{event} {flags}"
+        );
+    }
+}
+
+/// A manual subscriber, IncludeSender, GlobalVarAccess, an isolated event, a BusinessEvent and another app than Base
+/// Application refuse.
+#[test]
+fn unmeasured_base_application_shapes_refuse() {
+    let base = al_ir::BASE_APPLICATION_APP_ID;
+    let declared = |attribute: &str| {
+        FORMAT_ADDRESS.replace(
+            "[IntegrationEvent(false, false)] procedure OnBeforeFormatAddr",
+            &format!("{attribute} procedure OnBeforeFormatAddr"),
+        )
+    };
+    for (app_id, attribute) in [
+        (base, "[IntegrationEvent(true, false)]"),
+        (base, "[IntegrationEvent(false, true)]"),
+        (base, "[IntegrationEvent(false, false, true)]"),
+        (base, "[BusinessEvent(false)]"),
+        ("other", "[IntegrationEvent(false, false)]"),
+    ] {
+        let publisher = declared(attribute);
+        let sub = FORMAT_ADDRESS_SUB.replace("false, false)]", "true, false)]");
+        let ws = format!("{CALL_FORMAT}{sub}");
+        let apps = [
+            (app_id, "Microsoft", true, publisher.as_str()),
             ("ws", "", false, ws.as_str()),
         ];
         let m = refused(run(&apps, ("C", "F")));
-        assert!(m.contains("by the id 365"), "{m}");
+        assert!(m.contains("by the id 365"), "{attribute}: {m}");
     }
+    let manual = FORMAT_ADDRESS_SUB.replace(
+        "codeunit 50201 Sub\n{",
+        "codeunit 50201 Sub\n{\n    EventSubscriberInstance = Manual;",
+    );
+    let bind = CALL_FORMAT.replace("begin exit", "S: Codeunit Sub; begin BindSubscription(S); exit");
+    let ws = format!("{bind}{manual}");
+    let apps = [
+        (base, "Microsoft", true, FORMAT_ADDRESS),
+        ("ws", "", false, ws.as_str()),
+    ];
+    let m = refused(run(&apps, ("C", "F")));
+    assert!(m.contains("by the id 365"), "bound manual subscriber: {m}");
 }
 
 const SYSTEM_INITIALIZATION: &str = r#"
