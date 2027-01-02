@@ -128,6 +128,57 @@ table 50140 "NBR Bool"
     keys { key(PK; F1) { Clustered = true; } }
 }
 
+table 50141 "NBR Code Text"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; F1; Code[20]) { }
+        field(2; F2; Text[20]) { }
+    }
+    keys { key(PK; F1, F2) { Clustered = true; } }
+}
+
+table 50142 "NBR Opt Caption"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; F1; Option) { OptionMembers = Alpha,Beta; OptionCaption = 'First,Second'; }
+    }
+    keys { key(PK; F1) { Clustered = true; } }
+}
+
+table 50143 "NBR Opt Swapped"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; F1; Option) { OptionMembers = Alpha,Beta; OptionCaption = 'Beta,Alpha'; }
+    }
+    keys { key(PK; F1) { Clustered = true; } }
+}
+
+table 50144 "NBR Opt Blank"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; F1; Option) { OptionMembers = " ",Alpha,Beta; }
+    }
+    keys { key(PK; F1) { Clustered = true; } }
+}
+
+table 50145 "NBR Code"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; F1; Code[20]) { }
+    }
+    keys { key(PK; F1) { Clustered = true; } }
+}
+
 codeunit 50140 "NBR Key Kept"
 {
     Subtype = Test;
@@ -355,6 +406,150 @@ codeunit 50140 "NBR Key Kept"
         if Format(R) <> 'NBR Three Int: 1,2,3' then
             Error('got [%1]', Format(R));
     end;
+
+    [Test]
+    procedure Name_CodeText_TwoCommas()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Code Text: A,,') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Code Text: A' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Number_CodeText_TwoCommas()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, '50141: A,,') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Code Text: A' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_CodeText_OnlyCommas()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Code Text: ,,') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Code Text: ""' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_OptSwapped_Blanks_Member()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Opt Swapped:  Beta') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Opt Swapped: Beta' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_OptBlank_Tab()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Opt Blank: ' + Tab() + '') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Opt Blank' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_OptBlank_NoBreakSpace()
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Opt Blank: ' + NoBreakSpace() + '') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Opt Blank' then
+            Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_CodeInt_BlankAfterQuote_OpenQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Code Int: "A" ,"5') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Name_CodeInt_BlankAfterQuote_TooMany()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Code Int: "A" ,5,C') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Name_OptCaption_BlankAfterQuote()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt Caption: "First" ') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Name_OptCaption_QuotedBlanks_Text()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt Caption: " Gamma "') then
+            Error('evaluated');
+        if GetLastErrorText() <> '''Gamma'' is not an option. The existing options are: First,Second' then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Name_OptBlank_QuotedBlanks_Text()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt Blank: " Gamma "') then
+            Error('evaluated');
+        if GetLastErrorText() <> '''Gamma'' is not an option. The existing options are:  ,Alpha,Beta' then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Name_Opt_QuotedNoBreakSpace_Text()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt: "' + NoBreakSpace() + 'Gamma"') then
+            Error('evaluated');
+        if GetLastErrorText() <> '''Gamma'' is not an option. The existing options are: Alpha,Beta' then
+            Error('got [%1]', GetLastErrorText());
+    end;
+
+    local procedure Tab(): Text
+    begin
+        exit(Character(9));
+    end;
+
+    local procedure NoBreakSpace(): Text
+    begin
+        exit(Character(160));
+    end;
+
+    local procedure Character(Number: Integer): Text
+    var
+        C: Char;
+    begin
+        C := Number;
+        exit(Format(C));
+    end;
 }
 
 codeunit 50141 "NBR Key New"
@@ -540,6 +735,18 @@ codeunit 50141 "NBR Key New"
         if GetLastErrorText() <> 'The value "abc" can''t be evaluated into type Boolean.' then
             Error('got [%1]', GetLastErrorText());
     end;
+
+    [Test]
+    procedure Name_Code_OnlySpaces()
+    // Pinned: corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey.
+    var
+        R: RecordId;
+    begin
+        if not Evaluate(R, 'NBR Code:   ') then
+            Error('not evaluated');
+        if Format(R) <> 'NBR Code' then
+            Error('got [%1]', Format(R));
+    end;
 }
 
 codeunit 50142 "NBR Key Unmeasured"
@@ -566,5 +773,23 @@ codeunit 50142 "NBR Key Unmeasured"
             Error('not evaluated');
         if Format(R) <> 'NBR Caption Int: First,5' then
             Error('got [%1]', Format(R));
+    end;
+
+    [Test]
+    procedure Name_OptCaption_Blanks_OtherCase()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt Caption:  second') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure Name_OptCaption_Blanks_Caption()
+    var
+        R: RecordId;
+    begin
+        if Evaluate(R, 'NBR Opt Caption:  Second') then
+            Error('evaluated');
     end;
 }

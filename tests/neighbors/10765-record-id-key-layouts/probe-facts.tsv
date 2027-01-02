@@ -62,3 +62,5 @@ declaration of an Option field beside another field	members only	corpus-prNEWPR:
 declaration of an Option field beside another field	with a caption or a blank member	NOT MEASURED
 target	RecordId variable	corpus-prNEWPR:"ERK Value Forms"/RecordId_ThreeIntegers_Values
 target	a FieldRef, a filter text	NOT MEASURED
+declaration of an Option field with blanks beside its value	members only	corpus-prNEWPR:"ERK Value Forms"/RecordId_Blanks_Option_One
+declaration of an Option field with blanks beside its value	with a caption or a blank member	NOT MEASURED

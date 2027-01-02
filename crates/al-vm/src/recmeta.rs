@@ -15,7 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::globaltriggers::GlobalOp;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
-use crate::recordid_key_values::{KeyPlace, KeyText, mark_rejection, split_key_text};
+use crate::recordid_key_values::{BLANKS, KeyPlace, KeyText, mark_rejection, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
 use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use crate::refs::FieldMembers;
@@ -2649,7 +2649,7 @@ impl Session {
         if captions.iter().any(|c| c.eq_ignore_ascii_case(v)) {
             return refuse("a caption in another case");
         }
-        if measured && written != v {
+        if measured && written != v && written.trim_matches(BLANKS) == v && self.plain_option(t, p) {
             // The blanks inside the quotes stay in the error (RecordId_Blanks_Option_More, corpus PR NEWPR).
             return not_an_option(written, &captions).map_err(|e| match e {
                 Signal::Error(mut e) => {

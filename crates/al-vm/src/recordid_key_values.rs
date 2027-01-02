@@ -32,9 +32,10 @@ pub(crate) fn split_key_text(k: &str) -> KeyText {
 
 /// A blank Evaluate drops around a key value: a space or a tab (corpus PR NEWPR, the `Blanks` and `Tabs` tests). Another
 /// white space character is not measured.
-const BLANKS: [char; 2] = [' ', '\t'];
+pub(crate) const BLANKS: [char; 2] = [' ', '\t'];
 
-/// `split_key_text`; `trim`: [`BLANKS`] around a value are dropped, outside its quotes only.
+/// `split_key_text`; `trim`: [`BLANKS`] around a value are dropped, outside its quotes only, and a value of blanks alone counts
+/// as quoted: it stands for a value as `""` does (`A, ` and `A,` differ, corpus PR NEWPR, the `Blanks` tests).
 fn split(k: &str, trim: bool) -> KeyText {
     let outer = |v: &'_ str| -> usize {
         if trim {
@@ -46,6 +47,7 @@ fn split(k: &str, trim: bool) -> KeyText {
     let mut parts = Vec::new();
     let mut rest = k;
     loop {
+        let raw = rest;
         rest = &rest[outer(rest)..];
         if let Some(q) = rest.strip_prefix('"') {
             let mut value = String::new();
@@ -77,7 +79,8 @@ fn split(k: &str, trim: bool) -> KeyText {
                 None => (rest, None),
             };
             let v = if trim { v.trim_end_matches(BLANKS) } else { v };
-            parts.push((v.to_string(), false));
+            let only_blanks = v.is_empty() && rest.len() != raw.len();
+            parts.push((v.to_string(), only_blanks));
             match more {
                 Some(more) => rest = more,
                 None => break,
@@ -270,6 +273,18 @@ impl Session {
         Some((kinds, evidence))
     }
 
+    /// Whether the Option key field at `p` is declared with its members only ([`OptionShape::Plain`]); true for another type.
+    pub(crate) fn plain_option(&self, t: &TableDef, p: usize) -> bool {
+        match &t.fields[p].ty {
+            RtType::Option(members) => self.option_shape(t, p, members) == Some(OptionShape::Plain),
+            _ => true,
+        }
+    }
+
+    fn plain_options(&self, t: &TableDef) -> bool {
+        t.keys[0].iter().all(|&p| self.plain_option(t, p))
+    }
+
     /// Whether the one key field of `t` is an Option field whose first member is blank ([`OptionShape::BlankFirst`]).
     fn blank_first_option_key(&self, t: &TableDef) -> bool {
         match t.keys[0].as_slice() {
@@ -289,25 +304,33 @@ impl Session {
         if number != 0 && number != 9 {
             return None;
         }
-        let (_, layout) = self.measured_kinds(t)?;
+        let (kinds, layout) = self.measured_kinds(t)?;
         if k.trim().is_empty() {
+            if self.blank_first_option_key(t) {
+                return Some(Evidence::Pinned);
+            }
             // Blanks alone read as an empty key text (a Code key: corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey;
-            // each other kind: RecordId_Blanks_Integer_More and its neighbors, corpus PR NEWPR, one-field keys).
-            let spaces = k.chars().all(|c| c == ' ');
-            return match (self.blank_first_option_key(t), spaces) {
-                (true, true) => Some(Evidence::Pinned),
-                (true, false) => None,
-                _ => (t.keys[0].len() == 1 && k.chars().all(|c| BLANKS.contains(&c))).then_some(Evidence::Assumed),
+            // each other kind and tabs: RecordId_Blanks_Integer_More, RecordId_Tabs_Integer and their neighbors, corpus PR NEWPR,
+            // one-field keys).
+            return match kinds.as_slice() {
+                [Kind::Code] if k.chars().all(|c| c == ' ') => Some(Evidence::Pinned),
+                [_] if k.chars().all(|c| BLANKS.contains(&c)) && self.plain_options(t) => Some(Evidence::Assumed),
+                _ => None,
             };
         }
         let outer_blanks = match split_key_text(k) {
             KeyText::Parts(parts) => parts.iter().any(|(v, quoted)| !quoted && v.trim() != v.as_str()),
             // `A, "5` and `"A" ,5` split here at the blank; `split` without the blanks reads them.
+            KeyText::Unclosed | KeyText::AfterQuote if !self.plain_options(t) => return Some(layout),
             KeyText::Unclosed | KeyText::AfterQuote => !matches!(
                 (split_key_text(k), split(k, true)),
                 (KeyText::Unclosed, KeyText::Unclosed) | (KeyText::AfterQuote, KeyText::AfterQuote)
             ),
         };
+        // No test measures blanks around the value of an Option field with a caption or a blank member.
+        if outer_blanks && !self.plain_options(t) {
+            return None;
+        }
         // Another white space character than those of `BLANKS` around a value is not measured.
         if let KeyText::Parts(parts) = split(k, true)
             && parts.iter().any(|(v, quoted)| !quoted && v.trim() != v.as_str())
@@ -328,15 +351,26 @@ impl Session {
         place: KeyPlace,
         main: impl FnOnce(&mut Self) -> Result<Option<Vec<Value>>, Signal>,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        if evidence == Evidence::Pinned {
-            return self.measured_key_values(t, k, number);
+        // A quote not closed and characters after a closing quote are rejected in the pinned layouts, whatever the blanks.
+        let pinned_layout = matches!(self.measured_kinds(t), Some((_, Evidence::Pinned)));
+        let rejected = pinned_layout && !matches!(split_key_text(k), KeyText::Parts(_));
+        match (evidence, rejected) {
+            (Evidence::Pinned, true) => return Ok(None),
+            (Evidence::Pinned, false) => return self.measured_key_values(t, k, number),
+            (Evidence::Assumed, _) => {}
         }
-        let (main, marks) = with_marks_apart(|| match main(self) {
-            Err(Signal::Error(_) | Signal::Unsupported(_)) if place == KeyPlace::VariableByNumber => Ok(None),
-            answer => answer,
+        let (main, marks) = with_marks_apart(|| {
+            if rejected {
+                return Ok(None);
+            }
+            match main(self) {
+                Err(Signal::Error(_) | Signal::Unsupported(_)) if place == KeyPlace::VariableByNumber => Ok(None),
+                answer => answer,
+            }
         });
         let (measured, value_marks) = with_marks_apart(|| self.measured_key_values(t, k, number));
-        if same_answer(&main, &measured) {
+        // Where the measured reader refuses a value, main's answer stays.
+        if same_answer(&main, &measured) || matches!(measured, Err(Signal::Unsupported(_))) {
             add_hit_bits(marks);
             return main;
         }
@@ -380,10 +414,6 @@ impl Session {
             KeyText::Parts(mut parts) => {
                 if parts.len() > 1 && k.ends_with(',') {
                     parts.pop();
-                }
-                // What is still empty stands for a value, as `""` does (`code_text_key` tells them apart).
-                for (v, quoted) in &mut parts {
-                    *quoted |= v.is_empty();
                 }
                 self.measured_parts(t, &kinds, &parts, number)
             }

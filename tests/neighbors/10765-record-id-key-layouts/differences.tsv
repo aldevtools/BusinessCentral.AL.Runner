@@ -15,3 +15,4 @@ NBR Key New::Number_CodeInt_BlankBeforeQuote	ASSUMED evaluate-record-id-key-layo
 NBR Key New::Number_IntText	ASSUMED evaluate-record-id-key-layouts
 NBR Key New::Number_IntText_BadInteger_StatementText	ASSUMED evaluate-record-id-key-layouts
 NBR Key New::Number_IntText_BadInteger_Text	ASSUMED evaluate-record-id-key-layouts
+NBR Key New::Name_Code_OnlySpaces	PINNED corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey

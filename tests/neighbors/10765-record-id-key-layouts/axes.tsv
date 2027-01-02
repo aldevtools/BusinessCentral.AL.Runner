@@ -12,3 +12,4 @@ call form	rule
 format number	cells	none|9
 declaration of an Option field beside another field	cells	members only
 target	cells	RecordId variable
+declaration of an Option field with blanks beside its value	cells	members only
