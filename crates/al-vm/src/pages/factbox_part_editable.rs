@@ -23,8 +23,8 @@
 //!   `factbox_field_editable` leaves it to the gate. `TestPart.Editable()` behind that control is read here (the last letter of those cells).
 //! - `Enabled()` is not changed: it reads Yes in every cell, as the runner's own answer does.
 //!
-//! A FactBox of the new row of a Create action that shows the rows of the values the row started with reads No too, on its
-//! own rule (`new_row_links.rs` `started_factbox_field_read_only`, assumption run-object-create-onto-view).
+//! A FactBox of the row a Create action started reads No too, on its own rule (`new_row_links.rs`
+//! `started_factbox_read_only`, assumption run-object-create-onto-view).
 //!
 //! Gated on what the cells have (`measured_factbox`), every fact by equality; every other shape keeps the earlier answer:
 //! - the host and its route as a pair a cell has (`pair_measured`): a top Card, List, Document or ListPlus opened by the
@@ -66,9 +66,15 @@ impl Session {
     /// host Card that says `Editable = false` (`read_only_host_part`), then the part control (`part_field_gate`). `None`:
     /// the field answers by itself.
     pub(super) fn part_field_editable(&mut self, st: &St, read: usize) -> Result<Option<bool>, Signal> {
-        if self.started_factbox_field_read_only(st) {
+        // The cells read fields bound to the part's record.
+        let bound = matches!(
+            page_of(&self.engine(), st).controls[read].binding,
+            ir::Binding::Field(_)
+        );
+        if bound && self.started_factbox_read_only(st) {
             return Ok(Some(false));
         }
+        self.refuse_other_part_editable(st, bound)?;
         if let Some(b) = self.factbox_field_editable(st, read) {
             return Ok(Some(b));
         }
@@ -110,11 +116,17 @@ impl Session {
     }
 
     /// What the FactBoxes area says about `TestPart.Editable()` of part `st`: `Some(false)` on a measured FactBox part (the
-    /// last letter of every FactBox read of the cells).
-    pub(in crate::pages) fn factbox_part_editable(&mut self, st: &St) -> Option<bool> {
-        self.measured_factbox(st)?;
+    /// last letter of every FactBox read of the cells) and on a FactBox of the row a Create action started.
+    pub(in crate::pages) fn factbox_part_editable(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        if self.started_factbox_read_only(st) {
+            return Ok(Some(false));
+        }
+        self.refuse_other_part_editable(st, true)?;
+        if self.measured_factbox(st).is_none() {
+            return Ok(None);
+        }
         assume(Assumption::FactboxPartNotEditable);
-        Some(false)
+        Ok(Some(false))
     }
 
     /// The facts of part `st` when it is a FactBox part of a shape the cells have (see the module header), else `None`.

@@ -55,7 +55,7 @@ impl Session {
     pub(in crate::pages) fn test_page_editable(&mut self, st: &St) -> Result<bool, Signal> {
         self.refuse_unpinned_lookup_editable(st)?;
         // A part in the FactBoxes area (`factbox_part_editable`).
-        if let Some(b) = self.factbox_part_editable(st) {
+        if let Some(b) = self.factbox_part_editable(st)? {
             return Ok(b);
         }
         if self.page_editable(st) {

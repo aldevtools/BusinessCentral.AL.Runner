@@ -76,4 +76,20 @@ impl Session {
         }
         unsupported(CREATE_ONTO_REFUSAL)
     }
+
+    /// `Editable()` of `part` or of its field, on a part that no FactBox rule answers: on a page with `OtherPart`, a part that
+    /// is no list answers only on a row and for a field of its record (`bound`), as a content part
+    /// (corpus-pr3246:"RPM Create Part Editable"/CardsSet_Content); BC answers No without a row (CardsBlank_Content).
+    pub(super) fn refuse_other_part_editable(&self, part: &St, bound: bool) -> Result<(), Signal> {
+        let host = part.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)));
+        let Some((host, control)) = host else { return Ok(()) };
+        if host.borrow().other_part == OtherPart::None || self.is_list(part) {
+            return Ok(());
+        }
+        let content = !page_of(&self.engine(), &host).controls[control].factbox;
+        if bound && content && part.borrow().cursor == Cursor::Row {
+            return Ok(());
+        }
+        unsupported(CREATE_ONTO_REFUSAL)
+    }
 }

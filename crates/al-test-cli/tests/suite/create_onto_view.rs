@@ -280,6 +280,23 @@ page 61224 "COP With Card"
     }
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
 }
+page 61225 "COP Viewed Card"
+{
+    PageType = Document;
+    SourceTable = "COP Doc";
+    SourceTableView = order(descending);
+    RefreshOnActivate = true;
+    layout
+    {
+        area(Content) { field("No."; Rec."No.") { } field(Memo; Rec.Memo) { } }
+        area(FactBoxes)
+        {
+            part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); }
+            part(Rows; "COP Saving Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
+    }
+    trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
+}
 table 61211 "COP Doc"
 {
     fields
@@ -310,6 +327,7 @@ page 61212 "COP Host"
             action(Keyed) { RunObject = page "COP Keyed"; RunPageMode = Create; }
             action(Saved) { RunObject = page "COP Saved"; RunPageMode = Create; }
             action(WithCard) { RunObject = page "COP With Card"; RunPageMode = Create; }
+            action(ViewedCard) { RunObject = page "COP Viewed Card"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }
             action(Retyped) { RunObject = page "COP Retyped"; RunPageMode = Create; }
             action(Extended) { RunObject = page "COP Extended"; RunPageMode = Create; }
         }
@@ -658,6 +676,47 @@ fn every_call_after_a_write_into_a_card_part_runs_when_no_row_has_the_blank_key(
     }
 }
 
+const ROWS_OF_THE_CARD_PART: &str = "N.\"No.\" := 'H2'; N.Name := 'H'; N.Insert();";
+
+#[test]
+fn a_card_part_is_read_on_the_untouched_row_of_a_create_action_with_a_link() {
+    // The pages of corpus-pr3246:"RPM Create Part Card Write"/ReadWriteClose, with a view and a link.
+    for reads in [
+        "C.Info.Plain.AssertEquals('H');",
+        "if not C.Info.Plain.Visible() then Error('hidden'); C.Info.Plain.AssertEquals('H');",
+        "C.Rows.Saves.AssertEquals('H'); C.Info.Plain.AssertEquals('H');",
+        "C.\"No.\".SetValue('A1'); C.Info.Plain.AssertEquals('H');",
+    ] {
+        let (outcome, flagged) = plain_create("COP Viewed Card", "ViewedCard", ROWS_OF_THE_CARD_PART, reads);
+        assert!(
+            flagged && matches!(outcome, Outcome::Pass),
+            "{reads}: flagged {flagged}, {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn every_other_call_on_a_card_part_of_a_create_action_with_a_link_is_refused() {
+    // Such an open was refused before; only the reads above are measured (al-runner issue 13035).
+    for step in [
+        "C.Info.Plain.SetValue('N1');",
+        "C.Info.New();",
+        "if C.Info.First() then;",
+        "if C.Info.Last() then;",
+        "C.Info.Act.Invoke();",
+        "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.AssertEquals('H');",
+        "if C.Rows.Next() then; C.Info.Plain.AssertEquals('H');",
+        "C.Rows.Saves.SetValue('N1'); C.Info.Plain.AssertEquals('H');",
+    ] {
+        let (outcome, _) = plain_create("COP Viewed Card", "ViewedCard", ROWS_OF_THE_CARD_PART, step);
+        let why = format!("{outcome:?}");
+        assert!(
+            why.contains("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView"),
+            "{step}: {why}"
+        );
+    }
+}
+
 /// A host opened with OpenView is measured for a link onto a Document, not for a link onto a List
 /// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView).
 #[test]
@@ -729,6 +788,27 @@ fn a_field_of_a_factbox_part_with_the_started_values_is_not_editable() {
         assert!(
             flagged && matches!(outcome, Outcome::Pass),
             "{page} {part}: flagged {flagged}, {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn a_factbox_of_the_started_row_is_not_editable_whatever_was_typed_and_linked() {
+    // corpus-pr3246:"RPM Create Part Editable"/PlainSet_Key_Fact, PlainSet_Memo_Fact, PlainBlank_Fact, ListsSet_FactPart,
+    // CardsSet_Fact, CardsSet_Key_FactPart.
+    for (page, action, step, read) in [
+        ("COP Saved", "Saved", "C.\"No.\".SetValue('A1');", "Rows.Saves"),
+        ("COP Saved", "Saved", "C.Memo.SetValue('M1');", "Rows.Saves"),
+        ("COP Saved", "Saved", "", "Rows"),
+        ("COP Blank", "Unlinked", "", "Info.\"No.\""),
+        ("COP Viewed Card", "ViewedCard", "", "Info.Plain"),
+        ("COP Viewed Card", "ViewedCard", "C.\"No.\".SetValue('A1');", "Info"),
+    ] {
+        let step = format!("{step} if C.{read}.Editable() then Error('editable');");
+        let (outcome, flagged) = plain_create(page, action, ROWS_OF_THE_CARD_PART, &step);
+        assert!(
+            flagged && matches!(outcome, Outcome::Pass),
+            "{page} {step}: flagged {flagged}, {outcome:?}"
         );
     }
 }
