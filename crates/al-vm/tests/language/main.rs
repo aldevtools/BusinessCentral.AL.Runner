@@ -57,6 +57,7 @@ mod code_compare;
 mod codeunit_index;
 mod codeunit_run_variant_recordref;
 mod codeunit_subscribers_by_id;
+mod walked_code_by_id_event;
 mod codeunit_this_run;
 mod collections_old_value;
 mod continue_stmt;

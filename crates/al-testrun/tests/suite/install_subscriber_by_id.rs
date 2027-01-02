@@ -330,6 +330,7 @@ fn base_application_raise(name: &str, raiser: &str) -> (Vec<AppSource>, Vec<al_s
 codeunit 50270 "BI Base Pub"
 {
     procedure Raise() begin OnPing(); end;
+    procedure RaiseIf(Yes: Boolean) begin if Yes then OnPing(); end;
     [IntegrationEvent(false, false)]
     local procedure OnPing() begin end;
 }
@@ -360,6 +361,8 @@ codeunit 50274 "BI Ping Tests"
     Subtype = Test;
     [Test] procedure ReadsPing() var R: Record "BI Ping Row"; begin if not R.Get(9) then Error('no ping row'); end;
     [Test] procedure Unrelated() begin end;
+    [Test] procedure BranchNotTaken() var P: Codeunit "BI Base Pub"; begin P.RaiseIf(false); end;
+    [Test] procedure BranchTaken() var P: Codeunit "BI Base Pub"; begin P.RaiseIf(true); end;
     [Test] procedure RaisesPing() var P: Codeunit "BI Base Pub"; R: Record "BI Ping Row";
     begin
         P.Raise();
@@ -471,6 +474,31 @@ codeunit 50286 "BI Later Tests"
         matches!(later.outcome, Outcome::Pass),
         "rolled back: {:?}",
         later.outcome
+    );
+}
+
+/// Code that opens the company writes the table the bare-id subscriber touches. A test that can reach the raise but does not
+/// make it runs without an entry; one that makes it touches the table and is not run.
+#[test]
+fn a_company_open_write_refuses_a_test_only_when_it_raises_the_event() {
+    let login = r#"[EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure OnOpen() var R: Record "BI Ping Row"; begin R.Id := 1; if R.Insert() then; end;"#;
+    let result = |test: &str| {
+        let (apps, kinds, manifests) = base_application_raise("BI Login", login);
+        result_with(apps, kinds, &manifests, test)
+    };
+    let entry = Assumption::ByIdBaseApplicationCodeunit;
+    let not_taken = result("BranchNotTaken");
+    assert!(
+        matches!(not_taken.outcome, Outcome::Pass) && !not_taken.assumptions.contains(&entry),
+        "{:?}, {:?}",
+        not_taken.outcome,
+        not_taken.assumptions
+    );
+    let taken = result("BranchTaken").outcome;
+    assert!(
+        matches!(&taken, Outcome::NotRun(why) if why.contains("read or wrote table BI Ping Row while it ran")),
+        "{taken:?}"
     );
 }
 

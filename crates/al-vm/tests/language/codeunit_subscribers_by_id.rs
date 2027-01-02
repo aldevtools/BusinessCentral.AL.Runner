@@ -9,7 +9,7 @@ use al_testkit::text;
 /// (app id, publisher, dependency app, source); dependencies come first, the last app is the app under test and depends on all.
 type App<'a> = (&'a str, &'a str, bool, &'a str);
 
-fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value::Value, Signal> {
+pub(super) fn run(apps: &[App], (object, proc): (&str, &str)) -> Result<al_builtins::value::Value, Signal> {
     use al_sema::workspace::{AppKind, AppSource};
     let sources = apps
         .iter()
