@@ -6,10 +6,11 @@
 //! Measured by corpus-pr2898:"LT CTR Cue Typed Reads" for a stored row, a row of blank values and no row, on a Card, a CardPart, a
 //! ListPart, a List and a Document opened as a TestPage of their own and on a CardPart a Card shows, for each type in a wide cuegroup
 //! on a Card, and on a Card and a List for a filter no row matches and a new row. In a plain cuegroup of a Card the same for a page variable, an
-//! expression, a FlowField, a control of a page extension and one with a number format or HideValue (corpus-pr3315:"TP Cue Read Tests").
+//! expression, a FlowField, a control of a page extension and one with a number format or HideValue (corpus-pr3315:"TP Cue Read Tests"),
+//! with a stored row, a new one and none (corpus-pr3315:"TP Cue Read Tests"/OpenVariable_NoRow_Reads and the tests beside it).
 //! A page without a row answers alike after a call that only reads (corpus-pr3315:"TP Cue No Row Calls") and after any call on its part
-//! (corpus-pr3315:"TP Cue Host Card Tests", corpus-pr3315:"TP Cue Host List Tests"). All of it runs under the assumption
-//! `cuegroup-typed-reads`.
+//! (corpus-pr3315:"TP Cue Host Card Tests", corpus-pr3315:"TP Cue Host List Tests", corpus-pr3315:"TP Cue Host Document Tests"). All of
+//! it runs under the assumption `cuegroup-typed-reads`.
 //! In any other place the control keeps its own value.
 
 use super::auto_format_writer_cell::ControlRead;
@@ -98,6 +99,19 @@ impl Session {
     /// (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_AsDate_Numbers); `None` where the control's own value gives the answer, as an
     /// Integer's and an Option's does.
     pub(super) fn cue_typed_read(&self, st: &St, idx: usize, v: &Value, to: &RtType) -> Option<Result<Value, Signal>> {
+        if self.cue_without_row(st, idx) {
+            match self.cue_variable_without_row(st, idx, v) {
+                Ok(Some(held)) => {
+                    return Some(held_without_row_as(held, to).unwrap_or_else(|| Ok(Value::default_for(to))));
+                }
+                Ok(None) => {}
+                Err(e) => return Some(Err(e)),
+            }
+            // After a step no test measures the control's own value gives the answer.
+            if self.cue_no_row_by(st) == NoRowBy::Unmeasured {
+                return None;
+            }
+        }
         let number = match v {
             Value::Enum(_, 1) if *to == RtType::Date => 1,
             Value::Integer(_) | Value::Option(..) | Value::Enum(..) | Value::Decimal(_) => return None,
@@ -130,25 +144,22 @@ impl Session {
     /// OpenView found no row (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_NoRow_Value and the `_NoRow_` tests after it); on a Card
     /// and a List, when the test's one filter took the row the page showed, the same for a type a cue shows as 0 and an empty text
     /// for an Integer, a Decimal, an Option and an Enum (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_FilterWithoutMatch_Value and the
-    /// tests after it). `None` after any other step, on any other open, and for a control that shows no Normal field of the source
-    /// table, that a page extension adds or that has a number format of its own: it reads as one outside a cuegroup. The caller
-    /// marks the assumption where its answer is not that one.
-    pub(super) fn cue_held_without_row(&self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
-        if !self.shows_no_row(st, idx)
+    /// tests after it). In a plain cuegroup of a Card the same for each other source, number format and HideValue: a page variable holds
+    /// 0 there whatever its value `v` is (corpus-pr3315:"TP Cue Read Tests"/OpenVariable_NoRow_Reads). `None` after any other step and
+    /// on any other open. The caller marks the assumption where its answer is not the one of a control outside a cuegroup.
+    pub(super) fn cue_held_without_row(&self, st: &St, idx: usize, v: Option<&Value>) -> Result<Option<Value>, Signal> {
+        if !self.cue_without_row(st, idx)
             || !self.in_cue_group(st, idx)
             || self.emptied_list_shows_value(st, idx)
             || self.failed_step_reads_blank(st, idx)
         {
             return Ok(None);
         }
-        let Some(field) = self.control_field(st, idx) else {
+        let field = self.control_field(st, idx).map(|f| Value::default_for(&f.ty));
+        let Some(blank) = field.as_ref().or(v) else {
             return Ok(None);
         };
-        let blank = Value::default_for(&field.ty);
-        if !self.cue_typed_measured(st, idx, &blank)
-            || !self.cue_shows_own_normal_field(st, idx)
-            || self.cue_states_a_format(st, idx)
-        {
+        if !self.cue_typed_measured(st, idx, blank) {
             return Ok(None);
         }
         let number = matches!(
@@ -160,6 +171,33 @@ impl Session {
             NoRowBy::Filter if number => Some(Value::Text(Default::default())),
             _ => Some(Value::Integer(0)),
         })
+    }
+
+    /// Whether control `idx` stands on a page that shows no row, whatever the control shows.
+    fn cue_without_row(&self, st: &St, idx: usize) -> bool {
+        let s = st.borrow();
+        self.in_cue_group(st, idx) && s.cursor == Cursor::None && !s.gone_blank_shows_line
+    }
+
+    /// What control `idx` that shows a page variable or an expression, now `v`, holds on a page without a row, where a read of `v` in a
+    /// cue gives another answer: the cue shows a Text, a Boolean and a Date as 0 in both, and a number as 0 or an empty text.
+    fn cue_variable_without_row(&self, st: &St, idx: usize, v: &Value) -> Result<Option<Value>, Signal> {
+        let held = self.cue_held_without_row(st, idx, Some(v))?;
+        let differs = |held: &Value| match v {
+            Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => *n != 0 || matches!(held, Value::Text(_)),
+            _ => matches!(v, Value::Decimal(_)),
+        };
+        Ok(held.filter(differs).inspect(|_| assume(Assumption::CuegroupTypedReads)))
+    }
+
+    /// The Value of control `idx` that shows a page variable or an expression, now `v`, on a page without a row (`cue_variable_without_row`).
+    pub(super) fn cue_variable_value_without_row(
+        &self,
+        st: &St,
+        idx: usize,
+        v: &Value,
+    ) -> Result<Option<String>, Signal> {
+        Ok(self.cue_variable_without_row(st, idx, v)?.as_ref().map(held_text))
     }
 
     /// How the page of `st` came to show no row. A part counts when the page that shows it shows no row either, both since the open
@@ -183,7 +221,7 @@ impl Session {
 
     /// The Value control `idx` of a page without a row shows, where it is not the empty text.
     pub(super) fn cue_value_without_row(&self, st: &St, idx: usize) -> Result<Option<String>, Signal> {
-        let shown = self.cue_held_without_row(st, idx)?.as_ref().map(held_text);
+        let shown = self.cue_held_without_row(st, idx, None)?.as_ref().map(held_text);
         Ok(shown
             .filter(|s| !s.is_empty())
             .inspect(|_| assume(Assumption::CuegroupTypedReads)))
@@ -191,15 +229,15 @@ impl Session {
 
     /// The text `AssertEquals` compares with for control `idx` with the value `v`, where it is not the control's own.
     pub(super) fn cue_assert_text(&mut self, st: &St, idx: usize, v: &Value) -> Result<Option<String>, Signal> {
-        if let Some(held) = self.cue_held_without_row(st, idx)? {
+        if let Some(held) = self.cue_held_without_row(st, idx, Some(v))? {
             let shown = held_text(&held);
-            // The text of a control without a row is empty anyway.
-            if !shown.is_empty() {
+            // The text of a field's control without a row is empty anyway.
+            if !shown.is_empty() || !self.shows_no_row(st, idx) {
                 assume(Assumption::CuegroupTypedReads);
             }
             return Ok(Some(shown));
         }
-        if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        if self.cue_without_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             return Ok(None);
         }
         if !self.cue_typed_measured(st, idx, v) {
@@ -262,7 +300,7 @@ impl Session {
     /// (Card_AssertEquals_ConvertedValue). On any other type BC ends the test with an exception no AL code catches; an Integer
     /// raises an Evaluate error on some of them, which is not written here.
     pub(super) fn cue_expected_text(
-        &self,
+        &mut self,
         st: &St,
         idx: usize,
         v: &Value,
@@ -270,11 +308,17 @@ impl Session {
     ) -> Result<Option<String>, Signal> {
         match self.cue_control_type(st, idx, v, true) {
             Some(RtType::Text(_) | RtType::Code(_)) => Ok(None),
-            Some(RtType::Decimal) if !self.shows_no_row(st, idx) => Ok(None),
-            _ if self.shows_no_row(st, idx) => Err(super::control_as::uncatchable("AssertEquals")),
+            Some(RtType::Decimal) if !self.cue_without_row(st, idx) => Ok(None),
+            _ if self.cue_without_row(st, idx) => Err(super::control_as::uncatchable("AssertEquals")),
             Some(to @ (RtType::Integer | RtType::Option(_) | RtType::Enum(_))) => {
                 match ops::convert(expected.clone(), &to)? {
-                    Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) => Ok(Some(n.to_string())),
+                    Value::Integer(n) => {
+                        // Marks the assumption where the control's own number format writes another text.
+                        let card = self.in_plain_cue_of_a_card(st, idx);
+                        self.cue_integer_in_full(st, idx, n, card, ControlRead::AssertEquals)?;
+                        Ok(Some(n.to_string()))
+                    }
+                    Value::Option(n, _) | Value::Enum(_, n) => Ok(Some(n.to_string())),
                     other => unsupported(format!(
                         "AssertEquals of {} on a control in a cuegroup",
                         other.describe()

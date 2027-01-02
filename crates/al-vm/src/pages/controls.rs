@@ -1657,6 +1657,9 @@ impl Session {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;
+                if let Some(shown) = self.cue_variable_value_without_row(st, idx, &v)? {
+                    return Ok(Value::Text(shown.into()));
+                }
                 // A field control in a cuegroup (`cue_value.rs`).
                 if let Some(shown) = self.cue_value_shown(st, idx, &v)? {
                     return Ok(shown);

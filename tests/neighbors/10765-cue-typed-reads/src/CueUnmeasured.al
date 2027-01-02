@@ -1,5 +1,5 @@
-// Cues no probe test has: a page without a source table, a Worksheet, and on a page without a row a FlowField, a number format, an
-// extension's control and calls between the open and the read.
+// Cues no probe test has: a page without a source table, a Worksheet, and on a page without a row calls between the open and the read
+// and a page variable in a wide cuegroup.
 table 60100 "LT CUT Row"
 {
     fields
@@ -7,13 +7,6 @@ table 60100 "LT CUT Row"
         field(1; "No."; Code[20]) { }
         field(2; Plain; Integer) { }
         field(3; Name; Text[30]) { }
-        field(4; Lines; Integer)
-        {
-            FieldClass = FlowField;
-            CalcFormula = count("LT CUT Row");
-        }
-        field(5; Amount; Decimal) { }
-        field(6; Blank; Integer) { BlankZero = true; }
     }
     keys
     {
@@ -66,10 +59,7 @@ page 60101 "LT CUT Card"
             {
                 field(Plain; Rec.Plain) { }
                 field(Name; Rec.Name) { }
-                field(Lines; Rec.Lines) { }
-                field(BlankOnField; Rec.Blank) { }
-                field(BlankZeroCue; Rec.Plain) { BlankZero = true; }
-                field(Places; Rec.Amount) { DecimalPlaces = 2 : 2; }
+                field(Variable; Number) { }
             }
             cuegroup(WideCues)
             {
@@ -78,20 +68,18 @@ page 60101 "LT CUT Card"
                 field(HiddenName; Rec.Name) { HideValue = true; }
                 field(WideBlankZero; Rec.Plain) { BlankZero = true; }
                 field(WideExpression; Rec.Plain + 0) { }
+                field(WideVariable; Number) { }
             }
         }
     }
-}
 
-pageextension 60100 "LT CUT Card Ext" extends "LT CUT Card"
-{
-    layout
-    {
-        addlast(Cues)
-        {
-            field(ExtPlain; Rec.Plain) { ApplicationArea = All; }
-        }
-    }
+    trigger OnOpenPage()
+    begin
+        Number := 7;
+    end;
+
+    var
+        Number: Integer;
 }
 
 page 60102 "LT CUT Worksheet"
@@ -166,38 +154,6 @@ codeunit 60100 "LT CUT Tests"
     end;
 
     [Test]
-    procedure NoRow_FlowField()
-    var
-        Pg: TestPage "LT CUT Card";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('', Pg.Lines.Value(), 'flow field');
-    end;
-
-    [Test]
-    procedure NoRow_NumberFormats()
-    var
-        Pg: TestPage "LT CUT Card";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('', Pg.BlankOnField.Value(), 'on the field');
-        Assert.AreEqual('', Pg.BlankZeroCue.Value(), 'on the control');
-        Assert.AreEqual('', Pg.Places.Value(), 'decimal places');
-    end;
-
-    [Test]
-    procedure NoRow_ExtensionControl()
-    var
-        Pg: TestPage "LT CUT Card";
-    begin
-        Initialize(false);
-        Pg.OpenView();
-        Assert.AreEqual('', Pg.ExtPlain.Value(), 'extension');
-    end;
-
-    [Test]
     procedure NoRow_SecondFilter()
     var
         Pg: TestPage "LT CUT Card";
@@ -208,6 +164,19 @@ codeunit 60100 "LT CUT Tests"
         Pg.Filter.SetFilter("No.", 'Y');
         Assert.AreEqual('', Pg.Plain.Value(), 'integer');
         Assert.AreEqual('', Pg.Name.Value(), 'text');
+        Assert.AreEqual('7', Format(Pg.Variable.AsInteger(), 0, 9), 'variable');
+        Pg.Variable.AssertEquals('7');
+    end;
+
+    [Test]
+    procedure NoRow_WideVariable()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(false);
+        Pg.OpenView();
+        Assert.AreEqual('7', Format(Pg.WideVariable.AsInteger(), 0, 9), 'variable');
+        Pg.WideVariable.AssertEquals('7');
     end;
 
     [Test]
