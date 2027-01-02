@@ -208,12 +208,15 @@ const MEASURED_PAGE_PROPERTIES: [&str; 9] = [
     "AboutText",
 ];
 
-/// Whether the action has a `RunPageLink` with entries or `RunPageOnRec`: the action sources whose hosts (OpenView, a FlowFilter,
-/// `RefreshOnActivate`) and targets (`RefreshOnActivate`) are measured. None of these changes the result of the link alone
-/// (corpus PR 3173), of the link with a `RunPageView` or of `RunPageOnRec` (corpus PR 3176), nor with `RunPageMode = Edit` of the
-/// link alone (corpus-pr3192:"RPM Create Host Axes"/E_V_NoPos, E_F_NoPos, E_H_NoPos, E_T_NoPos, E_A_NoPos).
-fn reads_host_row(ro: &ir::RunObject) -> bool {
-    ro.on_rec || ro.link.as_ref().is_some_and(|link| !link.entries.is_empty())
+/// Whether a host the test opened with OpenView, a FlowFilter on the host and `RefreshOnActivate` are measured for the action:
+/// it has a `RunPageLink` with entries onto a target other than a List, or `RunPageOnRec`. None of
+/// these changes the result of the link alone (corpus PR 3173), of the link with a `RunPageView` or of `RunPageOnRec`
+/// (corpus PR 3176), nor with `RunPageMode = Edit` of the link alone
+/// (corpus-pr3192:"RPM Create Host Axes"/E_V_NoPos, E_F_NoPos, E_H_NoPos, E_T_NoPos, E_A_NoPos).
+fn host_axes_measured(engine: &Engine, target: usize, ro: &ir::RunObject) -> bool {
+    let linked = ro.link.as_ref().is_some_and(|link| !link.entries.is_empty());
+    let onto_list = engine.object_facts[target].page_type == Some(ir::PageType::List);
+    (linked && !onto_list) || ro.on_rec
 }
 
 /// Whether the action has a `RunPageLink` with entries and neither a `RunPageView` nor `RunPageOnRec`.
@@ -226,7 +229,7 @@ fn link_alone(ro: &ir::RunObject) -> bool {
 }
 
 /// Whether every page property the target or host `page` states is one of [`MEASURED_PAGE_PROPERTIES`], or `RefreshOnActivate`
-/// for an action of [`reads_host_row`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
+/// for an action of [`host_axes_measured`] (no effect there: corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_TargetRefreshOnActivate,
 /// _HostRefreshOnActivate), or search terms for a Create action of [`link_alone`] onto a Document `target` (they leave its log
 /// the same on host and target: corpus-pr3246:"RPM Create Search Terms"/Plain_Plain, Terms_Terms, ML_ML, Card_Order).
 fn stated_properties_measured(engine: &Engine, page: usize, target: usize, ro: &ir::RunObject) -> bool {
@@ -234,7 +237,7 @@ fn stated_properties_measured(engine: &Engine, page: usize, target: usize, ro: &
     let onto_document = engine.object_facts[target].page_type == Some(ir::PageType::Document);
     engine.program.objects[page].properties.iter().all(|(name, _)| {
         MEASURED_PAGE_PROPERTIES.iter().any(|p| name.eq_ignore_ascii_case(p))
-            || reads_host_row(ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
+            || host_axes_measured(engine, target, ro) && name.eq_ignore_ascii_case("RefreshOnActivate")
             || onto_document
                 && ro.mode == ir::RunMode::Create
                 && link_alone(ro)
@@ -319,9 +322,9 @@ impl Session {
         let (rec, host) = (rec.borrow(), host.borrow());
         let object = host.object as usize;
         let page_type = self.engine.object_facts[object].page_type.as_ref();
-        // Only a host the action reads gets here ([`reads_host_row`]):
         // corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView, _HostFlowFilter.
-        (host.test_open_edit() || host.test_open_view())
+        let axes = host_axes_measured(&self.engine, target, ro);
+        (host.test_open_edit() || axes && host.test_open_view())
             && !host.mode_switched_since_open
             && !host.lookup
             && page_type.is_none_or(|t| t.lower() == "card")
@@ -330,10 +333,9 @@ impl Session {
             && host.cursor == Cursor::Row
             && !host.draft
             && !rec.temporary
-            && rec
-                .filters
-                .iter()
-                .all(|f| self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter)
+            && rec.filters.iter().all(|f| {
+                axes && self.engine.field_facts[rec.table as usize][f.field].class == ir::FieldClass::FlowFilter
+            })
             && linked.all(|field| {
                 self.engine.field_facts[rec.table as usize][field].class == ir::FieldClass::Normal
                     && matches!(&rec.fields[field], Value::Code(code) if !code.is_empty())

@@ -129,6 +129,11 @@ impl Session {
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {
             if writes && self.links_text_key(host, control, child)? {
+                // Only a ListPart has cells for the edit such a write leaves pending. Another FactBox keeps the refusal
+                // of a line written under a blank link key.
+                if page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child) {
+                    return unsupported(super::draft::BLANK_LINK_PART_LINE);
+                }
                 child.borrow_mut().write_into_blank_link = true;
             }
             return self.insert_new_host_for_part(host, m, true, false);
@@ -175,10 +180,9 @@ impl Session {
     }
 
     /// Whether Close and a move leave the edit of a stored row of part `child` pending: such a FactBox that is a ListPart, the
-    /// only page type the cells have. On another page type the edit is saved as on any other part, except after a test write
-    /// while the host was not stored yet, where no other part has an answer to keep.
+    /// only page type the cells have. On another page type the edit is saved as on any other part.
     pub(super) fn keeps_edit(&self, child: &St) -> bool {
-        (self.is_list(child) || child.borrow().write_into_blank_link) && self.started_factbox(child)
+        self.is_list(child) && self.started_factbox(child)
     }
 
     /// Runs a validate trigger of a control of page `st`: its own OnValidate, or OnBeforeValidate or OnAfterValidate of a page
@@ -247,6 +251,18 @@ impl Session {
         })
     }
 
+    /// Whether the cells of `started_part_move` have part `child`: its link has one entry, its Rec is not temporary and the
+    /// test set no filter on it. Every other part moves as any other part.
+    fn part_move_measured(&self, child: &St) -> bool {
+        let host = child.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c)));
+        let Some((host, control)) = host else { return false };
+        let link = page_of(&self.engine(), &host).controls[control]
+            .part_link
+            .as_ref()
+            .map(|l| l.entries.len());
+        link == Some(1) && child.borrow().test_filters.is_empty() && !self.page_rec(child).borrow().temporary
+    }
+
     /// A move of part `st`, whose whole view the client holds, onto a row it holds; `want` is the key of a GoToKey. `None`: not
     /// such a part, or a move no cell has, which goes the way of any other part.
     ///
@@ -264,7 +280,10 @@ impl Session {
         how: PageMethod,
         want: Option<&[Value]>,
     ) -> Result<Option<bool>, Signal> {
-        let Some(part) = self.started_part(st).filter(|_| self.part_view_held(st)) else {
+        let Some(part) = self
+            .started_part(st)
+            .filter(|_| self.part_view_held(st) && self.part_move_measured(st))
+        else {
             return Ok(None);
         };
         let now = self.row_key(&self.page_rec(st))?;

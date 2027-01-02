@@ -224,13 +224,21 @@ page 61219 "COP Saving"
 {
     PageType = CardPart;
     SourceTable = "COP Row";
+    layout { area(Content) { field(Plain; Rec.Name) { } } }
+}
+page 61223 "COP Saving Rows"
+{
+    PageType = ListPart;
+    SourceTable = "COP Row";
     layout
     {
         area(Content)
         {
-            field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
-            field(Plain; Rec.Name) { }
-            field(Looks; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); end; }
+            repeater(R)
+            {
+                field(Saves; Rec.Name) { trigger OnValidate() begin CurrPage.SaveRecord(); end; }
+                field(Looks; Rec.Name) { trigger OnLookup(var Text: Text): Boolean begin CurrPage.SaveRecord(); end; }
+            }
         }
     }
 }
@@ -241,7 +249,11 @@ page 61220 "COP Saved"
     layout
     {
         area(Content) { field("No."; Rec."No.") { } field(Memo; Rec.Memo) { } }
-        area(FactBoxes) { part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); } }
+        area(FactBoxes)
+        {
+            part(Info; "COP Saving") { SubPageLink = "No." = field("Sell-to No."); }
+            part(Rows; "COP Saving Rows") { SubPageLink = "No." = field("Sell-to No."); }
+        }
     }
     trigger OnNewRecord(BelowxRec: Boolean) begin Rec."Sell-to No." := 'H2'; end;
 }
@@ -515,7 +527,11 @@ fn a_retyped_value_on_a_caught_create_document_saves_before_the_action() {
     // Neighbor cells `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`: BC runs no OnModifyRecord and no
     // OnAfterGetCurrRecord between the value the stored row already holds and the action.
     // Validation code on the control and a field a part links are not measured: they keep the OnAfterGetCurrRecord.
-    for (field, trace) in [("Memo", "again;act;"), ("Coded", "again;cur;act;"), ("Sell", "again;cur;")] {
+    for (field, trace) in [
+        ("Memo", "again;act;"),
+        ("Coded", "again;cur;act;"),
+        ("Sell", "again;cur;"),
+    ] {
         let typed = format!("C.{field}.SetValue('S1'); C.Act.Invoke();");
         let step = format!("{typed} L.Add('again'); {typed} if StrPos(L.Get(), '{trace}') = 0 then Error(L.Get());");
         let (outcome, _) = plain_create("COP Retyped", "Retyped", "", &step);
@@ -555,7 +571,12 @@ fn close_stores_the_edit_of_a_card_part_in_the_factboxes_of_a_stored_create_host
 #[test]
 fn last_after_a_typed_value_on_a_create_host_over_rows_of_the_blank_key_is_refused() {
     let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert(); D.\"No.\" := 'D1'; D.Insert();";
-    let (outcome, _) = plain_create("COP Content", "Both", rows, "C.\"No.\".SetValue('A1'); if C.Last() then;");
+    let (outcome, _) = plain_create(
+        "COP Content",
+        "Both",
+        rows,
+        "C.\"No.\".SetValue('A1'); if C.Last() then;",
+    );
     let why = format!("{outcome:?}");
     assert!(why.contains("whose part shows rows of the blank key"), "{why}");
 }
@@ -574,17 +595,86 @@ fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
     // The part's OnValidate save is measured (corpus-pr3214:"RPM Create Part Typed Later"/C_Save_CL); a save from its
     // lookup is not, and the write it follows was refused before this rule, so the test keeps that answer.
     let row = "N.\"No.\" := 'H2'; N.Insert();";
-    let (saved, flagged) = plain_create("COP Saved", "Saved", row, "C.Info.Saves.SetValue('N1'); C.Close();");
+    let (saved, flagged) = plain_create("COP Saved", "Saved", row, "C.Rows.Saves.SetValue('N1'); C.Close();");
     assert!(
         flagged && matches!(saved, Outcome::Pass),
         "flagged {flagged}, {saved:?}"
     );
-    let step = "C.Info.Saves.SetValue('N1'); C.Info.Looks.SetValue('N2'); C.Info.Looks.Lookup();";
+    let step = "C.Rows.Saves.SetValue('N1'); C.Rows.Looks.SetValue('N2'); C.Rows.Looks.Lookup();";
     let (looked, _) = plain_create("COP Saved", "Saved", row, step);
     let why = format!("{looked:?}");
     assert!(
         why.contains("a part line inserted while its host is a new record"),
         "{why}"
+    );
+}
+
+#[test]
+fn a_write_into_a_card_part_in_the_factboxes_under_a_blank_link_key_is_refused() {
+    // The cells that keep such a write (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM) have a ListPart.
+    let row = "N.\"No.\" := 'H2'; N.Insert();";
+    let (outcome, _) = plain_create("COP Saved", "Saved", row, "C.Info.Plain.SetValue('N1');");
+    let why = format!("{outcome:?}");
+    assert!(
+        why.contains("a part line inserted while its host is a new record"),
+        "{why}"
+    );
+}
+
+/// A host opened with OpenView is measured for a link onto a Document (corpus-pr3173:"LT CDD Tests"/
+/// RunPageModeCreate_Document_HostOpenView), not for a link onto a List.
+#[test]
+fn a_host_opened_for_view_is_refused_for_a_link_onto_a_list() {
+    let run = |page_type: &str| {
+        let src = format!(
+            r#"
+table 61230 "COA Doc"
+{{
+    fields {{ field(1; "No."; Code[10]) {{ }} field(2; "Sell-to No."; Code[10]) {{ }} }}
+    keys {{ key(PK; "No.") {{ }} }}
+}}
+page 61230 "COA Host"
+{{
+    PageType = Card;
+    SourceTable = "COA Doc";
+    layout {{ area(Content) {{ field("No."; Rec."No.") {{ }} }} }}
+    actions
+    {{
+        area(Processing)
+        {{
+            action(Linked) {{ RunObject = page "COA Target"; RunPageLink = "Sell-to No." = field("No."); RunPageMode = Create; }}
+        }}
+    }}
+}}
+page 61231 "COA Target"
+{{
+    PageType = {page_type};
+    SourceTable = "COA Doc";
+    SourceTableView = order(descending);
+    layout {{ area(Content) {{ field("No."; Rec."No.") {{ }} }} }}
+}}
+codeunit 61230 T
+{{
+    Subtype = Test;
+    [Test] procedure P()
+    var H: TestPage "COA Host"; C: TestPage "COA Target"; D: Record "COA Doc";
+    begin
+        D."No." := 'A';
+        D.Insert();
+        H.OpenView();
+        C.Trap();
+        H.Linked.Invoke();
+    end;
+}}"#
+        );
+        al_testkit::outcomes_in(&src, "T").pop().expect("one test").1
+    };
+    let served = run("Document");
+    assert!(matches!(served, Outcome::Pass), "{served:?}");
+    let refused = run("List");
+    assert!(
+        matches!(&refused, Outcome::NotRun(why) if why.contains("(not pinned)")),
+        "{refused:?}"
     );
 }
 
