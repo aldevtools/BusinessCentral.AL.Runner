@@ -10,3 +10,4 @@ firstrow: part extensions	cells	none
 firstrow: refill	cells	control OnValidate
 firstrow: refilled rows	rule	1|4|20
 walk: rows above held	rule	0|20|21|240
+firstrow: part table at a refill from the first row	cells	emptied

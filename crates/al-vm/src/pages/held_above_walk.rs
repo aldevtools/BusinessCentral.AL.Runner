@@ -42,16 +42,23 @@ impl Session {
         route && page.extensions.is_empty() && page.ext_triggers.is_empty()
     }
 
-    /// `cell_route_part`, with the close code of the tree in a measured shape: none, or the own close triggers of the host or
-    /// of the part (corpus PR 3228 `HostTriggers_*`, `PartTrigger_*`).
+    /// `cell_route_part`, with the close code of the tree in a measured shape: none, over the rows of the open read or of a host
+    /// control's refill (corpus PR 3228 `Close_Long_*_Previous21_*` and `_Previous39_*`, `Walk_*`); or, over a refill's rows
+    /// only, the own close triggers of the host or of the part (`HostTriggers_*`, `PartTrigger_*`).
     pub(super) fn measured_walk_part(&mut self, st: &St) -> bool {
-        self.cell_route_part(st) && self.close_code_shape(st, true).is_some()
+        self.cell_route_part(st)
+            && match self.close_code_shape(st, true) {
+                Some(CloseCode::None) => true,
+                Some(CloseCode::Measured) => st.borrow().refilled_by_validate,
+                None => false,
+            }
     }
 
     /// Previous on the top row a part holds, with a load of rows above it read into `new_rows`: the part holds them above the
     /// rows it held, answers true and stands on the row just above the one it stood on (corpus-pr2926:"PAG RFW Moves Tests"
     /// /Plain_RunModal_UpdateOnly_WalkPastTopRow `P1:81 P1:80 P1:79 ... P1:61` over `N(-1)=-1:79;R79;...;N(-1)=-1:60;R60;`, then
-    /// Next `Yes|62` reads nothing; corpus PR 3228 `Walk_*_OneWindow_*`, `HostTriggers_*_OneWindow_*` without a refill).
+    /// Next `Yes|62` reads nothing; corpus PR 3228 `Walk_*_OneWindow_*`, `HostTriggers_*_OneWindow_*`; the open read's rows,
+    /// `Close_Long_*_Previous21_*` `79{-79..60;}`).
     pub(super) fn move_into_the_window_above(
         &mut self,
         st: &St,
@@ -242,14 +249,19 @@ impl Session {
     }
 
     /// Whether `part`, on a route of the cells and not refilled yet, stands on the first row it holds, with no row of the view
-    /// read above it, and OnAfterGetRecord ran for that row last: its refill then reads no row before OnFindRecord (corpus PR
-    /// 3228 `ShortRefill_*_FromFirstRow_*` `U(V/200):1;F(=>)=Y:1;R1;`).
+    /// read above it, OnAfterGetRecord ran for that row last, and the refilling call left its table empty (the cells' new length
+    /// deletes the rows): its refill then reads no row before OnFindRecord (corpus PR 3228 `ShortRefill_*_FromFirstRow_*`
+    /// `U(V/200):1;F(=>)=Y:1;R1;`).
     pub(super) fn part_read_its_first_row_last(&mut self, part: &St) -> Result<bool, Signal> {
         if !self.cell_route_part(part) || !(self.declares(part, "onfindrecord") && self.declares(part, "onnextrecord"))
         {
             return Ok(false);
         }
-        let key = self.row_key(&self.page_rec(part))?;
+        let rec = self.page_rec(part);
+        if self.stored_rows_passing(&rec, Vec::new())? != 0 {
+            return Ok(false);
+        }
+        let key = self.row_key(&rec)?;
         let s = part.borrow();
         let first = !s.refilled_by_validate
             && s.window.from_start
