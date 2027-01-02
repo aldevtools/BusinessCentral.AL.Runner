@@ -166,14 +166,13 @@ impl Session {
         let page = page_of(&engine, st);
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let field = page.controls[idx].field;
         st.borrow_mut().retyped_on_created_row = false;
-        let Some(pos) = field else { return Ok(()) };
+        let ir::Binding::Field(pos) = page.controls[idx].binding else {
+            return Ok(());
+        };
         let value = rec.borrow().fields[pos].clone();
-        let linked = page.controls.iter().filter_map(|c| c.part_link.as_ref()).any(|link| {
-            let mut entries = link.entries.iter();
-            entries.any(|e| e.host_field() == Some(pos))
-        });
+        let links = page.controls.iter().filter_map(|c| c.part_link.as_ref());
+        let linked = links.flat_map(|l| &l.entries).any(|e| e.host_field() == Some(pos));
         let plain = !linked
             && matches!(table.fields[pos].ty, al_builtins::value::RtType::Code(_))
             && !table.keys[0].contains(&pos)
@@ -181,7 +180,10 @@ impl Session {
             && self.validation_code(&table, pos)? == (false, false, false);
         let mut s = st.borrow_mut();
         let before = s.typed_on_created_row.iter().position(|(f, _)| *f == pos);
-        let same = before.is_some_and(|i| Self::same_values(&[s.typed_on_created_row[i].1.clone()], &[value.clone()]));
+        let same = before.is_some_and(|i| {
+            let typed = std::slice::from_ref(&s.typed_on_created_row[i].1);
+            Self::same_values(typed, std::slice::from_ref(&value))
+        });
         s.retyped_on_created_row = alone && plain && same;
         match before {
             Some(i) => s.typed_on_created_row[i].1 = value,
