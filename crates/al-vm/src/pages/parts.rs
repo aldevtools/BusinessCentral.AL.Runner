@@ -600,6 +600,12 @@ impl Session {
                         (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
                             && self.kept_view_at_host_move(st, *i, child)?
                     };
+                    if matches!(
+                        how,
+                        Sync::Stayed | Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows
+                    ) {
+                        self.refuse_early_read_of_stored_row(st, *i, child, how == Sync::Stayed)?;
+                    }
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
@@ -611,6 +617,9 @@ impl Session {
                     // corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter_Blank, the provider-linked part too); with every such value set it does not (corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter `EP.c 1` once, corpus:"LT Y37 LF Tests"/LT_C311_Provider_LineFilterOnDocument).
                     let blank_field_filter = how == Sync::Stayed && self.field_filter_link_blank(st, *i)?;
                     if how == Sync::Stayed && child.borrow().open && document_host && !blank_field_filter {
+                        continue;
+                    }
+                    if how == Sync::Stayed && Self::failed_part_stays(st, *i) {
                         continue;
                     }
                     if how == Sync::Stayed && child.borrow().open && self.filtered_find_list_without_row_triggers(child)
@@ -1232,10 +1241,8 @@ impl Session {
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
-        if child.borrow().link_validate_failed {
-            return unsupported(
-                "a part read again after its link value failed its validation as the host opened (not pinned)",
-            );
+        if !self.part_open_running && Self::reads_after_failed_link(host, control) {
+            return self.read_part_after_failed_link(host, control, child);
         }
         // What was typed into the row the part stands on is saved before it moves on.
         self.save_row(child)?;

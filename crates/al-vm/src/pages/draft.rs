@@ -784,7 +784,12 @@ impl Session {
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {
-        self.save_row_outcome(st).map(|_| ())
+        if let Some(e) = Self::take_kept_save_error(st) {
+            return Err(Signal::Error(e));
+        }
+        let stored = self.write_mark();
+        let saved = self.save_row_outcome(st).map(|_| ());
+        self.failed_save_beside_failed_link(st, saved, stored)
     }
 
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.

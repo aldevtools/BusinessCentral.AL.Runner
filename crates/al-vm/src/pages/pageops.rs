@@ -445,12 +445,12 @@ impl Session {
         if let Some(v) = self.answer_after_swallowed_part_save(st, name, None, args)? {
             return Ok(v);
         }
+        if let Some(answer) = self.call_beside_failed_link(st, method.recv(), name)? {
+            return Ok(answer);
+        }
         // The page's own calls (`CurrPage.Update`) come through here too and are not the client's.
         if method.recv() != PageRecv::Page && !matches!(name, PageMethod::First | PageMethod::Next) {
             st.borrow_mut().client_arrival.step = super::state::client_arrival::Step::Other;
-        }
-        if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            return super::open::part_call_after_link_validate_failed(name);
         }
         let read_outside_view = method.recv() != PageRecv::Page && self.reads_row_outside_view(st, name)?;
         if (name != PageMethod::Close || st.borrow().unpinned_close) && !read_outside_view {
@@ -1391,6 +1391,7 @@ impl Session {
                 if method != PageOp::PageSaveRecord && self.hidden_part_update_does_nothing(st)? {
                     return Ok(Value::Null);
                 }
+                Self::refuse_save_beside_failed_link(st, method == PageOp::PageSaveRecord)?;
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);

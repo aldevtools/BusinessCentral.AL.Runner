@@ -1,4 +1,5 @@
-//! When a row that the first call on a part stored needs its assumption (`store_pending_at_first_part_call`).
+//! When a row that the first call on a part stored needs its assumption (`store_pending_at_first_part_call`; beside a
+//! failed link value `open/failed_link.rs`).
 //!
 //! The runner stored that edit later before: at the next write or action on a part, or at Close. The stored row is the same, so
 //! only what looks at the database in between can tell the two apart. The save itself needs the assumption when it ran AL code,
@@ -61,6 +62,11 @@ impl Session {
             assume(assumption);
             return Ok(());
         }
+        self.note_early_stored(row, assumption, opened)
+    }
+
+    /// Leaves the note on the row of `row`, which a call on a part stored; `opened`: that save opened the write transaction.
+    pub(super) fn note_early_stored(&mut self, row: &St, assumption: Assumption, opened: bool) -> Result<(), Signal> {
         let rec = self.page_rec(row);
         let table = self.table(&rec)?;
         let key = table.primary_key(&rec.borrow().fields);

@@ -78,7 +78,7 @@ impl Session {
             self.note_link_read(child)?;
             return Ok(false);
         }
-        let same = self.same_link_filters(child, link, fresh, fields)?;
+        let same = self.same_link_filters(child, link, fresh, fields, false)?;
         let keeps = asked.is_some() && same && (child.borrow().cursor == Cursor::Row || asked == Some(true));
         // Read here for another host row at a link that stayed: BC may not have read it, so a gate that counts its triggers must know
         // (`no_source_part_row_triggers.rs`).
@@ -102,13 +102,15 @@ impl Session {
         Ok(keeps)
     }
 
-    /// Whether the link filters `child` has are `fresh`, on the link's `fields`.
-    fn same_link_filters(
+    /// Whether the link filters `child` has are `fresh`, on the link's `fields`. A constant of the link counts as another value
+    /// unless `constants`.
+    pub(super) fn same_link_filters(
         &mut self,
         child: &St,
         link: &ir::PartLink,
         fresh: &[FieldFilter],
         fields: &[usize],
+        constants: bool,
     ) -> Result<bool, Signal> {
         let rec = self.page_rec(child);
         // A `field()` entry into a FlowFilter carries the host's filter, in any form: compared as a filter.
@@ -133,6 +135,9 @@ impl Session {
                         (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
                             Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
                                 && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        (FilterExpr::Eq(x), FilterExpr::Eq(y)) if constants => {
+                            Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
                         }
                         // Both name no row: the Provider still passes none.
                         (FilterExpr::Or(x), FilterExpr::Or(y)) if x.is_empty() && y.is_empty() => true,
@@ -159,7 +164,7 @@ impl Session {
             return Ok(false);
         };
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        Ok(self.same_link_filters(child, link, &fresh, &fields)?
+        Ok(self.same_link_filters(child, link, &fresh, &fields, false)?
             && !self.goto_record_link_shape(host, control, child)?)
     }
 
