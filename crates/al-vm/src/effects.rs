@@ -224,7 +224,9 @@ impl Walked {
 
 impl Engine {
     /// What a run of routine `routine` of object `object` on a transient instance (the empty record of a page open) can
-    /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine.
+    /// leave behind that AL code may read later; `None` when it leaves nothing. Worked out once per routine. Neither this walk
+    /// nor one below knows the subscribers served during a test method only: what it lets through runs in
+    /// [`crate::Session::run_walked_code`].
     pub(crate) fn lasting_effect(&self, object: usize, routine: usize) -> Option<Effect> {
         self.walked(object, routine, false).effect
     }
@@ -252,12 +254,8 @@ impl Engine {
     }
 
     fn walked(&self, object: usize, routine: usize, reads_collections: bool) -> Walked {
-        if let Some(known) =
-            self.lasting_effects
-                .lock()
-                .expect("lasting effects lock")
-                .get(&(object, routine, reads_collections))
-        {
+        let key = (object, routine, reads_collections);
+        if let Some(known) = self.lasting_effects.lock().expect("lasting effects lock").get(&key) {
             return known.clone();
         }
         let mut w = Walk {
@@ -284,7 +282,7 @@ impl Engine {
         self.lasting_effects
             .lock()
             .expect("lasting effects lock")
-            .insert((object, routine, reads_collections), found.clone());
+            .insert(key, found.clone());
         found
     }
 }

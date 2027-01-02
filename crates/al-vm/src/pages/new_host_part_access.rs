@@ -557,6 +557,7 @@ impl Session {
                 unlinked: true,
                 card_part: visible_of_part && card && !only_plain,
                 view_filter: view,
+                source_view_filter: false,
                 sibling_parts: siblings,
                 user_filter: false,
                 host_temporary: false,

@@ -253,121 +253,6 @@ impl<'a> Lowerer<'a> {
         )
     }
 
-    /// Whether a Label or TextConst variable `node` going into a Variant at `site` makes the Variant hold a TextConstant
-    /// (`Variant.FromTextConstant#1`): it answers IsTextConstant and no other Is... test; what every other reader gets is
-    /// `al_builtins::conv::text_constant::read`. Pinned, for the forms `shared::plain_text_constant` names:
-    /// - assigned to a local Variant: a local Label (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
-    ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global Label (corpus:"LT VaM Is Matrix"/Simple_Kinds), a local TextConst (corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant,
-    ///   corpus:"Test Ternary Contracts"/QW_Ternary_LabelIntoVariant), a global TextConst (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests; corpus:"LT VaM Is Matrix"/Simple_Kinds);
-    /// - a global TextConst handed to a by-value Variant parameter of a `local procedure` of the same object with no
-    ///   attribute, called bare (corpus:"LT VaT TextConst"/VariantArg, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests).
-    ///
-    /// Each pinned site is in a `[Test]` procedure of a codeunit with `Subtype = Test` (`in_text_constant_routine`).
-    /// - a global empty Label or TextConst of the forms `shared::empty_text_constant` names, assigned to a local Variant
-    ///   (text/verbatim-literals/VerbatimLiteralDeclarations.al:109, :144).
-    ///
-    /// Any other TextConst into a Variant is refused. Any other Label keeps the runtime's earlier answer, a Text.
-    /// `Some(true)` for a TextConst, `Some(false)` for a Label that goes in as a TextConstant.
-    pub(crate) fn text_constant_into_variant(
-        &self,
-        target: &Ty,
-        node: &SyntaxNode,
-        site: TextConstantSite,
-    ) -> L<Option<bool>> {
-        if !matches!(target, Ty::Variant) {
-            return Ok(None);
-        }
-        // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
-        self.multi_extends_into_variant(target, node)?;
-        let (global, textconst, plain, empty) = match self.res(node) {
-            Some(Res::Local(n)) => (
-                false,
-                self.local_textconsts.contains(n),
-                self.local_plain_text_constants.contains(n),
-                false,
-            ),
-            Some(Res::Global(n)) => (
-                true,
-                self.global_textconsts.contains(n),
-                self.global_plain_text_constants.contains(n),
-                self.global_empty_text_constants.contains(n),
-            ),
-            _ => return Ok(None),
-        };
-        let pinned = self.in_text_constant_routine()
-            && match site {
-                TextConstantSite::AssignToLocalVariant => plain,
-                TextConstantSite::ArgumentOfSameObjectProcedure => plain && textconst && global,
-                TextConstantSite::Other => false,
-            };
-        if pinned {
-            return Ok(Some(textconst));
-        }
-        // An empty Label or TextConst (`shared::empty_text_constant`): a global assigned to a local Variant in a test routine
-        // (VerbatimLiteralDeclarations.al:109, :144).
-        if empty && site == TextConstantSite::AssignToLocalVariant && self.in_text_constant_routine() {
-            return Ok(Some(textconst));
-        }
-        if textconst {
-            return Err("a TextConst in a Variant at a place or of a form the corpus does not pin".into());
-        }
-        Ok(None)
-    }
-
-    /// The routine being lowered is a procedure whose only attribute is `[Test]`, of a codeunit with `Subtype = Test`:
-    /// the routines of every site `text_constant_into_variant` names (corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests;
-    /// corpus:"Test Ternary Contracts"; corpus:"LT VaM Is Matrix").
-    fn in_text_constant_routine(&self) -> bool {
-        let obj = &self.ws.objects[self.oi];
-        let test_codeunit = obj.kind == ObjKind::Codeunit
-            && self
-                .ws
-                .object_ast(self.oi)
-                .properties()
-                .any(|p| p.name().eq_ignore_ascii_case("Subtype") && p.value_text().eq_ignore_ascii_case("Test"));
-        let test_procedure = self.routine_nodes.get(self.oi).get(self.routine_idx).is_some_and(|r| {
-            let attrs: Vec<_> = r.attributes().map(|a| a.name()).collect();
-            r.syntax().kind() == SyntaxKind::Procedure && attrs.len() == 1 && attrs[0].eq_ignore_ascii_case("Test")
-        });
-        test_codeunit && test_procedure
-    }
-
-    /// `target := source` (`kids`) with `value` the lowered source: the TextConstant a Variant then holds
-    /// (`text_constant_into_variant`), or `None` for every other assignment.
-    pub(crate) fn text_constant_assigned(
-        &self,
-        op: Option<SyntaxKind>,
-        kids: &[SyntaxNode],
-        target: &Ty,
-        value: &ir::Expr,
-    ) -> L<Option<ir::Expr>> {
-        let site = if op == Some(SyntaxKind::Assign)
-            && kids[0].kind() == SyntaxKind::NameRef
-            && matches!(self.res(&kids[0]), Some(Res::Local(n)) if self.local_variant_vars.contains(n))
-        {
-            TextConstantSite::AssignToLocalVariant
-        } else {
-            TextConstantSite::Other
-        };
-        match self.text_constant_into_variant(target, &kids[1], site)? {
-            Some(textconst) => Ok(Some(self.text_constant(value.clone(), textconst)?)),
-            None => Ok(None),
-        }
-    }
-
-    /// `value`, the text of a Label or TextConst (`textconst`), as the TextConstant a Variant holds.
-    pub(crate) fn text_constant(&self, value: ir::Expr, textconst: bool) -> L<ir::Expr> {
-        Ok(ir::Expr::Builtin {
-            id: super::call::builtin_id("Variant.FromTextConstant#1")?,
-            receiver: None,
-            args: vec![
-                ir::Arg::Value(value),
-                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(textconst))),
-            ],
-            ret_used: true,
-        })
-    }
-
     /// `value` (of type `src`) converted for a slot of type `target`. An interface slot takes a
     /// codeunit that implements it (corpus:"Test Codeunit Interface"/Interface_Assign_DoubleImpl_ComputesDouble) or an enum
     /// that implements it (corpus:"EDI Default Impl Tests"/EnumInterface_ValueWithoutOwnImplementation_UsesDefaultImplementation); everything else
@@ -949,7 +834,7 @@ impl<'a> Lowerer<'a> {
                 out.push(arg);
             } else {
                 let mut value = self.expr_into(&p.ty, a)?;
-                self.refuse_variant_argument(&p.ty, a, TextConstantSite::Other)?;
+                self.refuse_variant_argument(&p.ty, a, super::held_text::TextConstantSite::Other)?;
                 if matches!(self.ty_ref(a), Ty::Variant) {
                     value = self.variant_into_measured(&p.ty, value, 0)?;
                 }
@@ -1008,15 +893,4 @@ pub(super) fn checked_store(value: ir::Expr) -> ir::Expr {
 /// Whether `e` is a call of the builtin `id`.
 pub(super) fn is_builtin(e: &ir::Expr, id: &str) -> bool {
     matches!(e, ir::Expr::Builtin { id: b, .. } if super::call::builtin_id(id).is_ok_and(|i| i == *b))
-}
-
-/// Where a Label or TextConst goes into a Variant (`Lowerer::text_constant_into_variant`).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TextConstantSite {
-    /// `V := X` with `V` a local Variant variable.
-    AssignToLocalVariant,
-    /// A by-value Variant parameter of a `local procedure` of the same object with no attribute, called bare.
-    ArgumentOfSameObjectProcedure,
-    /// Anywhere else: an exit value, an interface or another object's procedure, a global or a field.
-    Other,
 }

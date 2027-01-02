@@ -91,7 +91,7 @@ pub fn check(path: &str, file: &Removals, now: &Now, kept: &BTreeSet<String>) ->
         .map(|id| {
             format!(
                 "assumption `{id}` is listed in {path} as a pending removal but is not one any more: delete its rows \
-                 (`--update-awaiting-pending`)"
+                 by hand (until the next corpus bump)"
             )
         })
         .collect()

@@ -2,8 +2,10 @@ use super::format_field_codes::{
     FIELD_FORMAT_STRINGS, FieldKind, Route, covered_field_template, error_of_the_variable_only,
     fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
+use super::format_field_places::{field_over_plain, field_text_in_length};
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
+use crate::format::region_set;
 use crate::formatstr::sign_standard::sign_before_standard;
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
@@ -84,14 +86,14 @@ pub(super) fn format_option_column(
 /// lowering appends them as a fourth argument `min:max`). The standard formats 0 and 1 and the XML format 9 show those places; 0 groups
 /// thousands (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, `1,234.500` and, for 1 and 9,
 /// `1234.500`; corpus:"LT P119 Table Tests"/P119_DecimalPlaces `1.500`).
-pub(super) fn format_decimal_field(
+pub(super) fn decimal_field_by_places(
     ctx: &mut dyn Ctx,
     r: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
     let len = int_arg(args, 1).unwrap_or(0) as i32;
     let places = match args.get(3) {
-        Some(Value::Text(t)) => crate::pagefmt::parse_decimal_places(t),
+        Some(Value::Text(t)) => crate::pagefmt::parse_format_places(t),
         _ => None,
     };
     let kind = FieldKind::of_mode(int_arg(args, 4).unwrap_or(0));
@@ -117,7 +119,7 @@ pub(super) fn format_decimal_field(
             &args[0],
             places,
         ) {
-            (Route::Number2, ..) => 2,
+            (Route::Number2, ..) if len == 0 => 2,
             (Route::Field { unpadded }, Value::Decimal(d), Some(places)) => {
                 return format_field_string(ctx, *d, len, t, places, kind, unpadded);
             }
@@ -130,7 +132,7 @@ pub(super) fn format_decimal_field(
                 assume(Assumption::DecimalFieldFormatString);
                 return plain(ctx, r, args);
             }
-            (Route::Field { .. } | Route::Refused, ..) => return Err(unpinned_field_string(t)),
+            (Route::Field { .. } | Route::Number2 | Route::Refused, ..) => return Err(unpinned_field_string(t)),
         },
         _ if kind == FieldKind::UnitAmount || (gated && !from28) => return plain(ctx, r, args),
         _ => int_arg(args, 2).unwrap_or(0) as i32,
@@ -140,25 +142,34 @@ pub(super) fn format_decimal_field(
         // 663-723: 1234.5678, -0.005), and for format 0 on any value (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord
         // `Amt1NoExpr`: 70, 0, 1234.5 give `70.00`, `0.00`, `1,234.50` from BC 28).
         if gated && (std == 1 || (std != 0 && d.normalize().scale() < 2)) {
-            return Err(Signal::unsupported(format!(
-                "Format of an amount field (AutoFormatType 1 without AutoFormatExpression) of {d} in format {std} (not pinned)"
-            )));
+            if region_set(ctx) {
+                return unsupported(format!(
+                    "Format of an amount field (AutoFormatType 1 without AutoFormatExpression) of {d} in format {std} (not pinned)"
+                ));
+            }
+            assume(Assumption::DecimalFieldPlacesSource);
         }
         let mut text = crate::pagefmt::decimal_text(d, places);
         // A negative value that rounds to zero keeps its minus: -0.005 with `<Precision,1:1>` is `-0.0` in formats 0, 2 and 9
-        // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `b default`, `b S2`, `b number 2`, `b number 9`); format 1 is not pinned.
+        // (corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs, `b default`, `b S2`, `b number 2`, `b number 9`), and in format 1.
         if d.is_sign_negative() && !d.is_zero() && !text.starts_with('-') {
             if std == 1 {
-                return Err(Signal::unsupported(format!(
-                    "Format 1 of a Decimal field with places of {d}, a negative value that rounds to zero (not pinned)"
-                )));
+                if region_set(ctx) {
+                    return unsupported(format!(
+                        "Format 1 of a Decimal field with places of {d}, a negative value that rounds to zero (not pinned)"
+                    ));
+                }
+                assume(Assumption::DecimalFieldPlacesSource);
             }
             text.insert(0, '-');
         }
         if std != 0 {
             text.retain(|c| c != ',');
         }
-        return unmeasured_length("a Decimal field with places", text, len);
+        if region_set(ctx) {
+            return unmeasured_length("a Decimal field with places", text, len);
+        }
+        return field_text_in_length(text, len, std);
     }
     plain(ctx, r, args)
 }
@@ -327,6 +338,39 @@ pub(super) fn format_auto_format_field(
         ));
     };
     let record = args.get(3).cloned().unwrap_or(Value::Null);
+    // 1: DecimalPlaces beside a constant currency code (al-sema `lower/decimal_format.rs`). Without the field's places the
+    // call has no answer.
+    let beside = matches!(args.get(5), Some(Value::Integer(1)));
+    if beside {
+        if region_set(ctx) {
+            return unsupported(
+                "Format of a Decimal field with DecimalPlaces and an AutoFormat beside it under a format region (not pinned)",
+            );
+        }
+        assume(Assumption::DecimalFieldPlacesSource);
+    }
+    if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
+        // A format string takes the field's places too (corpus PR 3244, "FFE Field Format Tests" P1_FormatStrings). Where
+        // they are refused, the plain Decimal's text stays: with no mark of the attempt when the AutoFormatExpression
+        // procedure did not run, with its marks when it returned. Its own error or refusal is the Format's.
+        let (places, marks) = with_marks_apart(|| ctx.auto_format_field_places(&record, pos as usize));
+        let procedure = ctx.auto_format_procedure_returned();
+        if !beside && places.is_err() && procedure != Some(false) {
+            if procedure.is_some() {
+                add_hit_bits(marks);
+            }
+            return format_2(ctx, r, &mut args[..3]);
+        }
+        add_hit_bits(marks);
+        args[3] = Value::Text(places?.into());
+        args[4] = Value::Integer(3);
+        // Beside DecimalPlaces there is no plain Decimal to fall back to: a string the field route refuses stays refused.
+        return if beside {
+            decimal_field_by_places(ctx, r, args)
+        } else {
+            field_over_plain(ctx, args)
+        };
+    }
     let places = ctx.auto_format_field_places(&record, pos as usize)?;
     if matches!(args.get(5), Some(Value::Integer(11))) {
         return crate::autoformat11::format(ctx, args, &places);
@@ -346,7 +390,7 @@ pub(super) fn format_auto_format_field(
         Value::Text(places.into()),
         Value::Integer(mode),
     ];
-    format_decimal_field(ctx, r, &mut rest)
+    decimal_field_by_places(ctx, r, &mut rest)
 }
 
 /// `System.FormatRecordId#1`, `Format(R)` and `Format(R, Length, Number)` of an argument typed RecordId (al-sema
@@ -574,7 +618,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
 }
 
 /// `text` as the Format of `what`, where no cited line measures a length (owner: `format::length::none_measured`).
-fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal> {
+pub(super) fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal> {
     crate::format::length::none_measured(what, text, len)
         .map(|s| Value::Text(s.into()))
         .map_err(format_fail)
@@ -756,14 +800,23 @@ mod tests {
             ]
         };
         let mut ctx = TestCtx::default();
-        for len in [3, -3, 20] {
+        // Standard format 0 with a positive length is served (assumption `decimal-field-places-source`, cells G12 and F17).
+        for (units, scale, len, want) in [
+            (123_412_345_678_i64, 8, 3, "1,2"),
+            (12_345_678, 4, 14, "      1,234.57"),
+        ] {
+            let mut args = field(len, Value::Integer(0));
+            args[0] = Value::Decimal(Decimal::new(units, scale));
+            assert_eq!(text(call(&mut ctx, "System.FormatDecimalField#1", args)), want);
+        }
+        for (len, std) in [(-3, 0), (20, 1), (3, 2), (3, 9)] {
             assert!(
                 refused(call(
                     &mut ctx,
                     "System.FormatDecimalField#1",
-                    field(len, Value::Integer(0))
+                    field(len, Value::Integer(std))
                 )),
-                "{len}"
+                "{len} {std}"
             );
         }
         assert_eq!(

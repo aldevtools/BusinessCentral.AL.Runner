@@ -71,6 +71,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+      issues: read # cli-end-to-end (ci.yml) reads the `wrong-result` issues
       pull-requests: read
 
   package:

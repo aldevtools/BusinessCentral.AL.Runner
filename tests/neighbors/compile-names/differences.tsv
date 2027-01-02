@@ -1,0 +1,9 @@
+# key	entry
+Held Neighbors::BothTextConst_HeldThenLanguageChanges	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::BothTextConst_Held_IntoRecordField	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::BothTextConst_ReadIn1030	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::GlobalLabel_Argument_SameObject	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::GlobalLabel_Helper_Exit	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::GlobalLabel_Helper_LocalVariant	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::GlobalLabel_NamedReturn	ASSUMED text-constant-into-variant (corpus PR 3238)
+Held Neighbors::LocalLabel_ParenLocalVariant	ASSUMED text-constant-into-variant (corpus PR 3238)
