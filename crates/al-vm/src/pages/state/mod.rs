@@ -649,6 +649,9 @@ pub struct PageState {
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,
+    /// The last filter change of the part read it from the start of its view under `card_part_filter_lands_at_start`: a
+    /// `First()` as the next call runs nothing (`end_move_no_read.rs`). Every other call reads as without that landing.
+    pub card_filter_landing: bool,
     /// The page opens on the row its OnOpenPage left Rec on, not the first of the view: a list's open read also reads the
     /// rows above it (see `read_rows_above_the_moved_rec`).
     pub open_reads_above: bool,

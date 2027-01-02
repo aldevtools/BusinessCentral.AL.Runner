@@ -1,6 +1,0 @@
-# key	entry
-NB HV Tests::FormsNot	ASSUMED computed-hide-value (corpus PR 3208)
-NB HV Tests::FormsZero	ASSUMED computed-hide-value (corpus PR 3208)
-NB HV Tests::FormsVariable	ASSUMED computed-hide-value (corpus PR 3208)
-NB HV Tests::FormsPrevious	ASSUMED computed-hide-value (corpus PR 3208)
-NB HV Tests::FormsCard	ASSUMED computed-hide-value (corpus PR 3208)

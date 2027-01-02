@@ -910,11 +910,7 @@ fn run_codeunit_inner(
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
-    let company_open_refuses = |r: usize| -> Option<String> {
-        company_open.can_refuse().then_some(())?;
-        let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-        company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
-    };
+    let company_open_refuses = |r: usize| held_login::refuses_before(engine, lowered, &company_open, (object, r));
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
@@ -1433,6 +1429,7 @@ fn run_codeunit_inner(
                 continue;
             }
             session.test_method_ended();
+            let raised = session.take_raised_in_test_method();
             // The test failed, taken before the checks below report a failure as not trusted or not run: its transaction was
             // rolled back either way, and the end of the test puts back what that rollback covers (isolation::after_test).
             let failed = matches!(outcome, Outcome::Fail(_));
@@ -1457,7 +1454,9 @@ fn run_codeunit_inner(
                 .flatten();
             // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
             // same set, and a test the company-open rule refuses adds none to either (as on main).
-            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+            let hit = hit.and_then(|t| company_open.touched(t, lowered));
+            let held = || held_login::raised_to_reader(engine, lowered, &company_open, (object, r));
+            let (outcome, carry_tables) = match hit.or_else(|| raised.then(held).flatten()) {
                 Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
                     let tables: std::collections::BTreeSet<u32> = if began {
@@ -1516,7 +1515,7 @@ fn run_codeunit_inner(
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),
-                    routine: Some(r),
+                    routine: Some((r, raised)),
                     bindings: left_bindings(session, &bound_before, ended, measured_bindings, sequences.as_ref()),
                     ended,
                 });
@@ -2452,8 +2451,9 @@ struct Unfinished {
     /// The step a later test names in its reporter line.
     step: after_refused::Step,
     ended: Ended,
-    /// The test method (an index into the codeunit's routines); `None` for OnRun and a runner step.
-    routine: Option<usize>,
+    /// The test method (an index into the codeunit's routines) and whether it raised an event with a subscriber served
+    /// during a test method only ([`test_reach_facts`]); `None` for OnRun and a runner step.
+    routine: Option<(usize, bool)>,
     /// For a failed test: the manual bindings (`BindSubscription`) it made and left alive, for example on a global of the
     /// test codeunit, because it failed before its `UnbindSubscription` (al-runner issue 6924).
     bindings: LeftBindings,
@@ -2491,10 +2491,10 @@ impl Unfinished {
         object: usize,
         drew_carried: bool,
     ) -> bool {
-        let Some(routine) = self.routine else {
+        let Some((routine, raised)) = self.routine else {
             return false;
         };
-        let facts = test_reach_facts(events, lowered, index, object, routine);
+        let facts = test_reach_facts(events, lowered, index, (object, routine), raised);
         facts.random() && (drew_carried || facts.seeds_random())
     }
 

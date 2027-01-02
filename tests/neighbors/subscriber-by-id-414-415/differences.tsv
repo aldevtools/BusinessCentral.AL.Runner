@@ -1,0 +1,6 @@
+# key	entry
+Nbr Sbi Tests::PurchaseReopen_EightOnce	ASSUMED by-id-base-application-codeunit (corpus PR 3273)
+Nbr Sbi Tests::SalesReopen_EightOnce	ASSUMED by-id-base-application-codeunit (corpus PR 3273)
+Nbr Sbi Tests::FormatAddressAfter_EightOnce	ASSUMED by-id-base-application-codeunit,by-id-format-address (corpus PR 3273)
+Nbr Sbi Tests::UnitOfMeasure_EightOnce	ASSUMED by-id-base-application-codeunit (corpus PR 3273)
+Nbr Sbi Tests::FormatDocumentSalesPerson_EightOnce	ASSUMED by-id-base-application-codeunit (corpus PR 3273)

@@ -434,7 +434,11 @@ impl Session {
         };
         !all(self.routine_at(d).1)
             || (self.engine.events)
-                .subscribers_at(self.frames[p], &publisher.name.to_lowercase())
+                .raised_to(
+                    self.runs_a_test_method(),
+                    self.frames[p],
+                    &publisher.name.to_lowercase(),
+                )
                 .is_some_and(|subs| {
                     subs.iter()
                         .any(|s| runs(s) && !all(routine(s)) && !only_the_record(routine(s)))

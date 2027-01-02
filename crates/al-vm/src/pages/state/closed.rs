@@ -104,6 +104,7 @@ closed_check! {
     first_row_landing: untouched(first_row_landing),
     landed_from_view_start: !*landed_from_view_start,
     find_window_at_view_start: !*find_window_at_view_start,
+    card_filter_landing: !*card_filter_landing,
     open_reads_above: !*open_reads_above,
     temp_list_open_row: temp_list_open_row.is_none(),
     opened_on_moved_rec: !*opened_on_moved_rec,

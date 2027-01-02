@@ -655,18 +655,21 @@ impl Session {
         let only = self.events.only_targets.take();
         // A binding only a gone page held ends before the event picks its targets (page_held_bindings.rs).
         self.prune_page_held();
+        let in_a_test = self.runs_a_test_method();
         if only.is_none() {
             // A manual subscriber with no bound instance receives nothing (the manual arm below), so a refusal held for one
             // only while bound does not hold then (`Missing::bound_only`).
             let refusal = (engine.events.missing_at(object, event).iter())
+                .filter(|m| !(in_a_test && m.in_a_test))
                 .find(|m| m.reaches(element) && m.bound_only().is_none_or(|c| !self.bound_instances(c).is_empty()));
             if let Some(m) = refusal {
                 return unsupported(m.refusal(event));
             }
         }
-        let Some(subs) = engine.events.subscribers_at(object, event) else {
+        let Some(subs) = engine.events.raised_to(in_a_test, object, event) else {
             return Ok(Vec::new());
         };
+        self.test_method.raised |= in_a_test && !engine.events.called_in_a_test(object, event).is_empty();
         let mut targets = Vec::new();
         for s in subs {
             if only.as_ref().is_some_and(|o| !o.contains(&(s.object, s.routine))) {

@@ -18,9 +18,9 @@ use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
 use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
-    awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
-    insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select,
-    target, work,
+    awaiting_contradicted, awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus,
+    deps, drift, explain, insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report,
+    runner::Runner, runtime, select, target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -213,6 +213,9 @@ fn run() -> Result<ExitCode, String> {
         ));
     }
 
+    if let Some(id) = &args.passes_through {
+        return passes_through(&args, &root, id);
+    }
     if args.awaiting_assumptions {
         // Every configured version unless `--bc-version` names one: a pin may be recorded on one major only.
         let checked: Vec<&config::VersionEntry> = match args.bc_version {
@@ -438,12 +441,15 @@ fn awaiting_assumptions(
         && args.update_awaiting_pending
         && awaiting_pending::refuses_new_pin(lists.file, lists.pin, &found.unsettled).is_some());
     for ((e, keys, compiles), &ran) in landed.iter().zip(&ran_all) {
-        let v = awaiting::verdict(e.id, keys, &cases, compiles);
-        let m = awaiting::message(e, &v, &run.join(", "));
+        let mut v = awaiting::verdict(e.id, keys, &cases, compiles);
         let whole = v.compared() && ran;
         if whole {
             found.observed.insert(e.id.to_string());
+        } else if let awaiting::Verdict::Contradicted { by_area, .. } = &mut v {
+            // A wrong value stands, but what a partial run did not run is no evidence (as for `PendingServe` below).
+            by_area.clear();
         }
+        let m = awaiting::message(e, &v, &run.join(", "));
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
             // Only tests that ran are evidence: a partial run lists no id, prints no `pending-serve` line, removes nothing.
@@ -470,6 +476,15 @@ fn awaiting_assumptions(
             _ => println!("{m}"),
         }
         failed |= v.blocks();
+        if let awaiting::Verdict::Contradicted { rows, by_area, .. } = v {
+            if !by_area.is_empty() {
+                found.pending.insert(e.id.to_string());
+            }
+            let why = awaiting_contradicted::problems(awaiting_pending::PATH, &lists.file.contradicted, e.id, &rows);
+            failed |= !why.is_empty();
+            why.iter().for_each(|w| println!("{w}"));
+            found.contradicted.insert(e.id.to_string(), rows);
+        }
     }
     // The write order of the combined command (review of PR 10785, round 9): the list first (one rename, and it refuses
     // before any file changes), then the staged files. A failure at any step leaves a state the complete retry finishes.
@@ -578,19 +593,29 @@ impl Lists<'_> {
     }
 }
 
-/// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
-/// assumptions the new pin contradicts, the BLOCK verdicts of the bump's awaiting run (`--pass-loss-awaiting`; without
-/// it none, so every lost flagged pass blocks). `None` without `--pass-loss-before`.
+/// The pass-loss input of BC major `major` (ADR-081 amendment 2, point 2): the old pin's report (`--pass-loss-before`).
+/// `None` without the flag.
 fn pass_loss_before(args: &Args, major: u16) -> Result<Option<pass_loss::Before>, String> {
     let Some(file) = &args.pass_loss_before else {
         return Ok(None);
     };
-    let before = pass_loss::Before::parse(&read(&per_version(file, major, true))?)?;
-    let contradicted = match &args.pass_loss_awaiting {
-        Some(a) => al_test_cli::awaiting::contradicted(&read(a)?),
-        None => Default::default(),
-    };
-    Ok(Some(before.contradicted_by_pin(contradicted)))
+    pass_loss::Before::parse(&read(&per_version(file, major, true))?).map(Some)
+}
+
+/// `--passes-through ID --pass-loss-before FILE`: how many passes of the report ran through assumption ID, per BC
+/// version and as distinct cases: the number a `wrong-result` issue names (ADR-081 amendment 2, point 3).
+fn passes_through(args: &Args, root: &Path, id: &str) -> Result<ExitCode, String> {
+    let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
+    let cfg = config::OracleFile::parse(&read(&oracle_path)?).map_err(|e| format!("{}: {e}", oracle_path.display()))?;
+    let (mut per, mut all) = (Vec::new(), BTreeSet::new());
+    for v in &cfg.versions {
+        let before = pass_loss_before(args, v.major)?.ok_or("--passes-through needs --pass-loss-before FILE")?;
+        let cases = before.through(id);
+        per.push(format!("BC {}: {}", v.bc_version, cases.len()));
+        all.extend(cases.into_iter().cloned());
+    }
+    println!("Passes that rest on `{id}`: {} ({})", all.len(), per.join(", "));
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The cases of an oracle file of `format`.
@@ -621,9 +646,10 @@ fn oracle_case_ids(oracle_path: &Path, versions: &[&config::VersionEntry]) -> Re
 /// `--list-changes REV`: how each not-passing list changed against REV, as Markdown (ADR-065, owner decision 2: a line
 /// added for a case REV's oracle had is a regression the owner approves in review). Exit 1 when there is one; exit 3 when
 /// a line was added to a strict list (`strict_not_run.rs`), which may only shrink; exit 4 when the corpus rename map sends
-/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2). ADR-081: exit 3 also when
+/// a case that passed at REV to a key no oracle has (ADR-065 amendment 1, item 2), or real BC skips or fails such a case
+/// now (ADR-081 amendment 2, point 2). ADR-081: exit 3 also when
 /// `metrics/awaiting-pending.txt` gained an id at the same pin; exit 5 when, with `--pass-loss-before`, a line was added
-/// for a pass the pin does not show wrong; exit 6 when a line was added for a case REV's oracle had while the corpus
+/// for a pass of the old pin; exit 6 when a line was added for a case REV's oracle had while the corpus
 /// pin moves.
 fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String> {
     let oracle_path = args.oracle.clone().unwrap_or_else(|| root.join("oracle/oracle.toml"));
@@ -632,8 +658,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     let oracle_dir = oracle_path.parent().unwrap_or(root);
     let mut changes = Vec::new();
     let mut carries = std::collections::BTreeMap::new();
-    // ADR-081: with --pass-loss-before, the old pin's flagged passes per major tell the true passes among the lines
-    // added for cases the base oracle had.
+    // ADR-081: with --pass-loss-before, every line added for a case the base oracle had hides a lost pass.
     let mut true_lost = Vec::new();
     for v in &cfg.versions {
         let before = pass_loss_before(args, v.major)?;
@@ -648,8 +673,8 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
             ids.extend(carried.known);
             let change = not_passing::list_change(rel, &now, &base.list(rel)?, &carried.listed, &ids);
             if let Some(b) = &before {
-                let lost = pass_loss::blocking(suite, &change.accepted_regressions, b);
-                true_lost.extend(lost.into_iter().map(|c| format!("{rel}: {} {}", c.codeunit, c.name)));
+                let lost = change.accepted_regressions.iter();
+                true_lost.extend(lost.map(|c| format!("{rel}: {} {} ({})", c.codeunit, c.name, b.was(suite, c))));
             }
             changes.push(change);
         }
@@ -658,12 +683,17 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     print!("{}", not_passing::render_changes(rev, &changes));
     if !true_lost.is_empty() {
         println!(
-            "\n### Lines added for true passes of the old pin ({}): a true pass never becomes failed or not run (ADR-081 decision 1b)\n",
+            "\n### Lines added for passes of the old pin ({}): a pass never becomes failed or not run (ADR-081 amendment 2, point 2)\n",
             true_lost.len()
         );
         true_lost.iter().for_each(|l| println!("- {l}"));
     }
-    // ADR-065 amendment 1, item 2: a passing case the map sends to a key no head oracle has makes the bump red. Exit 4.
+    // ADR-065 section 3: a removed passing case is information.
+    for v in &cfg.versions {
+        print!("{}", carries[&v.major].removed_note(&v.bc_version));
+    }
+    // ADR-065 amendment 1, item 2, and ADR-081 amendment 2, point 2: a passing case the map sends nowhere, or that real
+    // BC skips or fails now (`rename_map::Cause`), makes the bump red. Exit 4.
     let lost: Vec<String> = cfg
         .versions
         .iter()
@@ -676,7 +706,7 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
         .collect();
     if !lost.is_empty() {
         println!(
-            "\n### Passing cases the rename map sends to no oracle ({})\n",
+            "\n### Passing cases that no oracle of the new pin passes ({})\n",
             lost.len()
         );
         lost.iter().for_each(|l| println!("- {l}"));
@@ -724,8 +754,8 @@ fn list_changes(args: &Args, root: &Path, rev: &str) -> Result<ExitCode, String>
     }))
 }
 
-/// Whether `metrics/awaiting-pending.txt` gained an id against `base` while its pin stayed (`awaiting_pending::update`
-/// refuses that, ADR-081 decision 2); prints the ids. A base without the file adds nothing to check.
+/// Whether `metrics/awaiting-pending.txt` gained an id or row against `base` that needs a new pin
+/// (`awaiting_pending::grown`, ADR-081 decision 2); prints them. A base without the file adds nothing to check.
 fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) -> Result<bool, String> {
     use awaiting_pending::{PATH, Pending};
     let Some(was) = base.show(PATH)? else {
@@ -733,8 +763,15 @@ fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) ->
     };
     let was = Pending::parse(&was)?;
     let now = Pending::parse(&read(&root.join(PATH))?)?;
-    match awaiting_pending::update(&was, &now.pin, &awaiting_pending::Run::of(&now)) {
-        Ok(_) => Ok(false),
+    match awaiting_pending::grown(&was, &now) {
+        Ok(0) => Ok(false),
+        Ok(n) => {
+            println!(
+                "\n### {n} contradicted case row(s) added to {PATH} at the same corpus pin: the CI step \"Main gives the \
+                 added contradicted cases too\" refuses each one that the base branch does not give\n"
+            );
+            Ok(false)
+        }
         Err(e) => {
             println!("\n### {e}\n");
             Ok(true)
@@ -1497,27 +1534,33 @@ fn without_readings_only(
 }
 
 /// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
-/// run gave each (`--awaiting-assumptions`).
+/// run gave each, and whether the not-passing list `listed` of that suite names it (`--awaiting-assumptions`).
 fn awaited_cases(
-    bc_version: &str,
+    version: &config::VersionEntry,
     cases: &[oracle::OracleCase],
+    listed: &BTreeSet<oracle::CaseId>,
     ix: &corpus::CorpusIndex,
-    outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
-    marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
+    rt: &runtime::CorpusRuntime,
+    suite: &str,
 ) -> Vec<al_test_cli::awaiting::AwaitedCase> {
     cases
         .iter()
         .filter_map(|c| {
             let cu = ix.codeunits.get(&c.id.codeunit)?;
             Some(al_test_cli::awaiting::AwaitedCase {
-                bc_version: bc_version.to_string(),
+                bc_version: version.bc_version.clone(),
+                major: version.major,
+                suite: suite.to_string(),
                 codeunit: c.id.codeunit,
                 codeunit_name: cu.name.clone(),
                 name: c.id.name.clone(),
-                outcome: outcome(&c.id),
+                outcome: rt.outcome_in(suite, &c.id),
                 bc_failed: c.bc_failed,
                 bc_skipped: c.bc_skipped,
-                marks: marks(&c.id),
+                listed: listed.contains(&c.id),
+                marks: rt
+                    .recorded_assumptions_in(suite, &c.id)
+                    .map(|m| m.iter().map(|a| a.info().id).collect()),
                 area: al_test_cli::awaiting::area_label(&cu.area),
             })
         })
@@ -2068,21 +2111,11 @@ fn run_version_inner(
     }
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
-        let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
-            out.extend(awaited_cases(
-                &version.bc_version,
-                cases,
-                ix,
-                &|c| rt.outcome_in(suite, c),
-                &|c| {
-                    rt.recorded_assumptions_in(suite, c)
-                        .map(|m| m.iter().map(|a| a.info().id).collect())
-                },
-            ));
-        };
-        take(&cases, index, "");
+        let listed = read_list(&root.join(&version.baseline))?;
+        out.extend(awaited_cases(version, &cases, &listed, index, &rt, ""));
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
-            take(cases, ix, &suite.name);
+            let listed = read_list(&root.join(&suite.baseline))?;
+            out.extend(awaited_cases(version, cases, &listed, ix, &rt, &suite.name));
         }
     }
 
@@ -2413,8 +2446,7 @@ fn check_lists(
                     .map(str::to_string))
             );
             if let Some(before) = pass_loss_before(args, t.major)? {
-                // ADR-081: the old pin's flagged passes and the assumptions the pin contradicts tell the blocking
-                // losses among the regressions.
+                // ADR-081 amendment 2, point 2: every pass of the old pin that is lost blocks, true or flagged.
                 let area_of = |cu| t.index.area_of(cu).map(str::to_string);
                 let (lost, table) = pass_loss::table(
                     &t.label,
@@ -2424,8 +2456,7 @@ fn check_lists(
                     &area_of,
                 );
                 println!("{table}");
-                // ADR-081 decision 1b: a pass the pin does not show wrong never becomes failed or not run, also under
-                // --no-ratchet.
+                // Also under --no-ratchet.
                 failed |= lost > 0;
             }
         }
@@ -2551,12 +2582,12 @@ fn carry_lines(
         red = true;
     }
     // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
-    // Each lost case is reported by the target of the base list it came from, so a suite's is not left out.
     for l in carry.lost.iter().filter(|l| l.old_suite == t.suite) {
         eprintln!("{}", rename_map::lost_line(&t.label, l));
         red = true;
     }
     if t.suite.is_none() {
+        eprint!("{}", carry.removed_note(&t.label));
         // `--list-new-cases` refuses BC's order (`run`), so the strict list is written here only.
         let strict = root.join(al_test_cli::strict_not_run::path(t.major));
         if strict.exists() {
@@ -2859,16 +2890,16 @@ mod tests {
             list: Default::default(),
         }];
         let head = [
-            HeadOracle {
-                suite: None,
-                app: "main".into(),
-                cases: Default::default(),
-            },
-            HeadOracle {
-                suite: Some("iso".into()),
-                app: "iso".into(),
-                cases: [id("Other")].into(),
-            },
+            HeadOracle::new(None, "main", &[]),
+            HeadOracle::new(
+                Some("iso"),
+                "iso",
+                &[oracle::OracleCase {
+                    id: id("Other"),
+                    bc_failed: false,
+                    bc_skipped: false,
+                }],
+            ),
         ];
         let carry = rename_map::carry(&map, &base, &head).unwrap();
         let d = tempfile::tempdir().unwrap();

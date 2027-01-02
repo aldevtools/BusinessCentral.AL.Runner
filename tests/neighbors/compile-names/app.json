@@ -1,0 +1,18 @@
+{
+ "publisher": "Neighbor",
+ "version": "1.0.0.0",
+ "platform": "1.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "features": [
+  "NoImplicitWith"
+ ],
+ "id": "7c1a9b20-1194-4222-8333-444455556666",
+ "name": "Neighbor Label Into Variant",
+ "idRanges": [
+  {
+   "from": 50100,
+   "to": 50149
+  }
+ ]
+}

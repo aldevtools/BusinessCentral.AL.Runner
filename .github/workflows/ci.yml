@@ -763,7 +763,7 @@ jobs:
             echo "::error::this pull request adds a line to a strict-order-not-run list that may only shrink, seeds one without a '# not run:' paragraph naming its issue (ADR-070 decision 5), or adds an id to metrics/awaiting-pending.txt at the same corpus pin (ADR-081 decision 2)"
             exit 1
           elif [ "$status" = 4 ]; then
-            echo "::error::the corpus rename map sends a case that passed on the base branch to a key no oracle has (ADR-065 amendment 1)"
+            echo "::error::a case that passed on the base branch cannot pass any more: the corpus rename map sends it to a key no oracle has (ADR-065 amendment 1), or real BC skips or fails it in the new oracle (ADR-081 amendment 2)"
             exit 1
           elif [ "$status" != 0 ]; then
             echo "::error::al-test-cli --list-changes failed"
@@ -961,6 +961,11 @@ jobs:
     needs: docs-check
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    # issues: read for the last step only. A pull request from a fork has the same read-only token (github.token is made
+    # by GitHub for every run, it is no secret of this repository), so the step works there too.
+    permissions:
+      contents: read
+      issues: read
     strategy:
       fail-fast: false
       matrix:
@@ -977,7 +982,37 @@ jobs:
       - name: Microsoft apps of the pinned builds
         uses: ./.github/actions/bc-artifacts
       - name: Run ${{ matrix.binary }}
+        env:
+          AL_AWAITING_OUT: ${{ runner.temp }}/awaiting.txt
         run: tools/run_test_binaries.sh --release -- al-test-cli:${{ matrix.binary }}
+      # ADR-081 amendment 2, point 3: every contradicted assumption has an open `wrong-result` issue that names its
+      # suspect passes, and the job summary shows a warning. Also after a red check, so the warning stays visible.
+      - name: Contradicted assumptions have an open issue
+        if: ${{ !cancelled() && matrix.binary == 'awaiting_registry' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/contradicted_assumptions.py metrics/awaiting-pending.txt "$RUNNER_TEMP/awaiting.txt"
+      # The same point: a contradicted case comes in only when main already ends it wrongly. Only when the pull
+      # request adds a case row (a corpus bump, or a row at the same pin): build the base commit (the first parent of the
+      # merge commit) and run its check on this tree, with the same Microsoft apps. Main's check may fail (exit 1), the
+      # rows in its output decide. Main's run reads main's own list, because main may not know the form of a new one; the
+      # list does not decide which wrong cases it prints. It takes main's .NET sidecar too: the setup action built the one in
+      # ALRT_DOTNET_SIDECAR from the pull request. A failed build or publish, a broken run or the time limit refuses
+      # every row. Last, because the build replaces target/release/al-test-cli.
+      - name: Main gives the added contradicted cases too
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && matrix.binary == 'awaiting_registry' }}
+        run: |
+          base="$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)"
+          git fetch -q --no-tags --depth=1 origin "$base"
+          git show "$base:metrics/awaiting-pending.txt" > "$RUNNER_TEMP/base-pending.txt"
+          added="$(python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt)"
+          [ -n "$added" ] || { echo "no contradicted case added"; exit 0; }
+          git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
+          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p al-test-cli)
+          dotnet publish "$RUNNER_TEMP/base/tools/dotnet-sidecar" -c Release -o "$RUNNER_TEMP/base-sidecar" --disable-build-servers -p:UseSharedCompilation=false -p:AlReadyToRun=true
+          code=0
+          AL_AWAITING_PENDING_FILE="$RUNNER_TEMP/base-pending.txt" ALRT_DOTNET_SIDECAR="$RUNNER_TEMP/base-sidecar/AlDotNetSidecar.dll" timeout 45m ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || code=$?
+          python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt" "$code" "$RUNNER_TEMP/awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
   # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails

@@ -5,8 +5,9 @@
 //! - the awaited assumptions whose pin landed while the runtime does not run some of their tests yet ("landed, serving
 //!   pending"): one id per line (decision 2);
 //! - the landed assumptions whose awaited tests all pass but whose removal the bump tool cannot apply: one row
-//!   `<id> <area> <pin> <issue>` per entry and area (`awaiting_pending_removal.rs` owns the rows, decision 3).
-//!   `#` lines are comments.
+//!   `<id> <area> <pin> <issue>` per entry and area (`awaiting_pending_removal.rs` owns the rows, decision 3);
+//! - the landed assumptions whose pin shows a wrong value that main already gives: one row `<id> contradicted <issue>`
+//!   per entry and one `<id> contradicted-case ...` row per wrong case (`awaiting_contradicted.rs` owns the rows, amendment 2, point 3). `#` lines are comments.
 //!
 //! It is a ratchet. `--awaiting-assumptions` fails when an entry is pending and not listed (only a bump adds one), when
 //! a listed id is no longer pending (a stale line), or when the file is of another pin (a bump that did not update it).
@@ -17,6 +18,7 @@
 //! stay as they are, whatever the reason (`--explain`, `--fetch-deps`, a cache build, a subset of versions, a case no
 //! oracle has). Pure functions; `main.rs` reads and writes the file. Entry points: `Pending::parse`, `check`, `update`.
 
+use crate::awaiting_contradicted as contradicted;
 use crate::awaiting_pending_removal::{self as removal, Line, Removals};
 use std::collections::BTreeSet;
 
@@ -25,34 +27,60 @@ pub const PATH: &str = "metrics/awaiting-pending.txt";
 /// The first word of the pin line.
 const PIN: &str = "corpus ";
 
-/// The list: the pin it was written at, the serving-pending ids and the pending-removal rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The list: the pin it was written at, the serving-pending ids, the pending-removal rows and the contradicted rows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pending {
     pub pin: String,
     pub ids: BTreeSet<String>,
     pub removals: Removals,
+    pub contradicted: contradicted::Rows,
 }
 
 impl Pending {
-    /// The file's text read; an error names the expected form.
+    /// The file's text read; an error names the expected form. Each line but a comment is exactly one that `render`
+    /// writes, and stands once: `tools/contradicted_assumptions.py` (`read_list`) reads the same lines, and CI compares
+    /// them as text. So no white space is trimmed and no second spelling of a number is read. The order is free.
     pub fn parse(text: &str) -> Result<Pending, String> {
-        let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-        let pin = lines
-            .next()
-            .and_then(|l| l.strip_prefix(PIN))
-            .filter(|p| !p.is_empty() && !p.contains(' '))
+        let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
+        if let Some(l) = lines.iter().find(|l| !is_plain(l)) {
+            return Err(format!(
+                "{PATH}: line `{l}` is empty, or has white space at its start or end or a control character"
+            ));
+        }
+        let pin = lines[0]
+            .strip_prefix(PIN)
+            .filter(|p| !p.contains(' '))
             .ok_or_else(|| format!("{PATH}: the first line is not `{PIN}<commit>`"))?;
+        let lines: Vec<&str> = lines[1..].iter().copied().filter(|l| !l.starts_with('#')).collect();
+        let file = Self::of_lines(pin, &lines)?;
+        let written = file.render();
+        let written: BTreeSet<&str> = written.lines().collect();
+        let mut seen = BTreeSet::new();
+        match lines.iter().find(|l| !written.contains(*l) || !seen.insert(**l)) {
+            Some(l) => Err(format!(
+                "{PATH}: `{l}` stands twice or is not in the form that the tool writes"
+            )),
+            None => Ok(file),
+        }
+    }
+
+    /// The ids and rows of `lines`, still without the check that each line has its one form.
+    fn of_lines(pin: &str, lines: &[&str]) -> Result<Pending, String> {
         let mut ids = BTreeSet::new();
         let mut rows = Vec::new();
-        for l in lines.filter(|l| !l.starts_with('#')) {
+        let (contradicted, others) = contradicted::parse(lines.iter().copied()).map_err(|e| format!("{PATH}: {e}"))?;
+        for l in others {
             match l.split(' ').collect::<Vec<_>>()[..] {
                 [id] => {
                     ids.insert(id.to_string());
                 }
-                [a, b, c, d] => rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?),
+                [a, b, c, d] if !b.is_empty() && !c.is_empty() && b != contradicted::WORD => {
+                    rows.push(Line::parse([a, b, c, d]).map_err(|e| format!("{PATH}: {e}"))?)
+                }
                 _ => {
                     return Err(format!(
-                        "{PATH}: `{l}` is neither an id nor `<id> <area> <corpus pin> <issue or ->`"
+                        "{PATH}: `{l}` is no id, no `<id> <area> <corpus pin> <issue or ->` and no `<id> {} <issue or ->`",
+                        contradicted::WORD
                     ));
                 }
             }
@@ -62,6 +90,7 @@ impl Pending {
             pin: pin.to_string(),
             ids,
             removals: Removals { lines: rows },
+            contradicted,
         })
     }
 
@@ -73,8 +102,15 @@ impl Pending {
             s.push('\n');
         }
         s.push_str(&self.removals.render());
+        s.push_str(&contradicted::render(&self.contradicted));
         s
     }
+}
+
+/// Whether `line` has text, no white space at its start or end and no control character (a tab, the CR of a Windows line
+/// end).
+fn is_plain(line: &str) -> bool {
+    !line.is_empty() && line.trim() == line && !line.contains(char::is_control)
 }
 
 /// What a run found, to judge the file by (the evidence rule above).
@@ -91,6 +127,9 @@ pub struct Run {
     pub pending: BTreeSet<String>,
     /// The observed manual removals now.
     pub removals: removal::Now,
+    /// The ids the pin contradicts now, with their wrong cases. A wrong value stands also when the run did not compare
+    /// every awaited test.
+    pub contradicted: contradicted::Now,
 }
 
 impl Run {
@@ -100,8 +139,16 @@ impl Run {
         for l in &file.removals.lines {
             removals.entry(l.id.clone()).or_default().insert(l.area.clone());
         }
-        let known: BTreeSet<String> = file.ids.iter().cloned().chain(removals.keys().cloned()).collect();
+        let contradicted = contradicted::listed(&file.contradicted);
+        let known: BTreeSet<String> = file
+            .ids
+            .iter()
+            .chain(removals.keys())
+            .chain(contradicted.keys())
+            .cloned()
+            .collect();
         Run {
+            contradicted,
             observed: known.clone(),
             known,
             unsettled: BTreeSet::new(),
@@ -139,12 +186,13 @@ pub fn check(file: &Pending, pin: &str, run: &Run) -> Vec<String> {
         .map(|id| {
             format!(
                 "assumption `{id}` is listed in {PATH} but is not serving pending any more: delete its line \
-             (`--update-awaiting-pending`)"
+             by hand (until the next corpus bump)"
             )
         });
     added
         .chain(stale)
         .chain(removal::check(PATH, &file.removals, &run.removals, &kept))
+        .chain(contradicted::check(PATH, &file.contradicted, &run.contradicted, &kept))
         .collect()
 }
 
@@ -179,6 +227,7 @@ pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
         }
     }
     let removals = removal::update(PATH, &file.removals, &file.pin, pin, &run.removals, &kept)?;
+    let contradicted = contradicted::update(PATH, &file.contradicted, file.pin != pin, &run.contradicted, &kept)?;
     let ids = run
         .pending
         .iter()
@@ -189,6 +238,21 @@ pub fn update(file: &Pending, pin: &str, run: &Run) -> Result<Pending, String> {
         pin: pin.to_string(),
         ids,
         removals,
+        contradicted,
+    })
+}
+
+/// What a pull request adds to the file `was` of its base branch (`--list-changes`): an error for an id or row that
+/// needs a new pin, else the number of contradicted case rows added at the same pin. Those are the one kind that may come
+/// in there, for a wrong value that main gives already; this function has no run of main, so CI judges them
+/// (`tools/contradicted_assumptions.py --added`, at every pin). A contradicted assumption without a case row is refused.
+pub fn grown(was: &Pending, now: &Pending) -> Result<usize, String> {
+    let mut run = Run::of(now);
+    run.contradicted.retain(|_, cases| cases.is_empty());
+    update(was, &now.pin, &run)?;
+    Ok(match was.pin == now.pin {
+        true => contradicted::added_cases(&was.contradicted, &now.contradicted),
+        false => 0,
     })
 }
 
@@ -204,7 +268,7 @@ mod tests {
         Pending {
             pin: pin.into(),
             ids: ids(v),
-            removals: Removals::default(),
+            ..Pending::default()
         }
     }
 
@@ -213,10 +277,58 @@ mod tests {
         Run {
             known: ids(pending),
             observed: ids(pending),
-            unsettled: BTreeSet::new(),
             pending: ids(pending),
-            removals: removal::Now::new(),
+            ..Run::default()
         }
+    }
+
+    /// The contradicted rows share the file; `--update-awaiting-pending` writes no row at the same pin and keeps an issue
+    /// number filled in.
+    #[test]
+    fn contradicted_rows_share_the_file_and_are_added_only_at_a_new_pin() {
+        let text = |issue: &str| format!("corpus abc\ns\n{}c contradicted {issue}\n", contradicted::HEADER);
+        let f = Pending::parse(&text("-")).unwrap();
+        assert_eq!(f.render(), text("-"));
+        let linked = Pending::parse(&text("7")).unwrap();
+        assert!(update(&f, "abc", &Run::of(&linked)).is_ok());
+        let without = Pending::parse("corpus abc\ns\n").unwrap();
+        assert!(update(&without, "abc", &Run::of(&linked)).is_err());
+        assert!(update(&without, "def", &Run::of(&linked)).is_ok());
+        // A case added to a listed assumption is refused the same way.
+        let more = Pending::parse(&format!("{}c contradicted-case 29 - 1 T\n", text("7"))).unwrap();
+        let err = update(&linked, "abc", &Run::of(&more)).unwrap_err();
+        assert!(err.ends_with("c contradicted-case 29 - 1 T"), "{err}");
+        assert!(update(&linked, "def", &Run::of(&more)).is_ok());
+        assert_eq!(check(&linked, "abc", &Run::of(&linked)), Vec::<String>::new());
+        for bad in ["c contradicted x", "c other 7", "c contradicted 7\nc contradicted 8"] {
+            assert!(Pending::parse(&format!("corpus abc\n{bad}\n")).is_err(), "{bad}");
+        }
+    }
+
+    /// At the same pin a pull request may add contradicted case rows only (CI judges them); each other kind is an error.
+    #[test]
+    fn only_contradicted_case_rows_may_be_added_at_the_same_pin() {
+        let at = |pin: &str, rows: &str| Pending::parse(&format!("corpus {pin}\n{rows}")).unwrap();
+        let case = "c contradicted 7\nc contradicted-case 29 - 1 T\n";
+        let was = at("abc", "s\n");
+        assert_eq!(grown(&was, &at("abc", &format!("s\n{case}"))), Ok(1));
+        let two = format!("s\n{case}c contradicted-case 28 - 1 T\n");
+        assert_eq!(grown(&at("abc", case), &at("abc", &two.replace("s\n", ""))), Ok(1));
+        for other in ["new\n", "c contradicted 7\n", "c area abc 7\n"] {
+            assert!(grown(&was, &at("abc", &format!("s\n{other}"))).is_err(), "{other}");
+            assert!(
+                grown(
+                    &was,
+                    &at(
+                        "abc",
+                        &format!("s\nd contradicted 7\nd contradicted-case 29 - 1 T\n{other}")
+                    )
+                )
+                .is_err()
+            );
+            assert_eq!(grown(&was, &at("def", &format!("s\n{other}"))), Ok(0), "{other}");
+        }
+        assert_eq!(grown(&was, &at("def", &two)), Ok(0));
     }
 
     #[test]
@@ -254,6 +366,7 @@ mod tests {
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(p[0].starts_with("assumption `c`: its pin landed") && p[0].contains("only a corpus bump adds"));
         assert!(p[1].starts_with("assumption `b` is listed") && p[1].contains("delete its line"));
+        assert!(p[1].contains("by hand") && !p[1].contains("--update"), "{p:?}");
     }
 
     /// The evidence rule: an id the run knows but did not compare is neither stale nor dropped.

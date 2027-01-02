@@ -1,3 +1,0 @@
-# Each codeunit runs with its required isolation, as BC's TestRunnerHub runs it from the 28 series on.
---isolation
-required

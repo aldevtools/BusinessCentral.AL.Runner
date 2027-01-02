@@ -452,3 +452,7 @@ fn is_page_procedure(lowered: &Lowered, o: usize, r: usize) -> bool {
         && !rt.is_trigger
         && !rt.name.starts_with("__")
 }
+
+#[cfg(test)]
+#[path = "during_test_reach_tests.rs"]
+mod during_test_reach_tests;
