@@ -1,0 +1,13 @@
+# gate: al-vm/src/records/get_miss_language.rs, word_get_miss
+language	cells	1031|1030
+session	cells	test|started
+key	cells	one Code field
+caption of table and key field	cells	none
+record	cells	stored
+company of the record	cells	the session's
+isolation of the test	cells	Disabled
+argument	cells	key value
+place of GlobalLanguage(n)	cells	running call|session start|company open
+language while a subscriber opens the company	cells	1033
+reader of the text	cells	GetLastErrorText()
+event whose subscriber reads English	cells	OnAfterLogin|OnCompanyOpenCompleted

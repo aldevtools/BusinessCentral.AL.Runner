@@ -762,9 +762,9 @@ fn running_a_report_with_allow_scheduling_runs_it() {
     ));
 }
 
-// SetSelectionFilter and GetRecord are in no corpus test: a page that declares a routine calling them
+// A page that declares a routine calling SetSelectionFilter or GetRecord
 // opens (corpus:"Precompiled Option Caption"/Page_ValueReadsTheOptionCaption over Base App's Item Tracing, pageapplicationarea/
-// corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound over Package No. Information List), reaching them is refused.
+// corpus:"PAA Precompiled Action Tests"/OwnArea_Enabled_IsFound_PageAreaAction_IsNotFound over Package No. Information List).
 #[test]
 fn a_page_declaring_selection_routines_opens() {
     passes(&format!(
@@ -775,19 +775,34 @@ fn a_page_declaring_selection_routines_opens() {
 }
 
 #[test]
-fn set_selection_filter_of_a_page_that_never_ran_runs_and_get_record_is_refused() {
-    let o = outcomes(&format!(
+fn set_selection_filter_and_get_record_of_a_page_that_never_ran_run() {
+    // A Page variable that never ran and has no OnInit filters the record on its blank key (corpus:"LT P82 Page Var"/BeforeRun_Members,
+    // corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction). Its GetRecord hands back the blank record (assumption
+    // page-var-setrecord-after-tableview, corpus PR 3207, step G).
+    passes(&format!(
         "{HELPERS}
         [Test]
         procedure Selects() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin P.Selected(R); end;
         [Test]
-        procedure Gets() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin P.Picked(R); end;"
+        procedure Gets() var P: Page \"PM Selection\"; R: Record \"PM Row\"; begin R.\"No.\" := 'X'; P.Picked(R); Check('', R.\"No.\"); end;"
     ));
-    // A Page variable that never ran and has no OnInit filters the record on its blank key (corpus:"LT P82 Page Var"/BeforeRun_Members,
-    // corpus:"LT BL Unopened CurrPage"/Never_Opened_List_TryFunction).
-    assert!(matches!(&o[0].1, Outcome::Pass), "{o:?}");
+}
+
+// BC saves the Rec of such a page in the other table (al-runner issue 12940, assumption
+// page-var-setrecord-after-tableview). The runner does not, so it refuses instead of passing with the row missing.
+#[test]
+fn update_after_a_record_of_another_table_is_refused_once_page_code_wrote_rec() {
+    let src = "
+        table 62200 A { fields { field(1; K; Code[10]) { } field(2; V; Code[10]) { } } keys { key(PK; K) { } } }
+        table 62201 B { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+        page 62200 P { PageType = Card; SourceTable = A;
+            procedure Write() begin Rec.V := 'x'; CurrPage.Update(); end; }
+        codeunit 62100 T { Subtype = Test;
+            [Test]
+            procedure Saves() var P: Page P; O: Record B; begin O.K := 'k'; P.SetRecord(O); P.Write(); end; }";
+    let o = al_testkit::outcomes_in(src, "T");
     assert!(
-        matches!(&o[1].1, Outcome::NotRun(why) if why.contains("GetRecord")),
+        matches!(&o[..], [(_, Outcome::NotRun(why))] if why.contains("record of another table")),
         "{o:?}"
     );
 }

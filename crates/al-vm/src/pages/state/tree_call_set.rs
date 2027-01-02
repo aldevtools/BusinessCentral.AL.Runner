@@ -10,7 +10,7 @@ use al_builtins::page_op::PageMethod;
 pub struct TreeCallSet {
     /// Each distinct call, with the control index of the part it was made on (`None` for the page itself).
     calls: Vec<(Option<usize>, TestCall)>,
-    /// A Next or GoToKey answered No or raised.
+    /// A Next, Previous or GoToKey answered No or raised.
     move_unanswered: bool,
     /// The test wrote to the store between two calls.
     written_between: bool,
@@ -30,7 +30,8 @@ impl TreeCallSet {
 
     /// A call of `method` ended; `unanswered` when it answered No or raised.
     pub fn ended(&mut self, method: PageMethod, unanswered: bool) {
-        self.move_unanswered |= unanswered && matches!(method, PageMethod::Next | PageMethod::GoToKey);
+        self.move_unanswered |=
+            unanswered && matches!(method, PageMethod::Next | PageMethod::Previous | PageMethod::GoToKey);
     }
 
     pub fn move_unanswered(&self) -> bool {

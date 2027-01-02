@@ -1,0 +1,10 @@
+# gate: al-testrun/src/login_areas.rs, set_up (al-vm/src/login_areas.rs keeps the list and gives it to OnRun and the tests)
+# Standalone app only, no corpus test: the list in a codeunit after one that left the setup rows deleted (test B1).
+codeunit isolation	cells	Disabled
+session	cells	with a client
+place	cells	OnRun|first test|later test|a test after it started a session
+earlier change	cells	set #Suite in a test|set empty in a test|set #Basic in a procedure that raised|setup rows deleted and committed, same test|setup rows deleted, next test|set #Basic in OnRun, first test|set #Basic in OnRun, second test|set empty in OnRun, first test|set empty in OnRun, second test
+areas while the page opens	cells	login list|same list set by the test|empty|#Basic set by the test
+areas a company-open subscriber set	cells	none
+list the login made	cells	not empty
+app that subscribes to OnBeforeGetApplicationAreas	cells	none
