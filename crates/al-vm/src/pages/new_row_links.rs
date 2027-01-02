@@ -12,11 +12,8 @@
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 use super::{Cursor, PageState, St, page_of, unsupported};
 use crate::records::same_key;
@@ -126,9 +123,11 @@ impl Session {
         // part has (corpus-pr3246:"RPM Create Part Card Write").
         let other_factbox =
             text_link && page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child);
+        let used = self.ret_used;
         let card_part_row = other_factbox
             && self.page_type(child) == Some(&ir::PageType::from_text("cardpart"))
-            && self.view_has_rows(child)?;
+            && self.page_view_has_rows(child);
+        self.ret_used = used;
         if !unsaved_host(&host.borrow()) {
             let host_edited = host.borrow().dirty;
             // The value typed into the host stored it, and its edit is still pending
@@ -157,13 +156,6 @@ impl Session {
         // The host stays unsaved and takes its key next, also while another part shows rows of the blank key.
         host.borrow_mut().new_host_part_rows = false;
         Ok(true)
-    }
-
-    /// Whether the table of part `child` holds a row inside the filters its link gave it.
-    fn view_has_rows(&mut self, child: &St) -> Result<bool, Signal> {
-        let probe = self.page_rec(child).borrow().working_copy();
-        let empty = self.record_op(RecordOp::IsEmpty, &Rc::new(RefCell::new(probe)), &mut [])?;
-        Ok(matches!(empty, Value::Boolean(false)))
     }
 
     /// Whether the link of the part `control` sets a Code or Text field of the primary key of `child`'s table from a host field:
