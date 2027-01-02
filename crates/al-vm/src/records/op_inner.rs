@@ -687,7 +687,7 @@ impl Session {
                 let mut checked_late = other_id;
                 if !other_id {
                     match self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored.as_deref()), run, caller) {
-                        Err(Signal::Error(_)) if self.changed_row_after_hooks(&t, caller)? => checked_late = true,
+                        Err(Signal::Error(_)) if self.changed_row_after_hooks(&t, rec, caller)? => checked_late = true,
                         checked => {
                             if let Some(answer) = checked? {
                                 return Ok(answer);
@@ -754,6 +754,12 @@ impl Session {
                         self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored_row.as_deref()), run, caller)?
                 {
                     return Ok(answer);
+                }
+                if checked_late && !other_id {
+                    return unsupported(format!(
+                        "a Modify of a changed {} row whose trigger or subscriber made the record current (not measured)",
+                        t.name
+                    ));
                 }
                 // Also when the row is missing; an error of a trigger comes before it (`load-fields-written`).
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());

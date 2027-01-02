@@ -184,7 +184,7 @@ impl Session {
     /// page stays open (a refusal, or an error of query-close code).
     pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: &str) -> Result<bool, Signal> {
         let pages: Vec<&St> = parts.iter().rev().chain(std::iter::once(st)).collect();
-        let pending_before = self.deferred_insert_is_duplicate_key();
+        let pending_before = self.tx.open.deferred_insert.has_other_than_range();
         for (i, page) in pages.iter().enumerate() {
             let is_host = i == parts.len();
             let action = crate::pages::platform_close::action_value(if is_host { action } else { "None" });

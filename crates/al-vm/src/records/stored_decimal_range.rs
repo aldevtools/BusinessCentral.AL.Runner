@@ -8,6 +8,7 @@
 //! `stale_own_modify.rs` `finish_modify_database_checks`), `raise_deferred_at` (from `op_inner.rs`, before every record method that
 //! reads or writes the table).
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
@@ -20,6 +21,7 @@ use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::CallXRec;
 use super::sql_range::{ModifyCaller, Write};
 use crate::Session;
+use crate::globaltriggers::GlobalOp;
 use crate::state::ImmediateErrors;
 
 impl Session {
@@ -73,6 +75,12 @@ impl Session {
         let Some(e) = self.stored_decimal_error(t, rec) else {
             return Ok(None);
         };
+        if self.ret_used && self.tx.open.deferred_insert.of(t.object).is_some() {
+            return unsupported(format!(
+                "an Insert into {} of a Decimal past its range with its result used, while another error of an Insert into it is deferred: which of the two comes out is not measured",
+                t.name
+            ));
+        }
         if self.ret_used || !self.insert_is_queued(rec) {
             return Err(Signal::Error(Box::new(e)));
         }
@@ -94,17 +102,48 @@ impl Session {
     }
 
     /// Whether the Modify of AL code that failed its checks against the stored row goes on to its code and is checked again after it:
-    /// BC runs the Before event and the trigger before the errors of the range and of a changed row (cells `stale committed code *`).
-    /// Without such code but the table's own trigger the check ran it already (`stale_own_insert_modify_refused`). Only for a
-    /// table with a stored Decimal field; any other gives main's error before its code.
-    pub(super) fn changed_row_after_hooks(&mut self, t: &TableDef, caller: ModifyCaller) -> Result<bool, Signal> {
+    /// BC runs the Before event and the trigger before the errors of the range and of a changed row. Measured for a buffer that read
+    /// a committed row by Get, in a table with a stored Decimal field, a trigger and subscribers (cells `stale committed code *`).
+    /// Anything else (a buffer of its own write or of a Find, a table extension's or a database trigger) gives main's error before the
+    /// code, and is refused when the record holds a value past the range.
+    pub(super) fn changed_row_after_hooks(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        caller: ModifyCaller,
+    ) -> Result<bool, Signal> {
+        if !caller.is_al_statement() || !self.stored_decimals_checked() || !self.modify_hooks(t)? {
+            return Ok(false);
+        }
         let decimal = |f: &al_data::FieldDef| {
             f.stored && f.id < 2_000_000_000 && matches!(f.ty, al_builtins::value::RtType::Decimal)
         };
-        Ok(caller.is_al_statement()
-            && t.fields.iter().any(decimal)
-            && self.stored_decimals_checked()
-            && self.modify_hooks(t)?)
+        let version = t
+            .fields
+            .iter()
+            .position(|f| f.id == 2_000_000_005)
+            .map(|i| rec.borrow().fields[i].clone());
+        let read_by_get = (rec.borrow().row_origin).is_some_and(|o| {
+            matches!(version, Some(Value::BigInteger(v)) if v == o.version)
+                && !o.own_write
+                && !o.from_find
+                && !o.lock_only
+        });
+        let other_code = ["OnBeforeModify", "OnModify", "OnAfterModify"]
+            .iter()
+            .any(|n| !self.ext_triggers(t, n).is_empty())
+            || self.global_enabled(t, GlobalOp::Modify)?;
+        if t.fields.iter().any(decimal) && read_by_get && !other_code {
+            assume(Assumption::StoredDecimalRange);
+            return Ok(true);
+        }
+        if self.stored_decimal_error(t, rec).is_some() {
+            return unsupported(format!(
+                "a Modify of a changed {} row through a record that holds a Decimal past its range, with code around it that is not measured",
+                t.name
+            ));
+        }
+        Ok(false)
     }
 
     /// The checks of a Modify against the stored row (`modify_version_checks`), for a Modify of `caller`: the range error comes before

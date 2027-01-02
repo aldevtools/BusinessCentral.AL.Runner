@@ -18,5 +18,7 @@ SDN Tests::Insert_SecondTable	ASSUMED stored-decimal-range (corpus PR 3342)
 SDN Tests::Modify_ChangedRow_Subscriber	ASSUMED stored-decimal-range (corpus PR 3342)
 SDN Tests::Insert_TakenKeyAfterPast_SameTable	ASSUMED stored-decimal-range (corpus PR 3342)
 SDN Tests::Insert_RowAfterPast_CaughtRead	ASSUMED stored-decimal-range (corpus PR 3342)
+SDN Tests::AssertError_LoneInsertOfTakenKey_AfterPast	ASSUMED stored-decimal-range (corpus PR 3342)
+SDN Refused::Insert_UsedPast_AfterTakenKey	REFUSED an Insert into SDN Row of a Decimal past its range with its result used
 SDN Refused::Insert_ReadOfOneRow	REFUSED a read of one row of SDN Row by its primary key
 SDN Refused::OutStream_German	REFUSED OutStream.Write of a Decimal past its range under a global language other than English

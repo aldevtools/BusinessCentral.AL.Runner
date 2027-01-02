@@ -512,15 +512,14 @@ impl Session {
     /// already, and notes which record's Insert it was (`TxState::deferred_by`).
     pub(super) fn defer_insert(&mut self, rec: &Rec, object: u32, e: AlError, kind: DeferredKind) {
         if self.tx.open.deferred_insert.of(object).is_none() {
-            if !self.tx.open.deferred_insert.is_empty() {
-                assume(Assumption::StoredDecimalRange);
-            }
+            let beside_another = !self.tx.open.deferred_insert.is_empty();
             self.tx.open.deferred_insert.push(DeferredInsert {
                 table: object as usize,
                 error: e,
                 kind,
                 left_by_page: None,
                 frames: self.call_stack.len(),
+                beside_another,
                 rows_after: Vec::new(),
             });
             self.note_insert_deferred(rec);
@@ -1018,7 +1017,11 @@ impl Session {
     /// it are not in the database then; every other handler's rollback removes them.
     fn raised_deferred(&mut self, d: DeferredInsert) -> Signal {
         self.tx.deferred_raised += 1;
-        if self.used_try_running() && !d.rows_after.is_empty() {
+        if d.beside_another {
+            assume(Assumption::StoredDecimalRange);
+        }
+        // No cell has a row after the error of a date: it stays, as on main.
+        if self.used_try_running() && !d.rows_after.is_empty() && !matches!(d.kind, DeferredKind::SqlRange(_)) {
             assume(Assumption::StoredDecimalRange);
             if let Err(refused) = self.drop_rows_after(&d) {
                 return refused;
@@ -1041,7 +1044,16 @@ impl Session {
     pub(crate) fn take_first_deferred_insert(&mut self) -> Option<DeferredInsert> {
         let queues = &self.tx.open.insert_buffer;
         let place = |table: u32| queues.iter().position(|q| q.table == table).unwrap_or(queues.len());
-        self.tx.open.deferred_insert.take_first_by(place)
+        let d = self.tx.open.deferred_insert.take_first_by(place)?;
+        if d.beside_another {
+            assume(Assumption::StoredDecimalRange);
+        }
+        Some(d)
+    }
+
+    /// Whether the error of a Date or DateTime is still deferred, for the test runner at the end of a test.
+    pub fn deferred_insert_has_date(&self) -> bool {
+        self.tx.open.deferred_insert.has_date()
     }
 
     /// The write of a `Modify`, `Delete` or `Rename` is an access of its table too: an Insert error deferred since the

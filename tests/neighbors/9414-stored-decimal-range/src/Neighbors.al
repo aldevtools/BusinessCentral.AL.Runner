@@ -91,6 +91,29 @@ codeunit 50103 "SDN Tests"
     Subtype = Test;
 
     [Test]
+    procedure Modify_ChangedRow_OwnInsert_InRange_Subscriber()
+    var
+        Row: Record "SDN Row";
+        Other: Record "SDN Row";
+        Subs: Codeunit "SDN Subs";
+    begin
+        Row.DeleteAll(); Row.Id := 3; Row.Amount := 1; Row.Insert(); Commit();
+        Other.Get(3); Other.Amount := 2; Other.Modify(); Commit();
+        BindSubscription(Subs); asserterror Row.Modify();
+    end;
+
+    [Test]
+    procedure AssertError_LoneInsertOfTakenKey_AfterPast()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+        Two: Record "SDN Blank";
+    begin
+        Two.DeleteAll(); Lib.Past(Row); Two.Id := 1; Two.Insert(); Commit(); Row.Insert();
+        asserterror Two.Insert(true);
+    end;
+
+    [Test]
     procedure Insert_SecondTable()
     var
         Lib: Codeunit "SDN Lib";
@@ -380,6 +403,16 @@ codeunit 50103 "SDN Tests"
 codeunit 50104 "SDN Refused"
 {
     Subtype = Test;
+
+    [Test]
+    procedure Insert_UsedPast_AfterTakenKey()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+        Taken: Record "SDN Row";
+    begin
+        Lib.Past(Row); Taken.Id := 1; Taken.Insert(); if Row.Insert() then;
+    end;
 
     [Test]
     procedure Insert_ReadOfOneRow()

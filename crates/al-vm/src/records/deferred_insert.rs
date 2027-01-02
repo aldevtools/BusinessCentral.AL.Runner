@@ -5,7 +5,7 @@
 use al_builtins::native::AlError;
 use al_builtins::value::Value;
 
-/// What the error of a deferred Insert is (`TxState::deferred_insert`).
+/// What the error of a deferred Insert is (`OpenTx::deferred_insert`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DeferredKind {
     /// A duplicate key (`record_op_inner`).
@@ -28,6 +28,8 @@ pub(crate) struct DeferredInsert {
     /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
     /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
     pub(crate) frames: usize,
+    /// Whether the error of another table was deferred already: main kept that one alone.
+    pub(super) beside_another: bool,
     /// The rows AL code queued into the table after it, by company and primary key: the queue ends at the error, so they do not
     /// reach the database, and those before it do (cells `one table * caught`).
     pub(super) rows_after: Vec<(Option<String>, Vec<Value>)>,
@@ -73,9 +75,21 @@ impl DeferredInserts {
         self.take_if(|d| d.table == table as usize)
     }
 
-    /// Takes the error of the table that `order` puts first.
+    /// Whether an error other than the range error of a Decimal is deferred, of any table. Code that no cell has beside a range error
+    /// (a page's save, its close and its actions, the body of an `asserterror`) asks this, and behaves as if that error were not there.
+    pub(crate) fn has_other_than_range(&self) -> bool {
+        self.0.iter().any(|d| d.kind != DeferredKind::DecimalRange)
+    }
+
+    /// Whether the error of a Date or DateTime is deferred, of any table.
+    pub(super) fn has_date(&self) -> bool {
+        self.0.iter().any(|d| matches!(d.kind, DeferredKind::SqlRange(_)))
+    }
+
+    /// Takes the error of the table that `order` puts first. Without a range error among them the order is not measured: the oldest.
     pub(super) fn take_first_by(&mut self, order: impl Fn(u32) -> usize) -> Option<DeferredInsert> {
-        let i = (0..self.0.len()).min_by_key(|&i| order(self.0[i].table as u32))?;
+        let by_queue = self.has(DeferredKind::DecimalRange);
+        let i = (0..self.0.len()).min_by_key(|&i| if by_queue { order(self.0[i].table as u32) } else { i })?;
         Some(self.0.remove(i))
     }
 

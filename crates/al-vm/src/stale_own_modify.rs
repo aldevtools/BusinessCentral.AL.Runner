@@ -4,7 +4,8 @@
 //! Deletes, DeleteAll and LockTable of another table, after a Get, a FindSet, a rollback and a guarded run (record/crud/
 //! corpus:"REC StaleMx Probe": `buf=` one more than before in all 47 refused Modify(true) cells; corpus:"LT Y27 Stale Other Var"/Y27_2C_Nothing, corpus:"LT Y27 Stale Other Var"/Y27_3C_Nothing,
 //! al-runner issue 6522; Y27StaleOwnInsertMore.al:650). A table extension's modify triggers, modify event subscribers and the
-//! OnDatabaseModify global trigger are not pinned there: with any of them the error comes before the trigger, as before.
+//! OnDatabaseModify global trigger are not pinned there: with any of them the error comes before the trigger, as before,
+//! except in the shape of `records/stored_decimal_range.rs` `changed_row_after_hooks`.
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;

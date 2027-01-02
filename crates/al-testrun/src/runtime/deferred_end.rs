@@ -57,6 +57,7 @@ pub(super) fn deferred_insert_at_end<T>(
 fn range_error_dropped(session: &Session, model: TxModel, isolation: TestIsolation) -> bool {
     model == TxModel::AutoRollback
         && session.deferred_insert_is_decimal_range()
+        && !session.deferred_insert_has_date()
         && matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
 }
 
@@ -67,5 +68,6 @@ fn range_error_dropped(session: &Session, model: TxModel, isolation: TestIsolati
 fn dropped_with_rollback(session: &Session, model: TxModel, isolation: TestIsolation) -> bool {
     model == TxModel::AutoRollback
         && session.deferred_insert_is_duplicate_key()
+        && !session.deferred_insert_has_date()
         && matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
 }

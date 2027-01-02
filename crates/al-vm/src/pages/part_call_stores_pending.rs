@@ -453,6 +453,7 @@ impl Session {
     pub(super) fn save_at_part_call(&mut self, host: &St, st: &St) -> Result<(), Signal> {
         let before = self.page_rec(st).borrow().fields.clone();
         let used = self.ret_used;
+        let waited = self.tx.open.deferred_insert.has_other_than_range();
         let pending = self.tx.open.deferred_insert.len();
         let inserted = st.borrow().draft;
         st.borrow_mut().part_call_saving = Some(if Rc::ptr_eq(host, st) {
@@ -463,7 +464,7 @@ impl Session {
         let r = self.save_row(st);
         st.borrow_mut().part_call_saving = None;
         self.ret_used = used;
-        if self.tx.open.deferred_insert.len() > pending {
+        if !waited && self.tx.open.deferred_insert.len() > pending {
             // A duplicate Insert of the triggers, whose error waits (`records.rs`): the save counts as done, later calls answer
             // and save as after any other (D_Card_DUP_*), and Close raises the error (`take_insert_error_left_by_page`).
             if (self.tx.open.deferred_insert.iter().skip(pending)).any(|d| d.kind != DeferredKind::DuplicateKey) {
