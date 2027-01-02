@@ -24,39 +24,42 @@ pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
 }
 
 /// What .NET says of `text`, and the position in line 1, when it is one of the measured documents with a character XML does not allow
-/// right after a name: one empty element, all names and the value of ASCII letters and digits, nothing around it.
+/// right after a name: one empty element of ASCII letters, nothing around it.
 ///
 /// - `<a`, U+0001 or U+FFFE, `/>`, and `<a b`, U+0001, `="1"/>`, the result unused (corpus:"LT Xml ReadFrom Errors"/Text_Names);
 /// - `<a`, U+0001, `b/>`, the result used or not (corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces).
 ///
-/// Every other document, and every other form of `ReadFrom`, goes to the parser.
+/// These tests hold names of one letter only, so a longer name runs through `xml-read-name-chars`. Every other document, and every
+/// other form of `ReadFrom`, goes to the parser.
 fn character_after_a_name(text: &str, used: bool) -> Option<(String, usize)> {
     let name = |s: &str| {
-        let plain = s.bytes().all(|b| b.is_ascii_alphabetic()) && !s.is_empty();
-        plain && !s.to_ascii_lowercase().starts_with("xml")
+        let letters = s.bytes().all(|b| b.is_ascii_alphabetic()) && !s.is_empty();
+        letters && !s.to_ascii_lowercase().starts_with("xml")
     };
     let tag = text.strip_prefix('<')?.strip_suffix("/>")?;
     let at = tag.find(['\u{1}', '\u{FFFE}'])?;
     let c = tag[at..].chars().next()?;
     let (before, after) = (&tag[..at], &tag[at + c.len_utf8()..]);
-    let measured = |attribute: bool| match (attribute, c, after) {
-        (false, '\u{1}', "") | (false, '\u{FFFE}', "") => !used,
-        (false, '\u{1}', rest) => name(rest),
-        (true, '\u{1}', rest) => {
-            let value = rest.strip_prefix("=\"").and_then(|v| v.strip_suffix('"'));
-            !used && value.is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric()))
-        }
+    let (element, attribute) = before.split_once(' ').map_or((before, None), |(e, a)| (e, Some(a)));
+    let measured = match (attribute, c, after) {
+        (None, _, "") => !used,
+        (None, '\u{1}', rest) => name(rest),
+        (Some(attribute), '\u{1}', "=\"1\"") => !used && name(attribute),
         _ => false,
     };
-    // The character stands after `<` and what is before it, all of it ASCII.
-    let pos = at + 2;
-    match before.split_once(' ') {
-        None if name(before) && measured(false) => Some((create_names::not_in_a_name(c, u32::from(c)), pos)),
-        Some((element, attribute)) if name(element) && name(attribute) && measured(true) => {
-            Some((format!("'{c}' is an unexpected token. The expected token is '='."), pos))
-        }
-        _ => None,
+    if !measured || !name(element) {
+        return None;
     }
+    let message = match attribute {
+        None => create_names::not_in_a_name(c, u32::from(c)),
+        Some(_) => format!("'{c}' is an unexpected token. The expected token is '='."),
+    };
+    let after_name = if attribute.is_none() { after.len() } else { 0 };
+    if element.len() > 1 || attribute.is_some_and(|a| a.len() > 1) || after_name > 1 {
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlReadNameChars);
+    }
+    // The character stands after `<` and what is before it, all of it ASCII.
+    Some((message, at + 2))
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options

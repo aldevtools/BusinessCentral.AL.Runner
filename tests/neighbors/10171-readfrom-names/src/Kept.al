@@ -693,6 +693,87 @@ codeunit 69972 "XRN Kept"
         asserterror XmlDocument.ReadFrom(Source, Doc);
     end;
 
+    [Test]
+    procedure LongName_Element8_Used()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<Customer' + Ch(1) + '/>';
+        ClearLastError();
+        if XmlDocument.ReadFrom(Source, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure LongName_Attribute8_2_Used()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<Customer No' + Ch(1) + '="1"/>';
+        ClearLastError();
+        if XmlDocument.ReadFrom(Source, Doc) then
+            Error('read');
+        if GetLastErrorText() <> '' then
+            Error('text: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure LongName_Element8_Options()
+    var
+        Doc: XmlDocument;
+        Options: XmlReadOptions;
+        Source: Text;
+    begin
+        Source := '<Customer' + Ch(1) + '/>';
+        asserterror XmlDocument.ReadFrom(Source, Options, Doc);
+    end;
+
+    [Test]
+    procedure LongName_Element8_Stream()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Source: Text;
+    begin
+        Source := '<Customer' + Ch(1) + '/>';
+        Stream(Source, InS, TextEncoding::UTF8);
+        asserterror XmlDocument.ReadFrom(InS, Doc);
+    end;
+
+    [Test]
+    procedure LongName_Digit()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a1' + Ch(1) + '/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure LongName_Child()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<Customer><No' + Ch(1) + '/></Customer>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
+    [Test]
+    procedure Attribute_OtherValue()
+    var
+        Doc: XmlDocument;
+        Source: Text;
+    begin
+        Source := '<a b' + Ch(1) + '="2"/>';
+        asserterror XmlDocument.ReadFrom(Source, Doc);
+    end;
+
     var
         Store: Record "XRN Store";
 }
