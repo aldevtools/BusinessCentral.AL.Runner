@@ -179,10 +179,10 @@ impl Session {
     }
 
     /// How the host's control set again is served for the row the client stands on: `None` keeps main's answer, else whether
-    /// the part's first read of that row is skipped. After a host action (`part_read_after_action`) the cells stand on row two
-    /// or three, never the first (`client_first`); with `Rec` left on the client's row (`left_on_it`) they ask one
-    /// `CurrPage.Update(false)` (corpus PR 3317, `Set_RecOnTwo`). Without an action the row is always read first, and `Rec`
-    /// moved off the first row was not measured.
+    /// the part's first read of that row is skipped. After a host action (`part_read_after_action`) a `Rec` left on the
+    /// client's row (`left_on_it`) was measured with one `CurrPage.Update(false)` (corpus PR 3317, `Set_RecOnTwo`,
+    /// `PartFirst_Set`), and a `Rec` left elsewhere only with that row below the first (`client_first`; `Set_RecOnThree`).
+    /// Without an action the row is always read first, and `Rec` moved off the first row was not measured.
     pub(super) fn served_client_row(
         after_action: bool,
         client_first: bool,
@@ -193,7 +193,7 @@ impl Session {
         if !after_action {
             return (!(client_first && moved_off)).then_some(false);
         }
-        let measured = !client_first && (!left_on_it || asks == [false]);
+        let measured = if left_on_it { asks == [false] } else { !client_first };
         measured.then_some(left_on_it)
     }
 
