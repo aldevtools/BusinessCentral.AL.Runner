@@ -478,7 +478,6 @@ impl Session {
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
         let new_from_row = name == PageMethod::New && st.borrow().cursor == Cursor::Row;
-        let held_row_keeps_part = self.held_row_keeps_part(st, name)?;
         let before = self.host_row_before(st, name)?;
         let journal_before = self.journal_before_move(st, name)?;
         let waiting = if st.borrow().host.is_none() && !st.borrow().parts.is_empty() {
@@ -698,10 +697,8 @@ impl Session {
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {
                 self.sync_dependents_then_host_follows(st, name)?;
-            } else if self.held_row_kept_part(st, held_row_keeps_part)?
-                || self.journal_part_stays(st, name, journal_before.as_ref())?
-            {
-                // The part reads nothing: a held row (`held_row_part.rs`), a journal stay (`hidden_part_journal.rs`).
+            } else if self.journal_part_stays(st, name, journal_before.as_ref())? {
+                // The journal shape's part reads nothing on the measured GoToRecord that stays (`hidden_part_journal.rs`).
             } else {
                 // First and Last that move the host, Next and Previous: only the linked parts follow
                 // (`sync_parts_after_move`, corpus:"LT PartReads Open"/Next_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/LastPrevious_SixParts_ReadsPerPartAfterHostMove, corpus:"LT PartReads Open"/OpenView_SixParts_RowsPerPartAtEachHostRow, corpus:"LT PartReads Open"/OpenView_SixParts_ReadsAfterPartNavigation); a measured First/Last stay reads none

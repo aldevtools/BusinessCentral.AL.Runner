@@ -365,7 +365,6 @@ mod goto_record_same_link;
 mod gotokey_find;
 pub(crate) mod handler_statements;
 mod held_page_part;
-mod held_row_part;
 mod host_follows;
 mod inserted_rows;
 mod leave_new_line;

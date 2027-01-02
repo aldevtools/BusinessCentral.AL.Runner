@@ -78,7 +78,7 @@ pub struct ChangedRow {
     /// An OnDrillDown left a change unstored on a list whose ModifyAllowed is false: a step nobody measured is refused.
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
-    pub(super) is_stored: bool,
+    is_stored: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -260,7 +260,7 @@ impl Session {
     }
 
     /// Whether the page has a row where `how` goes: among the rows it has read, else in its view.
-    pub(super) fn row_that_way(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+    fn row_that_way(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let up = matches!(how, PageMethod::First | PageMethod::Previous);
@@ -418,7 +418,7 @@ impl Session {
     }
 
     /// The changed row while the page still stands on it and nothing but the trigger changed it, on the page or in the table.
-    pub(super) fn shown_changed_row(&mut self, st: &St) -> Result<Option<ChangedRow>, Signal> {
+    fn shown_changed_row(&mut self, st: &St) -> Result<Option<ChangedRow>, Signal> {
         let held = st.borrow().changed_row.clone();
         let Some(held) = held.filter(|h| h.phase == Phase::Shown) else {
             return Ok(None);

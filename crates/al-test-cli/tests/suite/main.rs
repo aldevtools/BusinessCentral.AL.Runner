@@ -134,7 +134,6 @@ mod group1_runtime_reads;
 mod handed_card_row;
 mod header_filter_reads_without_cell;
 mod held_page_part_after_close;
-mod held_row_part;
 mod held_row_read_neighbors;
 mod hidden_part_update;
 mod http_handlers;
