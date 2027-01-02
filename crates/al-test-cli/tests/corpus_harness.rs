@@ -884,6 +884,18 @@ fn list_changes_refuses_a_pending_id_added_at_the_same_pin() {
     );
     assert_eq!(changes("corpus abc\n").0, 0);
     assert_eq!(changes("corpus def\nadded\nkept\n").0, 0);
+    // A contradicted case row is the one row that may come in at the same pin: CI runs main's check and refuses the row
+    // that main does not give (`tools/contradicted_assumptions.py --added`). Every other row stays refused here.
+    let case = "c contradicted-case 29 - 1 T";
+    let (code, md) = changes(&format!("corpus abc\nkept\nc contradicted 7\n{case}\n"));
+    assert_eq!(code, 0, "{md}");
+    assert!(md.contains("1 contradicted case row"), "{md}");
+    for other in ["c contradicted 7", "c area abc 7"] {
+        let (code, md) = changes(&format!("corpus abc\nkept\n{other}\n"));
+        assert_eq!(code, 3, "{other}: {md}");
+    }
+    let (code, md) = changes(&format!("corpus abc\nadded\nkept\nc contradicted 7\n{case}\n"));
+    assert_eq!(code, 3, "{md}");
 }
 
 /// The base oracle of the rename-map tests: `FailsOnPurpose` was called `WasFailing` on the old pin.
@@ -943,10 +955,17 @@ fn a_renamed_case_that_passed_and_now_fails_makes_the_bump_red() {
         err.contains("the rename map sends the passing case 60900 WasFailing to 60900 Nowhere"),
         "{err}"
     );
-    // Neighbor: without a map line the old case was removed and the new one is new (ADR-065 section 3), as before.
+    // Neighbor: without a map line the old case was removed and the new one is new (ADR-065 section 3), as before. The
+    // run names the removed passing case, as information.
     let root = renamed_root(&[], "");
     let (code, _, err) = run_fixture(root.path(), "", &["--list-new-cases", "HEAD"]);
     assert_eq!(code, 0, "{err}");
+    assert!(
+        err.contains(
+            "note: BC 27.5: 1 passing case(s) removed from the corpus (ADR-065 section 3)\n  60900 WasFailing\n"
+        ),
+        "{err}"
+    );
     assert_eq!(
         std::fs::read_to_string(root.path().join("not-passing.txt"))
             .unwrap()
@@ -1053,6 +1072,59 @@ fn list_changes_is_red_when_the_map_sends_a_passing_case_nowhere() {
     let (code, md) = renamed_changes(root.path(), "");
     assert_eq!(code, 0, "{md}");
     assert!(!md.contains("sends the passing case"), "{md}");
+}
+
+// ADR-081 amendment 2, points 2 and 7: a case that passed and that real BC skips or fails in the new oracle makes
+// `--list-changes` red (4), also when its old pass was flagged. A removed passing case is a note and exit 0 (ADR-065
+// section 3).
+#[test]
+fn list_changes_is_red_when_bc_skips_or_fails_a_passing_case() {
+    let changes = |map_line: &str, verdict: &str| {
+        let root = renamed_root_named_list_with(map_line, "", None);
+        let junit = root.path().join("oracle/27/junit.xml");
+        let case = r#"name="FailsOnPurpose" time="0.001" "#;
+        let head = std::fs::read_to_string(&junit).unwrap();
+        let verdict = format!("{case}>{verdict}</testcase>");
+        let head = head.replace(&format!("{case}/>"), &verdict);
+        assert!(head.contains(&verdict), "{head}");
+        std::fs::write(&junit, head).unwrap();
+        // The old pass ran through an assumption.
+        std::fs::write(
+            root.path().join("before-27.json"),
+            r#"{"flagged_passes":[{"codeunit":60900,"test":"WasFailing","assumptions":["x"]}]}"#,
+        )
+        .unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--list-changes", "HEAD", "--pass-loss-before"])
+            .arg(root.path().join("before.json"))
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&o.stdout).to_string(),
+        )
+    };
+    for (verdict, does) in [
+        ("<skipped/>", "skips"),
+        (r#"<failure message="Wrong">Wrong</failure>"#, "fails"),
+    ] {
+        let (code, md) = changes(RENAME, verdict);
+        assert_eq!(code, 4, "{md}");
+        assert!(
+            md.contains(&format!("real BC {does} the case 60900 FailsOnPurpose"))
+                && md.contains("the old case 60900 WasFailing passed"),
+            "{md}"
+        );
+    }
+    // No map line for the old case: it was removed.
+    let (code, md) = changes("app/60900/Other\tapp/60900/Passes", "");
+    assert_eq!(code, 0, "{md}");
+    assert!(
+        md.contains("1 passing case(s) removed from the corpus (ADR-065 section 3)\n  60900 WasFailing\n"),
+        "{md}"
+    );
 }
 
 // ADR-065 amendment 1 and ADR-070 decision 5: a bump rewrites a strict-list line the map renames in place, and

@@ -1,0 +1,9 @@
+# gate: al-vm/src/platform/object_names.rs, object_caption
+BC series	cells	29
+object kind	cells	Enum|EnumExtension|PermissionSetExtension
+name length	rule	30|31|99
+name characters	cells	ASCII
+declared Caption	no-shape	the gate reads the declared Caption of no long name: the value is the object name; a short name keeps main's answer
+app of the object	no-shape	the gate does not read the app of the object: on a local BC 29.0 (result standalone-on29-other-app-reader-bacec82b78e7) Microsoft apps and a dependency app hold the whole name as the reader app does
+caption filter	rule
+rows with the same first 30 characters	no-shape	the gate fills each row from its own object and does not count rows

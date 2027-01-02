@@ -798,7 +798,7 @@ pub fn facts(lowered: &al_sema::lower::Lowered, engine: &al_vm::Engine) -> Vec<O
             f.install = true;
         }
     }
-    for ((object, event), list) in &registry.subscribers {
+    for ((object, event), list) in registry.every_event() {
         for s in list {
             let Some(f) = out.get_mut(&s.object) else {
                 continue;

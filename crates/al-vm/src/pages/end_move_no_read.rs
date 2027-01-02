@@ -8,7 +8,9 @@
 //! a list opened through `RunPageLink`. Entry points: `end_move_without_read` (by `page_move`).
 
 use super::part_filter_find::FindPartAt;
+use super::pinned_shape::TestCall;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -27,6 +29,9 @@ impl Session {
         if let Some(answer) = self.find_part_window_end_move(st, how)? {
             return Ok(Some(answer));
         }
+        if how == PageMethod::First && self.first_after_card_part_filter(st)? {
+            return Ok(Some(true));
+        }
         if how == PageMethod::First && self.stays_without_row_after_update(st)? {
             return Ok(Some(false));
         }
@@ -36,6 +41,37 @@ impl Session {
             return Ok(Some(true));
         }
         Ok(None)
+    }
+
+    /// `First()` as the next call after a `Filter.SetFilter` that read the page from the start of its
+    /// view (`card_part_filter_lands_at_start`), standing on the first row read: it answers Yes and runs nothing (assumption
+    /// testfilter-card-part-lands-at-start, corpus PR 3216 `TP PCF Part Clear Filter Tests`, each `first` and `move`
+    /// observation `[]`). Reads of the part may stand between. After any other call it reads as before.
+    fn first_after_card_part_filter(&mut self, st: &St) -> Result<bool, Signal> {
+        let stands = {
+            let s = st.borrow();
+            s.card_filter_landing && s.cursor == Cursor::Row && !s.draft && !s.dirty
+        };
+        // `card_filter_landing` says the last filter change was served, so the page was checked there.
+        let filtered_last = Self::card_filter_calls(st).is_some_and(|calls| {
+            matches!(
+                &calls[..],
+                [
+                    ..,
+                    TestCall::Other(PageMethod::SetFilter),
+                    TestCall::Page(PageMethod::First)
+                ]
+            )
+        });
+        if !(stands && filtered_last) {
+            return Ok(false);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        let first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &key));
+        if first {
+            assume(Assumption::TestfilterCardPartLandsAtStart);
+        }
+        Ok(first)
     }
 
     /// `First()` on a part with OnFindRecord whose AL code ran without its link, standing on its first row once the Provider

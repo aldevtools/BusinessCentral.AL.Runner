@@ -174,7 +174,10 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.set_value_from_variant(false);
         out
     }),
-    ("System.FormatDecimalField#1", format_decimal_field),
+    (
+        "System.FormatDecimalField#1",
+        super::format_field_places::format_decimal_field,
+    ),
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
@@ -672,16 +675,10 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     // else converts as any value does.
     // The text of a Label or TextConst going into a Variant where the lowering says (`Lowerer::text_constant_into_variant`,
     // a Label by a conditional expression: corpus:"LT Y81 Label Variant 1"): the Variant holds a TextConstant, answering
-    // IsTextConstant and no IsText. A second argument `true` says the declaration is a TextConst.
+    // IsTextConstant and no IsText. A second argument `true` says the declaration is a TextConst; the language codes and
+    // texts of a TextConst with more than one language follow it.
     ("Variant.FromTextConstant#1", |_, _, a| {
-        let from = match a.get(1) {
-            Some(Value::Boolean(true)) => crate::value::TextConstFrom::TextConst,
-            _ => crate::value::TextConstFrom::Label,
-        };
-        match a.first() {
-            Some(Value::Text(t) | Value::Code(t) | Value::TextConst(t, _)) => Ok(Value::TextConst(t.clone(), from)),
-            _ => unsupported("a TextConstant from a value that is no text"),
-        }
+        crate::conv::text_constant::held(a)
     }),
     // An Option field with an OptionCaption going into a Variant where the lowering says (al-sema `lower/option_field_variant.rs`).
     ("Variant.FromOptionField#1", |_, _, a| {

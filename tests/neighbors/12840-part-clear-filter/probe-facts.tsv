@@ -1,0 +1,30 @@
+# axis	value	cell
+page	part of Card	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+page	part of Document	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Document_ClearedFilter_FirstIsFirstRow
+page	Card part page itself	corpus-pr3216:"TP PCF Part Clear Filter Tests"/PageItself_ClearedFilter_FirstIsFirstRow
+host source table	none	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+open mode	OpenEdit	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+part link	none	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+parts on the host	1	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+part control properties	ApplicationArea	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+find triggers	find+next	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+find triggers	find	corpus-pr3266:"TP PCF Filter History Tests"/FindOnly_ClearedFilter_ReadShowsBike
+find triggers	next	corpus-pr3266:"TP PCF Filter History Tests"/NextOnly_ClearedFilter_ReadShowsBike
+row triggers	none	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+row triggers	AGR+AGCR	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Rows_ClearedFilter_FirstIsFirstRow
+part SourceTableView	where	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+part SourceTableView	none	corpus-pr3216:"TP PCF Part Clear Filter Tests"/NoView_ClearedFilter_FirstIsFirstRow
+table storage	temporary	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+table storage	stored	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Stored_ClearedFilter_FirstIsFirstRow
+key order	primary ascending	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+row before the first filter	first	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+row before the first filter	middle	corpus-pr3266:"TP PCF Filter History Tests"/Middle_DroppingFilter_ReadShowsBike
+row before the first filter	last	corpus-pr3266:"TP PCF Filter History Tests"/Last_DroppingFilter_ReadShowsBike
+calls before the clear	filter+First	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+new view	holds a row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_ClearedFilter_FirstIsFirstRow
+find part: calls before the clear	filter	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_NoFirstUnderFilter_ClearedFilter_FirstIsFirstRow
+find part: calls before the clear	filter+First+SetValue	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_SetValueUnderFilter_ClearedFilter_FirstIsFirstRow
+find part: filter set again	keeps the row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedKeepingRow_FirstIsFirstRow
+find part: filter set again	drops the row	corpus-pr3216:"TP PCF Part Clear Filter Tests"/Find_FilterChangedDroppingRow_FirstIsFirstRow
+find part: filter set again	same text	corpus-pr3266:"TP PCF Filter History Tests"/Find_SameFilterAgain_ReadShowsWasher
+find part: filter set again	keeps the row as first	corpus-pr3266:"TP PCF Filter History Tests"/Find_FilterWidenedKeepingFirstRow_ReadShowsWasher
