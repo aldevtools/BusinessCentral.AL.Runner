@@ -102,7 +102,7 @@ impl Session {
         if self.request_page_init_done(inst) {
             return Ok(false);
         }
-        self.init_in_its_culture(|s| s.request_page_on_init(schema.object, r, inst))
+        self.in_session_culture(|s| s.request_page_on_init(schema.object, r, inst))
             .map(|_| true)
     }
 

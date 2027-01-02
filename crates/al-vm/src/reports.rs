@@ -919,7 +919,7 @@ impl Session {
         self.report.report_preview_pinned.push(start);
         // The language OnInitReport sets belongs to the instance, never to the caller.
         let caller_language = self.report.curr_report_language;
-        let r = self.init_in_its_culture(|s| s.call(object, on_init, inst.clone(), Vec::new()));
+        let r = self.in_session_culture(|s| s.call(object, on_init, inst.clone(), Vec::new()));
         self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;

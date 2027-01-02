@@ -883,6 +883,27 @@ codeunit 77312 "Nb AmPm Kept"
         Log.Add('handler ' + F.ThreePm());
     end;
 
+    // The region that the handler sets ends with it: plain code after the run has the session's culture, in the next test too.
+    [Test]
+    [HandlerFunctions('HandledSetsDe')]
+    procedure ReportHandler_SetsRegion_CodeAfterTheRun()
+    begin
+        Report.Run(Report::"Nb AmPm Unshown", true);
+        F.Want(F.ThreePm(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure ReportHandler_SetsRegion_NextTest()
+    begin
+        F.Want(F.ThreePm(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [ReportHandler]
+    procedure HandledSetsDe(var R: Report "Nb AmPm Unshown")
+    begin
+        R.FormatRegion := 'de-DE';
+    end;
+
     // Last: on main and here the language stays set after the run, and the tests after it are refused.
     [Test]
     procedure Language1031_InOnInitReport()
