@@ -94,6 +94,8 @@ impl Session {
             xp_last_starts: _,
             frames: _,
             runner_steps: _,
+            // Read only right after the call that set it (`pages/format.rs`).
+            auto_format_procedure_returned: _,
             next_interface_call: _,
             next_call: _,
             xp_unlinked_passes: _,
@@ -233,6 +235,7 @@ impl Session {
             var_alias_watch: _,
             tx_model: _,
             in_test_codeunit: _,
+            test_method: _,
             isolation_from_hub: _,
             on_test_runner_hub: _,
             hub_disabled: _,
@@ -371,10 +374,7 @@ impl Session {
             return Err(why);
         }
         Ok(InstallLeft {
-            carried: crate::CarriedState {
-                language: self.global_language(),
-                work_date: self.work_date,
-            },
+            carried: self.carried_state(),
             last_error: (*self.last_error).clone(),
             error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,

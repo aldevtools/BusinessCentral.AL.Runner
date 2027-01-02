@@ -203,20 +203,20 @@ impl Session {
                 let unfiltered = !rec.borrow().filters.iter().any(|f| f.field == pos && f.group == 0);
                 if unfiltered && self.typed_sets_no_filter(&table, pos, &text) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterTextMemberCaption);
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, None)?;
                     return Ok(Value::Null);
                 }
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
                 if matches!(option_text, Some(super::filter_reading::OptionText::NotApplied)) {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
                 if matches!(ty, al_builtins::value::RtType::Boolean)
                     && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
                 {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // `Filter.SetFilter(Active, 'true')` and `'false'` on a Boolean field change nothing the handler of a modal list sees: the rows
                 // stay as the record handed to RunModal left them (corpus:"LT MLK Tests":
@@ -225,7 +225,7 @@ impl Session {
                 if matches!(ty, al_builtins::value::RtType::Boolean)
                     && matches!(text.trim().to_ascii_lowercase().as_str(), "true" | "false")
                 {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
                 let (typed, mut shown_as) = (text.to_string(), None);
@@ -236,7 +236,7 @@ impl Session {
                         filter.into()
                     }
                     EnumText::Dropped => {
-                        self.filter_changed(st, true)?;
+                        self.filter_changed(st, true, None)?;
                         return Ok(Value::Null);
                     }
                 };
@@ -244,10 +244,13 @@ impl Session {
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
                 if text.trim().is_empty() {
+                    let before = test_group_filters(&rec);
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
+                    // A call that takes no filter off changes nothing the probe measured.
+                    let removed = test_group_filters(&rec) < before;
                     st.borrow_mut().note_test_filter(pos, None);
                     self.filter_reading_test_set(st, &table, pos, super::filter_reading::TestSetStep::Clear);
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, removed.then_some(before))?;
                     return Ok(Value::Null);
                 }
                 // A text that starts with `=` sets no filter in the cells `eq_text_sets_no_filter` measured and leaves an earlier
@@ -255,7 +258,7 @@ impl Session {
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). Where the page stands right after it is not measured (each measured case moves with
                 // First() next); the page reads its view again, as after the empty text.
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
-                    self.filter_changed(st, true)?;
+                    self.filter_changed(st, true, None)?;
                     return Ok(Value::Null);
                 }
                 self.relation_field_no_page_filter(&rec, pos, self.field_page_open(st))?;
@@ -268,6 +271,7 @@ impl Session {
                 // The user filter is group 0, whatever group OnOpenPage left active; setting a
                 // field's filter again replaces the group-0 one.
                 let page_view_kept = crate::consistent_marks::page_view_group0_kept(&rec);
+                let before = test_group_filters(&rec);
                 let at = rec.borrow().filters.iter().position(|f| f.field == pos && f.group == 0);
                 let step = super::filter_reading::TestSetStep::Set {
                     replaced: at.is_some(),
@@ -293,7 +297,7 @@ impl Session {
                     }
                 }
                 crate::consistent_marks::page_view_group0_follow(&rec, page_view_kept, Some(pos));
-                self.filter_changed(st, true)?;
+                self.filter_changed(st, true, Some(before))?;
                 Ok(Value::Null)
             }
             PageMethod::CurrentKey => {
@@ -310,7 +314,7 @@ impl Session {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
                 rec.borrow_mut().key = key;
-                self.filter_changed(st, false)?;
+                self.filter_changed(st, false, None)?;
                 Ok(Value::Null)
             }
             PageMethod::Ascending => match args.first() {
@@ -322,7 +326,7 @@ impl Session {
                 }
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.filter_changed(st, false)?;
+                    self.filter_changed(st, false, None)?;
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Boolean(rec.borrow().ascending)),
@@ -453,8 +457,9 @@ impl Session {
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
-    /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
-    fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+    /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`). `before`: the number of filter group 0
+    /// filters before a `SetFilter` that set or cleared one; `None` for a change of any other kind.
+    fn filter_changed(&mut self, st: &St, set_filter: bool, before: Option<usize>) -> Result<(), Signal> {
         self.client_view_follows_test(st, set_filter);
         st.borrow_mut().update_reread_no_row = false;
         let quiet_from = match set_filter {
@@ -492,10 +497,19 @@ impl Session {
         if find_temp_list {
             assume(Assumption::TestfilterFindTempListLandsAtStart);
         }
+        let card_part = match before {
+            Some(before) if stood_on_row => self.card_part_filter_lands_at_start(st, before)?,
+            _ => false,
+        };
+        st.borrow_mut().card_filter_landing = card_part;
+        if card_part {
+            assume(Assumption::TestfilterCardPartLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if find_worksheet
             || find_temp_list
+            || card_part
             || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
@@ -503,6 +517,11 @@ impl Session {
             let r = self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No);
             let mut s = st.borrow_mut();
             s.landed_from_view_start = false;
+            // First() next is answered in `end_move_no_read.rs`; Last(), Next() and Previous() read the window as on any page
+            // (corpus PR 3216 Find_ClearedFilter_LastIsLastRow, _NextMovesFromFirstRow, _PreviousAnswersNoOnFirstRow).
+            if card_part {
+                s.find_window_at_view_start = false;
+            }
             // A landing that found no row holds an empty window from the view's start (`end_move_without_read`).
             if s.cursor != Cursor::Row {
                 s.find_window_at_view_start = true;
@@ -576,6 +595,17 @@ impl Session {
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts_of_host_rows(st),
         }
     }
+}
+
+/// A `SetFilter` that applies nothing: no filter change ran, so the landing of an earlier one no longer answers the next
+/// First() (`end_move_no_read.rs`; no probe cell has this call between).
+fn filter_left_as_is(st: &St) -> Value {
+    st.borrow_mut().card_filter_landing = false;
+    Value::Null
+}
+
+fn test_group_filters(rec: &Rec) -> usize {
+    rec.borrow().filters.iter().filter(|f| f.group == 0).count()
 }
 
 pub(super) fn field_arg(args: &[Value], i: usize) -> Result<usize, Signal> {

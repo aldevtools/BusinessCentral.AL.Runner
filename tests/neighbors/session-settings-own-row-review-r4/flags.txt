@@ -1,3 +1,0 @@
-# Each codeunit under the isolation it requires: Disabled and Codeunit are the two in which a test reads the row.
---isolation
-required

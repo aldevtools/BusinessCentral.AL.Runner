@@ -80,12 +80,19 @@ pub enum RtType {
 
 /// The declaration a TextConstant in a Variant came from (`Value::TextConst`): the readers outside the pinned ones treat
 /// the two apart (`conv::text_constant::read`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextConstFrom {
     /// A variable declared `Label`.
     Label,
     /// A variable declared `TextConst`.
     TextConst,
+    /// A variable declared `TextConst` with more than one language: its language codes and texts. A builtin that reads the
+    /// Variant takes the text of the language in force then (`conv::text_constant::read_arguments`).
+    Languages(std::sync::Arc<Vec<(String, crate::text::Txt)>>),
+    /// A Label, or a name in parentheses, where the runner gave a Text before the assumption
+    /// `text-constant-into-variant`: every reader gets that Text, and a read that answers differently marks the test
+    /// (`conv::text_constant`). Holds the codes and texts of a TextConst with more than one language.
+    WasText(Option<std::sync::Arc<Vec<(String, crate::text::Txt)>>>),
 }
 
 /// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers

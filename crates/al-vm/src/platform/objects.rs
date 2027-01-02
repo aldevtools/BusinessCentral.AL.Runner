@@ -708,7 +708,12 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     let engine = p.engine();
     let c = Catalog::new(&engine);
     let key = |o: &ObjectHead, ty: i32| Some(vec![(1, option(t, 1, ty)), (3, Value::Integer(o.id? as i32))]);
-    let mut out = entries(&c, t, |o| key(o, object_type(o.kind)?), |o, r| caption_row(&c, t, o, r));
+    let full = object_names::full_captions(&engine);
+    let row = |o: &ObjectHead, r: &mut Row| {
+        fill(t, r, ALL_OBJ_WITH_CAPTION, |col| caption_column(c.apps, o, col, full));
+        Ok(())
+    };
+    let mut out = entries(&c, t, |o| key(o, object_type(o.kind)?), row);
     // Every table has a TableData row next to its Table row, with its name, caption and subtype (metadata/session-system/
     // corpus:"LT P163 AllObj Namespace"/PwTableData, corpus:"LT P163 AllObj Namespace"/PW_AllObj_RowsOfTheNamespace, corpus:"LT P163 AllObj Namespace"/PW_AllObj_TableDataRowPerTableKind; al-runner issue 6643). Its App Package ID,
     // App Runtime Package ID, App ID and AL Namespace are the Table row's and AllObj's TableData row's
@@ -718,7 +723,7 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
             .then(|| key(o, 0))
             .flatten()
     };
-    out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
+    out.extend(entries(&c, t, tables, row));
     // A scan that filters or orders on the column reads it in every row; one that does not, counts the row only.
     let marked = |e: Entry| match object_subtype_assumption(&engine, t, &e.row) {
         // Next to the row's other marks ([`object_names::marked`]), which it must not replace.
@@ -835,11 +840,11 @@ fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Va
     })
 }
 
-/// What AllObjWithCaption holds in column `col` for object `o`.
-fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
+/// What AllObjWithCaption holds in column `col` for object `o`; `full` as [`object_names::full_captions`] says.
+fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32, full: bool) -> Option<Value> {
     Some(match col {
         NAME => name_value(o, CAPTION_NAMES),
-        20 => object_names::object_caption(o),
+        20 => object_names::object_caption(o, full),
         // A subtype the runtime has no text for leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
         OBJECT_SUBTYPE => match subtype_text(o) {
@@ -856,14 +861,9 @@ fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<V
     })
 }
 
-/// The columns of the AllObjWithCaption row of object `o` after its key.
-fn caption_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) -> Result<(), String> {
-    fill(t, r, ALL_OBJ_WITH_CAPTION, |col| caption_column(c.apps, o, col));
-    Ok(())
-}
-
 /// What the rows of object `o` in AllObj and in AllObjWithCaption hold, one text per table, `None` for an object
-/// without rows. Two compiles whose texts are equal serve the same rows for it (`--affected`, ADR-050 decision 4).
+/// without rows. Two compiles whose texts are equal serve the same rows for it (`--affected`, ADR-050 decision 4): the
+/// caption is the full one, which differs whenever a cut one does.
 pub fn listed_facts(apps: &[al_ir::AppInfo], o: &ObjectHead) -> Option<(String, String)> {
     if object_type(o.kind).is_none() || o.id.is_none() || moved(o) {
         return None;
@@ -875,7 +875,7 @@ pub fn listed_facts(apps: &[al_ir::AppInfo], o: &ObjectHead) -> Option<(String, 
     };
     Some((
         text(ALL_OBJ, &|col| all_obj_value(apps, o, col)),
-        text(ALL_OBJ_WITH_CAPTION, &|col| caption_column(apps, o, col)),
+        text(ALL_OBJ_WITH_CAPTION, &|col| caption_column(apps, o, col, true)),
     ))
 }
 
@@ -1242,7 +1242,7 @@ mod tests {
             }
             for col in served(ALL_OBJ_WITH_CAPTION) {
                 assert!(
-                    caption_column(&apps, &o, col).is_some(),
+                    caption_column(&apps, &o, col, true).is_some(),
                     "AllObjWithCaption column {col}"
                 );
             }
@@ -1267,7 +1267,7 @@ mod tests {
             };
             for (value, measured) in [
                 (all_obj_value(&apps, &o, NAME), ALL_OBJ_NAMES),
-                (caption_column(&apps, &o, NAME), CAPTION_NAMES),
+                (caption_column(&apps, &o, NAME, true), CAPTION_NAMES),
             ] {
                 match value {
                     Some(Value::Text(name)) => assert!(measured.contains(&kind) && &*name == "X", "{kind}"),
@@ -1288,7 +1288,7 @@ mod tests {
         };
         for value in [
             all_obj_value(&apps, &long_cds, NAME),
-            caption_column(&apps, &long_cds, NAME),
+            caption_column(&apps, &long_cds, NAME, true),
         ] {
             assert!(matches!(value, Some(Value::Unknown(why)) if why.contains("longer than 30")));
         }

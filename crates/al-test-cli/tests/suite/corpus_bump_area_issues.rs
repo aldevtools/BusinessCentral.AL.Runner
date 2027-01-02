@@ -217,13 +217,13 @@ fn the_pin_is_required() {
     assert!(!dir.path().join("calls").exists(), "ran without a pin");
 }
 
-/// The pull request step never closes: an aborted awaiting run (an error and no `pending-serve` line) and a BLOCK
+/// The pull request step never closes: an aborted awaiting run (an error and no `pending-serve` line) and a CONTRADICTED
 /// verdict for the id of an open area issue (review round 2, scenarios A and B) leave every issue open.
 #[test]
-fn an_aborted_run_or_a_block_verdict_closes_no_issue() {
-    let block = "assumption `p` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption: fix the \
+fn an_aborted_run_or_a_contradicted_verdict_closes_no_issue() {
+    let contradicted = "assumption `p` (al-runner #1, waiting since 2026-11-01): the pin contradicts the assumption: fix the \
 code. Awaited test(s) that end otherwise than on real BC: \"PAGE X\"/One.\ncontradicted-by-pin p\n";
-    for output in ["error: could not compile the awaited tests\n", block] {
+    for output in ["error: could not compile the awaited tests\n", contradicted] {
         let dir = tempfile::tempdir().unwrap();
         let (code, out) = run_on(dir.path(), &["--pin", PIN], output);
         assert_eq!(code, 0, "{out}");
@@ -296,7 +296,7 @@ fn an_empty_registry_closes_nothing_and_fails() {
     assert!(calls(dir.path()).is_empty(), "{:#?}", calls(dir.path()));
 }
 
-/// Every id of the body must be gone: one id still in the registry (a BLOCK entry, an aborted bump, a bump pull
+/// Every id of the body must be gone: one id still in the registry (a contradicted entry, an aborted bump, a bump pull
 /// request closed unmerged all leave it there) keeps the issue open, and so does a body that names no id.
 #[test]
 fn an_issue_closes_only_when_every_id_of_its_body_is_gone_from_the_registry() {
@@ -366,7 +366,7 @@ fn a_body_without_an_id_stays_open() {
     );
 }
 
-/// A run that reports BLOCK `a` (no `pending-serve` line) and pending `b` must not drop `a` from the issue: `a` is
+/// A run that reports a contradicted `a` (no `pending-serve` line) and pending `b` must not drop `a` from the issue: `a` is
 /// still on main, so removing `b` later must not close the issue (Copilot review of the merge train).
 #[test]
 fn an_update_keeps_the_ids_a_run_omits_until_main_confirms_their_removal() {

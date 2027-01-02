@@ -44,7 +44,7 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
-        if matches!(ty, Ty::Variant) {
+        if matches!(ty, Ty::Variant) || matches!(ty, Ty::Array(d, e) if d.len() == 1 && matches!(**e, Ty::Variant)) {
             self.local_variant_vars.insert(key.clone());
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
@@ -572,6 +572,10 @@ impl Lowerer<'_> {
             // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
             // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
+            // A constant currency code of an amount or a unit amount: the currency's places win. A constant type 10 format: its
+            // precision wins (assumption `decimal-field-places-source`).
+            (Some("1" | "2"), Some(_)) => None,
+            (Some("10"), Some(e)) if e.starts_with("'<Precision,") => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
                  with a blank AutoFormatExpression is)",
@@ -614,8 +618,8 @@ impl Lowerer<'_> {
         ))
     }
 
-    /// The places `min:max` a Decimal table field declares for `Format`: its `DecimalPlaces`, else the precision of its
-    /// `AutoFormatExpression` (type 10), else the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2)
+    /// The places `min:max` a Decimal table field declares for `Format`: the precision of its `AutoFormatExpression` (type 10),
+    /// the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2), else its `DecimalPlaces`
     /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
     /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
     /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
@@ -623,7 +627,7 @@ impl Lowerer<'_> {
     /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
     /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
     /// and its siblings _2 to _4). Mode 0: the places always hold. Mode 3: they always hold and the field has an
-    /// AutoFormatExpression (`al-builtins` `format_decimal_field`). `None` for any other argument or field.
+    /// AutoFormatExpression. Modes 4 to 6: `al-builtins` `native/format_field_places.rs`. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -638,48 +642,32 @@ impl Lowerer<'_> {
                 .find(|(k, _)| k.eq_ignore_ascii_case(n))
                 .map(|(_, v)| v.trim().to_string())
         };
-        let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
-        // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
-        if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
-            return Some(("2:2".into(), 3));
-        }
-        // An amount without an expression and a unit amount with a blank one win over DecimalPlaces as they do without it
-        // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
-        if prop("DecimalPlaces").is_some() {
-            match (
-                prop("AutoFormatType").as_deref(),
-                prop("AutoFormatExpression").as_deref(),
-            ) {
-                (Some("1"), None) => return Some(("2:2".into(), 1)),
-                (Some("2"), Some("''")) => return Some(("2:5".into(), 3)),
-                _ => {}
+        let digits = |p: &str| al_builtins::pagefmt::parse_format_places(p).is_some();
+        let declared = prop("DecimalPlaces").map(|p| p.replace(' ', "")).filter(|p| digits(p));
+        // An AutoFormat of type 1, 2 or 10 wins over DecimalPlaces beside it.
+        match (
+            prop("AutoFormatType").as_deref(),
+            prop("AutoFormatExpression").as_deref(),
+        ) {
+            // corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`.
+            (Some("1"), Some("''")) => Some(("2:2".into(), 3)),
+            // corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5.
+            (Some("1"), None) => Some(("2:2".into(), 1)),
+            // corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf2Expr.
+            (Some("2"), Some("''")) => Some(("2:5".into(), 3)),
+            (Some("2"), None) => match declared {
+                Some(places) if !places.ends_with(':') => Some((places, 6)),
+                _ => Some(("2:5".into(), 2)),
+            },
+            // The expression gives the places when it runs (`auto_format_expression_field`; corpus:"LT SA UA Tests" `A2Dp`,
+            // corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow).
+            (Some("1" | "2"), Some(_)) => None,
+            (Some("10"), Some(text)) => {
+                let places = text.split("<Precision,").nth(1)?.split('>').next()?.trim().to_string();
+                let mode = if prop("DecimalPlaces").is_some() { 4 } else { 3 };
+                digits(&places).then_some((places, mode))
             }
-        }
-        // A unit amount whose expression is no text: its places come from the expression when it runs, DecimalPlaces beside it
-        // or not (`auto_format_expression_field`; corpus:"LT SA UA Tests" `A2Dp`). The same for an amount (types/
-        // corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow).
-        if matches!(prop("AutoFormatType").as_deref(), Some("1" | "2"))
-            && prop("AutoFormatExpression").is_some_and(|e| !e.starts_with('\''))
-        {
-            return None;
-        }
-        let expr = prop("AutoFormatExpression");
-        let auto_formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10")) && expr.is_some();
-        let held = if auto_formatted { 3 } else { 0 };
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
-            return Some((p.replace(' ', ""), held));
-        }
-        match prop("AutoFormatType").as_deref() {
-            Some("10") => {
-                let text = expr?;
-                let rest = text.split("<Precision,").nth(1)?;
-                let p = rest.split('>').next()?.trim().to_string();
-                digits(&p).then_some((p, 3))
-            }
-            Some("1") if expr.is_none() => Some(("2:2".into(), 1)),
-            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 3)),
-            Some("2") if expr.is_none() => Some(("2:5".into(), 2)),
-            _ => None,
+            _ => declared.map(|places| (places, 0)),
         }
     }
 
@@ -1271,9 +1259,10 @@ impl Lowerer<'_> {
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
+                    let mut v = v;
                     if let Some(decl) = self.ret_decl.clone() {
                         self.refuse_session_ending_ternary(&decl, e)?;
-                        self.text_constant_into_variant(&decl, e, super::convert::TextConstantSite::Other)?;
+                        v = self.text_constant_exit(&decl, e, v)?;
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
                     // result takes what an interface variable takes: a codeunit that implements
