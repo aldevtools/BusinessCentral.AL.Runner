@@ -1,0 +1,6 @@
+# gate: al-vm/src/single_track.rs, Session::adopt_setups
+asked before by an earlier test of the session	rule
+write after the ask	rule
+isolation of the later codeunit	rule
+first answer for the write	rule
+earlier ask	cells	answered

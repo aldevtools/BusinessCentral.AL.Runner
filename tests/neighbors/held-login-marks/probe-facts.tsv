@@ -1,0 +1,13 @@
+# axis	value	cell
+asked before by an earlier test of the session	yes	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable
+asked before by an earlier test of the session	no	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+write after the ask	Insert	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable
+write after the ask	Modify	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+write after the ask	Delete	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+isolation of the later codeunit	Disabled	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+isolation of the later codeunit	Codeunit	corpus-pr2755:"LGH Read Codeunit"/LGH_Codeunit_InsertUnasked
+isolation of the later codeunit	Function	corpus-pr2755:"LGH Read Function"/LGH_Function_InsertUnasked
+first answer for the write	off	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertAsked
+first answer for the write	on	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+earlier ask	answered	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+earlier ask	raised	NOT MEASURED no cell reads it from a later codeunit

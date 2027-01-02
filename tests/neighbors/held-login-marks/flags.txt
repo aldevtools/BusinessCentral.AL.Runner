@@ -1,0 +1,4 @@
+# The setups move only where the codeunits run in BC's order.
+--isolation
+required
+--strict-order
