@@ -57,7 +57,11 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
+        let served = Self::filled_part_moved(recv.as_deref(), method);
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
+        if let Some(st) = served.filter(|_| r.is_ok()) {
+            self.note_filled_part_cursor(&st)?;
+        }
         self.save_abort_swallowed(method, r)
     }
 
@@ -1321,7 +1325,11 @@ impl Session {
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
-                Ok(Value::Integer(st.borrow().errors.len() as i32))
+                let s = st.borrow();
+                // A typed key that OK could not save counts as one error (`request_source_table.rs`).
+                let unsaved = matches!(s.taken_key, Some(super::request_source_table::TakenKey::AtOk(_)));
+                let count = s.errors.len() + usize::from(unsaved);
+                Ok(Value::Integer(count as i32))
             }
             PageMethod::GetValidationError => {
                 self.require_open(st)?;

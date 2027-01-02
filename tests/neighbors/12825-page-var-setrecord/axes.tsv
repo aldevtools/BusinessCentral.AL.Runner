@@ -1,0 +1,61 @@
+# gate: al-vm/src/pages/open/unopened_row.rs, seed_unopened_row and hands_back_unopened_rec
+# The seed leaves Rec's filters alone: a filter OnInit set stays after SetTableView, as before this change (al-runner issue 12879).
+call order	rule
+record temporary	rule
+page temporary	rule
+page ran	cells	never
+record table	rule
+Blob table missing fields at GetRecord	cells	no
+cleared by an error	cells	no
+reader	rule
+GetRecord before it	rule
+page type	cells	Card|List|Document|Worksheet|ListPlus|ListPart|CardPart|HeadlinePart|ConfirmationDialog|StandardDialog|NavigatePage
+OnInit writes Rec	rule
+view filter	rule
+record state	rule
+version series	cells	28|29
+# gates: slots = unopened_row.rs fields by slot; update = never_run_update.rs; view = page_var_view.rs; init = page_get_record.rs
+slots: source field class	rule
+slots: target field class	rule
+slots: the page's table has a FlowField before a stored field	rule
+slots: target slot has a source slot	rule
+slots: source field value	rule
+slots: read route	rule
+slots: read count	no-shape	a count of reads is no shape (CLAUDE.md rule 3)
+slots: write before the read	rule
+slots: write after GetRecord	rule
+slots: slot types	cells	equal
+slots: source FlowFilter value	cells	not set
+slots: FlowField and FlowFilter in one table	cells	no
+slots: FlowFilter past the last source slot on the 29 series	cells	no
+update: Update argument	rule
+update: Rec origin	rule
+update: page writes a field first	rule
+update: page type of Update	cells	Card|List
+update: AutoSplitKey	rule
+update: SourceTableTemporary	rule
+update: SetTableView before SetRecord	rule
+update: Update after SetRecord of another table	cells	no
+update: second Update in a row	no-shape	a second modify is the same measured step again (CLAUDE.md rule 3, a count is no shape); after an insert it is refused
+update: OnInsertRecord or OnModifyRecord result	cells	true
+update: a row at or after 10000 beside the new line with AutoSplitKey	cells	no
+view: SetRecord order	rule
+view: SetTableView after another table's record	rule
+view: SetTableView with another table's record	rule
+init: OnInit	rule
+init: first call on the page	rule
+init: GetRecord target	rule
+init: call after a raising OnInit	rule
+view: table Caption in the SetTableView error	cells	no
+init: page type of the view and OnInit tests	cells	Card
+init: app of the page	no-shape	the app of the page's code is no shape (CLAUDE.md rule 3)
+init: page state	cells	never ran
+update: last key field type of a line with AutoSplitKey	cells	Integer
+update: row under the key of a read record	cells	there
+update: subscriber of the save trigger event	cells	none
+update: page extension declares the save trigger	cells	no
+update: xRec after a save other than the pinned AutoSplitKey insert	cells	blank
+update: an insert after a modify	cells	no
+init: call in which OnInit raises	cells	GetRecord|SetTableView
+slots: Rec before a never written record	cells	blank
+slots: FlowField past the other table with a never written record	cells	no

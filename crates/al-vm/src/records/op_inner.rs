@@ -1301,7 +1301,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
+                self.check_set_filter_text(&t, pos, rec, &text, (from_al, fieldref), args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {
@@ -1327,7 +1327,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
+                        None => self.set_member_or(shape.as_ref(), (from_al, fieldref), args, (&t, pos), &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.

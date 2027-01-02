@@ -2037,6 +2037,7 @@ impl Session {
                     )?;
                     crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
+                    Self::end_field_mark(&mut r, pos);
                     if r.load.partial {
                         r.load.written(pos);
                     }

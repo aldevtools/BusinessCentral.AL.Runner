@@ -164,6 +164,16 @@ impl Session {
                 if let Some(t) = self.enum_empty_caption_read(st, &rec, pos) {
                     return Ok(Value::Text(t.into()));
                 }
+                // An Option caption with a leading blank, typed as it is, reads back without quotes.
+                let typed = st.borrow().test_typed_filter(&rec.borrow(), pos).map(str::to_string);
+                if let Some(typed) = typed.filter(|t| {
+                    t.starts_with(' ')
+                        && matches!(table.fields[pos].ty, al_builtins::value::RtType::Option(_))
+                        && self.is_typed_caption(&table, pos, t)
+                }) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterTextMemberCaption);
+                    return Ok(Value::Text(typed.into()));
+                }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`;
                 // on a trapped Worksheet `filter_eq_text.rs`). The assumption marks only a text that `plain_filter_text` does
                 // not give.
@@ -189,6 +199,13 @@ impl Session {
                 st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
                 self.eq_text_hist_next_filter(st, &ty, &text)?;
+                // Some typed captions set no filter. Measured on a field without a filter of the user's.
+                let unfiltered = !rec.borrow().filters.iter().any(|f| f.field == pos && f.group == 0);
+                if unfiltered && self.typed_sets_no_filter(&table, pos, &text) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterTextMemberCaption);
+                    self.filter_changed(st, true)?;
+                    return Ok(Value::Null);
+                }
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
