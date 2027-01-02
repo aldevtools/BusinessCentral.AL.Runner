@@ -1750,9 +1750,8 @@ fn run_version_inner(
     }
     let layout_sources = deps.layout_sources();
     deps.extend_run(&mut kinds, &mut manifests);
-    let dependency_summary = deps.summary;
-    let skipped_dependencies = deps.skipped;
-    let unsourced_objects = deps.unsourced;
+    let w1_database = deps.w1_database();
+    let (dependency_summary, skipped_dependencies, unsourced_objects) = (deps.summary, deps.skipped, deps.unsourced);
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1858,6 +1857,7 @@ fn run_version_inner(
         test_data: None,
         license: license.license.clone(),
         emit_version,
+        w1_database,
         company_data: None,
         workspace_cache: al_test_cli::workspace_leg::options(compile_cache.is_some()),
         compile_cache,

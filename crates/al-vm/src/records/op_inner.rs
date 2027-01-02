@@ -1822,7 +1822,9 @@ impl Session {
                     }
                 }
                 self.refuse_unread_references(&t, &refs, &old, &new)?;
-                self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;
+                if self.is_company_row(&t, rec.borrow().temporary) {
+                    self.refuse_selected_company_rename(&old, &new)?;
+                }
                 let auto_increment_refusal = self.check_rename_values(rec, &t, &old, &mut new)?;
                 if self.is_profile_row(&t, rec.borrow().temporary) {
                     self.profile_before_rename(&t, &old, &new)?;
@@ -1979,17 +1981,8 @@ impl Session {
                                 r.fields[i] = empty;
                             }
                         }
-                        // A company that is renamed takes its data with it
-                        // (record/TestChangeCompanyRows... TestChangeCompanyFiltersCopyDeleteContracts.al:170-212).
-                        if !same_key && self.is_company_table(&t) && !rec.borrow().temporary {
-                            let (from, to) = (
-                                al_builtins::native::text_of(&old_fields[0]).unwrap_or_default(),
-                                al_builtins::native::text_of(&row[0]).unwrap_or_default(),
-                            );
-                            self.store.rename_company(&from, &to);
-                            if self.full_copies.remove(from.as_str()) {
-                                self.full_copies.insert(to.to_string());
-                            }
+                        if !same_key && self.is_company_row(&t, rec.borrow().temporary) {
+                            self.after_company_row_rename(&old_fields, &row);
                         }
                         if !same_key && self.is_profile_row(&t, rec.borrow().temporary) {
                             self.profile_after_rename(&t, &old_fields, &row)?;

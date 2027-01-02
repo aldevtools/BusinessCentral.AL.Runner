@@ -1810,6 +1810,35 @@ fn the_twin_of_a_session_inside_its_test_codeunit_keeps_the_flag_the_session_had
     assert!(!twin.starts_from_what_a_codeunit_left());
 }
 
+// A subscriber of the login can get a known wrong value (`Session::known_wrong_read`) and keep it in a row or a
+// SingleInstance global the image holds: a session that takes the image starts none in another company either. An image of
+// a login without such a read clears none the target has.
+#[test]
+fn a_known_wrong_read_of_the_login_goes_with_its_image() {
+    let read = "a wrong value was read";
+    for (login, target) in [(true, false), (false, true), (false, false)] {
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
+        let session = |reads: bool| {
+            let mut s = Session::new(engine.clone());
+            s.in_test_codeunit = true;
+            s.hub_disabled = true;
+            if reads {
+                s.known_wrong_read(read).unwrap();
+            }
+            s
+        };
+        let image = image(&mut session(login));
+        let mut twin = session(target);
+        twin.thaw_login_image(&image).expect("a new session takes the image");
+        twin.started_open.started_elsewhere = true;
+        assert_eq!(
+            twin.no_wrong_read_beside_it().is_err(),
+            login || target,
+            "login {login}, target {target}"
+        );
+    }
+}
+
 // A login-created SingleInstance codeunit that holds a declared TestPage no call touched (corpus
 // FailedInsertDatabaseHookEffects.al:89, :98; corpus:"LGN RF Hub"/RF_Hub_Rows, LgnRunnerSessionsFill.al:392-393): the image
 // holds a closed page of the same object. A page a call opened, trapped, shared or changed stays refused.

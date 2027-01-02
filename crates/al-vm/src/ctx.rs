@@ -627,6 +627,9 @@ impl al_builtins::native::Ctx for Session {
             self.host.identity.time_zone(),
         ))
     }
+    fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        Session::session_settings_locale(self)
+    }
     fn module_at_frame(&self, depth: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let at = self.frames.len().checked_sub(1 + depth)?;
         self.module_of_app(self.engine.program.objects[self.frames[at]].app as usize)
@@ -863,7 +866,7 @@ impl al_builtins::native::Ctx for Session {
         company: Option<String>,
         record: Option<Value>,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, None)
+        self.start_session(codeunit, company, record, None)
     }
     fn started_session_did_not_open(&self) -> bool {
         self.started_open.failed
@@ -878,7 +881,7 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
         timeout_ms: i64,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
+        self.start_session(codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())

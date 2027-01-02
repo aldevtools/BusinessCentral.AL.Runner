@@ -222,6 +222,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+mod started_elsewhere;
 pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
@@ -349,6 +350,9 @@ pub struct Engine {
     pub(crate) license_caps: std::sync::OnceLock<bool>,
     /// The emit version of the run's build, which the missing-object error names (`emit_version.rs`). Default: none known.
     pub emit_version: emit_version::EmitVersion,
+    /// The run is known to use the Microsoft apps of W1, so a database without test data is modelled on a W1 one
+    /// (`companies/corpus_other_company.rs`). Default `false`: another country, or not known.
+    pub w1_database: bool,
     /// The service-tier setting DisableWriteInsideTryFunctions is off (`al-runner test --allow-write-in-try-functions`, al-runner
     /// issue 7143), as on Business Central online. Default `false`: the setting at its default, as on a BC container and the
     /// corpus CI, where a write inside a TryFunction whose result is used raises TryFunctionWrite.
@@ -629,6 +633,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: Arc::new(unevaluable_init),
@@ -685,6 +690,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: self.unevaluable_init.clone(),
@@ -757,6 +763,7 @@ impl Engine {
             license,
             license_caps,
             emit_version,
+            w1_database,
             write_in_try_allowed,
             dependencies_published_global,
             // From the program and the config of `with_config` (and al-testrun's `global_triggers_find_unavailable`,
@@ -811,6 +818,7 @@ impl Engine {
         *license = None;
         *license_caps = Default::default();
         *emit_version = Default::default();
+        *w1_database = false;
         *write_in_try_allowed = false;
         *dependencies_published_global = false;
     }
@@ -1801,6 +1809,8 @@ impl Session {
         self.shadow_roles = shadow_roles;
         self.shadow_begin();
         self.application_areas.clear();
+        self.global_language.update_requested = false;
+        self.forget_started_elsewhere();
         self.isolated_set_in_test.clear();
         self.login_storage.begin_test();
         self.demo_written.clear();

@@ -30,6 +30,10 @@ pub(crate) struct SessionLanguage {
     started_with: Option<i32>,
     /// `GlobalLanguage(n)` replaced this language while it was also the language of the running report.
     replaced_in_report: Option<i32>,
+    /// The running test called `SessionSettings.RequestSessionUpdate`, here or in the session that started this one: what
+    /// `SessionSettings.Init` reads after it is not measured (`Session::session_settings_locale`). Ends with the test: an
+    /// Init in a later test is measured (corpus:"W5 SessSettings Tests"/SessionSettings_Init_FollowsGlobalLanguage).
+    pub(crate) update_requested: bool,
 }
 
 /// The test session's part of [`SessionLanguage`] while a page background task's worker or a session `StartSession` started runs.
@@ -47,6 +51,7 @@ impl SessionLanguage {
             set_by: Vec::new(),
             started_with: None,
             replaced_in_report: None,
+            update_requested: false,
         }
     }
 

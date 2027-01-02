@@ -537,10 +537,14 @@ pub trait Ctx: FormatCtx {
     fn platform_text_language(&self) -> Option<i32> {
         Some(1033)
     }
-    /// The language id, locale id and Windows time zone name of the running session, which
-    /// `SessionSettings.Init` reads. `None` where the context has no host.
+    /// The language id, locale id and Windows time zone name of the running session. `None` where the context has no host.
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         None
+    }
+    /// The same three values as `SessionSettings.Init` reads them: from the session user's User Personalization row
+    /// where that is measured, else the running session's.
+    fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        self.session_locale()
     }
     /// The profile id, the profile's app id and the company of the session user's User Personalization row, which
     /// `SessionSettings.Init` reads (corpus:"W6 User Personalization"). `None` where the context has none.

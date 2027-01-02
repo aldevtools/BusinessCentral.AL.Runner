@@ -181,6 +181,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `clear_shared_codeunit/`: by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: A record's company, ChangeCompany. Entry: `find_company`.
+- `companies/company_rows.rs`: Delete, Rename of a Company row. Entry: `after_company_row_delete`.
+- `companies/corpus_other_company.rs`: Tables empty in "My Company". Entry: `empty_in_corpus_other_company`.
 - `dataset.rs`: `Report.SaveAs` dataset XML. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch to subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
@@ -328,6 +330,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `login_touched.rs`: Allowlist of what a settled login may touch. Entry: `login_touched_other`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_elsewhere.rs`: `StartSession` into another company. Entry: `start_session`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.

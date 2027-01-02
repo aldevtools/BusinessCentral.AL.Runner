@@ -559,16 +559,12 @@ table 2000000110 "Active Session"
         let mut first = Session::new(engine.clone());
         first.hold_login(Err("none".into()), Box::new(()));
         in_own(&mut first);
-        let a = first
-            .start_background_session(50100, None, None, None)
-            .expect("first start");
+        let a = first.start_session(50100, None, None, None).expect("first start");
         let left = first.capture_baseline();
         let mut second = Session::new(engine);
         second.restore_baseline(&left);
         in_own(&mut second);
-        let b = second
-            .start_background_session(50100, None, None, None)
-            .expect("second start");
+        let b = second.start_session(50100, None, None, None).expect("second start");
         assert_ne!(
             a, b,
             "the second codeunit's first background session took the first one's id"
