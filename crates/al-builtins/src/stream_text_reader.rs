@@ -63,11 +63,29 @@ pub(crate) fn carried(old: &LibraryValue) -> TextReader {
     }
 }
 
+/// The next read of `stream` is into a variable that is declared as a Text (`text`) or not. The value of the variable does
+/// not tell: `ReadText` and `Read` with a length leave a Text in a Code.
+pub fn note_target(stream: &Value, text: bool) {
+    if let Value::Library(_, h) = stream
+        && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
+    {
+        s.into_text = text;
+    }
+}
+
+/// The variable that holds `stream` is not followed any more: this stream and the next ones decode as they say.
+pub fn stop_following(stream: &Value) {
+    if let Value::Library(_, h) = stream
+        && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
+    {
+        s.reader = TextReader::Unknown;
+    }
+}
+
 impl InState {
-    /// `ReadText` and `Read` with a length store a Text in a Code variable, so a later read cannot tell that its target is a
-    /// Code: after such a read the variable is not followed any more.
-    pub(crate) fn stop_following_for_code(&mut self, target: &Value) {
-        if matches!(target, Value::Code(_)) {
+    /// `ReadText` and `Read` with a length into a Code: the variable is not followed any more.
+    pub(crate) fn stop_following_for_code(&mut self) {
+        if !self.into_text {
             self.reader = TextReader::Unknown;
         }
     }

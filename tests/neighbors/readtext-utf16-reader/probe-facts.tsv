@@ -63,3 +63,6 @@ switched Read into Text, bytes under the kept decoder	UTF8	corpus-pr3271:"LT ISR
 switched Read into Text, bytes under the kept decoder	no UTF8	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
 read method	ReadText into Code	NOT MEASURED InStream.ReadText into a Code variable, as the first or the switched read
 read method	Read into Code with a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+variable scope	return value	NOT MEASURED an InStream that a procedure returns, passed on or read directly
+variable scope	Variant parameter	NOT MEASURED an InStream handed to a parameter of type Variant
+read method	XML or DotNet reader between two text reads	NOT MEASURED XmlDocument.ReadFrom or a DotNet reader on the stream between two text reads

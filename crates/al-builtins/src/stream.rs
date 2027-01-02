@@ -1027,6 +1027,8 @@ pub struct InState {
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
     /// The Unicode decoder the variable keeps (`stream_text_reader`).
     pub reader: crate::stream_text_reader::TextReader,
+    /// The running read is into a variable declared as a Text (`stream_text_reader::note_target`).
+    pub into_text: bool,
 }
 
 impl InState {
@@ -1054,6 +1056,7 @@ impl InState {
             ended_by_read_text: false,
             borrowed: None,
             reader: Default::default(),
+            into_text: false,
         }
     }
 
@@ -2150,7 +2153,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         // The Blob records the stream's own encoding whoever decodes it, so a later variable is judged as without a kept
         // decoder. A read that a kept decoder serves does not take the refusal.
         let mut switch = Some(s.refuse_unicode_switch());
-        s.stop_following_for_code(&a[0]);
+        s.stop_following_for_code();
         s.read_text_as(true, |s, kept| {
             if !kept && let Some(Err(refusal)) = switch.take() {
                 s.lift_switch_refusal(refusal)?;
@@ -2254,7 +2257,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             Ok((got.text, got.count))
         };
         let (text, count) = with_in(r.as_deref_mut(), |s| {
-            s.stop_following_for_code(&a[0]);
+            s.stop_following_for_code();
             // A length above the bytes that are left is measured.
             let length_measured = usize::try_from(n).is_ok_and(|n| n > s.len().saturating_sub(s.pos.get()));
             s.read_counted_as(length_measured && s.no_zero_byte_left(), false, read)
@@ -2358,9 +2361,8 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             s.pos.advance(consumed);
             Ok((s.decode(body), counted))
         };
-        let code = matches!(a[0], Value::Code(_));
         let (taken, count) = with_in(r.as_deref_mut(), |s| {
-            s.read_counted_as(s.no_zero_byte_left(), code, read)
+            s.read_counted_as(s.no_zero_byte_left(), !s.into_text, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;

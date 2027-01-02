@@ -7,16 +7,20 @@
 //!   (corpus-pr3271:"LT ISR Tests"/GlobalVariable_2_CreatesUtf16). Whether several globals share a decoder, and what
 //!   ClearAll does to them, is not measured (issue 12981).
 //!
-//! Every other InStream (a local of a trigger or of a page, table or report, another global, an array element, a return
-//! value, a variable after `:=`) is not in the list, and each of its streams decodes as it says. A cell that ClearAll puts in the place of a global is a new one, so it is not either.
+//! Every other InStream (a local of a trigger or of a page, table or report, another global, an array element, a named return
+//! value) is not in the list, and each of its streams decodes as it says. A variable leaves the list when `:=`, a return value
+//! or a Variant parameter hands it out (`handed_out`). A cell that ClearAll puts in the place of a global is a new one, so it
+//! is not in the list either.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::stream_text_reader;
 use al_builtins::value::{LibraryValue, RtType, Value};
+use al_ir as ir;
 
-use crate::Session;
+use crate::{Frame, Session};
 
 const IN_STREAM: RtType = RtType::Library(LibraryKind::InStream);
 
@@ -37,10 +41,12 @@ impl StreamVariables {
         self.0.push(Rc::downgrade(cell));
     }
 
-    /// `v` is the source of an assignment: the variable and its target are no longer followed.
-    pub(crate) fn assigned(&mut self, v: &Value) {
+    /// `v` is the source of an assignment, the value a procedure returns, or the argument of a Variant parameter. The variable
+    /// it comes from and whatever gets it are no longer followed, and the stream in it decodes as it says.
+    pub(crate) fn handed_out(&mut self, v: &Value) {
         if let Value::Library(LibraryKind::InStream, cell) = v {
             self.0.retain(|c| !std::ptr::eq(c.as_ptr(), Rc::as_ptr(cell)));
+            stream_text_reader::stop_following(v);
         }
     }
 
@@ -51,6 +57,21 @@ impl StreamVariables {
 }
 
 impl Session {
+    /// Before a builtin runs on `receiver` with the by-reference argument `target`, which holds `value`: an InStream learns
+    /// whether it reads into a Text. A Code that a `var` parameter of type Text hands on counts as a Code while it holds one.
+    pub(crate) fn note_read_target(
+        &self,
+        receiver: Option<&Value>,
+        target: Option<&ir::Arg>,
+        value: Option<&Value>,
+        f: &Frame,
+    ) {
+        if let (Some(stream @ Value::Library(LibraryKind::InStream, _)), Some(ir::Arg::Ref(p))) = (receiver, target) {
+            let text = matches!(self.place_type(p, f), RtType::Text(_)) && matches!(value, Some(Value::Text(_)));
+            stream_text_reader::note_target(stream, text);
+        }
+    }
+
     /// The runner starts codeunit `object` on the new instance with `globals`.
     pub(crate) fn follow_global_stream(&mut self, object: usize, globals: &[Value]) {
         let o = &self.engine.program.objects[object];

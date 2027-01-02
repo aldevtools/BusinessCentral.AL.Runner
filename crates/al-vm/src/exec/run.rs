@@ -1749,6 +1749,7 @@ impl Session {
             crate::returned_array::reads_dead_record(element, into.borrow().len(), &values)
         });
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
+        self.note_read_target(recv.as_ref(), site.args.first(), values.first(), f);
         if site.page_run_variant {
             self.variant_refs.page_run_record = true;
         }
@@ -1798,7 +1799,7 @@ impl Session {
 /// (`dotnet::unstamp_out_stream`).
 #[inline]
 fn mark_assigned_stream(followed: &mut crate::stream_variables::StreamVariables, v: &Value) {
-    followed.assigned(v);
+    followed.handed_out(v);
     if let Value::Library(al_builtins::library_kind::LibraryKind::InStream, h) = v
         && let al_builtins::value::LibraryValue::InStream(s) = &mut *h.borrow_mut()
     {

@@ -39,7 +39,7 @@ mod stream_read_typed;
 pub mod stream_resource_copy;
 pub mod stream_self_copy;
 pub mod stream_state;
-mod stream_text_reader;
+pub mod stream_text_reader;
 mod stream_unicode_switch;
 mod stream_write_len;
 mod temp_table;

@@ -2690,7 +2690,7 @@ impl Session {
                 // A `var` Option parameter with another member list than the value (`var_option`).
                 (a, true) if carried_kept.get(i) == Some(&true) => a,
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
-                (a, by_var) => Self::argument(a, &r.locals[i].ty, by_var)?,
+                (a, by_var) => self.argument(a, &r.locals[i].ty, by_var)?,
             };
             self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
             locals[i] = self.bind_blobs(argument, bound)?;
