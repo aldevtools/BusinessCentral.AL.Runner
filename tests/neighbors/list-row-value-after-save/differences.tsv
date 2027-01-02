@@ -5,6 +5,10 @@ LRC Tests::ComeBackAndClose_QueryClosePage_SeesTheRow	ASSUMED list-row-saved-on-
 LRC Tests::ComeBackAndClose_SubscriberBoundAfterTheMove_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
 LRC Tests::OtherKey_ActionInsertsARow_GoToRecord	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::EditedRow_OtherKey_FirstRow_Previous_StaysFirst	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Actions_ActionAssignsRec_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Actions_ActionChangesTheRow_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Actions_ChangedByTestCode_ActionInsertsARowAbove_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Actions_ChangedByTestCode_ActionInsertsTheLastRow_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Card_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_DelayedInsert_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Descending_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
@@ -13,6 +17,7 @@ LRU Again Tests::SavedRow_FindNext_45Rows_OpenedOnTheFirst_NextOntoTheLastRowHel
 LRU Again Tests::SavedRow_FindNext_45Rows_OpenedOnTheFirst_PreviousOntoTheTopRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_FindNext_60Rows_OpenedInTheMiddle_NextOntoTheLastRowHeld	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_FindNext_60Rows_OpenedInTheMiddle_PreviousOntoTheTopRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_FindNext_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_FindNext_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Find_ChangedByTestCode_Action_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_FirstRow_SecondEdit_Previous_SavesNothing	ASSUMED list-row-saved-on-leave-shown
@@ -26,16 +31,28 @@ LRU Again Tests::SavedRow_List_60Rows_OpenedInTheMiddle_PreviousOntoTheTopRow	AS
 LRU Again Tests::SavedRow_List_Action_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_ChangedByTestCode_Action_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_ChangedByTestCode_FirstValueTypedAgain_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_List_ChangedByTestCode_GoToKeyOffTheRow_Next	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_ChangedByTestCode_SecondEdit_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_FirstValueTypedAgain_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_List_GoToKeyOffTheRow_Next	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_GoToKey_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_List_OtherRowChangedByTestCode_Action_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_List_SecondEdit_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_ModifiesItself_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_NoInsert_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKeyCard_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKeyPart_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKeyWorksheet_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_19Rows_FirstRow_LastPrevious	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_21Rows_FirstRow_LastPrevious	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_OtherKey_45Rows_FirstRow_LastPrevious_TakesItsNewPlace	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_45Rows_FirstRow_LastTwicePrevious	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_ActionOnTheRow_Next	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_OtherKey_FirstRow_Action_TakesItsNewPlace	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_OtherKey_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_OtherKey_FirstRow_StaysFirst	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_PageExtension_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Part_FirstRow_SecondEdit_Previous	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_ActionOnAnotherRow_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_Action_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_ChangedByTestCode_Action_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
@@ -43,8 +60,13 @@ LRU Again Tests::SavedRow_Plain_ChangedByTestCode_FirstValueTypedAgain_RecAndXRe
 LRU Again Tests::SavedRow_Plain_ChangedByTestCode_SecondEdit_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_FirstValueTypedAgain_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_GoToKey_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_Plain_OtherRowChangedByTestCode_Action_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Plain_SecondEdit_RecAndXRec	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_RunModalHandler_ChangedByTestCode_NextPrevious	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_RunModalHandler_NextPrevious	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::SavedRow_Temporary_NextPrevious_ShowsTheStoredRow	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_TrappedPageRun_ChangedByTestCode_NextPrevious	ASSUMED list-row-saved-on-leave-shown
+LRU Again Tests::SavedRow_TrappedPageRun_NextPrevious	ASSUMED list-row-saved-on-leave-shown
 LRV Tests::AgrExit_LVNP	ASSUMED list-row-saved-on-leave-shown
 LRV Tests::AgrExit_NVFN	ASSUMED list-row-saved-on-leave-shown
 LRV Tests::AgrExit_NVKB	ASSUMED list-row-saved-on-leave-shown

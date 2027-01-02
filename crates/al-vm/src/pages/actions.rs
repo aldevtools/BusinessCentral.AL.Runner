@@ -837,7 +837,7 @@ impl Session {
         let was_running = st.borrow_mut().running_action.replace(idx);
         self.hidden_ask_action_starts(st);
         let outer_log = st.borrow_mut().log_before_action.replace(self.tx.write_log_mark());
-        let reordered = self.save_may_have_moved_a_row(st);
+        let reordered = self.on_row_a_save_may_have_moved(st)?;
         let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().log_before_action = outer_log;
         st.borrow_mut().view_before_action = outer_view;
@@ -850,6 +850,7 @@ impl Session {
                 // (`hold_rows_an_action_inserted`): a later move or GoToRecord reads them from the view, and so finds a row the
                 // action inserted, with its FlowFields (neighbor `OtherKey_ActionInsertsARow_GoToRecord`). The mark is raised
                 // by the call of the action (`saved_row_read_by`).
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListRowSavedOnLeaveShown);
                 st.borrow_mut().window.from_start = false;
                 self.drop_window_of_the_old_view(st, view_before).map(|()| v)
             }

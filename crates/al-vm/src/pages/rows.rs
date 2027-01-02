@@ -1197,7 +1197,7 @@ impl Session {
             let key = self.row_key(&self.page_rec(st))?;
             if !self.in_window(st, &key) {
                 self.populate_window(st)?;
-            } else if !self.arrive_on_saved_row(st, &key) {
+            } else if !self.arrive_on_saved_row(st, &key)? {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
@@ -1963,7 +1963,7 @@ impl Session {
         if how == PageMethod::Previous && self.previous_on_saved_first_row(st)? {
             return Ok(false);
         }
-        st.borrow_mut().window.last_reads_again(how);
+        st.borrow_mut().window.last_runs = how == PageMethod::Last;
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2088,6 +2088,13 @@ impl Session {
     /// A key no row has leaves the page on the row it stood on
     /// (corpus the file header of corpus:"Test GTR NonKeyRefresh Tests").
     pub(super) fn page_go_to_key(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
+        st.borrow_mut().window.last_runs = false;
+        let r = self.page_go_to_key_inner(st, key);
+        st.borrow_mut().window.goes_to = None;
+        r
+    }
+
+    fn page_go_to_key_inner(&mut self, st: &St, key: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
@@ -2154,6 +2161,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        st.borrow_mut().window.goes_to = Some(want.clone());
         self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {

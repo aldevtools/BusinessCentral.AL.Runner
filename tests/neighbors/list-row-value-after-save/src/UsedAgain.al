@@ -74,6 +74,25 @@ page 70623 "LRU List"
         Log: Codeunit "LRU Log";
 }
 
+codeunit 70645 "LRU Again Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Entries;
+        Entries := '';
+    end;
+}
+
 page 70630 "LRU Again List"
 {
     PageType = List;
@@ -131,7 +150,7 @@ page 70630 "LRU Again List"
     end;
 
     var
-        Log: Codeunit "LRU Log";
+        Log: Codeunit "LRU Again Log";
         Shown: Text;
 }
 
@@ -186,7 +205,7 @@ page 70631 "LRU Again Plain"
     end;
 
     var
-        Log: Codeunit "LRU Log";
+        Log: Codeunit "LRU Again Log";
 }
 
 page 70632 "LRU Again Find"
@@ -240,7 +259,7 @@ page 70632 "LRU Again Find"
     end;
 
     var
-        Log: Codeunit "LRU Log";
+        Log: Codeunit "LRU Again Log";
         Shown: Text;
 }
 
@@ -413,7 +432,7 @@ page 70636 "LRU Again Key"
     end;
 
     var
-        Log: Codeunit "LRU Log";
+        Log: Codeunit "LRU Again Log";
         Shown: Text;
 }
 
@@ -626,6 +645,404 @@ pageextension 70643 "LRU Again Ext" extends "LRU Again ExtBase"
         Reads: Integer;
 }
 
+page 70670 "LRU Again CurrBase"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+pageextension 70671 "LRU Again CurrExt" extends "LRU Again CurrBase"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Current; Current) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Current := 'current ' + Rec.Value;
+    end;
+
+    var
+        Current: Text;
+}
+
+page 70672 "LRU Again Tree"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                IndentationColumn = Level;
+                ShowAsTree = true;
+                IndentationControls = "No.";
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+        Level := 0;
+        if Rec."No." = 'B' then
+            Level := 1;
+    end;
+
+    var
+        Shown: Text;
+        Level: Integer;
+}
+
+page 70673 "LRU Again Key Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    var
+        Shown: Text;
+}
+
+page 70674 "LRU Again Key Card"
+{
+    PageType = Card;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    var
+        Shown: Text;
+}
+
+page 70675 "LRU Again Key Quiet"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 70676 "LRU Again Key FindNext"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    var
+        Shown: Text;
+}
+
+table 70678 "LRU Again Line"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Text[20]) { }
+        field(3; Note; Text[40]) { }
+        field(4; "Host No."; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        Note := 'modified ' + Value;
+    end;
+}
+
+page 70679 "LRU Again Part"
+{
+    PageType = ListPart;
+    SourceTable = "LRU Again Line";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    var
+        Shown: Text;
+}
+
+page 70680 "LRU Again Host"
+{
+    PageType = Document;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "LRU Again Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Host No." = field("No.");
+            }
+        }
+    }
+}
+
+page 70681 "LRU Again Key Part"
+{
+    PageType = ListPart;
+    SourceTable = "LRU Row";
+    SourceTableView = sorting(Value, "No.");
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    var
+        Shown: Text;
+}
+
+page 70682 "LRU Again Key Host"
+{
+    PageType = Document;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "LRU Again Key Part")
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+}
+
+page 70683 "LRU Again Actions"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+                field(Note; Rec.Note) { ApplicationArea = All; }
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(InsertInside)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "LRU Row";
+                begin
+                    Row.Init();
+                    Row."No." := 'AA';
+                    Row.Insert(false);
+                end;
+            }
+            action(InsertLast)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "LRU Row";
+                begin
+                    Row.Init();
+                    Row."No." := 'X';
+                    Row.Insert(false);
+                end;
+            }
+            action(AssignRec)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Value := 'assigned';
+                end;
+            }
+            action(ChangeStored)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Row: Record "LRU Row";
+                begin
+                    Row.Get(Rec."No.");
+                    Row.Value := 'by action';
+                    Row.Modify(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Shown := 'read ' + Rec.Value;
+    end;
+
+    var
+        Shown: Text;
+}
+
 codeunit 70644 "LRU Again Tests"
 {
     Subtype = Test;
@@ -633,13 +1050,15 @@ codeunit 70644 "LRU Again Tests"
 
     var
         Observer: Codeunit "LRU Observer";
-        Log: Codeunit "LRU Log";
+        Log: Codeunit "LRU Again Log";
+        Lines: Record "LRU Again Line";
 
     local procedure Initialize()
     var
         Row: Record "LRU Row";
     begin
         Row.DeleteAll();
+        Lines.DeleteAll();
         AddRow('A');
         AddRow('B');
         AddRow('C');
@@ -1648,6 +2067,722 @@ codeunit 70644 "LRU Again Tests"
         Rows.Look.Invoke();
         Observer.Observe('after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows."Same Value".Value() + '|' + Rows.Shown.Value());
         Observer.Expect('after the action', 'B|new|modified new|1|read new');
+        Observer.Verify();
+    end;
+
+    local procedure AddLines()
+    begin
+        AddLine('A', 'A');
+        AddLine('B', 'A');
+        AddLine('C', 'A');
+        AddLine('D', 'B');
+        AddLine('E', 'B');
+        AddLine('F', 'C');
+    end;
+
+    local procedure AddLine(No: Code[10]; HostNo: Code[10])
+    begin
+        Lines.Init();
+        Lines."No." := No;
+        Lines."Host No." := HostNo;
+        Lines.Insert(false);
+    end;
+
+    local procedure ChangeLine(No: Code[10])
+    begin
+        Lines.Get(No);
+        Lines.Value := 'other';
+        Lines.Note := 'by test code';
+        Lines.Modify(false);
+    end;
+
+    local procedure StoredLine(No: Code[10]): Text
+    begin
+        Lines.Get(No);
+        exit(Lines.Value + '|' + Lines.Note);
+    end;
+
+    [Test]
+    procedure SavedRow_ExtensionOnAfterGetCurrRecord_NextPrevious()
+    var
+        Rows: TestPage "LRU Again CurrBase";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Current.Value());
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Current.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||current ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|current new');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('SavedRow_RunModalHandler_NextPrevious_Handler')]
+    procedure SavedRow_RunModalHandler_NextPrevious()
+    begin
+        Initialize();
+        Page.RunModal(Page::"LRU Again List");
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||read ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [ModalPageHandler]
+    procedure SavedRow_RunModalHandler_NextPrevious_Handler(var Rows: TestPage "LRU Again List")
+    begin
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+    end;
+
+    [Test]
+    procedure SavedRow_TrappedPageRun_NextPrevious()
+    var
+        Rows: TestPage "LRU Again List";
+    begin
+        Initialize();
+        Rows.Trap();
+        Page.Run(Page::"LRU Again List");
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||read ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_List_GoToKeyOffTheRow_Next()
+    var
+        Rows: TestPage "LRU Again List";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Rows.GoToKey('A');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_ExtensionOnAfterGetCurrRecord_ChangedByTestCode_NextPrevious()
+    var
+        Rows: TestPage "LRU Again CurrBase";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Current.Value());
+        ChangeRow('B');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Current.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||current ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|other|by test code|current other');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('SavedRow_RunModalHandler_ChangedByTestCode_NextPrevious_Handler')]
+    procedure SavedRow_RunModalHandler_ChangedByTestCode_NextPrevious()
+    begin
+        Initialize();
+        Page.RunModal(Page::"LRU Again List");
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||read ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [ModalPageHandler]
+    procedure SavedRow_RunModalHandler_ChangedByTestCode_NextPrevious_Handler(var Rows: TestPage "LRU Again List")
+    begin
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        ChangeRow('B');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+    end;
+
+    [Test]
+    procedure SavedRow_TrappedPageRun_ChangedByTestCode_NextPrevious()
+    var
+        Rows: TestPage "LRU Again List";
+    begin
+        Initialize();
+        Rows.Trap();
+        Page.Run(Page::"LRU Again List");
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        ChangeRow('B');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|||read ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_List_ChangedByTestCode_GoToKeyOffTheRow_Next()
+    var
+        Rows: TestPage "LRU Again List";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Rows.GoToKey('A');
+        ChangeRow('B');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|new|modified new|read ');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_List_OtherRowChangedByTestCode_Action_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again List";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        ChangeRow('C');
+        Rows.Look.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('C'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|||read ');
+        Observer.Expect('row after the action', 'B|||read ');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|other|by test code|read other');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Plain_OtherRowChangedByTestCode_Action_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again Plain";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        ChangeRow('C');
+        Rows.Look.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('stored', StoredRow('C'));
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B||');
+        Observer.Expect('row after the action', 'B||');
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|other|by test code');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Actions_ChangedByTestCode_ActionInsertsARowAbove_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again Actions";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        ChangeRow('B');
+        Rows.InsertInside.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|||read ');
+        Observer.Expect('row after the action', 'C|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|other|by test code|read other');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Actions_ChangedByTestCode_ActionInsertsTheLastRow_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again Actions";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        ChangeRow('B');
+        Rows.InsertLast.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|||read ');
+        Observer.Expect('row after the action', 'C|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|other|by test code|read other');
+        Observer.Expect('stored', 'other|by test code');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Actions_ActionAssignsRec_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again Actions";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.AssignRec.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|new|modified new|read ');
+        Observer.Expect('row after the action', 'B|assigned|modified assigned|read assigned');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'C|||read ');
+        Observer.Expect('Previous 2', 'Yes');
+        Observer.Expect('row after Previous 2', 'B|assigned|modified assigned|read assigned');
+        Observer.Expect('stored', 'assigned|modified assigned');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Actions_ActionChangesTheRow_ShowsTheStoredRow()
+    var
+        Rows: TestPage "LRU Again Actions";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.ChangeStored.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|new|modified new|read ');
+        Observer.Expect('row after the action', 'B|by action|modified new|read by action');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'C|||read ');
+        Observer.Expect('Previous 2', 'Yes');
+        Observer.Expect('row after Previous 2', 'B|by action|modified new|read by action');
+        Observer.Expect('stored', 'by action|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKey_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again Key";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 3', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 3', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new|read ');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B|||read ');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second|read ');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKeyWorksheet_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again Key Worksheet";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 3', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 3', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new|read ');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B|||read ');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second|read ');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKeyCard_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again Key Card";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 3', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 3', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new|read ');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B|||read ');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second|read ');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKeyPart_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again Key Host";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Lines.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Lines.Next()));
+        Observer.Observe('row after Next', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Rows.Lines.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous 2', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Lines.Next()));
+        Observer.Observe('row after Next 2', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Previous 3', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous 3', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new|read ');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B|||read ');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second|read ');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_FindNext_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again FindNext";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Rows.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('Previous 3', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 3', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B||');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B||');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_Part_FirstRow_SecondEdit_Previous()
+    var
+        Rows: TestPage "LRU Again Host";
+    begin
+        Initialize();
+        AddLines();
+        Rows.OpenEdit();
+        Rows.Lines.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Lines.Next()));
+        Observer.Observe('row after Next', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Rows.Lines.Value.SetValue('second');
+        Observer.Observe('Previous 2', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous 2', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Lines.Next()));
+        Observer.Observe('row after Next 2', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('Previous 3', Format(Rows.Lines.Previous()));
+        Observer.Observe('row after Previous 3', Rows.Lines."No.".Value() + '|' + Rows.Lines.Value.Value() + '|' + Rows.Lines.Note.Value() + '|' + Rows.Lines.Shown.Value());
+        Observer.Observe('stored', StoredLine('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Previous 2', 'No');
+        Observer.Expect('row after Previous 2', 'A|second|modified new|read ');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', 'B|||read ');
+        Observer.Expect('Previous 3', 'Yes');
+        Observer.Expect('row after Previous 3', 'A|second|modified second|read ');
+        Observer.Expect('stored', 'second|modified second');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKey_19Rows_FirstRow_LastPrevious()
+    var
+        Rows: TestPage "LRU Again Key";
+    begin
+        Initialize();
+        AddRows(19);
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Last', Format(Rows.Last()));
+        Observer.Observe('row after Last', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Last', 'Yes');
+        Observer.Expect('row after Last', 'C1019|||read ');
+        Observer.Expect('Previous 2', 'Yes');
+        Observer.Expect('row after Previous 2', 'C1018|||read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKey_21Rows_FirstRow_LastPrevious()
+    var
+        Rows: TestPage "LRU Again Key";
+    begin
+        Initialize();
+        AddRows(21);
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Last', Format(Rows.Last()));
+        Observer.Observe('row after Last', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Last', 'Yes');
+        Observer.Expect('row after Last', 'A|new|modified new|read new');
+        Observer.Expect('Previous 2', 'Yes');
+        Observer.Expect('row after Previous 2', 'C1021|||read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKey_45Rows_FirstRow_LastTwicePrevious()
+    var
+        Rows: TestPage "LRU Again Key";
+    begin
+        Initialize();
+        AddRows(45);
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Last', Format(Rows.Last()));
+        Observer.Observe('row after Last', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Last 2', Format(Rows.Last()));
+        Observer.Observe('row after Last 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous 2', Format(Rows.Previous()));
+        Observer.Observe('row after Previous 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('A'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'B|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'A|new|modified new|read ');
+        Observer.Expect('Last', 'Yes');
+        Observer.Expect('row after Last', 'A|new|modified new|read new');
+        Observer.Expect('Last 2', 'Yes');
+        Observer.Expect('row after Last 2', 'A|new|modified new|read new');
+        Observer.Expect('Previous 2', 'Yes');
+        Observer.Expect('row after Previous 2', 'C1045|||read ');
+        Observer.Expect('stored', 'new|modified new');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SavedRow_OtherKey_ActionOnTheRow_Next()
+    var
+        Rows: TestPage "LRU Again Key";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Next();
+        Rows.Value.SetValue('new');
+        Observer.Observe('Next', Format(Rows.Next()));
+        Observer.Observe('row after Next', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Previous', Format(Rows.Previous()));
+        Observer.Observe('row after Previous', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Rows.Look.Invoke();
+        Observer.Observe('row after the action', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('Next 2', Format(Rows.Next()));
+        Observer.Observe('row after Next 2', Rows."No.".Value() + '|' + Rows.Value.Value() + '|' + Rows.Note.Value() + '|' + Rows.Shown.Value());
+        Observer.Observe('stored', StoredRow('B'));
+        Observer.Expect('Next', 'Yes');
+        Observer.Expect('row after Next', 'C|||read ');
+        Observer.Expect('Previous', 'Yes');
+        Observer.Expect('row after Previous', 'B|new|modified new|read ');
+        Observer.Expect('row after the action', 'B|new|modified new|read new');
+        Observer.Expect('Next 2', 'Yes');
+        Observer.Expect('row after Next 2', '|||read ');
+        Observer.Expect('stored', 'new|modified new');
         Observer.Verify();
     end;
 }

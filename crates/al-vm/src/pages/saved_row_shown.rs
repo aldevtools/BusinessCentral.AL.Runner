@@ -30,11 +30,19 @@ impl Session {
     /// The move `how` that is running saved the edited row Rec stands on: the client holds the saved row from here on. A row
     /// that OnModifyRecord answered false for without storing it stays as it was read.
     pub(super) fn note_row_saved_on_leave(&mut self, st: &St, how: PageMethod) -> Result<(), Signal> {
-        // A view of marked rows has its own rule (`marked_row_saved`).
-        if !self.is_list(st) || self.declares(st, "onaftergetcurrrecord") || Self::shows_marked_view(st) {
+        // A view of marked rows has its own rule (`marked_row_saved`). BC gives the saved row of a tree another place.
+        if !self.is_list(st)
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || Self::shows_marked_view(st)
+            || self.tree_indentation(st).is_some()
+        {
             return Ok(());
         }
         let rec = self.page_rec(st);
+        // Not served: in another key, the rows OnFindRecord and OnNextRecord give after the save moved the row.
+        if rec.borrow().key != 0 && (self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord")) {
+            return Ok(());
+        }
         let key = self.row_key(&rec)?;
         let Some(at) = st.borrow().window.at(&key) else {
             return Ok(());
@@ -113,28 +121,36 @@ impl Session {
     /// The cursor arrives on the row `key` by the way that reads the stored row (`arrive`): a row a move saved shows what the
     /// client holds instead, also after other code changed the stored row. False for any other row. Flagged when the read
     /// row differs; a row a GoToKey passes on its way is not shown.
-    pub(super) fn arrive_on_saved_row(&mut self, st: &St, key: &[Value]) -> bool {
+    pub(super) fn arrive_on_saved_row(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
         let held = {
             let s = st.borrow();
             let at = s.window.at(key).filter(|&at| s.window.saved_at(at).is_some());
-            at.map(|at| s.window[at].shown.clone())
+            at.map(|at| (at, s.window[at].shown.clone()))
         };
-        let Some(held) = held else {
-            return false;
+        let Some((at, held)) = held else {
+            return Ok(false);
         };
+        st.borrow_mut().window.last_lands_on(at);
         let rec = self.page_rec(st);
-        // In another key the client has read the row again in its new place: it shows the row just read, as before.
+        // In another key the client has read the row again in its new place: it shows the row just read, and `Last` read it
+        // with OnAfterGetRecord in a view of more rows than one load (corpus-pr3294:"SRS Again Tests"/SavedRow_OtherKey_21Rows_FirstRow_LastPrevious).
         if st.borrow().window.order_read_again && rec.borrow().key != 0 {
+            if st.borrow().window.last_runs && self.view_row_count(st)? > load_size() as i32 {
+                assume(Assumption::ListRowSavedOnLeaveShown);
+                self.populate_current(st)?;
+                let shown = rec.borrow().fields.to_vec();
+                st.borrow_mut().window.row_read(at, shown);
+            }
             self.set_xrec(st);
-            return true;
+            return Ok(true);
         }
-        let passed = (st.borrow().go_to_want.as_ref()).is_some_and(|want| !Self::same_key(want, key));
+        let passed = (st.borrow().window.goes_to.as_ref()).is_some_and(|want| !Self::same_key(want, key));
         if !passed && !Self::same_values(&held, &rec.borrow().fields) {
             self.assume_saved_row(st);
         }
         rec.borrow_mut().fields = held.into();
         self.set_xrec(st);
-        true
+        Ok(true)
     }
 
     /// Whether the cursor stands on the first row of the rows the client holds, and a move saved that row.
@@ -169,17 +185,27 @@ impl Session {
         Ok(stays)
     }
 
-    /// Whether the client holds a row that a move saved in a view in another key than the primary key: the save may have given
-    /// the row another place in the view. The rows around it after a page action are read by the next move
+    /// Whether the cursor stands on a row that a move saved in a view in another key than the primary key: the save may have
+    /// given the row another place in the view. The rows around it after a page action are read by the next move
     /// (corpus-pr3294:"SRS Again Tests"/SavedRow_OtherKey_FirstRow_Action_TakesItsNewPlace `above`).
-    pub(super) fn save_may_have_moved_a_row(&self, st: &St) -> bool {
-        self.has_source(st) && self.page_rec(st).borrow().key != 0 && !st.borrow().window.saved_rows().is_empty()
+    pub(super) fn on_row_a_save_may_have_moved(&self, st: &St) -> Result<bool, Signal> {
+        if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().window.saved_rows().is_empty() {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        if rec.borrow().key == 0 {
+            return Ok(false);
+        }
+        let key = self.row_key(&rec)?;
+        let s = st.borrow();
+        Ok(s.window.at(&key).is_some_and(|at| s.window.saved_at(at).is_some()))
     }
 
     /// A page action ran, after which BC reads the rows again: a row a move saved and other code changed since shows the
     /// stored row. The row the page stands on is read with OnAfterGetRecord unless the action's refresh read it, and its FlowFields
-    /// are calculated. Another row of a
-    /// page with OnAfterGetRecord goes back to what the client held before the save: its read is not served.
+    /// are calculated. Another row of a page with OnAfterGetRecord is held as the refresh read it
+    /// (`saved_row_read_again`); one the refresh did not read, or in a view in another key, where the save may have moved it, goes back to what
+    /// the client held before the save.
     pub(super) fn saved_rows_after_action(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().window.order_read_again = true;
         let rows = st.borrow().window.saved_rows();
@@ -187,6 +213,7 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
+        let other_key = rec.borrow().key != 0;
         let current = {
             let s = st.borrow();
             let on_row = s.cursor == Cursor::Row && !s.draft && !s.dirty;
@@ -200,7 +227,7 @@ impl Session {
                 continue;
             };
             let is_current = current.as_ref().is_some_and(|key| Self::same_key(key, &row.key));
-            if Self::same_values(&stored, &row.stored) && !is_current {
+            if Self::same_values(&stored, &row.stored) && !is_current && !other_key {
                 continue;
             }
             let shown = if is_current {
@@ -211,7 +238,7 @@ impl Session {
                 }
                 self.calc_current_flowfields(st)?;
                 rec.borrow().fields.to_vec()
-            } else if self.declares(st, "onaftergetrecord") {
+            } else if self.declares(st, "onaftergetrecord") || other_key {
                 let as_read = st.borrow().window.saved_at(at).map(|s| s.as_read.clone());
                 let Some(as_read) = as_read else { continue };
                 st.borrow_mut().window.row_read(at, as_read);
@@ -220,6 +247,25 @@ impl Session {
                 self.with_flowfields(st, stored.clone())?
             };
             st.borrow_mut().window.hold_saved(at, stored, shown);
+        }
+        Ok(())
+    }
+
+    /// The refresh after an action read `row` with its row trigger: when a move saved it, the client holds it as read now, with
+    /// its FlowFields. In another key than the primary key it is a row read like any other.
+    pub(super) fn saved_row_read_again(&mut self, st: &St, row: &WindowRow) -> Result<(), Signal> {
+        let at = {
+            let s = st.borrow();
+            s.window.at(&row.key).filter(|&at| s.window.saved_at(at).is_some())
+        };
+        let Some(at) = at else {
+            return Ok(());
+        };
+        if self.page_rec(st).borrow().key != 0 {
+            st.borrow_mut().window.row_read(at, row.shown.clone());
+        } else {
+            let shown = self.with_flowfields(st, row.shown.clone())?;
+            st.borrow_mut().window.hold_saved(at, row.stored.clone(), shown);
         }
         Ok(())
     }

@@ -13,11 +13,13 @@ impl Session {
         let key = self.row_key(rec)?;
         let stored = rec.borrow().fields.to_vec();
         self.populate_current(st)?;
-        Ok(WindowRow {
+        let row = WindowRow {
             key,
             stored,
             shown: rec.borrow().fields.to_vec(),
-        })
+        };
+        self.saved_row_read_again(st, &row)?;
+        Ok(row)
     }
 
     /// [`Self::read_list_again_from_row`]; `read_first` false leaves out the read of the row before the others (a refresh after a

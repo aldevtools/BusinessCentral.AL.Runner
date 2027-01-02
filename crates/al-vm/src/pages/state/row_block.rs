@@ -9,7 +9,6 @@
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
 use super::{Window, WindowRow, same_key};
-use al_builtins::page_op::PageMethod;
 use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
@@ -100,6 +99,10 @@ pub struct RowBlock {
     /// The cursor came back to a row a move saved, and neither the test nor page code has read it yet
     /// (`saved_row_read_by`).
     pub saved_row_unread: bool,
+    /// `Last` is running.
+    pub last_runs: bool,
+    /// The key the GoToKey or GoToRecord that is running goes to.
+    pub goes_to: Option<Vec<Value>>,
 }
 
 /// A row held as a move saved it.
@@ -135,9 +138,14 @@ impl RowBlock {
 
     /// Puts rows a read brought above the rows held, which stay as they are.
     pub fn put_above(&mut self, mut rows: Vec<WindowRow>) {
+        rows.append(&mut self.rows.take());
+        self.set_rows_around_held(rows);
+    }
+
+    /// Replaces the rows with `rows`, which hold every row held so far as it was, and rows a read brought beside them.
+    pub fn set_rows_around_held(&mut self, rows: Vec<WindowRow>) {
         let saved = std::mem::take(&mut self.saved_on_leave);
         let order_read_again = self.order_read_again;
-        rows.append(&mut self.rows.take());
         self.set_rows(rows);
         self.saved_on_leave = saved;
         self.order_read_again = order_read_again;
@@ -154,9 +162,10 @@ impl RowBlock {
         }
     }
 
-    /// A move by `how` starts: `Last` on a view that fills a load reads rows again.
-    pub fn last_reads_again(&mut self, how: PageMethod) {
-        self.order_read_again |= how == PageMethod::Last && fills_a_load(self.rows.len());
+    /// The cursor lands on the row at `at`, by `Last` when `last_runs`: a row that is not the last one held has another place in
+    /// the view now.
+    pub fn last_lands_on(&mut self, at: usize) {
+        self.order_read_again |= self.last_runs && at + 1 < self.rows.len();
     }
 
     /// The row at `at`, when the block holds it as a move saved it.
@@ -171,6 +180,12 @@ impl RowBlock {
             .iter()
             .filter_map(|s| self.rows.at(&s.key))
             .collect()
+    }
+
+    /// A read replaces the row at `at`.
+    pub fn replace(&mut self, at: usize, row: WindowRow) {
+        self.saved_on_leave.retain(|s| !same_key(&s.key, &row.key));
+        self.rows.replace(at, row);
     }
 
     /// A read replaces what the row at `at` shows.
