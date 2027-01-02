@@ -1348,6 +1348,96 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure SetFilter_Two_FirstVariantTextIntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        asserterror F.SetFilter('%1|%2', W, V);
+        Raised('The value "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure SetFilter_Two_LastVariantTextIntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        asserterror F.SetFilter('%1|%2', V, W);
+        Raised('The value "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_LastVariantTextIntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        asserterror F.SetFilter('<>%1&<>%2&<>%3', V, V, W);
+        Raised('The value "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure SetFilter_Ten_LastVariantTextIntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        asserterror F.SetFilter('%1|%2|%3|%4|%5|%6|%7|%8|%9|%10', V, V, V, V, V, V, V, V, V, W);
+        Raised('The value "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure SetFilter_Three_VariantTextIntoGuid_NotNamed()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        F.SetFilter('%1', V, W, W);
+        Is(F.GetFilter(), Format(G));
+    end;
+
+    [Test]
     procedure SetRange_SystemCreatedAt()
     var
         Rec: RecordRef;
@@ -1551,6 +1641,25 @@ codeunit 78803 "FC Place Tests"
         Rec.Open(Database::"FC Row");
         F := Rec.Field(2000000000);
         asserterror F.SetRange(5);
+    end;
+
+    [Test]
+    procedure SetFilter_Two_TypedAndVariantTextIntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        G: Guid;
+        V: Variant;
+        W: Variant;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        G := '{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}';
+        V := G;
+        W := Format(G);
+        T := Format(G);
+        asserterror F.SetFilter('%1|%2', T, W);
     end;
 
     [Test]
