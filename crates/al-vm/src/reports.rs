@@ -909,9 +909,7 @@ impl Session {
         }
         let on_init = o.report.as_ref().and_then(|r| r.on_init);
         self.report_admission_at(object, start, on_init.is_some())?;
-        let (Some(on_init), Some(report)) = (on_init, &o.report) else {
-            return Ok(false);
-        };
+        let Some(on_init) = on_init else { return Ok(false) };
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
         let saved = self.report.report_init_depth.replace(self.depth + 1);
@@ -921,7 +919,7 @@ impl Session {
         self.report.report_preview_pinned.push(start);
         // The language OnInitReport sets belongs to the instance, never to the caller.
         let caller_language = self.report.curr_report_language;
-        let r = self.init_report_in_its_culture(report, |s| s.call(object, on_init, inst.clone(), Vec::new()));
+        let r = self.init_report_in_its_culture(|s| s.call(object, on_init, inst.clone(), Vec::new()));
         self.report.curr_report_language = caller_language;
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;

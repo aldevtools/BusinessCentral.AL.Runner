@@ -539,13 +539,6 @@ pub(crate) enum SaveKind {
     WordPdfRecordRef,
 }
 
-impl Dataset {
-    /// The save is an Xml one to a stream without parameters and without a RecordRef.
-    pub(crate) fn is_plain_xml(&self) -> bool {
-        matches!(self.save_kind, SaveKind::PlainXml | SaveKind::VariableXml)
-    }
-}
-
 impl SaveKind {
     /// Whether this save writes the measured control characters (`measured_control`, line breaks of a Text value).
     fn writes_controls(&self) -> bool {
