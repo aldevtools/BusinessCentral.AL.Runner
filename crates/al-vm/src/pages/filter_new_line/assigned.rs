@@ -315,15 +315,6 @@ impl Session {
         self.stored_row(&probe)
     }
 
-    /// Whether a page extension of the page has one of the triggers `names`.
-    fn ext_declares(&self, st: &St, names: &[&str]) -> bool {
-        let engine = self.engine();
-        page_of(&engine, st)
-            .ext_triggers
-            .iter()
-            .any(|(n, _, _)| names.contains(&n.as_str()))
-    }
-
     /// Rec holds the values the line had when the action began.
     fn blank_line(&self, st: &St, start: &CallStart) {
         let rec = self.page_rec(st);

@@ -818,7 +818,8 @@ impl Session {
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
         // The first call on a part saves it only when the value was changed and set back (`part_call_stores_pending.rs`).
-        let saves_stored_values = {
+        let changed_row = self.takes_changed_row_save(st);
+        let saves_stored_values = changed_row || {
             let mut s = st.borrow_mut();
             let held = std::mem::take(&mut s.set_value_held);
             let changed = std::mem::take(&mut s.set_value_changed);
@@ -835,6 +836,7 @@ impl Session {
         // with ModifyAllowed = false as well (corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack, corpus:"LT RM Read Only Blob Tests"/KeepMessageHandler), so the rest is an assumption.
         let modify_denied = flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?;
         if !modify_denied
+            && !changed_row
             && flag_denied(&self.engine(), st.borrow().object as usize, "Editable")?
             && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st))
         {
@@ -842,6 +844,9 @@ impl Session {
                 al_builtins::assumptions::Assumption::PageUnwrittenBlobNoChangeNotEditable,
             );
             st.borrow_mut().dirty = false;
+            return Ok(None);
+        }
+        if !modify_denied && !changed_row && self.action_stored_blob_row(st, &rec)? {
             return Ok(None);
         }
         // Only a close with a changed row on a page that does not allow modify is pinned (see `close_denied_modify`).
@@ -861,7 +866,8 @@ impl Session {
             // A row the page code stored itself (Rec.Modify) leaves nothing to save: no error, the page goes on with it
             // (testpage/Y61ModifyDeniedSave.al:164 G617a_Temp_NotEditable_DrillDownModify_ThenFirst, :281
             // G617a_Db_Editable_ActionModify).
-            if self.row_stored_as_shown(st, &rec)? {
+            let by_action = st.borrow().running_action.is_some();
+            if self.row_stored_as_shown(st, &rec, by_action)? {
                 return Ok(None);
             }
             // A row whose Blob an action wrote is not pinned (rp1_read_only_blob): refused as before.
@@ -969,6 +975,10 @@ impl Session {
         }
         modified?;
         st.borrow_mut().dirty = false;
+        if changed_row {
+            // A list that comes back to the row shows what it saved (I_L12_NoOnModify_NextPrev).
+            self.window_shows_row(st, &rec)?;
+        }
         self.set_xrec(st);
         self.marked_row_saved(st, &rec)?;
         Ok(Some(PageModify {

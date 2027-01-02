@@ -61,6 +61,7 @@ mod codemap;
 mod consistent_guarded_fail;
 mod consistent_guarded_run;
 mod control_add_in_calls;
+mod control_trigger_row;
 mod conversions;
 mod corpus_bump_area_issues;
 mod corpus_bump_bot;

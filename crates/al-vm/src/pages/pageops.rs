@@ -57,6 +57,9 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
+        if let Some(skipped) = self.changed_row_step(recv.as_deref(), method)? {
+            return Ok(skipped);
+        }
         let served = Self::filled_part_moved(recv.as_deref(), method);
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
         if let Some(st) = served.filter(|_| r.is_ok()) {
@@ -659,12 +662,7 @@ impl Session {
             }
             r => r?,
         };
-        // The client runs the page's background tasks before the call returns (corpus
-        // corpus:"Test Page BgTask Tests"/EnqueueBackgroundTask_CompletesBeforeOpenViewReturns). The tasks an
-        // `EnqueueBackgroundTask` call queued run once it wrote its task id back (`Session::bg_drain_after_call`).
-        if name != PageMethod::EnqueueBackgroundTask {
-            self.bg_drain(st)?;
-        }
+        self.bg_drain_after_page_op(st, name)?;
         // A move of the host re-points its parts; a move of a part re-points the parts that take
         // their link from it (corpus:"PVD Provider Move Tests").
         let moved = match name {
@@ -873,9 +871,11 @@ impl Session {
                     PageMethod::OpenView => PageMode::View,
                     _ => PageMode::New,
                 };
-                self.page_open(st, mode)
+                let r = self.page_open(st, mode)?;
+                Self::note_last_row(st, method.method(), true);
+                Ok(r)
             }
-            PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
+            PageMethod::Close if method.recv() != PageRecv::Page => self.close_on_changed_row(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
                 let before = st.borrow().triggers_run;
@@ -885,7 +885,9 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.test_go_to_key(st, args)
+                let r = self.go_to_key_on_changed_row(st, args)?;
+                Self::note_last_row(st, PageMethod::GoToKey, matches!(r, Value::Boolean(true)));
+                Ok(r)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;

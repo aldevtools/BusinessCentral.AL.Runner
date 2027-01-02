@@ -50,6 +50,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
     let PageClients {
         // Set by `page_op` around each TestPage call.
         result_used: _,
+        // Read only by the control trigger that set it.
+        trigger_row: _,
         action_tally,
         saved_values,
         saved_values_committed,

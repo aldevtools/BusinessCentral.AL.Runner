@@ -172,6 +172,15 @@ impl Session {
         page_of(&engine, st).triggers.iter().any(|(n, _)| n == name)
     }
 
+    /// Whether a page extension of the page has one of the triggers `names`.
+    pub(in crate::pages) fn ext_declares(&self, st: &St, names: &[&str]) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st)
+            .ext_triggers
+            .iter()
+            .any(|(n, _, _)| names.contains(&n.as_str()))
+    }
+
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares
     /// OnFindRecord serves its rows from the trigger, which receives `Which` and answers whether it
     /// found a row (corpus:"ALT Page Find Record Tests"/OnFindRecord_FirstAnswersTheFirstRowOfTheTriggerRowset, corpus:"ALT Page Find Record Tests"/OnFindRecord_LastAndPreviousWalkTheTriggerRowset). The strings the client

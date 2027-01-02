@@ -490,6 +490,8 @@ pub struct PageState {
     /// The save of a changed row failed on a page whose ModifyAllowed is false (`SaveAbort`): the change stays shown, nothing is
     /// stored and a Next no longer moves (corpus:"LT Y80 Modify Denied Tests" Y80_MD_List_Set_Next_Next).
     pub save_aborted: bool,
+    /// The row as the last control trigger changed it (`control_trigger_row.rs`).
+    pub changed_row: Option<super::control_trigger_row::ChangedRow>,
     /// A TestField error or Error('') ended the save before an action on another page: the edit waits for the close
     /// (`read_page_again.rs` `save_beside_action`), until a SetValue.
     pub save_failed_beside_action: bool,

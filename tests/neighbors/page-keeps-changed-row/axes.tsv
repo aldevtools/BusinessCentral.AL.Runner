@@ -1,0 +1,31 @@
+# gate: al-vm/src/pages/control_trigger_row.rs, changed_row_rule, row_after_trigger, leaves_list_row
+control trigger	cells	DrillDown|AssistEdit|Lookup
+open mode	cells	OpenView
+opened by	cells	test
+page type	cells	List|Card
+parts	cells	none|a part|a Card with one unlinked ListPart
+OnAfterGetRecord	rule
+source table temporary	rule
+OnFindRecord, OnNextRecord	cells	none
+OnAfterGetCurrRecord	cells	none|declared on a Card
+OnQueryClosePage	cells	none|declared on a Card
+page event subscriber	cells	none
+SetValue or CurrPage.Update before the step	cells	none
+CurrPage.SaveRecord in the trigger	cells	no
+how the trigger left the row	cells	Modify of Rec|assigned only
+primary key after the trigger	cells	kept
+ModifyAllowed, Editable, OnModifyRecord	cells	true,true,none|true,false,none|false,false,none|false,false,declared|false,true,none
+Blob field when Editable false and ModifyAllowed true	cells	yes
+page type when not a plain editable page	cells	List|Card
+step after the trigger	cells	First|Next|Previous|Last|GoToKey|Close|Action|SetFilter|SetValue
+rows read on the side of a list move	cells	a row|none
+Blob content after the trigger	rule
+who stored the row with ModifyAllowed false	cells	action|no one
+who stored the row of a not editable temporary Blob list	cells	action
+# gate: al-vm/src/pages/control_trigger_row.rs, move_on_changed_row, reads_row
+save rule	rule
+move at edge	rule
+route to the row	cells	open|GoToKey|Next|Last|First after GoToKey|Previous|Last then a Next that found none|open on the last row of a temporary table
+read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
+row count	no-shape	the gate asks whether a row is there, never how many
+unstored drill-down, OnAfterGetRecord of a List that records at Close	cells	with code

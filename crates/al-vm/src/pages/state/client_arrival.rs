@@ -36,9 +36,24 @@ pub enum RowRoute {
     Assumed,
 }
 
+/// The test's last move, as far as `Last` of a Card asks for it (`control_trigger_row.rs`). Reads and control triggers do not count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LastRow {
+    /// A call no cell has before `Last`.
+    #[default]
+    Other,
+    /// `OpenView`.
+    ByOpen,
+    /// `Last`.
+    ByLast,
+    /// `Next` or `GoToKey` that found a row.
+    ByStep,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ClientArrival {
     pub step: Step,
+    pub last_row: LastRow,
     /// The test called `First` since the open (a header field's refill is not measured then, `header_refill.rs`).
     pub first_called: bool,
     /// The open ended on no row and the source had none, with no filter on it.

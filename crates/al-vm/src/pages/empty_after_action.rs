@@ -231,9 +231,18 @@ impl Session {
 
     /// Whether the view of `rec` holds a row before the row it stands on (asked of the table; Rec is put back).
     pub(super) fn has_row_before(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.has_row_beside(rec, -1)
+    }
+
+    /// Whether the view of `rec` holds a row after the row it stands on.
+    pub(super) fn has_row_after(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.has_row_beside(rec, 1)
+    }
+
+    fn has_row_beside(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
-        Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
+        Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0))
     }
 
     /// Whether the view of `rec` (its filters, read from the table) no longer holds the row `rec` stands on, as a second

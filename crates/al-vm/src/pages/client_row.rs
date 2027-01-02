@@ -2,14 +2,28 @@
 //! (`PageState::client_arrival`) and whether the server reads it once more before the action. Entry points: `note_client_move`,
 //! `note_client_control_call`, `note_open_without_rows`, `note_client_row_at_action`.
 
-use super::state::client_arrival::{ClientArrival, RowRoute, Step};
+use super::state::client_arrival::{ClientArrival, LastRow, RowRoute, Step};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
+    /// Notes an open, a move or a GoToKey that found a row; `changed_row_step` sets `LastRow::Other` before the calls no cell has.
+    pub(super) fn note_last_row(st: &St, method: PageMethod, found: bool) {
+        let by = match method {
+            PageMethod::OpenView => LastRow::ByOpen,
+            PageMethod::Last => LastRow::ByLast,
+            PageMethod::Next | PageMethod::GoToKey => LastRow::ByStep,
+            _ => LastRow::Other,
+        };
+        if found {
+            st.borrow_mut().client_arrival.last_row = by;
+        }
+    }
+
     /// Notes the test's `First` or `Next`; `triggers_before` is the trigger count before it ran and `moved` its answer. Every
     /// other page call sets `Step::Other` where the call is dispatched.
     pub(super) fn note_client_move(st: &St, method: PageMethod, triggers_before: u64, moved: bool) {
+        Self::note_last_row(st, method, moved);
         let mut s = st.borrow_mut();
         let quiet = s.triggers_run == triggers_before;
         s.client_arrival.first_called |= method == PageMethod::First;

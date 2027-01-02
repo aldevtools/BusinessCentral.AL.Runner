@@ -48,6 +48,7 @@ impl Session {
         run: bool,
         failed_insert_source_version: Option<i64>,
     ) {
+        self.pages.trigger_row.note_modify(rec);
         if rec.borrow().temporary {
             return;
         }

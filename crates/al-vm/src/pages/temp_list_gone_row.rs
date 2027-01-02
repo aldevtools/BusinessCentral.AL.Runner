@@ -28,6 +28,8 @@ const CODE: PinnedCode = PinnedCode {
     action_groups: false,
 };
 
+pub(super) const GONE_ROW: &str = "a list over a temporary table after its action deleted the row it stood on, rows left (measured only for the probe's read-only list, middle row of three)";
+
 impl Session {
     /// Settles a top-level List over a temporary table after its action deleted the row Rec stands on: on the probe's cell it
     /// lands on the row before and reads it as main's landing does (`arrive_after_gone_row`); `false` when the page is not such
@@ -47,9 +49,7 @@ impl Session {
         }
         let middle_of_three = before.is_some() && after.is_some() && self.view_row_count(st)? == 2;
         if !(middle_of_three && self.gone_middle_cell(st, rec)?) {
-            return unsupported(
-                "a list over a temporary table after its action deleted the row it stood on, rows left (measured only for the probe's read-only list, middle row of three)",
-            );
+            return unsupported(GONE_ROW);
         }
         if let Some(fields) = before {
             rec.borrow_mut().fields = fields.into();
