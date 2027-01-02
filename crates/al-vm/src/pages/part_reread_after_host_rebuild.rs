@@ -272,9 +272,14 @@ impl Session {
             self.stand_on_row(part, &b.standing)?;
         }
         // With the standing row gone, only a part left with one row reads it again at the close
-        // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`).
+        // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
+        // not when it last read after a host action.
+        let after_action = b
+            .armed
+            .as_ref()
+            .is_some_and(|a| Self::part_read_after_action(host, a.read_at.2));
         let stood_below = !keys_before.is_empty()
-            && (kept || keys_after.len() == 1)
+            && (kept || (keys_after.len() == 1 && !after_action))
             && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
         // The parts read in the order the host declares them (`Many_FurtherPartDeclaredFirstAsked`), whatever order they
         // were asked in (`Many_ThreeFurtherPartsAskedBackwards`).

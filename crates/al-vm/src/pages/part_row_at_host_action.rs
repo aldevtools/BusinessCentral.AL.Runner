@@ -11,9 +11,11 @@
 //! Entry points: `read_part_rows_before_action` and `keep_part_rows_after_action` (by `actions.rs` `action_invoke_body`),
 //! `read_part_from_action_row` (by `parts.rs` `sync_part`), `end_part_rows_at_action` (by `actions.rs` `action_invoke`).
 
+use super::pinned_shape::TestCall;
 use super::state::row_block::exceeds_a_load;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// The row a part stood on when a host action started.
 #[derive(Debug, Clone)]
@@ -146,6 +148,14 @@ impl Session {
     /// Whether `part` read its row before the host action that runs now.
     pub(super) fn part_row_read_before_action(part: &St) -> bool {
         part.borrow().row_at_host_action.is_some()
+    }
+
+    /// Whether the part's read that noted `mark` calls of the test was the one after a host action. A part left with one row,
+    /// its own gone, then reads nothing at the close (corpus PR TODO-HA, `Set_OneRow`).
+    pub(super) fn part_read_after_action(host: &St, mark: usize) -> bool {
+        let h = host.borrow();
+        let last = mark.checked_sub(1).and_then(|at| h.tree_calls.get(at));
+        last.is_some_and(|c| c.part.is_none() && matches!(c.call, TestCall::Other(PageMethod::Invoke)))
     }
 
     /// The one part of a host without hidden parts. Several parts on one host are al-runner issue 12546.
