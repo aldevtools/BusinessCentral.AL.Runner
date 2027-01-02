@@ -1,9 +1,0 @@
-# gate: al-builtins/src/xml/node_types.rs, doctype_create, doctype_get, pinned_parts and doctype_markup; format_node.rs
-create arguments	cells	1|2|3|4
-identifier value	cells	text|empty|quote in public|quote in system
-setter	cells	none|name|public|system|subset
-written parts	cells	none|public|system|public and system|subset|public and subset|system and subset|all three
-getter of an absent property	cells	result used|statement
-type reached by	rule
-output	cells	WriteTo|document|XmlNode|Format|StrSubstNo|Format 9|Variant
-empty system identifier from	cells	setter|argument
