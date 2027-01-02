@@ -351,14 +351,40 @@ report 79805 "NB Comma Region"
         H: Codeunit "NB Comma Helpers";
         Got: Text;
         TimeValue: Boolean;
+        Spec: Text;
+        SpecKind: Text;
+        Region: Text;
 
     trigger OnPreReport()
+    var
+        Row: Record "NB Comma Row";
     begin
         CurrReport.FormatRegion := 'de-DE';
-        if TimeValue then
-            Got := H.RefusedString(143059.123T, '<Integer><Comma,.>')
-        else
-            Got := Format(1234.5, 0, '<Sign><Integer Thousand><Decimals> EUR<Comma,,>');
+        if Region <> '' then
+            CurrReport.FormatRegion := Region;
+        case SpecKind of
+            'decimal':
+                Got := Format(1234.5, 0, Spec);
+            'length':
+                Got := Format(1234.5, 10, Spec);
+            'field':
+                begin
+                    Row.Amount := 1234.5;
+                    Got := Format(Row.Amount, 0, Spec);
+                end;
+            'time':
+                Got := Format(123456.789T, 0, Spec);
+            'datetime':
+                Got := Format(CreateDateTime(20260315D, 123456.789T), 0, Spec);
+            else
+                if TimeValue then
+                    Got := H.RefusedString(143059.123T, '<Integer><Comma,.>')
+                else
+                    Got := Format(1234.5, 0, '<Sign><Integer Thousand><Decimals> EUR<Comma,,>');
+        end;
+        // A report variable holds nothing after Run: the text comes back as the error.
+        if SpecKind <> '' then
+            Error('%1', Got);
     end;
 
     procedure AsTime()
@@ -366,9 +392,117 @@ report 79805 "NB Comma Region"
         TimeValue := true;
     end;
 
+    procedure Use(NewKind: Text; NewRegion: Text; NewSpec: Text)
+    begin
+        SpecKind := NewKind;
+        Region := NewRegion;
+        Spec := NewSpec;
+    end;
+
     procedure Result(): Text
     begin
         exit(Got);
+    end;
+}
+
+// <Second dec> with codes behind the element, in both spellings.
+codeunit 79806 "NB Comma Second Dec Tests"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NB Comma Helpers";
+
+    [Test]
+    procedure SecondDec_CodeBehind()
+    begin
+        H.Same(',789:56', Format(123456.789T, 0, '<Second dec.><Comma,,>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure SecondDec_LowerCaseCodeBehind()
+    begin
+        H.Same(',789:56', Format(123456.789T, 0, '<second dec.><Comma,,>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure SecondDec_TwoCodes()
+    begin
+        H.Same(',78912.789', Format(123456.789T, 0, '<second dec.><Comma,,><Hours><second dec.>'));
+    end;
+
+    [Test]
+    procedure SecondDec_BesideFiller()
+    begin
+        H.Same(',78912', Format(123456.789T, 0, '<Second dec.><Comma,,><Filler Character,0><Hours24,2>'));
+    end;
+}
+
+// Under a report format region: the three served strings, and next to them the calls that keep main's answer.
+codeunit 79807 "NB Comma Report Region Tests"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NB Comma Helpers";
+
+    local procedure Under(Kind: Text; Region: Text; Spec: Text): Text
+    var
+        Printed: Report "NB Comma Region";
+    begin
+        Printed.UseRequestPage(false);
+        Printed.Use(Kind, Region, Spec);
+        asserterror Printed.Run();
+        exit(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure German_PrecisionString()
+    begin
+        H.Same('1234,5', Under('decimal', 'de-DE', '<Comma,.><Precision,0:3><Sign><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure Swiss_PrecisionString()
+    begin
+        H.Same('1234,5', Under('decimal', 'fr-CH', '<Comma,.><Precision,0:3><Sign><Integer><Decimals>'));
+    end;
+
+    // The string's text is fitted to the Length, and <Precision> formats the stored value of a field.
+    [Test]
+    procedure German_PrecisionStringWithLength()
+    begin
+        H.Same('    1234,5', Under('length', 'de-DE', '<Comma,.><Precision,0:3><Sign><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure German_PrecisionStringFieldPlaces()
+    begin
+        H.Same('1234,5', Under('field', 'de-DE', '<Comma,.><Precision,0:3><Sign><Integer><Decimals>'));
+    end;
+
+    [Test]
+    procedure German_SecondDecElement()
+    begin
+        H.Same(';789', Under('time', 'de-DE', '<second dec.><Comma,;>'));
+    end;
+
+    [Test]
+    procedure German_SecondDecNoElement()
+    begin
+        H.Same(',789:56', Under('datetime', 'de-DE', '<Second dec.>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure Swiss_SecondDecNoElement()
+    begin
+        H.Same('.789:56', Under('time', 'fr-CH', '<Second dec.>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure German_SecondDecOtherSpelling()
+    begin
+        H.Same('.789:56', Under('time', 'de-DE', '<second dec.>:<Seconds,2>'));
     end;
 }
 

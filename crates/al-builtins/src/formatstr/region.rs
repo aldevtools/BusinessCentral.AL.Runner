@@ -49,19 +49,11 @@ pub(super) fn standard_separators(plain: &str, std: i32, v: &Value, ctx: &dyn Fo
 }
 
 /// The decimal separator of the two strings whose `<Comma,.>` stands before the decimals. `None`: the region's, which a
-/// measured region writes (corpus PR 3028). Beside a `<Precision,..>` only Length 0, no field places and language 1033 under
-/// de-DE or fr-CH are measured (cells D05 and D06 of al-runner issue 12214); any other call keeps the `.`.
-pub(super) fn point_before_decimals(
-    template: &str,
-    length: i32,
-    (min_decimals, negative_zero, _): super::FieldPlaces,
-    ctx: &dyn FormatCtx,
-) -> Option<char> {
+/// measured region writes (corpus PR 3028). Beside a `<Precision,..>` only language 1033 under de-DE or fr-CH is measured
+/// (cells D05 and D06 of al-runner issue 12214); any other call keeps the `.`.
+pub(super) fn point_before_decimals(template: &str, ctx: &dyn FormatCtx) -> Option<char> {
     let replaced = if template.contains("<Precision,") {
-        length == 0
-            && min_decimals == 0
-            && !negative_zero
-            && ctx.language() == 1033
+        ctx.language() == 1033
             && ctx.region_unpinned().is_none()
             && matches!(region_in_force(ctx).as_deref(), Some("de-DE" | "fr-CH"))
     } else {

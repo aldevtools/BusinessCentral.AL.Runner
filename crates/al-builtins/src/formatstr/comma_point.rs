@@ -599,7 +599,7 @@ fn with_elements(
     }
     if keeps_point {
         // `<Decimals>` is the last code of both strings.
-        let point = region::point_before_decimals(template, length, places, ctx);
+        let point = region::point_before_decimals(template, ctx);
         points.points = vec![(stripped.matches('<').count() - 1, point)];
     }
     let abs = zero.map(Value::Decimal);
@@ -798,7 +798,7 @@ mod tests {
     }
 
     /// An element before the decimals names the default point: a measured region replaces it (`region::point_before_decimals`, corpus PR
-    /// 3028). Beside a `<Precision,..>` only on a plain variable or field call (cells D05, D06 of the probe).
+    /// 3028). Beside a `<Precision,..>` only under language 1033 (cells D05, D06 of the probe).
     #[test]
     fn a_point_before_the_decimals_under_a_region() {
         let de = Session(1033, Some("de-DE"));
@@ -812,15 +812,10 @@ mod tests {
             let r = serve(&dec("-1234.5"), 0, precision, (0, false, false), &ctx);
             assert_eq!(r, Some(Ok("-1234,5".into())), "{region}");
         }
-        // A length, field places and another language keep the `.`.
-        for (length, places, ctx) in [
-            (10, 0, &de),
-            (0, 2, &de),
-            (0, 0, &Session(1031, Some("de-DE"))),
-        ] {
-            let r = serve(&dec("1234.5"), length, precision, (places, false, false), ctx);
-            assert!(r.as_ref().is_some_and(|r| r.as_ref().is_ok_and(|o| o.contains("1234.5"))), "{r:?}");
-        }
+        // Another language keeps the `.`.
+        let german = Session(1031, Some("de-DE"));
+        let r = serve(&dec("1234.5"), 0, precision, (0, false, false), &german);
+        assert_eq!(r, Some(Ok("1234.5".into())));
     }
 
     /// Under a de-DE report region the two measured `<Second dec.>` strings write the region's separator or the element's
