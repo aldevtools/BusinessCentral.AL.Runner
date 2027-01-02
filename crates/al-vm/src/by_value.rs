@@ -280,6 +280,7 @@ impl Session {
         d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
+        Self::carry_past_end(&mut d, src.borrow().buffer_assumption.clone());
         d.innermost_xrec_assumed = false;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.
