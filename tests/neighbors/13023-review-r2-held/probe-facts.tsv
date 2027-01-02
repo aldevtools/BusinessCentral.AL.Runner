@@ -1,0 +1,7 @@
+# axis	value	cell
+value the login stores	a constant	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+value the login stores	made from the session id	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+value the login stores	stored once from the session id	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T1_FirstTestReadsValuesAndCopies
+value the login stores	a count of the logins	corpus-pr3147:"LUT Iso Cells Read"/Isolated_LoginCells_T1_FirstTestReadsValuesAndCopies
+what the test reads	a key the test session login stored	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_ReadInTheFirstTest
+what the test reads	a key the test wrote over the login key	corpus-pr3147:"LUT Iso First"/Isolated_LoginKeys_DeleteAndSetOver
