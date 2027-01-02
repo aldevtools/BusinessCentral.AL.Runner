@@ -219,7 +219,8 @@ use Want::{Ran, RanOrRefused, SamePass};
 
 /// Table `DT` with `trg` in the table body and `field2` in the body of its second field.
 fn table(trg: &str, field2: &str) -> String {
-    "table 50100 DT { fields { field(1; K; Code[10]) { } field(2; V; Integer) { @F@ } } \
+    // `Qty` carries the validate events: BC raises none for a field with a one-character name (corpus PR 3298).
+    "table 50100 DT { fields { field(1; K; Code[10]) { } field(2; V; Integer) { @F@ } field(3; Qty; Integer) { } } \
      keys { key(PK; K) { Clustered = true; } } @T@ }"
         .replace("@F@", field2)
         .replace("@T@", trg)
@@ -321,10 +322,10 @@ probe!(
     validate_raises_the_field_event,
     Ran,
     vars = "R: Record DT;",
-    body = "asserterror R.Validate(V, 1); Expect('sub:validate');",
+    body = "asserterror R.Validate(Qty, 1); Expect('sub:validate');",
     dep = [
         ("t.al", &table("", "")),
-        ("s.al", &table_sub("OnAfterValidateEvent", "V", "sub:validate"))
+        ("s.al", &table_sub("OnAfterValidateEvent", "Qty", "sub:validate"))
     ],
 );
 probe!(
@@ -952,7 +953,7 @@ probe!(
 // 9. Global Triggers (the platform's database triggers)
 
 const WS_DT_PAGE: &str = "page 50970 WsDt { PageType = Card; SourceTable = DT; \
-     layout { area(Content) { field(KCtl; Rec.K) { } field(VCtl; Rec.V) { } } } }";
+     layout { area(Content) { field(KCtl; Rec.K) { } field(VCtl; Rec.V) { } field(QtyCtl; Rec.Qty) { } } } }";
 
 const GT: &str = "codeunit 50150 Gt {\n\
      [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]\n\
@@ -1013,10 +1014,10 @@ probe!(
     a_workspace_page_over_a_dependency_table_runs_the_field_trigger_and_events,
     Ran,
     vars = "TP: TestPage WsDt;",
-    body = "TP.OpenNew(); asserterror TP.VCtl.SetValue(1); Expect('sub:validate');",
+    body = "TP.OpenNew(); asserterror TP.QtyCtl.SetValue(1); Expect('sub:validate');",
     dep = [
         ("t.al", &table("", "")),
-        ("s.al", &table_sub("OnBeforeValidateEvent", "V", "sub:validate"))
+        ("s.al", &table_sub("OnBeforeValidateEvent", "Qty", "sub:validate"))
     ],
     extra = WS_DT_PAGE,
 );
