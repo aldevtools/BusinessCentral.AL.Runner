@@ -65,6 +65,14 @@ impl Session {
         }
     }
 
+    /// [`Self::refuse_over_blank_rows`] for the page call `name` on the host.
+    pub(super) fn refuse_page_op_over_blank_rows(&mut self, st: &St, name: PageMethod) -> Result<(), Signal> {
+        let refusal = unsupported(format!(
+            "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
+        ));
+        self.refuse_over_blank_rows(st, refusal)
+    }
+
     /// A SetValue on a host field leaves the edit of list part `child` pending, which any other Document saves first. Notes the
     /// refusal of that save.
     pub(super) fn note_kept_edit_at_host_edit(&mut self, host: &St, child: &St) -> Result<(), Signal> {
