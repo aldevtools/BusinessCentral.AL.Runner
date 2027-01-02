@@ -186,3 +186,6 @@ host axes: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCrea
 host axes: target PageType	List	NOT MEASURED no cell opens a List link from such a host
 retype: page type	Document	corpus-pr3246:"RPM Create Retype"/TypedTwice_NoBlankRow
 retype: same value typed again	yes	corpus-pr3246:"RPM Create Retype"/TypedAgainAfterPartRead
+CardPart write: call before	host key typed	corpus-pr3246:"RPM Create Part Card Write"/HostKeyThenWrite
+CardPart write: row of the blank key	present	corpus-pr3246:"RPM Create Part Card Write"/HostKeyThenWrite
+CardPart write: row of the blank key	none	corpus-pr3246:"RPM Create Part Card Write"/HostKeyAndFieldNoBlankRow
