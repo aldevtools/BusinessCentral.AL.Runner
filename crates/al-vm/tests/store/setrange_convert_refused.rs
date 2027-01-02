@@ -119,6 +119,73 @@ codeunit 50291 T
         exit(Rec.GetFilter(Int));
     end;
 
+    procedure ThreeValues(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20];
+    begin
+        R.Open(Database::SRC); F := R.Field(4); X := 'ABC';
+        F.SetFilter('%1|%2|%3', X, X, X);
+        exit(F.GetFilter());
+    end;
+
+    procedure ReversedOrder(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20]; Y: Code[20];
+    begin
+        R.Open(Database::SRC); F := R.Field(4); X := 'XY'; Y := 'ABC';
+        F.SetFilter('%2|%1', X, Y);
+        exit(F.GetFilter());
+    end;
+
+    procedure ValueNotNamed(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20]; Y: Code[20];
+    begin
+        R.Open(Database::SRC); F := R.Field(4); X := '5'; Y := 'ABC';
+        F.SetFilter('%1', X, Y);
+        exit(F.GetFilter());
+    end;
+
+    procedure FilterTextWithBlanks(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20];
+    begin
+        R.Open(Database::SRC); F := R.Field(4); X := 'ABC';
+        F.SetFilter(' %1 ', X);
+        exit(F.GetFilter());
+    end;
+
+    procedure RecordSetFilterGroup6(): Text
+    var Rec: Record SRC; V: Variant;
+    begin
+        V := 'ABC';
+        Rec.FilterGroup(6);
+        Rec.SetFilter(Int, '%1', V);
+        exit(Rec.GetFilter(Int));
+    end;
+
+    procedure SecondValueRaises(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20]; Y: Code[20];
+    begin
+        R.Open(Database::SRC); F := R.Field(4); X := '5'; Y := 'ABC';
+        F.SetFilter('%1|%2', X, Y);
+        exit(F.GetFilter());
+    end;
+
+    procedure OtherLanguage(): Text
+    var R: RecordRef; F: FieldRef; X: Code[20];
+    begin
+        GlobalLanguage(1031);
+        R.Open(Database::SRC); F := R.Field(4); X := 'ABC';
+        F.SetRange(X);
+        exit(F.GetFilter());
+    end;
+
+    procedure OtherLanguageDay(): Text
+    var R: RecordRef; F: FieldRef;
+    begin
+        GlobalLanguage(1031);
+        R.Open(Database::SRC); F := R.Field(6);
+        F.Value := 5;
+        exit(Format(F.Value));
+    end;
+
     procedure RecordTwoVariants(): Text
     var Rec: Record SRC; V: Variant;
     begin
@@ -501,27 +568,6 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
-    procedure LetterThreeValues(): Text
-    var R: RecordRef; F: FieldRef; C: Code[20];
-    begin
-        R.Open(Database::SRC);
-        F := R.Field(4);
-        C := 'ABC';
-        F.SetFilter('%1|%2|%3', C, C, C);
-        exit(F.GetFilter());
-    end;
-
-    procedure LetterAsSecondValue(): Text
-    var R: RecordRef; F: FieldRef; C: Code[20]; D: Code[20];
-    begin
-        R.Open(Database::SRC);
-        F := R.Field(4);
-        C := '12';
-        D := 'ABC';
-        F.SetFilter('%1|%2', C, D);
-        exit(F.GetFilter());
-    end;
-
     procedure LetterNotAscii(): Text
     var R: RecordRef; F: FieldRef; T: Text;
     begin
@@ -543,12 +589,12 @@ codeunit 50291 T
         exit(F.GetFilter());
     end;
 
-    procedure NoLetter(): Text
+    procedure LoneMinus(): Text
     var R: RecordRef; F: FieldRef; C: Code[20];
     begin
         R.Open(Database::SRC);
         F := R.Field(4);
-        C := '+-';
+        C := '-';
         F.SetFilter('<>%1', C);
         exit(F.GetFilter());
     end;
@@ -609,7 +655,13 @@ fn filter(routine: &str) -> String {
 
 #[test]
 fn a_measured_pair_in_another_shape_is_refused() {
-    for routine in ["RecordTyped", "RecordSetFilterIntegerIntoCode"] {
+    for routine in [
+        "RecordTyped",
+        "RecordSetFilterIntegerIntoCode",
+        "FilterTextWithBlanks",
+        "RecordSetFilterGroup6",
+        "OtherLanguage",
+    ] {
         refused(routine);
     }
 }
@@ -643,19 +695,16 @@ fn a_text_with_a_letter_into_a_number_field_raises_and_is_flagged() {
     }
 }
 
-/// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text, three values, the
-/// text as the second value, a character outside ASCII, another session language, a text without a letter,
-/// the system field SystemRowVersion, and a Record call that takes a value which is not in a Variant.
+/// What the entry leaves out keeps the refusal: `Record.SetFilter` in filter group 6, another filter text,
+/// a character outside ASCII, another session language, the system field SystemRowVersion, and a Record call that takes a value
+/// which is not in a Variant.
 #[test]
 fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
     for routine in [
         "LetterRecordGroupSix",
         "LetterWildcardFilterText",
-        "LetterThreeValues",
-        "LetterAsSecondValue",
         "LetterNotAscii",
         "LetterInGerman",
-        "NoLetter",
         "LetterSystemRowVersion",
         "LetterRecordSystemRowVersion",
         "LetterRecordFieldRefValue",
@@ -665,16 +714,74 @@ fn a_text_that_is_no_number_outside_the_measured_forms_is_refused() {
     }
 }
 
+/// The error follows the language, and the pin (corpus:"LT FRC Number Tests"/Int5_D) holds for 1033.
 #[test]
-fn a_value_no_cell_measures_is_refused() {
-    for routine in [
-        "IntegerTwoIntoBoolean",
-        "DecimalThreePlacesIntoCode",
-        "EmptyTextIntoGuid",
-        "NegativeIntegerIntoDate",
+fn a_day_number_into_a_date_field_under_another_language_is_refused() {
+    let got = run_in(SRC, "T", "OtherLanguageDay");
+    assert!(matches!(got, Err(Signal::Unsupported(_))), "{got:?}");
+}
+
+/// What `routine` gives through the assumption `fieldref-other-type-value`: the filter, or the error's text and code.
+fn through_the_table(routine: &str) -> String {
+    clear_hits();
+    let got = match run_in(SRC, "T", routine) {
+        Ok(Value::Text(s)) => s.to_string(),
+        Err(Signal::Error(e)) => format!("{} | {}", e.message, e.code),
+        other => panic!("{routine}: {other:?}"),
+    };
+    let hits = take_hits();
+    assert!(
+        hits.contains(&Assumption::FieldRefOtherTypeValue),
+        "{routine}: {hits:?}"
+    );
+    got
+}
+
+/// A pair of corpus PR 1552 in another shape (temporary, another filter group or filter text, a key field, a Record call) gives
+/// what the table of every FieldRef call gives (`Session::other_type_filter`), through its own assumption.
+#[test]
+fn a_measured_pair_in_another_shape_runs_through_the_table() {
+    let no_integer = "The value \"ABC\" can't be evaluated into type Integer. | Evaluate:Format";
+    let guid = "{1F2E3D4C-5B6A-4978-8695-A4B3C2D1E0F9}";
+    for (routine, want) in [
+        ("SecondValueRaises", no_integer),
+        ("ThreeValues", no_integer),
+        ("ReversedOrder", no_integer),
+        ("ValueNotNamed", "5"),
+        (
+            "LoneMinus",
+            "The value \"-\" can't be evaluated into type Integer. | Evaluate:Format",
+        ),
+        ("DecimalThreePlacesIntoCode", "1.125"),
+        (
+            "GuidSetFilterMixed",
+            &format!("{} | InvalidGuidFormat", al_builtins::native::INVALID_GUID_FORMAT),
+        ),
+        ("GuidSetFilterHexNoHyphens", "{ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB}"),
+        ("GuidSetFilterTextOnTemporary", guid),
+        ("GuidFieldRefFilterPct1FieldRefValue", guid),
+        ("TrueIntoCodeOnTemporary", "YES"),
+        ("FalseIntoCodeOnTemporary", "NO"),
+        ("DecimalTextIntoDecimalOnTemporary", "1.5"),
+        ("DateIntoDateTimeOnTemporary", "01/01/24 12:00 AM"),
+        ("DigitsIntoDecimalOnTemporary", "5"),
+        ("DecimalTextVariantOnTemporary", "1.5"),
     ] {
-        refused(routine);
+        assert_eq!(through_the_table(routine), want, "{routine}");
     }
+    let blank = through_the_table("BlankOptionIntoDate");
+    assert!(
+        blank.starts_with("The format of the Date ' ' does not match"),
+        "{blank}"
+    );
+}
+
+/// An Integer above 1 into a Boolean field, the pair of corpus:"LT FRC Number Tests"/Int5_Bool.
+#[test]
+fn an_integer_into_a_boolean_field_is_pinned() {
+    clear_hits();
+    assert_eq!(filter("IntegerTwoIntoBoolean"), "Yes");
+    assert!(take_hits().is_empty());
 }
 
 #[test]
@@ -701,26 +808,6 @@ fn a_typed_text_that_is_no_guid_in_setfilter_raises_the_guid_format_error() {
             other => panic!("{x}: expected the Guid format error, got {other:?}"),
         }
     }
-    // A text of another form than letters or digits (here: hex digits and a hyphen) is not measured, nor are 32 hexadecimal
-    // digits without hyphens (letters only, main's Guid for an assignment).
-    refused("GuidSetFilterMixed");
-    refused("GuidSetFilterHexNoHyphens");
-}
-
-/// The cells that pass on the earlier conversion are measured on a table that is not temporary only.
-#[test]
-fn a_cell_of_the_earlier_conversion_in_another_shape_is_refused() {
-    for routine in [
-        "GuidSetFilterTextOnTemporary",
-        "TrueIntoCodeOnTemporary",
-        "FalseIntoCodeOnTemporary",
-        "DecimalTextIntoDecimalOnTemporary",
-        "DateIntoDateTimeOnTemporary",
-        "DigitsIntoDecimalOnTemporary",
-        "DecimalTextVariantOnTemporary",
-    ] {
-        refused(routine);
-    }
 }
 
 /// In the measured shape a cell that passes on the earlier conversion runs through its entry: true into a Code[20] field
@@ -745,15 +832,8 @@ fn a_cell_of_the_earlier_conversion_in_the_measured_shape_is_flagged_unless_pinn
     }
 }
 
-/// SrcSetRangeConvert.al Opt_D_* measures the Option member `One`; a blank member is not measured.
-#[test]
-fn a_blank_option_member_into_a_date_is_refused() {
-    refused("BlankOptionIntoDate");
-}
-
 /// False into a Code field is main's answer, `NO` (SrcFilterBoolIntoText.al:178-192 BoolFalse_Cod, corpus PR 1575, al-runner issue 9026),
-/// in the measured shape through the entry setrange-bool-into-text; refused on a temporary table
-/// (`a_cell_of_the_earlier_conversion_in_another_shape_is_refused`).
+/// in the measured shape through the entry setrange-bool-into-text.
 #[test]
 fn false_into_a_code_field_is_its_format_text_through_its_own_entry() {
     clear_hits();
@@ -783,24 +863,6 @@ fn a_boolean_into_a_code_or_text_field_of_any_length_follows_the_measured_rule()
         other => panic!("expected the length error, got {other:?}"),
     }
     assert!(take_hits().contains(&Assumption::SetRangeBoolIntoText));
-}
-
-/// A Boolean into a Code field on a temporary table is a shape no cell of setrange-bool-into-text measures: the refusal names
-/// that entry (al-runner issue 9205), for false and for true.
-#[test]
-fn a_boolean_into_a_code_field_in_another_shape_is_refused_naming_its_entry() {
-    for routine in ["TrueIntoCodeOnTemporary", "FalseIntoCodeOnTemporary"] {
-        match run_in(SRC, "T", routine) {
-            Err(Signal::Unsupported(reason)) => {
-                assert!(reason.contains("in a shape no cell measures"), "{routine}: {reason}");
-                assert!(
-                    reason.contains("(assumption setrange-bool-into-text)"),
-                    "{routine}: {reason}"
-                );
-            }
-            other => panic!("{routine}: expected a refusal, got {other:?}"),
-        }
-    }
 }
 
 /// SrcFilterBoolIntoText.al:226-240 (BoolFalse_Cod1) and 274-288 (BoolTrue_Cod1, corpus PR 1575): a Boolean into a Code[1] field
@@ -861,8 +923,8 @@ fn a_text_into_a_guid_field_in_the_measured_shape_is_flagged() {
 }
 
 /// GuidFieldTextFilterMore.al (corpus PR 2022): one `FieldRef.Value()` of a Text or Code field, and a temporary record, in each
-/// call of `GUID_TEXT_ROWS`, run through the entry guid-field-text-filter; a call that is no row (another filter group, `%1` of
-/// `FieldRef.SetFilter`) keeps its refusal.
+/// call of `GUID_TEXT_ROWS`, run through the entry guid-field-text-filter; a call that is no row (another filter group) keeps its
+/// refusal.
 #[test]
 fn a_fieldref_value_and_a_temporary_record_run_where_the_cells_measure_them() {
     for (routine, want) in [
@@ -886,10 +948,5 @@ fn a_fieldref_value_and_a_temporary_record_run_where_the_cells_measure_them() {
         );
         assert!(take_hits().contains(&Assumption::GuidFieldTextFilter), "{routine}");
     }
-    for routine in [
-        "GuidRecFilterFieldRefValueGroup1",
-        "GuidFieldRefFilterPct1FieldRefValue",
-    ] {
-        refused(routine);
-    }
+    refused("GuidRecFilterFieldRefValueGroup1");
 }

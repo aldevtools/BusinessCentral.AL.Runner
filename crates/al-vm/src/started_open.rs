@@ -22,7 +22,7 @@ use al_data::memory::KeptState;
 pub(crate) fn lone_start(body: &[crate::ir::Stmt]) -> bool {
     use crate::ir::{Expr, Stmt};
     matches!(
-        crate::fieldref_value_into::sole_statement(body),
+        crate::records::sole_statement(body),
         Some(Stmt::Expr(Expr::Builtin { id, ret_used: false, .. }))
             if *id == al_builtins::builtin_id::ids::SESSION_STARTSESSION_1
     )

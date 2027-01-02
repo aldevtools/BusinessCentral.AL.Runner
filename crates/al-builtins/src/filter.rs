@@ -1127,6 +1127,10 @@ fn tokenize(
         }
         raw.clear();
     };
+    let all_digits = crate::filter_placeholders::names_tenth_value(text, args.len());
+    if all_digits {
+        crate::assumptions::assume(crate::assumptions::Assumption::FieldRefOtherTypeValue);
+    }
     let mut i = 0;
     while i < c.len() {
         let rest: String = c[i..].iter().take(2).collect();
@@ -1204,7 +1208,11 @@ fn tokenize(
             }
             out.push(Tok::Quoted(lit));
         } else if c[i] == '%' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
-            let n = c[i + 1].to_digit(10).expect("digit") as usize;
+            let mut n = c[i + 1].to_digit(10).expect("digit") as usize;
+            while all_digits && let Some(next) = c.get(i + 2).and_then(|d| d.to_digit(10)) {
+                n = 10 * n + next as usize;
+                i += 1;
+            }
             // A placeholder right next to a wildcard is not put in: the filter keeps `%1` as written. Pinned: `<>%1*` with `A` reads
             // back as `<>%1*` and keeps every row (corpus:"LT BL Wildcard GetFilter"/Placeholders); `%1*`, `*%1*`,
             // `@*%1*`, `*%1` and `?%1` on a Text and a Code field read back as written and keep no row (corpus:"W4 Filter Tests"/SetFilterPercent1_WildcardsAroundThePlaceholder_BQ,

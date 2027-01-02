@@ -61,6 +61,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `evaluate/table_filter_names.rs`: TableFilter `Evaluate`: condition field.
 - `evaluate/table_filter_value.rs`: TableFilter `Evaluate`: filter value.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
+- `fieldref_convert.rs`, `fieldref_convert/unmeasured_write.rs`: FieldRef value of another type. Entry: `into_field`.
 - `evaluate/separated_time.rs`: Separated clock fields. Entries: `separated_time`, `clock_after_date`.
 - `evaluate/separated_time/after_date.rs`: Statement error after a date. Entry: `statement_error`.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
@@ -70,6 +71,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone against read rows. Entry: `AtSignRows`.
 - `filter_date.rs`: Word filters on Date and DateFormula. Entry: `date_filter_value`.
+- `filter_placeholders.rs`: `%1`, `%2` ... of a SetFilter text. Entries: `named_values`, `names_tenth_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/date_names.rs`: Month, weekday names. Entries: `standard_month`, `code_name`.
@@ -294,6 +296,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_media_text.rs`: GUID text into Media by FieldRef.
 - `fieldref_option_text.rs`: FieldRef.Validate member text of an Option/Enum field.
+- `fieldref_value_into.rs`: a value of another type into a field (table: al-builtins `fieldref_convert`). Entry: `other_type_value`.
 - `recordid_key_values.rs`: Key text of `Evaluate(RecordId, ...)`. Entry: `split_key_text`.
 - `recordid_table_name.rs`: A RecordId text's table. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
 - `relation_literal.rs`: A relation's `const(X)` in Validate and Rename is one value. Entry: `where_literal`, `rename_arm_takes`.

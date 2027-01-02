@@ -3,8 +3,10 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use al_builtins::describe::Describe;
-use al_builtins::fieldref_variant_cells::WrittenArg;
+use al_builtins::fieldref_convert;
+use al_builtins::fieldref_variant_cells::{WrittenArg, text_into_temporal_field};
 use al_builtins::native::{AlError, Signal};
+use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -29,7 +31,7 @@ impl Session {
             .transpose()?;
         let mut a = match boolean {
             Some(v) => vec![Value::Integer(pos as i32), v],
-            None => self.variant_validate_args(t, pos, args, written)?,
+            None => self.variant_validate_args(rec, t, pos, args, written)?,
         };
         crate::blob_transfer::validated_through_fieldref(&mut rec.borrow_mut());
         // A Blob is validated as a copy (`blob_transfer::moved`).
@@ -64,13 +66,14 @@ impl Session {
         let t = self.engine.tables[table]
             .clone()
             .ok_or_else(|| Signal::Unsupported("Record.Validate of a table without a schema".into()))?;
-        let mut a = self.variant_validate_args(&t, pos, &args[1..], None)?;
+        let mut a = self.variant_validate_args(rec, &t, pos, &args[1..], Some(WrittenArg::RecordVariant))?;
         self.validate_at(crate::records::ValidateSite::AlRecordValidateVariant, rec, &mut a)
     }
 
     /// The arguments of a record Validate (field position first) for `FieldRef.Validate(args)` of the field at `pos`.
     fn variant_validate_args(
         &mut self,
+        rec: &Rc<RefCell<RecordState>>,
         t: &TableDef,
         pos: usize,
         args: &[Value],
@@ -99,33 +102,23 @@ impl Session {
             }
         }
         if let Some(v) = args.first() {
-            if let Some(r) = self.variant_into_field_cells(t, pos, v, true, written)? {
+            if let Some(r) = self.variant_into_field_cells(rec, t, pos, v, true, written)? {
                 let mut a = vec![Value::Integer(pos as i32), r?];
                 a.extend(args.iter().skip(1).cloned());
                 return Ok(a);
             }
         }
         let mut a = vec![Value::Integer(pos as i32)];
-        // A number, Enum, Option, Date or Boolean into a Text or Code field goes in as its Format text
-        // (recordref-fieldref/recordref/Y47ValidateFieldRef.al:461-492, Y57_ValidateVariantValue_IntoText).
-        let first = args
-            .first()
-            .and_then(|v| al_builtins::fieldref_value_text::variant_into_text_field(v, &t.fields[pos].ty, &*self))
-            .transpose()?;
-        match first {
-            Some(v) => {
-                a.push(v);
-                a.extend(args.iter().skip(1).cloned());
-            }
-            None => a.extend(args.iter().cloned()),
-        }
+        a.extend(args.iter().cloned());
         Ok(a)
     }
 
-    /// `al_builtins::fieldref_variant_cells` for the field at `pos`: `None` for a cell it does not pin, and for a text into an Option
-    /// or Enum field that names one of its members (that converts by the name).
+    /// What `v` gives in the field at `pos` through `FieldRef.Value` or `Validate` (`validate`): `None` for a value nobody measured
+    /// there, which converts as an assignment does. A text into an Option or Enum field is an ordinal or raises, also when it names a
+    /// member (`fieldref_option_text`).
     pub(crate) fn variant_into_field_cells(
         &self,
+        rec: &Rc<RefCell<RecordState>>,
         t: &TableDef,
         pos: usize,
         v: &Value,
@@ -136,31 +129,40 @@ impl Session {
         if let Some(r) = self.fieldref_media_text(ty, v, written) {
             return Ok(Some(r));
         }
-        // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (corpus:"LT Y67 FV Tests"
-        // Validate_Into_G_B `text abc`), a Text variable the GUID format error (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
-        // FieldRef_Value_TextIntoBooleanDateGuidOption, `FieldRef.Value :=` only). The runtime does not see which of the two the
-        // caller passed: `FieldRef.Value :=` keeps the Text's pinned error, `FieldRef.Validate`, which no test pins for a Text, is
-        // refused.
-        if let (RtType::Guid, Value::Text(s) | Value::Code(s)) = (ty, v) {
-            let guid = al_builtins::ops::parse_guid(s.as_str()).is_some();
-            return Ok(if validate && !guid {
-                Some(Err(Signal::Unsupported(
-                    "FieldRef.Validate of a text that is no GUID into a Guid field: a Variant and a Text raise different errors, and the runtime does not tell them apart (not pinned for a Text)".into(),
-                )))
-            } else {
-                None
-            });
-        }
+        let mut named = false;
         if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
             if let Some(r) = self.fieldref_option_text(t, pos, s.as_str(), validate)? {
                 return Ok(Some(r));
             }
-            if self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
-                return Ok(None);
-            }
+            named = self.text_names_member(t, pos, s.as_str())?.unwrap_or(true);
         }
-        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        use al_builtins::fieldref_variant_cells::{text_into_temporal_field, variant_into_field};
-        Ok(variant_into_field(v, ty, from28, self).or_else(|| text_into_temporal_field(v, ty, from28, self)))
+        let gate = if matches!(ty, RtType::Option(_)) && !validate {
+            al_version::Gate::OptionFieldRefSetEvaluateErrorFrom28
+        } else {
+            al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28
+        };
+        let from28 = self.has(gate);
+        let write = fieldref_convert::Write {
+            validate,
+            names_member: named,
+            from28,
+        };
+        let unmeasured = fieldref_convert::unmeasured_write(v, ty, write, self);
+        // A text that names a member has no measured cell: `FieldRef.Value :=` raises, `Validate` and an Enum field convert by the name.
+        if named {
+            return Ok(unmeasured);
+        }
+        let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
+        let clean = self.write_is_pinned(rec, t, pos, v, validate, written);
+        // A text no rule answered into a Date, Time or DateTime field has its own probe and entry (`fieldref-text-into-temporal`).
+        if !clean
+            && unmeasured.is_none()
+            && let Some(r) = text_into_temporal_field(v, ty, from28, self)
+        {
+            return Ok(Some(r));
+        }
+        let before = || Some(unmeasured.clone().unwrap_or_else(|| ops::convert(v.clone(), ty)));
+        let converted = self.other_type_value(t, pos, v, Some(variant), clean, before);
+        Ok(converted.or(unmeasured))
     }
 }

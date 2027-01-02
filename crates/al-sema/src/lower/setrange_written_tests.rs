@@ -103,10 +103,17 @@ fn variant_values_take_the_variant_id() {
             "{body}"
         );
     }
-    assert_eq!(
-        first_call_id("V: Variant;", "F.SetFilter('%1', V);"),
-        "FieldRef.SetFilterVariant#1"
-    );
+    for body in [
+        "F.SetFilter('%1', V);",
+        "F.SetFilter('%1|%2', V, V);",
+        "F.SetFilter('%1|%2|%3', V, V, V);",
+    ] {
+        assert_eq!(
+            first_call_id("V: Variant;", body),
+            "FieldRef.SetFilterVariant#1",
+            "{body}"
+        );
+    }
     assert_eq!(
         first_call_id("V: Variant;", "Rec.SetRange(D, V);"),
         "Record.SetRangeVariant#1"
@@ -126,7 +133,7 @@ fn every_other_shape_keeps_the_catalog_id() {
         ("", "F.SetRange();", "FieldRef.SetRange#1"),
         ("V: Variant;", "F.SetRange(V, F2.Value());", "FieldRef.SetRange#1"),
         ("", "F.SetRange(F2);", "FieldRef.SetRange#1"),
-        ("V: Variant;", "F.SetFilter('%1|%2', V, V);", "FieldRef.SetFilter#1"),
+        ("V: Variant;", "F.SetFilter('%1|%2', V, 5);", "FieldRef.SetFilter#1"),
         ("", "F.SetFilter('a');", "FieldRef.SetFilter#1"),
         ("X: Date;", "Rec.SetRange(D, X);", "Record.SetRange#1"),
         ("", "Rec.SetRange(D);", "Record.SetRange#1"),

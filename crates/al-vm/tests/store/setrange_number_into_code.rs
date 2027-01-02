@@ -432,19 +432,6 @@ codeunit 50297 T
 }
 "#;
 
-fn refused(routine: &str) {
-    match run_in(SRC, "T", routine) {
-        Err(Signal::Unsupported(reason)) => {
-            assert!(reason.contains("in a shape no cell measures"), "{routine}: {reason}");
-            assert!(
-                reason.contains("(assumption setrange-other-type-convert)"),
-                "{routine}: {reason}"
-            );
-        }
-        other => panic!("{routine}: expected a refusal, got {other:?}"),
-    }
-}
-
 fn flagged_filter(routine: &str) -> String {
     clear_hits();
     let got = match run_in(SRC, "T", routine) {
@@ -525,27 +512,29 @@ fn a_number_longer_than_the_code_field_raises_the_length_error() {
     }
 }
 
-/// Rows no cell measures keep their refusal: a FlowFilter; filter group 3; a BigInteger 123456790 in a single-value SetRange
-/// form, 123456791 in Record.SetFilter, and BigIntegers of other sizes past 999,999 (1,000,000, 5,000,000: only
-/// 123456789 and 123456790 are measured); a BigInteger under 1,000,000 or a Decimal in Record.SetFilter('%1'); a BigInteger
-/// into a Text field through FieldRef.SetRange, and an Integer into a Text field through Record.SetFilter('<>%1'); a
-/// FieldRef.SetRange range of a Variant and a `FieldRef.Value()`.
+/// Rows corpus PRs 1552 and 1677 do not measure (another size, filter group, filter text, a FlowFilter, a Record call with a
+/// range) give the Format text too, through the table of every FieldRef call (assumption `fieldref-other-type-value`).
 #[test]
-fn a_number_in_a_row_no_cell_measures_is_refused() {
-    for routine in [
-        "RecFlowFilter",
-        "RecFilterGroup3",
-        "RecBigIntegerPastMeasured",
-        "RecBigPastNoRowFilterPct1",
-        "RecBigIntegerFilterPct1",
-        "RecDecimalFilterPct1",
-        "FrBigIntegerIntoText",
-        "RecTextFilterNe",
-        "FrRangeVariantFieldRefValue",
-        "RecBigOneMillion",
-        "FrBigFiveMillionFilterPct1",
+fn a_number_in_another_row_is_its_format_text_through_the_table() {
+    for (routine, want) in [
+        ("RecFlowFilter", "5"),
+        ("RecFilterGroup3", "5"),
+        ("RecBigIntegerPastMeasured", "123456790"),
+        ("RecBigPastNoRowFilterPct1", "123456791"),
+        ("RecBigIntegerFilterPct1", "5"),
+        ("RecDecimalFilterPct1", "1.25"),
+        ("FrBigIntegerIntoText", "123456789"),
+        ("RecTextFilterNe", "<>5"),
+        ("FrRangeVariantFieldRefValue", "1..5"),
+        ("RecBigOneMillion", "1000000"),
+        ("FrBigFiveMillionFilterPct1", "5000000"),
     ] {
-        refused(routine);
+        clear_hits();
+        match run_in(SRC, "T", routine) {
+            Ok(Value::Text(s)) => assert_eq!(s.as_str(), want, "{routine}"),
+            other => panic!("{routine}: {other:?}"),
+        }
+        assert!(take_hits().contains(&Assumption::FieldRefOtherTypeValue), "{routine}");
     }
 }
 

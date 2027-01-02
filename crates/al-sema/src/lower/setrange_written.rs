@@ -88,8 +88,8 @@ impl Lowerer<'_> {
 
     /// The id lowering gives the call `id` with arguments `args`, `None` for the catalog id. Only the shapes the corpus
     /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
-    /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
-    /// typed values, `Record.SetRange` with one or two Variant values, one `FieldRef.Value()` or a Variant and a
+    /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with values that
+    /// are all typed or all Variants, `Record.SetRange` with one or two Variant values, one `FieldRef.Value()` or a Variant and a
     /// `FieldRef.Value()`, `Record.SetFilter` with Variant values.
     pub(super) fn setrange_written_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match (id, args.len()) {
@@ -113,6 +113,7 @@ impl Lowerer<'_> {
             },
             ("FieldRef.SetFilter#1", 3..) => match self.values_written(&args[1..]) {
                 Written::Typed => Some("FieldRef.SetFilterTyped#1"),
+                Written::Variant => Some("FieldRef.SetFilterVariant#1"),
                 _ => None,
             },
             ("Record.SetRange#1", 2 | 3) => match self.values_written(&args[1..]) {

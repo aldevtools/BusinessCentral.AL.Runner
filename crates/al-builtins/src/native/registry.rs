@@ -61,18 +61,8 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setfilter_fieldref_value(r, a)
     }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
-    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_local_value_id`): the call runs
-    // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
-    ("FieldRef.ValueInteger#1", |c, r, a| {
-        with_written_arg(
-            c,
-            crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
-            "FieldRef.Value#1",
-            r,
-            a,
-        )
-    }),
-    // The same for a typed Boolean, into `Value` and `Validate` (al-vm `typed_boolean_write`).
+    // `FieldRef.Value` of a typed Boolean as lowering picks it (al-sema `fieldref_local_value_id`): the call runs as `FieldRef.Value#1`
+    // does, with `WrittenArg` set while it runs (al-vm `typed_boolean_write`).
     ("FieldRef.ValueBoolean#1", |c, r, a| {
         with_written_arg(
             c,

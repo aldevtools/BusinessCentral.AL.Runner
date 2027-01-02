@@ -474,6 +474,11 @@ impl Session {
                             "Query SetFilter with a placeholder next to a wildcard (not pinned)".into(),
                         ));
                     }
+                    if al_builtins::filter_placeholders::names_tenth_value(&text, args.len().saturating_sub(2)) {
+                        return Err(Signal::Unsupported(
+                            "Query SetFilter with a placeholder of two or more digits (not pinned)".into(),
+                        ));
+                    }
                     let engine = self.engine.clone();
                     let language = al_builtins::format::FormatCtx::language(self);
                     let enums =
