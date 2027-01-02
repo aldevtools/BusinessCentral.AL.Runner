@@ -287,7 +287,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (69 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `member_filter_text.rs`: an Enum or Option caption in a filter text. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `bulk_written_stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
+- `records/` (71 files): `media_release.rs`: when a Delete or Modify lets go of Media and MediaSet items. Entry: `media_at_store_delete`. `media_company.rs`: the company of a MediaSet's items, for `MediaSet.Count`. `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `member_filter_text.rs`: an Enum or Option caption in a filter text. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `bulk_written_stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: keys with Enabled = false. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.

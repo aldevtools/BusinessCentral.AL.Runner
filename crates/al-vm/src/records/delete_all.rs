@@ -291,7 +291,7 @@ impl Session {
                 row_code,
                 events,
                 unmeasured: global || user_rows,
-                media_rule: set_rule.is_some(),
+                media_rule: set_rule.as_ref().is_some_and(StatementMedia::first_row_cells),
             };
             self.delete_rows_by_route(t, rec, cx, &facts, rows_of_al, set_rule.as_ref())?;
             if let Some(rule) = &set_rule {
@@ -305,7 +305,7 @@ impl Session {
             );
         }
         if let Some(rule) = &set_rule {
-            self.note_rows_in_order(t, rec, rule)?;
+            self.note_rows_in_order(cx, t, rec, rule)?;
         }
         self.store_delete_all(rec, cx, t, &filters)?;
         if let Some(rule) = &set_rule {

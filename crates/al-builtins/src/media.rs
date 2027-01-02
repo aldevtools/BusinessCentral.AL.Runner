@@ -288,6 +288,29 @@ pub struct MediaStore {
     /// Media imported into a field of a Media Resources row, which BC keeps out of Tenant Media
     /// (corpus:"LT PT Cloud Tables"/QX_MediaResources_ImportStreamAndBlob): their Tenant Media row is refused.
     pub outside_tenant: Rc<RefCell<std::collections::HashSet<Id>>>,
+    /// The company of a set's items, where it is known (al-vm `records/media_company.rs`).
+    pub set_company: Rc<RefCell<HashMap<Id, String>>>,
+    /// Where the answers differ from those without the release rule (`media_rule.rs`).
+    pub rule: Rc<RefCell<crate::media_rule::RuleState>>,
+}
+
+/// How a media becomes a member of a set.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MemberFrom {
+    ImportStream,
+    ImportFile,
+    Insert,
+}
+
+impl MediaStore {
+    /// `member` joins `set`, a new or a stored one. The company of the set's items stays known only for `ImportStream`,
+    /// whose caller notes it (al-vm `records/media_company.rs`).
+    fn add_member(&self, set: Id, member: Id, from: MemberFrom) {
+        if from != MemberFrom::ImportStream {
+            self.set_company.borrow_mut().remove(&set);
+        }
+        self.sets.borrow_mut().entry(set).or_default().push(member);
+    }
 }
 
 type Out = Result<Value, Signal>;
@@ -487,6 +510,9 @@ fn has_value(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     }
     // A holder whose media another holder let go keeps the id but has no value (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
     // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete has_value`).
+    if let Some(m) = c.media_store() {
+        m.note_read(id);
+    }
     Ok(Value::Boolean(
         c.media_store().is_none_or(|m| !m.removed.borrow().contains(&id)),
     ))
@@ -562,6 +588,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
+    store(c)?.note_members_read(current);
     if current != [0; 16] && !store(c)?.sets.borrow().contains_key(&current) {
         return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
     }
@@ -575,12 +602,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             return Ok(Value::Guid([0; 16]));
         };
         c.note_media_set_import(current, member);
-        store(c)?
-            .sets
-            .borrow_mut()
-            .get_mut(&current)
-            .expect("checked")
-            .push(member);
+        store(c)?.add_member(current, member, MemberFrom::ImportStream);
         return Ok(Value::Guid(current));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
@@ -590,7 +612,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     };
     let set = c.new_guid();
     c.note_media_set_import(set, member);
-    store(c)?.sets.borrow_mut().insert(set, vec![member]);
+    store(c)?.add_member(set, member, MemberFrom::ImportStream);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -607,6 +629,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // call.rs).
         return Ok(Value::Boolean(false));
     }
+    store(c)?.note_read(id);
     let Some(obj) = store(c)?.objects.borrow().get(&id).cloned() else {
         // A media another holder let go exports nothing and answers false (corpus:"Test Media Png Import"/QE_Media_OtherTable_Assigned_SourceRowDeleted
         // QE_Media_OtherTable_Assigned_SourceRowDeleted, `after delete export_result`, `export_nonempty`).
@@ -699,6 +722,7 @@ fn set_count(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     if id == [0; 16] {
         return Ok(Value::Integer(0));
     }
+    store(c)?.note_members_read(id);
     let n = store(c)?.sets.borrow().get(&id).map_or(0, Vec::len);
     Ok(Value::Integer(n as i32))
 }
@@ -709,6 +733,7 @@ fn set_item(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Item with this index");
     };
     let i = *i;
+    store(c)?.note_members_read(id);
     let item = usize::try_from(i - 1)
         .ok()
         .and_then(|i| store(c).ok()?.sets.borrow().get(&id)?.get(i).copied());
@@ -732,6 +757,7 @@ fn set_remove(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Remove with this argument");
     };
     let store = store(c)?;
+    store.note_members_read(id);
     let mut sets = store.sets.borrow_mut();
     let Some(members) = sets.get_mut(&id) else {
         return Ok(Value::Boolean(false));
@@ -758,9 +784,11 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Insert of the ID of a Tenant Media row an AL Insert stored (not pinned)");
     }
     let s = store(c)?;
+    s.note_read(m);
     if m == [0; 16] || !s.objects.borrow().contains_key(&m) {
         return Ok(Value::Boolean(false));
     }
+    s.note_members_read(id);
     let held = s.sets.borrow().get(&id).cloned().unwrap_or_default();
     if held.contains(&m) {
         return Ok(Value::Boolean(false));
@@ -772,7 +800,7 @@ fn set_insert(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return unsupported("MediaSet.Insert of a media that no MediaSet holds (not pinned)");
     }
     let set = c.new_guid();
-    store(c)?.sets.borrow_mut().insert(set, vec![m]);
+    store(c)?.add_member(set, m, MemberFrom::Insert);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -871,6 +899,7 @@ fn bare_file_name(path: &str) -> &str {
 /// set of two or more members, is refused.
 fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let set = id_of(&r)?;
+    store(c)?.note_members_read(set);
     let held = if set == [0; 16] {
         0
     } else {
@@ -923,7 +952,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
             logo_icon: None,
         },
     );
-    media.sets.borrow_mut().entry(set).or_default().push(member);
+    media.add_member(set, member, MemberFrom::ImportFile);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
     }
@@ -951,6 +980,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     if !c.fs_dir_exists(folder) {
         return unsupported("MediaSet.ExportFile into a folder that does not exist (the error is not pinned)");
     }
+    store(c)?.note_members_read(set);
     let items = if set == [0; 16] {
         Vec::new()
     } else {
@@ -970,6 +1000,7 @@ fn set_export_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     // or whether it does is not pinned (a JPEG, see above), so the file is written with the mark of a re-encoded media and a look at
     // it is refused (as Media.ExportStream does).
     for id in &items {
+        store(c)?.note_read(*id);
         let obj = store(c)?.objects.borrow().get(id).cloned();
         match obj {
             Some(o) if o.pending.is_none() && matches!(o.file_column, Some(FileColumn::Bare(_))) => {

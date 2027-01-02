@@ -1,0 +1,63 @@
+# axis	value	cell
+write	Delete	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+write	DeleteAll	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+write	Modify	corpus-pr3212:"LT MDD Tests"/C17_ModifyReplaces
+RunTrigger	true	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+RunTrigger	false	corpus-pr3212:"LT MDD Tests"/C02_DeleteFalse
+receiver of a Delete	Record	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+receiver of a Delete	RecordRef	corpus-pr3212:"LT MDD Tests"/C05_RecordRef
+receiver of a Delete	page action	corpus-pr3212:"LT MDD Tests"/C06_PageAction
+media fields of a DeleteAll	one Media and one MediaSet	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+media fields of a DeleteAll	one Media	corpus-pr3212:"LT MDD Tests"/R1_MediaOnlyTrue
+media fields of a DeleteAll	one MediaSet	corpus-pr3212:"LT MDD Tests"/R2_SetOnly
+code behind a DeleteAll	delete events	corpus-pr3212:"LT MDD Tests"/C03_DeleteAllTrue
+code behind a DeleteAll	extension OnAfterDelete	corpus-pr3212:"LT MDD Tests"/R3_ExtOnlyNoEvents
+holder at the release	none	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+holder at the release	copy or re-insert by the event	corpus-pr3212:"LT MDD Tests"/C10_AfterInsertsCopy
+holder at the release	another row with the Media	corpus-pr3212:"LT MDD Tests"/C07_SharedMedia
+holder at the release	another row with the MediaSet	corpus-pr3212:"LT MDD Tests"/C08_SharedSet
+end of the write	succeeds	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+end of the write	error after the event	corpus-pr3212:"LT MDD Tests"/C12_ErrorAfter
+end of the write	Commit then error	corpus-pr3212:"LT MDD Tests"/C14_CommitThenError
+temporary record	true	corpus-pr3212:"LT MDD Tests"/C15_Temporary
+temporary record	false	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+MediaSet a Delete of two sets lets go of	first that holds items and no holder	corpus-pr3212:"LT MRM Tests"/D_TwoSets
+MediaSet a Delete of two sets lets go of	first field blank	corpus-pr3212:"LT MRM Tests"/D_TwoSets_FirstBlank
+MediaSet a Delete of two sets lets go of	first field held	corpus-pr3212:"LT MRM Tests"/D_TwoSets_FirstHeld
+RunTrigger of a Delete of two sets	true	corpus-pr3212:"LT MRM Tests"/D_TwoSets
+RunTrigger of a Delete of two sets	false	NOT MEASURED no cell deletes a row of two sets without triggers
+media fields of a DeleteAll with code	two MediaSets	corpus-pr3212:"LT MRM Tests"/D_TwoSets_DeleteAll
+media fields of a DeleteAll with code	two Media	corpus-pr3212:"LT MRM Tests"/D_TwoMedia_DeleteAll
+media fields of a DeleteAll(false)	one Media and one MediaSet	corpus-pr3212:"LT MDD Tests"/C04_DeleteAllFalse
+media fields of a DeleteAll(false)	one Media	corpus-pr3212:"LT MDD Tests"/R1_MediaOnlyFalse
+media fields of a DeleteAll(false)	one MediaSet	NOT MEASURED no cell
+media fields of a DeleteAll(false)	two MediaSets	NOT MEASURED no cell
+media fields of a DeleteAll(false)	two Media	NOT MEASURED no cell
+trigger behind a DeleteAll(true)	OnDelete only	corpus-pr3212:"LT MRM Tests"/B_Ext_none
+trigger behind a DeleteAll(true)	extension OnBeforeDelete	corpus-pr3212:"LT MRM Tests"/B_Ext_obd
+trigger behind a DeleteAll(true)	extension OnDelete	corpus-pr3212:"LT MRM Tests"/B_Ext_od
+what a Modify drops	replaced Media	corpus-pr3212:"LT MDD Tests"/C17_ModifyReplaces
+what a Modify drops	cleared Media	corpus-pr3212:"LT MRM Tests"/K_ClearMedia
+what a Modify drops	cleared MediaSet	corpus-pr3212:"LT MRM Tests"/K_ClearSet
+what a Modify drops	replaced MediaSet	NOT MEASURED in the two probes (corpus issue 3265)
+table of the record	of an app	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+table of the record	of the platform	NOT MEASURED in the two probes (corpus issue 3265)
+ChangeCompany called on the record	no	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+ChangeCompany called on the record	yes	NOT MEASURED in the two probes (corpus issue 3265)
+what else holds the value	nothing	corpus-pr3212:"LT MDD Tests"/C01_DeleteTrue
+what else holds the value	a row of another table	NOT MEASURED in the two probes (corpus issue 3265)
+what else holds the value	another field	NOT MEASURED in the two probes (corpus issue 3265)
+what else holds the value	another MediaSet that lists it	NOT MEASURED in the two probes
+statement that modifies	Modify of one row	corpus-pr3212:"LT MDD Tests"/C17_ModifyReplaces
+statement that modifies	ModifyAll	corpus-pr3252:"LT MRO Tests"/FindOrphansAfterModifyAllClearedTheOnlyHolder
+MediaSets a Modify clears	one	corpus-pr3212:"LT MRM Tests"/K_ClearSet
+MediaSets a Modify clears	two	NOT MEASURED no cell
+receiver of a Modify that clears	Record statement	corpus-pr3212:"LT MRM Tests"/K_ClearMedia
+receiver of a Modify that clears	RecordRef	NOT MEASURED no cell
+receiver of a Modify that clears	page save	NOT MEASURED no cell
+company rule: MediaSet method on a record of another company	Count	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: MediaSet method on a record of another company	Item	corpus-pr3252:"LT MRC Tests"/ItemAnswers
+company rule: companies the items of the set came in through	one	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: companies the items of the set came in through	two	corpus-pr3252:"LT MRC Tests"/SecondImport
+company rule: record of the Count	database	corpus-pr3252:"LT MRC Tests"/GetThenChange
+company rule: record of the Count	temporary	corpus-pr3252:"LT MRC Tests"/TemporaryCopies

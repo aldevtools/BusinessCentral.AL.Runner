@@ -259,7 +259,16 @@ impl Session {
                 && self.declared_by_call(base, f)
                 && self.nothing_since_import(r, i)
         }) else {
-            return self.read_record_field(record, *field);
+            let value = self.read_record_field(record.clone(), *field)?;
+            return Ok(match (&record, &value) {
+                // `Count` of a blank set is 0 (`records/media_company.rs`).
+                (Value::Record(r), Value::Guid(set))
+                    if id == ids::MEDIASET_COUNT_1 && self.set_of_other_company(r, *set) =>
+                {
+                    Value::Guid([0; 16])
+                }
+                _ => value,
+            });
         };
         r.borrow_mut().unpinned_buffer = None;
         let v = self.read_record_field(record, *field);

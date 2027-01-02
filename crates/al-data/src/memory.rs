@@ -22,6 +22,7 @@ mod band;
 mod collation_read_tests;
 mod export;
 mod frozen;
+mod guid_holders;
 mod held_cols;
 mod key;
 #[cfg(test)]
@@ -222,6 +223,8 @@ pub struct MemStore {
     /// The rows that pass one set of filters, in the order of one key, for scans whose filters bound the leading
     /// fields of another key (see `alt_next`).
     alt_cache: std::cell::RefCell<alt_cache::AltCache>,
+    /// How many rows hold an id in a field, per table and field that was asked about (`guid_holders.rs`).
+    guid_holders: guid_holders::GuidHolders,
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
     /// The moment of the last write or lock asked of each table ([`MemStore::asked_since`]). No part of the transaction: neither a

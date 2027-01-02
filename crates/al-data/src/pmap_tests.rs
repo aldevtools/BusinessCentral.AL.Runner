@@ -170,6 +170,27 @@ fn an_insert_over_an_equal_key_takes_its_spelling() {
 }
 
 #[test]
+fn the_changes_since_a_clone_are_the_entries_written_and_removed() {
+    let keys = |part: Vec<&(u64, u64)>| part.into_iter().map(|e| e.0).collect::<Vec<_>>();
+    let old: PMap<u64, u64> = (0..1000u64).map(|k| (k, k)).collect();
+    let mut new = old.clone();
+    assert!(new.changes_since(&old).0.is_empty() && new.changes_since(&old).1.is_empty());
+    new.insert(2000, 1);
+    new.insert(3, 7);
+    new.remove(&500);
+    let (gone, put) = new.changes_since(&old);
+    assert_eq!((keys(gone), keys(put)), (vec![3, 500], vec![3, 2000]));
+    // Chunks that merge and split carry their entries over.
+    (100..400).for_each(|k| _ = new.remove(&k));
+    (5000..5200).for_each(|k| _ = new.insert(k, k));
+    let (gone, put) = new.changes_since(&old);
+    assert_eq!((gone.len(), put.len()), (302, 202));
+    let empty = PMap::default();
+    let (gone, put) = old.changes_since(&empty);
+    assert_eq!((gone.len(), put.len()), (0, 1000));
+}
+
+#[test]
 fn a_clone_shares_until_either_side_writes() {
     let mut a: PMap<u64, u64> = (0..500u64).map(|k| (k, k)).collect();
     let b = a.clone();

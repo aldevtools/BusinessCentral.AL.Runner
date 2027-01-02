@@ -2400,12 +2400,14 @@ impl Session {
             if row_of_al {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
+            self.tx.modify_all_row = true;
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
             let r = self.in_bulk_row(&bulk, &copy, |s| {
                 s.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)])
             });
             self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
+            self.tx.modify_all_row = false;
             r?;
         }
         Ok(Value::Null)

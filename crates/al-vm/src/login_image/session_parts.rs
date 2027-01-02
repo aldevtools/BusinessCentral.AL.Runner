@@ -64,6 +64,8 @@ struct MediaPart {
     sets: HashMap<Id, Vec<Id>>,
     removed: HashSet<Id>,
     outside_tenant: HashSet<Id>,
+    rule: al_builtins::media_rule::RuleState,
+    set_company: HashMap<Id, String>,
     removed_by_writes: Vec<crate::RemovedMedia>,
 }
 
@@ -200,8 +202,12 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
+            rule,
+            set_company,
         } = &s.media;
         MediaPart {
+            rule: rule.borrow().clone(),
+            set_company: set_company.borrow().clone(),
             objects: objects.borrow().clone(),
             sets: sets.borrow().clone(),
             removed: removed.borrow().clone(),
@@ -217,7 +223,11 @@ impl MediaPart {
             sets,
             removed,
             outside_tenant,
+            rule,
+            set_company,
         } = &s.media;
+        rule.borrow_mut().clone_from(&self.rule);
+        set_company.borrow_mut().clone_from(&self.set_company);
         objects.borrow_mut().clone_from(&self.objects);
         sets.borrow_mut().clone_from(&self.sets);
         removed.borrow_mut().clone_from(&self.removed);

@@ -41,6 +41,8 @@ fn store_ids(c: &mut dyn Ctx) -> Result<StoreIds, Signal> {
                 .into(),
         ));
     }
+    // Inside OnAfterDeleteEvent the deleted row's media and set are orphans (corpus-pr3212:"LT MRM Tests"/F_Delete_none).
+    store.note_table_read();
     let objects: Vec<Id> = store.objects.borrow().keys().copied().collect();
     // A set is Tenant Media Set rows, one per item: a set none of whose items has its Tenant Media row any more (the Delete of
     // the row that held it removes them) is no set (corpus:"LT P102 Media Orphans"/P102_MediaSetFindOrphans

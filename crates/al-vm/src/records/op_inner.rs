@@ -691,7 +691,7 @@ impl Session {
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
                 let ret_used = self.ret_used;
-                let caller = self.take_modify_caller();
+                let (caller, bulk_row) = (self.take_modify_caller(), std::mem::take(&mut self.tx.modify_all_row));
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
                 self.document_service_trigger_refused(&t, rec, run, "Modify")?;
@@ -852,9 +852,8 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.tx.open.rows_touched.push((t.object, company, pk.clone()));
                         }
-                        if let (Some(old), false) = (stored_row.as_deref(), rec.borrow().temporary) {
-                            self.release_replaced_media(&cx, &t, old, &row)?;
-                        }
+                        let rows = (stored_row.as_deref(), &row[..]);
+                        let media = self.media_at_store_modify(&cx, &t, rec, rows, caller, bulk_row)?;
                         // A Blob a Modify of a temporary record persisted does not survive a later Rename
                         // (corpus:"Test Blob Rename Isolation"/TempBlob_CommittedWrite_Rename_SameInstanceReGet_LosesBlobValue);
                         // one written after the Insert and never modified does.
@@ -869,6 +868,7 @@ impl Session {
                             self.run_ext_trigger(&t, "OnAfterModify", rec, xrec.as_ref())?;
                         }
                         self.table_event(&t, "onaftermodifyevent", rec, xrec.as_ref(), run, None)?;
+                        self.release_of_modify(&cx, &t, media)?;
                         Ok(Value::Boolean(true))
                     }
                     WriteOutcome::NotFound => {
@@ -2357,31 +2357,6 @@ impl Session {
         r.load.buffer = buffer;
         r.load.partial = partial;
         Ok(Value::Null)
-    }
-
-    /// The Modify that stores a Media field's new media removes the Tenant Media row of the one it held
-    /// (corpus:"LT AR Record Probes"/Media_ImportStream_OnFilledField). Only a media replaced by another is pinned; a cleared field and a temporary
-    /// record keep it.
-    fn release_replaced_media(
-        &mut self,
-        cx: &al_data::AccessContext,
-        t: &TableDef,
-        old: &[Value],
-        row: &[Value],
-    ) -> Result<(), Signal> {
-        for (i, f) in t.fields.iter().enumerate() {
-            if !matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Media)) {
-                continue;
-            }
-            if let (Value::Guid(was), Value::Guid(now)) = (&old[i], &row[i])
-                && was != now
-                && *was != [0; 16]
-                && *now != [0; 16]
-            {
-                self.release_media(cx, t, i, *was)?;
-            }
-        }
-        Ok(())
     }
 }
 

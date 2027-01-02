@@ -1,0 +1,24 @@
+# gate: al-vm/src/records/media_release.rs (follows_statement_rule, held_elsewhere, media_at_store_modify) and records/delete_all_media.rs (set_rule)
+table of the record	cells	of an app
+ChangeCompany called on the record	cells	no
+what else holds the value	cells	nothing
+statement that modifies	cells	Modify of one row
+MediaSets a Modify clears	cells	one
+MediaSet a Delete of two sets lets go of	rule
+RunTrigger of a Delete of two sets	cells	true
+media fields of a DeleteAll with code	cells	two MediaSets|two Media
+media fields of a DeleteAll(false)	cells	one Media and one MediaSet|one Media
+trigger behind a DeleteAll(true)	cells	OnDelete only|extension OnBeforeDelete|extension OnDelete
+what a Modify drops	cells	replaced Media|cleared Media|cleared MediaSet
+receiver of a Modify that clears	cells	Record statement
+write	cells	Delete|DeleteAll|Modify
+RunTrigger	rule
+receiver of a Delete	cells	Record|RecordRef|page action
+media fields of a DeleteAll	cells	one Media and one MediaSet|one Media|one MediaSet
+code behind a DeleteAll	cells	delete events|extension OnAfterDelete
+holder at the release	rule
+end of the write	rule
+temporary record	rule
+company rule: MediaSet method on a record of another company	cells	Count
+company rule: companies the items of the set came in through	cells	one
+company rule: record of the Count	cells	database|temporary

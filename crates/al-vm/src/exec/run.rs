@@ -1772,7 +1772,8 @@ impl Session {
         if let (Some(open), Ok(_)) = (open, &result) {
             self.temp_blob_attach_open(*open);
         }
-        if result.is_ok() {
+        if let Ok(answer) = &result {
+            self.note_set_company(site.id, site.receiver_arg.as_ref(), answer, f)?;
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
             self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
         }
