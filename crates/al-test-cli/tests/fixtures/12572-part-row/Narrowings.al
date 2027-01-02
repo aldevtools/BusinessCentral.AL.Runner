@@ -179,11 +179,11 @@ codeunit 50102 T
         Check(true, true, 1, false, 'B;b;R2;R3;R2;R1;|R2;');
     end;
 
-    // Issue 13038: Business Central reads row two once before row three, not twice; the runner does not know where the code left Rec.
+    // The answer given before (issue 13038): Business Central reads row two once before row three, and the rows above after it.
     [Test]
     procedure NoUpdateAfterAction()
     begin
-        Check(true, true, 0, false, 'B;b;R2;R2;R3;R2;R1;|R2;');
+        Check(true, true, 0, false, 'B;b;|');
     end;
 
     [Test]

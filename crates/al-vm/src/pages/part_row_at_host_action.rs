@@ -11,6 +11,7 @@
 //! Entry points: `read_part_rows_before_action` and `keep_part_rows_after_action` (by `actions.rs` `action_invoke_body`),
 //! `read_part_from_action_row` (by `parts.rs` `sync_part`), `end_part_rows_at_action` (by `actions.rs` `action_invoke`).
 
+use super::part_reread_after_host_rebuild::{ClientRow, RowsRead};
 use super::pinned_shape::TestCall;
 use super::state::row_block::exceeds_a_load;
 use super::*;
@@ -76,11 +77,12 @@ impl Session {
         if control.trigger("onaction").is_none() || control.run_object.is_some() || !control.ext_triggers.is_empty() {
             return Ok(());
         }
-        let Some((read_at, _, calls)) = part.borrow().reread_at_changes else {
+        let Some(read) = part.borrow().reread_at_changes else {
             return Ok(());
         };
         let rec = self.page_rec(&part);
-        let measured = self.store_changes(&rec) == read_at
+        let measured = self.store_changes(&rec) == read.changes
+            && matches!(read.client, ClientRow::Moved | ClientRow::Kept)
             && !host.borrow().dirty
             && !self.declares(host, "onaftergetrecord")
             && !self.declares(host, "onaftergetcurrrecord")
@@ -88,7 +90,7 @@ impl Session {
             && self.plain_part(host, part_idx, &part)
             && self.rebuild_part_measured(host, part_idx, &part)
             && Self::in_key_order_unfiltered(&rec)
-            && self.calls_before_action_measured(host, calls);
+            && self.calls_before_action_measured(host, read.calls);
         if !measured {
             return Ok(());
         }
@@ -206,7 +208,7 @@ impl Session {
             return Ok(false);
         }
         let calls = host.borrow().tree_calls.len();
-        self.reread_rebuilt_part(part, true, Some(reads_first), calls)?;
+        self.reread_rebuilt_part(part, true, Some(reads_first), calls, ClientRow::Kept)?;
         Ok(true)
     }
 
@@ -262,16 +264,22 @@ impl Session {
     }
 
     /// Whether the cells have the calls that brought the client to its row in the one part of `host`, whose control the test
-    /// sets now: those since the part's last read of its rows, noted `mark` calls in by an earlier set or after an action
-    /// (`LaterSet_Next`, `Action_First`); or one `quiet` set that dropped that read by only calling into the part
-    /// (`LaterSet_Quiet`, `Action_Quiet`); or those since the open, the control set for the first time (`FirstSet`).
-    pub(super) fn calls_before_set_measured(&self, host: &St, mark: Option<usize>, quiet: Option<usize>) -> bool {
+    /// sets now: those since the part's `last_read` of its rows, by an earlier set or after an action (`LaterSet_Next`,
+    /// `Action_First`); or one `quiet` set that dropped that read by only calling into the part (`LaterSet_Quiet`,
+    /// `Action_Quiet`); or those since the open, the control set for the first time (`FirstSet`).
+    pub(super) fn calls_before_set_measured(
+        &self,
+        host: &St,
+        last_read: Option<RowsRead>,
+        quiet: Option<RowsRead>,
+    ) -> bool {
+        let row_measured = |read: RowsRead| matches!(read.client, ClientRow::Moved | ClientRow::Kept);
         if Self::only_part(host).is_none() {
             return false;
         }
-        match (mark, quiet) {
-            (Some(mark), _) => self.calls_since_rebuild_measured(host, mark),
-            (None, Some(at)) => Self::one_control_set_twice_since(host, at),
+        match (last_read, quiet) {
+            (Some(read), _) => row_measured(read) && self.calls_since_rebuild_measured(host, read.calls),
+            (None, Some(read)) => row_measured(read) && Self::one_control_set_twice_since(host, read.calls),
             (None, None) => {
                 let h = host.borrow();
                 let set = h.tree_calls.len().saturating_sub(1);
@@ -284,6 +292,35 @@ impl Session {
                         _ => false,
                     })
             }
+        }
+    }
+
+    /// Whether the client stands on the row it kept at the part's last read `read`: no `First` or `Next` of the part since.
+    pub(super) fn client_still_on_kept_row(host: &St, read: Option<RowsRead>) -> bool {
+        read.is_some_and(|read| {
+            read.client == ClientRow::Kept
+                && !host
+                    .borrow()
+                    .tree_calls
+                    .iter()
+                    .skip(read.calls)
+                    .any(|c| c.part.is_some() && matches!(c.call, TestCall::Page(_)))
+        })
+    }
+
+    /// How the client came to the row the part reads from at the set that runs now, `previous` the part's read before it.
+    pub(super) fn client_row_at_read(host: &St, moved_off: bool, previous: Option<RowsRead>) -> ClientRow {
+        let other_action = previous.is_some_and(|read| read.client == ClientRow::AfterOtherAction)
+            || host
+                .borrow()
+                .tree_calls
+                .iter()
+                .skip(previous.map_or(0, |read| read.calls))
+                .any(|c| c.part.is_none() && matches!(c.call, TestCall::Other(PageMethod::Invoke)));
+        match (moved_off, other_action) {
+            (true, _) => ClientRow::Kept,
+            (false, true) => ClientRow::AfterOtherAction,
+            (false, false) => ClientRow::Moved,
         }
     }
 

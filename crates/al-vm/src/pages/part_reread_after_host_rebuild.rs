@@ -30,7 +30,7 @@ pub(super) struct PartBefore {
     /// The close read an earlier rebuild left, put back when this OnValidate changed nothing.
     armed: Option<ArmedClose>,
     /// `PageState::quiet_call` before this OnValidate.
-    quiet: Option<usize>,
+    quiet: Option<RowsRead>,
     /// How often AL code had taken the part's page (`PageState::code_reaches`).
     reaches: usize,
 }
@@ -38,7 +38,31 @@ pub(super) struct PartBefore {
 #[derive(Debug, Clone)]
 struct ArmedClose {
     refill: HostRefill,
-    read_at: (u64, bool, usize),
+    read_at: RowsRead,
+}
+
+/// The last time a part read its rows after a host control's OnValidate or a host action.
+#[derive(Debug, Clone, Copy)]
+pub struct RowsRead {
+    /// The change counter of its store.
+    pub changes: u64,
+    /// It stood below the first row.
+    pub stood_below: bool,
+    /// How many calls the test had made on the host.
+    pub calls: usize,
+    /// How the client came to the row it read from.
+    pub client: ClientRow,
+}
+
+/// How the client came to the row a part read its rows from (`part_row_at_host_action.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientRow {
+    /// By the test's own moves.
+    Moved,
+    /// It stayed there over a host action, or over a set whose code left `Rec` on another row.
+    Kept,
+    /// A host action ran before, and the part did not read from its row after it: no cell has the row.
+    AfterOtherAction,
 }
 
 /// What the cells measured of one rebuild: the part's rows before and after, whether its procedure wrote them, and the
@@ -275,7 +299,7 @@ impl Session {
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
         // only at the first set (corpus PR 3317, `LaterSet_OneRow`, `Action_OneRow`).
-        let last_read = b.armed.as_ref().map(|a| a.read_at.2);
+        let last_read = b.armed.as_ref().map(|a| a.read_at);
         let measured_calls =
             self.plain_part(host, b.index, part) && self.calls_before_set_measured(host, last_read, b.quiet);
         let reads_gone_row_at_close = last_read.is_none() || !measured_calls;
@@ -293,9 +317,17 @@ impl Session {
         } else {
             None
         };
-        if moved_off && client_row_reads.is_none() {
+        // `Rec` perhaps left on a row below the first that the client kept: BC reads that row once, and the runner reads nothing
+        // (al-runner issue 13038; corpus PR 3317, `Action` and `LaterSet_Set` with `Rec` on row two and no Update).
+        let on_kept_row = kept
+            && !code_row_known
+            && measured_calls
+            && !on_first(&b.standing)
+            && Self::client_still_on_kept_row(host, last_read.or(b.quiet));
+        if on_kept_row || (moved_off && client_row_reads.is_none()) {
             return Ok(());
         }
+        let client = Self::client_row_at_read(host, moved_off, last_read.or(b.quiet));
         assume(Assumption::PartRereadAfterHostVariableRebuild);
         if moved_off {
             self.stand_on_row(part, &b.standing)?;
@@ -305,7 +337,7 @@ impl Session {
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
-                self.reread_rebuilt_part(part, stood_below, client_row_reads, calls)?;
+                self.reread_rebuilt_part(part, stood_below, client_row_reads, calls, client)?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
@@ -323,7 +355,7 @@ impl Session {
                 // The OnValidate left it on that row.
                 && Self::same_key(&self.row_key(&self.page_rec(other_part))?, &other.standing)
             {
-                self.reread_rebuilt_part(other_part, false, None, 0)?;
+                self.reread_rebuilt_part(other_part, false, None, 0, ClientRow::Moved)?;
                 // No cell moves in a further part before the close.
                 let mut p = other_part.borrow_mut();
                 p.host_refill = HostRefill::None;
@@ -362,7 +394,7 @@ impl Session {
             }
             // A call into the part, whatever it did.
             if part.borrow().code_reaches != b.reaches {
-                part.borrow_mut().quiet_call = b.armed.as_ref().map(|a| a.read_at.2);
+                part.borrow_mut().quiet_call = b.armed.as_ref().map(|a| a.read_at);
                 return Ok(());
             }
             if let Some(a) = &b.armed {
@@ -587,6 +619,7 @@ impl Session {
         stood_below: bool,
         client_row_reads: Option<usize>,
         calls: usize,
+        client: ClientRow,
     ) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
         let rec = self.page_rec(part);
@@ -638,7 +671,12 @@ impl Session {
         p.window.from_start = true;
         // With more than one row the host's close reads the row the part stands on (`OpenCard_ThreeRows_ReadsAllThenTheFirst`
         // `close` `R2=202;`); with one row it reads nothing.
-        p.reread_at_changes = Some((self.store_changes(&rec), stood_below, calls));
+        p.reread_at_changes = Some(RowsRead {
+            changes: self.store_changes(&rec),
+            stood_below,
+            calls,
+            client,
+        });
         // Having stood below the first row, the close reads the row it stands on even with one row left
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`).
         p.host_refill = if r.is_ok() && (p.window.len() > 1 || stood_below) {

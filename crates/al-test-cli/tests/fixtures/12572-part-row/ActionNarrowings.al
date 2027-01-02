@@ -474,6 +474,27 @@ codeunit 50112 T
         Set(true, 'First', 3, 1, '', 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
+    // Issue 13038: Business Central gives B;b;R2;R3;R2;R1;|R2;
+    [Test]
+    procedure SetAfterActionWithoutUpdateOnTheClientsRow()
+    begin
+        Set(true, 'Second', 3, 2, '', 'B;b;|');
+    end;
+
+    // Issue 13038: Business Central gives B;b;R3;R2;R1;|R3; The client stands on row three, where the earlier answer had row two.
+    [Test]
+    procedure NextAfterActionWithoutUpdateOnTheClientsRow()
+    begin
+        Set(true, 'SecondThenNext', 3, 3, '', 'B;b;R3;R3;R2;R1;|R3;');
+    end;
+
+    // No cell has an action before the first set: the answer given before.
+    [Test]
+    procedure ActionBeforeTheFirstSet()
+    begin
+        Set(true, 'BeforeSets', 3, 2, '', 'B;b;|');
+    end;
+
     // Issue 13038: Business Central gives B;b;R1;R1;R2;R3;R1;|
     [Test]
     procedure ActionOnTheFirstRowThenSet()
@@ -590,12 +611,14 @@ codeunit 50112 T
         Trace: Text;
     begin
         Open(Card, 3, 2);
+        Log.PlanBody('');
+        if ActionOn = 'BeforeSets' then
+            Card.Act.Invoke();
         if Later then
             Card.Factor.SetValue(2);
-        Log.PlanBody('');
         if ActionOn in ['First', 'FirstOnly'] then
             Card.Lines.First();
-        if ActionOn <> '' then
+        if not (ActionOn in ['', 'BeforeSets']) then
             Card.Act.Invoke();
         if ActionOn in ['First', 'SecondThenNext'] then
             Card.Lines.Next();

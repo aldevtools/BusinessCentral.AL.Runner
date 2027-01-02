@@ -1042,14 +1042,15 @@ impl Session {
             // Rows filled again since the read after an OnValidate are not the ones it measured
             // (`OpenCard_RebuildThenRefill_ReadsNothingAtClose`).
             let reread_at = part.borrow_mut().reread_at_changes.take();
-            if let Some((at, _, calls)) = reread_at
-                && (self.store_changes(&self.page_rec(&part)) != at || !self.calls_since_rebuild_measured(host, calls))
+            if let Some(read) = reread_at
+                && (self.store_changes(&self.page_rec(&part)) != read.changes
+                    || !self.calls_since_rebuild_measured(host, read.calls))
             {
                 continue;
             }
             // On a part that stood below the first row, BC reads the row at the close also when it was the row read last
             // (`OpenCard_OnThirdRow_StaysOnIt` `close` `R1=201;`).
-            let read_again = reread_at.is_some_and(|(_, stood_below, _)| stood_below);
+            let read_again = reread_at.is_some_and(|read| read.stood_below);
             // The watched reads of an extension are the host control's refill's rules, not a moved-Rec part's.
             let moved_rec = from.moved_rec();
             let extension_reads = !moved_rec && !page_of(&self.engine(), &part).extensions.is_empty();
