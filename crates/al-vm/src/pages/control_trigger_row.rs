@@ -78,7 +78,7 @@ pub struct ChangedRow {
     /// An OnDrillDown left a change unstored on a list whose ModifyAllowed is false: a step nobody measured is refused.
     refuses_other_steps: bool,
     /// The trigger stored the row itself.
-    is_stored: bool,
+    pub(super) is_stored: bool,
 }
 
 fn blob_edits(fields: &[Value]) -> Vec<Option<u32>> {
@@ -260,7 +260,7 @@ impl Session {
     }
 
     /// Whether the page has a row where `how` goes: among the rows it has read, else in its view.
-    fn row_that_way(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+    pub(super) fn row_that_way(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let up = matches!(how, PageMethod::First | PageMethod::Previous);
@@ -418,7 +418,7 @@ impl Session {
     }
 
     /// The changed row while the page still stands on it and nothing but the trigger changed it, on the page or in the table.
-    fn shown_changed_row(&mut self, st: &St) -> Result<Option<ChangedRow>, Signal> {
+    pub(super) fn shown_changed_row(&mut self, st: &St) -> Result<Option<ChangedRow>, Signal> {
         let held = st.borrow().changed_row.clone();
         let Some(held) = held.filter(|h| h.phase == Phase::Shown) else {
             return Ok(None);
@@ -510,31 +510,6 @@ impl Session {
             _ => {}
         }
         Ok(None)
-    }
-
-    /// Whether First or Last finds no other row on a Card that holds a changed row: its one ListPart without a link then reads
-    /// nothing (corpus-pr3198:"LT CRN Tests"/PSN_Edge_First, PRN_Edge_LastNN, PXN_Edge_First). No cell has a part its
-    /// host filled before the first read: that one is read as without this rule (al-runner issue 13025).
-    pub(super) fn held_row_keeps_part(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
-        if !matches!(how, PageMethod::First | PageMethod::Last)
-            || st.borrow().changed_row.is_none()
-            || self.is_list_page(st)
-            || !self.has_one_unlinked_list_part(st)
-            || st
-                .borrow()
-                .parts
-                .iter()
-                .any(|(_, part)| part.borrow().served_as_filled())
-        {
-            return Ok(false);
-        }
-        let kept = self.shown_changed_row(st)?.is_some()
-            && !(how == PageMethod::Last && Self::route_not_measured(st, &self.page_rec(st)))
-            && !self.row_that_way(st, how)?;
-        if kept {
-            assume(Assumption::PageKeepsRowOfControlTrigger);
-        }
-        Ok(kept)
     }
 
     /// Whether no cell has the way the page came to its last row: a call other than a move, or the open of a page over a
