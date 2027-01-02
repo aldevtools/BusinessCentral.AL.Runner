@@ -39,6 +39,7 @@ impl Session {
             && self.page_source_table(st).is_some()
             && !self.page_rec(st).borrow().temporary
             && self.hide_value_served_form(st, idx)
+            && (st.borrow().cursor == Cursor::Row && !st.borrow().draft || self.hide_value_blank_record_measured(st))
     }
 
     /// No extension, subscriber, dropped part or further page property, and no page trigger but `OnOpenPage`,
@@ -116,8 +117,8 @@ impl Session {
             if g.kind == ir::ControlKind::Repeater && g.parent.is_none() && g.props.is_empty() && rest.iter().all(plain))
     }
 
-    /// A state a cell reads in, reached by the calls of that cell: a stored row, an empty page, the record of `OpenNew`,
-    /// or the new line `New()` starts after `Last()` on a List. The test wrote nothing and no move answered No.
+    /// A state a cell reads in, reached by the calls of that cell: a stored row, an empty page or the record of
+    /// `OpenNew`. The test wrote nothing and no move answered No.
     fn hide_value_state_measured(st: &St, card: bool) -> bool {
         use PageMethod as M;
         let s = st.borrow();
@@ -142,12 +143,9 @@ impl Session {
         if s.cursor == Cursor::None {
             return opened == PageMode::View && !s.draft && only(&|m| m == M::OpenView);
         }
+        // `New()` has one cell, from a row whose flag is false: a trigger variable could keep another row's value.
         if s.draft {
-            return !card
-                && opened == PageMode::Edit
-                && s.tree_call_set.page_any(|c| *c == TestCall::Page(M::New))
-                && s.tree_call_set.page_any(|c| *c == TestCall::Page(M::Last))
-                && only(&|m| matches!(m, M::OpenEdit | M::Last | M::New));
+            return false;
         }
         // Without a write, the cells make Next and Previous only after OpenView and GoToKey only after OpenEdit, and open
         // a Card with OpenView only. In view mode a Next cannot reach the new line, which no cell leaves again.
@@ -159,6 +157,14 @@ impl Session {
                 M::GoToKey => opened == PageMode::Edit,
                 _ => false,
             })
+    }
+
+    /// The cells' blank record has no `InitValue`.
+    fn hide_value_blank_record_measured(&self, st: &St) -> bool {
+        let engine = self.engine();
+        self.page_source_table(st)
+            .and_then(|t| engine.program.objects[t].table.as_ref())
+            .is_some_and(|t| t.fields.iter().all(|f| f.init_text.is_none()))
     }
 
     /// The control's expression is a stored Boolean field of Rec, `not` one, a stored Integer field `= 0`, or a page

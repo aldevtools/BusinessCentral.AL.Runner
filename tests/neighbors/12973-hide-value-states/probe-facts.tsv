@@ -4,4 +4,3 @@ page type	Card	corpus-pr3208:"HVC Computed HideValue Tests"/Card_Moves_HideValue
 row state	stored	corpus-pr3208:"HVC Computed HideValue Tests"/List_Moves_HideValueFollowsCurrentRow
 row state	empty	corpus-pr3208:"HVC Computed HideValue Tests"/List_Empty_FieldExprBlankRecord_TriggerVarsNo
 row state	OpenNew	corpus-pr3208:"HVC Computed HideValue Tests"/List_OpenNew_FieldExprBlankRecord_TriggerVarsNo
-row state	New after Last	corpus-pr3208:"HVC Computed HideValue Tests"/List_NewFromNonHeaderRow_BlankRecord

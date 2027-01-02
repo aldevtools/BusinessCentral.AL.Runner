@@ -113,13 +113,20 @@ page 69964 "HC Group Card"
     PageType = Card; SourceTable = "HC Row"; ApplicationArea = All;
     layout { area(Content) { group(General) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
 }
+table 69965 "HC Init Row" { fields { field(1; Id; Integer) { } field(2; Flag; Boolean) { InitValue = true; } field(3; Qty; Integer) { } } keys { key(PK; Id) { } } }
+page 69966 "HC Init List"
+{
+    PageType = List; SourceTable = "HC Init Row"; ApplicationArea = All;
+    layout { area(Content) { repeater(Lines) { field(Served; Rec.Qty) { HideValue = Rec.Flag; } } } }
+}
 codeunit 69953 C
 {
+    procedure NewAfterLast() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.New(); if P.Served.HideValue() then; end;
+    procedure InitBlank() var P: TestPage "HC Init List"; begin P.OpenView(); if P.Served.HideValue() then; end;
     procedure EmptyServed(): Boolean var P: TestPage "HC List"; begin P.OpenView(); exit(not P.Served.HideValue()); end;
     procedure EmptyCard(): Boolean var P: TestPage "HC Card"; begin P.OpenView(); exit(not P.Served.HideValue()); end;
     procedure OpenNewServed(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenNew(); exit(not P.Served.HideValue()); end;
     procedure OpenNewCard(): Boolean var P: TestPage "HC Card"; begin Row(); P.OpenNew(); exit(not P.Served.HideValue()); end;
-    procedure NewAfterLast(): Boolean var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.New(); exit(not P.Served.HideValue()); end;
     procedure CardNew() var P: TestPage "HC Card"; begin Row(); P.OpenEdit(); P.Last(); P.New(); if P.Served.HideValue() then; end;
     procedure EmptyMoved() var P: TestPage "HC List"; begin P.OpenView(); if P.First() then; if P.Served.HideValue() then; end;
     procedure EmptyEdit() var P: TestPage "HC Card"; begin P.OpenEdit(); if P.Served.HideValue() then; end;
@@ -160,6 +167,8 @@ codeunit 69953 C
         "CardNew",
         "EmptyMoved",
         "EmptyEdit",
+        "NewAfterLast",
+        "InitBlank",
         "WritingTrigger",
         "Sibling",
         "WithAction",
@@ -193,7 +202,6 @@ codeunit 69953 C
         "EmptyCard",
         "OpenNewServed",
         "OpenNewCard",
-        "NewAfterLast",
     ] {
         let value = al_testkit::run_in(src, "C", procedure);
         assert!(

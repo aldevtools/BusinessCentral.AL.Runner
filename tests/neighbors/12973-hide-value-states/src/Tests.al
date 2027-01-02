@@ -42,18 +42,6 @@ codeunit 79830 "NB HVS Tests"
         Check(P.Quantity.HideValue(), 'OpenNewCard');
     end;
 
-    [Test]
-    procedure NewAfterLast()
-    var
-        P: TestPage "NB HVS List";
-    begin
-        Seed();
-        P.OpenEdit();
-        P.Last();
-        P.New();
-        Check(P.Quantity.HideValue(), 'NewAfterLast');
-    end;
-
     local procedure Check(Condition: Boolean; Step: Text)
     begin
         if not Condition then
@@ -74,6 +62,18 @@ codeunit 79830 "NB HVS Tests"
 codeunit 79831 "NB HVS Unmeasured"
 {
     Subtype = Test;
+
+    [Test]
+    procedure NewAfterLast()
+    var
+        P: TestPage "NB HVS List";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        Check(P.Quantity.HideValue(), 'NewAfterLast');
+    end;
 
     [Test]
     procedure NewWithoutMove()
