@@ -376,6 +376,8 @@ report 79805 "NB Comma Region"
                 Got := Format(123456.789T, 0, Spec);
             'datetime':
                 Got := Format(CreateDateTime(20260315D, 123456.789T), 0, Spec);
+            'timelength':
+                Got := Format(123456.789T, 12, Spec);
             else
                 if TimeValue then
                     Got := H.RefusedString(143059.123T, '<Integer><Comma,.>')
@@ -438,7 +440,7 @@ codeunit 79806 "NB Comma Second Dec Tests"
     end;
 }
 
-// Under a report format region: the three served strings, and next to them the calls that keep main's answer.
+// Under a report format region: the served strings and <Second dec>, and next to them the call that keeps main's answer.
 codeunit 79807 "NB Comma Report Region Tests"
 {
     Subtype = Test;
@@ -496,13 +498,26 @@ codeunit 79807 "NB Comma Report Region Tests"
     [Test]
     procedure Swiss_SecondDecNoElement()
     begin
-        H.Same('.789:56', Under('time', 'fr-CH', '<Second dec.>:<Seconds,2>'));
+        H.Same(',789:56', Under('time', 'fr-CH', '<Second dec.>:<Seconds,2>'));
     end;
 
     [Test]
     procedure German_SecondDecOtherSpelling()
     begin
-        H.Same('.789:56', Under('time', 'de-DE', '<second dec.>:<Seconds,2>'));
+        H.Same(',789:56', Under('time', 'de-DE', '<second dec.>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure OtherRegionSpelling_SecondDecAlone()
+    begin
+        H.Same(',789', Under('time', 'de-de', '<Second dec.>'));
+    end;
+
+    // Main's answer stays here, though BC writes ';' (corpus PR 2963, SecondDec_LengthLowerCaseSemicolon_Region).
+    [Test]
+    procedure German_SecondDecLengthLowerCase()
+    begin
+        H.Same('        .789', Under('timelength', 'de-DE', '<second dec.><Comma,;>'));
     end;
 }
 
