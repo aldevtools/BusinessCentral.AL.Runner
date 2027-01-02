@@ -16,3 +16,7 @@ NB Tests::Served_CardLast_AfterLast	ASSUMED page-keeps-row-of-control-trigger (c
 NB Tests::Served_CardLast_AfterNext	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_CardReads_Close	ASSUMED page-keeps-row-of-control-trigger (corpus PR 3177)
 NB Tests::Served_CardRefused_Edit	ASSUMED ran-after-refused-step (main's answer stays; only the list of refused tests before it differs)
+NB Tests::FilledPart_Assign_First	ASSUMED page-keeps-row-of-control-trigger,part-open-rows-before-first (corpus PR 3198; main's refusal stays, the head only adds the id of the hold before the move)
+NB Tests::FilledPart_Assign_Last	ASSUMED page-keeps-row-of-control-trigger,part-open-rows-before-first (corpus PR 3198; main's refusal stays, the head only adds the id of the hold before the move)
+NB Tests::FilledPart_ReadAgain_First	ASSUMED page-keeps-row-of-control-trigger,part-open-rows-before-first (corpus PR 3198; main's refusal stays, the head only adds the id of the hold before the move)
+NB Tests::FilledPart_Store_First	ASSUMED page-keeps-row-of-control-trigger,part-open-rows-before-first (corpus PR 3198; main's refusal stays, the head only adds the id of the hold before the move)
