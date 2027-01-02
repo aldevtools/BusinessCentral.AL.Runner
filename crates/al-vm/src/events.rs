@@ -942,19 +942,16 @@ impl Registry {
                             }
                             if let Some(id) = by_id {
                                 if let Some(ByIdPin::Assumed(entry)) = measured {
-                                    if let Some(t) = found.filter(|_| by_id_codeunit::served_during_a_test_only(entry))
-                                    {
-                                        let s = Subscriber {
-                                            object: oi,
-                                            routine: ri,
-                                            manual: is_manual(o),
-                                            element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
-                                        };
-                                        let refusal = by_id_not_measured((oi, o, &r.name), id, &args);
-                                        reg.serve_during_a_test((t, &event), s, refusal);
+                                    let written = (id, r.name.as_str());
+                                    if reg.note_measured_by_id(
+                                        program,
+                                        (oi, ri, o),
+                                        written,
+                                        (found, (&event, &args)),
+                                        entry,
+                                    ) {
                                         continue;
                                     }
-                                    reg.note_measured_by_id(program, (oi, ri, o), id, (found, (&event, &args)), entry);
                                 } else if measured.is_none() {
                                     let global = kind == ObjKind::Codeunit && is_global_triggers(&target);
                                     if reg.refuse_by_id((found, &event, &args), (oi, o, &r.name), (id, global)) {
@@ -1225,17 +1222,29 @@ impl Registry {
     }
 
     /// Notes subscriber `(oi, ri)` of head `o`, written with the bare publisher id `id` in a measured shape, bound to `found`
-    /// ([`Registry::note_by_id`], [`Registry::note_by_id_codeunit`]).
+    /// ([`Registry::note_by_id`], [`Registry::note_by_id_codeunit`]). A shape served during a test method only is kept apart
+    /// instead ([`Registry::serve_during_a_test`]); then true, and the caller lists `(oi, ri)` nowhere else.
     fn note_measured_by_id(
         &mut self,
         program: &ir::Program,
         (oi, ri, o): (usize, usize, &ir::ObjectHead),
-        id: &str,
-        (found, event_args): (Option<usize>, (&str, &[String])),
+        (id, name): (&str, &str),
+        (found, (event, args)): (Option<usize>, (&str, &[String])),
         entry: Assumption,
-    ) {
-        self.note_by_id((oi, ri), id, found, (event_args.0, entry));
-        self.note_by_id_codeunit(program, (oi, ri, o), found, event_args);
+    ) -> bool {
+        if let Some(t) = found.filter(|_| by_id_codeunit::served_during_a_test_only(entry)) {
+            let s = Subscriber {
+                object: oi,
+                routine: ri,
+                manual: is_manual(o),
+                element: args.get(3).map(|e| unquote(e)).unwrap_or_default(),
+            };
+            self.serve_during_a_test((t, event), s, by_id_not_measured((oi, o, name), id, args));
+            return true;
+        }
+        self.note_by_id((oi, ri), id, found, (event, entry));
+        self.note_by_id_codeunit(program, (oi, ri, o), found, (event, args));
+        false
     }
 
     /// Subscriber `(oi, ri)` of head `o`, bound to `found` and measured ([`by_id_measured`]): lists it when its shape is one of

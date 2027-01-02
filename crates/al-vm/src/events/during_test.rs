@@ -55,6 +55,13 @@ impl Registry {
         (self.during_a_test.get(&(object, event.to_string()))).map_or(&[], Vec::as_slice)
     }
 
+    /// Every subscriber any raise of `event` of `object` can call, for test selection. One served during a test method only
+    /// may come twice with the event's other subscribers.
+    pub fn every_subscriber(&self, object: usize, event: &str) -> impl Iterator<Item = &Subscriber> {
+        let always = self.subscribers.get(&(object, event.to_string()));
+        always.into_iter().flatten().chain(self.called_in_a_test(object, event))
+    }
+
     /// [`Registry::called_in_a_test`] of the event that routine `publisher` (object, routine) publishes.
     pub fn served_in_a_test(&self, publisher: (usize, usize)) -> &[Subscriber] {
         if self.during_a_test.is_empty() {
