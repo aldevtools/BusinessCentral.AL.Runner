@@ -5,10 +5,14 @@
 //!
 //! Measured by corpus-pr2898:"LT CTR Cue Typed Reads" for a stored row, a row of blank values and no row, on a Card, a CardPart, a
 //! ListPart, a List and a Document opened as a TestPage of their own and on a CardPart a Card shows, for each type in a wide cuegroup
-//! on a Card, and on a Card and a List for a filter no row matches and a new row; for a page variable by
-//! corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesCard_VarBool_AsBoolean and the tests around it. All of it runs under the assumption `cuegroup-typed-reads`.
+//! on a Card, and on a Card and a List for a filter no row matches and a new row. In a plain cuegroup of a Card the same for a page variable, an
+//! expression, a FlowField, a control of a page extension and one with a number format or HideValue (corpus-pr3315:"TP Cue Read Tests").
+//! A page without a row answers alike after a call that only reads (corpus-pr3315:"TP Cue No Row Calls") and after any call on its part
+//! (corpus-pr3315:"TP Cue Host Card Tests", corpus-pr3315:"TP Cue Host List Tests"). All of it runs under the assumption
+//! `cuegroup-typed-reads`.
 //! In any other place the control keeps its own value.
 
+use super::auto_format_writer_cell::ControlRead;
 use super::cue_value::{cue_type_measured, is_longer_than_a_cue_shows};
 use super::pinned_shape::TestCall;
 use super::*;
@@ -66,11 +70,14 @@ fn zero_is_blank(to: &RtType) -> bool {
 
 impl Session {
     /// Whether the typed reads and `AssertEquals` of control `idx` with the value `v` were measured: a control in a cuegroup that is no
-    /// label and states neither a number format nor HideValue, on a page with a source table. A DateFormula was not, nor off a Card a type other than Code and Integer in a wide cuegroup.
+    /// label, on a page with a source table. In a plain cuegroup on a Card whatever it shows and whatever format or HideValue it states
+    /// (corpus-pr3315:"TP Cue Read Tests"); elsewhere a Normal field without one in a control of the page itself. A DateFormula was not
+    /// measured, nor off a Card a type other than Code and Integer in a wide cuegroup.
     fn cue_typed_measured(&self, st: &St, idx: usize, v: &Value) -> bool {
         self.in_cue_group(st, idx)
             && self.has_source(st)
-            && !self.cue_states_a_format(st, idx)
+            && (self.in_plain_cue_of_a_card(st, idx)
+                || self.cue_shows_own_normal_field(st, idx) && !self.cue_states_a_format(st, idx))
             && !matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption)
             && !matches!(v, Value::DateFormula(_))
             && self.cue_place(st).kind.is_some_and(|kind| {
@@ -80,6 +87,11 @@ impl Session {
                     matches!(v, Value::Decimal(_)) || cue_type_measured(kind, false, v)
                 }
             })
+    }
+
+    /// Whether control `idx` stands in a cuegroup without `CuegroupLayout = Wide` on a Card of its own.
+    fn in_plain_cue_of_a_card(&self, st: &St, idx: usize) -> bool {
+        self.cue_place(st).card && !self.in_wide_cue_group(st, idx)
     }
 
     /// `As<type>` of control `idx` with the value `v` where BC reads the 0 the cue shows, or an Enum's ordinal 1 as a Date
@@ -133,7 +145,10 @@ impl Session {
             return Ok(None);
         };
         let blank = Value::default_for(&field.ty);
-        if !self.cue_typed_measured(st, idx, &blank) || !self.cue_shows_own_normal_field(st, idx) {
+        if !self.cue_typed_measured(st, idx, &blank)
+            || !self.cue_shows_own_normal_field(st, idx)
+            || self.cue_states_a_format(st, idx)
+        {
             return Ok(None);
         }
         let number = matches!(
@@ -187,15 +202,22 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             return Ok(None);
         }
-        // A long ordinal was not compared, nor a long Integer off the page kinds of `cue_typed_measured` or in another control than one of
-        // the page itself over a Normal field.
+        if !self.cue_typed_measured(st, idx, v) {
+            return Ok(None);
+        }
+        // A long ordinal was compared in a plain cuegroup of a Card only (corpus-pr3315:"TP Cue Read Tests"/Variable_LongNumber).
+        let card = self.in_plain_cue_of_a_card(st, idx);
         let measured = match v {
             Value::Decimal(_) => false,
-            Value::Integer(_) => self.cue_shows_short(st, idx, v, false),
-            Value::Option(n, _) | Value::Enum(_, n) => !is_longer_than_a_cue_shows(*n),
+            Value::Integer(n) if !is_longer_than_a_cue_shows(*n) => {
+                let shown = self.cue_integer_in_full(st, idx, *n, card, ControlRead::AssertEquals)?;
+                return Ok(shown.as_ref().map(|_| n.to_string()));
+            }
+            Value::Integer(_) => self.cue_shows_short(st, idx, v, card),
+            Value::Option(n, _) | Value::Enum(_, n) => card || !is_longer_than_a_cue_shows(*n),
             _ => true,
         };
-        if !measured || !self.cue_typed_measured(st, idx, v) {
+        if !measured {
             return Ok(None);
         }
         Ok(match self.cue_value_shown(st, idx, v)? {
@@ -205,6 +227,34 @@ impl Session {
             }
             _ => None,
         })
+    }
+
+    /// The type of control `idx`, which holds `v`. Against a cue (`in_cue`) an expression without a type of its own has the type of its
+    /// value (corpus-pr3315:"TP Cue Read Tests"/Expression_AssertEquals_Numbers).
+    pub(super) fn cue_control_type(&self, st: &St, idx: usize, v: &Value, in_cue: bool) -> Option<RtType> {
+        self.control_type(st, idx, v).or(match v {
+            _ if !in_cue => None,
+            Value::Integer(_) | Value::Option(..) => Some(RtType::Integer),
+            Value::Enum(id, _) => Some(RtType::Enum(*id)),
+            Value::Text(_) => Some(RtType::Text(None)),
+            Value::Code(_) => Some(RtType::Code(None)),
+            _ => None,
+        })
+    }
+
+    /// The text of an expected value that `converted` holds as the control's type. Against a cue (`in_cue`) a Text stands as it is, also
+    /// where the control hides its value (corpus-pr3315:"TP Cue Read Tests"/HideValue_AssertEquals_OtherTypes).
+    pub(super) fn cue_or_control_text(
+        &mut self,
+        st: &St,
+        idx: usize,
+        converted: Value,
+        in_cue: bool,
+    ) -> Result<String, Signal> {
+        match converted {
+            Value::Text(t) | Value::Code(t) if in_cue => Ok(t.to_string()),
+            other => self.control_text(st, idx, &other),
+        }
     }
 
     /// The text of `expected`, which is no Text, against control `idx` whose text is `cue_assert_text`: a number as BC writes
@@ -218,7 +268,7 @@ impl Session {
         v: &Value,
         expected: &Value,
     ) -> Result<Option<String>, Signal> {
-        match self.control_type(st, idx, v) {
+        match self.cue_control_type(st, idx, v, true) {
             Some(RtType::Text(_) | RtType::Code(_)) => Ok(None),
             Some(RtType::Decimal) if !self.shows_no_row(st, idx) => Ok(None),
             _ if self.shows_no_row(st, idx) => Err(super::control_as::uncatchable("AssertEquals")),

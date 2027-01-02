@@ -21,6 +21,7 @@
 //! other page kinds and in other parts a Decimal and an Integer outside a wide cuegroup read as anywhere else (pinned for
 //! short numbers; a long one shows `999+` in the places of `shows_a_long_integer_short` and `has_measured_cue_parts`), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
 
+use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -176,7 +177,7 @@ impl Session {
                 assume(Assumption::CuegroupValueOtherSource);
                 return Ok(Some(Value::Text("999+".into())));
             }
-            return self.cue_integer_in_full(st, idx, *n, card);
+            return self.cue_integer_in_full(st, idx, *n, card, ControlRead::Value);
         }
         let Some(kind) = kind else {
             return unsupported(
@@ -218,7 +219,7 @@ impl Session {
             Value::Integer(_) | Value::Option(..) | Value::Enum(..) if self.cue_shows_short(st, idx, v, card) => {
                 Some(Value::Text("999+".into()))
             }
-            Value::Integer(n) => return self.cue_integer_in_full(st, idx, *n, card),
+            Value::Integer(n) => return self.cue_integer_in_full(st, idx, *n, card, ControlRead::Value),
             Value::Option(ordinal, _) | Value::Enum(_, ordinal) => Some(Value::Text(ordinal.to_string().into())),
             _ => Some(Value::Text("0".into())),
         })
@@ -227,11 +228,17 @@ impl Session {
     /// The digits of an Integer the cue shows in full, where the control's own text may be another one: on a Card a cue ignores HideValue
     /// and the properties that format a number (corpus-pr3315:"TP Cue Source Tests"/ControlBlankZero_Plain_0 and the tests after it,
     /// corpus-pr3315:"TP Cue Hide Tests"/Card_HideTrue_Plain_5, corpus-pr3315:"TP Cue Hide Tests"/Card_AutoFormat_Plain_5).
-    fn cue_integer_in_full(&mut self, st: &St, idx: usize, n: i32, card: bool) -> Result<Option<Value>, Signal> {
+    pub(super) fn cue_integer_in_full(
+        &mut self,
+        st: &St,
+        idx: usize,
+        n: i32,
+        card: bool,
+        read: ControlRead,
+    ) -> Result<Option<Value>, Signal> {
         if !(card && self.cue_states_a_format(st, idx)) {
             return Ok(None);
         }
-        let read = auto_format_writer_cell::ControlRead::Value;
         let own = self.control_text_for(st, idx, &Value::Integer(n), read)?;
         let digits = n.to_string();
         if own != digits {

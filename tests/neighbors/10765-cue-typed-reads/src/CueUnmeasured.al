@@ -70,8 +70,14 @@ page 60101 "LT CUT Card"
                 field(BlankOnField; Rec.Blank) { }
                 field(BlankZeroCue; Rec.Plain) { BlankZero = true; }
                 field(Places; Rec.Amount) { DecimalPlaces = 2 : 2; }
+            }
+            cuegroup(WideCues)
+            {
+                CuegroupLayout = Wide;
                 field(HiddenPlain; Rec.Plain) { HideValue = true; }
                 field(HiddenName; Rec.Name) { HideValue = true; }
+                field(WideBlankZero; Rec.Plain) { BlankZero = true; }
+                field(WideExpression; Rec.Plain + 0) { }
             }
         }
     }
@@ -224,9 +230,9 @@ codeunit 60100 "LT CUT Tests"
         Pg.Plain.AssertEquals(1000);
     end;
 
-    // The Value of these cues is measured (corpus PR 3315), their typed reads and AssertEquals with HideValue are not: main's answers stay.
+    // In a plain cuegroup corpus PR 3315 measures these reads (TestCueTypedReadSources.al), in a wide one not: main's answers stay.
     [Test]
-    procedure HiddenCue_ReadsAndComparesAsMain()
+    procedure HiddenWideCue_ReadsAndComparesAsMain()
     var
         Pg: TestPage "LT CUT Card";
     begin
@@ -238,14 +244,14 @@ codeunit 60100 "LT CUT Tests"
     end;
 
     [Test]
-    procedure FormattedAndExtensionCue_ComparesAsMain()
+    procedure FormattedAndExpressionWideCue_CompareAsMain()
     var
         Pg: TestPage "LT CUT Card";
     begin
         Initialize(true);
         Pg.OpenView();
-        Pg.BlankZeroCue.AssertEquals(1000);
-        Pg.ExtPlain.AssertEquals(1000);
+        Pg.WideBlankZero.AssertEquals(1000);
+        Pg.WideExpression.AssertEquals(1000);
     end;
 
     // A call that only reads does not change what the page without a row shows.

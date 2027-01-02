@@ -1033,7 +1033,7 @@ impl Session {
             _ if cue_expected.is_some() => cue_expected.unwrap_or_default().into(),
             Value::Text(t) | Value::Code(t) => t.clone(),
             other => {
-                let converted = match self.control_type(st, idx, &actual) {
+                let converted = match self.cue_control_type(st, idx, &actual, cue_text.is_some()) {
                     Some(RtType::Text(_) | RtType::Code(_)) if matches!(other, Value::Enum(..)) => {
                         return unsupported(
                             "AssertEquals of an Enum on a text control (how BC writes it is not pinned)",
@@ -1069,7 +1069,7 @@ impl Session {
                     Some(rt) => ops::convert(other.clone(), &rt)?,
                     None => other.clone(),
                 };
-                self.control_text(st, idx, &converted)?.into()
+                self.cue_or_control_text(st, idx, converted, cue_text.is_some())?.into()
             }
         };
         // A text on a Code control is compared in upper case: 'abc' against 'ABC' passes
