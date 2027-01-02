@@ -1,0 +1,13 @@
+# axis	value	cell
+# Facts measured only by local probe cells (no corpus pull request yet) are comments: Clear and Duplicate answer the session company;
+# a page control of a record run or loaded by share reads the named company; after the company is deleted BC raises an error.
+reader	CalcFields	corpus-pr3299:"TFC Temp FlowField Tests"
+reader	SetAutoCalcFields	corpus-pr3299:"TFC Temp FlowField Tests"
+reader	SetRange	corpus-pr3299:"TFC Temp FlowField Tests"
+reader	FieldRef.CalcField	corpus-pr3299:"TFC Temp FlowField Tests"
+how the handle got the company	own ChangeCompany	corpus-pr3299:"TFC Temp FlowField Tests"
+how the handle got the company	Copy share	corpus-pr3299:"TFC Temp FlowField Tests"
+TableType of the record	Normal	corpus-pr3299:"TFC Temp FlowField Tests"
+TableType of the record	Temporary	corpus-pr3299:"TFC Temp FlowField Tests"
+the named company	exists	corpus-pr3299:"TFC Temp FlowField Tests"
+the named company	deleted	NOT MEASURED in a published probe; local cell: BC raises an error, main answer kept

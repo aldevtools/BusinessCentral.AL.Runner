@@ -1,0 +1,6 @@
+# axis	kind	values
+# gate: al-vm/src/companies.rs, flowfield_source_company
+reader	cells	CalcFields|SetAutoCalcFields|SetRange|FieldRef.CalcField
+how the handle got the company	cells	own ChangeCompany|Copy share
+TableType of the record	cells	Normal
+the named company	cells	exists

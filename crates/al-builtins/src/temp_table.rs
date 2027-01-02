@@ -3,6 +3,7 @@
 //! Entry point: [`TempId`], reached as `al_builtins::value::TempId`. The rows live in the session (al-vm); the marks a
 //! handle carries are owned by al-vm `variant_copy.rs`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::value::{RecordState, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,7 +23,10 @@ impl RecordState {
     /// company: that of a TableType = Temporary table never has one, and is not measured.
     pub fn clear_temporary_company(&mut self) {
         self.duplicate_temporary_company();
-        if let Some(id) = &mut self.temp_id {
+        if let Some(id) = &mut self.temp_id
+            && id.source_company().is_some()
+        {
+            assume(Assumption::TempRecordFlowfieldCompany);
             id.set_source_company(None);
         }
     }
@@ -38,8 +42,8 @@ impl RecordState {
     /// The copy `RecordRef.GetTable` makes of a temporary record: its `CurrentCompany()` is the session company, and its
     /// FlowFields keep the source company (assumption temp-record-flowfield-company).
     pub fn temporary_copy_company(&mut self) {
-        if self.temporary {
-            self.company = None;
+        if self.temporary && self.company.take().is_some() {
+            assume(Assumption::TempRecordFlowfieldCompany);
         }
     }
 }
