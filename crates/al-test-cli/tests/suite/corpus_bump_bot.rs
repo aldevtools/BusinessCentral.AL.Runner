@@ -1221,15 +1221,37 @@ fn report_quotes_the_rename_map_error_lines() {
         p,
         "diff.txt",
         "error: BC 29.1: the rename map sends the passing case 100 A to 100 Nowhere, which no oracle of this version \
-         has (ADR-065 amendment 1)\nBaseline diff, BC 29: 0 regressions, 0 stale lines to delete, 0 cases still listed, \
-         0 cases without an outcome\n",
+         has (ADR-065 amendment 1)\nerror: BC 29.1: real BC skips the case 100 B in the new oracle, and the old case \
+         100 B passed (ADR-081 amendment 2)\nBaseline diff, BC 29: 0 regressions, 0 stale lines to delete, 0 cases \
+         still listed, 0 cases without an outcome\n",
     );
     put(p, "diff.code", "1\n");
     let body = report(p);
+    for lost in [
+        "the rename map sends the passing case 100 A to 100 Nowhere",
+        "real BC skips the case 100 B",
+    ] {
+        assert!(body.contains(lost), "{body}");
+    }
+}
+
+/// ADR-065 section 3: the passing cases the corpus removed are information, with their number, and no work for a person.
+#[test]
+fn report_names_the_removed_passing_cases_as_information() {
+    let d = clean_inputs();
+    let p = d.path();
+    let before = report(p);
+    let diff = std::fs::read_to_string(p.join("diff.txt")).unwrap();
+    let note =
+        "note: BC 29.1: 2 passing case(s) removed from the corpus (ADR-065 section 3)\n  1 Gone\n  9 T (suite iso)\n";
+    put(p, "diff.txt", &format!("{note}{diff}"));
+    let body = report(p);
     assert!(
-        body.contains("the rename map sends the passing case 100 A to 100 Nowhere"),
+        body.contains("the corpus removed, 2 over the BC versions")
+            && body.contains("\n- BC 29.1: 1 Gone\n- BC 29.1: 9 T (suite iso)\n"),
         "{body}"
     );
+    assert_eq!(body.matches("- [ ]").count(), before.matches("- [ ]").count(), "{body}");
 }
 
 /// The citations the bump could not rewrite (a split or removed test) are left for a person.
@@ -1295,7 +1317,7 @@ fn loss_table(v: &str, n: u32) -> String {
         ""
     };
     format!(
-        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 pass(es) the pin does not show wrong; must be 0), 0 flagged pass(es) of an assumption the pin contradicts\n{rows}\n"
+        "BC {v}: 1 regression\nPass loss, BC {v}: {n} blocking ({n} true pass(es), 0 flagged pass(es); must be 0)\n{rows}\n"
     )
 }
 
