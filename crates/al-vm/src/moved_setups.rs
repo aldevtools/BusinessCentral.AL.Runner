@@ -14,7 +14,7 @@
 //! company, of one whose work is rolled back, and after a manual subscriber of the setup was bound or unbound, is not
 //! measured.
 //!
-//! A session `StartSession` starts is not the session of the test codeunits: no moved answer stands in its company open or its
+//! A session `StartSession` starts, in any company, is not the session of the test codeunits: no moved answer stands in its company open or its
 //! codeunit, and the test's session goes on with the moved answers afterwards (`Session::set_moved_setups_aside`).
 //!
 //! Entry points: `Session::begin_setup_moves`, `Session::global_setups_to_move`, `Session::adopt_setups`.
