@@ -1,0 +1,9 @@
+# axis	value	cell
+setter	codeunit of the session	corpus-pr2934:"SKS Reads"/RunPlain
+setter	OnCompanyOpen subscriber	corpus-pr2934:"SKS Reads"/OpenPlain
+setter	OnAfterLogin subscriber	corpus-pr2934:"SKS Reads"/LoginPlain
+setter	OnCompanyOpenCompleted subscriber	corpus-pr2934:"SKS Reads"/CompletedPlain
+company	own	corpus-pr2934:"SKS Reads"/RunPlain
+company	another	corpus-pr2934:"SKS Reads"/OtherPlain
+Commit statement	yes	corpus-pr2934:"SKS Reads"/RunCommits
+Commit statement	no	corpus-pr2934:"SKS Reads"/RunPlain

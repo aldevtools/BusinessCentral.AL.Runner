@@ -26,7 +26,7 @@ pub struct Baseline {
     next_row_version: i64,
     committed_row_version: i64,
     autoinc: crate::autoinc::Counters,
-    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    pub(crate) isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
@@ -70,6 +70,9 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
+    /// The isolated storage slots tests of an earlier codeunit under Disabled isolation set
+    /// (al-testrun `numbers_taken.rs` `disabled_unpinned`): every call that names one is flagged.
+    pub isolated_from_disabled: std::collections::BTreeSet<(String, String)>,
     /// The application areas the login of an earlier codeunit under Disabled isolation set (`login_areas.rs`): the later
     /// such codeunits keep them. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     login_areas: Option<crate::login_areas::LoginAreas>,
@@ -429,6 +432,7 @@ impl Baseline {
             wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            isolated_from_disabled: Default::default(),
             login_areas: None,
             company_unknown,
             full_copies,
@@ -553,6 +557,7 @@ impl Session {
             wrong_read: self.started_open.wrong_read.get(),
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
+            isolated_from_disabled: self.access_notes.isolated_from_disabled.clone(),
             login_areas: self.login_areas.clone(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
@@ -602,6 +607,11 @@ impl Session {
     /// The stores of the session (isolated storage, number sequences) that now differ from those of `start`: state a
     /// later session sees besides the tables, kept per kind ([`StorageKinds`]).
     pub fn storage_kinds_differ(&self, start: &Baseline) -> StorageKinds {
+        self.storage_set_differ(start).kinds
+    }
+
+    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
+    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
         let mut kinds = StorageKinds::NONE;
         if self.isolated_storage != start.isolated_storage {
             kinds = kinds.with(StorageKind::IsolatedStorage);
@@ -609,13 +619,8 @@ impl Session {
         if self.sequences != start.sequences {
             kinds = kinds.with(StorageKind::Sequences);
         }
-        kinds
-    }
-
-    /// What differs from `start` of the two stores ([`StorageKinds`]) and which sequences ([`SeqScope`]).
-    pub fn storage_set_differ(&self, start: &Baseline) -> crate::StorageSet {
         crate::StorageSet::new(
-            self.storage_kinds_differ(start),
+            kinds,
             crate::SeqScope::Keys(self.sequence_keys_differ(start)),
             crate::storage_kind::iso_slots_differ(&start.isolated_storage, &self.isolated_storage),
         )
@@ -624,20 +629,9 @@ impl Session {
     /// The sequences (company, name) that differ from those of `start`: added, removed or changed. A later session reads
     /// a sequence only through a call that names it, so the sequences outside this set hold what `start` holds.
     pub fn sequence_keys_differ(&self, start: &Baseline) -> std::collections::BTreeSet<(String, String)> {
-        let mut keys = std::collections::BTreeSet::new();
-        for (k, v) in &self.sequences {
-            if start.sequences.get(k) != Some(v) {
-                keys.insert(k.clone());
-            }
-        }
-        keys.extend(
-            start
-                .sequences
-                .keys()
-                .filter(|k| !self.sequences.contains_key(*k))
-                .cloned(),
-        );
-        keys
+        let changed = (self.sequences.iter()).filter(|(k, v)| start.sequences.get(*k) != Some(*v));
+        let removed = (start.sequences.keys()).filter(|k| !self.sequences.contains_key(*k));
+        changed.map(|(k, _)| k).chain(removed).cloned().collect()
     }
 
     /// Whether a session restored from a capture of this one now ([`Session::capture_baseline`]) would start exactly as one
@@ -831,6 +825,8 @@ impl Session {
         self.sequences = b.sequences.clone();
         self.sequences_changed.clear();
         self.access_notes.only_restarted.clear();
+        self.access_notes.isolated_only_set.clear();
+        self.access_notes.isolated_from_disabled = b.isolated_from_disabled.clone();
         self.clear_tx_changes();
         self.clear_unmeasured();
         // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
@@ -948,6 +944,7 @@ mod tests {
             wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            isolated_from_disabled: Default::default(),
             login_areas: None,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],

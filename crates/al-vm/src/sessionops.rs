@@ -630,10 +630,10 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
-        // A Get or Set reads only the slot it names (`IsoScope`); every other method counts as any slot. A call that returned
-        // above read no slot.
-        self.note_isolated_named(matches!(method, "Get" | "Set").then(|| crate::storage_kind::iso_slot(&scope, &key)));
+        // A call that returned above read no slot.
+        self.note_isolated_named(&crate::storage_kind::iso_named(method, &scope, &key));
         self.check_unmeasured_key(&scope, &key, method)?;
+        self.note_isolated_from_disabled(&scope, &key);
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
         self.note_login_storage_read(&slot, method);
@@ -653,6 +653,9 @@ impl Session {
         self.runner_log_call(Kind::Storage, logged, &slot);
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
+        }
+        if changes {
+            self.note_isolated_change(&slot, method);
         }
         let found = self.ret_used;
         match method {

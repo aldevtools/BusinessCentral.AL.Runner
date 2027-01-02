@@ -1,0 +1,336 @@
+//! A codeunit whose rows stay (`RequiredTestIsolation = Disabled` on the TestRunnerHub, or a test runner codeunit's
+//! `TestIsolation = Disabled`) and that stopped here before its end: BC ran the rest, so every table and store that the
+//! rest can change is not known, and a later codeunit that reads one is not run. What the rest can change includes what
+//! no test method of the codeunit names: the triggers of its test runner codeunit and the data sources of its data-driven tests.
+
+use al_sema::workspace::AppSource;
+use al_testrun::Outcome;
+use al_testrun::isolation::TestIsolation;
+use al_testrun::runtime::{CorpusRuntime, RunOptions, SuiteRun, TestRunner};
+
+fn run(src: &str, bc: Option<&str>, opts: &RunOptions) -> Vec<(String, Outcome)> {
+    let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
+    let rt = CorpusRuntime::run_suites_with(
+        vec![AppSource {
+            id: "a".into(),
+            name: "a".into(),
+            dependencies: vec![],
+            files: vec![("main.al".into(), src.into())],
+        }],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        target.as_ref(),
+        Default::default(),
+        &[SuiteRun::everything()],
+        opts,
+    );
+    let results = rt.results().iter();
+    results.map(|r| (r.test.clone(), r.outcome.clone())).collect()
+}
+
+/// The TestRunnerHub route.
+fn hub() -> RunOptions {
+    RunOptions {
+        required_isolation: true,
+        strict_order: true,
+        ..Default::default()
+    }
+}
+
+fn outcome<'a>(o: &'a [(String, Outcome)], test: &str) -> &'a Outcome {
+    let found = o.iter().find(|(name, _)| name.starts_with(test));
+    &found.unwrap_or_else(|| panic!("no {test} in {o:?}")).1
+}
+
+/// `test` was not run because of what "Stops Early" left.
+fn held_back(o: &[(String, Outcome)], test: &str) -> bool {
+    matches!(outcome(o, test), Outcome::NotRun(why) if why.contains("Stops Early"))
+}
+
+/// What a runner that reads its test codeunit from a "Test Method Line" row needs of the Test Runner app.
+const TEST_RUNNER_APP: &str = r#"
+table 130450 "Test Method Line"
+{
+    fields
+    {
+        field(1; "Test Suite"; Code[10]) { }
+        field(2; "Line No."; Integer) { AutoIncrement = true; }
+        field(3; "Line Type"; Option) { OptionMembers = "Codeunit","Function"; }
+        field(4; "Test Codeunit"; Integer) { }
+        field(5; Name; Text[128]) { }
+        field(6; "Function"; Text[128]) { }
+        field(7; Run; Boolean) { }
+        field(8; Result; Option) { OptionMembers = " ",Failure,Success,Skipped; }
+        field(10; "Start Time"; DateTime) { }
+        field(11; "Finish Time"; DateTime) { }
+        field(12; Level; Integer) { }
+    }
+    keys { key(PK; "Test Suite", "Line No.") { } }
+}
+table 130451 "AL Test Suite"
+{
+    fields { field(1; Name; Code[10]) { } field(8; "Test Runner Id"; Integer) { } }
+    keys { key(PK; Name) { } }
+}
+codeunit 130456 "Test Suite Mgt."
+{
+    procedure RunNextTest(var TestMethodLine: Record "Test Method Line"): Boolean
+    var
+        Suite: Record "AL Test Suite";
+    begin
+        Suite.Get(TestMethodLine."Test Suite");
+        TestMethodLine.Reset();
+        TestMethodLine.SetRange("Test Suite", Suite.Name);
+        TestMethodLine.SetRange("Line Type", TestMethodLine."Line Type"::Codeunit);
+        if not TestMethodLine.FindFirst() then
+            exit(false);
+        Codeunit.Run(Suite."Test Runner Id", TestMethodLine);
+        exit(true);
+    end;
+}
+"#;
+
+// The writes of a runner's triggers are committed and survive its isolation (ADR-066 probe P4, corpus:"LT RP Reader").
+// The second test of "Stops Early" stops here (a language id refused at run time), so the trigger
+// after it does not write as it does when the test passes. No reach names all that a runner runs, so a table that the tests only read counts too, as it always did.
+#[test]
+fn what_the_triggers_of_a_disabled_runner_can_write_after_a_stop_is_not_known() {
+    let src = r#"
+table 50900 "UC Log" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50901 "UC Only Read" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50902 "UC Quiet" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+codeunit 50900 "UC Runner"
+{
+    Subtype = TestRunner;
+    TableNo = "Test Method Line";
+    TestIsolation = Disabled;
+    trigger OnRun()
+    begin
+        Codeunit.Run(Rec."Test Codeunit");
+    end;
+    trigger OnAfterTestRun(CodeunitId: Integer; CodeunitName: Text; FunctionName: Text; Permissions: TestPermissions; Success: Boolean)
+    var
+        Log: Record "UC Log";
+    begin
+        if (FunctionName <> 'Stops') or not Success then exit;
+        Log.K := 'AFTER';
+        Log.Insert();
+    end;
+}
+codeunit 50901 "Stops Early"
+{
+    Subtype = Test;
+    [Test] procedure Reads() var R: Record "UC Only Read"; begin if not R.IsEmpty() then Error('rows'); end;
+    [Test] procedure Stops() begin GlobalLanguage(-5); end;
+}
+codeunit 50902 "UC First Reader"
+{
+    Subtype = Test;
+    [Test] procedure LogReader() var L: Record "UC Log"; begin if not L.IsEmpty() then Error('rows'); end;
+}
+codeunit 50903 "UC Only Read Reader"
+{
+    Subtype = Test;
+    [Test] procedure OnlyReadReader() var R: Record "UC Only Read"; begin if not R.IsEmpty() then Error('rows'); end;
+}
+codeunit 50904 "UC Quiet Reader"
+{
+    Subtype = Test;
+    [Test] procedure QuietReader() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}
+"#;
+    let o = run(
+        &format!("{TEST_RUNNER_APP}{src}"),
+        None,
+        &RunOptions {
+            isolation: Some(TestIsolation::Disabled),
+            test_runner: TestRunner::Codeunit(50900),
+            strict_order: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
+    assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
+    for t in ["LogReader", "OnlyReadReader"] {
+        assert!(held_back(&o, t), "{t}: {o:?}");
+    }
+    assert_eq!(outcome(&o, "QuietReader"), &Outcome::Pass, "{o:?}");
+}
+
+// BC calls the data source of a data-driven test (`ListTestCases`, then `GetTestCase` for each case) before its cases
+// run. "Stops Early" only reads the tables that the source writes. A source that writes is not run here.
+#[test]
+fn what_a_data_source_can_write_after_a_stop_is_not_known() {
+    let src = r#"
+interface ITestContext { }
+interface ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext;
+}
+table 50910 "UC Listed" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50911 "UC Got" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50912 "UC Quiet" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+codeunit 50910 "UC Case" implements ITestContext { }
+codeunit 50911 "UC Source" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var L: Record "UC Listed"; Cases: List of [Text];
+    begin
+        L.K := 'LIST';
+        L.Insert();
+        IsolatedStorage.Set('UCLISTED', 'v', DataScope::Module);
+        Cases.Add('one');
+        exit(Cases);
+    end;
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var G: Record "UC Got"; TestCase: Codeunit "UC Case";
+    begin
+        G.K := 'GET';
+        G.Insert();
+        exit(TestCase);
+    end;
+}
+codeunit 50912 "Stops Early"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Reads()
+    var L: Record "UC Listed"; G: Record "UC Got"; Q: Record "UC Quiet";
+    begin
+        if not L.IsEmpty() or not G.IsEmpty() or not Q.IsEmpty() then Error('rows');
+        NumberSequence.Insert('UCSEQ', 1, 1, false);
+    end;
+    [TestDataSource(50911, 'Set')] procedure Rows(Context: Interface ITestContext) begin end;
+}
+codeunit 50913 "UC First Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsListed() var L: Record "UC Listed"; begin if not L.IsEmpty() then Error('rows'); end;
+}
+codeunit 50914 "UC Got Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsGot() var G: Record "UC Got"; begin if not G.IsEmpty() then Error('rows'); end;
+}
+codeunit 50915 "UC Quiet Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}
+codeunit 50916 "UC Store Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsStore() begin if IsolatedStorage.Contains('UCLISTED', DataScope::Module) then Error('kept'); end;
+}
+"#;
+    let o = run(src, Some("29.0"), &hub());
+    assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
+    assert!(matches!(outcome(&o, "Rows"), Outcome::NotRun(_)), "{o:?}");
+    for t in ["ReadsListed", "ReadsGot", "ReadsStore"] {
+        assert!(held_back(&o, t), "{t}: {o:?}");
+    }
+    assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
+}
+
+/// The platform tables of the cases below, with the fields they use.
+const PLATFORM_TABLES: &str = r#"
+table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } } keys { key(PK; Name) { } } }
+table 2000000053 "Access Control" { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } field(2; "Role ID"; Code[20]) { } } keys { key(PK; "User Security ID", "Role ID") { } } }
+table 2000000068 "Record Link" { DataPerCompany = false; fields { field(1; "Link ID"; Integer) { } field(2; "Record ID"; RecordId) { } } keys { key(PK; "Link ID") { } } }
+table 2000000083 "Tenant Profile Setting" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } field(2; "Profile ID"; Code[30]) { } } keys { key(PK; "App ID", "Profile ID") { } } }
+table 2000000120 User { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } } keys { key(PK; "User Security ID") { } } }
+table 2000000121 "User Property" { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } } keys { key(PK; "User Security ID") { } } }
+table 2000000165 "Tenant Permission Set" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } field(2; "Role ID"; Code[20]) { } } keys { key(PK; "App ID", "Role ID") { } } }
+table 2000000166 "Tenant Permission" { DataPerCompany = false; fields { field(1; "Role ID"; Code[20]) { } } keys { key(PK; "Role ID") { } } }
+table 2000000178 "All Profile" { DataPerCompany = false; fields { field(1; Scope; Option) { OptionMembers = System,Tenant; } field(2; "App ID"; Guid) { } field(3; "Profile ID"; Code[30]) { } } keys { key(PK; Scope, "App ID", "Profile ID") { } } }
+table 2000000187 "Tenant Profile Page Metadata" { DataPerCompany = false; fields { field(1; "Profile ID"; Code[30]) { } } keys { key(PK; "Profile ID") { } } }
+table 2000000196 "Object Options" { DataPerCompany = false; fields { field(1; "Parameter Name"; Text[128]) { } } keys { key(PK; "Parameter Name") { } } }
+table 2000000201 "NAV App Setting" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } } keys { key(PK; "App ID") { } } }
+table 2000000184 "Tenant Media" { DataPerCompany = false; fields { field(1; ID; Guid) { } } keys { key(PK; ID) { } } }
+table 50921 "UC Media" { fields { field(1; K; Code[20]) { } field(2; M; Media) { } } keys { key(PK; K) { } } }
+table 50920 "UC Plain" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+report 50920 "UC Report" { ProcessingOnly = true; }
+"#;
+
+// The runtime writes rows of other tables itself along with some writes and calls of AL (al-vm `also_written.rs`, one case per
+// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write of
+// the same table that takes no other table along leaves the reader running, and so does one of a temporary record.
+#[test]
+fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
+    let cases = [
+        ("User", "User Property", "W.Insert();", true),
+        ("User", "User Property", "W.Modify();", true),
+        ("User", "User Property", "W.Delete();", true),
+        ("User", "Access Control", "W.DeleteAll();", true),
+        ("User", "Access Control", "W.Insert();", false),
+        ("User temporary", "User Property", "W.Insert();", false),
+        ("Company", "UC Plain", "W.Delete();", true),
+        ("Company", "UC Plain", "W.Rename('N');", true),
+        ("Company", "UC Plain", "W.Insert();", false),
+        ("Company", "User Property", "W.Delete();", false),
+        ("UC Plain", "Record Link", "W.Rename('N');", true),
+        ("UC Plain", "Record Link", "W.Modify();", false),
+        (
+            "All Profile",
+            "Tenant Profile Page Metadata",
+            "W.Rename(1, W.\"App ID\", 'N');",
+            true,
+        ),
+        ("Tenant Profile Setting", "All Profile", "W.Insert();", true),
+        ("Tenant Permission Set", "Tenant Permission", "W.Delete();", true),
+        ("Tenant Permission Set", "Tenant Permission", "W.Insert();", false),
+        ("UC Media", "Tenant Media", "W.Delete();", true),
+        ("UC Media", "Tenant Media", "W.Insert();", false),
+        (
+            "UC Plain",
+            "User Property",
+            "Database.SetUserPassword(CreateGuid(), 'x');",
+            true,
+        ),
+        ("User", "UC Plain", "CopyCompany('A', 'B');", true),
+        (
+            "UC Plain",
+            "NAV App Setting",
+            "C.Get('http://nowhere.invalid', Response);",
+            true,
+        ),
+        ("UC Plain", "Object Options", "Report.RunModal(50920);", true),
+    ];
+    let mut wrong = Vec::new();
+    for (written, read, statement, not_known) in cases {
+        let (table, temporary) = match written.strip_suffix(" temporary") {
+            Some(table) => (table, " temporary"),
+            None => (written, ""),
+        };
+        let src = format!(
+            r#"{PLATFORM_TABLES}
+codeunit 50921 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Stops()
+    var
+        R: Record "{read}"; P: Record "UC Plain"; W: Record "{table}"{temporary};
+        C: HttpClient; Response: HttpResponseMessage;
+    begin
+        if R.IsEmpty() then;
+        P.Get('NONE');
+        {statement}
+    end;
+}}
+codeunit 50922 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure Reads() var R: Record "{read}"; begin if R.IsEmpty() then; end;
+}}"#
+        );
+        let o = run(&src, Some("29.0"), &hub());
+        assert!(matches!(outcome(&o, "Stops"), Outcome::Fail(_)), "{statement}: {o:?}");
+        if held_back(&o, "Reads") != not_known || !not_known && outcome(&o, "Reads") != &Outcome::Pass {
+            wrong.push((written, read, statement, outcome(&o, "Reads").clone()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

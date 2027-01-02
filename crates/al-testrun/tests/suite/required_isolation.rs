@@ -277,10 +277,12 @@ fn a_codeunit_between_hub_writers_that_reads_only_the_earlier_ones_table_runs() 
     );
 }
 
-// A 130450 codeunit placed before a hub writer that changes isolated storage, and whose reach touches it, is refused by the
-// carry rule (`carry_after.rs` `After::refusal`): the walk runs the hub leg first, and who reads that storage is not followed.
+// The hub leg runs first, so a 130450 codeunit listed before a hub writer reads what the writer set. Measured 2026-12-26,
+// standalone app on a local BC, the 28 series, minor 5, two equal runs, corpus CI route (TestRunnerHub leg first, then
+// runner 130450; not BcContainerHelper; the writer also declared TestPermissions = Disabled there, which is what the CI
+// script routes by): Contains is true.
 #[test]
-fn a_codeunit_before_a_hub_storage_writer_that_reads_the_storage_is_refused() {
+fn a_codeunit_before_a_hub_storage_writer_reads_what_the_hub_leg_set() {
     let o = run(
         r#"
 codeunit 50650 "Early Storage"
@@ -297,13 +299,7 @@ codeunit 50651 "Storage W"
 "#,
         true,
     );
-    assert!(
-        not_run(
-            outcome(&o, "S1_Reads"),
-            "an earlier codeunit under RequiredTestIsolation = Disabled, Storage W, changed isolated storage"
-        ),
-        "{o:?}"
-    );
+    assert_eq!(outcome(&o, "S1_Reads"), &Outcome::Fail("set".into()), "{o:?}");
 }
 
 #[test]
@@ -515,9 +511,52 @@ codeunit 50662 "Later Reader"
         true,
     );
     assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{o:?}");
-    // Only a later codeunit whose reach can touch isolated storage or a number sequence depends on what was left there.
     assert_eq!(outcome(&o, "L1"), &Outcome::Pass, "{o:?}");
-    assert!(not_run(outcome(&o, "L2"), "isolated storage"), "{o:?}");
+    // The later reader finds the key. Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal
+    // runs, corpus CI route (TestRunnerHub leg first, then runner 130450; not BcContainerHelper; DStorage also declared
+    // TestPermissions = Disabled there).
+    assert_eq!(outcome(&o, "L2"), &Outcome::Pass, "{o:?}");
+}
+
+// A Rename rewrites the rows of each table that relates to the renamed one, in the runtime and not in a trigger
+// (corpus:"LT TR Arms"/Seed Rename_FollowsOnlyTheArmsThatApply). A Disabled codeunit whose Rename did not run here left
+// rows on BC that the run does not have: a later reader of the related table is not run on the old ones. A reader of a
+// table that no Rename rewrites and no reached code writes runs.
+#[test]
+fn a_reader_of_a_table_that_an_unfinished_rename_rewrites_is_not_run() {
+    let o = run(
+        r#"
+table 50670 "RnA" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+table 50671 "RnB"
+{
+    fields { field(1; N; Integer) { } field(2; A; Code[10]) { TableRelation = "RnA"; } }
+    keys { key(PK; N) { } }
+}
+table 50672 "RnC" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+codeunit 50670 "RnDisabled"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Rn1() var B: Record "RnB"; C: Record "RnC"; begin if not B.IsEmpty() or not C.IsEmpty() then Error('rows'); end;
+    [Test] procedure Rn2() var A: Record "RnA"; begin A.FindFirst(); A.Rename('NEW'); end;
+}
+codeunit 50671 "RnReader"
+{
+    Subtype = Test;
+    [Test] procedure RnB1() var B: Record "RnB"; begin if not B.IsEmpty() then Error('rows'); end;
+}
+codeunit 50672 "RnOther"
+{
+    Subtype = Test;
+    [Test] procedure RnC1() var C: Record "RnC"; begin if not C.IsEmpty() then Error('rows'); end;
+}
+"#,
+        true,
+    );
+    assert_eq!(outcome(&o, "Rn1"), &Outcome::Pass, "{o:?}");
+    assert!(matches!(outcome(&o, "Rn2"), Outcome::Fail(_)), "{o:?}");
+    assert!(not_run(outcome(&o, "RnB1"), "its test Rn2"), "{o:?}");
+    assert_eq!(outcome(&o, "RnC1"), &Outcome::Pass, "{o:?}");
 }
 
 // StartSession in a test raises TestStartSessionNotAllowed under a runner's TestIsolation = Codeunit

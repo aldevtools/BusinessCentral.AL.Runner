@@ -27,21 +27,13 @@ pub(super) fn onrun_left(
     Carried {
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
-        unfinished: None,
-        unknown: Default::default(),
-        unbounded: false,
-        storage_by_reach: false,
         // Isolated storage and number sequences carry as the rows do, committed and open
         // (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage,
         // corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunSequences, corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunOpenWrites): a later codeunit whose reach can touch them
         // starts from this baseline (`corpus.rs`, `Carried::storage`).
-        storage_why: None,
         storage,
-        unpinned: Default::default(),
-        after_refused: None,
         as_started,
-        hub_disabled: false,
-        followed: Default::default(),
+        ..Carried::nothing()
     }
 }
 
@@ -81,18 +73,7 @@ fn left_after_tests(
             baseline.install_rows = Some(session.install_rows());
             Carried {
                 baseline: Some(baseline),
-                tables: Default::default(),
-                unfinished: None,
-                unknown: Default::default(),
-                unbounded: false,
-                storage_why: None,
-                storage: Default::default(),
-                unpinned: Default::default(),
-                storage_by_reach: false,
-                after_refused: None,
-                as_started: false,
-                hub_disabled: false,
-                followed: Default::default(),
+                ..Carried::nothing()
             }
         }
         None => return None,
@@ -103,6 +84,7 @@ fn left_after_tests(
     let taken = session.carry_numbers_taken(b, start.as_ref());
     // A step the tests' rollback undid leaves no number to carry, only its mark, and the mark is in `b` alone.
     let new_mark = start.as_ref().is_some_and(|s| b.marks_more_than(s));
+    let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
     match taken {
         // No number taken and no new mark: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
         // state the codeunit started from (`Carried::as_started`), leaves the state it was given (`baseline: None`,
@@ -112,16 +94,16 @@ fn left_after_tests(
         // the carry chain can tell that it left nothing (`chain.rs`).
         None if !new_mark && (onrun_left_was_none || left.as_started) => left.baseline = None,
         None => {}
-        Some(Ok(())) => left.storage.merge(&any_sequence()),
+        Some(Ok(())) => left.storage.widen(sequences),
         // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them
         // finds what `b` holds, as the sequences of `b` it left alone. No corpus cell reads a sequence untouched after such a
         // codeunit; SeqCarry.al:206-277 ("LT Y56 D2 Reads" later_d) reads one it deleted without taking numbers at `b`'s state,
         // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused and widens the
         // set (`carry_after.rs` `follow`).
         Some(Err(names)) => {
-            left.storage.merge(&any_sequence());
+            left.storage.widen(sequences);
             left.unpinned.merge(&al_vm::StorageSet::new(
-                al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+                sequences,
                 al_vm::SeqScope::Keys(names),
                 Default::default(),
             ));
@@ -137,25 +119,55 @@ fn left_after_tests(
     Some(left)
 }
 
-/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
-/// find as BC leaves it; then the sequences of `changed` that are followed by name (`Carried::followed`), and those of
-/// them that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`). `followed`: the
+/// What a codeunit under Disabled isolation leaves of the stores it changed ([`disabled_unpinned`]).
+#[derive(Default)]
+pub(super) struct DisabledLeft {
+    /// What a later codeunit does not find as BC leaves it (`Carried::unpinned`).
+    pub unpinned: al_vm::StorageSet,
+    /// The sequences followed by name (`Carried::followed`).
+    pub followed: SequenceKeys,
+    /// Those of `followed` that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`).
+    pub from_tests: SequenceKeys,
+    /// The isolated storage keys followed by key (`Carried::followed_keys`, `Session::isolated_keys_only_set`).
+    pub followed_keys: SequenceKeys,
+}
+
+/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, it leaves. `followed`: the
 /// codeunit declares `RequiredTestIsolation = Disabled` (not a runner's `TestIsolation = Disabled`), ran whole and rolled
 /// no transaction back. Then a sequence it inserted, kept with a Commit statement and took no number from is there in
 /// the next codeunit as inserted. With the Insert and the Commit in its OnRun trigger: "SQFI Setup F" inserts and
 /// commits, and the next codeunit's first `Next` returns the seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value
 /// asserted by its Z_Report as `a:seedoff=S+0`). With both in one test method body: corpus-pr2492:"SQDN R W2", assumed. An
 /// Insert and a Commit at two sites, an Insert without that Commit, numbers taken (from an older sequence or an inserted
-/// one), a Restart, a Delete and isolated storage stay as they are.
+/// one), a Restart and a Delete stay as they are. `keys`: no undone company open may have set or deleted an isolated
+/// storage key, so keys can be followed at all.
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,
     followed: bool,
+    keys: bool,
     changed: &al_vm::StorageSet,
-) -> (al_vm::StorageSet, SequenceKeys, SequenceKeys) {
+) -> DisabledLeft {
     let mut unpinned = changed.clone();
     if !followed {
-        return (unpinned, Default::default(), Default::default());
+        return DisabledLeft {
+            unpinned,
+            ..Default::default()
+        };
+    }
+    // Isolated storage keys its tests only set are followed by key: the next codeunit finds them with no Commit
+    // (corpus-pr2364:"CCK Hub Dis B"/B1_Read) and with one (corpus-pr2492:"SQDN X Contains"/X_KeyIsThere).
+    let followed_keys = if keys {
+        session.isolated_keys_only_set(start)
+    } else {
+        Default::default()
+    };
+    if let al_vm::SeqScope::Keys(slots) = &mut unpinned.iso {
+        let before = slots.len();
+        slots.retain(|k| !followed_keys.contains(k));
+        if slots.is_empty() && before > 0 {
+            unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::IsolatedStorage);
+        }
     }
     let inserted = session.sequences_inserted_and_committed(start);
     let mut names = session.sequence_keys_differ(start);
@@ -168,17 +180,13 @@ pub(super) fn disabled_unpinned(
         .filter(|(_, site)| **site == al_vm::SequenceSite::TestBody)
         .map(|(k, _)| k.clone())
         .collect();
-    (unpinned, inserted.into_keys().collect(), from_tests)
+    DisabledLeft {
+        unpinned,
+        followed: inserted.into_keys().collect(),
+        from_tests,
+        followed_keys,
+    }
 }
 
 /// Number sequences by (company, name).
 pub(super) type SequenceKeys = std::collections::BTreeSet<(String, String)>;
-
-/// Any number sequence: the numbers taken or the restart or delete is not followed by name.
-fn any_sequence() -> al_vm::StorageSet {
-    al_vm::StorageSet {
-        kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-        seq: al_vm::SeqScope::Any,
-        iso: Default::default(),
-    }
-}

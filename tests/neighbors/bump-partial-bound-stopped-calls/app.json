@@ -1,0 +1,17 @@
+{
+  "id": "0b7a4c11-57c2-4f0e-8d1b-12157a8e0011",
+  "name": "Neighbors: stopped codeunit that may start a session through a call",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50200,
+      "to": 50249
+    }
+  ],
+  "dependencies": []
+}

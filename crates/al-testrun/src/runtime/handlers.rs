@@ -74,13 +74,16 @@ pub(crate) fn test_roots(lowered: &Lowered, oi: usize, routine: usize) -> Vec<(u
     roots
 }
 
-/// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its `OnRun` trigger with `onrun`, and the
+/// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its data-driven tests (the walk of
+/// `written.rs` goes on from them into their data sources), its `OnRun` trigger with `onrun`, and the
 /// handler functions its tests name ([`test_roots`]). With `test_roots`, the one root list of a test codeunit's static
 /// reach (`chain.rs`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
 /// `run.rs` take [`test_roots`]).
 pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usize, usize)> {
     let o = &lowered.program.objects[oi];
-    let is_test = |r: &al_ir::Routine| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"));
+    let is_test = |r: &al_ir::Routine| {
+        r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test")) || super::data_driven::is_data_driven(r)
+    };
     let tests: Vec<usize> = (0..o.routines.len()).filter(|&r| is_test(&o.routines[r])).collect();
     let mut roots: Vec<(usize, usize)> = (0..o.routines.len())
         .filter(|&r| {

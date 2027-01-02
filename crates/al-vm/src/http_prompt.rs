@@ -18,7 +18,7 @@ use al_data::Store;
 
 /// The platform table that holds the answer per app, and its fields "App ID" and "Allow HttpClient Requests"
 /// (corpus:"LT PT Services Content"/NavAppSetting_Content#'columns').
-const NAV_APP_SETTING: u32 = 2_000_000_201;
+pub(crate) const NAV_APP_SETTING: u32 = 2_000_000_201;
 const F_APP_ID: u32 = 1;
 const F_ALLOW: u32 = 2;
 

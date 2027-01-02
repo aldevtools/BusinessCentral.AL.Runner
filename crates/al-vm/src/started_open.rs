@@ -137,6 +137,8 @@ pub struct StartedOpen {
     /// by a failing subscriber of an isolated event other than the company-open ones. An open during which it moved is not
     /// served.
     pub(crate) unmeasured_changes: u64,
+    /// An open was undone ([`Session::undid_started_open`]).
+    undone: bool,
 }
 
 /// How the open of a started session ended.
@@ -247,6 +249,12 @@ impl Session {
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
     pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
         self.started_open.plan = plan.into();
+    }
+
+    /// Whether the open of a session `StartSession` started was undone, as one al-runner does not serve: BC's run of it kept
+    /// what it changed.
+    pub fn undid_started_open(&self) -> bool {
+        self.started_open.undone
     }
 
     /// What the sessions `StartSession` starts from now on must not read when they open their company.
@@ -542,6 +550,7 @@ impl Session {
     /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
     /// ([`Session::park_session`]).
     fn undo_started_open(&mut self, before: Before) {
+        self.started_open.undone = true;
         let (store, demo_written, ..) = before.saved;
         self.store.restore(store);
         self.store.watch_put_back(before.watch);

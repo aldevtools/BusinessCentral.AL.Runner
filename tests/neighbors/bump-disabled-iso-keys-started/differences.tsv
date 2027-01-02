@@ -1,0 +1,25 @@
+# key	entry
+# BC 28.5, this app standalone: every test passes. Main does not run the readers.
+SK B Run Commits::KeyIsThere	ASSUMED disabled-test-isolated-key-next-codeunit
+SK B Run Plain::KeyIsThere	ASSUMED disabled-test-isolated-key-next-codeunit
+SK B Other Commits::KeyIsThere	ASSUMED disabled-test-isolated-key-next-codeunit
+SK B Other Plain::KeyIsThere	ASSUMED disabled-test-isolated-key-next-codeunit
+SK B Completed Commits::KeyIsThere	ASSUMED disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Completed Plain::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Open Commits::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Open Plain::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Login Commits::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Login Plain::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Other Open Plain::KeyIsThere	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK B Fail Plain::KeyIsNotThere	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values
+SK C Later Codeunit::RunCommits	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::RunPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::OtherCommits	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::OtherPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::CompletedCommits	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::CompletedPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::OpenCommits	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::OpenPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::LoginCommits	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::LoginPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values
+SK C Later Codeunit::OtherOpenPlain	ASSUMED company-open-pending-transaction,disabled-test-isolated-key-next-codeunit,started-session-company-open,started-session-host-values

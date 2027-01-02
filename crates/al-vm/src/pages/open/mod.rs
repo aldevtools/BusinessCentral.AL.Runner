@@ -35,6 +35,7 @@ pub(crate) use read_denial::PageOpenDenial;
 mod record_refusals;
 mod repeater_new_line;
 mod saved_row;
+pub(crate) use saved_row::OBJECT_OPTIONS;
 mod static_lookup_row;
 mod unlinked_part;
 pub(in crate::pages) use repeater_new_line::RepeaterLine;

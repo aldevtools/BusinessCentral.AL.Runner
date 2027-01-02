@@ -117,9 +117,15 @@ pub(crate) fn queue(lowered: &Lowered, object: usize, plain: &[usize], data_driv
     items
 }
 
-/// The data source of procedure `routine`, or why it cannot be run.
-fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source, String> {
-    let r = &lowered.program.objects[object].routines[routine];
+/// Whether `r` is a data-driven test: a procedure with `[TestDataSource(Codeunit, DataSet)]` and no `[Test]`.
+pub(crate) fn is_data_driven(r: &al_ir::Routine) -> bool {
+    let has = |name: &str| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case(name));
+    has("TestDataSource") && !has("Test")
+}
+
+/// The data source that data-driven test `r` names, or why it is not known: the codeunit and the two routines of it that
+/// the test framework calls. `source_of` runs them; the static reach of `r` follows them (`written.rs`).
+pub(crate) fn named_source(program: &al_ir::Program, r: &al_ir::Routine) -> Result<Source, String> {
     let attr = r
         .attributes
         .iter()
@@ -134,11 +140,6 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             ));
         }
     };
-    // BiDataDriven.al:146-149 and every data-driven procedure of the file: one parameter, `Interface ITestContext`.
-    if r.params != 1 {
-        return Err("a data-driven test procedure without exactly one parameter".into());
-    }
-    let program = &lowered.program;
     let object = program
         .objects
         .heads()
@@ -155,7 +156,26 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             .position(|r| !r.is_trigger && r.name.eq_ignore_ascii_case(n))
             .ok_or_else(|| format!("the data source codeunit {id} has no {n}"))
     };
-    let (list, get) = (find("ListTestCases")?, find("GetTestCase")?);
+    Ok(Source {
+        object,
+        list: find("ListTestCases")?,
+        get: find("GetTestCase")?,
+        data_set,
+        assumed: HitBits::EMPTY,
+    })
+}
+
+/// The data source of procedure `routine`, or why it cannot be run.
+fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source, String> {
+    let program = &lowered.program;
+    let r = &program.objects[object].routines[routine];
+    // BiDataDriven.al:146-149 and every data-driven procedure of the file: one parameter, `Interface ITestContext`.
+    if r.params != 1 {
+        return Err("a data-driven test procedure without exactly one parameter".into());
+    }
+    let source = named_source(program, r)?;
+    let src = &program.objects[source.object];
+    let id = src.id.unwrap_or(0);
     // the file header of corpus:"LT BI DD Calls": a source whose ListTestCases contains a DataSourceContext member call, even one it never
     // reaches, ends the session of every codeunit that uses it; so does a call in GetTestCase. Any call in the source
     // codeunit counts here.
@@ -179,18 +199,12 @@ fn source_of(lowered: &Lowered, object: usize, routine: usize) -> Result<Source,
             "the data source codeunit {id} has global variables: whether they keep their values between the calls of the test framework is not pinned"
         ));
     }
-    for r in [list, get] {
-        if let Some(b) = blocked_site(lowered, object, r) {
+    for r in [source.list, source.get] {
+        if let Some(b) = blocked_site(lowered, source.object, r) {
             return Err(b.text);
         }
     }
-    Ok(Source {
-        object,
-        list,
-        get,
-        data_set,
-        assumed: HitBits::EMPTY,
-    })
+    Ok(source)
 }
 
 /// A `DataSourceContext` as the test framework hands it to a data source.

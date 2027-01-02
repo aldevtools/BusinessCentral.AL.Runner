@@ -1,0 +1,5 @@
+# key	entry
+# No row for the readers: BC 28.5 fails both ("the row is there", "the sequence is there"), so they stay not run, as on main.
+# Main reports no row: BC's runner skips a codeunit whose OnRun raises an error. The head reaches that error through
+# unprobed assumptions, so it may not happen on BC: it reports the test as not run (run.rs, the OnRun arm).
+PBS Stopped::NeverRuns	REFUSED OnRun failed through unprobed assumptions
