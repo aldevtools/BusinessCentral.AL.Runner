@@ -17,18 +17,26 @@ use std::rc::Rc;
 pub struct TempId(Rc<TempToken>, HandleMarks, Option<Rc<str>>);
 
 impl RecordState {
-    /// `Clear` or `ClearAll` of a temporary record: `CurrentCompany()` and its FlowFields are the session company's again
-    /// (assumption temp-record-flowfield-company).
+    /// `Clear` or `ClearAll` of a temporary record whose FlowFields read another company: they and `CurrentCompany()` are
+    /// the session company's again (assumption temp-record-flowfield-company). A record without a source company keeps its
+    /// company: that of a TableType = Temporary table never has one, and is not measured.
     pub fn clear_temporary_company(&mut self) {
-        self.temporary_copy_company();
+        self.duplicate_temporary_company();
         if let Some(id) = &mut self.temp_id {
             id.set_source_company(None);
         }
     }
 
-    /// The copy `RecordRef.GetTable` or `RecordRef.Duplicate` makes of a temporary record: its `CurrentCompany()` is the
-    /// session company, and its FlowFields keep the source company
-    /// (assumption temp-record-flowfield-company).
+    /// The copy `RecordRef.Duplicate` makes: as [`Self::temporary_copy_company`] when the record's FlowFields read another
+    /// company, else unchanged (not measured).
+    pub fn duplicate_temporary_company(&mut self) {
+        if self.temp_id.as_ref().is_some_and(|id| id.source_company().is_some()) {
+            self.temporary_copy_company();
+        }
+    }
+
+    /// The copy `RecordRef.GetTable` makes of a temporary record: its `CurrentCompany()` is the session company, and its
+    /// FlowFields keep the source company (assumption temp-record-flowfield-company).
     pub fn temporary_copy_company(&mut self) {
         if self.temporary {
             self.company = None;

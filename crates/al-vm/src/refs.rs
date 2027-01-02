@@ -1612,7 +1612,7 @@ impl Session {
         self.copied_crm_record_check(rec)?;
         let mut copy = rec.borrow().transfer(al_builtins::marks::Transfer::RecordRefDuplicate);
         copy.crm_opened.into_new_record();
-        copy.temporary_copy_company();
+        copy.duplicate_temporary_company();
         Ok(handle(
             "RecordRef",
             LibraryValue::RecordRef(Rc::new(RefCell::new(copy))),

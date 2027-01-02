@@ -192,17 +192,21 @@ impl Session {
     /// A stored record's own company. A temporary record keeps it apart from `CurrentCompany()`, at its handle of the
     /// temporary table (`TempId::source_company`).
     ///
-    /// A source table whose rows in that company this runtime does not know (`cx_in` refuses it for a stored record)
-    /// is read in the session's company: not measured.
+    /// A probe row of a temporary record (filters, page controls) keeps the record's handle, so it reads the same company.
+    ///
+    /// Not measured, so as for any record: a source table whose rows in that company this runtime does not know (`cx_in`
+    /// refuses it for a stored record), and a company that no longer exists. There a temporary record reads the session's
+    /// company, a probe row its `CurrentCompany()`.
     pub(crate) fn flowfield_source_company(&self, rec: &Rec, src_t: &TableDef) -> Option<String> {
         let r = rec.borrow();
-        if !r.temporary {
-            return r.company.clone();
+        let source = r.temp_id.as_ref().and_then(|id| id.source_company()).filter(|company| {
+            self.cx_in(Some(company), false, src_t).is_ok() && self.company_exists(company).unwrap_or(false)
+        });
+        if let Some(company) = source {
+            assume(Assumption::TempRecordFlowfieldCompany);
+            return Some(company.to_string());
         }
-        let company = r.temp_id.as_ref()?.source_company()?;
-        self.cx_in(Some(&company), false, src_t).ok()?;
-        assume(Assumption::TempRecordFlowfieldCompany);
-        Some(company.to_string())
+        if r.temporary { None } else { r.company.clone() }
     }
 
     /// The access context a FlowField of `rec` reads its source table `src_t` in ([`Self::flowfield_source_company`]).
