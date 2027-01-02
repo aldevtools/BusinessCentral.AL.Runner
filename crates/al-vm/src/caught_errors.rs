@@ -32,7 +32,12 @@ use crate::Session;
 /// Pinned for an Option (OptionVarMemberlessHeard.al:360-375), assumed for the types listed here (`subscriber-error-keeps-var-writes`).
 /// An array and a record share their writes with the subscriber already; any other type keeps `had`.
 pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
-    use al_builtins::library_kind::LibraryKind as Kind;
+    use al_builtins::value::TextConstFrom;
+    use al_builtins::{conv::text_constant::as_before, library_kind::LibraryKind as Kind};
+    // A plain Text over a `WasText` value of the same characters compares equal below, but `IsText` tells them apart:
+    // the publisher takes it. Main held a Text on both sides, so this alone flags nothing.
+    let now_plain_text = matches!(v, Value::Text(_)) && matches!(had, Value::TextConst(_, TextConstFrom::WasText(_)));
+    let (v, had) = (&as_before(v.clone()), &as_before(had.clone()));
     // A handle is written when the subscriber assigned another one; a write into the same one the caller has already.
     let written = match (v, had) {
         (Value::Option(..) | Value::CaptionedOption(_), _) => return true,
@@ -73,7 +78,7 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
     if written {
         assume(Assumption::SubscriberErrorKeepsVarWrites);
     }
-    written
+    written || now_plain_text
 }
 
 /// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences

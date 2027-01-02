@@ -29,7 +29,7 @@ pub struct Args {
     pub list_new_cases: Option<String>,
     /// `--list-changes REV`: print how the not-passing lists changed against REV, then stop (the CI job summary); a line
     /// added to a strict list (`strict_not_run.rs`) or an id to `metrics/awaiting-pending.txt` at the same pin exits 3;
-    /// with `--pass-loss-before`, a line added for a pass the pin does not show wrong exits 5; a line added for a case
+    /// with `--pass-loss-before`, a line added for a pass of the old pin exits 5; a line added for a case
     /// REV's oracle had while the corpus pin moves exits 6 (ADR-081 decision 1b).
     pub list_changes: Option<String>,
     /// `--update-work`: rewrite `metrics/<major>/work.json` from this run's counts (the work ratchet, `work.rs`).
@@ -149,9 +149,9 @@ pub struct Args {
     /// `--pass-loss-before FILE` (with `--baseline-diff`): the `--json` report of the old pin (`pass-rate.json` names
     /// `pass-rate-<major>.json`); each version prints its pass-loss table (ADR-081, `pass_loss.rs`).
     pub pass_loss_before: Option<PathBuf>,
-    /// `--pass-loss-awaiting FILE` (with `--pass-loss-before`): the output of the bump's `--awaiting-assumptions` run;
-    /// its BLOCK verdicts name the assumptions the new pin contradicts, whose lost flagged passes do not block.
-    pub pass_loss_awaiting: Option<PathBuf>,
+    /// `--passes-through ID` (with `--pass-loss-before`): print how many passes of that report ran through assumption
+    /// ID, then stop.
+    pub passes_through: Option<String>,
     /// `--top-refusals-area AREA`: the ranking counts only that area (and selects it).
     pub top_refusals_area: Option<String>,
     /// `--baseline-diff`: by area, the regressions, the stale lines, what is still listed and the cases without an outcome.
@@ -349,7 +349,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             }
             "--baseline-diff" => a.baseline_diff = true,
             "--pass-loss-before" => a.pass_loss_before = Some(text()?.into()),
-            "--pass-loss-awaiting" => a.pass_loss_awaiting = Some(text()?.into()),
+            "--passes-through" => a.passes_through = Some(text()?),
             "--timings" => a.timings = true,
             "--timings-table" => a.timings_tables.push(text()?.into()),
             "--permission-shadow" => a.permission_shadow = Some(text()?.into()),
@@ -494,8 +494,9 @@ DIAGNOSE
   --awaiting-assumptions      the assumptions that wait for a corpus pin (`awaiting` in the registry):
                               when every awaited file is in the pinned corpus, run those files and
                               fail with one line per assumption, `the pin landed: remove the
-                              assumption` (with the edits) or `the pin contradicts the assumption:
-                              fix the code`; tests not run yet are `serving pending`, listed per
+                              assumption` (with the edits) or `the pin contradicts the assumption`
+                              (a warning when each wrong case is on its not-passing list and the
+                              pending list names its wrong-result issue); tests not run yet are `serving pending`, listed per
                               area, and kept in metrics/awaiting-pending.txt (ADR-081); some files
                               present is a warning. Add --summary for one status line (count,
                               oldest first) without a run, --update-awaiting-pending to rewrite
@@ -507,10 +508,9 @@ DIAGNOSE
                               stale lines to delete, the cases still listed, cases without an outcome
   --pass-loss-before FILE     with --baseline-diff: the --json report of the old corpus pin
                               (pass-rate.json names pass-rate-<major>.json); print the passes each
-                              version lost, true and flagged apart, and exit 1 on a blocking loss (ADR-081)
-  --pass-loss-awaiting FILE   with --pass-loss-before: the output of the bump's --awaiting-assumptions run;
-                              a lost flagged pass does not block only when the pin contradicts (BLOCK) one
-                              of its assumptions there; without it every lost flagged pass blocks
+                              version lost, true and flagged apart, and exit 1 on a lost pass (ADR-081)
+  --passes-through ID         with --pass-loss-before: print how many passes of that report ran through
+                              assumption ID, per BC version, then stop
   --timings                   print how long loading, compiling and running took, and the slowest
                               test codeunits (the --json and --markdown reports always carry the
                               times); for the time per AL routine set AL_PROFILE=FILE (see the

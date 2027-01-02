@@ -128,7 +128,7 @@ impl Session {
     }
 
     /// The session's levels of Read, Insert, Modify and Delete on table `id` (0 blank, 1 Yes, 2 Indirect).
-    fn table_levels(&self, id: u32) -> Option<[u8; 4]> {
+    pub(crate) fn table_levels(&self, id: u32) -> Option<[u8; 4]> {
         let eff = self.permissions.as_ref()?;
         let level = |op| eff.level(Access { kind: 0, id, op });
         Some([level(Op::Read), level(Op::Insert), level(Op::Modify), level(Op::Delete)])

@@ -1,0 +1,12 @@
+# gate: al-vm/src/events/by_id_codeunit.rs, microsoft_event
+publisher app	cells	Base Application
+publisher codeunit id	rule	365|414|415
+event attribute	cells	IntegrationEvent(false,false)
+SkipOnMissingLicense	rule
+SkipOnMissingPermission	rule
+publisher form	rule
+subscriber app	rule
+subscriber instance	cells	static
+missing permission	no-shape	the existing Execute denial refusal reads the subscriber, not the publisher form
+missing license	no-shape	the runner models no license
+raised from	cells	a test method
