@@ -19,6 +19,18 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether a guarded `Codeunit.Run` inside a TryFunction whose result is used keeps the held Consistent(false) mark after it
+/// raises before OnRun, so that a later Commit still finds it: `false` on 27 and 28, `true` on 29 (open corpus PR 2622,
+/// tests/al-language/datatypes/record/consistent/GCMStart.Codeunit.al `T_tryused_*`, in its CI on BC 27.5, 28.5 and 29.0).
+/// Consumed by `al-vm` consistent_marks/held.rs.
+pub fn try_used_run_keeps_held_mark(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
 /// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-innermost-operation`, al-vm `left_out_params_unmeasured`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
