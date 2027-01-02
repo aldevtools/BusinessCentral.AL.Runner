@@ -407,8 +407,6 @@ LT CTR Cue Typed Reads::Card_AssertEquals_TextWord	ASSUMED cuegroup-typed-reads 
 LT CTR Cue Typed Reads::Card_AssertEquals_TextNumber	ASSUMED cuegroup-typed-reads (corpus PR 2898)
 LT CTR Cue Typed Reads::Card_AssertEquals_CodeWord	ASSUMED cuegroup-typed-reads (corpus PR 2898)
 LT CTR Cue Typed Reads::Card_AssertEquals_CodeNumber	ASSUMED cuegroup-typed-reads (corpus PR 2898)
-LT CTR Cue Typed Reads::Card_AssertEquals_DecValue	ASSUMED cuegroup-typed-reads (corpus PR 3315)
-LT CTR Cue Typed Reads::Card_AssertEquals_DecBig	ASSUMED cuegroup-typed-reads (corpus PR 3315)
 LT CTR Cue Typed Reads::Card_AssertEquals_BoolValue	ASSUMED cuegroup-typed-reads (corpus PR 2898)
 LT CTR Cue Typed Reads::Card_AssertEquals_DayValue	ASSUMED cuegroup-typed-reads (corpus PR 2898)
 LT CTR Cue Typed Reads::Card_AssertEquals_BigValue	ASSUMED cuegroup-typed-reads (corpus PR 2898)

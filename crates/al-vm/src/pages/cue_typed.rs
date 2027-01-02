@@ -277,7 +277,7 @@ impl Session {
     /// The type of control `idx`, which holds `v`. Against a cue (`in_cue`) an expression without a type of its own has the type of its
     /// value (corpus-pr3315:"TP Cue Read Tests"/Expression_AssertEquals_Numbers).
     pub(super) fn cue_control_type(&self, st: &St, idx: usize, v: &Value, in_cue: bool) -> Option<RtType> {
-        self.control_type(st, idx, v).or(match v {
+        self.control_type(st, idx, v).or_else(|| match v {
             _ if !in_cue => None,
             Value::Integer(_) | Value::Option(..) => Some(RtType::Integer),
             Value::Enum(id, _) => Some(RtType::Enum(*id)),
