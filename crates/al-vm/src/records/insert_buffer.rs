@@ -490,6 +490,7 @@ impl Session {
     /// (`TxState::insert_from_al`).
     pub(crate) fn record_op_of_al(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         self.cap_al_write(method, rec);
+        self.note_write_cell_method(method, rec, args);
         self.tx.insert_from_al = method == RecordOp::Insert;
         self.tx.rename_from_al = method == RecordOp::Rename;
         self.tx.get_from_al = method == RecordOp::Get && !self.through_recordref;

@@ -186,7 +186,6 @@ impl Session {
     /// The record method `method` of `rec`, a variable that set, released and marked again no mark, ended inside a guarded
     /// run (`note_method_after_consistent`).
     pub(super) fn note_other_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
-        self.note_write_cell_method(method, rec, args);
         let measured = measured_method(method, args);
         self.note_other_use(rec, measured, method == RecordOp::Init && args.is_empty());
     }

@@ -198,6 +198,11 @@ codeunit 78423 "NB GL"
         GlobalV.Consistent(true);
     end;
 
+    procedure ModifyAllV()
+    begin
+        GlobalV.ModifyAll(Amount, 8);
+    end;
+
     procedure UseFieldV()
     begin
         GlobalV.Name := 'marker';
@@ -220,6 +225,7 @@ codeunit 78424 "NB Inner"
         Mode: Codeunit "GWM Mode";
         GL: Codeunit "NB GL";
         OpsL: Codeunit "GWM Ops L";
+        ParamV: Record "GWM V";
         Step: Text;
         Parts: List of [Text];
     begin
@@ -255,6 +261,28 @@ codeunit 78424 "NB Inner"
                     FieldAssign();
                 'badget':
                     BadGet();
+                'owndel':
+                    OwnTableDeleteAll();
+                'ownmod':
+                    OwnTableModifyAll();
+                'refdel':
+                    RefDeleteAll();
+                'validate':
+                    ValidateField();
+                'transfer':
+                    Transfer();
+                'delete':
+                    DeleteOne();
+                'tempdel':
+                    TempDeleteAll();
+                'param':
+                    ParamDeleteAll(ParamV);
+                'array':
+                    ArrayDeleteAll();
+                'errtrig':
+                    DeleteAllRaises();
+                'mkbefore':
+                    GL.ModifyAllV();
                 else begin
                     // w-<kind>-<holder><table>-<pos>, holder L (a local of the codeunit "GWM Ops L") only; table x: isolated storage
                     Parts := Step.Split('-');
@@ -338,6 +366,101 @@ codeunit 78424 "NB Inner"
         A: Record "GWM V";
     begin
         A.Get(999);
+    end;
+
+    local procedure OwnTableDeleteAll()
+    var
+        N: Record "NB D";
+    begin
+        N.DeleteAll();
+    end;
+
+    local procedure OwnTableModifyAll()
+    var
+        N: Record "NB D";
+    begin
+        N.SetRange("No.", '1');
+        N.ModifyAll(Name, 'own');
+    end;
+
+    local procedure RefDeleteAll()
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(Database::"GWM U");
+        RecRef.DeleteAll();
+    end;
+
+    local procedure ValidateField()
+    var
+        A: Record "GWM V";
+    begin
+        A.Get(2);
+        A.Validate(Amount, 3);
+    end;
+
+    local procedure Transfer()
+    var
+        A: Record "GWM V";
+        B: Record "GWM V";
+    begin
+        A.Get(2);
+        B.TransferFields(A);
+    end;
+
+    local procedure DeleteOne()
+    var
+        A: Record "GWM V";
+    begin
+        A.Get(2);
+        A.Delete(true);
+    end;
+
+    local procedure TempDeleteAll()
+    var
+        TempA: Record "GWM V" temporary;
+    begin
+        TempA.DeleteAll();
+    end;
+
+    local procedure ParamDeleteAll(var A: Record "GWM V")
+    begin
+        A.DeleteAll();
+    end;
+
+    local procedure ArrayDeleteAll()
+    var
+        A: array[2] of Record "GWM V";
+    begin
+        A[1].DeleteAll();
+    end;
+
+    local procedure DeleteAllRaises()
+    var
+        E: Record "NB E";
+    begin
+        E.DeleteAll(true);
+    end;
+}
+
+// A table whose OnDelete raises the error that ends the run.
+table 78426 "NB E"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    begin
+        Error('inner failed');
     end;
 }
 
@@ -703,5 +826,140 @@ codeunit 78425 "NB Tests"
     procedure Post_IsolatedStorage()
     begin
         Run('invoice', 'Post', false, 'commit,mf,w-iso-Lx-b,mf,err');
+    end;
+
+    // The same uses before the first mark (bot review round 1, HIGH 1).
+    [Test]
+    procedure Before_Rename()
+    begin
+        Run('invoice', 'Post', false, 'commit,w-ren-Lv-p,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_RecordAssign()
+    begin
+        Run('invoice', 'Post', false, 'commit,rassign,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_CompoundAssign()
+    begin
+        Run('invoice', 'Post', false, 'commit,compound,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_Evaluate()
+    begin
+        Run('invoice', 'Post', false, 'commit,eval,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_VarWriteBack()
+    begin
+        Run('invoice', 'Post', false, 'commit,wback,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_SetTable()
+    begin
+        Run('invoice', 'Post', false, 'commit,setto,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_FieldAssign()
+    begin
+        Run('invoice', 'Post', false, 'commit,fassign,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_IsolatedStorage()
+    begin
+        Run('invoice', 'Post', false, 'commit,w-iso-Lx-p,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_MarkingVariable()
+    begin
+        Run('invoice', 'Post', false, 'commit,mkbefore,mf,mf,err');
+    end;
+
+    // Number sequences (MED 1).
+    [Test]
+    procedure Before_NumberSequence()
+    begin
+        Run('invoice', 'Post', false, 'commit,w-seq-Lx-p,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Post_NumberSequenceDelete()
+    begin
+        Run('invoice', 'Post', false, 'commit,w-seqdel-Lx-p,mf,w-seqdel-Lx-b,mf,err');
+    end;
+
+    // The table, the trigger and the carrier of the other variable (HIGH 2).
+    [Test]
+    procedure Post_OwnTableDeleteAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,owndel,mf,err');
+    end;
+
+    [Test]
+    procedure Post_OwnTableModifyAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,ownmod,mf,err');
+    end;
+
+    [Test]
+    procedure Post_RecordRefDeleteAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,refdel,mf,err');
+    end;
+
+    [Test]
+    procedure Post_TempDeleteAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,tempdel,mf,err');
+    end;
+
+    [Test]
+    procedure Post_ParameterDeleteAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,param,mf,err');
+    end;
+
+    [Test]
+    procedure Post_ArrayDeleteAll()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,array,mf,err');
+    end;
+
+    [Test]
+    procedure Post_DeleteAllTriggerRaises()
+    var
+        E: Record "NB E";
+    begin
+        E.DeleteAll();
+        E.Id := 1;
+        E.Insert();
+        Run('invoice', 'Post', false, 'commit,mf,mf,errtrig');
+    end;
+
+    // Methods only other cells run (HIGH 3).
+    [Test]
+    procedure Post_Validate()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,validate,mf,err');
+    end;
+
+    [Test]
+    procedure Post_TransferFields()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,transfer,mf,err');
+    end;
+
+    [Test]
+    procedure Post_DeleteOne()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,delete,mf,err');
     end;
 }

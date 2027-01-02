@@ -1021,7 +1021,7 @@ impl Session {
         let aside = rec.borrow_mut().load.list.set_aside();
         // RecordRef.Get(RecordId) of an existing row is a denied read like Record.Get (corpus:"LT AE Dependency Reads"
         // `Customer_recref_get_recordid`).
-        self.recordref_permission_call();
+        self.recordref_permission_call("Get");
         let got = self.recordref_get(rec, &mut a);
         rec.borrow_mut().load.list.restore(aside);
         if matches!(got, Ok(Value::Boolean(true))) {
@@ -1472,14 +1472,14 @@ impl Session {
             "IsEmpty" | "Count" | "Init" | "Insert" | "Modify" | "Delete" | "DeleteAll" | "Find" | "FindFirst"
             | "FindLast" | "FindSet" | "Next" | "Reset" | "Rename" => {
                 // ADR-062: a RecordRef write is checked like a record write (corpus:"LT Y19 Perm Writes" Y19_P6_RecordRef).
-                self.recordref_permission_call();
+                self.recordref_permission_call(method);
                 // A RecordRef.Insert of AL code is queued as a Record's (`insert_buffer.rs`).
                 self.recordref_record_op(method, &rec, args)
             }
             // The Record operation itself: the rows of the filters, of them only the marked ones with MarkedOnly on
             // (corpus:"LT P92 Counts"/Truncate_WithFilter, corpus-pr3011:"LT Trunc Ref Cells"/RR_Some_Plain).
             "Truncate" => {
-                self.recordref_permission_call();
+                self.recordref_permission_call(method);
                 self.recordref_record_op(method, &rec, args)
             }
             // Field(FieldName): the name is matched case-insensitively and as given, never trimmed, and a caption is not a

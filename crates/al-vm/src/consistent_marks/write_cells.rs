@@ -3,8 +3,8 @@
 //! "GWM Ops L" and "GWM Deep"), from the start of the run to its end: the cells write before the first mark too (step `p`).
 //! Read only by the Post entry of `guarded-run-consistent-write-db` (`preview_args.rs`).
 //!
-//! Entry points: `Session::note_write_cell_method` and `note_write_cell_use` (a record method and a buffer write of such a
-//! variable, by `other_vars.rs`), `Session::note_outside_write_cells` (every other use no cell runs), `WriteCells::only`.
+//! Entry points: `Session::note_write_cell_method` (every record method AL code calls, by `record_op_of_al`),
+//! `note_write_cell_use` (a buffer write of such a variable, by `other_vars.rs`), `Session::note_outside_write_cells` (every other use no cell runs), `WriteCells::only`.
 
 use super::ConsistentMark;
 use super::other_vars::table_slots;
@@ -35,8 +35,7 @@ impl WriteCells {
     /// Every use was one the cells run, and none was made by a variable that set one of `marks` later: the variable that
     /// marks in the cells ("GWM GL Post".Mark) runs nothing but `Consistent`.
     pub(crate) fn only(&self, marks: &[ConsistentMark]) -> bool {
-        let marker_used = |m: &ConsistentMark| m.markers().any(|at| self.users.contains_key(&(at as usize)));
-        !self.outside && !marks.iter().any(marker_used)
+        let marker_used = |m: &ConsistentMark| m.markers().any(|at| self.users.contains_key(&(at as usize)));        !self.outside && !marks.iter().any(marker_used)
     }
 }
 
@@ -45,7 +44,7 @@ impl WriteCells {
 fn cell_method(method: RecordOp, args: &[Value]) -> bool {
     use RecordOp as R;
     match method {
-        R::Reset | R::Count | R::FindFirst => args.is_empty(),
+        R::Reset | R::FindFirst => args.is_empty(),
         R::Get => args.len() == 1,
         R::SetRange => args.len() == 2,
         R::DeleteAll => matches!(args, [] | [Value::Boolean(true)]),
@@ -55,12 +54,26 @@ fn cell_method(method: RecordOp, args: &[Value]) -> bool {
 }
 
 impl Session {
-    /// The record method `method` of `rec`, a variable that has not marked, ended inside a guarded run.
-    pub(super) fn note_write_cell_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
+    /// AL code calls the record method `method` of `rec` (`record_op_of_al`; the Modify the runner does for each row of a
+    /// ModifyAll is no call of AL). `Consistent` is judged by the marks, not here.
+    #[inline]
+    pub(crate) fn note_write_cell_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
+        if !self.tx.guarded_bodies.is_empty() && method != RecordOp::Consistent {
+            self.judge_write_cell_method(method, rec, args);
+        }
+    }
+
+    #[cold]
+    fn judge_write_cell_method(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
         let (table, temporary) = {
             let r = rec.borrow();
             (r.table, r.temporary)
         };
+        // Every cell counts the argument's rows through a RecordRef ("GWM Mode".Describe, which "GWM Inner Post" calls) and
+        // the rows of a holder's variable: `Count()` writes no row and no buffer, so who counts is no fact of the cells.
+        if method == RecordOp::Count && args.is_empty() && !temporary {
+            return;
+        }
         let in_cells = cell_method(method, args) && !temporary && self.cell_holder(table);
         self.note_write_cell_use(rec, in_cells);
     }
