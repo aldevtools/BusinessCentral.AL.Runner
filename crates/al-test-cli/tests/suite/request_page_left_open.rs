@@ -61,6 +61,16 @@ report 61424 "LO QcFalse"
     }
     var TextVal: Text[30];
 }
+report 61426 "LO QcFalseRender"
+{
+    dataset { dataitem(Row; "LO Row") { column(Id; Id) { } } }
+    requestpage
+    {
+        layout { area(Content) { field(TextCtl; TextVal) { ApplicationArea = All; } } }
+        trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(false); end;
+    }
+    var TextVal: Text[30];
+}
 "#;
 
 const HELPERS: &str = "var L: Codeunit \"LO Log\"; Mode: Integer;
@@ -71,7 +81,8 @@ local procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual 
     case Mode of 1: RP.TextCtl.SetValue('typed'); 2: begin RP.TextCtl.SetValue('prime'); RP.OK().Invoke(); end; end; end;
 [RequestPageHandler] procedure NoLayoutH(var RP: TestRequestPage \"LO NoLayout\") begin
     L.Add('preview=' + Format(RP.Preview().Visible()) + ' print=' + Format(RP.Print().Visible())); RP.Cancel().Invoke(); end;
-[RequestPageHandler] procedure QcH(var RP: TestRequestPage \"LO QcFalse\") begin end;";
+[RequestPageHandler] procedure QcH(var RP: TestRequestPage \"LO QcFalse\") begin end;
+[RequestPageHandler] procedure QcRenderH(var RP: TestRequestPage \"LO QcFalseRender\") begin end;";
 
 fn outcomes(tests: &str) -> Vec<(String, Outcome)> {
     let src = format!("{OBJECTS}\ncodeunit 61429 T {{ Subtype = Test; {HELPERS} {tests} }}");
@@ -131,12 +142,22 @@ fn a_save_values_page_left_open_stores_nothing() {
 }
 
 // corpus:"LT Y42 Rq Left Open"/RqOpen_QueryCloseAnswersFalse RqOpen_QueryCloseAnswersFalse pins a veto of the platform's close
-// (FormCloseNotAllowed, the report runs); not implemented here, so still refused.
+// (FormCloseNotAllowed, the report runs). The processing-only shape is served under assumption
+// `request-page-query-close-false-handler` (neighbor app 8194-reqpage-queryclose of runner PR 10885).
 #[test]
-fn a_left_open_page_whose_on_query_close_page_answers_false_is_refused() {
-    let o = outcomes(
+fn a_left_open_processing_only_page_whose_on_query_close_page_answers_false_runs_the_report() {
+    passes(
         "[Test] [HandlerFunctions('QcH')]
         procedure Veto() begin Report.Run(Report::\"LO QcFalse\"); end;",
+    );
+}
+
+// The same page on a report that renders is not a measured shape (`request_veto_measured` reads `processing_only`): refused.
+#[test]
+fn a_left_open_page_of_a_rendering_report_whose_on_query_close_page_answers_false_is_refused() {
+    let o = outcomes(
+        "[Test] [HandlerFunctions('QcRenderH')]
+        procedure Veto() begin Report.Run(Report::\"LO QcFalseRender\"); end;",
     );
     match &o[..] {
         [(_, Outcome::NotRun(r))] => assert!(r.contains("OnQueryClosePage"), "{r}"),

@@ -58,6 +58,8 @@ pub struct LoginImage {
     temp_blob_fields: Vec<(arena::NodeId, usize)>,
     /// The shape of the store the login started from ([`Session::base_shape`]): a replay needs the target's to be equal.
     base_shape: BaseShape,
+    /// [`LoginImage::kept_bytes`], measured on the first ask: the image is not changed after it is made.
+    kept: std::sync::OnceLock<u64>,
 }
 
 // The image is kept and given to sessions of other threads: `Send + Sync` by its types, no `unsafe`.
@@ -107,6 +109,8 @@ pub enum NotThawed {
     /// The session's store does not take the rows the login wrote: it lacks a table the login changed row by row (a
     /// base of another shape than the image's).
     Rows,
+    /// The image's own data is broken (its arena): what the thaw found (`thaw::make`).
+    Image(&'static str),
 }
 
 impl NotThawed {
@@ -116,6 +120,7 @@ impl NotThawed {
             NotThawed::Engine => "an image of another engine".to_string(),
             NotThawed::Target(field) => format!("the target is not a new session: {field}"),
             NotThawed::Rows => "the target's store does not take the rows the login wrote".to_string(),
+            NotThawed::Image(what) => format!("the image's own data is broken: {what}"),
         }
     }
 }
@@ -201,6 +206,9 @@ pub struct LoginBase {
     data: Option<crate::Baseline>,
     shape: BaseShape,
     target: Option<&'static str>,
+    /// The session's own `codeunit_left` flag, not `data`'s (which also holds that the session runs inside its test
+    /// codeunit): the check's twin starts with it.
+    codeunit_left: bool,
 }
 
 impl LoginBase {
@@ -230,6 +238,7 @@ impl LoginBase {
         Some(PortableBase {
             bytes: self.data.as_ref()?.to_bytes()?,
             emptied: marks.emptied.clone(),
+            codeunit_left: self.codeunit_left,
         })
     }
 
@@ -241,6 +250,7 @@ impl LoginBase {
             data: None,
             shape: BaseShape::default(),
             target: None,
+            codeunit_left: false,
         }
     }
 }
@@ -250,6 +260,8 @@ impl LoginBase {
 pub struct PortableBase {
     bytes: Vec<u8>,
     emptied: Vec<(String, u32)>,
+    /// `Baseline::codeunit_left`, which the bytes do not hold.
+    codeunit_left: bool,
 }
 
 impl Session {
@@ -260,6 +272,7 @@ impl Session {
             data: Some(self.data_now()),
             shape: self.base_shape(),
             target: self.thaw_target_why(),
+            codeunit_left: self.codeunit_left,
         }
     }
 
@@ -289,8 +302,9 @@ impl Session {
     /// the store back is none of the session's (they read the count again, as `restore_install_left` has them do).
     pub fn start_from(&mut self, base: &PortableBase) {
         let at_rest = self.sql.left_inactive();
-        let b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
+        let mut b = (crate::Baseline::from_bytes(&base.bytes).expect("a base read back from its own bytes"))
             .backed_by(&self.engine);
+        b.codeunit_left = base.codeunit_left;
         self.restore_baseline(&b);
         let marked = rows::marked_as(&self.store, &base.emptied, &Default::default())
             .expect("an emptied table has an entry, and the bytes keep an empty one");
@@ -331,6 +345,7 @@ impl Session {
             bindings: walk.bindings,
             temp_blob_fields: walk.temp_blob_fields,
             base_shape: base.shape.clone(),
+            kept: std::sync::OnceLock::new(),
         })
     }
 
@@ -349,12 +364,24 @@ impl Session {
         }
         // Every table the login changed row by row is one the start's base held; a target whose base has its shape (the
         // replay's gate compares them) holds each, and another target is refused here, before anything changes.
-        image.rows.put_on(&mut self.store).ok_or(NotThawed::Rows)?;
+        // The new store counts a rollback and a commit among this thread's store operations, which the SQL counters
+        // compare (`sqlcount.rs`): a refused thaw gives that count back, as no store of `self` did them.
+        let ops = al_data::memory::store_ops();
+        let store = image.rows.put_on(&self.store).ok_or(NotThawed::Rows)?;
+        // The graph is built before anything changes: an image whose own data is broken leaves `self` as it was.
+        let thawn = match thaw::make(self, image, store.change_counter()) {
+            Ok(thawn) => thawn,
+            Err(broken) => {
+                al_data::memory::set_store_ops(ops);
+                return Err(NotThawed::Image(broken));
+            }
+        };
+        self.store = store;
         // The counters a baseline carries are plain fields (next_guid, autoinc, sequences, isolated storage, last_stamp,
         // the copies, the restamped rows), and `parts` gives the committed row version and the baseline origin.
         image.plain.give(self);
         image.parts.give(self);
-        thaw::thaw(self, image);
+        thawn.install(self);
         Ok(())
     }
 

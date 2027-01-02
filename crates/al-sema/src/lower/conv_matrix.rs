@@ -6,6 +6,15 @@
 use crate::types::Ty;
 use al_builtins::conv::{Family, Kind, verdict};
 
+/// The builtins whose text argument the probe of assumption `variant-no-text-into-text` measured from a Variant variable.
+const TEXT_ARGUMENT: [&str; 5] = [
+    "TextBuilder.Append#1",
+    "Text.StrLen#1",
+    "Text.UpperCase#1",
+    "Text.CopyStr#1",
+    "Text.StrPos#1",
+];
+
 /// The kind of the matrix a type is, `None` for a type the matrix does not try.
 pub(super) fn kind(ty: &Ty) -> Option<Kind> {
     Some(match ty {
@@ -38,7 +47,7 @@ pub(super) fn covers(family: Family, a: &Ty, b: &Ty) -> bool {
 impl super::Lowerer<'_> {
     /// An element of `in [...]` or a case label `n` (of `family`, `CmpIn` or `CmpCase`) whose type differs from the selector's
     /// `sel` and whose pair the matrix holds: the element converts to the selector's type before the comparison
-    /// (types/operators-expressions/Y31ConvCmp.al: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
+    /// (corpus:"LT Y31 Cmp Integer"/Integer_Decimal: `Integer_Decimal` 1 in [1.5] raises ConversionCast to Int32,
     /// `Code10_Text` 'ABC' in ['abc'] is true, `Text10_Text` a 36-character element raises StringLengthExceeded, `Text_Guid`
     /// 'a' in [Guid] is false). The matrix tries variables only: a literal or a range keeps the plain comparison (`None`).
     pub(super) fn matrix_set_elem(
@@ -118,7 +127,7 @@ impl super::Lowerer<'_> {
 
     /// `V := B ? x : y` into a Variant with a Label branch and one of another type: in BC the Variant holds the branch taken
     /// with its own type, a Label answering no Is... test and a Code staying a Code (types/operators-expressions/
-    /// Y31ConvCd.al, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
+    /// corpus:"LT Y31 Cd Label"/Label_Text, corpus:"LT Y31 Cd Label"/Label_Code10, LT Y31 Cd Label `Label_Text`, `Label_Code10`: `|abc` and `Code|A`). That Variant kind is not built
     /// (a plain Label goes in as a TextConstant only where `text_constant_into_variant` says), so the shape is refused.
     pub(super) fn refuse_label_ternary_into_variant(
         &mut self,
@@ -138,7 +147,7 @@ impl super::Lowerer<'_> {
             // A Label against a text literal is a Text whichever branch is taken (Y81LabelVariant.al routes 2 and 12).
             || (matches!(t, Ty::Label) && matches!(f, Ty::Text(_) | Ty::Code(_)));
         // A Label false branch after a Text or Code true branch takes the true branch's type: `Text|abc` and `Code|ABC`
-        // (Y31ConvCd.al Text10_Label :3187-3212, Code10_Label :3660-3700).
+        // (corpus:"LT Y31 Cd Text10"/Text10_Label, corpus:"LT Y31 Cd Code10"/Code10_Label).
         let label_takes_text = matches!(f, Ty::Label) && matches!(t, Ty::Text(_) | Ty::Code(_));
         // Two Labels hold a TextConstant in BC (corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_14, corpus:"LT Y66 Ternary Label"/Pair14, corpus:"LT Y66 Ternary Label"/Pair14Variant, corpus:"LT Y66 Ternary Label"/Pair14Into, corpus:"LT Y66 Ternary Label"/Y66_Ternary_Pair_15, corpus:"LT Y66 Ternary Label"/Pair15, corpus:"LT Y66 Ternary Label"/Pair15Variant, corpus:"LT Y66 Ternary Label"/Pair15Into, `LblMax : Lbl` and
         // `Lbl : LblMax`, real BC values not on corpus master yet), which is not built either.
@@ -200,7 +209,7 @@ impl super::Lowerer<'_> {
 
 impl super::Lowerer<'_> {
     /// `G += T` with a Guid `G` and a Text, Code or Label `T`: the Guid stays as it was, whatever the text, a text that is no
-    /// GUID included (types/operators-expressions/Y31ConvAr.al, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
+    /// GUID included (corpus:"LT Y31 Ar Text"/Text_Guid, LT Y31 Ar Text `Text_Guid`, Text10, Code10, Label:
     /// `compound_add`). The right side is still evaluated.
     pub(super) fn guid_plus_text_is_kept(&self, target: &Ty, rhs: &al_syntax::SyntaxNode) -> bool {
         matches!(target, Ty::Guid) && covers(Family::AddAssign, &self.ty_of(rhs), target)
@@ -241,10 +250,103 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// `value`, of type Variant, on its way into the Text or Code `target` at a place whose rules `at` names
+    /// (`conv::FROM_VARIABLE`, `INTO_FIELD`, `AT_ASSIGNMENT`, `BY_VALUE_ARGUMENT`).
+    pub(super) fn variant_into_text(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        match kind(target).and_then(al_builtins::conv::kind_code) {
+            Some(code) => into_call(value, code | at),
+            None => Ok(value),
+        }
+    }
+
+    /// `value`, of type Variant, on its way into `target` at a place the probe of assumption `variant-no-text-into-text`
+    /// measured: into a Text or Code every content that is no text raises, when the source is measured too
+    /// ([`measured_source`]). Anything else goes the way of [`Self::variant_into`].
+    pub(super) fn variant_into_measured(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        if measured_source(&value) && matches!(target, Ty::Text(_) | Ty::Code(_)) {
+            self.variant_into_text(target, value, al_builtins::conv::MEASURED | at)
+        } else if at == 0 {
+            self.variant_into(target, value)
+        } else {
+            Ok(value)
+        }
+    }
+
+    /// The slot of the Variant variable `a` as the first argument (`param` Text) of a builtin of [`TEXT_ARGUMENT`].
+    pub(super) fn text_argument_slot(&self, id: &str, param: &str, a: &al_syntax::SyntaxNode) -> Option<Ty> {
+        let variable = matches!(self.res(a), Some(super::Res::Local(_) | super::Res::Global(_)));
+        (param == "Text" && TEXT_ARGUMENT.contains(&id) && variable && matches!(self.ty_ref(a), Ty::Variant))
+            .then_some(Ty::Text(None))
+    }
+
+    /// The argument `a` of a List or Dictionary method (`id`) for a slot of the element, key or value type `slot`, or of a builtin
+    /// of [`TEXT_ARGUMENT`]. A Variant into a Text raises as at `:=` for the methods the probe of `variant-no-text-into-text` has;
+    /// others convert as before.
+    pub(super) fn slot_arg(&mut self, id: &str, slot: &Ty, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
+        let mut value = self.expr(a)?;
+        let measured = matches!(
+            id,
+            "List.Add#1"
+                | "List.Set#1"
+                | "List.Insert#1"
+                | "List.Contains#1"
+                | "List.IndexOf#1"
+                | "List.Remove#1"
+                | "Dictionary.Add#1"
+                | "Dictionary.Set#1"
+                | "Dictionary.ContainsKey#1"
+        ) || TEXT_ARGUMENT.contains(&id);
+        if measured && matches!(slot, Ty::Text(None)) && matches!(self.ty_ref(a), Ty::Variant) {
+            let at = match id {
+                "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::BUILDER_APPEND,
+                _ if TEXT_ARGUMENT.contains(&id) => al_builtins::conv::BUILTIN_ARGUMENT,
+                _ => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::COLLECTION_ARGUMENT,
+            };
+            value = self.variant_into_measured(slot, value, at)?;
+        }
+        Ok(al_ir::Expr::Convert(self.rt(slot)?, Box::new(value)))
+    }
+
+    /// `value`, of type Variant, handed to the by-value Text or Code parameter `param` of `callee` (object, routine). It goes in
+    /// as it is: the callee's binding converts it, and raises TypeConversion for every content that is no text
+    /// (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text"). The cells the
+    /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own:
+    /// it raises at the call. That an Option, a Duration, a RecordId or a Record raises inside the try of a TryFunction callee
+    /// (`try_result`: one whose result is used) is assumption `variant-no-text-into-text`.
+    pub(super) fn variant_into_text_param(
+        &self,
+        param: &Ty,
+        value: al_ir::Expr,
+        callee: (usize, usize),
+        try_result: bool,
+    ) -> super::L<al_ir::Arg> {
+        let value = if self.is_event_publisher(callee.0, callee.1) {
+            self.variant_into_measured(param, value, 0)?
+        } else {
+            let try_flag = if try_result { al_builtins::conv::TRY_CALL } else { 0 };
+            self.variant_into_text(
+                param,
+                value,
+                al_builtins::conv::BY_VALUE_ARGUMENT | al_builtins::conv::MEASURED | try_flag,
+            )?
+        };
+        Ok(al_ir::Arg::Value(value))
+    }
+
     /// `value`, of type Variant, used as an AL condition (`if`, `while`, `until`, `not`): `Variant.Into#1` with `AS_CONDITION`
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {
         into_call(value, al_builtins::conv::AS_CONDITION)
+    }
+}
+
+/// Whether the probe of assumption `variant-no-text-into-text` has the source of the Variant `value`: a variable, an array element,
+/// a call, or a conditional expression of two such sources. `FieldRef.Value` is none: it converts.
+fn measured_source(value: &al_ir::Expr) -> bool {
+    match value {
+        al_ir::Expr::Load(_) | al_ir::Expr::Call { .. } | al_ir::Expr::InterfaceCall { .. } => true,
+        al_ir::Expr::Ternary(_, yes, no) => measured_source(yes) && measured_source(no),
+        _ => false,
     }
 }
 

@@ -1,0 +1,27 @@
+FormatLengthIntegerExact => {
+    id: "format-length-integer-exact",
+    assumed: "For numeric standard format zero an Integer keeps its decimal text when the absolute width equals the character count. A minus sign occupies one character. Zero occupies one. Both length signs work. Only zero, signed negative values and positive widths outside the existing pins need this assumption.",
+    tests: "Corpus PR 2381 measures one to ten digits, negative values with two to eleven characters, both length signs, zero, implicit and explicit format zero, local and global variables, value and var parameters, Integer fields, CaptionClass, OnValidate and Option and Enum ordinals converted to Integer.",
+    probe: "Corpus PR 2381, format-evaluate/format-length/FormatLengthTypes.al, codeunit 96382.",
+    awaiting: Awaiting {
+        issues: &[10865],
+        cases: &[
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_SignedThree_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_SignedTwo_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_SignedEight_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_SignedEightNegativeWidth_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_ThreeDigits_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_ThreeDigitsNegativeWidth_Kept"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_PositiveWidths_KeepDigits"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_NegativeWidths_KeepSign"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_Global_KeepsDigits"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_VarParameter_KeepsSign"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_Field_KeepsDigits"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_CaptionClassField_KeepsSign"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_ValidateTrigger_KeepsSign"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_EnumOrdinal_KeepsDigit"#,
+            r#"corpus-pr2381:"FLN Type Lengths"/Integer_Format_ZeroBothSigns_KeepsDigit"#,
+        ],
+        since: "2026-12-18",
+    },
+}

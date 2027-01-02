@@ -13,6 +13,7 @@ failing tests, and at most --max-lines lines: ##[error], panicked, FAILED, expec
 cancelled, compiler errors and the last error. Timestamps, job columns, colors, the echo of the step's script and
 environment, compiler warnings and container chatter are dropped; a repeated line is shown once with a count.
 Over the cap it keeps the first 2/3 and the last 1/3 of the lines, so the last error is always there.
+While the run is still going, `gh run view` gives no log: the log of a finished job then comes from the API.
 Needs Python 3 and the gh CLI. Exit 0 when it printed a digest, 2 when it could not read the input.
 """
 import os
@@ -140,10 +141,40 @@ def render_job(name, job_id, conclusion, log, max_lines, conflicting=False):
 
 
 def job_log(repo, job_id, conclusion):
-    log = gh_util.gh(["run", "view", "--job", str(job_id), "-R", repo, "--log-failed"])
-    if not log.strip() and conclusion in ("cancelled", "timed_out"):
-        log = "\n".join(gh_util.gh(["run", "view", "--job", str(job_id), "-R", repo, "--log"]).splitlines()[-400:])
+    try:
+        log = gh_util.gh(["run", "view", "--job", str(job_id), "-R", repo, "--log-failed"])
+        if not log.strip() and conclusion in ("cancelled", "timed_out"):
+            log = "\n".join(gh_util.gh(["run", "view", "--job", str(job_id), "-R", repo, "--log"]).splitlines()[-400:])
+    except RuntimeError as e:
+        if "still in progress" not in str(e):
+            raise
+        log = api_job_log(repo, job_id)
     return log
+
+
+def api_job_log(repo, job_id):
+    """The log of a finished job of an unfinished run, which `gh run view` refuses: from the API, cut to the lines
+    written while a failed step ran (the last 400 lines when no step failed). Step times are whole seconds, so a few
+    lines of the neighbor steps can stay."""
+    path = f"repos/{repo}/actions/jobs/{job_id}"
+    try:
+        raw = gh_util.gh(["api", "--allow-escape-sequences", path + "/logs"]).splitlines()
+    except RuntimeError as e:
+        if "unknown flag" not in str(e):
+            raise
+        raise RuntimeError("the run is still in progress and this gh is too old for `gh api --allow-escape-sequences`: "
+                           "update gh, or wait for the run to finish")
+    spans = [(s["started_at"][:19], s["completed_at"][:19]) for s in gh_util.gh_json(["api", path])["steps"]
+             if s.get("conclusion") in BAD and s.get("started_at") and s.get("completed_at")]
+    kept, at = [], ""
+    for line in raw:
+        m = TS.match(line)
+        if m:
+            at = m.group(0).lstrip("\ufeff")[:19]
+        if any(start <= at <= end for start, end in spans):
+            kept.append(line)
+    # The job and step columns of `gh run view`: clean() drops them, and a tab inside the line stays.
+    return "\n".join("job\tstep\t" + line for line in (kept if spans else raw[-400:]))
 
 
 def failed_jobs_of_run(repo, run_id):

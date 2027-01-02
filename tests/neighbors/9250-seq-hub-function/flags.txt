@@ -1,3 +1,0 @@
-# RequiredTestIsolation = Function on the test codeunits: BC's TestRunnerHub (corpus PR 1580).
---isolation
-required

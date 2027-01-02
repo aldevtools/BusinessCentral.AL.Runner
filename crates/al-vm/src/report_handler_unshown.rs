@@ -47,13 +47,14 @@ impl Session {
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there.
     pub(crate) fn hand_run_to_report_handler(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         self.request_page_init_unshown(inst, schema)?;
         self.report.rp_init_by_handler.push(Rc::downgrade(inst));
         let (o, r, hi) = self.bind_page_handler(UiKind::Report, schema.object as u32)?;
         // The handler takes the run over: its Run or RunModal of the instance runs it (corpus:"LT AE Report Handler Calls"/Handler_RunsReport, corpus:"LT AE Report Handler Calls"/Handler_RunsReportModal), so the
         // instance does not count as running while the handler runs.
         let running = std::mem::take(&mut self.report.report_running);
-        let called = self.call(o, r, hi, vec![Value::Codeunit(inst.clone())]);
+        let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
         self.report.report_running = running;
         called?;
         Ok(true)

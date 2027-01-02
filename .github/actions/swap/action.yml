@@ -1,0 +1,18 @@
+name: Swap file
+description: >
+  A 16 GB swap file on the runner's second disk. The runner has 16 GB of memory; one run over the whole pinned corpus
+  takes up to 6 GB for a moment and several test processes start one each (measured 2026-12-19: four at once ended the
+  machine without swap). The swap file covers the peaks.
+
+runs:
+  using: composite
+  steps:
+    - name: Swap space
+      shell: bash
+      run: |
+        sudo fallocate -l 16G /mnt/ci.swap
+        sudo chmod 600 /mnt/ci.swap
+        sudo mkswap /mnt/ci.swap
+        sudo swapon /mnt/ci.swap
+        free -g
+        df -h / /mnt

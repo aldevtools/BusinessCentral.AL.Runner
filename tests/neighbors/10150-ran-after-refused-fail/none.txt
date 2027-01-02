@@ -1,1 +1,0 @@
-Report format only (a JSON field and a JUnit property on failing rows): no AL behavior changes, so no BC neighbor app applies; pinned by output.rs unit tests.

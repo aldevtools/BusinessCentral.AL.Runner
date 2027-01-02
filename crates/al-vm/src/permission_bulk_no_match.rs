@@ -3,7 +3,7 @@
 //! BC denies it as it denies one that matches rows: corpus:"LT Y19 Perm Writes"/Op pins one shape, and
 //! corpus:"LT NM No Match Shapes" and corpus:"LT NT No Match Triggers"
 //! pin the denial in each shape they change. The measured shapes are allowlists of their facts here; every other no-match
-//! shape is refused.
+//! shape is answered by its caller, `Session::bulk_write_denied` (permissions/permission_probed/bulk_by_row.rs).
 
 use crate::Session;
 use crate::permissions::{Access, Op};
@@ -131,13 +131,24 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether the open record method is a `Find`, `FindSet`, `FindFirst`, `FindLast` or `Next` that AL code calls on a
+    /// Record or a RecordRef of `table`. False while the permission gate is off.
+    pub(crate) fn al_walks(&self, table: usize) -> bool {
+        use RecordOp::{Find, FindFirst, FindLast, FindSet, Next};
+        self.record_calls.last().is_some_and(|c| {
+            c.table == table
+                && matches!(c.caller, RecordCaller::Record | RecordCaller::RecordRef)
+                && matches!(c.method, Find | FindSet | FindFirst | FindLast | Next)
+        })
+    }
+
     /// Closes the record method [`Session::permission_gate_and_open`] opened.
     pub(crate) fn close_record_call(&mut self) {
         self.record_calls.pop();
     }
 
     /// Whether BC denies `method` (ModifyAll or DeleteAll) on `rec` whose filters match no row while the table holds `rows`
-    /// rows, as it denies one that matches rows: true in the measured shapes, false (the caller refuses) in every other.
+    /// rows, as it denies one that matches rows: true in the measured shapes, false in every other ([`Session::bulk_write_denied`] answers).
     /// `by` is the object whose code makes the access; `indirect` whether its Permissions property grants it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn bulk_no_match_denied(
@@ -247,25 +258,43 @@ impl Session {
         if all != "ALL OBJECTS" {
             return None;
         }
+        self.declaring_set(set)
+    }
+
+    /// The one permission set object that declares role `set` (upper case), by its object index; `None` when no object or
+    /// more than one declares it.
+    pub(crate) fn declaring_set(&self, set: &str) -> Option<usize> {
         let heads = self.engine.program.objects.heads();
-        let mut declaring = heads.iter().enumerate().filter(|(_, o)| {
-            o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == *set
-        });
+        let mut declaring = heads
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.kind == al_ir::ObjKind::PermissionSet && o.id.is_some() && o.name.to_uppercase() == set);
         match (declaring.next(), declaring.next()) {
             (Some((i, _)), None) => Some(i),
             _ => None,
         }
     }
 
+    /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
+    /// cells (corpus PR 2075). True outside a test method (an install, an OnRun) when the codeunit has it.
+    pub(crate) fn test_method_permissions_disabled(&self) -> bool {
+        let method = self
+            .test_method_permissions
+            .as_ref()
+            .filter(|(object, _)| *object == self.test_object());
+        self.test_permissions_disabled() && method.is_none_or(|(_, v)| v.eq_ignore_ascii_case("Disabled"))
+    }
+
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
     pub(crate) fn test_permissions_disabled(&self) -> bool {
+        self.codeunit_test_permissions().eq_ignore_ascii_case("Disabled")
+    }
+
+    /// The TestPermissions of the test codeunit of the running test (its first frame).
+    fn codeunit_test_permissions(&self) -> &str {
         let heads = self.engine.program.objects.heads();
-        self.frames.get(self.test_frame_base()).is_some_and(|&t| {
-            heads[t]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
-        })
+        let codeunit = self.frames.get(self.test_frame_base()).map(|&t| &heads[t]);
+        crate::test_runner_host::codeunit_test_permissions(codeunit.map_or(&[], |c| c.properties.as_slice()))
     }
 
     /// The code that makes the access in a shape the no-match probes measured:

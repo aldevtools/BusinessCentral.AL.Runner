@@ -3,6 +3,7 @@
 use crate::Session;
 use crate::isolated_storage_reads::{isolated_long_key, refuse_missing_key_form};
 use crate::storage_checkpoint::runner_rollback::{Kind, writes};
+use crate::storage_kind::StorageKind;
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -17,6 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
+    /// An asserterror kept the step (`Session::later_read_step_fate`): the later codeunits still see the sequence as
+    /// `before`.
+    pub kept_by_rollback: bool,
 }
 
 /// One `NumberSequence`.
@@ -167,6 +171,7 @@ impl Session {
                             );
                         }
                         self.default_table_connection.insert(ord, name.to_string());
+                        self.crm_default_set(&key.1);
                         Ok(Value::Null)
                     }
                 }
@@ -350,13 +355,15 @@ impl Session {
             return v;
         }
         if let Some((method, n)) = isolated_storage_method(id) {
-            self.note_storage_call();
+            self.note_storage_call(StorageKind::IsolatedStorage);
             return self.isolated_storage_op(method, n, args);
         }
         let Some(method) = number_sequence_method(id) else {
             return unsupported(format!("builtin {id}"));
         };
-        self.note_storage_call();
+        self.note_storage_call(StorageKind::Sequences);
+        let unmeasured_before = self.background_notes.unmeasured;
+        self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -364,10 +371,13 @@ impl Session {
             _ => 1,
         };
         let key = self.sequence_key(args, scope)?;
+        self.note_sequence_named(&key);
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
-        if !matches!(method, "Current" | "Exists") {
+        let writes = !matches!(method, "Exists" | "Current");
+        self.use_kept_state(al_data::memory::KeptState::NumberSequences, writes);
+        if writes {
             self.note_unprobed_use();
         }
         let name = key.1.clone();
@@ -460,10 +470,15 @@ impl Session {
                     return unsupported("a number sequence past the BigInteger range (error not pinned)");
                 };
                 s.last = Some(last);
+                let descending = s.increment < 0;
                 if id == ids::NUMBERSEQUENCE_RANGE_2 {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                if method == "Next" {
+                    self.bg_next_taken(&key, unmeasured_before);
+                }
+                self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
             "Restart" => {
@@ -520,7 +535,9 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
+            kept_by_rollback: false,
         });
+        change.kept_by_rollback = false;
         match step {
             SequenceStep::Restart => change.restarted = true,
             SequenceStep::Delete => change.deleted = true,
@@ -542,7 +559,7 @@ impl Session {
     /// 100-120). The user scopes need a user identity, which the runtime does not have.
     /// The app that owns the code calling IsolatedStorage, not the app that raised the event it handles
     /// (session-system/TestIsolatedStoragePerApp.al:140-160).
-    fn calling_app(&self) -> u32 {
+    pub(crate) fn calling_app(&self) -> u32 {
         self.frames.last().map_or(0, |o| self.engine.program.objects[*o].app)
     }
 
@@ -616,9 +633,15 @@ impl Session {
             return r;
         }
         let scope = self.storage_scope(scope_at.and_then(|i| args.get(i)))?;
+        // A Get or Set reads only the slot it names (`IsoScope`); every other method counts as any slot. A call that returned
+        // above read no slot.
+        self.note_isolated_named(matches!(method, "Get" | "Set").then(|| crate::storage_kind::iso_slot(&scope, &key)));
         self.check_unmeasured_key(&scope, &key, method)?;
         // A key that matches a stored key only without their trailing spaces (isolated_storage_reads.rs `trailing_twin`).
         let slot = self.trailing_twin(method, scope, &key)?;
+        self.note_login_storage_read(&slot, method);
+        let changes = matches!(method, "Set" | "SetEncrypted" | "Delete");
+        self.use_kept_state(al_data::memory::KeptState::IsolatedStorage, changes);
         // The runner log keeps the writes by name, a Set or SetEncrypted of a value that is not a Text apart; a read is
         // logged as one (runner_rollback.rs).
         let text = matches!(args.get(1), Some(Value::Text(_)));
@@ -704,8 +727,9 @@ impl Session {
                 self.tx.write_counts.note_unmeasured();
                 self.isolated_set_in_test.insert(slot.clone());
                 self.isolated_written_in_codeunit.insert(slot.clone());
-                self.isolated_storage
-                    .insert(slot, (value, method == "SetEncrypted", secret));
+                let stored = (value, method == "SetEncrypted", secret);
+                self.note_login_storage_write(&slot, Some(&stored));
+                self.isolated_storage.insert(slot, stored);
                 Ok(Value::Boolean(true))
             }
             "Contains" => {
@@ -741,6 +765,7 @@ impl Session {
                     }
                     return Err(self.bg_read_only_error(2000000107, "Isolated Storage", self.calling_app(), "Delete"));
                 }
+                self.note_login_storage_write(&slot, None);
                 match self.isolated_storage.remove(&slot) {
                     Some(_) => {
                         // A Delete opens the write transaction (corpus:"LT CN Iso WriteTx"/IsoSet_OpensWriteTransaction).

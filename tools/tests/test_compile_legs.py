@@ -99,13 +99,13 @@ class T(unittest.TestCase):
         with open(os.path.join(wf, "ci.yml"), "w") as f:
             f.write(text)
 
-    def run_tool(self, out, code=0, fixture_out="", bclinux=None, **extra):
+    def run_tool(self, out, code=0, fixture_out="", bclinux=None, args=("--all-legs",), **extra):
         env = dict(os.environ, CORPUS=os.path.join(self.d, "corpus"), BCLINUX=bclinux or os.path.join(self.d, "bc-linux"),
                    FAKE_LOG=self.log, FAKE_OUT=out, FAKE_FIXTURE_OUT=fixture_out, FAKE_EXIT=str(code),
                    FAKE_LS=os.path.join(self.d, "ls"), AL_RUNNER_ROOT=self.root, AL_TEST_CLI=self.cli,
                    FAKE_CLI_LOG=os.path.join(self.d, "cli-log"), FAKE_SYMBOLS=SYMBOLS)
         env.update({"TMPDIR": self.d, **extra})
-        return subprocess.run(["bash", TOOL], env=env, capture_output=True, text=True)
+        return subprocess.run(["bash", TOOL, *args], env=env, capture_output=True, text=True)
 
     def test_each_leg_gets_the_runtime_of_its_compiler(self):
         r = self.run_tool("Compilation ended successfully")
@@ -122,6 +122,19 @@ class T(unittest.TestCase):
         self.assertEqual([l.split()[2] for l in fx], ["BC27PLUS"] * 8 + ["BC27PLUS,BC28PLUS"] * 8 + ["BC27PLUS,BC28PLUS,BC29PLUS"] * 8)
         app = os.path.join(self.d, "corpus", "tests", "al-language", "app.json")
         self.assertEqual(json.loads(read(app))["runtime"], "18.0")
+
+    def test_without_a_flag_only_the_bc_29_leg_is_compiled(self):
+        r = self.run_tool("Compilation ended successfully", args=())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        main = [l for l in read(self.log).split("\n") if l.startswith("main ")]
+        self.assertEqual(main, ["main 18.0 BC27PLUS,BC28PLUS,BC29PLUS"])
+        self.assertEqual(read(os.path.join(self.d, "install-args")).split("\n")[:-1], ["29.0 30.0.43.45776-beta"])
+        self.assertIn("== BC 29.0 (", r.stdout)
+
+    def test_an_unknown_argument_is_exit_2_before_any_leg(self):
+        r = self.run_tool("Compilation ended successfully", args=("--all",))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "install-args")))
 
     def test_the_symbols_of_each_leg_come_from_al_test_cli_for_the_oracle_leg_version(self):
         self.write_oracle(oracle_toml(("27.5", "28.5", "29.1")))

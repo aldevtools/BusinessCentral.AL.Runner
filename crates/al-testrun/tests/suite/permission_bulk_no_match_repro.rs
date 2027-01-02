@@ -575,69 +575,77 @@ fn result<'a>(rt: &'a CorpusRuntime, test: &str) -> &'a al_testrun::runtime::Tes
         .unwrap_or_else(|| panic!("{test} did not run"))
 }
 
-fn refused(rt: &CorpusRuntime, test: &str) {
-    match &result(rt, test).outcome {
-        Outcome::NotRun(why) => assert!(why.contains("a filter that matches no row"), "{test}: {why}"),
-        other => panic!("{test}: {other:?}"),
-    }
+fn denied(rt: &CorpusRuntime, test: &str) {
+    let outcome = &result(rt, test).outcome;
+    let table = match test {
+        "FilterFieldInASecondaryKey" => "Nb Other Keyed Modify",
+        "FilterFieldOfAnotherLength" => "Nb Other Wide Modify",
+        _ => "Repro Other Modify",
+    };
+    assert!(
+        matches!(outcome, Outcome::Fail(why) if why.contains(table)),
+        "{test}: {outcome:?}"
+    );
 }
 
+// BC 28.5 gives each of these a denial (the fixture run as a standalone app); corpus PR 2487 measures the axes (row count,
+// key type, caller, Commit, Record and RecordRef). Assumption inherent-permissions-lower-case-letters.
 #[test]
-fn the_reporters_repro_is_refused_on_every_major() {
-    refused(on_28(), REPRO);
+fn the_reporters_repro_is_denied_on_every_major() {
+    denied(on_28(), REPRO);
     for major in [Some(27), Some(29), None] {
-        refused(&run_on(major), REPRO);
+        denied(&run_on(major), REPRO);
     }
 }
 
 #[test]
-fn a_trigger_reached_another_way_is_refused() {
+fn a_trigger_reached_another_way_is_denied() {
     for test in [
         "TriggerReachedByDeleteAllTrue",
         "TriggerReachedByRecordRefDeleteTrue",
         "TriggerOfATemporaryParent",
     ] {
-        refused(on_28(), test);
+        denied(on_28(), test);
     }
 }
 
 #[test]
-fn a_target_used_before_the_modify_all_is_refused() {
+fn a_target_used_before_the_modify_all_is_denied() {
     for test in [
         "TargetInDescendingOrder",
         "TargetLockedFirst",
         "TargetReadFirst",
         "TargetFilterSetAndRemoved",
     ] {
-        refused(on_28(), test);
+        denied(on_28(), test);
     }
 }
 
 #[test]
-fn another_filter_value_or_table_shape_is_refused() {
+fn another_filter_value_or_table_shape_is_denied() {
     for test in [
         "BlankFilterValue",
         "FilterFieldInASecondaryKey",
         "FilterFieldOfAnotherLength",
         "TwoRowsInTheTarget",
     ] {
-        refused(on_28(), test);
+        denied(on_28(), test);
     }
 }
 
 #[test]
-fn a_parent_or_set_range_the_reporter_did_not_run_is_refused() {
+fn a_parent_or_set_range_the_reporter_did_not_run_is_denied() {
     for test in [
         "SetRangeWithALiteral",
         "SetRangeWithAnotherField",
         "ParentWithATableExtension",
         "ParentDeletedAndInsertedBefore",
     ] {
-        refused(on_28(), test);
+        denied(on_28(), test);
     }
 }
 
 #[test]
-fn a_commit_before_the_set_is_refused() {
-    refused(on_28(), "CommitBeforeSet");
+fn a_commit_before_the_set_is_denied() {
+    denied(on_28(), "CommitBeforeSet");
 }

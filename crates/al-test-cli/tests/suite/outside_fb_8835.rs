@@ -8,20 +8,16 @@ use al_builtins::assumptions::Assumption::{ListNewLineExtraCode, ListNewLineExtr
 use al_test_cli::report::Outcome;
 
 /// The table probe, whole, as the neighbor app holds it (its first line says so).
-const TABLE_PROBE: &str =
-    include_str!("../../../../tests/neighbors/8835-coded-page-table-triggers-task-error/src/ProbeTableTriggers.al");
+const TABLE_PROBE: &str = include_str!("../fixtures/8835-coded-page-table-triggers-task-error/ProbeTableTriggers.al");
 
 /// The task error probe, whole, as the neighbor app holds it.
-const TASK_PROBE: &str =
-    include_str!("../../../../tests/neighbors/8835-coded-page-table-triggers-task-error/src/ProbeTaskError.al");
+const TASK_PROBE: &str = include_str!("../fixtures/8835-coded-page-table-triggers-task-error/ProbeTaskError.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str =
-    include_str!("../../../../tests/neighbors/8835-coded-page-table-triggers-task-error/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8835-coded-page-table-triggers-task-error/Neighbors.al");
 
 /// The neighbors of the review of this pull request (01:32Z), each in its own codeunit with BC's answer (3 runs of 3 on BC 29.1).
-const REVIEW: &str =
-    include_str!("../../../../tests/neighbors/8835-coded-page-table-triggers-task-error/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/8835-coded-page-table-triggers-task-error/ReviewNeighbors.al");
 
 /// The cells of the table with OnInsert and OnDelete pass, flagged: the repro of 8835, OnInsert setting a field, reading the
 /// table for a sorting number, calling a codeunit, and raising an error, which reaches the test. An OnInsert that writes

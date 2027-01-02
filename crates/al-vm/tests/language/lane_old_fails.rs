@@ -95,8 +95,8 @@ codeunit 50100 C {
   procedure F(): Text var R: Record B temporary; C: HttpContent; S: InStream; T1: Text; T2: Text; begin Fill(R, S); C.WriteFrom(S); C.ReadAs(T1); C.ReadAs(T2); exit(T1 + '|' + T2 + '|' + Format(S.EOS())); end;
   procedure ReadSource(): Text var R: Record B temporary; C: HttpContent; S: InStream; T: Text; begin Fill(R, S); C.WriteFrom(S); S.ReadText(T); exit(T); end; }"#;
     assert_eq!(out(al_testkit::run_in(src, "C", "F")), "picture|picture|No");
-    let r = out(al_testkit::run_in(src, "C", "ReadSource"));
-    assert!(r.starts_with("refused:"), "{r}");
+    // A stream on a Blob field goes on from where it stood (corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh).
+    assert_eq!(out(al_testkit::run_in(src, "C", "ReadSource")), "picture");
 }
 
 /// `Clear` on the content of a request that has none gives it a body and content headers: `GetHeaders` then hands out the

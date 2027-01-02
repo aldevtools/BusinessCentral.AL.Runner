@@ -28,6 +28,7 @@ macro_rules! each_fact {
             own_layout: OwnLayout,
             sole_layout: SoleLayout,
             init_triggers: InitTriggers,
+            stated_tree: StatedTree,
             custom: Custom,
             company_build: CompanyBuild,
             listed: Listed,

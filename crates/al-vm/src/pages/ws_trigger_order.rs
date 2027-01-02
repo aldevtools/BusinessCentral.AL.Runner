@@ -221,7 +221,7 @@ impl Session {
         }
         // The rows of Rec's own view (its filters in every group), as OnOpenPage left them.
         let own_filters = rec.borrow().filters.clone();
-        let rows = self.stored_rows_passing(&rec, own_filters)?;
+        let rows = self.stored_rows_passing(&rec, own_filters.to_vec())?;
         let three = rows == 3 && plain_rec && self.probe_rows_are_three(&rec)?;
         let view_empty = view && rows == 0;
         if probe_page && plain_rec && (three || rows == 0) && (caption || view_empty) {
@@ -248,7 +248,7 @@ impl Session {
 
     /// The rows of the table of `rec` are the probe's, each by both fields: A/RowA, B/RowB, C/RowC (`Seed`, :208-214).
     fn probe_rows_are_three(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         {
             let mut a = all.borrow_mut();
             a.filters.clear();

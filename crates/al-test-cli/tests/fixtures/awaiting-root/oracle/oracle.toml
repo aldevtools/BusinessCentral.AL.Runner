@@ -1,0 +1,32 @@
+# The fixture root of tests/suite/awaiting_assumptions.rs. `corpus_commit` is rewritten by the test.
+corpus_repo = "corpus"
+corpus_app = "corpus/tests/al-language"
+corpus_commit = "FIXTURE_COMMIT"
+
+[[version]]
+major = 27
+app_runtime = "16.1"
+bc_version = "27.5"
+junit = "27/junit.xml"
+baseline = "metrics/27/not-passing.txt"
+
+[[version]]
+major = 28
+app_runtime = "17.1"
+bc_version = "28.5"
+junit = "28/junit.xml"
+baseline = "metrics/28/not-passing.txt"
+
+# Recorded on BC 28 only, like the isolation-probe suites.
+[[version.suite]]
+name = "isolation"
+app = "corpus/tests/al-isol"
+oracle = "28/junit-isol.xml"
+baseline = "metrics/28/not-passing-isol.txt"
+
+[[version]]
+major = 29
+app_runtime = "18.0"
+bc_version = "29.1"
+junit = "29/junit.xml"
+baseline = "metrics/29/not-passing.txt"

@@ -2,7 +2,7 @@
 //! corpus:"LT DB JPath Leads"/Filter_DoubleAndSingleQuotes, corpus:"LT DB JPath Leads"/Union_OfKeys and corpus:"LT DC Json Leads"/Item54_SelectTokenFilterMatches pin, and the `Y47_*` tests
 //! of corpus:"LT DB JPath Leads"/Y47_TrySelArr, corpus:"LT DB JPath Leads"/Y47_SelArr, corpus:"LT DB JPath Leads"/Y47_TrySelTok, corpus:"LT DB JPath Leads"/Y47_SelTok, corpus:"LT DB JPath Leads"/Y47_Records, corpus:"LT DB JPath Leads"/Y47_TwoMatches, corpus:"LT DB JPath Leads"/Y47_ArrayFilter_ReporterShapes, corpus:"LT DB JPath Leads"/Y47_ArrayFilter_Neighbours, corpus:"LT DB JPath Leads"/Y47_TokenFilter, corpus:"LT DB JPath Leads"/Y47_SelectTokens_ArrayFilter (al-runner issue 6588).
 
-use super::{Handle, JsonNode, Scalar, Seg, error, tagged, with_node};
+use super::{Handle, JsonNode, Scalar, Seg, error, object_on, with_node};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -161,7 +161,7 @@ pub(super) fn select(root: Handle, segs: &[Seg], p: &str, used: bool, out: &mut 
     }
     match (cur.len(), used) {
         (1, _) => {
-            *out = tagged("JsonToken", cur.pop().expect("one"));
+            *out = object_on("JsonToken", cur.pop().expect("one"));
             Ok(Value::Boolean(true))
         }
         (_, true) => Ok(Value::Boolean(false)),

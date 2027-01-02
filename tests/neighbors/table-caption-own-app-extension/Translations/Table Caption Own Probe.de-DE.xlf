@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Table Caption Own Probe">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 1442924695 - Property 2879900210" maxwidth="0" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO One Ext</source>
+          <target>DE One Ext</target>
+        </trans-unit>
+        <trans-unit id="Table 3178243521 - Property 2879900210" maxwidth="0" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO One No Field</source>
+          <target>DE One No Field</target>
+        </trans-unit>
+        <trans-unit id="Table 1383896311 - Property 2879900210" maxwidth="0" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Two Ext</source>
+          <target>DE Two Ext</target>
+        </trans-unit>
+        <trans-unit id="Table 4138728446 - Property 2879900210" maxwidth="0" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Plain</source>
+          <target>DE Plain</target>
+        </trans-unit>
+        <trans-unit id="Table 2425794768 - Property 2879900210" maxwidth="0" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TCO Ns Ext</source>
+          <target>DE Ns Ext</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

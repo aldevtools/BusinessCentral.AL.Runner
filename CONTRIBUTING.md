@@ -58,8 +58,8 @@ change.
 
 ## Making a change
 
-Before you open a source file, read `docs/architecture.md` and `docs/codemap.md` (which module
-owns what). `CLAUDE.md` lists the project rules in full. The short version:
+Before you open a source file, read `docs/architecture.md` and `docs/codemap.md` with `docs/codemap/`
+(which module owns what). `CLAUDE.md` lists the project rules in full. The short version:
 
 - **Test first.** Every behavior starts as a failing test, and every bug fix starts with a test
   that reproduces the bug. Unit tests live next to the code or in the crate's `tests/` folder.
@@ -94,9 +94,8 @@ When your change makes listed cases pass, delete their lines in the same pull re
 It only deletes lines. Never add a line to hide a regression: a line for a case the oracle already
 had needs the owner's OK, and CI shows it in the job summary for review.
 
-If you change the assumption registry, regenerate the table in `docs/probes-needed.md` in the same
-pull request (`./target/release/al-test-cli --root . --assumptions-doc`); a test fails while it is
-stale. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
+Do not regenerate the tables in `docs/probes-needed.md`: the merge train does it, CI fails a pull request that
+changes them, and the row text a reviewer reads is the entry file itself. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
 `crates/al-builtins/src/builtin_ids.rs`. The coverage maps (`docs/corpus-coverage.*`,
 `docs/corpus-behavior-coverage.*`) are not committed: `--coverage-map` and `--behavior-coverage-map`
 write them locally, and CI on `main` uploads them as an artifact.
@@ -139,7 +138,7 @@ check them. The review then takes fewer rounds.
    - the code path calls `assumptions::assume(...)`, so a test that passes through it is a flagged pass;
    - the entry has `awaiting` set to the open pull request with the corpus probe;
    - the entry covers only shapes the probe measures, and every other shape refuses;
-   - `docs/probes-needed.md` is regenerated (`--assumptions-doc`) and its new row is in the same pull request.
+   - the entry file is the row a reviewer reads; the merge train regenerates the table in `docs/probes-needed.md`.
 
    The details are in [docs/agents/assumptions.md](docs/agents/assumptions.md). Error texts come only from the
    corpus. Never write one yourself.
@@ -169,11 +168,12 @@ check them. The review then takes fewer rounds.
    change (red) and after it (green), and paste both runs. Then delete its line from the not-passing list.
    Write a Rust test only for logic the corpus cannot reach.
 5. **Run the local checks.** With a release build (`cargo build --release`):
-   - `./target/release/al-test-cli --root . --baseline-diff --bc-version N` for N = 27, 28 and 29: no
-     regressions and no cases without an outcome. Then `--prune-not-passing --bc-version N` for each major,
-     and commit the deleted lines.
+   - `./target/release/al-test-cli --root . --baseline-diff --bc-version 29` (plus a version your change depends
+     on): no regressions and no cases without an outcome. Then `--prune-not-passing --bc-version 29` and commit
+     the deleted lines. CI runs BC 27, 28 and 29. A red BC 27 or 28 job that reports only stale lines is expected:
+     we prune them when we merge.
    - `bash tools/neighbor-diff.sh --changed` exits 0. For a change that depends on the BC version, add
-     `--bc-version 27 --bc-version 28 --bc-version 29` and paste all three tables.
+     `--bc-version N` for each version concerned and paste those tables.
    - `cargo test -p <crate>` and `cargo clippy -p <crate> -- -D warnings` for each crate you changed and
      each crate that depends on it, and always for `al-test-cli`. Then `cargo fmt --all`.
 6. **Say the pull request is ready only when all of this holds.** The pull request template has a short
@@ -196,7 +196,9 @@ For each pull request:
    - A neighbor app: `app.json`, `src/*.al` with one test for each case next to your change, and
      `differences.tsv`. The file explains every test whose result differs from `main`: the corpus test
      that pins it (`PINNED file:line`), the assumption entry it runs through (`ASSUMED id`), or the
-     refusal you added on purpose (`REFUSED text`).
+     refusal you added on purpose (`REFUSED text`). With a `PINNED` or `ASSUMED` row, the folder also holds
+     the axis table (`probe-facts.tsv` and `axes.tsv`): what the probe measured, and what your condition
+     serves. The check fails a served value that no probe test measured.
    - `none.txt`: one line that says why no neighbor app applies, for example a speed change, a
      refactor or comments only. The reviewer checks the reason.
 

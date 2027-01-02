@@ -1,8 +1,8 @@
 //! The cross-app order of table extension insert and modify triggers (`ext_validate_order.rs` `Session::ext_triggers_in_order`):
-//! served only where every app is as in an order cell of corpus PRs 1802 and 1812, either known apps outside Microsoft's
-//! that are not the table's app (assumption `cross-app-table-ext-trigger-order`, insert and delete triggers), or the table
-//! and one extension in one dependency app with the others in their own apps (assumption `table-ext-same-dependency-app`,
-//! also the modify triggers); every other placement keeps main's id order, unflagged.
+//! one list of the table's extensions for every placement (assumption `cross-app-table-ext-trigger-order`: the apps that hold
+//! an extension, dependencies first, ascending app id; corpus PRs 1802 and 1812 and 2284 measure the cells). A run whose
+//! bodies with code run in another order than main's id order is flagged with that assumption, never clean, whatever the
+//! placement; the order no longer reads `table-ext-same-dependency-app`.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -180,7 +180,8 @@ fn run(s: Shape) -> (String, Option<Assumption>) {
 }
 
 /// The measured placement: the table in A, the extensions in B and in the app under test. The visit order puts B (a
-/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app).
+/// dependency of W) first, against the id order: flagged (corpus PR 1802 `Multi3_*`, B before the test app; the order is not
+/// served clean while corpus PR 2284 is not pinned).
 #[test]
 fn extensions_outside_the_table_app_run_in_the_visit_order() {
     assert_eq!(
@@ -198,7 +199,10 @@ fn an_extension_in_the_table_app_runs_first() {
         in_b: false,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A, then B, then the app under test, for Insert and Modify (corpus PR 1812 XRecSameDepTests.al `SameABM_Insert_True`,
@@ -213,20 +217,24 @@ fn the_table_app_then_its_dependents_on_insert_and_modify() {
         };
         assert_eq!(
             run(shape),
-            ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp)),
+            ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder)),
             "{go}"
         );
     }
 }
 
-/// A Modify across apps none of which is the table's: no cell measures it, main's id order, unflagged.
+/// A Modify across apps none of which is the table's: the same visit order as an Insert (corpus PR 2262
+/// TableExtChainTests.al `Cell_M2`, no extension in the table's app), flagged.
 #[test]
-fn a_modify_outside_the_table_app_keeps_the_id_order() {
+fn a_modify_outside_the_table_app_runs_in_the_visit_order() {
     let shape = Shape {
         go: "GoModify",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// A subscriber of the table's events in the app under test, with an extension in the table's app: the table's app, then
@@ -241,14 +249,13 @@ fn a_subscriber_with_an_extension_in_the_table_app_runs_the_table_app_first() {
     };
     assert_eq!(
         run(shape),
-        ("A;B;W;".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
 }
 
-/// A subscriber in a Microsoft app: no cell has one (XRecSameDepSubTests.al header "Not measured"), main's id order,
-/// unflagged.
+/// A subscriber in a Microsoft app: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
+fn a_subscriber_in_a_microsoft_app_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         in_b: false,
@@ -256,21 +263,27 @@ fn a_subscriber_in_a_microsoft_app_keeps_the_id_order() {
         subscriber: Sub::InB,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
-/// A subscriber in a second app under test: the cells have one app under test, main's id order, unflagged.
+/// A subscriber in a second app under test: the order reads the apps of the extensions only, not the subscribers.
 #[test]
-fn a_subscriber_in_a_second_app_under_test_keeps_the_id_order() {
+fn a_subscriber_in_a_second_app_under_test_does_not_move_the_order() {
     let shape = Shape {
         in_a: true,
         subscriber: Sub::InSecondRoot,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
-/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on a table placed as in the cell (owner
+/// An OnAfterInsert subscriber that raises an error keeps main's answer, the error, on any placement (owner
 /// rule: a fix never adds a refusal; review of PR 9954 r1). The extensions' triggers ran before it, so the order they ran in
 /// is flagged by the entry of its placement.
 #[test]
@@ -282,7 +295,7 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     };
     assert_eq!(
         run(shape),
-        ("error".into(), Some(Assumption::TableExtSameDependencyApp))
+        ("error".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
     );
     let shape = Shape {
         subscriber: Sub::RaisingInW,
@@ -294,21 +307,28 @@ fn a_subscriber_that_raises_keeps_the_error_in_the_cell() {
     );
 }
 
-/// An extension in a Microsoft app: no order cell has one, so main's id order runs, unflagged (review of PR 9915 r5, H2),
-/// also next to an extension in the table's app.
+/// An extension in a Microsoft app: only corpus PR 2284 K6 (`Publisher_MicrosoftAppBetweenS1AndS2_K6`) measures it, so the
+/// walk's order runs under the assumption, never clean (the pinned cells of PRs 1802 and 1812 have no such app), also next
+/// to an extension in the table's app.
 #[test]
-fn an_extension_in_a_microsoft_app_keeps_the_id_order() {
+fn an_extension_in_a_microsoft_app_runs_flagged_never_clean() {
     let shape = Shape {
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
     let shape = Shape {
         in_a: true,
         b_publisher: "Microsoft",
         ..SHAPE
     };
-    assert_eq!(run(shape), ("W;A;B;".into(), None));
+    assert_eq!(
+        run(shape),
+        ("A;B;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// An extension whose trigger body is empty cannot show the order it runs in: where the extensions with code run in main's id
@@ -323,7 +343,10 @@ fn an_order_that_moves_only_empty_bodies_keeps_the_id_order_unflagged() {
         empty_b: true,
         ..SHAPE
     };
-    assert_eq!(run(shape), ("A;W;".into(), Some(Assumption::TableExtSameDependencyApp)));
+    assert_eq!(
+        run(shape),
+        ("A;W;".into(), Some(Assumption::CrossAppTableExtTriggerOrder))
+    );
 }
 
 /// Stand-in table `table_id` (36: Sales Header, 18: Customer) of the Microsoft app with app id `ms`; with `deps`, one
@@ -461,4 +484,195 @@ fn customer_of_any_microsoft_app_runs() {
         assert!(got.is_ok(), "{ms}: {got:?} {log}");
         assert_eq!(log, "M1=CALLER;", "{ms}");
     }
+}
+
+/// A table without extensions is no layout of the served call: its `OnInsert` keeps main's path and raises no
+/// `xrec-insert-delete-call`, although a procedure of the table names xRec (corpus PR 1891,
+/// XRecManualBindInsTests.al `Ins_ST` :46-65; runner issue 12169).
+#[test]
+fn a_table_without_extensions_keeps_mains_answer_unflagged() {
+    let table = r#"
+table 50100 "XO Bare"
+{
+    fields { field(1; "Entry No."; Integer) { } field(2; Name; Text[30]) { } }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+    trigger OnInsert() begin end;
+    procedure ReadX(): Text begin exit(xRec.Name); end;
+}
+"#;
+    let test = r#"
+codeunit 50061 "XO Bare Sub"
+{
+    [EventSubscriber(ObjectType::Table, Database::"XO Bare", 'OnBeforeInsertEvent', '', false, false)]
+    local procedure Before(var Rec: Record "XO Bare")
+    begin
+        Rec.Name := 'SUB';
+    end;
+}
+codeunit 50062 "XO Bare Test"
+{
+    Subtype = Test;
+    [Test]
+    procedure Go()
+    var R: Record "XO Bare";
+    begin
+        R."Entry No." := 1;
+        R.Name := 'CALLER';
+        R.Insert(true);
+    end;
+}
+"#;
+    let apps = vec![AppSource {
+        id: W.into(),
+        name: "App W".into(),
+        dependencies: Vec::new(),
+        files: vec![("w.al".into(), format!("{table}{test}"))],
+    }];
+    let (w, l) = al_sema::lower::compile_apps_with(
+        apps,
+        vec![AppKind::Workspace],
+        &Default::default(),
+        None,
+        Default::default(),
+    );
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    let _ = take_hits();
+    let got = al_testkit::Built::new(l).run_in("XO Bare Test", "Go");
+    assert!(got.is_ok(), "{got:?}");
+    assert!(!take_hits().contains(&Assumption::XRecInsertDeleteCall));
+}
+
+/// A DelayedInsert card over Location (table 14 of Base Application's app id), `ext` being the table extensions of the app
+/// under test: the action logs whether the typed row is stored when its OnAction runs.
+fn location_card_action(ext: &str) -> (Result<al_builtins::value::Value, Signal>, String, Vec<Assumption>) {
+    const MS: &str = al_ir::BASE_APPLICATION_APP_ID;
+    let table = r#"
+table 14 Location
+{
+    fields { field(1; Code; Code[10]) { } field(2; Name; Text[100]) { } }
+    keys { key(PK; Code) { Clustered = true; } }
+}
+"#;
+    let test = r#"
+codeunit 50060 "XO Log"
+{
+    SingleInstance = true;
+    var L: Text;
+    procedure Add(T: Text) begin L += T + ';'; end;
+    procedure Get(): Text begin exit(L); end;
+}
+page 50100 "XO Card"
+{
+    PageType = Card;
+    SourceTable = Location;
+    DelayedInsert = true;
+    layout { area(Content) { field(Code; Rec.Code) { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Look)
+            {
+                trigger OnAction()
+                var
+                    Location: Record Location;
+                    Log: Codeunit "XO Log";
+                begin
+                    Log.Add(Format(not Location.IsEmpty()));
+                end;
+            }
+        }
+    }
+}
+codeunit 50061 "XO Card Test"
+{
+    Subtype = Test;
+    [Test]
+    procedure Go()
+    var Card: TestPage "XO Card";
+    begin
+        Card.OpenNew();
+        Card.Code.SetValue('A');
+        Card.Look.Invoke();
+        Card.Close();
+    end;
+
+    procedure Read(): Text
+    var Log: Codeunit "XO Log";
+    begin
+        exit(Log.Get());
+    end;
+}
+"#;
+    let app = |id: &str, deps: Vec<String>, src: String| AppSource {
+        id: id.into(),
+        name: format!("App {id}"),
+        dependencies: deps,
+        files: vec![(format!("{id}.al"), src)],
+    };
+    let apps = vec![
+        app(MS, Vec::new(), table.into()),
+        app(W, vec![MS.into()], format!("{ext}{test}")),
+    ];
+    let kinds = vec![AppKind::Dependency, AppKind::Workspace];
+    let (w, mut l) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, Default::default());
+    assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
+    for a in &mut std::sync::Arc::make_mut(&mut l.program).apps {
+        a.publisher = if a.id == MS { "Microsoft" } else { "Partner" }.to_string();
+    }
+    let _ = take_hits();
+    let mut built = al_testkit::Built::new(l);
+    let got = built.run_in("XO Card Test", "Go");
+    let hits = take_hits().into_iter().collect();
+    let log = al_testkit::text(built.run_in("XO Card Test", "Read"));
+    (got, log, hits)
+}
+
+/// `n` table extensions of Location with a field and no trigger.
+fn field_only_extensions(n: u32) -> String {
+    (0..n)
+        .map(|i| {
+            let id = 50100 + i;
+            format!("tableextension {id} \"XO Ext {i}\" extends Location {{ fields {{ field({id}; F{i}; Integer) {{ }} }} }}\n")
+        })
+        .collect()
+}
+
+fn assert_location_card_action(ext: &str, stored: bool) {
+    let (got, log, hits) = location_card_action(ext);
+    assert!(got.is_ok(), "{got:?}");
+    assert_eq!(log, if stored { "Yes;" } else { "No;" });
+    assert_eq!(
+        hits.contains(&Assumption::XRecExtTriggersPageCaller),
+        stored,
+        "{hits:?}"
+    );
+}
+
+/// A Location card whose table has no extension outside Base Application keeps main's answer: no save before the action
+/// and no `xrec-ext-triggers-page-caller`, since no extension trigger could read that xRec (runner PR 12197 review).
+#[test]
+fn a_delayed_location_card_without_extensions_stores_nothing_at_an_action() {
+    assert_location_card_action("", false);
+}
+
+/// Five extensions without a trigger are a layout main does not serve, and no cell holds a card without an extension's
+/// insert trigger: main's answer stays.
+#[test]
+fn a_delayed_location_card_of_five_field_only_extensions_stores_nothing_at_an_action() {
+    assert_location_card_action(&field_only_extensions(5), false);
+}
+
+/// One extension without a trigger is a layout main serves (`layout_measured`): its answer stays, the save and the flag.
+#[test]
+fn a_delayed_location_card_of_one_field_only_extension_stores_the_row_at_an_action() {
+    assert_location_card_action(&field_only_extensions(1), true);
+}
+
+/// With an extension's insert trigger the fifth extension changes nothing: the action stores the typed row first (corpus
+/// PR 2189 `CardDel_OpenNew_Key_Action`, assumption `xrec-ext-triggers-page-caller`).
+#[test]
+fn a_delayed_location_card_of_five_extensions_with_an_insert_trigger_stores_the_row_at_an_action() {
+    let trigger = "tableextension 50110 \"XO Trigger\" extends Location { trigger OnAfterInsert() begin end; }";
+    assert_location_card_action(&format!("{}{trigger}", field_only_extensions(4)), true);
 }

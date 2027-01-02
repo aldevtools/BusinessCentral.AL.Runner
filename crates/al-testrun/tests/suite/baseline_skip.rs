@@ -53,6 +53,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
 
 fn run(only: &[u32], cache: Option<&std::path::Path>) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -73,7 +74,7 @@ fn run(only: &[u32], cache: Option<&std::path::Path>) -> CorpusRuntime {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     CorpusRuntime::try_run_suites_with(
@@ -214,6 +215,7 @@ impl al_sema::SourceLoader for TextLoader {
 /// A run where the dependency app comes with no text and a loader.
 fn run_lazy(only: &[u32], cache: &std::path::Path, base: &str) -> (CorpusRuntime, std::sync::Arc<TextLoader>) {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -234,7 +236,7 @@ fn run_lazy(only: &[u32], cache: &std::path::Path, base: &str) -> (CorpusRuntime
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let loader = std::sync::Arc::new(TextLoader {

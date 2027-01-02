@@ -383,8 +383,11 @@ fn a_ref_that_is_not_open_raises_record_not_opened_where_the_corpus_pins_it() {
         "F",
     ));
     assert_eq!(m, "The record is not open.");
-    // A method the corpus does not pin on a ref never opened is refused.
-    let m = unsupported(run("procedure F() var RR: RecordRef; begin RR.ClearMarks(); end;", "F"));
+    // ClearMarks (corpus:"LT RUO Not Open Tests"/State_Fresh).
+    let m = err(run("procedure F() var RR: RecordRef; begin RR.ClearMarks(); end;", "F"));
+    assert_eq!(m, "The record is not open.");
+    // A form the corpus does not pin on a ref never opened is refused.
+    let m = unsupported(run("procedure F() var RR: RecordRef; begin RR.Mark(true); end;", "F"));
     assert!(m.contains("not open"), "{m}");
 }
 
@@ -614,9 +617,24 @@ fn field_ref_calc_field_calculates_a_flow_field() {
 }
 
 #[test]
-fn field_ref_calc_field_of_a_stored_field_is_refused() {
+fn field_ref_calc_field_of_a_normal_field_raises_the_calc_fields_error() {
+    // corpus-pr2462:"LT EXS Raise Sites" CalcFieldsNormal_AssertError `fieldref_calcfield` (a Decimal field): the CalcFields
+    // error with code DB:Ok, through assumption `last-error-flag-runtime-errors`.
     let r = run(
         "procedure F(): Text var RR: RecordRef; begin RR.Open(50900); RR.Field(2).CalcField(); exit(''); end;",
+        "F",
+    );
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.code == "DB:Ok"
+            && e.message == "The The Amount field in the The Table table must be a FlowField."),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn field_ref_calc_field_of_an_unmeasured_field_type_is_refused() {
+    let r = run(
+        "procedure F(): Text var RR: RecordRef; begin RR.Open(50900); RR.Field(7).CalcField(); exit(''); end;",
         "F",
     );
     assert!(

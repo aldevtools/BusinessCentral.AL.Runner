@@ -1,11 +1,10 @@
-//! An event subscriber's by-value Record parameter (al-runner issue 8295). The corpus pins one cell
-//! (record/filters/ByValueRecordView.al:286-308, :964-978; every fact in al-vm `Session::event_publisher`,
-//! `Session::event_args` and `Session::cell_record`): that subscriber's copy has no filters (`sub f={} n=3`), and only its
-//! GetFilters and Count are read. Every neighbor whose publisher parameter is by value, with a filter or another view,
-//! refuses a read of the copy's view; a copy with the view of a fresh record, a read that is not of the view, and a copy
-//! whose publisher parameter is `var` (also Rec of a platform table event) keep main.
+//! An event subscriber's by-value Record parameter (al-runner issues 8295 and 10586). A subscriber of a codeunit's or a
+//! table's event gets the view of a new record variable (al-vm `subscriber_view`). The merged cells pin it for the facts of
+//! `Session::event_publisher`, `Session::event_args` and `event_view_measured` (record/filters/ByValueRecordView.al:286-308,
+//! ByValueEventView.al, ByValueFourParamEventView.al): a clean pass. Outside them a copy that differs from the caller's
+//! view is served under assumption `by-value-subscriber-view`: a flagged pass.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const SUBSCRIBER: &str = r##"
 table 50170 "BS Row"
@@ -362,7 +361,7 @@ codeunit 50176 "BS Test"
     end;
 
     [Test]
-    procedure Integration_Group0Filter_AfterOwnInserts_Refused()
+    procedure Integration_Group0Filter_AfterOwnInserts_Served()
     var
         Row: Record "BS Row";
     begin
@@ -385,7 +384,7 @@ codeunit 50176 "BS Test"
     end;
 
     [Test]
-    procedure Integration_Group2Filter_Refused()
+    procedure Integration_Group2Filter_Served()
     var
         Row: Record "BS Row";
     begin
@@ -394,11 +393,11 @@ codeunit 50176 "BS Test"
         Row.SetRange(Status, Row.Status::Posted);
         Row.FilterGroup(0);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
-    procedure Integration_CallerInGroup2_Refused()
+    procedure Integration_CallerInGroup2_Served()
     var
         Row: Record "BS Row";
     begin
@@ -406,22 +405,22 @@ codeunit 50176 "BS Test"
         Row.SetRange(Status, Row.Status::Posted);
         Row.FilterGroup(2);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
-    procedure Integration_SecondaryKey_NoFilter_Refused()
+    procedure Integration_SecondaryKey_NoFilter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetCurrentKey(Name);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
-    procedure Integration_Marks_Refused()
+    procedure Integration_Marks_Served()
     var
         Row: Record "BS Row";
     begin
@@ -429,18 +428,18 @@ codeunit 50176 "BS Test"
         Row.Get(2);
         Row.Mark(true);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
-    procedure Business_Group0Filter_Refused()
+    procedure Business_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseBusiness(Row);
-        Expect('');
+        Expect('business f={} n=3;');
     end;
 
     [Test]
@@ -466,62 +465,62 @@ codeunit 50176 "BS Test"
     end;
 
     [Test]
-    procedure Internal_Group0Filter_Refused()
+    procedure Internal_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseInternal(Row);
-        Expect('');
+        Expect('internal f={} n=3;');
     end;
 
     [Test]
-    procedure Isolated_Group0Filter_Refused()
+    procedure Isolated_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseIsolated(Row);
-        Expect('');
+        Expect('isolated f={} n=3;');
     end;
 
     [Test]
-    procedure GlobalVarAccess_Group0Filter_Refused()
+    procedure GlobalVarAccess_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseGlobal(Row);
-        Expect('');
+        Expect('global f={} n=3;');
     end;
 
     [Test]
-    procedure IncludeSender_Group0Filter_Refused()
+    procedure IncludeSender_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseSender(Row);
-        Expect('');
+        Expect('sender f={} n=3;');
     end;
 
     [Test]
-    procedure VarPublisherParameter_Group0Filter_KeepsMain()
+    procedure VarPublisherParameter_Group0Filter_FreshView()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseVar(Row);
-        Expect('var f={Status: Posted} n=1;');
+        Expect('var f={} n=3;');
     end;
 
     [Test]
-    procedure VarTablePublisher_FlowFilter_KeepsMain()
+    procedure VarTablePublisher_FlowFilter_FreshView()
     var
         Row: Record "BS Row";
     begin
@@ -529,22 +528,22 @@ codeunit 50176 "BS Test"
         Row.SetFilter("Location Filter", 'BLUE');
         Row.SetRange(Status, Row.Status::Posted);
         Row.RaiseOwnVar(Row);
-        Expect('tablevar f=BLUE copied=BLUE n=1;');
+        Expect('tablevar f= copied= n=3;');
     end;
 
     [Test]
-    procedure CommitBehaviorPublisher_Group0Filter_Refused()
+    procedure CommitBehaviorPublisher_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseCommitBehavior(Row);
-        Expect('');
+        Expect('commit f={} n=3;');
     end;
 
     [Test]
-    procedure SingleInstancePublisher_Group0Filter_Refused()
+    procedure SingleInstancePublisher_Group0Filter_Served()
     var
         Row: Record "BS Row";
         SinglePublisher: Codeunit "BS Single Publisher";
@@ -552,11 +551,11 @@ codeunit 50176 "BS Test"
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         SinglePublisher.Raise(Row);
-        Expect('');
+        Expect('singlepub f={} n=3;');
     end;
 
     [Test]
-    procedure ManualSubscriber_Group0Filter_Refused()
+    procedure ManualSubscriber_Group0Filter_Served()
     var
         Row: Record "BS Row";
         Manual: Codeunit "BS Manual Subscriber";
@@ -565,33 +564,33 @@ codeunit 50176 "BS Test"
         Row.SetRange(Status, Row.Status::Posted);
         BindSubscription(Manual);
         Publisher.RaiseManual(Row);
-        Expect('');
+        Expect('manual f={} n=3;');
     end;
 
     [Test]
-    procedure SingleInstanceSubscriber_Group0Filter_Refused()
+    procedure SingleInstanceSubscriber_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseSingle(Row);
-        Expect('');
+        Expect('single f={} n=3;');
     end;
 
     [Test]
-    procedure TablePublisher_Group0Filter_Refused()
+    procedure TablePublisher_Group0Filter_Served()
     var
         Row: Record "BS Row";
     begin
         Seed(Row);
         Row.SetRange(Status, Row.Status::Posted);
         Row.RaiseOwn(Row);
-        Expect('');
+        Expect('table f={} n=3;');
     end;
 
     [Test]
-    procedure TableEvent_Group0Filter_KeepsMain()
+    procedure TableEvent_Group0Filter_FreshView()
     var
         Row: Record "BS Row";
     begin
@@ -599,7 +598,7 @@ codeunit 50176 "BS Test"
         Row.SetRange(Status, Row.Status::Posted);
         Row.FindFirst();
         Row.Modify();
-        Expect('modify f={Status: Posted} n=1;');
+        Expect('modify f={} n=3;');
     end;
 
     [Test]
@@ -614,7 +613,7 @@ codeunit 50176 "BS Test"
     end;
 
     [Test]
-    procedure TemporaryVarPublisher_KeepsMain()
+    procedure TemporaryVarPublisher_FreshView()
     var
         Temp: Record "BS Row" temporary;
     begin
@@ -622,11 +621,11 @@ codeunit 50176 "BS Test"
         Temp.Insert();
         Temp.SetRange(Id, 9);
         Publisher.RaiseVar(Temp);
-        Expect('var f={Id: 9} n=0;');
+        Expect('var f={} n=0;');
     end;
 
     [Test]
-    procedure Temporary_Group0Filter_Refused()
+    procedure Temporary_Group0Filter_Served()
     var
         Temp: Record "BS Row" temporary;
     begin
@@ -634,56 +633,54 @@ codeunit 50176 "BS Test"
         Temp.Insert();
         Temp.SetRange(Id, 9);
         Publisher.Raise(Temp);
-        Expect('');
+        Expect('sub f={} n=0;');
     end;
 }
 "##;
 
 #[test]
-fn issue_8295_subscriber_by_value_record_gets_no_filters_in_the_measured_shape_only() {
+fn issue_8295_subscriber_by_value_record_gets_no_filters() {
     let o = run(SUBSCRIBER, "BS Test");
     let want = [
-        // The cell's facts but the caller's record inserted the rows itself (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter has a
-        // fresh record): not measured. The cell itself runs in the next test.
-        ("Integration_Group0Filter_AfterOwnInserts_Refused", VIEW_REFUSED, false),
+        // The caller's record inserted the rows itself: not a fact of the view.
+        ("Integration_Group0Filter_AfterOwnInserts_Served", PASS, false),
         // The copy holds the view of a fresh record already: nothing to drop, as on main.
         ("Integration_NoFilter_KeepsMain", PASS, false),
-        // Filter groups, standing group, key and marks the event cell did not measure.
-        ("Integration_Group2Filter_Refused", VIEW_REFUSED, false),
-        ("Integration_CallerInGroup2_Refused", VIEW_REFUSED, false),
-        ("Integration_SecondaryKey_NoFilter_Refused", VIEW_REFUSED, false),
-        ("Integration_Marks_Refused", VIEW_REFUSED, false),
-        // Publisher kinds and attributes the probe did not measure.
-        ("Business_Group0Filter_Refused", VIEW_REFUSED, false),
+        // Filter group 2, a secondary key and marks are pinned; the caller standing in group 2 is served flagged.
+        ("Integration_Group2Filter_Served", PASS, false),
+        ("Integration_CallerInGroup2_Served", PASS, true),
+        ("Integration_SecondaryKey_NoFilter_Served", PASS, false),
+        ("Integration_Marks_Served", PASS, false),
+        // Publisher kinds and attributes outside the merged cells.
+        ("Business_Group0Filter_Served", PASS, true),
         ("Business_Group0Filter_FieldRead_Runs", PASS, false),
         ("Business_NoFilter_KeepsMain", PASS, false),
-        ("Internal_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("Isolated_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("GlobalVarAccess_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("IncludeSender_Group0Filter_Refused", VIEW_REFUSED, false),
-        // Publisher facts the probe did not measure: a SingleInstance publisher codeunit, a CommitBehavior attribute.
-        ("CommitBehaviorPublisher_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("SingleInstancePublisher_Group0Filter_Refused", VIEW_REFUSED, false),
+        ("Internal_Group0Filter_Served", PASS, true),
+        ("Isolated_Group0Filter_Served", PASS, true),
+        ("GlobalVarAccess_Group0Filter_Served", PASS, true),
+        ("IncludeSender_Group0Filter_Served", PASS, true),
+        // Publisher facts outside the merged cells: a SingleInstance publisher codeunit, a CommitBehavior attribute.
+        ("CommitBehaviorPublisher_Group0Filter_Served", PASS, true),
+        ("SingleInstancePublisher_Group0Filter_Served", PASS, true),
         // A by-value parameter of a table's own event.
-        ("TablePublisher_Group0Filter_Refused", VIEW_REFUSED, false),
-        // The publisher's parameter is `var`, or the platform raises the event (Rec of OnAfterModifyEvent is `var`): the
-        // probe measured only a by-value publisher parameter, so the subscriber's copy keeps main's view.
-        ("VarPublisherParameter_Group0Filter_KeepsMain", PASS, false),
-        ("VarTablePublisher_FlowFilter_KeepsMain", PASS, false),
-        ("TableEvent_Group0Filter_KeepsMain", PASS, false),
+        ("TablePublisher_Group0Filter_Served", PASS, true),
+        // A `var` publisher parameter, or an event the platform raises: the subscriber still gets a fresh view.
+        ("VarPublisherParameter_Group0Filter_FreshView", PASS, true),
+        ("VarTablePublisher_FlowFilter_FreshView", PASS, true),
+        ("TableEvent_Group0Filter_FreshView", PASS, true),
         ("TableEvent_NoFilter_KeepsMain", PASS, false),
-        // Subscriber instances the probe did not measure.
-        ("ManualSubscriber_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("SingleInstanceSubscriber_Group0Filter_Refused", VIEW_REFUSED, false),
-        // A temporary record: not measured for a subscriber. Through a `var` publisher parameter it keeps main's view.
-        ("Temporary_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("TemporaryVarPublisher_KeepsMain", PASS, false),
+        // Subscriber instances outside the merged cells.
+        ("ManualSubscriber_Group0Filter_Served", PASS, true),
+        ("SingleInstanceSubscriber_Group0Filter_Served", PASS, true),
+        // A temporary record, through a by-value and a `var` publisher parameter.
+        ("Temporary_Group0Filter_Served", PASS, true),
+        ("TemporaryVarPublisher_FreshView", PASS, true),
     ];
     check(&o, &want);
 }
 
-/// The pinned cell (record/filters/ByValueRecordView.al:286-308, :964-978) and its neighbors, one fact flipped in each (review
-/// round 2 of the corpus bump to 8fcde9a6). Only the cell runs; every neighbor refuses a read of the copy's view.
+/// The cell record/filters/ByValueRecordView.al:286-308, :964-978 and its neighbors, one fact flipped in each (review
+/// round 2 of the corpus bump to 8fcde9a6). The neighbors the event cells measure run clean; the others are flagged.
 const CELL: &str = r##"
 table 50180 "BC Row"
 {
@@ -760,6 +757,13 @@ codeunit 50182 "BC Publisher"
     end;
 
     procedure RaiseRead(var R: Record "BC Row")
+    begin
+        OnRead(R);
+    end;
+
+    // A raising procedure with an attribute is no fact of the event cells: the older one-parameter cell stays for it.
+    [NonDebuggable]
+    procedure RaiseReadAttributed(var R: Record "BC Row")
     begin
         OnRead(R);
     end;
@@ -890,6 +894,8 @@ codeunit 50183 "BC Subscriber"
                 Log.Add('find=' + Format(R.FindFirst()));
             'getfilter':
                 Log.Add('status=' + R.GetFilter(Status));
+            'getfilters':
+                Log.Add('filters=' + R.GetFilters());
             'copyfilters':
                 begin
                     Other.CopyFilters(R);
@@ -962,7 +968,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseTwo(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -973,7 +979,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.OnPublic(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -984,7 +990,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseMulti(Row);
-        Expect('');
+        Expect('a f={} n=3;b f={} n=3;');
     end;
 
     [Test]
@@ -995,7 +1001,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseTestSub(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1006,7 +1012,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.RaiseSkip(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1018,7 +1024,7 @@ codeunit 50184 "BC Test"
         Row.SetRange(Status, Row.Status::Posted);
         Row.FindFirst();
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1030,7 +1036,7 @@ codeunit 50184 "BC Test"
         Row.Name := 'x';
         Row.SetRange(Status, Row.Status::Posted);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1042,7 +1048,7 @@ codeunit 50184 "BC Test"
         Row.SetRange(Status, Row.Status::Posted);
         Row.SetRange(Id, 2, 3);
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1053,7 +1059,7 @@ codeunit 50184 "BC Test"
         Seed();
         Row.SetRange("Loc Filter", 'A');
         Publisher.Raise(Row);
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1061,7 +1067,7 @@ codeunit 50184 "BC Test"
     begin
         Seed();
         Publisher.RaiseFromGlobal();
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     [Test]
@@ -1069,7 +1075,7 @@ codeunit 50184 "BC Test"
     begin
         Seed();
         Publisher.RaiseFromLocal();
-        Expect('');
+        Expect('sub f={} n=3;');
     end;
 
     local procedure RaiseRead(What: Text; Want: Text)
@@ -1084,6 +1090,35 @@ codeunit 50184 "BC Test"
     end;
 
     [Test]
+    procedure AttributedRaiserFieldRead()
+    begin
+        RaiseAttributed('field', 'id=0;');
+    end;
+
+    [Test]
+    procedure AttributedRaiserGetView()
+    begin
+        RaiseAttributed('view', 'view=VERSION(1) SORTING(Field1);');
+    end;
+
+    [Test]
+    procedure AttributedRaiserGetFilters()
+    begin
+        RaiseAttributed('getfilters', 'filters=;');
+    end;
+
+    local procedure RaiseAttributed(What: Text; Want: Text)
+    var
+        Row: Record "BC Row";
+    begin
+        Seed();
+        Log.SetMode(What);
+        Row.SetRange(Status, Row.Status::Posted);
+        Publisher.RaiseReadAttributed(Row);
+        Expect(Want);
+    end;
+
+    [Test]
     procedure SubscriberFieldRead()
     begin
         RaiseRead('field', 'id=0;');
@@ -1092,58 +1127,60 @@ codeunit 50184 "BC Test"
     [Test]
     procedure SubscriberGetView()
     begin
-        RaiseRead('view', '');
+        RaiseRead('view', 'view=VERSION(1) SORTING(Field1);');
     end;
 
     [Test]
     procedure SubscriberFindFirst()
     begin
-        RaiseRead('find', '');
+        RaiseRead('find', 'find=Yes;');
     end;
 
     [Test]
     procedure SubscriberGetFilter()
     begin
-        RaiseRead('getfilter', '');
+        RaiseRead('getfilter', 'status=;');
     end;
 
     [Test]
     procedure SubscriberCopyFilters()
     begin
-        RaiseRead('copyfilters', '');
+        RaiseRead('copyfilters', 'copied=;');
     end;
 }
 "##;
 
-const EVENT_READ_REFUSED: &str = "a by-value event subscriber record read other than by GetFilters and Count";
-
 #[test]
-fn the_subscriber_cell_runs_and_each_neighbor_of_one_flipped_fact_refuses() {
+fn the_subscriber_cell_runs_and_each_neighbor_of_one_flipped_fact_is_flagged() {
     let o = run(CELL, "BC Test");
     let want = [
         // corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter: `sub f={} n=3`, the caller keeps its filter.
         ("Cell", PASS, false),
-        // The publisher with two parameters, public and raised from the test, two subscribers, one in a test codeunit, the
-        // skip flags set.
-        ("TwoPublisherParameters", VIEW_REFUSED, false),
-        ("PublicPublisherFromTest", VIEW_REFUSED, false),
-        ("TwoSubscribers", VIEW_REFUSED, false),
-        ("SubscriberInTestCodeunit", VIEW_REFUSED, false),
-        ("SkipFlagsSet", VIEW_REFUSED, false),
-        // The caller's record read a row or had a field written, two filters, a filter on a FlowFilter field.
-        ("RecordReadARow", VIEW_REFUSED, false),
-        ("RecordFieldWritten", VIEW_REFUSED, false),
-        ("TwoFilters", VIEW_REFUSED, false),
-        ("FlowFilterFilter", VIEW_REFUSED, false),
-        // The argument of the raise is a global or a local of the publisher codeunit, not its caller's `var` parameter.
-        ("ArgumentIsPublisherGlobal", VIEW_REFUSED, false),
-        ("ArgumentIsPublisherLocal", VIEW_REFUSED, false),
-        // In the cell, a field read runs; reads of the view other than GetFilters and Count refuse.
+        // The publisher with two parameters and two subscribers (measured); public and raised from the test, a subscriber in
+        // a test codeunit, the skip flags set (outside the merged cells).
+        ("TwoPublisherParameters", PASS, false),
+        ("PublicPublisherFromTest", PASS, true),
+        ("TwoSubscribers", PASS, false),
+        ("SubscriberInTestCodeunit", PASS, true),
+        ("SkipFlagsSet", PASS, true),
+        // The caller's record read a row or had a field written, two filters (measured); a filter on a FlowFilter field (not).
+        ("RecordReadARow", PASS, false),
+        ("RecordFieldWritten", PASS, false),
+        ("TwoFilters", PASS, false),
+        ("FlowFilterFilter", PASS, true),
+        // The argument of the raise is a global of the publisher codeunit (not measured) or a local of the raising procedure.
+        ("ArgumentIsPublisherGlobal", PASS, true),
+        ("ArgumentIsPublisherLocal", PASS, false),
+        // In the cell, a field read and every read of the view run.
+        ("AttributedRaiserFieldRead", PASS, false),
+        // Outside the two reads that cell pins, the copy is served under `by-value-subscriber-view`.
+        ("AttributedRaiserGetFilters", PASS, false),
+        ("AttributedRaiserGetView", PASS, true),
         ("SubscriberFieldRead", PASS, false),
-        ("SubscriberGetView", EVENT_READ_REFUSED, false),
-        ("SubscriberFindFirst", EVENT_READ_REFUSED, false),
-        ("SubscriberGetFilter", EVENT_READ_REFUSED, false),
-        ("SubscriberCopyFilters", EVENT_READ_REFUSED, false),
+        ("SubscriberGetView", PASS, false),
+        ("SubscriberFindFirst", PASS, false),
+        ("SubscriberGetFilter", PASS, false),
+        ("SubscriberCopyFilters", PASS, false),
     ];
     check(&o, &want);
 }

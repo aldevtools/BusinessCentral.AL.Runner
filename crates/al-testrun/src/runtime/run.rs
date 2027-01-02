@@ -5,11 +5,12 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
-    login_rows_as_held, own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
+    login_once_on_hub, own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
+use al_vm::group1_sessions::Part;
 // What a reader of a table a skipped install holds on assumption gets (`blocked.rs` `Assumed`).
 use super::Assumed::{Marked, Refused};
 
@@ -260,6 +261,9 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
+    let before_login = super::login_settled::Before::of(steps.lowered, session, |session| {
+        others_key(steps, session, skipped_installs, scratch, after_refusal)
+    });
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
@@ -286,14 +290,20 @@ fn open_company(
                     )
                 }
             };
-            let rows_as_held = !runner && login_rows_as_held(&shared, isolation, session);
-            wrote.held = held_reads(&shared, runner, thaws, rows_as_held);
+            let changed = match runner {
+                true => Default::default(),
+                false => login_changed_tables(&shared, isolation, session),
+            };
+            wrote.held = held_reads(&shared, runner, thaws, &changed);
             (wrote, hits)
         }
         plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
             let base = session.login_base();
             let (wrote, hits) = login(session)?;
             let runner = matches!(plan, LoginPlan::HoldRunner);
+            if runner {
+                against = held_login::AgainstFresh::OwnLogin;
+            }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
                 let image = session.login_image(&base).map_err(|not| not.reason());
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
@@ -306,10 +316,19 @@ fn open_company(
         }
         LoginPlan::Run => login(session)?,
     };
-    session.note_login_end();
+    session.note_login_end(wrote.partner_login.bound());
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
     let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
+    let hits = hits
+        | aside(|| {
+            let login =
+                |data: &_, as_: &_| fresh_login(start, data, Some(as_), skipped_installs, scratch, after_refusal);
+            let replay = |at_point: &mut dyn FnMut(&mut Session)| {
+                (scratch.installs).replay((steps.engine, steps.lowered), scratch, at_point)
+            };
+            before_login.settle(steps.lowered, session, &scratch.installs.logins, &replay, login)
+        })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -319,9 +338,34 @@ fn open_company(
     Ok((wrote, hits))
 }
 
+/// What decides what the other logins leave on the data `session` holds before its login ([`fresh_login`]). `None`: not
+/// known, as single instances moved in, install code ran in the session itself, or a table is not a baseline's.
+fn others_key(
+    steps: &Steps,
+    session: &Session,
+    skipped_installs: &[al_vm::SkippedInstall],
+    scratch: &Scratch,
+    after_refusal: bool,
+) -> Option<super::login_settled::Key> {
+    if steps.moved_in || matches!(steps.installs, super::install_once::FromBaseline::NotInstalled) {
+        return None;
+    }
+    let watched = crate::login::watched(session, steps.isolation == TestIsolation::Disabled);
+    Some(super::login_settled::Key {
+        data: session.baseline_origin()?,
+        at: session.time_stands_at(),
+        made: super::install_once::Key::of(steps.engine, scratch),
+        own: steps.own_session,
+        isolation: (steps.isolation, scratch.hub),
+        login: crate::login::decide(steps.engine, steps.lowered, steps.object, watched, after_refusal),
+        skipped: skipped_installs.to_vec(),
+        after_refusal,
+        numbers_unmeasured: scratch.numbers_unmeasured.clone(),
+    })
+}
+
 /// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and
-/// a login of its own on the data it holds now ([`fresh_login`]). The marks of this thread and the thread-locals the
-/// session keeps in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+/// a login of its own on the data it holds now ([`fresh_login`]), [`aside`].
 fn against_fresh_login(
     start: &Start,
     session: &mut Session,
@@ -331,14 +375,22 @@ fn against_fresh_login(
     scratch: &Scratch,
     after_refusal: bool,
 ) -> held_login::AgainstFresh {
+    aside(|| {
+        let data = session.capture_baseline();
+        let fresh = fresh_login(start, &data, None, skipped_installs, scratch, after_refusal);
+        held_login::against_fresh(session, held, wrote, fresh)
+    })
+}
+
+/// Runs `work`, which runs other sessions on this thread. The marks of the thread and the thread-locals the session keeps
+/// in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
+fn aside<T>(work: impl FnOnce() -> T) -> T {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
-    let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let against = held_login::against_fresh(session, held, wrote, fresh);
+    let done = work();
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();
-    against
+    done
 }
 
 /// A new session on `data`, the data a session that took the held login's session state from its image starts from,
@@ -349,14 +401,24 @@ fn against_fresh_login(
 fn fresh_login(
     start: &Start,
     data: &al_vm::Baseline,
+    login_as: Option<&super::login_settled::LoginAs>,
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
     after_refusal: bool,
 ) -> Option<(Session, crate::install::CompanyOpenWrites)> {
     let steps = &start.steps;
-    let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
+    let (host, own) = (session_host(scratch), steps.own_session);
+    let (host, own) = match login_as {
+        Some(login_as) => (login_as.host(host), login_as.own(own)),
+        None => (host, own),
+    };
+    let mut fresh = session_on(steps.engine, host, own, Some(data), None);
     scratch.flags.apply(&mut fresh);
+    if let Some(login_as) = login_as {
+        login_as.begin(&mut fresh);
+    }
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
+    started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;
     let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
         .ok()
@@ -387,9 +449,10 @@ fn run_login(
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
     // (`Start::again`, `after_refusal`) takes its own key; the call that refused ends at `?` below unnoted, so only the
     // session that opens the company is checked or recorded.
-    let raises = || {
-        (session.test_object).is_some_and(|t| {
-            crate::login::raises(
+    // The test codeunit is read by content here: `login::decide`'s answer is a field of the key (`Key::login_raise`).
+    let raised = || {
+        (session.test_object_by_content()).and_then(|t| {
+            crate::login::raised(
                 &engine,
                 lowered,
                 t,
@@ -400,15 +463,16 @@ fn run_login(
     };
     // No key (a value with no comparable form, a row with no byte form): the session runs its login, counted below
     // when the login is raised.
-    let (key, no_key) = match (check || (flags.login_replay() && raises()))
-        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs))
+    let login_raise = (check || flags.login_replay()).then(raised).flatten();
+    let (key, no_key) = match (check || login_raise.is_some())
+        .then(|| crate::login_replay::Key::of(session, (isolation, scratch.hub), flags, skipped_installs, login_raise))
     {
         Some(Ok(key)) => (Some(key), None),
         Some(Err(no_key)) => (None, Some(no_key)),
         None => (None, None),
     };
     let notes_code = observed || session.notes_code_run() || crate::profiling::active();
-    let perturbed = *perturb != crate::stability::Perturb::default() || scratch.clock_set;
+    let perturbed = *perturb != crate::stability::Perturb::default();
     let facts = crate::login_start::RunFacts {
         notes_code,
         perturbed,
@@ -434,7 +498,7 @@ fn run_login(
             let wrote =
                 crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
             session.commit_transaction();
-            let hits = al_builtins::assumptions::take_hit_bits();
+            let hits = session.take_kept_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);
             }
@@ -470,11 +534,19 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     session.mark_install_end();
     session.in_test_codeunit = true;
     session.isolation_from_hub = scratch.hub && isolation != TestIsolation::Codeunit;
+    session.on_test_runner_hub = scratch.hub_leg;
     // StartSession starts a session under Disabled isolation, from the hub (corpus:"LT RQ Disabled A"/RQ_D03_StartSession, corpus:"LT RQ Disabled A"/RQ_D04_AfterStartSession) and from a runner
     // (corpus PR 735, the file header of corpus:"LT SD Isol StartSession"): refused there, as no second session is modelled.
     session.hub_disabled = isolation == TestIsolation::Disabled;
     session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
-    session.test_object = Some(object);
+    session.enter_test_object(object);
+}
+
+/// What the sessions the codeunit starts open their company with. Only Disabled isolation starts one.
+fn started_sessions(session: &mut Session, lowered: &Lowered) {
+    if session.hub_disabled {
+        session.set_started_open(crate::started_open::plan(lowered, &session.engine.events));
+    }
 }
 
 /// Every test of the codeunit (`all`) not run, when the code that opens the company did not end (`not`). `--explain`:
@@ -679,6 +751,28 @@ fn run_codeunit_checked(
     }
 }
 
+/// The call of a test codeunit's OnRun, one of the runner's steps and counted as the codeunit's own. The websocket
+/// runner's discovery run of this OnRun is what the local reading of a dialog in it measured (assumption
+/// `unhandled-ui-in-test-onrun`); a codeunit on the hub gets no discovery run.
+fn call_test_onrun(
+    session: &mut Session,
+    scratch: &Scratch,
+    object: usize,
+    on_run: usize,
+    instance: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
+) -> Result<(al_builtins::value::Value, Vec<al_builtins::value::Value>), Signal> {
+    session.in_counted_runner_step(|s| {
+        if scratch.driver == TestDriver::BcLinux && !scratch.hub {
+            s.in_test_onrun(|s| s.call(object, on_run, instance, Vec::new()))
+        } else {
+            // Where a NumberSequence.Insert and its Commit ran decides what the next codeunit finds (`numbers_taken.rs`).
+            s.at_sequence_site(al_vm::SequenceSite::OnRun, |s| {
+                s.call(object, on_run, instance, Vec::new())
+            })
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_codeunit_inner(
     engine: &Arc<Engine>,
@@ -695,8 +789,7 @@ fn run_codeunit_inner(
     execute: bool,
 ) -> Vec<(String, Outcome)> {
     let obj = &lowered.program.objects[object];
-    let perturb = scratch.perturb.clone();
-    let run_seed = scratch.run_seed;
+    let (perturb, run_seed) = (scratch.perturb.clone(), scratch.run_seed);
     let host = session_host(scratch);
     let held = baseline.and_then(|b| b.held_logins.hub.as_deref());
     let own_session = own_session_id(held, scratch.hub_leg, isolation, execute, host.identity.session_id());
@@ -798,19 +891,20 @@ fn run_codeunit_inner(
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
     let (company_open, marks) = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
-        Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
+        Ok(carried) => start.carried(&mut session, carried, company_open, company_open_marks),
         Err(why) => return all(Outcome::NotRun(why.into())),
     };
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
     let changes_from = session.store_mut().change_counter();
     let row_versions_from = session.row_versions_handed_out();
-    let carried_from = carries.then(|| session.capture_baseline());
+    let carried_from = carries.then(|| (session.capture_baseline(), session.rollbacks_made()));
     // Under runner 130450 what the OnRun trigger writes reaches the later codeunits (`Scratch::onrun_carry`).
     let onrun_from = (scratch.onrun_carry && !execute).then(|| session.capture_baseline());
     let mut onrun_left: Option<Carried> = None;
     // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
     // then runs again from what that codeunit left (`corpus.rs`).
-    let leak: BTreeSet<u32> = scratch.leak.as_deref().cloned().unwrap_or_default();
+    let leak: BTreeSet<u32> = super::carry_after::watch_left(&mut session, &scratch.leak, &company_open);
+    scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
     let company_open_refuses = |r: usize| -> Option<String> {
@@ -889,13 +983,13 @@ fn run_codeunit_inner(
                 let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
-                al_builtins::assumptions::clear_hits();
+                session.part_begins(Part::OnRun);
                 if let Err(why) = runner.before_on_run(session, obj) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
                 }
                 // BC's test runner runs the test codeunit's OnRun before its tests: one of its steps, counted as the codeunit's own.
-                let ran = session.in_counted_runner_step(|s| s.call(object, on_run, instance.clone(), Vec::new()));
+                let ran = call_test_onrun(session, scratch, object, on_run, instance.clone());
                 if let Err(why) = runner.after_on_run(session, obj, ran.is_ok(), on_run_error(&ran)) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -933,7 +1027,13 @@ fn run_codeunit_inner(
                                 changes_from,
                             );
                             onrun_left = Some(match scratch.driver.run_onrun_carries() {
-                                true => left,
+                                true => super::held_login::onrun_rows_rolled_back(
+                                    session.login_held().as_deref(),
+                                    scratch.hub_leg,
+                                    isolation,
+                                    left,
+                                    start,
+                                ),
                                 false => super::discovery::run_onrun_left(left, start, &obj.name),
                             });
                         }
@@ -946,7 +1046,7 @@ fn run_codeunit_inner(
                         )));
                     }
                     Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
-                    Err(Signal::Error(e)) => {
+                    Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                         if on_run_rows == OnRunRows::PerTest {
                             return Err(all(Outcome::NotRun(format!(
                                 "OnRun failed (runner behaviour not pinned): {}",
@@ -977,15 +1077,16 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_marks = session.take_marks_for_later();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
             if let Some(why) = refused {
                 // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
                 session.store_mut().watch(Default::default());
-                crate::stopped_state::roll_back_refused_test(session, carried);
-                al_builtins::assumptions::clear_hits();
+                crate::stopped_state::roll_back_refused_test(session, carried, Part::OnRun);
+                // A single instance keeps what it wrote.
+                session.take_marks_for_later();
                 on_run_refused = Some(why);
             }
         }
@@ -1025,30 +1126,20 @@ fn run_codeunit_inner(
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
+        // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
+        scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
             let r = item.routine;
             let name = item.name;
             if matches!(item.step, data_driven::Step::Source) {
-                match data_driven::list(session, lowered, object, r, &name) {
-                    data_driven::Listed::Items(items) => {
-                        for it in items.into_iter().rev() {
-                            queue.push_front(it);
-                        }
-                    }
-                    data_driven::Listed::SessionEnds => {
-                        data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines)
-                    }
+                if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
+                    data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
+                // The data rows carry what their source read.
+                session.take_marks_for_later();
                 continue;
             }
-            let decided = match &item.step {
-                data_driven::Step::Decided(o) => Some(o.clone()),
-                _ => None,
-            };
-            let case = match item.step {
-                data_driven::Step::Case { source, index, id } => Some((source, index, id)),
-                _ => None,
-            };
+            let (decided, case) = item.step.into_decided_and_case();
             if !matches!((&case, &decided), (None, None)) {
                 data_driven_rows.push(out.len());
             }
@@ -1061,6 +1152,8 @@ fn run_codeunit_inner(
             crate::events::starting(obj.id.unwrap_or(0), &obj.routines[r].name);
             // The number of this test for the SingleInstance notes (ADR-066 amendment 7; 0 without notes).
             let test_no = test_begins(scratch, session);
+            // The calls since the last test ended (the cases of a data-driven source) belong to no test (`scratch.per_test`).
+            scratch.per_test.note_loose(&session.take_storage_calls());
             let test_started = std::time::Instant::now();
             let draws_before = session.inherited_random_draws();
             let carried_before = session.carried_random_draws();
@@ -1073,14 +1166,15 @@ fn run_codeunit_inner(
             let install_touched = skipped_install_touching(&skipped_installs, lowered, object, r, Marked).cloned();
             // Why a step of the test runner around this test was refused or failed (runner_reset.rs): what it left is not
             // known, so a later failure of the codeunit is not trusted.
-            let mut runner_refused: Option<String> = None;
+            // The second: the report's lines about the errors before a failure (al-vm `trapped_errors.rs`).
+            let (mut runner_refused, mut errors_before) = (None::<String>, Vec::new());
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
-            al_builtins::assumptions::clear_hits();
+            session.part_begins(Part::of_test(case.is_some()));
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;
-            let outcome = if let Some(o) = decided {
+            let outcome = if let Some(o) = decided.map(data_driven::marked) {
                 o
             } else if let Some(why) = &stopped {
                 scratch.skip(&name, why)
@@ -1114,9 +1208,10 @@ fn run_codeunit_inner(
                         session
                             .store_mut()
                             .watch_appends(company_open.partner_login.tables.clone());
-                        session.last_error = Default::default();
-                        al_builtins::assumptions::clear_hits();
+                        session.reset_test_errors();
+                        session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        al_builtins::assumptions::add_hit_bits(session.later_marks());
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1161,7 +1256,7 @@ fn run_codeunit_inner(
                         if model == al_vm::TxModel::None {
                             session.commit_transaction();
                         }
-                        session.tx_model = model;
+                        session.begin_test_model(model);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.
@@ -1203,8 +1298,9 @@ fn run_codeunit_inner(
                                     &mut cases_ok,
                                     |session| {
                                         crate::isolation::noting_body(session, sequences.as_mut(), model, |session| {
-                                            match &case {
-                                                None => session.call(object, r, instance.clone(), Vec::new()),
+                                            session.profile_test(Some(&name));
+                                            let result = match &case {
+                                                None => data_driven::run_plain(session, object, r, instance.clone()),
                                                 Some((source, index, id)) => data_driven::run_case(
                                                     session,
                                                     lowered,
@@ -1215,7 +1311,9 @@ fn run_codeunit_inner(
                                                     *index,
                                                     id,
                                                 ),
-                                            }
+                                            };
+                                            session.profile_test(None);
+                                            result
                                         })
                                     },
                                 )
@@ -1252,11 +1350,11 @@ fn run_codeunit_inner(
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
-                            Ok(_) | Err(Signal::Error(_)) => match session.permissions_lowered_at_end() {
+                            Err(e) if e.raised().is_none() => Err(e),
+                            result => match session.permissions_lowered_at_end() {
                                 Some(why) => Err(Signal::unsupported(why)),
                                 None => result,
                             },
-                            r => r,
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
@@ -1307,16 +1405,16 @@ fn run_codeunit_inner(
                                 };
                                 Outcome::NotRun(r.into_reason())
                             }
-                            Err(Signal::Error(e)) => {
+                            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                                 session.rollback_transaction();
                                 let message = e.message.clone();
                                 failure = Some(*e);
                                 Outcome::Fail(message)
                             }
-                            // A refused test did not run: what it wrote before the refusal must not
-                            // reach the next test of the codeunit, nor the session language or WorkDate it set.
+                            // A refused test did not run: its writes, language and WorkDate do not reach the next test.
                             Err(Signal::Unsupported(r)) => {
-                                crate::stopped_state::roll_back_refused_test(session, carried);
+                                let part = Part::of_test(case.is_some());
+                                crate::stopped_state::roll_back_refused_test(session, carried, part);
                                 Outcome::NotRun(not_run_reason(r))
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
@@ -1324,6 +1422,8 @@ fn run_codeunit_inner(
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
+                        // Taken before that step, which makes the failure the last error and may catch errors of its own.
+                        errors_before = session.errors_before_failure(failure.as_ref());
                         if let Err(why) = runner.after(session, obj, routine, (&outcome, failure.as_ref()), skipped) {
                             session.rollback_transaction();
                             runner_refused.get_or_insert(why);
@@ -1360,16 +1460,22 @@ fn run_codeunit_inner(
             let skipped_hit = began
                 .then(|| skipped_install_hit(&skipped_installs, &touched, Marked))
                 .flatten();
-            let outcome = match hit.and_then(|t| company_open.touched(t, lowered)) {
-                Some(why) => Outcome::NotRun(why),
+            // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
+            // same set, and a test the company-open rule refuses adds none to either (as on main).
+            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+                Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
-                    if began {
-                        scratch.leak_hits.extend(leak.intersection(&touched));
-                    }
-                    outcome
+                    let tables: std::collections::BTreeSet<u32> = if began {
+                        leak.intersection(&touched).copied().collect()
+                    } else {
+                        Default::default()
+                    };
+                    scratch.leak_hits.extend(tables.iter().copied());
+                    (outcome, tables)
                 }
             };
             session.store_mut().watch(Default::default());
+            scratch.per_test.note_test_calls(session, &name, carry_tables);
             let hit_time_limit = began && matches!(&outcome, Outcome::NotRun(m) if is_time_limit(m));
             // ADR-083 decisions 1 and 2: the refused steps this test ran after. An earlier test refused before it started
             // or while it ran (or a runner step around it), and install code that did not run to its end and wrote a table
@@ -1453,14 +1559,14 @@ fn run_codeunit_inner(
                 &routine.name,
             );
             if let (Outcome::Fail(_), Some(e)) = (&outcome, &failure) {
-                scratch.keep_stack(&name, e, &lowered.program, stacks);
+                scratch.keep_failure(&name, e, errors_before, &lowered.program, stacks);
             }
             if matches!(outcome, Outcome::NotRun(_)) {
                 scratch
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::take_hits();
+            let marks = al_builtins::assumptions::listed(session.take_marks_for_later());
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -1479,10 +1585,10 @@ fn run_codeunit_inner(
             if execute {
                 scratch.messages.push((name.clone(), session.take_messages()));
             }
-            let captured_at = scratch
-                .capture
-                .any()
-                .then(|| crate::capture::resolve(&lowered.program, &scratch.order, session.take_capture()));
+            let captured_at = scratch.capture.any().then(|| {
+                let (captured, events) = (session.take_capture(), session.take_record_events());
+                crate::capture::resolve(&lowered.program, &scratch.order, captured, events)
+            });
             if let Some(c) = &captured_at {
                 scratch.captured.push((name.clone(), c.clone()));
             }
@@ -1507,6 +1613,7 @@ fn run_codeunit_inner(
                     assumptions: marks,
                     ran_after_refused: after_refused::line_of(&scratch.after_refused, &name),
                     refusal: scratch.refusal_sites.of(&name),
+                    errors_before_failure: scratch.errors_before_of(&name),
                 });
             }
             if covering {
@@ -1649,6 +1756,7 @@ fn not_run_after_panic(
                 entry: None,
                 assumptions: Vec::new(),
                 ran_after_refused: None,
+                errors_before_failure: Vec::new(),
                 refusal: None,
             });
         }
@@ -1660,7 +1768,7 @@ fn not_run_after_panic(
 #[allow(clippy::too_many_arguments)]
 fn carry_disabled(
     session: &mut Session,
-    start: al_vm::Baseline,
+    (start, rollbacks_at_start): (al_vm::Baseline, u64),
     runner_disabled: bool,
     out: &[(String, Outcome)],
     (engine, lowered): (&Arc<Engine>, &Lowered),
@@ -1701,15 +1809,19 @@ fn carry_disabled(
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
     // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
     let mut unbounded = false;
-    if unfinished.is_some() || after_refused.is_some() {
+    let partial = unfinished.is_some() || after_refused.is_some();
+    if partial {
         for r in routines.clone() {
             tables.extend(tables_touched(lowered, object, r));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
-    // Isolated storage and number sequences carry over as well, but who reads them later is not followed.
-    let everything = session.storage_or_sequences_differ(&start);
-    let storage_why = everything.then(|| {
+    // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
+    // sequences of `disabled_unpinned`.
+    let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
+    let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
+    let (unpinned, followed, from_tests) = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
                  later codeunit sees: that is not followed",
@@ -1719,6 +1831,7 @@ fn carry_disabled(
     let mut baseline = session.capture_baseline();
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
+    baseline.sequences_from_tests.extend(from_tests);
     let carried = Carried {
         baseline: Some(baseline),
         unknown: if unfinished.is_some() {
@@ -1730,10 +1843,13 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        everything,
+        unpinned,
+        storage,
         storage_by_reach: false,
         after_refused,
         as_started: false,
+        hub_disabled: false,
+        followed,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -1752,7 +1868,10 @@ fn ended(
     if scratch.driver.watches_reads() {
         scratch.note_reads(session.take_impact_trace());
     }
-    scratch.storage_calls = session.storage_calls() > 0;
+    // What no test owns (the handlers after the last test) reaches every test.
+    scratch.per_test.note_loose(&session.take_storage_calls());
+    scratch.calls = scratch.per_test.all_calls();
+    session.add_storage_calls(&scratch.calls);
     let out = singles_out(session, execute, scratch.refused_mid_run, scratch.hands_on_none());
     // Notes taken only for the partner login subscribers' SingleInstance globals (`run_codeunit_inner`) are not the lane's.
     out.filter(|_| scratch.watch)
@@ -1949,6 +2068,20 @@ impl Start<'_> {
         Some((session, watched))
     }
 
+    /// `held_login::carried_marks` of the codeunit's session, without the carry mark where `held_login::mark_carried`
+    /// says it gets none.
+    fn carried(
+        &self,
+        session: &mut Session,
+        carried: bool,
+        wrote: crate::install::CompanyOpenWrites,
+        hits: al_builtins::assumptions::HitBits,
+    ) -> (crate::install::CompanyOpenWrites, al_builtins::assumptions::HitBits) {
+        let s = &self.steps;
+        let carried = held_login::mark_carried(carried, &wrote, (s.lowered, s.object), s.moved_in);
+        held_login::carried_marks(session, carried, wrote, hits)
+    }
+
     /// At the end of the codeunit's run in `session`: what it left without its database events, for a chain walk that
     /// asks (`not_run_link.rs` `note_stopped`; `changes_from` and the runner codeunit `runner` as there), asked in a
     /// session from its start state ([`Start::scratch`]).
@@ -2000,6 +2133,7 @@ impl Steps<'_> {
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
         crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
+        started_sessions(session, self.lowered);
         skipped
     }
 
@@ -2097,14 +2231,18 @@ pub(crate) struct Carried {
     /// that did not run to its end left it. Every table of `tables` counts as not known (`carry_after.rs` `After::new`),
     /// those later links add included (`carry_after.rs` `follow`): main's answer.
     pub unbounded: bool,
-    /// It changed isolated storage or a number sequence: a later codeunit whose run makes a NumberSequence or
-    /// IsolatedStorage call counts as reading what it left (`carry_after.rs` `After::read_storage`).
-    pub everything: bool,
+    /// The stores it changed, number sequences and isolated storage apart (`al_vm::StorageKinds`): a later codeunit whose
+    /// run makes a call of one of these kinds counts as reading what it left (`carry_after.rs` `After::read_storage`).
+    pub storage: al_vm::StorageSet,
+    /// The part of `storage` that `storage_why` covers: what a later run refuses to read. What `storage` holds besides is
+    /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
+    /// `After::refusal`).
+    pub unpinned: al_vm::StorageSet,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
     pub storage_by_reach: bool,
-    /// Why what it left there is not followed (set with `everything`): such a later codeunit is not run.
+    /// Why what it left there is not followed (set with `storage`): such a later codeunit is not run.
     pub storage_why: Option<String>,
     /// A test of it ran after a refused step (ADR-083): what it left is not BC's. A later codeunit that reads `tables`
     /// runs, its tests flagged `ran-after-refused-step` with this step (`carry_after.rs` `After::mark`).
@@ -2112,6 +2250,13 @@ pub(crate) struct Carried {
     /// What its `OnRun` left is exactly the state the codeunit started from (`Session::holds_what_it_started_from`, and
     /// the same workspace installs): a session started from `baseline` starts as one started from that state.
     pub as_started: bool,
+    /// Every writer on the TestRunnerHub that the carry holds ran under RequiredTestIsolation = Disabled
+    /// (`carry_after.rs` `writer_disabled`; set by `chain_walk.rs`).
+    pub hub_disabled: bool,
+    /// The sequences (company, name) a codeunit of the carry inserted and that are followed by name: `storage` holds them
+    /// and `unpinned` does not (`numbers_taken.rs` `disabled_unpinned`). A later link that is not a known run and can take
+    /// a number of one makes it unpinned again (`carry_after.rs` `follow`). Empty: no rule reads it.
+    pub followed: BTreeSet<(String, String)>,
 }
 
 impl Carried {
@@ -2124,11 +2269,14 @@ impl Carried {
             unfinished: None,
             unknown: BTreeSet::new(),
             unbounded: false,
-            everything: false,
+            storage: Default::default(),
+            unpinned: Default::default(),
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,
             as_started: false,
+            hub_disabled: false,
+            followed: BTreeSet::new(),
         }
     }
 }
@@ -2443,10 +2591,7 @@ fn ended_of(outcome: &Outcome, began: bool) -> Option<Ended> {
 
 /// The AL error a call ended with, if any.
 fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
-    match ran {
-        Err(Signal::Error(e)) => Some(e),
-        _ => None,
-    }
+    ran.as_ref().err().and_then(Signal::raised)
 }
 
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
@@ -2500,6 +2645,10 @@ fn start_isolation(
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)
         .then(|| crate::isolation::CodeunitSequences::begin(session, measured_runner));
+    // What an asserterror leaves of a Delete there reads them (al-vm `sequence_start/tx_changes.rs` `disabled_step_fate`).
+    if isolation == TestIsolation::Disabled {
+        session.note_tx_ends(false);
+    }
     session.begin_codeunit_row_locks(isolation == TestIsolation::Codeunit && !execute, onrun_from);
     (checkpoint, sequences)
 }
@@ -2515,10 +2664,11 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
     }
 }
 
-/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
-/// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
-/// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
+/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`, which no lowering fills
+/// today: what a table rests on is `ir::Program::assumed_objects`, marked per use), when the codeunit's OnRun shape is
+/// assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login and Company Triggers step that opened the
+/// company for this session before its first test (orchestrator decision 2026-11-15, al-runner issue 8060: every test of
+/// the session runs on what that step left).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
@@ -2580,20 +2730,30 @@ mod tests {
         assert_eq!(w.finish(), None, "a thread that waited was stopped");
         assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
 
-        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let w = Watchdog::start(flag.clone(), limit);
-        let started = std::time::Instant::now();
-        let mut x = 0u64;
-        while !flag.load(std::sync::atomic::Ordering::Relaxed) && started.elapsed() < std::time::Duration::from_secs(10)
-        {
-            x = x.wrapping_add(std::hint::black_box(1));
+        // A loaded machine can give the thread less CPU time than the limit before the wall backstop comes: then the
+        // wall clock is right, and the thread computes again.
+        let clock = crate::cpuclock::ThreadClock::current().expect("the thread has a CPU clock");
+        for _ in 0..5 {
+            let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            // Read before the start, so this is not less than what the watchdog counts.
+            let before = clock.read().expect("the CPU clock reads");
+            let w = Watchdog::start(flag.clone(), limit);
+            let started = std::time::Instant::now();
+            let mut x = 0u64;
+            while !flag.load(std::sync::atomic::Ordering::Relaxed)
+                && started.elapsed() < std::time::Duration::from_secs(10)
+            {
+                x = x.wrapping_add(std::hint::black_box(1));
+            }
+            assert!(x > 0);
+            let used = clock.read().expect("the CPU clock reads").saturating_sub(before);
+            match w.finish() {
+                Some(Stopped::Cpu) if used >= limit => return,
+                Some(Stopped::Wall) if used < limit => {}
+                stopped => panic!("a thread that computed for {used:?} of CPU time was stopped by {stopped:?}"),
+            }
         }
-        assert!(x > 0);
-        assert_eq!(
-            w.finish(),
-            Some(Stopped::Cpu),
-            "a thread that computed was not stopped by its CPU time"
-        );
+        panic!("a thread that computed never got {limit:?} of CPU time before the wall backstop");
     }
 
     /// The wall backstop stops a test that waits for `WALL_BACKSTOP` times the limit, on the wall clock (al-runner issue 8168:

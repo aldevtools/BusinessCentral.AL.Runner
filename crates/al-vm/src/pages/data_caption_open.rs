@@ -34,12 +34,15 @@ const OPENED_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: false,
     walk: false,
+    set_filter: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The page of a measured cell (`corpus:"DCW Tests"`).
@@ -155,7 +158,7 @@ impl Session {
             return Err("the handed record's fields hold values (the probe handed a fresh record)");
         }
         Ok(HandedRecord {
-            filters: r.filters.clone(),
+            filters: r.filters.to_vec(),
             writes: self.store.change_counter(),
             one_code_value,
         })
@@ -421,7 +424,9 @@ impl Session {
         match s.open_editable {
             OpenEditable::Unset => Ok(true),
             OpenEditable::InOpenPage(on) => Ok(on),
-            OpenEditable::Other => Err("CurrPage.Editable was assigned in OnInit or more than once"),
+            OpenEditable::Assigned { .. } | OpenEditable::Other => {
+                Err("CurrPage.Editable was assigned in OnInit or more than once")
+            }
         }
     }
 

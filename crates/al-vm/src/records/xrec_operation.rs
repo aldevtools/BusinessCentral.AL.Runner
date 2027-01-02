@@ -110,6 +110,10 @@ pub(crate) struct XrecOperation {
     rename_slots: Vec<RenameSlot>,
     /// A `DeleteAll(true)` row got a served xRec (clause (1) serves no GetTable from then on in the session).
     delete_all_row_xrec: bool,
+    /// Each Rename that succeeded (`pages/header_refill.rs`).
+    pub(crate) renames: u64,
+    /// The `Modify` calls that reached their write, `ModifyAll`'s rows included.
+    pub(crate) modifies: u64,
 }
 
 impl XrecOperation {
@@ -117,6 +121,13 @@ impl XrecOperation {
     /// nor 1876 measures a Variant that keeps it, so clause (1) keeps main's refusal for the rest of the session.
     pub(crate) fn note_delete_all_row_xrec(&mut self) {
         self.delete_all_row_xrec = true;
+    }
+}
+
+impl XrecOperation {
+    /// The `Modify` and `Rename` calls so far.
+    pub(crate) fn changes(&self) -> u64 {
+        self.modifies + self.renames
     }
 }
 
@@ -140,10 +151,23 @@ impl Session {
         Some(copy)
     }
 
+    /// A `Rename` that failed on its row (`exists` or `not found`) leaves `rec` with the `old` values and the write mark from
+    /// before the call (`mark`, `LoadState::write_mark`, assumption `load-fields-written`), and parts a temporary record from its
+    /// row (`temp_blob_share.rs`).
+    pub(crate) fn rename_taken_back(&self, rec: &Rec, old: Vec<Value>, mark: al_builtins::load_write_mark::WriteMark) {
+        let mut rec = rec.borrow_mut();
+        rec.fields = old.into();
+        rec.load.write_mark = mark;
+        self.cut_temp_blobs(&mut rec);
+    }
+
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
     /// variable's slot (clause (2)) when AL code called the Rename (`from_al`) on a table outside Microsoft's apps; else the
-    /// variable keeps no slot. Answers what the arm returns.
+    /// variable keeps no slot. A Rename nested in another operation of the variable gives that one the xRec (`rename_into_outer`).
+    /// Answers what the arm returns.
     pub(crate) fn renamed(&mut self, rec: &Rec, xrec: &Rec, table: usize, from_al: bool) -> Result<Value, Signal> {
+        self.rename_into_outer(rec, xrec);
+        self.xrec_operation.renames += 1;
         let slots = &mut self.xrec_operation.rename_slots;
         slots.retain(|s| s.rec.strong_count() > 0 && !s.of(rec));
         if from_al && !self.of_microsoft_app(self.engine.program.objects[table].app) {

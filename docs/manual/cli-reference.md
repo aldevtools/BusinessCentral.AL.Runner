@@ -28,7 +28,7 @@ or an `.app` that carries its source.
 |---|---|
 | `--dep PATH` | A package file (`.app`, `*.Source.zip`), an app folder or a folder of packages. Repeatable. |
 | `--package-cache DIR` | A folder of `.app` files. Repeatable. |
-| `--bc-version V` | A Business Central major, major.minor, or an exact build (four numbers). An exact build also fills Microsoft's `$(app_...)` variables in source archives outside a folder named for their build. |
+| `--bc-version V` | A Business Central major, major.minor, or an exact build (four numbers). An exact build also fills Microsoft's `$(app_...)` variables in source archives outside a folder named for their build. The build also names the DotNet service tier, [also with every package on disk](what-works.md#dotnet). |
 | `--no-download` | Never fetch from the artifact feed (apps, `System.app`, demo data, and the service tier's `Microsoft.Dynamics.Nav.Server.runtimeconfig.json` a DotNet call needs: without it in the cache, the run says so at its start, naming the build and the file, and DotNet calls are refused until a run without `--no-download` has cached it; such a run fetches it at its first DotNet call). A dependency app that is then not found (not in `--dep`, `.alpackages` or the cache) stops the run with exit 2; the message names its id, name and declared version. |
 | `--allow-missing-dependencies` | With `--no-download`: skip a dependency that cannot be found with a warning on stderr, as before. The run may then differ from one that has the app. `--output-json` and the `serve` summary list it in `skippedDependencies`. |
 | `--cache-dir DIR` | Where downloads and the compile cache live. Else `$ALRUNNER_CACHE`, else `$XDG_CACHE_HOME/al-runtime`, else `~/.cache/al-runtime` (on Windows `%USERPROFILE%\.cache\al-runtime`). |
@@ -177,6 +177,7 @@ See [Editor and tool integration](editor-tools.md) for the formats.
 | `--profile PATH` | Write AL CPU profiles (`.alcpuprofile`) that the AL extension in VS Code opens. A folder gets one file per test codeunit, named `<id>-<name>.alcpuprofile`, plus `summary.txt`. A PATH that ends in `.alcpuprofile` gets one merged file for the whole run. With the profiler off, a run pays one branch per statement and call. |
 | `--profile-mode MODE` | `instrumentation` (default): exact times, call counts and statement times. `sampling`: a sample of every thread at each interval; the file can also be loaded on BC's Performance Profiler page. Needs `--profile`. |
 | `--profile-interval US` | Microseconds between samples in sampling mode. Default 1000, at least 50. Needs `--profile`. |
+| `--profile-filter-values` | Put the filter values into `alRunner.recordOperations` of the profile files; see [Profiling AL code](profiling.md#record-operations-as-data-alrunnerrecordoperations). Needs `--profile`. |
 
 `AL_PROFILE=FILE` still works for this release and is deprecated. See [Profiling AL code](profiling.md#the-old-al_profile-variable).
 
@@ -222,7 +223,9 @@ and `al-runner impact-index`. See [Impact analysis](impact.md).
 `--dotnet-sidecar PATH`, `--dotnet-assembly-dir DIR`, `--dotnet-allow-roll-forward`,
 `--dotnet-timeout-secs N` and `--require-dotnet` control the optional .NET helper.
 `--dotnet-assembly-dir` folders are searched before the BC service-tier DLLs that AL Runner
-finds or downloads for the build in use.
+finds or downloads for the build in use. The .NET version the helper runs on follows that
+build's service tier, also with `--dotnet-assembly-dir`; for a build whose runtime
+configuration cannot be read, it is the one of the nearest known build.
 See [What works](what-works.md#dotnet).
 
 ## Test-microsoft

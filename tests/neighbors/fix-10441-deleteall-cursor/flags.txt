@@ -1,3 +1,0 @@
-# Two companies, so the ChangeCompany neighbors can run DeleteAll in another company.
---companies
-CRONUS International Ltd.,NDC Other

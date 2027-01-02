@@ -62,14 +62,14 @@ impl Session {
             );
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let has_rows = matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
             Value::Boolean(true)
         );
         let mut pk = self.row_key(&rec)?;
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let on_row = has_rows && matches!(self.record_op(RecordOp::Get, &probe, &mut pk)?, Value::Boolean(true));
         if (tree_ws || flat_ws) && !on_row {
@@ -80,11 +80,9 @@ impl Session {
         if !has_rows {
             let fields = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = fields;
+            // Page.Run runs OnAfterGetCurrRecord on the blank Rec (:271 `C:0`): the landing of `blank_record.rs`, which an open for
+            // view does not run (:325).
             self.page_first_row(st)?;
-            // Page.Run runs OnAfterGetCurrRecord on the blank Rec (:271 `C:0`); TestPage.OpenView runs nothing (:325).
-            if st.borrow().caught_by_trap {
-                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-            }
             return Ok(TempListKeyOpen::Opened);
         }
         // From a buffer no row has the row it lands on is read once, then as in `ReadOnceMore` (:309 `R:3;R:1;R:3;R:3;R:3;C:3`).

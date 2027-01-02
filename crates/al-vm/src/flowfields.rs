@@ -10,13 +10,15 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::Session;
+use crate::flowfield_readers::Reader;
+use crate::platform::value_read::database_row_value_read;
+use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
     FieldFilter, FilterExpr, OtherSourceAtSign, OtherSourceAtSignMethod, calc_formula_at_sign_other_source,
     parse_filter_both_at_signs_measured,
 };
-use al_builtins::native::{AlError, Signal, text_of, unsupported};
+use al_builtins::native::{AlError, ErrorOrigin, NOT_CLASSIFIED, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -43,13 +45,26 @@ pub(crate) struct CalcFrame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asked {
     /// The AL call `Record.CalcFields` of one field on a Record variable, by codeunit code (`Session::flow_op`). Other callers of `Session::calc_fields` (SetAutoCalcFields, pages,
-    /// reports, xmlports, table relations) pass `Other`.
+    /// reports, xmlports, table relations) pass another one.
     CalcFields,
     /// A source row's condition on a FlowField of its own table.
     SourceRow,
     /// A filter on the FlowField that a row is checked against (`Session::passes_flow_field_filters`: the scan of a read,
     /// `CalcSums`, a table relation).
     RecordFilter,
+    /// `Record.CalcFields` as AL wrote it, in a form [`Asked::CalcFields`] leaves out: several fields, or page, table or other
+    /// code on the call stack.
+    CalcFieldsWider,
+    /// `Record.Get` under `SetAutoCalcFields` (`Session::asked_by_auto_calc`).
+    AutoGet,
+    /// A filter or the key compares a `-lookup` FlowField of a row (`Session::asked_by_rows`).
+    RowRead,
+    /// A measured route on a temporary record, which reads without permission (permission_temporary_flowfield.rs).
+    TemporaryHolder,
+    /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
+    TemporaryCall,
+    /// A lookup of the current key, for a walk of the rows: read without permission (`Session::lookup_walk_asked`).
+    KeyWalk,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }
@@ -68,10 +83,11 @@ struct Tally {
 
 impl Tally {
     /// Counts `row` in, for the method of `calc`.
-    fn add(&mut self, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
+    fn add(&mut self, engine: &Engine, calc: &ir::CalcFormula, row: &[Value]) -> Result<(), Signal> {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
+            database_row_value_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {
@@ -231,6 +247,20 @@ impl Session {
     /// Whether this run has the newer behaviour of `gate` (ADR-015 3.4).
     pub(crate) fn has(&self, gate: al_version::Gate) -> bool {
         al_version::gate_on(self.engine.target.as_ref(), gate)
+    }
+
+    /// Whether `FieldRef.CalcField` of a normal field has a pinned error: Integer
+    /// (corpus:"LT RfT Field Filters"/CalcField_Errors_NonFlowField) or Decimal (corpus-pr2462:"LT EXS Raise Sites"
+    /// CalcFieldsNormal_AssertError `fieldref_calcfield`).
+    pub(crate) fn field_ref_calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer)
+    }
+
+    /// Whether `CalcFields` of the field is the call corpus PR 2462 measured: a normal Decimal, Integer or Text field.
+    pub(crate) fn calc_field_of_normal_measured(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.stored && !f.flow_filter && matches!(f.ty, RtType::Decimal | RtType::Integer | RtType::Text(_))
     }
 
     /// Why a field cannot be handed to `CalcFields`, or `Ok` when it is a
@@ -415,12 +445,21 @@ impl Session {
         let (blobs, positions): (Vec<usize>, Vec<usize>) = all.iter().partition(|p| is_blob(**p));
         let positions = &positions[..];
         for &p in positions {
-            self.check_calc_field(table, p)?;
+            // The flag answers the not-classified text for a normal field (corpus PR 2462,
+            // LTExRaiseSitesExcludeFlag.al `CalcFieldsNormal_AssertError`).
+            if let Err(e) = self.check_calc_field(table, p) {
+                return Err(if self.calc_field_of_normal_measured(table, p) {
+                    al_builtins::native::flag_measured(e, ErrorOrigin::Redacted(NOT_CLASSIFIED.into()))
+                } else {
+                    e
+                });
+            }
         }
         self.load_blobs(rec, &blobs)?;
         if !blobs.is_empty() {
             self.note_blob_load_under_validate(rec);
         }
+        let asked = self.temporary_call_asked(rec, asked);
         let mut fresh = Vec::new();
         for &p in positions {
             fresh.push(self.calc_value_in(rec, p, &mut Vec::new(), asked)?);
@@ -435,244 +474,11 @@ impl Session {
         // corpus:"Probe CalcFields Truncate"/CalcFields_OnATemporaryRecord_ReadsThePersistentSourceTable).
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
+            if let Some(read) = r.flow_key_read.as_mut().filter(|k| k.field == p) {
+                read.shown = Some(v.clone());
+            }
             r.fields[p] = v;
         }
-        Ok(())
-    }
-
-    /// `Validate` on the FlowField at `pos` (corpus:"LT DI FW Write Tests"). A Count, Exist or Lookup FlowField
-    /// that is no Decimal raises FlowFieldValidation (corpus:"LT DI FW Write Tests"/DI_ValidateFlowField, corpus:"LT DI FW Write Tests"/DI_FieldRefWrite, corpus:"LT DI FW Write Tests"/DI_ExistAndLookupAssigned) after its OnValidate ran with the
-    /// new value: the error comes back as `Some` for the caller to raise then (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 CntF,
-    /// `CntF.log` is `CntF=7;`; ExF and LkF alike). A Decimal Sum FlowField inserts the difference between `value` and the
-    /// current sum into the source table, then holds `value` (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow, corpus:"LT DI FW Write Tests"/DI_ValidateFlowField), a negated sum with the sign
-    /// turned (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1). A Decimal FlowField with another formula raises the "must start with 'Sum(...'"
-    /// error. Every other shape is refused: it is not pinned.
-    pub(crate) fn validate_flowfield(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        pos: usize,
-        value: Option<&Value>,
-    ) -> Result<Option<Signal>, Signal> {
-        let engine = self.engine.clone();
-        let table = t.object as usize;
-        let schema = engine.program.objects[table].table.as_ref().expect("table");
-        let f = &schema.fields[pos];
-        let Some(calc) = f.calc.as_ref() else {
-            return unsupported(format!(
-                "Validate on the FlowField {} without a formula the runtime calculates",
-                f.name
-            ));
-        };
-        use ir::CalcMethod as M;
-        let decimal_sum = calc.method == M::Sum && f.ty == RtType::Decimal;
-        let typed_error = matches!(
-            (calc.method, &f.ty),
-            (M::Count, RtType::Integer) | (M::Exist, RtType::Boolean) | (M::Lookup, RtType::Text(_) | RtType::Code(_))
-        );
-        // A Decimal FlowField whose formula is no sum raises and keeps its value: an average, a min, a max and a lookup,
-        // negated or not (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 AvgF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 MinF and MaxF, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group4 LkDecF and NLkDecF,
-        // with a value and without). The text is pinned, the code is not, so GetLastErrorCode is refused. None of the pinned
-        // fields has an OnValidate trigger, so whether one runs first is not pinned.
-        let not_a_sum = f.ty == RtType::Decimal && matches!(calc.method, M::Average | M::Min | M::Max | M::Lookup);
-        if not_a_sum {
-            if f.name != self.field_caption(t, pos) || t.name != self.caption(t) {
-                return unsupported("the FlowField formula error of a field or table with a caption (not pinned)");
-            }
-            if self.validate_is_hooked(t, f)? {
-                return unsupported(format!(
-                    "Validate on the FlowField {}, which is no sum and has an OnValidate trigger or subscriber (whether it runs before the error is not pinned)",
-                    f.name
-                ));
-            }
-            return Err(Signal::Error(Box::new(AlError {
-                message: format!(
-                    "The Calculation formula for the {} FlowField in the {} table must start with 'Sum(...'.",
-                    f.name, t.name
-                ),
-                code: al_builtins::native::UNPINNED_ERROR.into(),
-                call_stack: String::new(),
-                ..Default::default()
-            })));
-        }
-        if !decimal_sum && !typed_error {
-            return unsupported(format!(
-                "Validate on the FlowField {} of type {} with this CalcFormula method (not pinned)",
-                f.name,
-                f.ty.describe()
-            ));
-        }
-        if typed_error {
-            // The text names the field and the table; whether by name or caption is not pinned where they differ.
-            let (field, caption) = (f.name.clone(), self.field_caption(t, pos));
-            let table_caption = self.caption(t);
-            if field != caption || t.name != table_caption {
-                return unsupported("the FlowFieldValidation error of a field or table with a caption (not pinned)");
-            }
-            return Ok(Some(crate::transactions::al_error_code(
-                &format!(
-                    "The type of the {field} FlowField in the {} table must be Decimal.",
-                    t.name
-                ),
-                "FlowFieldValidation",
-            )));
-        }
-        // The one-argument Validate takes the value the variable holds: 0 without CalcFields, the sum after it, or an assigned
-        // value (DiFwWriteTests.al:860-926, QB_ValidateOneArgFlowFieldWithOnValidate).
-        let held = rec.borrow().fields[pos].clone();
-        let new = ops::convert(value.cloned().unwrap_or(held), &f.ty)?;
-        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
-        if rec.borrow().temporary || rec.borrow().company.is_some() {
-            return refuse("a temporary record or another company");
-        }
-        if f.relation {
-            return refuse("a FlowField with a relation");
-        }
-        let src_t = self.engine.tables[calc.table].clone().expect("table");
-        if src_t.keys[0].len() != 1 || src_t.fields[src_t.keys[0][0]].ty != RtType::Integer {
-            return refuse("a source table whose key is not one Integer field");
-        }
-        let _ = new;
-        Ok(None)
-    }
-
-    /// The end of a Validate on a FlowField, after its OnValidate ran: raises `error`, the one [`Session::validate_flowfield`]
-    /// held back, with the variable holding the value from before the call again (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group2 `CntF.value` is 4 after
-    /// Validate with 7; corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate, corpus:"LT DI FW Write Tests"/QB_ValidateOneArgFlowFieldWithOnValidate#'count value' `count value` 0 for a field that was not calculated); else writes the
-    /// difference of a Decimal Sum FlowField.
-    pub(crate) fn finish_flowfield_validate(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        pos: usize,
-        error: Option<Signal>,
-        value: Option<Value>,
-        old_value: Value,
-    ) -> Result<(), Signal> {
-        if let Some(e) = error {
-            rec.borrow_mut().fields[pos] = old_value;
-            return Err(e);
-        }
-        let target = ops::convert(value.unwrap_or(old_value), &t.fields[pos].ty)?;
-        if ops::compare(&rec.borrow().fields[pos], &target).ok() != Some(Ordering::Equal) {
-            return unsupported("an OnValidate that changes the value of the Sum FlowField it validates (not pinned)");
-        }
-        self.write_sum_difference(rec, t, pos, target)
-    }
-
-    /// Whether a Validate of `f` runs code: an OnValidate trigger of the table or a table extension, or a subscriber to its
-    /// validate events.
-    fn validate_is_hooked(&mut self, t: &TableDef, f: &ir::Field) -> Result<bool, Signal> {
-        let (before, after) = self.ext_validate_order(t, f)?;
-        Ok(f.on_validate.is_some()
-            || !before.is_empty()
-            || !after.is_empty()
-            || self.listened(t, "onbeforevalidateevent", Some(&f.name))?
-            || self.listened(t, "onaftervalidateevent", Some(&f.name))?)
-    }
-
-    /// After the OnValidate of a Decimal Sum FlowField (`validate_flowfield` checked it): inserts the difference between
-    /// `target` and the current sum into the source table, with Insert(true): the source table's OnInsert runs after the
-    /// FlowField's OnValidate (corpus:"LT CF Page Leads"/EditableFlowField_SetValue, `Amount.OnValidate:50/30,Entry.OnInsert`).
-    pub(crate) fn write_sum_difference(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        pos: usize,
-        target: Value,
-    ) -> Result<(), Signal> {
-        let engine = self.engine.clone();
-        let table = t.object as usize;
-        let schema = engine.program.objects[table].table.as_ref().expect("table");
-        let f = &schema.fields[pos];
-        let calc = f.calc.as_ref().expect("checked by validate_flowfield");
-        let refuse = |why: &str| unsupported(format!("Validate on the Sum FlowField {}: {why} (not pinned)", f.name));
-        let src_t = self.engine.tables[calc.table].clone().expect("table");
-        let new = target;
-        // The values of the new row: the where-fields that name a normal field of the record take its value; one that names a
-        // FlowFilter takes the filter's value or the start of its range, and nothing when no filter is set (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow).
-        let mut sets: Vec<(usize, Value)> = Vec::new();
-        for c in &calc.conds {
-            let sty = &src_t.fields[c.field].ty;
-            let ir::CalcValue::Field(q) = &c.value else {
-                return refuse("a where-condition other than field()");
-            };
-            let pf = &schema.fields[*q];
-            if pf.flow_filter {
-                let filter = rec
-                    .borrow()
-                    .filters
-                    .iter()
-                    .filter(|x| x.field == *q)
-                    .map(|x| x.expr.clone())
-                    .collect::<Vec<_>>();
-                match filter.as_slice() {
-                    [] => {}
-                    [FilterExpr::Eq(v)] | [FilterExpr::Range(Some(v), Some(_))] => {
-                        sets.push((c.field, ops::convert(v.clone(), sty)?))
-                    }
-                    _ => return refuse("a FlowFilter that is not one value or a closed range"),
-                }
-            } else if pf.stored {
-                sets.push((c.field, ops::convert(rec.borrow().fields[*q].clone(), sty)?));
-            } else {
-                return refuse("a where-condition on a FlowField");
-            }
-        }
-        let current = {
-            self.check_calc_field(table, pos)?;
-            self.calc_value(rec, pos)?
-        };
-        let (Value::Decimal(cur), Value::Decimal(target)) = (&current, &new) else {
-            return refuse("a sum that is not a Decimal");
-        };
-        // A negated sum holds the value too: the new row takes the difference with the sign turned, so `-sum` is the value
-        // afterwards (corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1 NSumF: Validate with 5.5, CalcFields gives 5.5;
-        // al-runner issue 7422).
-        // Pinned with the sum at 0 (Validate with 5.5) and with the value 0 (Validate without a value while the FlowField is
-        // 5.5: CalcFields gives 0, corpus:"FFM Ops Tests"/FlowFieldValidate_ValueAndTrigger_Group1). A value and a sum that are both not 0 are not pinned.
-        if calc.negate && !cur.is_zero() && !target.is_zero() {
-            return refuse("a negated sum whose current value and new value are both not 0");
-        }
-        let diff = if calc.negate { *cur - *target } else { *target - *cur };
-        // No row when the value is the sum already (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `p1 same src`).
-        if !diff.is_zero() {
-            let Some(at) = calc.field else {
-                return refuse("a sum without a field");
-            };
-            let cx = self.cx_for(rec, &src_t)?;
-            let key = src_t.keys[0][0];
-            let last = self
-                .store
-                .next(
-                    &cx,
-                    &src_t,
-                    &Scan {
-                        key: 0,
-                        filters: &[],
-                        ascending: false,
-                        after: None,
-                    },
-                )
-                .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-            // The next entry number after the last row (corpus:"LT DI FW Write Tests"/DI_ValidateSumFlowFieldSourceRow `101` after `100`); an empty table is not pinned.
-            let Some(Value::Integer(last)) = last.map(|r| r[key].clone()) else {
-                return refuse("an empty source table");
-            };
-            let Value::Record(row) = self.default_value(&RtType::Record(calc.table as u32, false)) else {
-                return refuse("a source record");
-            };
-            {
-                let mut r = row.borrow_mut();
-                r.fields[key] = Value::Integer(last + 1);
-                for (p, v) in sets {
-                    r.fields[p] = v;
-                }
-                r.fields[at] = ops::convert(Value::Decimal(diff), &src_t.fields[at].ty)?;
-            }
-            self.record_op(RecordOp::Insert, &row, &mut [Value::Boolean(true)])?;
-        }
-        rec.borrow_mut().fields[pos] = new;
         Ok(())
     }
 
@@ -711,7 +517,13 @@ impl Session {
     }
 
     /// The value of FlowField `pos` of `rec` while the FlowFields on `stack` are being calculated; `asked` says who asks for it.
-    fn calc_value_in(&mut self, rec: &Rec, pos: usize, stack: &mut CalcStack, asked: Asked) -> Result<Value, Signal> {
+    pub(crate) fn calc_value_in(
+        &mut self,
+        rec: &Rec,
+        pos: usize,
+        stack: &mut CalcStack,
+        asked: Asked,
+    ) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
         if let Some(at) = stack.iter().position(|f| f.table == table && f.field == pos) {
             // A cycle through the condition FlowField of a source row (the same table or another one) has no pinned error: it
@@ -757,7 +569,10 @@ impl Session {
         self.crm_source_refused(&src_t, "a FlowField")?;
         // The source table is read even when the record holding the FlowField is temporary.
         self.note_indirect_read(src_t.object);
+        // `unseeded_read` leaves out a temporary holder, whose FlowField reads the stored rows all the same.
+        self.note_early_stored_access(src_t.object);
         self.unseeded_read(&src_t, rec.borrow().temporary, "a FlowField")?;
+        self.group1_table_read(src_t.object)?;
         // A CalcFields of the source table's own record raised a deferred Insert error before this (`record_op_inner`).
         self.refuse_read_while_deferred(calc.table, "a FlowField read")?;
         self.note_indirect_read_of_queue(calc.table, rec.borrow().company.as_deref(), true, "a FlowField read")?;
@@ -781,7 +596,7 @@ impl Session {
             self.tally_source_rows(rec, &cx, &src_t, &stored, &flow, calc, stack)
         };
         self.show_queued_to_test_session(hidden);
-        self.aggregate(f, calc, tally?, !flow.is_empty())
+        self.aggregate(f, calc, tally?, !flow.is_empty(), self.reader_of(stack))
     }
 
     /// The rows of the source table that pass `filters`, read from the store: a count and an exist ask the store, a lookup reads
@@ -810,6 +625,7 @@ impl Session {
                 .map_err(store_err)
         };
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         match calc.method {
             M::Count => tally.n = self.store.count(cx, src_t, filters).map_err(store_err)? as i64,
             M::Exist => tally.n = i64::from(first(self, true)?.is_some()),
@@ -820,15 +636,17 @@ impl Session {
             // (corpus:"Test Date Virtual Table FF"/FlowField_ExistOverDate_AnswersPerPeriodTypeNotPerDay, corpus:"Test Date Virtual Table FF"/FlowField_CountOverInteger_RangeOpenAtTheHighEnd_StopsAtThePlatformClamp).
             M::Lookup => {
                 if let Some(row) = first(self, true)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
             M::Min | M::Max if key_ordered_by(src_t, filters, calc.field.expect("field")) => {
                 if let Some(row) = first(self, calc.method != M::Max)? {
-                    tally.add(calc, &row)?;
+                    tally.add(&engine, calc, &row)?;
                 }
             }
-            M::Sum | M::Average | M::Min | M::Max => self.each_row(cx, src_t, filters, |row| tally.add(calc, row))?,
+            M::Sum | M::Average | M::Min | M::Max => {
+                self.each_row(cx, src_t, filters, |row| tally.add(&engine, calc, row))?
+            }
         }
         Ok(tally)
     }
@@ -862,6 +680,7 @@ impl Session {
             Ok(())
         })?;
         let mut tally = Tally::default();
+        let engine = self.engine.clone();
         for row in rows {
             let Value::Record(probe) = self.default_value(&RtType::Record(calc.table as u32, false)) else {
                 return unsupported("a source record of a FlowField");
@@ -881,7 +700,7 @@ impl Session {
                 }
             }
             if pass {
-                tally.add(calc, &row)?;
+                tally.add(&engine, calc, &row)?;
                 if matches!(calc.method, M::Exist | M::Lookup) {
                     break;
                 }
@@ -899,6 +718,7 @@ impl Session {
         calc: &ir::CalcFormula,
         tally: Tally,
         over_conditions: bool,
+        reader: Reader,
     ) -> Result<Value, Signal> {
         use ir::CalcMethod as M;
         let value = match calc.method {
@@ -926,14 +746,6 @@ impl Session {
                 return to_number(d, &f.ty, calc.method == M::Average);
             }
             M::Min | M::Max | M::Lookup => {
-                // A sign on a lookup of a RecordId gives the stored RecordId unchanged (record/flowfields/
-                // corpus:table:"REC Signed RecordId Row", corpus:"REC Signed RecordId Tests"/CalcFormula_SignedRecordIdLookup_ReturnsStoredTarget, corpus pull request
-                // 1199, al-runner issue 7266). A sign on min or max, or on a lookup of any other type, is not pinned.
-                let signed_record_id = calc.method == M::Lookup
-                    && matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::RecordId));
-                if calc.negate && !signed_record_id {
-                    return unsupported("a sign on min, max or lookup");
-                }
                 let at = calc.field.expect("field");
                 let src_ty = self.engine.program.objects[calc.table]
                     .table
@@ -956,9 +768,14 @@ impl Session {
                 }
                 // Nothing matched: the type default (corpus:"CFM Tests"/Record_CalcFields_Average_FlowFieldTypeDiffersFromSource_Throws). A Time held past
                 // the day reads 00:00:00 (`sqltime::read_back`).
-                match tally.best {
+                let value = match tally.best {
                     Some(v) => crate::sqltime::read_back_value(v),
                     None => self.default_value(&f.ty),
+                };
+                if calc.negate {
+                    self.signed_value(f, calc.method, value, reader)?
+                } else {
+                    value
                 }
             }
         };
@@ -1013,7 +830,7 @@ impl Session {
     }
 
     /// The source-table filters of a formula's where-conditions for `rec`.
-    fn calc_filters(
+    pub(crate) fn calc_filters(
         &mut self,
         rec: &Rec,
         calc: &ir::CalcFormula,
@@ -1043,6 +860,7 @@ impl Session {
                 .find(|x| x.field == q)
                 .map(|x| x.expr.clone())
         };
+        let reader = self.reader_of(stack);
         // (source field, filter, replaces other conditions on that field)
         let mut parts: Vec<(usize, FilterExpr, bool)> = Vec::new();
         for c in &calc.conds {
@@ -1050,6 +868,10 @@ impl Session {
             match &c.value {
                 ir::CalcValue::Const(k) => {
                     parts.push((c.field, FilterExpr::Eq(ops::convert(crate::constant(k), sty)?), false));
+                }
+                ir::CalcValue::QuotedFilter(text) => {
+                    let def = engine.tables[calc.table].clone().expect("table");
+                    parts.push((c.field, self.quoted_calc_filter(&def, c.field, text)?, false));
                 }
                 ir::CalcValue::Filter(text) => {
                     // A new type or method is measured only through direct Record.CalcFields on a stored host
@@ -1124,40 +946,15 @@ impl Session {
                     if !own[*q].flow_filter {
                         return unsupported("upperlimit() of a field that is not a flow filter");
                     }
-                    // corpus:"CFF Tests"/Record_CalcFields_FieldUpperLimit_AppliesOnlyTheUpperBoundOfTheFlowFilter: only the
-                    // upper bound of the caller's range; none set means none.
-                    match flow(*q) {
-                        None => {}
-                        Some(FilterExpr::Range(_, Some(hi))) => {
-                            parts.push((c.field, FilterExpr::Range(None, Some(hi)), false));
-                        }
-                        // A filter of one value is its own upper limit, and so is `<=` a value (corpus:"LT UL Upper Limit":
-                        // UpperLimit_OneValue `setfilter_format_d`, `setfilter_le_d`).
-                        Some(FilterExpr::Eq(hi) | FilterExpr::Le(hi)) => {
-                            parts.push((c.field, FilterExpr::Range(None, Some(hi)), false));
-                        }
-                        // An open end, `<`, `>`, `<>` and several values are more than one range (corpus:"LT UL Upper Limit":
-                        // UpperLimit_OneValue `setfilter_lt_d`, UpperLimit_OpenAndEmpty). The code is DB:NotIntervalFilter
-                        // (corpus:"LT AD UL Error Code"/UpperLimit_MoreThanOneRange_ErrorCode, corpus:"LT AD UL Error Code"/UpperLimit_ErrorCode_ThenClear).
-                        Some(
-                            e @ (FilterExpr::Range(Some(_), None)
-                            | FilterExpr::Lt(_)
-                            | FilterExpr::Gt(_)
-                            | FilterExpr::Ne(_)
-                            | FilterExpr::Or(_)),
-                        ) => {
-                            let text = self.filter_text(&e)?;
-                            let t = self.table(rec)?;
-                            return Err(crate::transactions::al_error_code(
-                                &format!(
-                                    "The filter expression \"{text}\" applied to the field {} in the {} table results in more than one range.",
-                                    self.field_caption(&t, *q),
-                                    self.caption(&t)
-                                ),
-                                "DB:NotIntervalFilter",
-                            ));
-                        }
-                        Some(_) => return unsupported("upperlimit() of a filter that is not a range"),
+                    // The upper bound of the caller's filter; none set means none (`flowfield_readers`).
+                    if let Some(e) = flow(*q) {
+                        let e = self.upper_limit(rec, (calc.table, c.field), *q, e, reader)?;
+                        parts.push((c.field, e, false));
+                    }
+                }
+                ir::CalcValue::UpperLimitOfFilter(q) => {
+                    if let Some(e) = self.upper_limit_of_filter(rec, (calc.table, c.field), *q, flow(*q), reader)? {
+                        parts.push((c.field, e, false));
                     }
                 }
                 ir::CalcValue::FieldFilter(q) if own[*q].flow_filter => {
@@ -1169,7 +966,16 @@ impl Session {
                     // Code FlowFilter (al-runner issue 7433; corpus:"REC FfDate Tests"/DateFlowFilter_NotSet_AndOneDate, corpus:"REC FfDate Tests"/DateFlowFilter_Ranges,
                     // corpus:"REC FfDate Tests"/DateFlowFilter_ListsNotEqualAndBlank, corpus:"REC FfDate Tests"/DateFlowFilter_WithCodeFlowFilter). Other forms (`>=`, `<=`, `&`, ...) are not pinned. Another type is not pinned.
                     let pf = &own[*q];
-                    match (&pf.ty, flow(*q)) {
+                    let set = flow(*q);
+                    let alone = calc.conds.iter().filter(|o| o.field == c.field).count() == 1;
+                    if let Some(e) = &set
+                        && alone
+                        && let Some(e) = self.dates_over_integer(rec, (calc.table, c.field), *q, e, reader)
+                    {
+                        parts.push((c.field, e, false));
+                        continue;
+                    }
+                    match (&pf.ty, set) {
                         (_, None) => {}
                         (RtType::Date, Some(e)) if !date_flow_filter_pinned(&e) => {
                             return unsupported(
@@ -1191,7 +997,7 @@ impl Session {
                             }
                             // Whether it takes over from another condition on the same source field, as a normal field's
                             // filter text does, is not pinned.
-                            if calc.conds.iter().filter(|o| o.field == c.field).count() > 1 {
+                            if !alone {
                                 return unsupported(
                                     "field(filter()) of a FlowFilter beside another condition on the same field (not pinned)",
                                 );
@@ -1247,7 +1053,7 @@ impl Session {
             .into_iter()
             .filter(|(field, _, is_override)| *is_override || !overridden.contains(field))
             .map(|(field, expr, _)| FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr,
@@ -1326,14 +1132,17 @@ impl Session {
         let (filters, flow_field_filters) = self.split_filters(rec)?;
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
+        // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
+        let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
+                stored.read(&t, row, p);
                 *s += number(&row[p]).ok_or_else(|| non_number(&row[p]))?;
             }
             Ok(())
         };
-        if flow_field_filters.is_empty() {
+        if flow_field_filters.is_empty() && !rec.borrow().marked_only {
             self.each_row_of(Some(rec), &cx, &t, &filters, &mut add)?;
         } else {
             // The sum is over the rows whose FlowField value passes the filter (corpus:"LT CSFF CalcSums":
@@ -1344,7 +1153,13 @@ impl Session {
                 Ok(())
             })?;
             for row in rows {
-                if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
+                // MarkedOnly narrows the sum as it narrows Count and FindSet
+                // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
+                if !self.mark_passes(rec, &t, &row)? {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
+                    continue;
+                }
+                if flow_field_filters.is_empty() || self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                     add(&row)?;
                 }
             }
@@ -1358,7 +1173,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            r.fields[p] = v;
+            crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }
@@ -1379,6 +1194,7 @@ impl Session {
         count_by_al: bool,
     ) -> Result<(Vec<FieldFilter>, Vec<FieldFilter>), Signal> {
         let r = rec.borrow();
+        al_builtins::xport_view::rows_read(&r);
         let fields = &self.engine.program.objects[r.table as usize]
             .table
             .as_ref()
@@ -1443,15 +1259,18 @@ impl Session {
         };
         let probe = {
             let r = rec.borrow();
-            let mut p = r.clone();
+            let mut p = r.working_copy();
             p.fields = row.to_vec().into();
             p.temporary = false;
             p.auto_calc.clear();
             Rc::new(RefCell::new(p))
         };
+        let by_filter = self.temporary_filter_asked(rec);
         for f in filters.iter() {
+            let asked = self.lookup_filter_asked(rec, f.field)?.unwrap_or(by_filter);
             self.check_calc_field(table, f.field)?;
-            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), Asked::RecordFilter)?;
+            let asked = self.asked_by_rows(rec, f.field, asked);
+            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
                 return Ok(false);
             }
@@ -1477,9 +1296,11 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::SetAutoCalcFields => {
                 let table = rec.borrow().table as usize;
@@ -1531,7 +1352,7 @@ impl Session {
         // A temporary record loads an auto-calculated Blob like a stored row (corpus:"LT TB Temporary Blob":
         // Temporary_SetAutoCalcFields_ThenFind).
         self.permission_autocalc = true;
-        let r = self.calc_fields(rec, &auto);
+        let r = self.calc_fields_asked(rec, &auto, self.asked_by_auto_calc(rec));
         self.permission_autocalc = false;
         r
     }
@@ -1585,7 +1406,7 @@ mod tests {
 
     fn eq(field: usize, v: i32) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),
@@ -1595,7 +1416,7 @@ mod tests {
 
     fn range(field: usize) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Range(Some(Value::Integer(1)), None),

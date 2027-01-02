@@ -1,7 +1,9 @@
-//! `Round` and `Power`. Only the forms a corpus test pins are computed; the rest is refused.
+//! `Round` and `Power`. Only the forms a corpus test pins, or an assumption entry measures, are computed; the rest is refused.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::ops::{digits_18, keep_18_digits};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -114,47 +116,151 @@ pub(crate) fn overflow() -> Out {
     crate::native::raise("Value was either too large or too small for a Decimal.", "AL:Overflow")
 }
 
-/// `Power(Number, Power)` with a whole exponent: `Power(2, 3)`, `(5, 0)`, `(1, 100)`, `(0, 0) = 1`,
+/// `Power(Number, Power)`: `Power(2, 3)`, `(5, 0)`, `(1, 100)`, `(0, 0) = 1`,
 /// `(2, -1) = 0.5`, `(2, 10)` (corpus:"Test System Complete"/System_Power_CalculatesPower, corpus:"Test System Complete"/System_Power_PowerOfZero, corpus:"Test System Complete"/System_Power_BaseOfOne,
 /// corpus:"Test Arithmetic Contracts"/Power_ZeroToZero_ReturnsOne, corpus:"Test Arithmetic Contracts"/Power_TwoToNegativeOne_ReturnsHalf, corpus:"Test Arithmetic Contracts"/Power_PositiveExponent_Correct, corpus:"Probe Date Round Format"/Power_NonWholeAndNegativeExponents:
-/// `(-8, 3) = -512`). Any other exponent is computed in floating point and read back as a Decimal
-/// of 15 significant digits, as .NET converts a double (`Power(2, 0.5)` is `1.4142135623731`, same
-/// test); a result that is not a finite number is refused, as is zero to a negative power.
+/// `(-8, 3) = -512`). A whole exponent from 0 to [`LAST_WHOLE_EXPONENT`] multiplies ([`whole_power`]). Any other exponent
+/// is computed in floating point and read back as a Decimal of 15 significant digits, as .NET converts a double
+/// (`Power(2, 0.5)` is `1.4142135623731`, same test); a result that is not a finite number overflows, as does zero to a
+/// negative power.
 fn power(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
+    use rust_decimal::prelude::ToPrimitive;
     let (Some(base), Some(exp)) = (dec(&a[0]), dec(&a[1])) else {
         return unsupported(format!("Power of {} and {}", a[0].describe(), a[1].describe()));
     };
+    // An exponent of more than 18 digits is kept to 18 before it counts as whole: 100.00000000000000000001 is 100, and
+    // 2147483646.9999999999 is 2147483647 (LongExponentLiterals and ExponentEdges of the assumption's probe).
+    let kept = keep_18_digits(exp);
+    if let Some(n) = kept
+        .to_u32()
+        .filter(|n| *n <= LAST_WHOLE_EXPONENT && Decimal::from(*n) == kept)
+    {
+        return whole_power(base, n, kept != exp);
+    }
     // A fraction, a huge or a negative exponent goes through a double, 15 significant digits: `Power(3, -1)` is
     // 0.333333333333333 (corpus:"LT P163 Decimal Digits"/P163_Decimal_PowerAndRound), `Power(10, -10)` 0.0000000001
-    // (corpus:"LT PnB Format Round Power"/Power_ExactAndFractional).
-    if exp.fract() != Decimal::ZERO || exp.abs() > Decimal::from(10_000) || exp.is_sign_negative() {
-        use rust_decimal::prelude::ToPrimitive;
-        let (Some(b), Some(e)) = (base.to_f64(), exp.to_f64()) else {
-            return overflow();
-        };
-        let r = b.powf(e);
-        if !r.is_finite() {
-            return overflow();
+    // (corpus:"LT PnB Format Round Power"/Power_ExactAndFractional). Here the arguments are not cut to 18 digits first.
+    let (Some(b), Some(e)) = (base.to_f64(), exp.to_f64()) else {
+        return overflow();
+    };
+    let r = b.powf(e);
+    if !r.is_finite() {
+        return overflow();
+    }
+    match Decimal::from_f64_retain(r).and_then(|d| d.round_sf_with_strategy(15, RoundingStrategy::MidpointNearestEven))
+    {
+        Some(d) => Ok(Value::Decimal(d.normalize())),
+        None => overflow(),
+    }
+}
+
+/// The last exponent BC multiplies out; from 2147483647 on it answers a double (Huge_1 of corpus pull request 2028).
+const LAST_WHOLE_EXPONENT: u32 = 2_147_483_646;
+
+/// The last exponent of the loop this rule replaced. Past it that loop gave a double, so every answer runs through the
+/// assumption. The pinned corpus itself goes up to 1000 (`Power(1, 1000)`, `Power(10, 1000)`).
+const LAST_LOOP_EXPONENT: u32 = 10_000;
+
+/// `base` to the whole power `n`: square and multiply, the lowest bit of `n` first, no square after the last bit. The base
+/// is kept to 18 digits first, and every product as [`Products::times`] keeps it. `cut` says that the exponent was cut.
+///
+/// The order and the rounding are measured by corpus pull request 2028 and the probe of the assumption
+/// `power-whole-exponent-products`. Clean without it are the answers one rounding of the exact power to 18 digits gives, as
+/// `Power(2, 62)` into a BigInteger, 4611686018427387900 (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision,
+/// corpus:"LT CQ Odd Leads"/Item40_PowerPrecision), and `Power(1.1, 30)` (corpus:"LT PnB Format Round Power"/Power_ExactAndFractional),
+/// and the overflow of a power far past the range (corpus:"PA Scalar Contracts"/Round_PrecisionAndPower, `power_2_100`).
+fn whole_power(base: Decimal, n: u32, cut: bool) -> Out {
+    let mut square = keep_18_digits(base).normalize();
+    let beyond = cut || n > LAST_LOOP_EXPONENT;
+    let base_cut = square != base;
+    let mut products = Products {
+        assumed: beyond || (n != 0 && past_18(square)),
+        cut: base_cut,
+    };
+    let mut result = None;
+    let mut bits = n;
+    while bits != 0 {
+        if bits & 1 == 1 {
+            // The first factor is the result as it is: no product with 1, which would count as a use of a cut factor.
+            result = match result {
+                None => Some(square),
+                Some(r) => match products.times(r, square) {
+                    None => return power_overflow(base, n, beyond || base_cut, &products),
+                    product => product,
+                },
+            };
         }
-        let Some(d) = Decimal::from_f64_retain(r)
-            .and_then(|d| d.round_sf_with_strategy(15, RoundingStrategy::MidpointNearestEven))
-        else {
-            return overflow();
-        };
-        return Ok(Value::Decimal(d.normalize()));
+        bits >>= 1;
+        if bits != 0 {
+            square = match products.times(square, square) {
+                None => return power_overflow(base, n, beyond || base_cut, &products),
+                Some(s) => s,
+            };
+        }
     }
+    if products.assumed {
+        assume(Assumption::PowerWholeExponentProducts);
+    }
+    Ok(Value::Decimal(result.unwrap_or(Decimal::ONE)))
+}
+
+/// The overflow of `base` to the whole power `n`. After a rounded factor it runs through the assumption, unless the true
+/// power is past twice the largest Decimal: then no rounding decides it. `beyond`: an argument was cut to 18 digits, or `n` is
+/// past [`LAST_LOOP_EXPONENT`]; then the answer is marked in any case.
+fn power_overflow(base: Decimal, n: u32, beyond: bool, products: &Products) -> Out {
     use rust_decimal::prelude::ToPrimitive;
-    let n = exp.trunc().to_i64().unwrap_or(i64::MAX);
-    let mut result = Decimal::ONE;
-    for _ in 0..n.unsigned_abs() {
-        result = match result.checked_mul(base) {
-            Some(r) => r,
-            None => return overflow(),
-        };
+    let ln = |d: Decimal| d.abs().to_f64().map_or(0.0, f64::ln);
+    let far = f64::from(n) * ln(base) > ln(Decimal::MAX) + std::f64::consts::LN_2;
+    if beyond || (products.assumed && !far) {
+        assume(Assumption::PowerWholeExponentProducts);
     }
-    // A result keeps 18 significant digits: `Power(2, 62)` into a BigInteger is 4611686018427387900
-    // (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision, corpus:"LT CQ Odd Leads"/Item40_PowerPrecision).
-    Ok(Value::Decimal(crate::ops::keep_18_digits(result.normalize())))
+    overflow()
+}
+
+/// The products of one [`whole_power`], and what is known of them.
+struct Products {
+    /// Whether the answer rests on a rounding, or on a number of decimals, that no pinned test shows.
+    assumed: bool,
+    /// Whether the last product was rounded.
+    cut: bool,
+}
+
+impl Products {
+    /// `a * b` as a .NET Decimal (at most 28 decimals, rounded), then kept to 18 significant digits, half away from zero;
+    /// `None` past the Decimal range. There is no limit of 18 decimals.
+    fn times(&mut self, a: Decimal, b: Decimal) -> Option<Decimal> {
+        // Every earlier product is a factor of this one or of a later one.
+        self.assumed |= self.cut;
+        let product = a.checked_mul(b)?;
+        let kept = keep_18_digits(product).normalize();
+        let exact = product.scale() == a.scale() + b.scale() || a.is_zero() || b.is_zero();
+        self.cut = !exact || kept != product;
+        // Marked: two roundings that differ from one; more than 18 decimals; and more than 18 digits, which `keep_18_digits`
+        // leaves where its round-up passes the largest Decimal. No cell measures that last one for `Power`; the owner of the
+        // limit is `ops/decimal_overflow.rs` (assumption `decimal-limit-rounds-down`).
+        self.assumed |= !(exact || is_rounded_once(a, b, kept)) || past_18(kept);
+        Some(kept)
+    }
+}
+
+/// Whether `d`, normalized, has more than 18 decimals or more than 18 significant digits.
+fn past_18(d: Decimal) -> bool {
+    d.scale() > 18 || !digits_18(d)
+}
+
+/// Whether `kept` is the exact product `a * b` rounded once to 18 significant digits, half away from zero.
+fn is_rounded_once(a: Decimal, b: Decimal, kept: Decimal) -> bool {
+    let digits = |d: Decimal| d.mantissa().unsigned_abs();
+    let Some(product) = digits(a).checked_mul(digits(b)) else {
+        return false;
+    };
+    let unit = 10u128.pow(product.checked_ilog10().map_or(0, |last| last.saturating_sub(17)));
+    let rounded = (product + unit / 2) / unit * unit;
+    // Both at the scale of the exact product; `kept` has fewer decimals.
+    10u128
+        .checked_pow((a.scale() + b.scale()).saturating_sub(kept.scale()))
+        .and_then(|shift| digits(kept).checked_mul(shift))
+        == Some(rounded)
 }
 
 #[cfg(test)]
@@ -359,8 +465,7 @@ mod tests {
     #[test]
     fn power_exponent_limit_and_the_scale_of_a_written_exponent() {
         let p = |a: &str, b: Value| call("System.Power#1", vec![d(a), b]);
-        // Up to 10000 the product is exact; past it the result comes from a double, and one that
-        // is not a finite number is refused.
+        // The multiplication goes on past 10000 (corpus pull request 2028, NearOne_2).
         is_dec(p("1", Value::Integer(10_000)), "1");
         is_dec(p("1", Value::Integer(10_001)), "1");
         raised(
@@ -377,5 +482,86 @@ mod tests {
         let p = |a: &str, b: Value| call("System.Power#1", vec![d(a), b]);
         is_dec(p("2", d("3.0")), "8");
         is_dec(p("2", d("-2.00")), "0.25");
+    }
+
+    /// Which answers of a whole exponent run through the assumption: an answer the pinned corpus covers stays clean.
+    #[test]
+    fn power_marks_the_answers_that_rest_on_an_unpinned_rounding() {
+        use crate::assumptions::{Assumption, clear_hits, take_hits};
+        let marked = |base: Value, exp: Value| {
+            clear_hits();
+            let _ = call("System.Power#1", vec![base, exp]);
+            take_hits().contains(&Assumption::PowerWholeExponentProducts)
+        };
+        let int = Value::Integer;
+        // Exact, or cut to 18 digits by the last product alone (2^64: a last square), and an overflow of exact factors.
+        // 1.1^30 has 30 decimals, and one rounding gives the same; 2^100 and up overflow whatever a rounded square holds.
+        for (b, e) in [
+            ("2", 10),
+            ("1.50", 2),
+            ("0", 5),
+            ("5", 0),
+            ("2", 62),
+            ("2", 63),
+            ("3", 40),
+            ("7", 25),
+            ("10", 100),
+            ("1", 10_000),
+            ("2", 64),
+            ("1.1", 30),
+            ("2", 100),
+            ("2", 200),
+            ("-2", 1000),
+            ("0.1", 18),
+            // One rounding of the base, as the result.
+            ("1.2345678901234567891", 1),
+            ("1.2345678901234567891", 0),
+        ] {
+            assert!(!marked(d(b), int(e)), "Power({b}, {e})");
+        }
+        // A negative or fractional exponent is not of this rule.
+        assert!(!marked(d("3"), int(-1)));
+        assert!(!marked(d("2"), d("0.5")));
+        // A rounded factor; a product past 28 decimals, also with fewer than 18 digits; a zero; more than 18 decimals; two
+        // roundings; an overflow near the limit; the exponent.
+        for (b, e) in [
+            ("1.0001", 100),
+            ("4", 33),
+            ("0.0504", 10),
+            ("0.125", 11),
+            ("0.0001", 8),
+            ("0.1", 19),
+            ("0.0000000000000000001", 1),
+            ("1.00000047437854083", 2),
+            ("2", 96),
+            ("2", 97),
+            ("1", 10_001),
+            ("1.0001", 1_000_000),
+        ] {
+            assert!(marked(d(b), int(e)), "Power({b}, {e})");
+        }
+        // An argument of more than 18 digits.
+        assert!(marked(d("1.2345678901234567891"), int(2)));
+        assert!(marked(d("2"), d("3.0000000000000000001")));
+        assert!(marked(Value::BigInteger(1_234_567_890_123_456_789), int(2)));
+    }
+
+    /// Cells of corpus pull request 2028 and of the assumption's probe, until the pinned corpus has them.
+    #[test]
+    fn power_rounds_each_product_of_a_whole_exponent() {
+        let p = |a: &str, b: i32| call("System.Power#1", vec![d(a), Value::Integer(b)]);
+        is_dec(p("1.0001", 100), "1.01004966209287656");
+        is_dec(p("1.0000000001", 2_147_483_646), "1.2395499426000118");
+        is_dec(p("1.0000000001", 2_147_483_647), "1.23954996520806");
+        is_dec(p("2", 96), "79228162514264337500000000000");
+        // Two roundings of one product, and the cut at 28 decimals.
+        is_dec(p("1.00000047437854083", 2), "1.0000009487573067");
+        is_dec(p("0.125", 11), "0.000000000116415321826934815");
+        is_dec(p("0.5", 60), "0.000000000000000000867361738");
+        // Too small for a Decimal: zero without a sign.
+        match p("-0.5", 101) {
+            Ok(Value::Decimal(z)) => assert!(z.is_zero() && z.is_sign_positive()),
+            other => panic!("{other:?}"),
+        }
     }
 }

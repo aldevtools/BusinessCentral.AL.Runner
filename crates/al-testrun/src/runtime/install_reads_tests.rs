@@ -47,13 +47,13 @@ fn run(a: &str) -> OutcomesAndHitsByName {
     OutcomesAndHitsByName { o, h }
 }
 
-struct OutcomesAndHitsByName {
-    o: Vec<(String, Outcome)>,
-    h: Vec<(String, Vec<&'static str>)>,
+pub(super) struct OutcomesAndHitsByName {
+    pub(super) o: Vec<(String, Outcome)>,
+    pub(super) h: Vec<(String, Vec<&'static str>)>,
 }
 
 impl OutcomesAndHitsByName {
-    fn outcome(&self, name: &str) -> &Outcome {
+    pub(super) fn outcome(&self, name: &str) -> &Outcome {
         &self
             .o
             .iter()
@@ -66,7 +66,7 @@ impl OutcomesAndHitsByName {
     }
     /// Test `name` touched a table the stopped install code touches: it ran after that refused step (ADR-083 decision
     /// 2), a pass flagged `ran-after-refused-step`, a failure with the reporter line.
-    fn after_install(&self, name: &str) -> bool {
+    pub(super) fn after_install(&self, name: &str) -> bool {
         match self.outcome(name) {
             Outcome::Pass => self
                 .h
@@ -106,6 +106,23 @@ fn an_unmeasured_use_of_the_table_keeps_the_full_reach() {
         assert!(r.after_install("ReadsOpenRow"), "{var} {body}: {:?}", r.o);
         assert_eq!(r.outcome("NoTable"), &Outcome::Pass, "{var} {body}: {:?}", r.o);
     }
+}
+
+// al-runner corpus bump, codeunit 75438 "LT NCI Subs": the stopped routine reads through a RecordRef on a table number
+// known only at run time, and reads Company (corpus-pr2956:"LT TI Company Read Events"). The table only Company's
+// OnAfterInsert subscriber writes stays known apart from the assumption: its test runs marked, not after the refused step.
+#[test]
+fn a_recordref_read_on_a_run_time_table_leaves_what_a_subscriber_writes_assumed_only() {
+    let vars = "Company: Record Company; Ref: RecordRef; F: FieldRef; No: Integer;";
+    let body = "Company.FindLast(); No := 2000000006; Ref.Open(No, false, Company.Name); Ref.ChangeCompany(Company.Name); \
+        F := Ref.Field(1); F.SetFilter('<>%1', 'A'); if Ref.IsEmpty() then exit;";
+    let a = app_vars(vars, body, "").replace("OnAfterDeleteEvent", "OnAfterInsertEvent");
+    let r = run(&a);
+    assert_eq!(r.outcome("ReadsOpenRow"), &Outcome::Pass, "{:?}", r.o);
+    assert!(r.marked("ReadsOpenRow"), "{:?}", r.h);
+    assert!(!r.after_install("ReadsOpenRow"), "{:?}", r.h);
+    let written = run(&a.replace("then exit;", "then Ref.Insert();"));
+    assert!(written.after_install("ReadsOpenRow"), "{:?}", written.o);
 }
 
 // The test codeunit's OnRun counts toward no test: its read of a table only the left-out subscriber writes refuses OnRun,

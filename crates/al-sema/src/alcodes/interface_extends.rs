@@ -1,4 +1,4 @@
-//! Compile errors of interface lists and implementations (al-runner issue 9865, assumption `interface-multi-extends`).
+//! Compile errors of interface lists and implementations (al-runner issue 9865, corpus pull request 1786 (IxMultiExtends*.al)).
 //!
 //! An interface extends a list of interfaces (`interface "IBoth" extends "IFirst", "ISecond"`). alc 18 on the symbols of BC
 //! 27, 28 and 29 (runtime 16.1, 17.1, 18.0; corpus probe of the assumption, must-not-compile cases of its corpus pull
@@ -133,6 +133,8 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             Resolution::Missing
                 if !ws.names_object(file, ObjKind::Interface, parts) || names_other_kind(ws, file, parts) =>
             {
+                // One bad base among several is measured by hand only (the compiler reports it once or twice from run to run, so
+                // no must-not-compile case holds it). A compile refusal carries no flagged-pass mark.
                 push(out, ws, file, at, "AL0185", format!("Interface '{shown}' is missing"));
             }
             _ => {}

@@ -10,14 +10,13 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str =
-    include_str!("../../../../tests/neighbors/8843-coded-page-second-setvalue/src/ProbeSecondSetValue.al");
+const PROBE: &str = include_str!("../fixtures/8843-coded-page-second-setvalue/ProbeSecondSetValue.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8843-coded-page-second-setvalue/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8843-coded-page-second-setvalue/Neighbors.al");
 
 /// The neighbors of the review of this pull request (01:00Z), each in its own codeunit with BC's answer (3 runs of 3 on BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/8843-coded-page-second-setvalue/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/8843-coded-page-second-setvalue/ReviewNeighbors.al");
 
 /// The cells the effect gate takes pass, flagged: the repro of 8843, the save and the update only, another table written
 /// before the save, the row modified through another record after it, Update(true) after the save, the control with a

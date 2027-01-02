@@ -61,6 +61,7 @@ codeunit 60300 "Cycle Tests"
 
 fn manifest() -> Manifest {
     Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -81,7 +82,7 @@ fn manifest() -> Manifest {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     }
 }

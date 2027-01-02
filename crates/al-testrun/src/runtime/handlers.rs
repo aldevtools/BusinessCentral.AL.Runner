@@ -29,6 +29,29 @@ fn handler_attr(routine: &al_ir::Routine) -> Option<&str> {
         .find(|n| n.to_ascii_lowercase().ends_with("handler") && !n.eq_ignore_ascii_case("HandlerFunctions"))
 }
 
+/// Whether test codeunit `oi` names handler functions and every one it names is a `[MessageHandler]` (a name that is no
+/// routine counts as none: `resolve_handlers` refuses that test).
+pub(crate) fn only_message_handlers(lowered: &Lowered, oi: usize) -> bool {
+    let o = &lowered.program.objects[oi];
+    let mut named = o
+        .routines
+        .iter()
+        .flat_map(|r| r.attributes.iter())
+        .filter(|a| a.name.eq_ignore_ascii_case("HandlerFunctions"))
+        .map(|a| handler_names(a).map(|names| names.iter().map(|n| named_routine(o, n)).collect::<Vec<_>>()))
+        .peekable();
+    named.peek().is_some()
+        && named.all(|names| {
+            names.is_some_and(|rs| {
+                rs.iter().all(|r| {
+                    r.is_some_and(|r| {
+                        handler_attr(&o.routines[r]).is_some_and(|k| k.eq_ignore_ascii_case("MessageHandler"))
+                    })
+                })
+            })
+        })
+}
+
 /// Routine `routine` of test codeunit `oi` and the handler functions it names in `[HandlerFunctions]`, which the test
 /// runner calls while the test runs: the roots of one test's static reach. A name that is no routine, or names a routine
 /// without a handler attribute, adds nothing: `resolve_handlers` refuses that test.

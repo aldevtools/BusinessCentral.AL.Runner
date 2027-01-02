@@ -1,3 +1,4 @@
+use super::super::platform_close::Evidence;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -30,6 +31,9 @@ impl Session {
                 return Err(self.api_open_new_denied(st)?);
             }
         }
+        if let Some(e) = self.report_preview_open_error(st, mode) {
+            return Err(e);
+        }
         // A reopened variable shows a fresh page.
         st.borrow_mut().instance = None;
         st.borrow_mut().inited = false;
@@ -45,12 +49,59 @@ impl Session {
         self.engine.program.objects[object].rec_slot.is_some()
     }
 
+    /// Whether `Page.Run` / `Page.RunModal` hands a record to the page `st` that has no SourceTable and the corpus probe
+    /// measured it: BC fails before anything opens with `The table IDs do not match.`, whatever carries the record (a
+    /// `Record`, a temporary one, a Variant that holds a Record or a RecordRef, with or without a field argument) and in
+    /// every call form (corpus tests/al-language/events/page-events/NoSourceListLookupRecord.al, the `*_TableIdMismatch`
+    /// cases from :300; corpus PR 2457, PageRunRecordFalse.al,
+    /// PageRunRecordUnset.al, PageRunRecordOther.al, PageRunRecordId0Lookup.al). Measured pages: a List, Card or Worksheet
+    /// named by its id, and a List with `Editable` unset or `false` (`no_source_list`) taken from the table's LookupPageId
+    /// (`id_zero`). Marks the assumption `NoSourceListLookupRecord` when it answers true.
+    pub(in crate::pages) fn no_source_refuses_rec(&self, st: &St, argc: usize, id_zero: bool) -> bool {
+        let object = st.borrow().object as usize;
+        let measured_page = if id_zero {
+            self.no_source_list(st).is_some()
+        } else {
+            use al_ir::PageType::{Card, List, Worksheet};
+            matches!(
+                self.engine.object_facts[object].page_type,
+                Some(List | Card | Worksheet)
+            )
+        };
+        let refused = !self.has_source(st) && matches!(argc, 2 | 3) && measured_page;
+        if refused {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NoSourceListLookupRecord);
+        }
+        refused
+    }
+
+    /// Whether main panicked handing back a static `Page.RunModal(0, Rec)` with its result used, once a TestPage handler had
+    /// answered: the page from the table's LookupPageId has no SourceTable and so no `Rec` to read. The measured pages are
+    /// refused before they open (`no_source_refuses_rec`); the rest reach here and stop as unmeasured. A run that ends
+    /// without the hand-back (a Page-typed handler, no handler, a handler error) keeps main's answer.
+    pub(in crate::pages) fn no_source_hand_back_unmeasured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let used = s.lookup && s.lookup_kind == LookupKind::StaticRunModal && !s.statement_run;
+        used && s.lookup_page_from_table && !self.has_source(st)
+    }
+
+    /// `Some(editable_is_false)` when `st` is a List without a SourceTable whose `Editable` is unset (`false` answered) or
+    /// `false` (`true` answered): the two pages the corpus probe measured. `None` for every other page.
+    pub(in crate::pages) fn no_source_list(&self, st: &St) -> Option<bool> {
+        let object = st.borrow().object as usize;
+        let list = self.engine.object_facts[object].page_type == Some(al_ir::PageType::List);
+        let editable = self.object_property(object, "Editable");
+        let editable_false = editable.as_ref().is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        (!self.has_source(st) && list && (editable.is_none() || editable_false)).then_some(editable_false)
+    }
+
     /// The page instance of `st`, created on first use (a `Page` variable has one before it runs).
     pub(crate) fn page_instance(&mut self, st: &St) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
         self.note_page(st.borrow().object as usize);
         if let Some(i) = st.borrow().instance.clone() {
             return Ok(i);
         }
+        let released = self.take_released_form(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -86,40 +137,34 @@ impl Session {
         st.borrow_mut().ext_instances = exts;
         st.borrow_mut().instance = Some(inst.clone());
         self.note_page_instance(st);
+        if released == Some(Evidence::RowAssumed) {
+            self.assume_released_row(st, false);
+        }
         self.seed_unopened_rec(st);
         Ok(inst)
     }
 
-    /// The Rec of a Page variable that never ran holds what SetRecord and SetTableView handed it: its own procedures read the
-    /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List `[2] []`) and the
-    /// filters SetTableView gave, on the blank row (corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card `[0] [Id: 2]`).
-    pub(in crate::pages) fn seed_unopened_rec(&mut self, st: &St) {
-        if !self.never_ran_page_var(st) {
-            return;
-        }
-        let (Some(inst), Some(given), view) = ({
-            let s = st.borrow();
-            (s.instance.clone(), s.set_record.clone(), s.set_view)
-        }) else {
-            return;
-        };
+    /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
+    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`). Not after a handed
+    /// record, whose filters stand whatever it wrote (`page_oninit`).
+    fn run_oninit(&mut self, st: &St) -> Result<(), Signal> {
+        let inst = self.page_instance(st)?;
         let object = st.borrow().object as usize;
-        let Some(slot) = self.engine.program.objects[object].rec_slot else {
-            return;
+        let rec_slot = self.engine.program.objects[object].rec_slot;
+        let generation = || {
+            rec_slot.and_then(|slot| match &inst.borrow().globals[slot] {
+                Value::Record(r) => Some(r.borrow().filter_generation.get()),
+                _ => None,
+            })
         };
-        let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
-            return;
-        };
-        if rec.borrow().table != given.borrow().table {
-            return;
-        }
-        let given = given.borrow();
-        let mut rec = rec.borrow_mut();
-        if view {
-            rec.filters = given.filters.clone();
-        } else {
-            rec.fields = given.fields.clone();
-        }
+        let before = generation();
+        st.borrow_mut().editable_left.in_oninit = true;
+        let r = self.page_oninit(st);
+        let mut s = st.borrow_mut();
+        s.editable_left.in_oninit = false;
+        s.init_wrote_filters = generation() != before && !matches!(r, Ok(true));
+        drop(s);
+        r.map(drop)
     }
 
     /// A call on a `Page` variable constructs the page on first use: its instance, and OnInit once
@@ -133,8 +178,14 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
-            let r = self.page_trigger(st, "oninit", vec![]);
+            if self.declares_or_ext_declares(st, "oninit") {
+                self.note_cleared_read(st);
+            }
+            let lookup_before = st.borrow().lookup;
+            let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
+            // Kept for the variable's life: OnInit runs once, before the open resets anything.
+            s.lookup_set_in_open |= s.lookup != lookup_before;
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
             }
@@ -177,6 +228,10 @@ impl Session {
             let host = child.borrow().host.as_ref().map(|(_, i)| (Rc::downgrade(to), *i));
             child.borrow_mut().host = host;
         }
+        if instance.is_some() {
+            self.note_trap_adopted(to);
+            self.move_page_held(from, to);
+        }
         let mut t = to.borrow_mut();
         t.instance = instance;
         t.ext_instances = exts;
@@ -201,9 +256,10 @@ impl Session {
         st.borrow_mut().open_changes = self.store.change_counter();
         st.borrow_mut().open_stamp = self.last_stamp;
         let handed = self.data_caption_handed(st, record.as_ref());
-        let handed_record = record.as_ref().map(|r| r.borrow().clone());
+        let handed_record = record.as_ref().map(|r| r.borrow().working_copy());
         let handler = self.open_page_as(st, mode, record, bind, false)?;
         self.note_open_end(st, handed_record);
+        self.note_open_new_line_landings(st);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
         if self.has_source(st) {
             self.relation_field_no_page_view(&self.page_rec(st))?;
@@ -256,14 +312,30 @@ impl Session {
         Ok(())
     }
 
+    /// The open of `st` ran OnOpenPage and its event: the page view mark and the filter reading take note.
+    fn note_opened(&mut self, st: &St, has_source: bool, record: Option<&Rec>) {
+        crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+        self.filter_reading_opened(st, record);
+    }
+
     /// The page's OnOpenPage trigger; `linked` when an action opened the page through RunPageLink, counted in
     /// `PagesState::run_page_link_opening` while the trigger runs.
-    fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
+    pub(crate) fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
-        let before = self.rec_key_before_open(st)?;
-        let opened = self.page_trigger(st, "onopenpage", vec![]);
+        let before = self.rec_before_open(st)?;
+        self.note_set_record_filters(st);
+        let filters_before = self.filters_before_open(st);
+        let caption_before = st.borrow().caption.clone();
+        let opened = self.on_open_page_noting_lookup(st);
+        // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
+        if caption_before.is_none() && st.borrow().caption.is_some() {
+            st.borrow_mut().caption_set.changed_by_on_open_page();
+        }
         self.pages.run_page_link_opening -= u32::from(linked);
-        self.note_handed_rec_moved(st, before)?;
+        if let Some(filters_before) = filters_before {
+            self.note_open_page_filters(st, filters_before);
+        }
+        self.note_rec_before_open(st, before)?;
         opened
     }
 
@@ -280,18 +352,86 @@ impl Session {
         let source = self.page_source_table(st);
         let saved = std::mem::replace(&mut self.permission_opening_source, source);
         let r = self.open_page_as_inner(st, mode, record, bind, as_part);
+        self.mark_released_row(st, true);
         self.permission_opening_source = saved;
         r
     }
 
     /// The object index of the source table of the page `st` runs; `None` for a page without one.
     pub(in crate::pages) fn page_source_table(&self, st: &St) -> Option<usize> {
+        self.object_source_table(st.borrow().object as usize)
+    }
+
+    /// The object index of the source table of page object `object`; `None` for a page without one.
+    pub(in crate::pages) fn object_source_table(&self, object: usize) -> Option<usize> {
         let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+        let o = &engine.program.objects[object];
         o.rec_slot.and_then(|s| match o.globals.get(s).map(|g| &g.ty) {
             Some(al_builtins::value::RtType::Record(t, _)) => Some(*t as usize),
             _ => None,
         })
+    }
+
+    /// OnOpenPage, noting the lookup mode the page was opened in where the trigger switched it (`opened_as_lookup`).
+    /// A TableRelation lookup runs the trigger before the open too (`lookup_pre_open`): the mode before that first run counts.
+    pub(in crate::pages) fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
+        let opened_in = {
+            let s = st.borrow();
+            if s.lookup_kind == LookupKind::Relation {
+                s.opened_as_lookup()
+            } else {
+                s.lookup
+            }
+        };
+        let opened = self.page_trigger(st, "onopenpage", vec![]);
+        let mut s = st.borrow_mut();
+        s.lookup_before_open_trigger = (s.lookup != opened_in).then_some(opened_in);
+        opened
+    }
+
+    /// OnInit of a page not constructed yet, the settings it leaves, and the parts' OnInit.
+    fn run_page_init(&mut self, st: &St) -> Result<(), Signal> {
+        // A `Page` variable whose procedure ran before this open was constructed then, and its
+        // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
+        // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
+        // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
+        if !std::mem::replace(&mut st.borrow_mut().inited, true) {
+            self.run_oninit(st)?;
+        }
+        // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
+        // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
+        st.borrow_mut().editable_after_init();
+        if st.borrow().editable_off {
+            self.shows_setting(st)?;
+        }
+        // The parts' OnInit runs between the host's OnInit and its OnOpenPage (corpus
+        // corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage).
+        self.init_parts(st)?;
+        Ok(())
+    }
+
+    /// A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
+    /// variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
+    /// OnOpenPage (`apply_tree_cut`).
+    fn refuse_tree_over_other_field_type(&mut self, st: &St) -> Result<(), Signal> {
+        let Some(expr) = self.tree_indentation(st) else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let name = expr
+            .trim()
+            .strip_prefix("Rec.")
+            .unwrap_or(expr.trim())
+            .trim_matches('"')
+            .to_string();
+        match table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(&name)) {
+            Some(f) if !matches!(f.ty, RtType::Integer) => {
+                self.mark_closed(st);
+                unsupported("ShowAsTree over an IndentationColumn that is not an Integer field (not pinned)")
+            }
+            _ => Ok(()),
+        }
     }
 
     fn open_page_as_inner(
@@ -303,16 +443,21 @@ impl Session {
         as_part: bool,
     ) -> Result<Option<Handler>, Signal> {
         let test_open = std::mem::take(&mut self.pages.test_open);
+        self.pages.opens_started += 1;
         let rec_unpinned = st.borrow_mut().open_rec_unpinned.take();
         st.borrow_mut().run_page_link_opened = rec_unpinned.is_some();
         st.borrow_mut().run_page_link_open_moved = false;
+        st.borrow_mut().create_action_filters = None;
         let rec_fill = st.borrow_mut().open_rec_fill.take();
         let mut handler = None;
         let engine = self.engine();
         let page = page_of(&engine, st);
         page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
+        engine.tables.mark(st.borrow().object as usize);
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
+        self.end_assumed_rec(st);
+        self.mark_released_row(st, false);
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
             let mut s = st.borrow_mut();
@@ -320,6 +465,7 @@ impl Session {
             self.forget_flags_at_reopen(&mut s, first_run, (test_open, mode));
             s.open = true;
             s.open_language = Some(language);
+            s.writes_before_open = self.tx.write_counts.all;
             s.ran = true;
             s.mode = mode;
             s.cursor = Cursor::None;
@@ -336,26 +482,25 @@ impl Session {
             s.visible_route_unmeasured = false;
             s.forget_captions_at_open();
             s.moving_next = false;
-            s.window = Vec::new();
-            s.window_from_start = false;
-            s.window_eof = false;
-            s.window_whole = false;
+            s.window.clear();
+            s.window.from_start = false;
+            s.window.forget_end();
+            s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
+            s.forget_moved_rec_open();
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
             s.focus_in_row = false;
             s.errors = Vec::new();
             s.trigger_errors = Vec::new();
-            s.blank_on_open = false;
+            s.set_no_row(crate::pages::blank_record::NoRow::Off);
             s.reset_empty_open();
             s.refused = false;
             s.pending = None;
             s.result = None;
-            s.editable_off = false;
-            s.editable_off_in_open = false;
-            s.editable_set_later = None;
+            s.forget_editable_set_by_code();
             s.set_controls = Vec::new();
             s.agr_xrec = None;
             s.agcr_xrec = None;
@@ -367,13 +512,12 @@ impl Session {
             reset_host_row_flags(&mut s);
             s.expanded = Vec::new();
             s.tree_shown = Vec::new();
-            // A caption assigned to the variable before its first run stays.
-            // It stays for a second run too (corpus:"LT CapOpen Tests"/P187_SecondRun_NoReassign,
-            // `OnOpenPage [Assigned One]` twice); a caption assigned while the page ran is dropped.
-            if !first_run && !s.caption_assigned_closed {
-                s.caption = None;
-            }
+            s.caption_at_open(first_run);
             s.opening = true;
+            s.set_record_after_close = false;
+            s.row_before_action = None;
+            s.left_row_unmeasured = false;
+            s.ran_non_modal = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
             s.view_number_fields = Vec::new();
@@ -406,6 +550,7 @@ impl Session {
             }
             other => other,
         };
+        self.note_part_order_before_view(st, has_source)?;
         // The part control's SubPageView comes first: its filters land in the link group, its
         // sorting and order set the key and direction. The part page's own SourceTableView then
         // sets only the halves it names (corpus the file header of corpus:"SPO Tests").
@@ -426,13 +571,15 @@ impl Session {
         // writes, counts and steps to) is not pinned: refused (docs/probes-needed.md).
         // A record keyed on a row-dependent FlowField: refused (`page_record_refusal`).
         self.page_record_refusal(st, record.as_ref(), has_source)?;
+        let record = self.record_without_its_view(st, record)?;
         note_handed_primary(st, record.as_ref());
+        self.note_given_record(st, record.as_ref());
 
         if let (Some(r), true) = (&record, has_source) {
             let rec = self.page_rec(st);
             let src = r.borrow();
             let mut dst = rec.borrow_mut();
-            dst.fields = src.fields.clone();
+            dst.take_buffer(&src, al_builtins::marks::Transfer::PageRun);
             dst.filters = src.filters.clone();
             dst.key = src.key;
             dst.adhoc = src.adhoc.clone();
@@ -496,44 +643,11 @@ impl Session {
             merge_view_filters(&mut rec.borrow_mut(), &enum_consts, kept);
             self.mark_page_view(st, (test_open, record.is_some(), sub_view.is_some()), &rec);
         }
-        // A repeater with ShowAsTree over an IndentationColumn that is a field but not an Integer field is not pinned. One over a page
-        // variable is refused when the TestPage moves between its rows (`tree_over_variable`). The cut itself is made after
-        // OnOpenPage (`apply_tree_cut`).
         if has_source {
-            if let Some(expr) = self.tree_indentation(st) {
-                let rec = self.page_rec(st);
-                let table = self.table(&rec)?;
-                let name = expr
-                    .trim()
-                    .strip_prefix("Rec.")
-                    .unwrap_or(expr.trim())
-                    .trim_matches('"')
-                    .to_string();
-                match table.fields.iter().find(|f| f.name.eq_ignore_ascii_case(&name)) {
-                    Some(f) if !matches!(f.ty, RtType::Integer) => {
-                        self.mark_closed(st);
-                        return unsupported(
-                            "ShowAsTree over an IndentationColumn that is not an Integer field (not pinned)",
-                        );
-                    }
-                    _ => {}
-                }
-            }
+            self.refuse_tree_over_other_field_type(st)?;
         }
         let result = (|| {
-            // A `Page` variable whose procedure ran before this open was constructed then, and its
-            // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
-            // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
-            // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
-            if !std::mem::replace(&mut st.borrow_mut().inited, true) {
-                self.page_trigger(st, "oninit", vec![])?;
-            }
-            // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
-            // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
-            st.borrow_mut().editable_after_init();
-            // The parts' OnInit runs between the host's OnInit and its OnOpenPage (corpus
-            // corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage).
-            self.init_parts(st)?;
+            self.run_page_init(st)?;
             let mut unattended = false;
             if let Some(kind) = bind {
                 if self.pages.lenient_bind {
@@ -561,11 +675,12 @@ impl Session {
                 };
                 self.refuse_seeded_view_after_init(&inst, object, &xml)?;
                 self.apply_request_parameters(&inst, &exts, object, &xml, crate::pages::ParamsCall::RunRequestPage)?;
+            } else {
+                self.restore_page_values(st)?;
             }
-            self.restore_page_values(st)?;
-            self.check_page_events(st)?;
+            self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
-            let before_open = if has_source { self.temp_rec_position(st)? } else { None };
+            let (before_open, part_mark) = (self.temp_rec_mark(st, has_source)?, self.part_rec_mark(st, has_source)?);
             if let (Some(why), true) = (rec_unpinned, has_source) {
                 self.page_rec(st).borrow_mut().unpinned_buffer = Some(why);
             }
@@ -579,12 +694,17 @@ impl Session {
                     for (pos, value) in fill {
                         r.fields[*pos] = value.clone();
                     }
-                    r.run_page_link = Some(link.clone());
+                    r.run_page_link = rec_unpinned.map(|_| link.clone());
                 }
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
-            let opened = self.on_open_page(st, has_source && rec_fill.is_some());
+            if std::mem::take(&mut st.borrow_mut().open_create_measured) && has_source {
+                let filters = self.page_rec(st).borrow().filters.to_vec();
+                st.borrow_mut().create_action_filters = Some(filters);
+            }
+            let filled = (has_source && rec_fill.is_some()).then(|| self.page_rec(st));
+            let opened = self.on_open_page_by_action(st, filled, rec_unpinned.is_some());
             st.borrow_mut().opening = false;
             st.borrow_mut().run_page_link_open_moved = std::mem::take(&mut self.pages.run_page_link_open_moved);
             if rec_unpinned.is_some() && has_source {
@@ -601,15 +721,11 @@ impl Session {
                 }
             }
             opened?;
-            if let Some(before) = before_open {
-                let kept = self.temp_rec_position(st)?.is_some_and(|now| {
-                    now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
-                });
-                st.borrow_mut().onopenpage_kept_rec = kept;
-            }
+            self.note_temp_rec_kept(st, before_open)?;
             self.page_event(st, "onopenpageevent", None, None)?;
+            self.note_part_rec_moved(st, part_mark)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
-            crate::consistent_marks::page_view_opened(st, has_source.then(|| self.page_rec(st)).as_ref());
+            self.note_opened(st, has_source, record.as_ref());
             if unattended {
                 return Ok(());
             }
@@ -626,6 +742,7 @@ impl Session {
             }
             st.borrow_mut().new_line = new_line;
             self.freeze_visible(st)?;
+            self.client_xor_open(st, mode, test_open, false)?;
             // The parts open right after the host's own OnOpenPage, before its first row is read
             // (corpus:"Test Page Part Agcr Tests"/PartFiresOnHostOpen_NoTouch).
             self.open_parts(st)?;
@@ -634,18 +751,23 @@ impl Session {
             }
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
+            let opens = self.pages.opens_started;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
+            let fed = (record.is_some() || opens != self.pages.opens_started, handler.is_some());
+            let loaded = self.page_open_read_denial(st, (mode, test_open), fed, origin.as_deref(), loaded)?;
             self.open_row_error(st, mode, test_open, loaded, origin)?;
             self.client_arithmetic_open_error(st)?;
+            self.client_xor_open(st, mode, test_open, true)?;
             // A card over a table with no row to show stands on a blank Rec that was never stored: an action cannot have deleted it.
             if has_source && !self.is_list(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft {
                 let rec = self.page_rec(st);
                 let never = self.stored_row(&rec)?.is_none();
                 st.borrow_mut().never_stored = never;
             }
+            self.note_open_without_rows(st)?;
             self.sync_parts_at_list_open(st)?;
             self.refresh_parts_then_fn_tail(st, &waiting)
         })();
@@ -753,10 +875,14 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
-        let Some(t) = self.engine.program.objects[table].table.as_ref() else {
+        let engine = self.engine.clone();
+        let Some(t) = engine.program.objects[table].table.as_ref() else {
             return Ok(false);
         };
         let mut hidden = false;
+        // The page's own record decides what it shows: a SourceTableTemporary, a SourceTableView where() or a filter OnOpenPage
+        // added keeps main's rule (no cell has one), and so does a record whose filters are not the handed ones.
+        let page_rec = self.page_rec(st);
         for f in rec.borrow().filters.iter() {
             let single = match &f.expr {
                 al_builtins::filter::FilterExpr::Range(Some(a), Some(b)) => ops::compare(a, b).is_ok_and(|o| o.is_eq()),
@@ -770,6 +896,20 @@ impl Session {
                 continue;
             }
             let typed_single = matches!(&f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_))) && single;
+            // A List caught by Trap from Page.Run(Id, Rec) keeps it last for an Option value, alone or next to one Boolean,
+            // Integer or Code filter, all in filter group 0 (corpus PR 2058 at c322d074, HandedFilterCardLanding.al:1179
+            // `b1a`-`b2b`, :1197 `b3`; HandedFilterPageFacts.al:2309 P15_Reads `opt` `rows=2,3,0,`); the pinned cells run
+            // RunModal in lookup mode.
+            if typed_single
+                && matches!(t.fields[f.field].ty, RtType::Option(_))
+                && self.trapped_list_run(st)
+                && crate::records::same_filters(&page_rec.borrow().filters, &rec.borrow().filters)
+                && Self::option_new_line_filter_set(t, &page_rec.borrow().filters)
+                && self.one_or_two_stored_matches(&page_rec)?
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrappedListOptionFilterNewLine);
+                continue;
+            }
             if typed_single && matches!(t.fields[f.field].ty, RtType::Enum(_) | RtType::Option(_)) {
                 hidden = true;
                 continue;
@@ -780,6 +920,54 @@ impl Session {
             // lane-page-views PR lists them).
         }
         Ok(hidden)
+    }
+
+    /// Whether one or two stored rows pass `rec`'s filters, the counts of the cells that keep the blank line (HandedFilterCardLanding.al
+    /// :1179 b1a two rows, b1b, b1c, b2a, b2b, b3 one row; HandedFilterPageFacts.al:2309 P15_Reads `opt` two rows). A temporary
+    /// source and every other count (none, three, twenty) keep main's rule.
+    fn one_or_two_stored_matches(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(1 | 2)
+        ))
+    }
+
+    /// The filter sets of the cells that keep the blank line for an Option value (`enum_filter_excludes_blank`), by equality:
+    /// in filter group 0 one Option filter of a single value alone (HandedFilterCardLanding.al:1179 `b1a`-`b1c`), or with
+    /// `Flag = true` or `Flag = false` as a single value (`b2a`, `b2b`), or with an Integer range of two different ends
+    /// (`b3`, Num 25..45), or with a Code range of two different ends (HandedFilterPageFacts.al:2309 P15_Reads `opt`, Tag B2..D4).
+    /// Two Option filters, another group, a two-value Boolean range, an Integer or Code single value and every other filter
+    /// keep main's rule.
+    fn option_new_line_filter_set(t: &al_ir::Table, filters: &[al_builtins::filter::FieldFilter]) -> bool {
+        use al_builtins::filter::FilterExpr;
+        let option_single = |f: &al_builtins::filter::FieldFilter| {
+            matches!(t.fields[f.field].ty, RtType::Option(_))
+                && matches!(&f.expr, FilterExpr::Range(Some(Value::Option(a, _)), Some(Value::Option(b, _))) if a == b)
+        };
+        let companion = |f: &al_builtins::filter::FieldFilter| match (&t.fields[f.field].ty, &f.expr) {
+            (RtType::Boolean, FilterExpr::Range(Some(Value::Boolean(a)), Some(Value::Boolean(b)))) => a == b,
+            (RtType::Integer, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b)))) => a < b,
+            (RtType::Code(_), FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))) => a < b,
+            _ => false,
+        };
+        filters.iter().all(|f| f.group == 0)
+            && match filters {
+                [o] => option_single(o),
+                [a, b] => (option_single(a) && companion(b)) || (option_single(b) && companion(a)),
+                _ => false,
+            }
+    }
+
+    /// A List the static `Page.Run(Id, Rec)` ran, caught by `TestPage.Trap`, not modal.
+    fn trapped_list_run(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+            && st.borrow().trapped_static_run_with_record()
     }
 
     /// Whether the page has code that runs after OnOpenPage and could read its `Rec`: another trigger, a control or action
@@ -891,6 +1079,32 @@ impl Session {
         Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())))
     }
 
+    /// Whether the implicit row of a page over no table runs OnAfterGetRecord (see `load_first_row`).
+    fn no_source_runs_after_get_record(&self, st: &St, confirm: bool) -> bool {
+        (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm
+    }
+
+    /// Whether reading the implicit row of a page over no table runs AL code: a row trigger of the page or an extension, a
+    /// subscriber of its row events, or a property `populate_expressions` evaluates (the source expressions themselves are
+    /// evaluated by the read of the control).
+    pub(in crate::pages) fn no_source_row_runs_code(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let after_get_record = self.no_source_runs_after_get_record(st, self.no_source_confirm_shape(st));
+        (after_get_record
+            && (self.declares_or_ext_declares(st, "onaftergetrecord")
+                || engine.events.is_subscribed(object, "onaftergetrecordevent")))
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+            || page_of(&engine, st).controls.iter().any(|c| {
+                c.prop("captionclass").is_some()
+                    || matches!(
+                        c.prop("autoformatexpression"),
+                        Some(ir::PropVal::Routine(_) | ir::PropVal::Ext(..))
+                    )
+            })
+    }
+
     /// The first row a page shows when it opens (or when a part is linked afresh).
     pub(in crate::pages) fn load_first_row(
         &mut self,
@@ -912,7 +1126,13 @@ impl Session {
             // same log for every page type there); for another page type it is not pinned and stays as it was.
             st.borrow_mut().cursor = Cursor::Row;
             self.populate_expressions(st)?;
-            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) {
+            // A ConfirmationDialog the test opened with OpenView or OpenNew runs none either (corpus PR 2041,
+            // corpus-pr2041:"LT PNS Events"/NoSourceConfirmDialog_OpenView_EventLog and _OpenNew_EventLog: the log has no OnAfterGetRecord).
+            let confirm = self.no_source_confirm_shape(st);
+            if confirm && self.declares(st, "onaftergetrecord") {
+                super::super::no_source_events::mark_no_source_confirm();
+            }
+            if self.no_source_runs_after_get_record(st, confirm) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
@@ -940,14 +1160,17 @@ impl Session {
             // (corpus:"LT OpenNew FindRecord", a card and a list, empty and with rows).
             self.ret_used = true;
             let rec = self.page_rec(st);
-            self.record_op(RecordOp::FindLast, &rec, &mut [])?;
-            self.start_draft(st, false)?;
+            let last = self.record_op(RecordOp::FindLast, &rec, &mut [])?;
+            self.open_new_draft(st, !matches!(last, Value::Boolean(true)))?;
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
-        if with_record {
+        self.group1_set_at_open(st, with_record)?;
+        let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
+        if with_record || row_before_open.is_some() {
             // The page opens on the record the caller handed it, when that row exists
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
+            let find_from_rec = row_before_open == Some(true);
             let rec = self.page_rec(st);
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
             // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow
@@ -955,20 +1178,21 @@ impl Session {
             // A card is asked `=` once, after OnOpenPage, with Rec as OnOpenPage left it, over a temporary or a database
             // table (pages/triggers/BeCardOnFindRecord.al:292 CardTempFind_PageRun_TempRec `F:=:1/passed/in memory`,
             // :309 CardTempFind_PageRun_StoredRec, and the CardDbFind_* tests).
-            if self.declares(st, "onfindrecord") && self.stored_row(&rec)?.is_some() {
+            // Without a record, a Card's trigger has answered yes to `=` already (`card_opens_from_row_before_open`).
+            if self.declares(st, "onfindrecord") && (!with_record || self.stored_row(&rec)?.is_some()) {
                 let which = if self.is_list(st) { "=>" } else { "=" };
                 // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow,
                 // corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow).
                 let filtered_view = self.find_page_filtered_view(st);
-                let handed = rec.borrow().clone();
+                let handed = rec.borrow().working_copy();
                 let handed_row = self.row_key(&rec)?;
-                if !self.nav_find(st, which)? {
+                if with_record && !self.nav_find(st, which)? {
                     // A card whose filtered view leaves out the handed row is asked `=` and then `=><`, and opens on what that
                     // finds (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow
                     // ViewCard_PageRunOnFilteredOutRow `find(=)=No:4;find(=><)=Yes:5;`, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow).
                     // A list whose `=>` fails, a card that finds nothing with `=><` either, and a page without a filtered view are
-                    // not pinned.
-                    if !filtered_view || self.is_list(st) {
+                    // not pinned, except a Card AL code opened (`card_asks_past_hidden_row`).
+                    if self.is_list(st) || !(filtered_view || self.card_asks_past_hidden_row(st)?) {
                         return unsupported("OnFindRecord finds no row for the record handed to the page (not pinned)");
                     }
                     // The second call sees the handed record's filters again, whatever the first call did to them
@@ -998,7 +1222,7 @@ impl Session {
                 st.borrow_mut().landing_first = false;
                 r?;
                 let from_start = self.is_list(st);
-                st.borrow_mut().window_from_start = from_start;
+                st.borrow_mut().window.from_start = from_start;
                 return Ok(());
             }
             if self.handed_or_group_list_on_row(st)? {
@@ -1010,7 +1234,7 @@ impl Session {
             if self.handed_rec_list_opens_on_moved_row(st)? {
                 return self.open_on_rec_moved_by_onopenpage(st);
             }
-            if self.stored_row(&rec)?.is_some() {
+            if !find_from_rec && self.stored_row(&rec)?.is_some() {
                 self.ret_used = true;
                 let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
                 if matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
@@ -1031,7 +1255,7 @@ impl Session {
                                 let r = self.arrive(st);
                                 st.borrow_mut().landing_first = false;
                                 r?;
-                                st.borrow_mut().window_from_start = true;
+                                st.borrow_mut().window.from_start = true;
                                 return Ok(());
                             }
                             return self.arrive(st);
@@ -1048,7 +1272,7 @@ impl Session {
                             let r = self.arrive(st);
                             st.borrow_mut().landing_first = false;
                             r?;
-                            st.borrow_mut().window_from_start = true;
+                            st.borrow_mut().window.from_start = true;
                             return Ok(());
                         }
                         return self.arrive(st);
@@ -1096,7 +1320,7 @@ impl Session {
                         return self.page_first_row(st);
                     }
                 }
-                return self.page_first_row_from(st, "=><", true);
+                return self.page_first_row_from(st, "=><", true, Forward::No);
             }
         } else if st.borrow().host.is_none()
             // The base page's or a page extension's OnOpenPage: a base without the trigger and an extension with it opens on the
@@ -1134,6 +1358,9 @@ impl Session {
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
         }
+        if self.open_part_on_moved_rec(st)? {
+            return Ok(());
+        }
         self.page_first_row(st)
     }
 
@@ -1154,7 +1381,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if let Value::Boolean(true) = self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             if Self::same_key(&self.row_key(&probe)?, &key) {
@@ -1324,7 +1551,7 @@ impl Session {
         if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let first = match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
             Value::Boolean(true) => Some(self.row_key(&probe)?),
@@ -1387,7 +1614,7 @@ impl Session {
             }
             // Where `=><` from Rec lands, as the open does (`open_on_rec_moved_by_onopenpage`): on the first row of the view the
             // page opens as it always did.
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             if !matches!(
                 self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".into())])?,
@@ -1418,7 +1645,7 @@ impl Session {
         // A List in lookup mode on another row, another key or OnNextRecord are not pinned.
         if !rec.borrow().temporary && rec.borrow().key == 0 && !self.declares(st, "onnextrecord") {
             let list_lookup_on_last = list_type && st.borrow().lookup && {
-                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
                 self.ret_used = true;
                 match self.record_op(RecordOp::FindLast, &probe, &mut [])? {
                     Value::Boolean(true) => Self::same_key(&self.row_key(&probe)?, &key),
@@ -1451,6 +1678,9 @@ impl Session {
             return Ok(true);
         }
         if !pinned_type || (st.borrow().lookup && !pinned_lookup) || self.declares(st, "onnextrecord") {
+            if self.card_keeps_row_of_onopenpage(st)? {
+                return Ok(true);
+            }
             return unsupported(
                 "a page opened without a record whose OnOpenPage left Rec on a row other than the first of its view (which row it opens on is not pinned)",
             );
@@ -1470,6 +1700,26 @@ impl Session {
         Ok(Some((r.key, r.ascending, format!("{:?}", r.filters), pk)))
     }
 
+    /// `temp_rec_position` of a page with a source table; `None` without one.
+    fn temp_rec_mark(&self, st: &St, has_source: bool) -> Result<Option<TempRecPosition>, Signal> {
+        if has_source {
+            self.temp_rec_position(st)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// After OnOpenPage: whether it left a temporary Rec as it stood `before` (`onopenpage_kept_rec`).
+    fn note_temp_rec_kept(&self, st: &St, before: Option<TempRecPosition>) -> Result<(), Signal> {
+        if let Some(before) = before {
+            let kept = self.temp_rec_position(st)?.is_some_and(|now| {
+                now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
+            });
+            st.borrow_mut().onopenpage_kept_rec = kept;
+        }
+        Ok(())
+    }
+
     /// A Worksheet page over a temporary source whose OnOpenPage left Rec as it stood before the open.
     pub(in crate::pages) fn temp_worksheet_set_before_open(&self, st: &St) -> bool {
         st.borrow().onopenpage_kept_rec
@@ -1486,6 +1736,7 @@ impl Session {
     /// and a list reads each row once more (`reads_once_more_in_its_key`). A list's open read goes on above the row (`read_rows_above_the_moved_rec`); its rows then start at the first row of the
     /// view. A view with no row is not pinned.
     pub(super) fn open_on_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
+        self.note_temp_list_open(st)?;
         let rec = self.page_rec(st);
         // A temporary source in a key other than the primary key: a card keeps the read after the find it had.
         let temp_key = rec.borrow().key != 0 && rec.borrow().temporary;
@@ -1494,9 +1745,10 @@ impl Session {
         // (QrMovedTests.al:2458 QT_TempWs_RunModal_ByName_B `O:B;R:B;R:B;R:A;R:B;R:C;R:D;R:B;R:B;R:B;C:B;`, next `R:A;R:A;R:A;C:A;`,
         // as :345 QR_List_OpenView_SetCurrentKeyGet).
         let mut temp_ws_key = temp_key && self.temp_worksheet_set_before_open(st);
-        // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19).
+        // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19). A part opened on the row
+        // its OnOpenPage left Rec on reads that row first and goes on below (`part_rec_row.rs` `other_order_measured`).
         let list = self.is_list(st);
-        if temp_key && list && !temp_ws_key {
+        if temp_key && list && !temp_ws_key && !st.borrow().part_on_host_row {
             match self.temp_list_key_open(st)? {
                 super::temp_list_key::TempListKeyOpen::Opened => return Ok(()),
                 super::temp_list_key::TempListKeyOpen::ReadOnceMore
@@ -1516,7 +1768,7 @@ impl Session {
         let find = self.declares(st, "onfindrecord");
         // The first row of the view, to tell whether `=><` lands on it (a copy of the record, so the page's own is not moved).
         let first = if list {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
                 Value::Boolean(true) => Some(self.row_key(&probe)?),
@@ -1560,7 +1812,7 @@ impl Session {
             s.open_reads_above = false;
         }
         r?;
-        st.borrow_mut().window_from_start = list;
+        st.borrow_mut().window.from_start = list;
         st.borrow_mut().opened_on_moved_rec = list;
         Ok(())
     }
@@ -1597,18 +1849,32 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
     s.list_view.reset();
 }
 
-/// The flags a new host row, a first part access and New() on a request
-/// page set, and the draft OpenNew started (`draft_from_open`, `draft_start`); a page that runs again starts without them
-/// (al-runner issue 7752: `start_draft` sets both again, so nothing depends on an earlier run's values).
+/// The flags a new host row, a first part access and New() on a request page set, the draft OpenNew or New() started
+/// (`draft_from_open`, `draft_from_new`, `draft_start`) and how the page came onto its new line (`new_line_entry`); a page
+/// that runs again starts without them (al-runner issue 7752: `start_draft` sets them again, so nothing depends on an
+/// earlier run's values).
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
+    s.draft_from_new = false;
+    s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
+    s.before_new = Default::default();
+    s.new_row_focus_was = None;
+    s.typed_new_row = Default::default();
+    s.typed_new_control = None;
+    s.typed_row_inserted_on_main = false;
+    s.served_unsaved = false;
+    s.host_write_served = false;
+    s.part_pass = Default::default();
     s.new_host_part_rows = false;
     s.trapped_blank_part_edit = false;
     s.trapped_empty_part_skipped = false;
-    s.host_stored_blank_key = false;
+    s.host_stored_by_part_access = false;
     s.part_insert_swallowed = false;
+    s.part_save_swallowed = None;
+    s.saved_by_part_call = None;
+    s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;
 }
@@ -1620,6 +1886,13 @@ impl Session {
     /// test method it opens in (`PageState::opened_in_test_method`).
     fn forget_flags_at_reopen(&self, s: &mut crate::pages::PageState, first_run: bool, now: (bool, PageMode)) {
         let earlier_test_method = std::mem::replace(&mut s.opened_in_test_method, self.pages.test_methods_started);
+        s.new_denied_by_rule = false;
+        if s.close.save_failed_assumed() {
+            s.close.save_failure_cleared();
+        }
+        s.open_writes = Some(self.write_mark());
+        s.card_landed = false;
+        s.test_set_filter = false;
         if first_run {
             return;
         }

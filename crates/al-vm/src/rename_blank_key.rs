@@ -23,7 +23,7 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::records::{BR, Rec};
-use crate::rename::RenameRef;
+use crate::rename::{References, RenameRef};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RowOrigin, RtType, Value};
@@ -56,7 +56,7 @@ impl Session {
         cx: &AccessContext,
         rec: &Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         old: &[Value],
         new: &[Value],
         from_al: bool,
@@ -71,6 +71,7 @@ impl Session {
             .filter(|&k| changes_to_or_from_blank(t, k, old, new))
             .collect();
         let targeted = refs
+            .read()
             .iter()
             .any(|r| changes.contains(&r.related_field(t)) && self.relation_counts(r));
         if !targeted {
@@ -175,7 +176,7 @@ impl Session {
         &self,
         rec: &Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         k: usize,
         stored: &[Value],
         old: &[Value],
@@ -186,7 +187,7 @@ impl Session {
         let engine = &self.engine;
         let object = t.object as usize;
         let master = &engine.program.objects[object];
-        let [r] = refs else {
+        let Some(r) = refs.sole() else {
             return Err("more than one relation targets the table");
         };
         let (child_index, pos, arm) = r.parts();
@@ -465,7 +466,7 @@ fn is_blank(t: &TableDef, k: usize, v: &Value) -> bool {
 }
 
 /// Primary key field `k` of `t` holds a different value in `new` than in `old`, and one of the two is its type's blank or zero.
-fn changes_to_or_from_blank(t: &TableDef, k: usize, old: &[Value], new: &[Value]) -> bool {
+pub(crate) fn changes_to_or_from_blank(t: &TableDef, k: usize, old: &[Value], new: &[Value]) -> bool {
     matches!(
         ops::compare(&old[k], &new[k]).ok(),
         Some(Ordering::Less | Ordering::Greater)

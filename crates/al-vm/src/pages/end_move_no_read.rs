@@ -1,6 +1,7 @@
 //! `First()` and `Last()` that read nothing: they stand on the row they would go to already, or the view holds no row. The
 //! pinned shapes, each with its own predicate (`end_move_without_read`, asked by `page_move`). `Previous()` on the only row of a
-//! view after a new line the table code inserted (`previous_on_code_inserted_row`).
+//! view after a new line the table code inserted (`previous_on_code_inserted_row`). `Previous()` on the first row of an unlinked
+//! part right after its host's served open on no row (`unlinked_part_previous_at_open`, `open/unlinked_part.rs`).
 //!
 //! `First()` and `Last()` that read nothing (the row they would go to is the one they stand on, or
 //! the view holds no row): such a find ListPart's window after the pinned calls (`find_part_calls`),
@@ -17,13 +18,47 @@ impl Session {
         if let Some(answer) = self.previous_on_code_inserted_row(st, how)? {
             return Ok(Some(answer));
         }
+        if how == PageMethod::Previous && self.unlinked_part_previous_at_open(st)? {
+            return Ok(Some(false));
+        }
         if !matches!(how, PageMethod::First | PageMethod::Last) {
             return Ok(None);
         }
         if let Some(answer) = self.find_part_window_end_move(st, how)? {
             return Ok(Some(answer));
         }
-        Ok((how == PageMethod::First && self.first_on_first_row_of_a_linked_list(st)?).then_some(true))
+        if how == PageMethod::First && self.stays_without_row_after_update(st)? {
+            return Ok(Some(false));
+        }
+        if how == PageMethod::First
+            && (self.first_stays_after_no_provider_row(st)? || self.first_on_first_row_of_a_linked_list(st)?)
+        {
+            return Ok(Some(true));
+        }
+        Ok(None)
+    }
+
+    /// `First()` on a part with OnFindRecord whose AL code ran without its link, standing on its first row once the Provider
+    /// shows a row again: it answers Yes and runs nothing (assumption provider-no-row-part-runs-no-find; measured:
+    /// First() after the host went back to a row with a line). On a later row it reads as every other part does.
+    fn first_stays_after_no_provider_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let stands = {
+            let s = st.borrow();
+            s.ran_without_provider_row.get()
+                && !s.link_names_no_row
+                && s.cursor == Cursor::Row
+                && !s.draft
+                && !s.dirty
+                && !s.new_line
+        };
+        if !(stands && self.declares_or_ext_declares(st, "onfindrecord")) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        // `stands_on_first_of_view` trusts the window, which can start on a later row (the host went to another header and
+        // back). BC goes to the first row there; this keeps the runtime's usual read.
+        Ok(self.stands_on_first_of_view(st, &rec, &key)? && !self.has_row_before(&rec)?)
     }
 
     /// `First()` on a ListPart with OnFindRecord, OnNextRecord, OnAfterGetRecord and OnAfterGetCurrRecord (`find_list_part`) that stands on the first row of a window that starts at the view's start
@@ -44,7 +79,7 @@ impl Session {
                 s.cursor,
                 s.draft,
                 s.dirty,
-                s.view_read_to_end,
+                s.window.read_to_end,
             )
         };
         let at = match how {
@@ -98,7 +133,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,

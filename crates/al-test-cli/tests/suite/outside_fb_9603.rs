@@ -11,20 +11,20 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ProbeSortedView.al");
+const PROBE: &str = include_str!("../fixtures/9603-sorted-view/ProbeSortedView.al");
 
 /// The neighbors just past the cells, each with BC's answer (3 runs of 3 on BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9603-sorted-view/Neighbors.al");
 
 /// The neighbors the review of PR 9610 asks for, each with BC's answer (3 runs of 3 on BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9603-sorted-view/ReviewNeighbors.al");
 
 /// The probe of the sorted view on pages with a related landing or later control (added to corpus pull request 1679, 24 of
 /// 24 green on BC 29.1 in 3 runs), whole, as the neighbor app holds it.
-const RELATION: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/ProbeSortedViewRelation.al");
+const RELATION: &str = include_str!("../fixtures/9603-sorted-view/ProbeSortedViewRelation.al");
 
 /// The neighbor of that probe, with BC's answer (3 runs of 3 on BC 29.1).
-const RELATION_NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9603-sorted-view/src/RelationNeighbors.al");
+const RELATION_NEIGHBORS: &str = include_str!("../fixtures/9603-sorted-view/RelationNeighbors.al");
 
 /// The ascending views pass, flagged with the new entry: one field no key begins with (the repro of 9603), the whole secondary
 /// key and the primary key written out. The descending ones are measured too and keep main's refusal.

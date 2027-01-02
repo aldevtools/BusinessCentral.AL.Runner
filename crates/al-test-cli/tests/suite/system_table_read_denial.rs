@@ -8,7 +8,7 @@ use super::y48_platform_probes::outcomes_with_hits_on;
 use al_builtins::assumptions::Assumption::{self, SystemTableReadNarrowSet};
 use al_test_cli::report::Outcome;
 
-const CELLS: &str = include_str!("../../../../tests/neighbors/7854-system-table-reads/src/Cells.al");
+const CELLS: &str = include_str!("../fixtures/7854-system-table-reads/Cells.al");
 
 const SERVED_MAJORS: [&str; 3] = ["27.5.0.0", "28.5.0.0", "29.0.0.0"];
 

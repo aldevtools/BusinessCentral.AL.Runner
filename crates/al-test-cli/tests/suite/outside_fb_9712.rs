@@ -8,10 +8,10 @@ use al_builtins::assumptions::Assumption::{self, ShadowedUiHandler};
 use al_test_cli::report::Outcome;
 
 /// The cells of the probe, as the neighbor app holds them.
-const CELLS: &str = include_str!("../../../../tests/neighbors/two-handlers-one-kind/src/Cells.al");
+const CELLS: &str = include_str!("../fixtures/two-handlers-one-kind/Cells.al");
 
 /// The shapes next to the cells.
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/two-handlers-one-kind/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/two-handlers-one-kind/Neighbors.al");
 
 const NOT_EXECUTED: &str = "The following UI handlers were not executed: ";
 

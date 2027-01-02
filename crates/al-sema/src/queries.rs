@@ -72,17 +72,7 @@ fn property_names(sec: &ast::Section) -> Vec<String> {
     sec.properties().map(|p| p.name().to_ascii_lowercase()).collect()
 }
 
-/// The text inside `raw` when `raw` is exactly one single-quoted AL string.
-pub(crate) fn whole_literal(raw: &str) -> Option<String> {
-    let t = raw.trim();
-    let inner = t.strip_prefix('\'')?.strip_suffix('\'')?;
-    // A quote inside must be doubled, or the literal ended early.
-    let mut rest = inner;
-    while let Some(i) = rest.find('\'') {
-        rest = rest[i + 1..].strip_prefix('\'')?;
-    }
-    Some(inner.replace("''", "'"))
-}
+pub(crate) use crate::quoted_filter::whole_literal;
 
 pub fn layout(ws: &Workspace, members: &MemberTable<'_>, oi: usize) -> QueryLayout {
     let obj = ws.object_ast(oi);
@@ -97,7 +87,7 @@ pub fn layout(ws: &Workspace, members: &MemberTable<'_>, oi: usize) -> QueryLayo
     };
     // Procedures, variables and OnBeforeOpen run on the query they belong to
     // (corpus:"QDB Table Filter Tests"/PrecompiledQuery_SetSourceFilter_NoThrow, corpus:"Test Manual ObjectEvent"/QueryEvent_ManualIntegrationEvent_Subscriber_Fires,
-    // queries/TestQueryOnBeforeOpenVariablesContracts.al:104-140). Only OnBeforeOpen exists as a trigger.
+    // corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Only OnBeforeOpen exists as a trigger.
     for r in ast::routines_in(obj.syntax()) {
         if r.is_trigger() && !r.name().eq_ignore_ascii_case("OnBeforeOpen") {
             b.reasons.push(format!("query trigger {} is not supported", r.name()));
@@ -221,6 +211,7 @@ impl Builder<'_> {
             table,
             parent,
             left_outer: parent.is_some(),
+            inner_by_column_filter: false,
             right_outer: false,
             link: Vec::new(),
             link_items: Vec::new(),
@@ -236,7 +227,7 @@ impl Builder<'_> {
                     None => self.reason(format!("dataitem {name}: DataItemLink on the top-level dataitem")),
                 },
                 "sqljointype" => match value.trim().to_ascii_lowercase().as_str() {
-                    // Corpus queries/TestQueryJoin.al:79,117: InnerJoin drops the parent without a
+                    // Corpus corpus:"QJ Query Join Tests"/InnerJoin_PairsParentWithChild_DropsUnmatchedParent: InnerJoin drops the parent without a
                     // child, LeftOuterJoin keeps it.
                     "innerjoin" => self.items[idx].left_outer = false,
                     "leftouterjoin" => self.items[idx].left_outer = true,
@@ -373,7 +364,7 @@ impl Builder<'_> {
                 },
                 // `filter('>=2')`: a filter written as one AL string is that filter's text
                 // (corpus:"Probe Query Cross Join"/CrossJoin_DataItemTableFilters_ApplyToBothItems filters Id >= 2 and Qty > 5 this way).
-                // `filter('')` selects the blank value, as `const('')` (queries/TestQueryDataItemTableFilter.al:374
+                // `filter('')` selects the blank value, as `const('')` (corpus:"QDTF Table Filter Tests"/Sq_EmptyFilterTerm_Rows
                 // Sq_EmptyFilterTerm_Rows, Code and Text fields): its filter text is the quoted empty literal.
                 CondValue::Filter(raw) => ir::CalcValue::Filter(match whole_literal(raw) {
                     Some(inner) if inner.is_empty() => "''".to_string(),
@@ -488,10 +479,10 @@ impl Builder<'_> {
             Some(ir::QueryMethod::Sum | ir::QueryMethod::Average) => {
                 // Decimal sources (corpus:"QJ Query Aggregation Tests") and Integer sources keep
                 // their type: Sum of an Integer column is an Integer and its Average is truncated
-                // (queries/TestQueryRuntimeContracts.al:Query_Average_IntegerColumnTruncates_...,
+                // (corpus:"Probe Query Contracts":Query_Average_IntegerColumnTruncates_...,
                 // :Query_ScalarAggregates_OverNoRows_...). BigInteger and Duration sources keep their type too, the
                 // Average truncated (corpus:"LT CG Query Leads"/Aggregates_OverIntegerAndBigInteger_TypesAndValues `3 BigInteger`, `1 BigInteger`;
-                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration Aggregates_OverDuration).
+                // corpus:"W7 Query Aggregates"/Aggregates_OverBigInteger, corpus:"W7 Query Aggregates"/Aggregates_OverDuration).
                 if !matches!(ty, Ty::Decimal | Ty::Integer | Ty::BigInteger | Ty::Duration) {
                     self.reason(format!(
                         "column {name}: Sum and Average over a field that is not Decimal, Integer, BigInteger or Duration"
@@ -548,6 +539,7 @@ impl Builder<'_> {
             ty: rt,
             static_filter,
             flow_below_join: false,
+            flow_table_filtered: false,
             properties: property_names(sec),
         });
         self.tys.push(ty);
@@ -632,14 +624,14 @@ impl Builder<'_> {
     /// facts (QueryOuterFlowBelowJoin.al:99-281), each required:
     /// - three dataitems in one chain, top > child > grandchild, each linked to the one above by one field; the child joined with
     ///   InnerJoin or LeftOuterJoin, the grandchild with LeftOuterJoin, each written or by default (SqlJoinType is LeftOuterJoin
-    ///   when left out, and the default chain at :203 is measured); no DataItemTableFilter, no right or full outer join;
+    ///   when left out, and the default chain at corpus:query:"LT QOJ Outer Outer Column" is measured); no DataItemTableFilter, no right or full outer join;
     /// - no Method column, no ColumnFilter, no ReverseSign in the query; TopNumberOfRows not set (`top`);
-    /// - OrderBy ascending on a column of the top dataitem, then ascending on a column of the child (:102, :128);
-    /// - the columns of the top dataitem and the child are plain columns over normal fields (:108, :115);
+    /// - OrderBy ascending on a column of the top dataitem, then ascending on a column of the child (corpus:query:"LT QOJ Inner Outer Filter");
+    /// - the columns of the top dataitem and the child are plain columns over normal fields (corpus:query:"LT QOJ Inner Outer Filter");
     /// - the field is a Lookup FlowField of type Text, a Count of type Integer or an Exist of type Boolean, whose CalcFormula is
-    ///   not negated and links by `field(..)` conditions only (table 75089 at :52-75);
-    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (:99, :151, :203), plain columns with InnerJoin and
-    ///   LeftOuterJoin on the child (:125, :177).
+    ///   not negated and links by `field(..)` conditions only (table 75089 at corpus:table:"LT QOJ Header");
+    /// - filter() elements with InnerJoin, LeftOuterJoin and default joins (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Inner Outer Column", corpus:query:"LT QOJ Outer Outer Column"), plain columns with InnerJoin and
+    ///   LeftOuterJoin on the child (corpus:query:"LT QOJ Inner Outer Filter", corpus:query:"LT QOJ Outer Outer Filter").
     fn outer_flow_below_join_pinned(
         &self,
         c: &ir::QueryColumn,
@@ -693,6 +685,23 @@ impl Builder<'_> {
                 .all(|o| o.method.is_none() && o.static_filter.is_none() && !o.reverse_sign)
     }
 
+    /// A plain column of the deepest dataitem of a default-join chain, filtered by that dataitem's DataItemTableFilter (which
+    /// makes it an inner join, below), in a query whose only other method is `Count` and that filters no column itself
+    /// (assumption `query-flowfield-of-table-filtered-item`, corpus PR 3034).
+    fn table_filtered_flow_shape(&self, c: &ir::QueryColumn) -> bool {
+        let item = &self.items[c.item];
+        !item.table_filter.is_empty()
+            && !item.properties.iter().any(|p| p == "sqljointype")
+            && !self.items.iter().any(|i| i.right_outer || i.parent == Some(c.item))
+            && c.method.is_none()
+            && !c.filter_element
+            && !c.reverse_sign
+            && self
+                .columns
+                .iter()
+                .all(|o| o.static_filter.is_none() && matches!(o.method, None | Some(ir::QueryMethod::Count)))
+    }
+
     /// Combinations whose result the corpus does not pin.
     fn validate(&mut self, order_by: &[(usize, bool)], top: i32) {
         // Aggregates over a left outer join skip the missing side: sum 0 and count 0 for a parent
@@ -708,6 +717,7 @@ impl Builder<'_> {
         let any_right = self.items.iter().any(|i| i.right_outer);
         let grouped = self.columns.iter().any(|c| c.method.is_some());
         let mut below_join = Vec::new();
+        let mut table_filtered = Vec::new();
         for (ci, c) in self.columns.iter().enumerate() {
             let item = &self.items[c.item];
             let Some(field) = c.field else { continue };
@@ -763,7 +773,17 @@ impl Builder<'_> {
                     && (!c.filter_element || filter_pinned)
                     && !c.reverse_sign
                     && c.static_filter.is_none();
-                if f.class != FieldClass::Normal && !pinned {
+                if f.class == FieldClass::Normal || pinned {
+                    continue;
+                }
+                if f.class == FieldClass::FlowField
+                    && matches!(kind, Some("min" | "count" | "exist"))
+                    && top <= 0
+                    && !order_by.iter().any(|&(o, _)| o == ci)
+                    && self.table_filtered_flow_shape(c)
+                {
+                    table_filtered.push(ci);
+                } else {
                     let r = format!(
                         "column {} reads a FlowField of an outer-joined dataitem (not pinned)",
                         c.name
@@ -775,8 +795,13 @@ impl Builder<'_> {
         for ci in below_join {
             self.columns[ci].flow_below_join = true;
         }
-        // A static filter or table filter on the optional side of an outer join acts after the join: a parent row
-        // whose joined row is missing or fails the filter is gone, so the join is an inner join in effect
+        for ci in table_filtered {
+            self.columns[ci].flow_table_filtered = true;
+        }
+        // A table filter on the optional side of an outer join acts after the join: a parent row
+        // whose joined row is missing or fails the filter is gone, so the join is an inner join. A static ColumnFilter is
+        // lowered the same way and flagged `inner_by_column_filter`: the VM reopens the outer join where that is measured
+        // (al-vm `query_join`); elsewhere the join stays inner
         // (corpus:"LT P71 Join Static": Join_Left_StaticActive gives 2 of 3 items,
         // Join_Left_StaticZoneBlank gives none; corpus:"LT P71 Filter Combined" for a run time filter on top).
         // A ColumnFilter on a Count column is a filter on the groups (HAVING), not on the joined rows: the join
@@ -800,6 +825,7 @@ impl Builder<'_> {
         for (item, filtered) in self.items.iter_mut().zip(filtered) {
             if item.left_outer && item.parent.is_some() && filtered {
                 item.left_outer = false;
+                item.inner_by_column_filter = item.table_filter.is_empty();
             }
         }
     }
@@ -1028,7 +1054,7 @@ table 50001 "U" { fields { field(1; "No."; Code[20]) { } field(2; Amount; Decima
         assert!(l.query.items[1].left_outer);
     }
 
-    /// A static filter on the optional side of an outer join acts after the join, so the join is an inner join in effect
+    /// A table filter on the optional side of an outer join acts after the join, so the join is an inner join
     /// (corpus:"LT P71 Join Static").
     #[test]
     fn a_static_filter_on_the_optional_side_makes_the_join_inner() {

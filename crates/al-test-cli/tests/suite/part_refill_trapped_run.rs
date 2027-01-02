@@ -1,7 +1,7 @@
 //! al-runner issue 10407: the part refill gate of al-runner issue 10256 (`part_update_left_view.rs`, `part_refill_pins.rs`) on
 //! more routes, a header card and the host step that asks the part's Update. The corpus probes pages/parts/
-//! PartRefillTrappedRun.al (corpus pull request 2008, merged, not pinned yet) and PartRefillHostStep.al (corpus pull request
-//! 2031, merged), green on a local Business Central of each major the corpus CI requires; one copy each in the neighbor app of
+//! PartRefillTrappedRun.al (corpus pull request 2008, pinned) and PartRefillHostStep.al (corpus pull request
+//! 2031, pinned), green on a local Business Central of each major the corpus CI requires; one copy each in the neighbor app of
 //! this change with the objects of PartRefillCardAction.al they use, and the shapes next to them. When the probes are pinned,
 //! delete the probes' tests here and read the objects from the corpus files.
 
@@ -11,11 +11,11 @@ use al_testrun::Outcome;
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 
 const PROBE: &str = concat!(
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/PfuObjects.al"),
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Probe.al"),
-    include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/HostStep.al")
+    include_str!("../fixtures/10407-trapped-run-part-refill/PfuObjects.al"),
+    include_str!("../fixtures/10407-trapped-run-part-refill/Probe.al"),
+    include_str!("../fixtures/10407-trapped-run-part-refill/HostStep.al")
 );
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/10407-trapped-run-part-refill/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/10407-trapped-run-part-refill/Neighbors.al");
 
 type Outcomes = [(String, Outcome, Vec<Assumption>)];
 

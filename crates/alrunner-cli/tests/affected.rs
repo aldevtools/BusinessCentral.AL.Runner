@@ -641,3 +641,215 @@ fn a_serve_store_option_alone_is_accepted_and_the_flags_are_not() {
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(String::from_utf8_lossy(&o.stdout).contains("\"ready\":true"));
 }
+
+// A stored table's rows change only through code (ADR-050 decision 4), so a change of the code that writes them must
+// select the readers: that is why reading a stored platform table selects nothing by itself. One test per way changed
+// code writes a row. The table is a workspace one, because these fixtures load no platform symbols.
+
+const ROW_TABLE: &str = r#"table 50102 "Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Description; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+"#;
+
+const ROW_WRITER: &str = r#"codeunit 50102 "Row Writer"
+{
+    procedure Write()
+    var
+        L: Record "Row";
+    begin
+        if L.IsEmpty() then begin
+            L."No." := 1;
+            L.Description := 'one';
+            L.Insert();
+        end;
+    end;
+}
+"#;
+
+const ROW_READER: &str = r#"codeunit 50113 "Tests Row"
+{
+    Subtype = Test;
+    [Test]
+    procedure SeesTheRow()
+    var
+        L: Record "Row";
+    begin
+        if L.IsEmpty() then Error('no row');
+    end;
+}
+"#;
+
+const INSTALL_WAY: &str = r#"codeunit 50103 "Way"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#;
+
+/// The reader, `Lib B` with its tests (which nothing writes for), the writer, and `way`, the object that calls it.
+fn row_app(name: &str, way: &str) -> PathBuf {
+    let dir = scratch(name);
+    write_app(&dir, false);
+    let app = dir.join("app");
+    std::fs::write(app.join("Row.Table.al"), ROW_TABLE).unwrap();
+    std::fs::write(app.join("RowWriter.Codeunit.al"), ROW_WRITER).unwrap();
+    std::fs::write(app.join("TestsRow.Codeunit.al"), ROW_READER).unwrap();
+    std::fs::write(app.join("Way.Codeunit.al"), way).unwrap();
+    dir
+}
+
+/// The status of test `method` in a run's document.
+fn status(doc: &Value, method: &str) -> String {
+    let tests = doc["tests"].as_array().unwrap();
+    let t = tests.iter().find(|t| t["method"] == method);
+    t.unwrap_or_else(|| panic!("{method} did not run: {doc:#}"))["status"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Runs, changes the value the writer writes, runs again: the documents of both runs.
+fn runs_around_a_changed_writer(dir: &Path, extra: &[&str]) -> (Value, Value) {
+    let (doc, _) = json_run(dir, extra);
+    edit(dir, "RowWriter.Codeunit.al", "'one'", "'two'");
+    let (doc2, _) = json_run(dir, extra);
+    (doc, doc2)
+}
+
+/// Changes the value the writer writes, and expects the reader of the row to run and pass in both runs.
+fn a_changed_writer_runs_the_reader(dir: &Path, extra: &[&str]) -> Value {
+    let (doc, doc2) = runs_around_a_changed_writer(dir, extra);
+    assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
+    assert_eq!(status(&doc2, "SeesTheRow"), "pass", "{doc:#}\n{doc2:#}");
+    doc2
+}
+
+#[test]
+fn a_changed_codeunit_a_test_enters_runs_that_test_for_the_platform_row_it_writes() {
+    let dir = row_app(
+        "row_entered",
+        r#"codeunit 50114 "Tests Writes"
+{
+    Subtype = Test;
+    [Test]
+    procedure Writes()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#,
+    );
+    // The reader is the writer's caller here: it reads what it wrote.
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "    begin\n",
+        "        W: Codeunit \"Row Writer\";\n    begin\n        W.Write();\n",
+    );
+    let doc = a_changed_writer_runs_the_reader(&dir, &[]);
+    assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
+}
+
+#[test]
+fn a_changed_helper_of_install_code_runs_the_readers_of_the_platform_row_it_writes() {
+    let dir = row_app("row_install", INSTALL_WAY);
+    // Without a dependency app the install code runs in each test's session, and the reader entered the writer.
+    let doc = a_changed_writer_runs_the_reader(&dir, &[]);
+    assert_eq!(doc["selection"]["forcedFull"], false, "{doc:#}");
+}
+
+/// A dependency app with install code: with one the install baseline runs, and the workspace's install code with it,
+/// once before every test.
+const DEP_APP_JSON: &str = r#"{
+  "id": "5a1f0c3e-0000-4000-8000-00000000d001",
+  "name": "Affected Dependency",
+  "publisher": "AL Runner Tests",
+  "version": "1.0.0.0",
+  "idRanges": [{ "from": 50150, "to": 50159 }]
+}"#;
+
+const DEP_INSTALL: &str = r#"codeunit 50150 "Dep Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+    end;
+}
+"#;
+
+#[test]
+fn a_changed_helper_of_install_code_the_baseline_runs_is_a_full_run() {
+    let dir = row_app("row_baseline", INSTALL_WAY);
+    let dep = dir.join("dep");
+    std::fs::create_dir_all(&dep).unwrap();
+    std::fs::write(dep.join("app.json"), DEP_APP_JSON).unwrap();
+    std::fs::write(dep.join("Install.Codeunit.al"), DEP_INSTALL).unwrap();
+    edit(
+        &dir,
+        "app.json",
+        r#""dependencies": []"#,
+        r#""dependencies": [{ "id": "5a1f0c3e-0000-4000-8000-00000000d001", "name": "Affected Dependency", "publisher": "AL Runner Tests", "version": "1.0.0.0" }]"#,
+    );
+    edit(
+        &dir,
+        "TestsRow.Codeunit.al",
+        "if L.IsEmpty() then Error('no row');",
+        "L.Get(1);\n        if L.Description <> 'one' then Error(L.Description);",
+    );
+    // The reader enters no changed object, and the other tests read no table: only the baseline's trace reaches the
+    // helper, so without it the run would keep the reader's pass.
+    let (doc, doc2) = runs_around_a_changed_writer(&dir, &["--dep", &s(&dep)]);
+    assert_eq!(status(&doc, "SeesTheRow"), "pass", "{doc:#}");
+    assert_eq!(status(&doc2, "SeesTheRow"), "fail", "{doc2:#}");
+    assert_eq!(
+        doc2["selection"]["reason"], "the install baseline reaches a change",
+        "{doc2:#}"
+    );
+}
+
+#[test]
+fn a_reader_refused_for_a_company_open_subscriber_runs_again_after_a_changed_helper() {
+    let dir = row_app(
+        "row_company_open",
+        r#"codeunit 50103 "Way"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", OnCompanyOpenCompleted, '', false, false)]
+    local procedure Opened()
+    var
+        W: Codeunit "Row Writer";
+    begin
+        W.Write();
+    end;
+}
+"#,
+    );
+    // A subscriber of the company open that writes the database is refused (not pinned), so the reader is not run, and
+    // a codeunit with a test that was not run runs again in every narrowed run.
+    let (doc, doc2) = runs_around_a_changed_writer(&dir, &[]);
+    for d in [&doc, &doc2] {
+        let t = d["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["method"] == "SeesTheRow");
+        let message = t.and_then(|t| t["message"].as_str()).unwrap_or_default();
+        assert!(message.starts_with("NotRun: "), "{doc:#}\n{doc2:#}");
+    }
+    assert_eq!(doc2["selection"]["forcedFull"], false, "{doc2:#}");
+}

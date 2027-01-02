@@ -243,6 +243,7 @@ mod tests {
             ix.codeunits.insert(
                 id,
                 TestCodeunit {
+                    app: 0,
                     id,
                     name: name.into(),
                     area: "codeunits".into(),
@@ -267,6 +268,7 @@ mod tests {
             ix.codeunits.insert(
                 *id,
                 TestCodeunit {
+                    app: 0,
                     id: *id,
                     name: name.to_string(),
                     area: "codeunits".into(),
@@ -285,6 +287,7 @@ mod tests {
                 name: name.into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }
     }
 

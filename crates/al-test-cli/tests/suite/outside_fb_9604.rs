@@ -10,13 +10,13 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/9604-landing-relation/src/ProbeLandingRelation.al");
+const PROBE: &str = include_str!("../fixtures/9604-landing-relation/ProbeLandingRelation.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9604-landing-relation/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9604-landing-relation/Neighbors.al");
 
 /// The neighbors the review of PR 9611 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9604-landing-relation/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9604-landing-relation/ReviewNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: the related row as typed (the repro of 9604), no related row, the row
 /// filtered out, the row in another case, a relation without a where part, and a row that only starts with the typed value.

@@ -36,8 +36,9 @@
 //! `controls.rs`), `sync_parts_after_host_step` (by `fn_controls.rs`), `factbox_line_after_set_value`
 //! (by `pageops.rs`: a SetValue that raised an error ends the steps).
 
-use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call};
+use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, rec_text_or_trace_log_call};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// The last measured step of the host's FactBox around the new line (`PageState::factbox_line`). Each step requires the one
@@ -81,7 +82,7 @@ impl Session {
     ///   OnAfterGetCurrRecord (:78-86), its controls fields of Rec without a trigger and with no property but ApplicationArea
     ///   (:74), no other page property, no page extension, no subscriber; its Rec stored, not marked, filtered by the link only;
     /// - each trigger of both pages only calls a log procedure of a codeunit variable with a text of constants and fields of Rec
-    ///   (`rec_text_log_call`; :57, :80, :85, the procedure :99-102);
+    ///   (`rec_text_or_trace_log_call`; :57, :80, :85, the procedure :99-102);
     /// - the table: no property but DataClassification (:14), its own fields without a property (:18-19), one Code field in its
     ///   primary key (:18, :24), no trigger, no procedure, no table extension, no subscriber.
     pub(super) fn factbox_line_pages(&mut self, host: &St) -> Result<Option<(usize, St)>, Signal> {
@@ -127,15 +128,14 @@ impl Session {
                 && !h.temporary
                 && !p.temporary
                 && !p.marked_only
-                && p.filters
-                    .iter()
-                    .all(|f| f.group == super::parts::LINK_GROUP && f.field == key)
+                && self.filtered_by_link_on(part, &[key])
         };
         if !(same_table && self.rec_view_is(host, 0)) {
             return Ok(None);
         }
         let engine = self.engine();
         let program = &engine.program;
+        let page_tables = [host_rec.borrow().table as usize];
         let control = &page_of(&engine, host).controls[*idx];
         let link = control.part_link.as_ref().is_some_and(|l| {
             l.provider.is_none()
@@ -149,14 +149,20 @@ impl Session {
                 .all(|(k, _)| k == "applicationarea" || k == "subpagelink")
             && engine.object_facts[part.borrow().object as usize].page_type
                 == Some(ir::PageType::Other("cardpart".into()));
+        // A log call that only the shared trace's Add answers is served under `list-factbox-new-line-shared-trace`.
+        let traced = std::cell::Cell::new(false);
         let logs_only = |p: &St| {
             let object = p.borrow().object as usize;
             page_of(&engine, p).triggers.iter().all(|(_, r)| {
                 let stmts = code_stmts(program, object, *r);
                 !stmts.is_empty()
-                    && stmts
-                        .iter()
-                        .all(|s| matches!(s, ir::Stmt::Expr(e) if rec_text_log_call(program, object, e)))
+                    && stmts.iter().all(|s| match s {
+                        ir::Stmt::Expr(e) if rec_text_or_trace_log_call(self, object, e, &page_tables) => {
+                            traced.set(traced.get() || !rec_text_log_call(program, object, e));
+                            true
+                        }
+                        _ => false,
+                    })
             })
         };
         // The field controls carry no property but ApplicationArea (:41-42, :74), the repeater none (:39-40); the one part
@@ -193,6 +199,9 @@ impl Session {
             && matches!(table.fields[key].ty, RtType::Code(_))
             && logs_only(host)
             && logs_only(part);
+        if pinned && traced.get() {
+            assume(Assumption::ListFactboxNewLineSharedTrace);
+        }
         Ok(pinned.then(|| (*idx, part.clone())))
     }
 
@@ -257,20 +266,25 @@ impl Session {
 
     /// Whether part `st`, which found no row, lands inside a measured step of its host (`with_blank_landing`): it then runs
     /// OnAfterGetCurrRecord on the blank record (`card_part_blank_on_new_host`).
-    pub(super) fn factbox_blank_landing(&self, st: &St) -> bool {
+    pub(super) fn factbox_blank_landing(&mut self, st: &St) -> Result<bool, Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| h.borrow().factbox_blank_landing)
+        Ok(host.is_some_and(|h| h.borrow().factbox_blank_landing) && self.sheet_reads_blank(st)?)
     }
 
     /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
     /// on the blank record (:162 `open=F.AGCR();`, `part=`).
     pub(super) fn sync_parts_at_list_open(&mut self, st: &St) -> Result<(), Signal> {
         self.refuse_code_inserted_parts_host(st)?;
+        // Which parts had an `Update(false)` asked before they read (`part_find_again_at_open.rs`).
+        self.note_host_row_read_before_parts(st);
         let empty =
             Self::on_untouched_line(st) && self.factbox_line_pages(st)?.is_some() && self.view_row_count(st)? == 0;
         if !empty {
             if self.coded_open_on_empty_view(st)? {
                 return Ok(());
+            }
+            if self.sheet_opens_without_row(st)? {
+                return self.sheet_blank_landing(st, |s| s.sync_parts_at_open(st));
             }
             return self.sync_parts_at_open(st);
         }
@@ -392,30 +406,12 @@ impl Session {
         }
     }
 
-    /// Whether `method` with `args` on a host or one of its controls only reads: a value (`Value()` without an argument, the
-    /// `As*` methods, `GetField`, `AssertEquals`) or a property (Caption, Editable, Enabled, Visible, HideValue, ShowMandatory,
-    /// the options of a control, the validation errors, IsExpanded). Such a call reads nothing of a part.
+    /// Whether `method` with `args` on a host or one of its controls only reads (`method_only_reads`; `Value()` without an
+    /// argument). Such a call reads nothing of a part.
     fn host_read_call(method: PageOp, args: &[Value]) -> bool {
         match method.method() {
             PageMethod::Value => args.is_empty(),
-            m => {
-                Self::field_read(m)
-                    || matches!(
-                        m,
-                        PageMethod::AssertEquals
-                            | PageMethod::Caption
-                            | PageMethod::Editable
-                            | PageMethod::Enabled
-                            | PageMethod::Visible
-                            | PageMethod::HideValue
-                            | PageMethod::ShowMandatory
-                            | PageMethod::OptionCount
-                            | PageMethod::GetOption
-                            | PageMethod::ValidationErrorCount
-                            | PageMethod::GetValidationError
-                            | PageMethod::IsExpanded
-                    )
-            }
+            m => Self::method_only_reads(m),
         }
     }
 
@@ -453,7 +449,7 @@ impl Session {
         let Ok(typed) = ops::convert(Value::Text(text.clone()), &table.fields[field].ty) else {
             return Ok(false);
         };
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields[field] = typed;
         self.key_is_new(&probe)
     }
@@ -520,7 +516,7 @@ impl Session {
         };
         let on_first = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window_from_start && s.window.len() == 1
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.window.from_start && s.window.len() == 1
         };
         if !(on_first
             && self.factbox_line_pages(st)?.is_some()
@@ -565,7 +561,7 @@ impl Session {
                 )
             });
         if !onto_line {
-            return self.sync_parts_after_move(st, name == PageMethod::Previous);
+            return self.sheet_step_read(st, name, |s| s.sync_parts_after_move(st, name == PageMethod::Previous));
         }
         st.borrow_mut().factbox_line = FactboxLine::Off;
         self.with_blank_landing(st, |s| s.sync_parts_after_move(st, false))

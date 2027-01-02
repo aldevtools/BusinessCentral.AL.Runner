@@ -75,19 +75,45 @@ fn the_measured_counts_run() {
     assert_eq!(outcome(5, "D02"), Outcome::Pass);
 }
 
+// 45 rows (24 above): the first row, a row above the rows held and a row inside them (WD_ModalGoToKey_Descending_45Rows_*); 60 rows
+// (39 above): the first row (60Rows_First).
+#[test]
+fn the_measured_counts_with_many_rows_above_run() {
+    for want in ["D45", "D30", "D03"] {
+        assert_eq!(outcome(45, want), Outcome::Pass, "45 rows, {want}");
+    }
+    assert_eq!(outcome(60, "D60"), Outcome::Pass);
+}
+
+// Only the measured targets run: 60 rows the first row of the view, 45 rows those three; another target keeps main's refusal.
+#[test]
+fn other_targets_with_many_rows_above_refuse() {
+    for (rows, want) in [
+        (60, "D01"),
+        (60, "D30"),
+        (45, "D44"),
+        (45, "D31"),
+        (45, "D04"),
+        (45, "D01"),
+    ] {
+        let o = outcome(rows, want);
+        assert!(refused(&o), "{rows} rows, {want}: {o:?}");
+    }
+}
+
 // 35 rows: 14 rows above the 21 held, which no case measures (al-runner issue 8172).
 #[test]
 fn rows_above_that_no_case_measured_refuse() {
-    for rows in [31, 35, 41] {
+    for rows in [31, 35, 41, 44, 46, 59] {
         let o = outcome(rows, "D01");
         assert!(refused(&o), "{rows} rows: {o:?}");
     }
 }
 
-// More rows above than a window holds keeps the refusal it had (the reporter's 60 rows).
+// More rows above than the measured cells keeps the refusal it had (61 rows: 40 above).
 #[test]
-fn more_rows_above_than_a_window_refuse() {
-    let o = outcome(60, "D01");
+fn more_rows_above_than_measured_refuse() {
+    let o = outcome(61, "D01");
     assert!(
         matches!(&o, Outcome::NotRun(why) if why.contains("with more rows above the rows it holds than a window")),
         "{o:?}"

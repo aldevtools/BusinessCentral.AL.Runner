@@ -8,9 +8,12 @@ use std::sync::Arc;
 /// compile used a dependency only a floor implies (al-sema `Workspace::apps_using_implied_dependencies`, al-runner issue
 /// 10087), into `Program::implied_compile_apps`: a test that reaches their objects carries
 /// `application-floor-implies-dependencies` (al-vm `app_graph.rs`). The apps a stored compile carries stay.
+/// `list_position`, per app of the program, is its place in the run's list when the program's order is not that list
+/// (`al_ir::AppInfo::list_position`); `None`: the program's order is the list.
 pub(super) fn apply(
     program: &mut Arc<al_ir::Program>,
     manifests: &[Manifest],
+    list_position: Option<&[usize]>,
     opts: &super::RunOptions,
     ws: &al_sema::Workspace,
 ) {
@@ -30,6 +33,9 @@ pub(super) fn apply(
         app.web_services = m.web_services.clone();
         app.implied_dependencies = m.implied_dependencies.clone();
         app.listed_dependencies = m.listed_dependencies.clone();
+    }
+    for (i, app) in program.apps.iter_mut().enumerate() {
+        app.list_position = list_position.and_then(|l| l.get(i)).copied().unwrap_or(0);
     }
     for (id, source) in &opts.layout_sources {
         if let Some(app) = program.apps.iter_mut().find(|a| a.id.eq_ignore_ascii_case(id)) {

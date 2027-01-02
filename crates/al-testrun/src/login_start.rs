@@ -54,7 +54,7 @@ const _: fn() = || {
 pub(crate) enum NotTaken {
     /// The run notes the code it runs: `--explain` or an observer, coverage, the impact trace, the profiler.
     NotesCode,
-    /// A stability perturbation or a set clock start: shapes the check never measured.
+    /// A stability perturbation: a shape the check never measured.
     Perturbed,
     /// Single instances of the codeunit before were moved in (the strict-order lane).
     MovedIn,
@@ -73,7 +73,7 @@ impl NotTaken {
     fn reason(self) -> String {
         match self {
             NotTaken::NotesCode => "the run notes the code it runs".into(),
-            NotTaken::Perturbed => "a stability perturbation or a set clock start".into(),
+            NotTaken::Perturbed => "a stability perturbation".into(),
             NotTaken::MovedIn => "single instances moved in".into(),
             NotTaken::Unkeyed(input) => input.reason().into(),
             NotTaken::Target(field) => format!("target: {field}"),
@@ -255,7 +255,7 @@ pub(crate) fn phases(engine: &Engine) -> crate::runtime::LoginReplay {
 pub(crate) struct RunFacts {
     /// The run notes the code it runs (`--explain` or an observer, coverage, the impact trace, the profiler).
     pub notes_code: bool,
-    /// A stability perturbation or a set clock start.
+    /// A stability perturbation.
     pub perturbed: bool,
     /// Single instances of the codeunit before were moved in.
     pub moved_in: bool,

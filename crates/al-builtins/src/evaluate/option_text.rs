@@ -1,8 +1,9 @@
 //! `Evaluate` into an Option: a variable (`variable`), a `var` parameter declared without members
-//! (`memberless_var_parameter`, `memberless_var_array_element`) and a field (`field`), and the measured shapes of a field whose
-//! OptionCaption repeats its member names (`same_as_names_measured`).
+//! (`memberless_var_parameter`, `memberless_var_array_element`) and a field (`field`), and the numbers a field whose OptionCaption
+//! repeats its member names reads (`same_as_names_number`).
 
 use super::{Parsed, unsupported};
+use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 use std::sync::Arc;
@@ -16,12 +17,17 @@ pub(super) fn variable(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::t
     // The empty text, a blank text and NUL name the member declared as " " at any place (format-evaluate/format-matrix/
     // corpus:"LT OB Var", corpus:"LT FM Eval Option"/Evaluate_Option_1, corpus:"LT FM Eval Option"/Evaluate_Option_de_1), and no member declared as "" or left empty (corpus:"LT ScT Option":
     // Option_EvaluateByName `empty`): that member has no name. Names are read in any case.
+    let behind = c.option_names_behind(members);
     let by_name = if t.is_empty() {
         members.iter().position(|m| m == " ")
     } else {
-        members.iter().position(|m| m.eq_ignore_ascii_case(t))
+        let named = |list: &[String]| list.iter().position(|m| m.eq_ignore_ascii_case(t));
+        // A subscriber's parameter that shows a field's captions reads the member names as well.
+        named(members).or_else(|| named(behind.as_deref()?))
     };
-    Ok(match (ordinal(t), by_name) {
+    // There a caption comes before the number it spells (`2,Third,Cap` reads `2` as the first member; corpus PR 2748).
+    let number = ordinal(t).filter(|_| behind.is_none() || by_name.is_none());
+    Ok(match (number, by_name) {
         (Some(n), _) => match i32::try_from(n) {
             Ok(n) => Parsed::Value(Value::Option(n, members.clone())),
             Err(_) => {
@@ -161,28 +167,47 @@ pub(super) fn field(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::text
     )
 }
 
-/// The shapes measured for `Evaluate` into an Option field whose OptionCaption repeats its member names entry by entry (the
-/// lowering's fifth argument 3): corpus PR 1577 (format-evaluate/EvalOptionBlankCaptions.al OBC_Option_PairOrdinals) and the
-/// reporter's repro of al-runner issue 8355. What every piece of evidence shares: the field named directly, the members `Alpha`
-/// and `Beta` (OBC_Option_PairOrdinals and the reporter's repro both declare these), no format number, GlobalLanguage
-/// 1033, with the result used the texts
-/// `2`, `99`, `+2`, `2147483647`, `-1` and `2147483648`, as a statement `99` and `-1`. On these the field reads as one with
-/// other captions (`evaluate::option_field`), on the assumption [`Assumption::OptionCaptionSameAsNamesOrdinal`]. Every other
-/// shape reads as a field without these captions ([`field`]), as before.
-pub(super) fn same_as_names_measured(c: &dyn Ctx, a: &[Value], direct: bool) -> bool {
-    let Some(text) = crate::native::text_of(&a[1]) else {
+/// Whether an Option field whose OptionCaption repeats its member names entry by entry (the lowering's fifth argument 3) reads
+/// this text as a field with other captions does (`evaluate::option_field`): an integer that is a member name, or that is past
+/// the members or below 0, into the field named directly, without a format number, under GlobalLanguage 1033. A member name
+/// names its member, any other number from 0 to 2147483647, and `-0`, is stored, every other one is rejected. What [`pinned_number`] says is
+/// pinned, the rest runs on the assumption `option-caption-same-as-names-ordinal`. Every other text and call reads as a field
+/// without these captions ([`field`]).
+pub(super) fn same_as_names_number(c: &dyn Ctx, a: &[Value], direct: bool) -> bool {
+    let (Some(text), Value::Option(_, members)) = (crate::native::text_of(&a[1]), &a[0]) else {
         return false;
     };
-    let members = matches!(&a[0], Value::Option(_, m) if m[..] == ["Alpha", "Beta"]);
-    let text_measured = if c.ret_used() {
-        matches!(text.as_str(), "2" | "99" | "+2" | "2147483647" | "-1" | "2147483648")
-    } else {
-        matches!(text.as_str(), "99" | "-1")
-    };
-    let measured =
-        direct && members && matches!(a.get(2), Some(Value::Integer(0))) && c.language() == 1033 && text_measured;
-    if measured {
-        crate::assumptions::assume(crate::assumptions::Assumption::OptionCaptionSameAsNamesOrdinal);
+    let t = text.trim_matches(' ');
+    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+    let integer = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    // `-0` stores 0; the same with more zeros is not measured.
+    let minus_zeros = t.starts_with('-') && t != "-0" && digits.bytes().all(|b| b == b'0');
+    let call = direct && matches!(a.get(2), Some(Value::Integer(0))) && c.language() == 1033;
+    // A number that is rejected is measured without blanks around it only.
+    let rejected = (t.starts_with('-') && t != "-0") || digits.parse::<i32>().is_err();
+    if !call || !integer || minus_zeros || (rejected && text.as_str() != t) {
+        return false;
     }
-    measured
+    let below_count = t.parse::<usize>().is_ok_and(|n| n < members.len());
+    if below_count && !members.iter().any(|m| m.trim() == t) {
+        return false;
+    }
+    if !pinned_number(members, text.as_str(), c.ret_used()) {
+        assume(Assumption::OptionCaptionSameAsNamesOrdinal);
+    }
+    true
+}
+
+/// Two or three members named by letters only, with the result used the texts `2`, `3`, `99`, `+2`, `2147483647`, `-1` and
+/// `2147483648`, as a statement `99` and `-1` (corpus:"LT OBC Evaluate"/OBC_Option_PairOrdinals `Alpha,Beta`,
+/// corpus:"LT OBC Evaluate More"/OBC_More_OneTwoOrdinals, corpus:"LT OBC Evaluate More"/OBC_More_ABOrdinals,
+/// corpus:"LT OBC Evaluate More"/OBC_More_TrioOrdinals `Alpha,Beta,Gamma`).
+fn pinned_number(members: &[String], text: &str, ret_used: bool) -> bool {
+    let letters = |m: &String| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphabetic());
+    let texts: &[&str] = if ret_used {
+        &["2", "3", "99", "+2", "2147483647", "-1", "2147483648"]
+    } else {
+        &["99", "-1"]
+    };
+    matches!(members.len(), 2 | 3) && members.iter().all(letters) && texts.contains(&text)
 }

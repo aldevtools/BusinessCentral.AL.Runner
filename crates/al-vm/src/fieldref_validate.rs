@@ -3,6 +3,7 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use al_builtins::describe::Describe;
+use al_builtins::fieldref_variant_cells::WrittenArg;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -20,8 +21,16 @@ impl Session {
         t: &TableDef,
         pos: usize,
         args: &[Value],
+        written: Option<WrittenArg>,
     ) -> Result<Value, Signal> {
-        let mut a = self.variant_validate_args(t, pos, args)?;
+        let boolean = args
+            .first()
+            .and_then(|v| self.typed_boolean_write(rec, t, pos, v, written))
+            .transpose()?;
+        let mut a = match boolean {
+            Some(v) => vec![Value::Integer(pos as i32), v],
+            None => self.variant_validate_args(t, pos, args, written)?,
+        };
         crate::blob_transfer::validated_through_fieldref(&mut rec.borrow_mut());
         // A Blob is validated as a copy (`blob_transfer::moved`).
         if let Some(v @ Value::Blob(_)) = a.get_mut(1) {
@@ -55,12 +64,18 @@ impl Session {
         let t = self.engine.tables[table]
             .clone()
             .ok_or_else(|| Signal::Unsupported("Record.Validate of a table without a schema".into()))?;
-        let mut a = self.variant_validate_args(&t, pos, &args[1..])?;
+        let mut a = self.variant_validate_args(&t, pos, &args[1..], None)?;
         self.validate_at(crate::records::ValidateSite::AlRecordValidateVariant, rec, &mut a)
     }
 
     /// The arguments of a record Validate (field position first) for `FieldRef.Validate(args)` of the field at `pos`.
-    fn variant_validate_args(&mut self, t: &TableDef, pos: usize, args: &[Value]) -> Result<Vec<Value>, Signal> {
+    fn variant_validate_args(
+        &mut self,
+        t: &TableDef,
+        pos: usize,
+        args: &[Value],
+        written: Option<WrittenArg>,
+    ) -> Result<Vec<Value>, Signal> {
         if let (RtType::Enum(_), Some(Value::Text(s) | Value::Code(s))) = (&t.fields[pos].ty, args.first()) {
             let s = s.as_str();
             if let Some((_, members)) = self.members_of_field(t, pos)? {
@@ -84,7 +99,7 @@ impl Session {
             }
         }
         if let Some(v) = args.first() {
-            if let Some(r) = self.variant_into_field_cells(t, pos, v, true)? {
+            if let Some(r) = self.variant_into_field_cells(t, pos, v, true, written)? {
                 let mut a = vec![Value::Integer(pos as i32), r?];
                 a.extend(args.iter().skip(1).cloned());
                 return Ok(a);
@@ -115,8 +130,12 @@ impl Session {
         pos: usize,
         v: &Value,
         validate: bool,
+        written: Option<WrittenArg>,
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let ty = &t.fields[pos].ty;
+        if let Some(r) = self.fieldref_media_text(ty, v, written) {
+            return Ok(Some(r));
+        }
         // A text into a Guid field: a Variant holding one that is no GUID raises the Evaluate error from BC 28 (corpus:"LT Y67 FV Tests"
         // Validate_Into_G_B `text abc`), a Text variable the GUID format error (corpus:"Test FieldRef Value"/FieldRef_Value_TextIntoBooleanDateGuidOption
         // FieldRef_Value_TextIntoBooleanDateGuidOption, `FieldRef.Value :=` only). The runtime does not see which of the two the
@@ -141,8 +160,7 @@ impl Session {
             }
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        Ok(al_builtins::fieldref_variant_cells::variant_into_field(
-            v, ty, from28, self,
-        ))
+        use al_builtins::fieldref_variant_cells::{text_into_temporal_field, variant_into_field};
+        Ok(variant_into_field(v, ty, from28, self).or_else(|| text_into_temporal_field(v, ty, from28, self)))
     }
 }

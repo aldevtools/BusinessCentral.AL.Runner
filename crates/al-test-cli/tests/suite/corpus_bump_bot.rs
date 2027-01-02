@@ -127,9 +127,16 @@ fn the_workflow_never_merges_and_never_force_pushes() {
 fn the_area_issues_follow_only_an_opened_bump_pull_request() {
     let w = code(&workflow());
     let at = |needle: &str| w.find(needle).unwrap_or_else(|| panic!("missing: {needle}\n{w}"));
-    let issues = at(r#"python3 -I tools/corpus_bump_area_issues.py --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#);
+    let issues = at(
+        r#"python3 -I tools/corpus_bump_area_issues.py --link metrics/awaiting-pending.txt --pin "$SHA" "$RUNNER_TEMP/bump/awaiting.txt""#,
+    );
     assert!(at("gh pr create") < issues, "{w}");
     assert!(at("the bump made no commit; nothing pushed") < issues, "{w}");
+    // The issue numbers are linked in the removal list and committed to the branch after the pull request opened.
+    assert!(
+        issues < at("Link the area issues of the pending removals (ADR-081)"),
+        "{w}"
+    );
     let bot = read("tools/corpus_bump_bot.sh");
     assert!(
         !bot.contains("corpus_bump_area_issues.py"),
@@ -1076,9 +1083,26 @@ fn clean_inputs() -> tempfile::TempDir {
 }
 
 fn report(dir: &Path) -> String {
+    report_in(dir, None)
+}
+
+/// `report` over a repository whose `metrics/measured-server.txt` holds `measured`.
+fn report_in(dir: &Path, measured: Option<&str>) -> String {
+    // A repository with its own full history: the pending-removal count refuses a shallow checkout (CI's).
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    put(repo.path(), "metrics/awaiting-pending.txt", "");
+    if let Some(line) = measured {
+        put(repo.path(), "metrics/measured-server.txt", line);
+    }
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-qm", "start"]);
     let o = run(|| {
         let mut cmd = Command::new("python3");
-        cmd.arg("-I").arg(root().join("tools/corpus_bump_report.py")).arg(dir);
+        cmd.arg("-I")
+            .arg(root().join("tools/corpus_bump_report.py"))
+            .arg(dir)
+            .env("CORPUS_BUMP_REPORT_REPO", repo.path());
         cmd
     });
     assert!(o.status.success(), "{}", text(&o));
@@ -1101,6 +1125,28 @@ fn report_with_nothing_left_says_so_and_that_the_bot_does_not_merge() {
         !body.contains("Codeunit 100 Old"),
         "a failure on the old pin too is not new: {body}"
     );
+}
+
+/// The bot does not write `metrics/measured-server.txt`: a moved pin leaves the al-test-cli test of that line red, and
+/// the body names the test, the file, the new pin and what to check.
+#[test]
+fn report_names_the_measured_server_line_a_moved_pin_left_behind() {
+    let d = clean_inputs();
+    let old = format!("# c\n{} NAV\n", "2".repeat(40));
+    let body = report_in(d.path(), Some(&old));
+    for want in [
+        "the_measured_identifier_belongs_to_the_corpus_pin",
+        "metrics/measured-server.txt",
+        &format!("`{} <identifier>`", "1".repeat(40)),
+        "27.5, 28.5, 29.0",
+    ] {
+        assert!(body.contains(want), "{want}: {body}");
+    }
+    assert!(!body.contains("Nothing is left"), "{body}");
+
+    let stated = format!("{} FIN\n", "1".repeat(40));
+    let body = report_in(d.path(), Some(&stated));
+    assert!(body.contains("Nothing is left for a person"), "{body}");
 }
 
 #[test]
@@ -1153,7 +1199,11 @@ fn report_lists_each_judgment_item_left_for_a_person() {
     assert!(body.contains("Codeunit 200 NewOne"), "the new failure: {body}");
     assert!(body.contains("some-id"), "the landed assumption: {body}");
     assert!(body.contains("tests/y.al BC29PLUS"), "the guard without a gate: {body}");
-    assert!(body.contains("left: 5"), "the harness count: {body}");
+    let harness = "The corpus harness command failed (`cargo test --release -p al-test-cli --test corpus_harness`)";
+    assert!(
+        body.contains(harness) && body.contains("left: 5"),
+        "the harness command and its output: {body}"
+    );
     assert!(body.contains("pinned_columns.rs is stale"), "the golden files: {body}");
     assert!(
         body.contains("never adds a line for a case the old oracle had"),

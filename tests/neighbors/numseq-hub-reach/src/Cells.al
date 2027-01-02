@@ -1,0 +1,294 @@
+// The shapes the two rules serve, and what follows them in the same codeunit.
+// The expected texts of HR X1 to X5 are the runner's rule, NOT a BC reading of these cells: their test procedures hold both
+// `asserterror` and `NumberSequence.`, and the BC observe route runs such a test under codeunit isolation, not under Disabled
+// isolation. The rule under Disabled isolation is measured by corpus pull requests 2429 (cell X3) and 2608 (cells D1 to D3),
+// which call NumberSequence through another codeunit. HR X3 is not measured under Disabled isolation.
+// X4 and X3 have the last ids: a cell the runner does not run stops every cell after it.
+codeunit 50110 "HR Make"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Make()
+    begin
+        Probe.Fresh('HR-X1', true);
+        Probe.Fresh('HR-X2', true);
+        Probe.Fresh('HR-X3', true);
+        Probe.Fresh('HR-X4', true);
+        Probe.Fresh('HR-X5', true);
+        Commit();
+    end;
+}
+
+codeunit 50112 "HR Session"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure WriteThenNext()
+    var
+        Starter: Codeunit "HR Starter";
+        Probe: Codeunit "HR Probe";
+    begin
+        Probe.Check(Starter.StartAndRead('S01', true), 'rows 0, next 2');
+    end;
+
+    [Test]
+    procedure CommitWriteThenTwoNext()
+    var
+        Starter: Codeunit "HR Starter";
+        Probe: Codeunit "HR Probe";
+    begin
+        Probe.Check(Starter.StartAndRead('S02', true), 'rows 0, next 3');
+    end;
+}
+
+// Cell X3; the app's own subscriber calls CompanyName() inside the first write.
+codeunit 50113 "HR X1"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    begin
+        Probe.TakeNext('HR-X1');
+        NumberSequence.Delete('HR-X1', true);
+        Probe.Write();
+        asserterror Error('probe');
+        Probe.Check(Probe.State('HR-X1'), 'missing');
+    end;
+
+    [Test]
+    procedure C_Later()
+    begin
+        Probe.Check(Probe.State('HR-X1'), 'missing');
+    end;
+}
+
+// Cell X3 on a table no subscriber acts on, with no number taken first.
+codeunit 50114 "HR X2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.SeedQuiet();
+    end;
+
+    [Test]
+    procedure B_Act()
+    begin
+        NumberSequence.Delete('HR-X2', true);
+        Probe.WriteQuiet();
+        asserterror Error('probe');
+        Probe.Check(Probe.State('HR-X2'), 'missing');
+    end;
+
+    [Test]
+    procedure C_Later()
+    begin
+        Probe.Check(Probe.State('HR-X2'), 'missing');
+    end;
+}
+
+// The sequence is made by OnRun, after the codeunit's start: it is absent at the start and at the end, so no state
+// difference reaches the later codeunit. The reader is a codeunit of its own. The BC app also read the row the first
+// codeunit committed (still there, so no codeunit isolation rolled it back).
+// The Delete goes through another codeunit, so that the BC observe route keeps Disabled isolation.
+codeunit 50118 "HR OnRun Delete"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    trigger OnRun()
+    begin
+        Probe.Fresh('HR-OR', true);
+    end;
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    var
+        Dropper: Codeunit "HR Dropper";
+    begin
+        Dropper.Drop('HR-OR');
+        Probe.Write();
+        asserterror Error('probe');
+        Probe.Check(Probe.State('HR-OR'), 'missing');
+    end;
+}
+
+codeunit 50119 "HR OnRun Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Later()
+    begin
+        Probe.Check(Probe.State('HR-OR'), 'missing');
+    end;
+}
+
+codeunit 50120 "HR Dropper"
+{
+    procedure Drop(Name: Text)
+    begin
+        NumberSequence.Delete(Name, true);
+    end;
+}
+
+// A second write and asserterror after the one that left the Delete.
+codeunit 50122 "HR X3"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    begin
+        NumberSequence.Delete('HR-X3', true);
+        Probe.Write();
+        asserterror Error('probe');
+        Probe.Write();
+        asserterror Error('probe');
+        Probe.Check(Probe.State('HR-X3'), 'missing');
+    end;
+
+    [Test]
+    procedure C_Later()
+    begin
+        Probe.Check(Probe.State('HR-X3'), 'missing');
+    end;
+}
+
+// A Commit() after the asserterror that left the Delete.
+codeunit 50121 "HR X4"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    begin
+        NumberSequence.Delete('HR-X4', true);
+        Probe.Write();
+        asserterror Error('probe');
+        Commit();
+        Probe.Check(Probe.State('HR-X4'), 'missing');
+    end;
+
+    [Test]
+    procedure C_Later()
+    begin
+        Probe.Check(Probe.State('HR-X4'), 'missing');
+    end;
+}
+
+// The sequence is inserted again after the asserterror that left the Delete.
+codeunit 50117 "HR X5"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure A_Seed()
+    begin
+        Probe.Seed();
+    end;
+
+    [Test]
+    procedure B_Act()
+    begin
+        NumberSequence.Delete('HR-X5', true);
+        Probe.Write();
+        asserterror Error('probe');
+        NumberSequence.Insert('HR-X5', 700, 1, true);
+        Probe.Check(Probe.State('HR-X5'), 'exists/700');
+    end;
+
+    [Test]
+    procedure C_Later()
+    begin
+        Probe.Check(Probe.State('HR-X5'), 'exists/700');
+    end;
+}
+
+// A sequence an earlier codeunit made, deleted before an asserterror in "HR X2": it differs from the start, so it is
+// not followed to later codeunits (main's answer).
+codeunit 50123 "HR Earlier Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    var
+        Probe: Codeunit "HR Probe";
+
+    [Test]
+    procedure Read()
+    begin
+        Probe.Check(Probe.State('HR-X2'), 'missing');
+    end;
+}

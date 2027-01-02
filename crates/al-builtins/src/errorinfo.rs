@@ -6,11 +6,13 @@
 //! `native_for`.
 
 use crate::describe::Describe;
-use crate::native::{CodeunitShape, Ctx, NativeFn, ProcedureLookup, Signal, unsupported};
+use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{CollectedInternal, ErrorInfoBuilt, ErrorInfoState, LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+mod add_action;
 
 type Out = Result<Value, Signal>;
 
@@ -90,11 +92,22 @@ fn with_state<R>(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState) -> R
     }
 }
 
-/// A write to the ErrorInfo: it is no longer built by `Create` alone (`ErrorInfoBuilt`).
+/// A write to the ErrorInfo of a property corpus PR 2462 did not set before `FieldError` (`ErrorInfoBuilt`).
 fn set(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
     with_state(r, |s| {
         f(s);
         s.built = ErrorInfoBuilt::Other;
+    })
+    .map(|()| Value::Null)
+}
+
+/// A write to the ErrorInfo of Message, Title, DetailedMessage, DataClassification or ErrorType.
+fn set_measured(r: Option<&mut Value>, f: impl FnOnce(&mut ErrorInfoState)) -> Out {
+    with_state(r, |s| {
+        f(s);
+        if s.built != ErrorInfoBuilt::Other {
+            s.built = ErrorInfoBuilt::Measured;
+        }
     })
     .map(|()| Value::Null)
 }
@@ -146,7 +159,8 @@ fn fresh(message: String, collectible: bool) -> ErrorInfoState {
         page_no: 0,
         custom_dimensions: None,
         actions: 0,
-        built: ErrorInfoBuilt::Other,
+        built: ErrorInfoBuilt::Measured,
+        collected_field_error: None,
         collected_internal: None,
     }
 }
@@ -189,6 +203,7 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         s.field_no = int(a, 3)?;
     }
     if a.len() > 4 {
+        s.built = ErrorInfoBuilt::Other;
         s.page_no = int(a, 4)?;
     }
     if a.len() > 5 {
@@ -206,11 +221,14 @@ fn create(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     Ok(wrap(s))
 }
 
-/// `ErrorInfo.Create('literal')`: one string literal and no other argument (the lowering picks this id). It creates what
-/// `Create(Message)` creates and records that it was built so.
+/// `ErrorInfo.Create('literal' [, Collectible])`, the message a string literal (the lowering picks this id). It creates what
+/// `Create` creates and records that it was built from a literal alone, or from a literal and Collectible true.
 pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+    let literal_only = matches!(a.get(1), None | Some(Value::Boolean(true)));
     let v = create(ctx, r, a)?;
-    if let Value::Library(_, cell) = &v {
+    if let Value::Library(_, cell) = &v
+        && literal_only
+    {
         if let LibraryValue::ErrorInfo(s) = &mut *cell.borrow_mut() {
             s.built = ErrorInfoBuilt::CreateLiteral;
         }
@@ -219,20 +237,20 @@ pub(crate) fn create_literal(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [
 }
 
 macro_rules! text_prop {
-    ($name:ident, $field:ident) => {
+    ($name:ident, $field:ident, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| Value::Text(s.$field.clone().into()));
             }
             let t = text_stored(a, 0)?;
-            set(r, |s| s.$field = t)
+            $set(r, |s| s.$field = t)
         }
     };
 }
-text_prop!(message_set_or_read, message);
-text_prop!(title, title);
-text_prop!(detailed_message, detailed_message);
-text_prop!(control_name, control_name);
+text_prop!(message_set_or_read, message, set_measured);
+text_prop!(title, title, set_measured);
+text_prop!(detailed_message, detailed_message, set_measured);
+text_prop!(control_name, control_name, set);
 
 /// `Message`. A read of a Message that a measured collection gave runs through assumption `errorinfo-internal-text` wherever
 /// it happens, also in a later test that kept the ErrorInfo (`collect_measured`).
@@ -262,18 +280,23 @@ int_prop!(page_no, page_no);
 int_prop!(table_id, table_id);
 
 macro_rules! option_prop {
-    ($name:ident, $field:ident, $ty:literal) => {
+    ($name:ident, $field:ident, $ty:literal, $set:ident) => {
         fn $name(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             if a.is_empty() {
                 return with_state(r, |s| option($ty, s.$field));
             }
             let o = option_arg(a, 0)?;
-            set(r, |s| s.$field = o)
+            $set(r, |s| s.$field = o)
         }
     };
 }
-option_prop!(verbosity, verbosity, "Verbosity");
-option_prop!(data_classification, data_classification, "DataClassification");
+option_prop!(verbosity, verbosity, "Verbosity", set);
+option_prop!(
+    data_classification,
+    data_classification,
+    "DataClassification",
+    set_measured
+);
 
 fn collectible(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
@@ -293,7 +316,7 @@ fn error_type(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return with_state(r, |s| option("ErrorType", s.error_type.unwrap_or(0)));
     }
     let o = option_arg(a, 0)?;
-    set(r, |s| s.error_type = Some(o))
+    set_measured(r, |s| s.error_type = Some(o))
 }
 
 /// `Err.RecordId := Rid` reads back and leaves the TableId as it was (corpus:"Probe Property Assign Forms"/ErrorInfo_RecordId_AssignAndDefault).
@@ -346,118 +369,8 @@ fn add_action(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     text(a, 0)?;
     let codeunit = int(a, 1)?;
     let method = text(a, 2)?;
-    if method.eq_ignore_ascii_case("Run") {
-        add_run_action(c, codeunit, &method)?;
-    } else {
-        add_named_action(c, codeunit, &method, a.len())?;
-    }
+    add_action::check(c, codeunit, &method, a.len() > 3)?;
     set(r, |s| s.actions += 1)
-}
-
-/// The method names of the classes BC generates for a codeunit that AddAction refuses, each with the type its error names
-/// (assumption `errorinfo-add-action-run`, corpus PR 1601 EnTErrorInfoRunAction.al RunCell_DotNetToString,
-/// RunCell_PlatformMemberNames_1, RunCell_PlatformMemberNames_2).
-const REFUSED_MEMBERS: [(&str, &str); 5] = [
-    ("ToString", "Microsoft.Dynamics.Nav.Runtime.NavSession"),
-    ("RunAsync", "Microsoft.Dynamics.Nav.Types.DataError"),
-    ("CreateHandle", "Microsoft.Dynamics.Nav.Runtime.ITreeObject"),
-    ("CompareTo", "Microsoft.Dynamics.Nav.Runtime.NavValue"),
-    ("StoreToBytes", "System.IO.BinaryWriter"),
-];
-
-/// Names the codeunit does not declare that AddAction takes (assumption `errorinfo-add-action-run`, corpus PR 1601
-/// EnTErrorInfoRunAction.al RunAction_OnRunName, RunCell_TrailingSpace, RunCell_DotNetEquals, _GetHashCode, _GetType,
-/// _Dispose, RunCell_PlatformMemberNames_1 and _2).
-const ASSUMED_TAKEN: [&str; 18] = [
-    "OnRun",
-    "Run ",
-    "Equals",
-    "GetHashCode",
-    "GetType",
-    "Dispose",
-    "RunCodeunit",
-    "Invoke",
-    "InvokeRun",
-    "Clear",
-    "BindSubscription",
-    "TryInvoke",
-    "HasPublicMethod",
-    "SetGlobalVariable",
-    "ToText",
-    "GetBytes",
-    "GetSqlWritableValue",
-    "ToInt32",
-];
-
-/// The codeunit id an AddAction argument names, `None` for 0 and a negative number.
-fn codeunit_id(codeunit: i32) -> Option<u32> {
-    u32::try_from(codeunit).ok().filter(|&id| id > 0)
-}
-
-/// `AddAction` whose method is not `Run` in any letter case. Only a name of `REFUSED_MEMBERS` (any letter case) on a codeunit
-/// that exists (`CodeunitShape::Normal` or `Other`) leaves main's answer. Its one measured cell is the three-argument call,
-/// the name spelled as listed, on a compiled codeunit of the app under test of no Subtype with neither an OnRun trigger nor
-/// TableNo that declares no procedure of the name (73027, EnTErrorInfoRaise.al:9): it raises the unknown-type error. Every
-/// other shape of those five names on a codeunit that exists refuses (the issue 9543 probe measures them). Everything else
-/// keeps main's answer, the action is taken: every measured name outside the five takes it (NoSuchMethod and the empty name,
-/// EnTErrorInfoRaise.al:152, :154; `ASSUMED_TAKEN`), and so does codeunit 0 or an id no codeunit has (EnTErrorInfoRaise.al:148,
-/// :150); a negative id is taken as main did.
-fn add_named_action(c: &dyn Ctx, codeunit: i32, method: &str, args: usize) -> Result<(), Signal> {
-    let id = codeunit_id(codeunit);
-    let shape = id.map(|id| c.codeunit_shape(id));
-    let measured_shape = args == 3
-        && shape == Some(CodeunitShape::Normal { on_run: false })
-        && id.map(|id| c.codeunit_procedure(id, method)) == Some(ProcedureLookup::NotDeclared { own_app: true });
-    let exists = matches!(shape, Some(CodeunitShape::Normal { .. } | CodeunitShape::Other(_)));
-    let refused = REFUSED_MEMBERS
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(method));
-    match (refused, exists) {
-        (Some((name, ty)), true) if measured_shape && *name == method => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-            crate::native::raise(format!("The type {ty} is unknown."), "NotSupportedType")
-        }
-        (Some(_), true) => unsupported(format!(
-            "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, a shape of this name the issue 9543 probe \
-             has still to measure (not measured)"
-        )),
-        _ => {
-            if measured_shape && ASSUMED_TAKEN.contains(&method) {
-                crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-            }
-            Ok(())
-        }
-    }
-}
-
-/// `AddAction` whose method is `Run` (assumption `errorinfo-add-action-run`, corpus PR 1601
-/// EnTErrorInfoRunAction.al): on a codeunit of no Subtype whose OnRun trigger and TableNo are both there or both absent
-/// it fails with the unknown-type error; codeunit 0 and an id no codeunit has take the action.
-fn add_run_action(c: &dyn Ctx, codeunit: i32, method: &str) -> Result<(), Signal> {
-    let spelled = method == "Run" || method == "run";
-    let shape = codeunit_id(codeunit).map(|id| c.codeunit_shape(id));
-    match (spelled, codeunit, shape) {
-        (true, 0, _) | (true, _, Some(CodeunitShape::Missing)) => {}
-        (true, _, Some(CodeunitShape::Normal { .. })) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-            return crate::native::raise(
-                "The type Microsoft.Dynamics.Nav.Types.DataError is unknown.",
-                "NotSupportedType",
-            );
-        }
-        (true, _, Some(CodeunitShape::Other(why))) => {
-            return unsupported(format!(
-                "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit}, {why} (not measured)"
-            ));
-        }
-        _ => {
-            return unsupported(format!(
-                "ErrorInfo.AddAction with the method '{method}' on codeunit {codeunit} (not measured)"
-            ));
-        }
-    }
-    crate::assumptions::assume(crate::assumptions::Assumption::ErrorInfoAddActionRun);
-    Ok(())
 }
 
 fn add_navigation_action(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
@@ -516,13 +429,18 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         }
     }
     let raised = matches!((measured, collectible, scopes), (true, false, (0, 0, 0) | (1, 1, 0)));
-    assume_measured(raised);
+    // The shapes measured on the raised text only: raised while not collectible with no scope open.
+    let raised_only =
+        !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
+    assume_measured(raised || raised_only);
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),
             Some(collected_text(bare(&id))),
             Some(raised_text(&id)),
         )
+    } else if raised_only {
+        dialog_error(raised_text(bare(&id)), None, Some(raised_text(&id)))
     } else {
         dialog_error(raised_text(&id), None, None)
     })
@@ -631,6 +549,42 @@ fn internal_text_measured(s: &ErrorInfoState) -> bool {
         _ => false,
     };
     others_fresh && one_enum_member && !s.message.is_empty() && s.detailed_message.is_empty()
+}
+
+/// Whether an `ErrorInfo` is an Internal one whose raised text, and only that, the probes measured as the bare id: raised while not
+/// collectible with no scope open. Either exactly one of Title, ControlName, TableId, FieldNo, PageNo, RecordId, SystemId, CustomDimensions
+/// (set or only read) and one action set, with a Message and no DetailedMessage and both enums as a fresh ErrorInfo has them (corpus:"LT EIP Internal Props"/Title_Set_RaisedText,
+/// ControlName_Set_RaisedText, TableId_Set_RaisedText, FieldNo_Set_RaisedText, PageNo_Set_RaisedText, RecordId_Set_RaisedText,
+/// SystemId_Set_RaisedText, CustomDimensions_OneEntry_RaisedText, CustomDimensions_Read_RaisedText, AddAction_One_RaisedText,
+/// AddNavigationAction_One_RaisedText); or none of them and DataClassification SystemMetadata with a Message and a DetailedMessage,
+/// with neither, or with Verbosity Verbose and a Message and no DetailedMessage (SystemMetadata_WithDetailedMessage_RaisedText,
+/// SystemMetadata_NoMessage_RaisedText, SystemMetadata_AndVerbose_RaisedText). Its collected and scope-end readings are not measured.
+fn raised_text_measured(s: &ErrorInfoState) -> bool {
+    if s.error_type != Some(1) {
+        return false;
+    }
+    let set = [
+        !s.title.is_empty(),
+        !s.control_name.is_empty(),
+        s.table_id != 0,
+        s.record_id.is_some(),
+        s.system_id.is_some(),
+        s.field_no != 0,
+        s.page_no != 0,
+        s.custom_dimensions.is_some(),
+        s.actions != 0,
+    ];
+    let (message, detailed) = (!s.message.is_empty(), !s.detailed_message.is_empty());
+    match (
+        set.into_iter().filter(|&b| b).count(),
+        s.data_classification,
+        s.verbosity,
+    ) {
+        (1, 0, 1) => message && !detailed && s.actions <= 1,
+        (0, 6, 1) => message == detailed,
+        (0, 6, 4) => message && !detailed,
+        _ => false,
+    }
 }
 
 /// The measured form of a correlation id: 36 characters, lower case hex with dashes and no braces (corpus PR 1666
@@ -761,9 +715,34 @@ pub fn message_of(v: &Value) -> Option<String> {
     state_of(v, |s| s.message.clone())
 }
 
-/// How an `ErrorInfo` value was built.
+/// How an `ErrorInfo` value was built. One with custom dimensions is `Other` (corpus PR 2462 ran none). A line break in
+/// its Message changes nothing: the Message never shows.
 pub fn built_of(v: &Value) -> Option<ErrorInfoBuilt> {
-    state_of(v, |s| s.built)
+    state_of(v, |s| {
+        if s.custom_dimensions.is_some() {
+            ErrorInfoBuilt::Other
+        } else {
+            s.built
+        }
+    })
+}
+
+/// Marks the copy a measured `FieldError` is about to collect, with the Message it holds.
+pub fn mark_collected_field_error(copy: &Value) {
+    state_mut_of(copy, |s| s.collected_field_error = Some(s.message.clone()));
+}
+
+/// The copy of a collected error that AL code receives: it no longer carries the `FieldError` mark, so that raising it
+/// again leaves the scope-end text unknown (no cell measured that).
+pub fn copy_handed_out(held: &Value) -> Option<Value> {
+    let copy = copy_of(held)?;
+    state_mut_of(&copy, |s| s.collected_field_error = None);
+    Some(copy)
+}
+
+/// Whether the copy still holds the Message a measured `FieldError` collected it with.
+pub fn is_collected_field_error(held: &Value) -> bool {
+    state_of(held, |s| s.collected_field_error.as_ref() == Some(&s.message)).unwrap_or(false)
 }
 
 pub fn native_for(sig: &Signature) -> Option<NativeFn> {
@@ -792,6 +771,3 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         _ => return None,
     })
 }
-
-#[cfg(test)]
-mod tests;

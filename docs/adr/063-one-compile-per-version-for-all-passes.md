@@ -100,7 +100,12 @@ Built as decided, with these points the proposal did not foresee. None changes a
 
 1. **The main pass's own suite apps leave the kept compile.** The main pass also compiles the OnPrem suites, which the
    testlibraries pass does not have. The main pass puts the apps a later pass also has first in its program and its own
-   suite apps after them (the program order is not observable; the compile cache reorders the same way). After the main
+   suite apps after them (the compile cache reorders the same way). The program order is observable in one place: the
+   install order of apps with no dependency path between them (ADR-082). The order subscribers of one event in such apps
+   run in is not the program's: `al-vm` `dispatch.rs` `app_order` takes the dependencies and the app ids, so a grown pass
+   and a pass compiled from source agree there (`install_order_grown.rs`). A pass that keeps or grows a compile gives each
+   app its place in the list the same pass has compiled from source (`AppInfo::list_position`, al-runner issue 11002), and
+   the install order sorts by it. After the main
    pass ran, the kept compile is cut back to the shared apps (`Workspace::truncate_apps`, `lower::Growable::truncate`).
    An object whose lowered form embeds what a cut app added (an extension, an implementer: the `relower_set` rule) is
    lowered again when the compile grows.
@@ -150,3 +155,13 @@ The full run stays above the `perf_budget` limit (215 G at this corpus size): th
    implementer) is lowered again in the third pass (the `relower_set` rule at the cut). The al-sema tests
    `lower::extend` check that the third pass's program equals a fresh compile of its apps, and that a third pass that
    reaches nothing new lowers no dependency routine; `tools/fresh_vs_grown.sh` covers every pass.
+
+9. **A kept compile holds objects, not programs** (2027-01-01). Point 3's source of unchanged objects held the whole
+   kept program. A grown program holds that source, so the program of pass N held the program of pass N-1, and so on
+   back to the main pass: the memory of a run grew with every pass. Each of those programs had its own fact table and
+   its own copy of every object it had read whose source positions moved. Now the source holds, for each object, the
+   object and the source positions of the compile that lowered it (`KeptObject`, `Growable::taken` in al-sema
+   `lower/extend.rs`), and no program. The al-sema tests `lower::extend` check that the programs of the first two
+   passes are freed once the third has grown. Measured on BC 29 with 3 test threads, highest resident memory per pass,
+   in GB: before, 7.69 in the main pass, then 8.42, 8.68, 8.95, 9.42 and 9.39; after, 7.63 in the main pass, then 7.86,
+   7.70, 6.90, 6.82 and 6.81. The results, the flags and the work counts of the two runs are the same.

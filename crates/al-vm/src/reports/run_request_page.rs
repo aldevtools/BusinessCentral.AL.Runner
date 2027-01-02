@@ -2,6 +2,7 @@
 //! page alone (`report_request_only`), whose OK answers the parameters.
 
 use super::*;
+use crate::state::RequestPagePhase;
 
 impl Session {
     /// `Rep.RunRequestPage` (`REPORT_RUNREQUESTPAGE_1`) and `Report.RunRequestPage` (`REPORT_RUNREQUESTPAGE_2`).
@@ -19,9 +20,7 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            if self.report_started_before(&inst, Started::RequestPage) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
@@ -60,7 +59,7 @@ impl Session {
             (inst, schema, args.get(1), args.len() == 1 && number.is_none())
         };
         self.request_ok_only_call(schema.object, pinned_call)?;
-        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1)?;
+        self.request_ext_triggers_call(schema.object, id == ids::REPORT_RUNREQUESTPAGE_1);
         // Only the empty string and the text this runtime produced are understood; how BC
         // loads a parameters string into the page is pinned only by its result
         // (reports/TestReportInstanceRunReqPage.al:SeededWithParameters_StillRunsTheHandler).
@@ -71,7 +70,7 @@ impl Session {
         };
         // RunRequestPage always shows the page, so it always enters a transaction world
         // (corpus:"Test TxModel Report Exec"/TxReportExec_Test02_RunRequestPageWithPendingWriteIsRefused, corpus:"Test TxModel Report Exec"/TxReportExec_Test03_StaticRunRequestPageWithPendingWriteIsRefused, Test02 and Test03).
-        let enters = self.report_enter_world(&schema, true, super::ReportCall::Other)?;
+        let enters = self.report_enter_world(&schema, true, super::ReportCall::RequestPage)?;
         let call = PageCall {
             seed,
             form: match id {
@@ -81,27 +80,59 @@ impl Session {
             },
             printers_error,
         };
-        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
+        self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call, enters))
             .map(|s| Value::Text(s.into()))
+    }
+
+    /// Shows the request page of a Run or RunModal and says how it closed.
+    pub(super) fn show_request_page(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        run: &Run,
+    ) -> Result<RequestClosed, Signal> {
+        self.hide_procedure_filters(run)?;
+        let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        let outer = self.request_page_phase(RequestPagePhase::Page);
+        let closed = self.run_request_page(inst, schema.object, None, ext, false);
+        self.request_page_phase(outer);
+        let closed = closed?.0;
+        if closed == RequestClosed::Ok {
+            self.commit_snapshot_page()?;
+        }
+        Ok(closed)
     }
 
     /// `RunRequestPage`: the request page and nothing else. A cancelled page returns no parameters
     /// (corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
     /// confirming it is not a run, so a `SaveValues` page does not remember what was confirmed
     /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
-    fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
+    fn report_request_only(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        mut call: PageCall,
+        enters: bool,
+    ) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
         // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
-        let run = self.report_prepare(inst, schema, false)?;
+        self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
+        let how = (call.seed.as_deref()).map_or(ItemStart::Unpinned(""), ItemStart::PageParameters);
+        let run = self.report_prepare(inst, schema, false, how)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::RequestOnly);
-        let closed = self.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true);
+        let closed = self.request_page_in_region(schema, |s| {
+            s.request_page_turned_on(inst, schema, |s| {
+                s.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true)
+            })
+        });
         self.report.report_preview_pinned.pop();
         match before {
             Some(v) => {
@@ -111,17 +142,43 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match self.request_page_closed(inst, schema, closed, &mut call)? {
+        let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
+        self.report_mark_started(inst, Started::RequestPage);
+        match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
+            (RequestClosed::Vetoed, _) => {
+                self.refuse_given_view_unmeasured(inst, call.seed.as_deref())?;
+                self.report_run_vetoed(&run, schema, enters)
+            }
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // `request_preview_print_pinned` refuses both actions on this page before they close it.
+            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }
         }
+    }
+}
+
+impl Session {
+    /// The request page refused to close: the report runs inside RunRequestPage as one Run of the instance
+    /// (corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Run Tests"/Base_Params_Leave). The parameters are the
+    /// views its data items have after that run (corpus-pr3194:"QCL Run Tests"/View_Group0_PostReport); CurrReport.Quit leaves
+    /// none (corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave, corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave). Unlike after
+    /// a Run, a report variable is not cleared (corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave).
+    fn report_run_vetoed(&mut self, run: &Run, schema: &Schema, enters: bool) -> Result<String, Signal> {
+        // The start gate of a Run (`report_run_unshown`): a report that declares InherentPermissions or InherentEntitlements
+        // is decided here; any other report the lookup checked when the call began.
+        self.report_start_gate(&run.base, schema, super::permission_gates::StartKind::Run, false)?;
+        let ran = self.report_in_setup(&run.base, schema, Entry::Vetoed, true, enters, |s, _| {
+            s.report_after_page(run, schema)
+        })?;
+        if !ran {
+            return Ok(String::new());
+        }
+        self.parameters_after_run(run)
     }
 }
 

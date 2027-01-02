@@ -73,6 +73,7 @@ fn run_full(
     dotnet: al_vm::dotnet::DotNetConfig,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -93,7 +94,7 @@ fn run_full(
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     CorpusRuntime::try_run_suites_with(
@@ -389,6 +390,7 @@ codeunit 60103 ResourceTests
 "#
         .to_string();
         let manifest = |p: &str, resources: Vec<(String, Vec<u8>)>| Manifest {
+            unsourced: Default::default(),
             implied_dependencies: Vec::new(),
             propagate_dependencies: None,
             listed_dependencies: None,
@@ -409,7 +411,7 @@ codeunit 60103 ResourceTests
             translation_source: None,
             runtime: None,
             app_json_keys: Vec::new(),
-            platform_internals_visible_to: Vec::new(),
+            internals_visible_to: Vec::new(),
             symbols: vec![],
         };
         CorpusRuntime::try_run_suites_with(
@@ -479,6 +481,7 @@ codeunit 60111 LoginTests
 
 fn login_run(cache: &Path) -> Outcome {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -499,7 +502,7 @@ fn login_run(cache: &Path) -> Outcome {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let rt = CorpusRuntime::try_run_suites_with(
@@ -584,6 +587,7 @@ fn run_apps(
     opts: RunOptions,
 ) -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -604,7 +608,7 @@ fn run_apps(
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     CorpusRuntime::try_run_suites_with(
@@ -973,6 +977,7 @@ codeunit 60101 DataTests { Subtype = Test;
     end; }
 "#;
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -993,7 +998,7 @@ codeunit 60101 DataTests { Subtype = Test;
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let go = || {

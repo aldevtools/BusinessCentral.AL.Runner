@@ -37,12 +37,15 @@ const AFTER_MOVE: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: false,
     ok: true,
     walk: false,
+    set_filter: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 impl Session {
@@ -179,7 +182,7 @@ impl Session {
     /// GoToKey of that row's key (:58 `Pg.GoToKey('P1', 10000)`); another key is not pinned.
     fn go_to_key_of_the_row(&mut self, st: &St, args: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -195,7 +198,7 @@ impl Session {
     /// OnAfterGetCurrRecord with xRec on it.
     pub(super) fn first_after_empty_list_action(&mut self, st: &St) -> Result<Value, Signal> {
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -225,7 +228,7 @@ impl Session {
                 stored: f.to_vec(),
                 shown: f.into_vec(),
             });
-            if rest.len() >= Self::WINDOW {
+            if fills_a_load(rest.len()) {
                 return unsupported(
                     "First after an action stored more rows than a window behind the new-row line of an empty list (not pinned)",
                 );
@@ -237,18 +240,18 @@ impl Session {
         {
             let shown = rec.borrow().fields.to_vec();
             let mut s = st.borrow_mut();
-            s.window = vec![crate::pages::WindowRow {
+            s.window.set_rows(vec![crate::pages::WindowRow {
                 key,
                 stored: fields.into_vec(),
                 shown,
-            }];
-            s.window_from_start = true;
+            }]);
+            s.window.from_start = true;
             // With more rows the client holds them all and walks them as on a list it opened, then onto its new-row line
             // (corpus:"LT RM Ws Gone Row Tests" SH_WsWithNew_EmptyOpen_FillThenWalk `walk log = R:10000;R:10000;C:10000;R:20000;R:20000;
             // C:20000;N:0;C:0;`; registered assumption `empty-worksheet-filled-by-action`).
             if !rest.is_empty() {
                 s.window.extend(rest);
-                s.view_read_to_end = true;
+                s.window.read_to_end = true;
             }
         }
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;

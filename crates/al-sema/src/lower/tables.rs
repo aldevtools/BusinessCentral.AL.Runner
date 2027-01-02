@@ -3,6 +3,17 @@
 //! Entry points: `table_schema`, `relation_arms`, `lower_calc`.
 use super::*;
 
+/// The relation parts of an `ir::Field`: `relation_arms`, `relation_runtime`, `relation_mixed`, `relation_by_text` and
+/// `relation_meta`.
+#[derive(Default)]
+pub(crate) struct FieldRelations {
+    pub(crate) arms: Vec<ir::RelationArm>,
+    pub(crate) runtime: Vec<ir::RelationArm>,
+    pub(crate) mixed: Vec<ir::RelationArm>,
+    pub(crate) by_text: Vec<ir::RelationArm>,
+    pub(crate) meta: Vec<ir::MetaRelationArm>,
+}
+
 impl Lowerer<'_> {
     pub(crate) fn field_pos(&self, table: usize, id: u32) -> Option<usize> {
         self.members[table].fields.iter().position(|f| f.id == id)
@@ -27,8 +38,8 @@ impl Lowerer<'_> {
 
     /// The arms of a field whose relation a table extension's `modify` extended: the base's arms, then the extension's
     /// (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Pinned when every relation is one unconditional arm
-    /// (the first decides, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable) or every arm has a condition (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Any other combination is not understood
-    /// (no arms), so validating the field is refused.
+    /// (the first decides, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable) or every arm has a condition (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition). Any other combination has no arms
+    /// here: `mixed_relation.rs` gives the ones the corpus measures to Validate alone, and every other one is refused.
     fn joined_relation_arms(
         &self,
         oi: usize,
@@ -104,7 +115,7 @@ impl Lowerer<'_> {
         Some(out.join("|"))
     }
 
-    fn relation_arms_of(
+    pub(super) fn relation_arms_of(
         &self,
         oi: usize,
         with_filters: bool,
@@ -163,15 +174,9 @@ impl Lowerer<'_> {
                     });
                     continue;
                 }
-                // `const(" ")` on an Option names its blank member, pinned for a blank FIRST member (OptionMembers = " ",A:
-                // corpus:"LT TR Arms", the arm of the blank member and of A). A blank member
-                // elsewhere is not pinned: the relation is not understood.
-                if let Ty::Option(members) = &own.fields[pos].ty {
-                    if value.trim().trim_matches('"').trim().is_empty()
-                        && members.iter().position(|m| m.trim().is_empty()) != Some(0)
-                    {
-                        return Vec::new();
-                    }
+                // Only a blank member that is the first one has an arm the runtime applies ([`blank_const_member`]).
+                if blank_const_member(&own.fields[pos].ty, value).is_some_and(|p| p != Some(0)) {
+                    return Vec::new();
                 }
                 // `const("Enum"::Value)` on an Enum field of that enum names the member as `const(Value)` does
                 // (corpus:table:"LT SC Rel Host", corpus:"LT SC Enum Const Relation"/Validate_FirstBranch_StandardIsA, corpus:"LT SC Enum Const Relation"/Validate_SecondBranch_StandardNotA_KindIsB, corpus:"LT SC Enum Const Relation"/Validate_NoBranchApplies). Another enum is not pinned.
@@ -219,19 +224,12 @@ impl Lowerer<'_> {
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
-            let resolve = |parts: &[String]| match self.ws.resolve_relation_target(file, ObjKind::Table, parts) {
-                Resolution::Found(t) => Some(t),
-                _ => None,
-            };
-            let (table, field) = match resolve(&a.path) {
-                Some(t) => (Some(t), None),
-                None if a.path.len() > 1 => match resolve(&a.path[..a.path.len() - 1]) {
-                    Some(t) => match field_pos(&self.members[t], &a.path[a.path.len() - 1]) {
-                        Some(p) => (Some(t), Some(p)),
-                        None => return Vec::new(),
-                    },
-                    None => (None, None),
+            let (table, field) = match self.ws.relation_path_target(file, &a.path) {
+                Some((t, Some(name))) => match field_pos(&self.members[t], name) {
+                    Some(p) => (Some(t), Some(p)),
+                    None => return Vec::new(),
                 },
+                Some((t, None)) => (Some(t), None),
                 None => (None, None),
             };
             // A relation onto SystemRowVersion relates to the primary key instead (BC encodes
@@ -244,7 +242,9 @@ impl Lowerer<'_> {
                 (Some(ws), Some(t)) => ws
                     .iter()
                     .map(|w| match w {
-                        crate::relation::ParsedWhere::Value { related, text, filter } => {
+                        crate::relation::ParsedWhere::Value {
+                            related, text, filter, ..
+                        } => {
                             let p = field_pos(&self.members[t], related)?;
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
@@ -385,6 +385,7 @@ impl Lowerer<'_> {
             let mut conditions = Vec::new();
             let mut filters = Vec::new();
             let mut values = Vec::new();
+            let mut blank_member = Vec::new();
             for (k, (name, text)) in a.conditions.iter().enumerate() {
                 let Some(pos) = field_pos(own, name) else {
                     return Vec::new();
@@ -392,6 +393,8 @@ impl Lowerer<'_> {
                 conditions.push(pos);
                 let is_filter = a.filter_conditions.get(k).copied().unwrap_or(false);
                 filters.push(is_filter);
+                let blank = blank_const_member(&own.fields[pos].ty, text).flatten();
+                blank_member.push(blank.filter(|_| !is_filter));
                 // The value the table lists: the ordinal of an option member, the ordinals of an alternative
                 // `A | B` of members joined by `|` (corpus:"PW Platform Tables Probe"/TableRelationsMetadata_FilterCondition). Any other
                 // shape of a filter is not pinned.
@@ -481,6 +484,7 @@ impl Lowerer<'_> {
                 conditions,
                 filters,
                 values,
+                blank_member,
                 table,
                 field,
             });
@@ -785,26 +789,28 @@ impl Lowerer<'_> {
         })
     }
 
-    /// What a field's `TableRelation` gives the runtime: the arms, the arms of a relation with filter
-    /// conditions, and the metadata of a relation the runtime does not understand. They read the properties of the
-    /// field as the table and its extensions leave them (a `modify` block can change `TableRelation`).
-    pub(crate) fn field_relations(
-        &self,
-        oi: usize,
-        f: &crate::members::FieldInfo,
-    ) -> (Vec<ir::RelationArm>, Vec<ir::RelationArm>, Vec<ir::MetaRelationArm>) {
+    /// What a field's `TableRelation` gives the runtime. It reads the properties of the field as the table and its
+    /// extensions leave them (a `modify` block can change `TableRelation`).
+    pub(crate) fn field_relations(&self, oi: usize, f: &crate::members::FieldInfo) -> FieldRelations {
         let arms = self.relation_arms(oi, f, false);
-        let runtime = if arms.is_empty() && f.table_relation {
-            self.relation_arms(oi, f, true)
-        } else {
-            Vec::new()
-        };
-        let meta = if arms.is_empty() && f.table_relation {
-            self.relation_meta(oi, f)
-        } else {
-            Vec::new()
-        };
-        (arms, runtime, meta)
+        if !arms.is_empty() || !f.table_relation {
+            return FieldRelations {
+                arms,
+                ..Default::default()
+            };
+        }
+        let runtime = self.relation_arms(oi, f, true);
+        FieldRelations {
+            arms,
+            by_text: if runtime.is_empty() {
+                self.relation_arms_by_text(oi, f)
+            } else {
+                Vec::new()
+            },
+            runtime,
+            mixed: self.mixed_relation_arms(oi, f),
+            meta: self.relation_meta(oi, f),
+        }
     }
 
     /// The runtime type of a field. An enum named by a field that a table extension of another app adds is
@@ -912,10 +918,11 @@ impl Lowerer<'_> {
                     }
                     _ => (None, None),
                 };
-                let (arms, runtime_arms, meta) = if self.early_relations {
+                let (relation_texts, relation_set_by) = f.modified_relation();
+                let relations = if self.early_relations {
                     self.field_relations(oi, f)
                 } else {
-                    (Vec::new(), Vec::new(), Vec::new())
+                    FieldRelations::default()
                 };
                 ir::Field {
                     id: f.id,
@@ -966,10 +973,13 @@ impl Lowerer<'_> {
                     relation_table: f.relation_table.clone(),
                     relation_tables: f.relation_tables.clone(),
                     properties: f.properties.clone(),
-                    relation_arms: arms,
-                    relation_runtime: runtime_arms,
-                    relation_meta: meta,
-                    relation_texts: Vec::new(),
+                    relation_arms: relations.arms,
+                    relation_runtime: relations.runtime,
+                    relation_mixed: relations.mixed,
+                    relation_by_text: relations.by_text,
+                    relation_meta: relations.meta,
+                    relation_texts,
+                    relation_set_by,
                     on_validate: match (f.declared_in, f.on_validate) {
                         (Some(o), Some(off)) => routine_at.get(&(o, off)).map(|r| (o, r)),
                         _ => None,
@@ -989,16 +999,35 @@ impl Lowerer<'_> {
                     calc,
                     calc_refusal: refusal,
                     declared_in: f.declared_in.map(|o| o as u32),
-                    caption_modified: f.caption_modified,
+                    caption_set_by: f
+                        .caption_set_by
+                        .iter()
+                        .map(|(o, properties)| ir::CaptionSetBy {
+                            object: *o as u32,
+                            properties: properties.clone(),
+                        })
+                        .collect(),
+                    option_caption_modified_by: f.option_caption_modified_by.iter().map(|o| *o as u32).collect(),
                 }
             })
             .collect();
         let mut keys = Vec::new();
         let mut unique_keys = Vec::new();
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
+        let mut removed_key_declared_in: Vec<u32> = Vec::new();
+        let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
-        for o in std::iter::once(oi).chain(extensions.iter().copied()) {
+        // The same with the Removed keys that have a row, in the order the Key table lists them.
+        let mut row_owners: Vec<usize> = Vec::new();
+        // BC takes the extensions of one app in the order of their source paths (assumption table-extension-key-order).
+        let mut by_path = extensions.clone();
+        for run in by_path.chunk_by_mut(|&a, &b| self.ws.objects[a].app == self.ws.objects[b].app) {
+            run.sort_by_cached_key(|&o| self.ws.key_order_path(o));
+        }
+        // The primary key the compiler adds is declared by no object.
+        let mut added_key = false;
+        for (nth, o) in std::iter::once(oi).chain(by_path).enumerate() {
             for sec in self
                 .ws
                 .object_ast(o)
@@ -1008,46 +1037,78 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    if k.properties().any(|p| {
-                        p.name().eq_ignore_ascii_case("ObsoleteState")
-                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
-                    }) {
-                        continue;
-                    }
-                    let names: Vec<String> = k
-                        .args()
-                        .get(1)
-                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect())
-                        .unwrap_or_default();
+                    // Raw: `args` takes the quotes off a lone quoted name, and a comma in it would then split it.
+                    let args = k.args_raw();
+                    let names = args.get(1).map(|a| ir::listed_names(a)).unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))
                         .collect();
-                    if pos.len() == names.len() && !pos.is_empty() {
+                    let resolved = pos.len() == names.len() && !pos.is_empty();
+                    let props = || k.properties().map(|p| (p.name(), p.value_text())).collect::<Vec<_>>();
+                    let unique = k.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("Unique") && p.value_text().trim().eq_ignore_ascii_case("true")
+                    });
+                    if k.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("ObsoleteState")
+                            && p.value_text().trim().eq_ignore_ascii_case("Removed")
+                    }) {
+                        removed_key_declared_in.push(o as u32);
+                        // It keeps a row of the Key virtual table at its declared place (assumption
+                        // key-table-removed-key-row). Before the first key: BC's compiler rejects it (AL0691).
+                        if resolved && !keys.is_empty() {
+                            row_owners.push(o);
+                            removed_keys.push(ir::RemovedKey {
+                                before: keys.len() as u32,
+                                fields: pos,
+                                props: props(),
+                                unique,
+                            });
+                        }
+                        continue;
+                    }
+                    if resolved {
                         keys.push(pos);
                         key_owners.push(o);
-                        key_props.push(k.properties().map(|p| (p.name(), p.value_text())).collect());
-                        unique_keys.push(k.properties().any(|p| {
-                            p.name().eq_ignore_ascii_case("Unique")
-                                && p.value_text().trim().eq_ignore_ascii_case("true")
-                        }));
+                        row_owners.push(o);
+                        key_props.push(props());
+                        unique_keys.push(unique);
                     }
                 }
             }
+            if nth == 0 && keys.is_empty() {
+                // Without a keys section the first field is the primary key (doc: Table keys). It comes before every
+                // extension's key (assumption table-extension-key-order).
+                added_key = true;
+                keys.push(vec![0]);
+                key_owners.push(oi);
+                row_owners.push(oi);
+                unique_keys.push(false);
+                key_props.push(Vec::new());
+            }
         }
-        // The primary key the compiler adds is declared by no object.
-        let added_key = keys.is_empty();
-        if keys.is_empty() {
-            // Without a keys section the first field is the primary key (doc: Table keys).
-            keys.push(vec![0]);
-            key_owners.push(oi);
-            unique_keys.push(false);
-            key_props.push(Vec::new());
-        }
-        let key_declared_in: Vec<Option<u32>> = key_owners.iter().map(|&o| (!added_key).then_some(o as u32)).collect();
-        let per_company = !obj.properties().any(|p| {
-            p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+        // Where an extension's key follows the added one, or the path order differs from the object order.
+        let key_order_assumed = (added_key && keys.len() > 1) || !key_owners.iter().filter(|&&o| o != oi).is_sorted();
+        // A Removed row's place, and so the `No.` of the keys after it, can rest on that order where the live keys do not.
+        let removed_row_order_assumed =
+            !removed_keys.is_empty() && (added_key || !row_owners.iter().filter(|&&o| o != oi).is_sorted());
+        let key_declared_in: Vec<Option<u32>> = key_owners
+            .iter()
+            .enumerate()
+            .map(|(i, &o)| (!(added_key && i == 0)).then_some(o as u32))
+            .collect();
+        // The platform's Windows Language table is no per-company table: the host computes its rows, and install code reads them with
+        // no company chosen, in OnInstallAppPerDatabase, and in every company alike (install-upgrade/WlInstallWindowsLanguageTests.al:117-128).
+        let host_computed_for_all_companies = self.ws.objects[oi].id.is_some_and(|id| {
+            matches!(
+                al_builtins::platform::virtual_table(id),
+                Some(al_builtins::platform::Virtual::WindowsLanguage)
+            )
         });
+        let per_company = !host_computed_for_all_companies
+            && !obj.properties().any(|p| {
+                p.name().eq_ignore_ascii_case("DataPerCompany") && p.value_text().trim().eq_ignore_ascii_case("false")
+            });
         (
             ir::Table {
                 fields,
@@ -1055,6 +1116,10 @@ impl Lowerer<'_> {
                 unique_keys,
                 key_props,
                 key_declared_in,
+                removed_key_declared_in,
+                removed_keys,
+                removed_row_order_assumed,
+                key_order_assumed,
                 per_company,
                 extensions,
                 unsupported: super::shared::over_max_length_of(self.ws, oi),
@@ -1092,7 +1157,7 @@ impl Lowerer<'_> {
         };
         let field = f.field.as_deref().map(src_pos).transpose()?;
         let mut conds = Vec::new();
-        let assumes = Vec::new();
+        let mut assumes = Vec::new();
         for c in &f.conds {
             let pos = src_pos(&c.field)?;
             let decl = src_fields[pos].declared_in.map_or(file, |d| self.ws.objects[d].file);
@@ -1118,50 +1183,45 @@ impl Lowerer<'_> {
                             raw.trim()
                         ));
                     }
-                    // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
-                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures QzCalcFormulaQuotedFilter.al): `'<>'''''` is `<>''`,
-                    // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
-                    // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
-                    // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
-                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
-                    // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
-                    // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
+                    // One quoted literal is read as the filter its content spells: `calc_formula_read` has the pins and says
+                    // which contents the source type's filter reader reads at run time.
+                    // `@` and `<>@` alone are read as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).
-                    if let Some(inner) = crate::queries::whole_literal(raw)
-                        .filter(|inner| inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\'']))
-                    {
-                        if inner != "@"
-                            && inner != "<>@"
-                            && inner
-                                .replace("<>", "")
-                                .replace(">=", "")
-                                .replace("..", "")
-                                .contains(['.', '<', '>', '=', '@', '(', ')'])
-                        {
-                            return Err(format!(
-                                "CalcFormula filter {} is one quoted literal with filter operators in it: whether BC reads it as a filter is not pinned",
-                                raw.trim()
-                            ));
-                        }
-                        // `'@'` and `'<>@'` run only where the exact source shape and method are measured
-                        // (`calc_formula_at_sign_measured`); the reader is narrowed in flowfields at run time because lowering
-                        // cannot know which reader asks for this FlowField.
-                        if inner == "@" || inner == "<>@" {
-                            let field = &src_fields[pos];
-                            let rt = self.field_rt(src, field);
-                            if !self.calc_formula_at_sign_measured(src, field, f.method) {
-                                use al_builtins::describe::Describe;
+                    if let Some(inner) = crate::queries::whole_literal(raw) {
+                        use crate::quoted_filter::CalcQuoted;
+                        let value = match crate::quoted_filter::calc_formula_read(&inner, &src_fields[pos].ty) {
+                            CalcQuoted::Plain => None,
+                            CalcQuoted::Operators => Some(ir::CalcValue::Filter(inner)),
+                            CalcQuoted::Reader(mark) => {
+                                assumes.extend(mark);
+                                Some(ir::CalcValue::QuotedFilter(inner))
+                            }
+                            CalcQuoted::Refused => {
                                 return Err(format!(
-                                    "CalcFormula filter '{inner}' over a {} field (not measured)",
-                                    rt.describe()
+                                    "CalcFormula filter {} is one quoted literal with filter operators in it: whether BC reads it as a filter is not pinned",
+                                    raw.trim()
                                 ));
                             }
+                            // `'@'` and `'<>@'` run only where the exact source shape and method are measured
+                            // (`calc_formula_at_sign_measured`); the reader is narrowed in flowfields at run time because
+                            // lowering cannot know which reader asks for this FlowField.
+                            CalcQuoted::AtSign => {
+                                let field = &src_fields[pos];
+                                let rt = self.field_rt(src, field);
+                                if !self.calc_formula_at_sign_measured(src, field, f.method) {
+                                    use al_builtins::describe::Describe;
+                                    return Err(format!(
+                                        "CalcFormula filter '{inner}' over a {} field (not measured)",
+                                        rt.describe()
+                                    ));
+                                }
+                                Some(ir::CalcValue::Filter(inner))
+                            }
+                        };
+                        if let Some(value) = value {
+                            conds.push(ir::CalcCond { field: pos, value });
+                            continue;
                         }
-                        conds.push(ir::CalcCond {
-                            field: pos,
-                            value: ir::CalcValue::Filter(inner),
-                        });
-                        continue;
                     }
                     // The empty date literal on a Date field: `filter(<> 0D)` and `filter(<>0D)` match the dated rows, `filter(0D)`
                     // the empty ones (record/flowfields/CalcFormulaDateLiteral.al:45,93-128). They read as the
@@ -1174,8 +1234,8 @@ impl Lowerer<'_> {
                         ir::CalcValue::Filter("<>''".into())
                     } else if matches!(src_fields[pos].ty, Ty::Date) && bare.eq_ignore_ascii_case("=0D") {
                         // `filter(= 0D)` and `filter(=0D)` match the empty rows as `filter(0D)` does, also when a FlowField
-                        // filters on such a FlowField (record/flowfields/CalcFormulaDateLiteral.al:47-61,76-95,
-                        // tests :205-280 EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
+                        // filters on such a FlowField (fixtures corpus:table:"LT CFDate Owner",
+                        // corpus:table:"LT CFDate Group"; tests corpus:"LT CFDate Literal"/EqualsEmptyDate_Rows_Result, _OnlyDatedRows_Result, _Chained_GroupOverFlowField).
                         ir::CalcValue::Filter("''".into())
                     } else {
                         ir::CalcValue::Filter(rewrite_quotes(raw))
@@ -1184,12 +1244,12 @@ impl Lowerer<'_> {
                 CondValue::Field(n) => ir::CalcValue::Field(own_pos(n)?),
                 CondValue::UpperLimit(n) => ir::CalcValue::UpperLimit(own_pos(n)?),
                 CondValue::FieldFilter(n) => ir::CalcValue::FieldFilter(own_pos(n)?),
+                CondValue::UpperLimitOfFilter(n) => ir::CalcValue::UpperLimitOfFilter(own_pos(n)?),
             };
             conds.push(ir::CalcCond { field: pos, value });
         }
         // Two conditions on one source field: only a link replaced by a
-        // field(filter()) on the same field is pinned (corpus
-        // record/TestCalcFormulaFlowFiltersTests.Codeunit.al:230); anything
+        // field(filter()) on the same field is pinned (corpus:"CFF Tests"/Record_CalcFields_FieldFilter_OnASourceFieldAlreadyLinked_ReplacesTheLink); anything
         // else is refused rather than guessed.
         for (i, c) in conds.iter().enumerate() {
             for d in &conds[i + 1..] {
@@ -1425,4 +1485,16 @@ fn field_qualified_member(raw: &str, name: &str) -> Option<String> {
             .trim_matches('"')
             .eq_ignore_ascii_case(name.trim().trim_matches('"')))
     .then(|| member.to_string())
+}
+
+/// `const(" ")` on an Option field `ty` names its blank member: `Some` of that member's position, `Some(None)` when the Option has
+/// none (BC refuses that relation, AL0383); `None` for any other condition. The arm is pinned only for a blank FIRST member
+/// (OptionMembers = " ",A: corpus:"LT TR Arms", the arm of the blank member and of A).
+fn blank_const_member(ty: &Ty, value: &str) -> Option<Option<usize>> {
+    match ty {
+        Ty::Option(members) if value.trim().trim_matches('"').trim().is_empty() => {
+            Some(members.iter().position(|m| m.trim().is_empty()))
+        }
+        _ => None,
+    }
 }

@@ -137,6 +137,7 @@ fn environment(dependencies: &al_testrun::deps::Dependencies, bc_build: Option<&
             format!("{} {version} {content}", app.id.to_lowercase())
         })
         .collect();
+    out.extend(al_testrun::deps::unsourced_digest(&dependencies.unsourced));
     if let Some(b) = bc_build {
         out.push(format!("bc {b}"));
     }
@@ -235,7 +236,7 @@ impl Affected {
         let (include_failing, workspace) = (self.include_failing, self.workspace);
         Narrow(Arc::new(move |input: &NarrowInput| {
             let tc = TestCodeunits::of(input, workspace);
-            let objects = al_testrun::affected::facts(input.lowered);
+            let objects = al_testrun::affected::facts(input.lowered, input.engine);
             let selection = match &stored {
                 Ok(s) => s.select(&Current {
                     header: &header,
@@ -243,6 +244,10 @@ impl Affected {
                     codeunits: &tc.codeunits,
                     include_failing,
                     stubbed: &s.stubbed(),
+                    baseline: al_testrun::affected::Baseline {
+                        keys: input.baseline.unwrap_or_default(),
+                        entered: input.baseline_entered,
+                    },
                 }),
                 Err(reason) => Selection {
                     full: Some(reason.clone()),
@@ -400,6 +405,7 @@ impl Report {
                     cells: None,
                     skipped_by_option: false,
                     ran_after_refused: None,
+                    errors_before_failure: Vec::new(),
                     refusal: None,
                 }
             })
@@ -420,6 +426,41 @@ pub fn with_selection(doc: String, report: Option<&Report>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A change of a dependency app is a full run (ADR-050 decision 7): the header differs when its version or its
+    /// content does. The .NET marks of the stored result are trusted only on this.
+    #[test]
+    fn a_dependency_apps_version_and_content_are_in_the_environment() {
+        let of = |version: &str, text: &str| {
+            let dependencies = al_testrun::deps::Dependencies {
+                unsourced: Default::default(),
+                apps: vec![al_sema::AppSource {
+                    id: "d".into(),
+                    name: "Dep".into(),
+                    dependencies: Vec::new(),
+                    files: vec![("a.al".into(), text.into())],
+                }],
+                manifests: vec![al_testrun::runtime::Manifest {
+                    version: version.into(),
+                    ..Default::default()
+                }],
+                summary: Vec::new(),
+                log: Vec::new(),
+                build: None,
+                application_aggregate: Vec::new(),
+                lazy: vec![None],
+                paths: Vec::new(),
+                named_reads: Vec::new(),
+                skipped: Vec::new(),
+                skipped_details: Vec::new(),
+            };
+            environment(&dependencies, Some("27.0"))
+        };
+        let base = of("1.0.0.0", "codeunit 1 A {}");
+        assert_eq!(base, of("1.0.0.0", "codeunit 1 A {}"));
+        assert_ne!(base, of("1.0.0.1", "codeunit 1 A {}"));
+        assert_ne!(base, of("1.0.0.0", "codeunit 1 B {}"));
+    }
 
     fn report(skipped: &[Outcome]) -> Report {
         Report {

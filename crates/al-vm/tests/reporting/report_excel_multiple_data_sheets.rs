@@ -1,7 +1,8 @@
 //! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836): the calls corpus:"LT XMS Multiple Data Sheets" pins run as
-//! the same report without the property, also with a SubstituteReport subscriber that leaves the report as it is; every other use of such a
-//! report refuses. A report without the property keeps its answer.
+//! the same report without the property and unflagged. Every other use runs the same way under the assumption
+//! report-excel-multiple-data-sheets. An Excel file handed to a custom layout merger is refused (report_custom_layout.rs).
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_testkit::Built;
 
@@ -442,16 +443,25 @@ fn with_subscriber(body: &str, proc: &str) -> Result<al_builtins::value::Value, 
     Built::from_source(&(src() + &subscriber(body))).run_in("XMS Sub Tests", proc)
 }
 
-/// The refusal of a report that declares the property, as main gives it for a variable of the report, or as the gate gives it
-/// for a call outside the measured ones.
-fn assert_refused(what: &str, r: Result<al_builtins::value::Value, Signal>) {
-    match r {
-        Err(Signal::Unsupported(why)) => assert!(
-            why.to_ascii_lowercase().contains("excellayoutmultipledatasheets"),
-            "{what}: {why}"
-        ),
-        other => panic!("{what}: expected a refusal, got {other:?}"),
-    }
+/// The outcome of `codeunit`.`proc` of `source`, and whether it rested on the assumption.
+fn outcome(source: &str, codeunit: &str, proc: &str) -> (String, bool) {
+    assumptions::take_hits();
+    let r = Built::from_source(source).run_in(codeunit, proc);
+    let hit = assumptions::take_hits().contains(&Assumption::ReportExcelMultipleDataSheets);
+    let text = match r {
+        Ok(v) => format!("{v:?}"),
+        Err(Signal::Unsupported(why)) => format!("{why}"),
+        Err(e) => format!("{e:?}"),
+    };
+    (text, hit)
+}
+
+/// `source` with the property and `source` without it give the same outcome, under the assumption.
+fn assert_as_without_the_property(source: &str, codeunit: &str, proc: &str) {
+    let (with, hit) = outcome(source, codeunit, proc);
+    let without = source.replace("ExcelLayoutMultipleDataSheets = true;", "");
+    assert_eq!(with, outcome(&without, codeunit, proc).0, "{proc}");
+    assert!(hit, "{proc}: not under the assumption: {with}");
 }
 
 const NO_LAYOUT: &str = "No|Report 50961 does not have a valid layout. Valid layout types are: Word, RDLC, Excel, and Custom.|ReportNoLayout";
@@ -498,11 +508,9 @@ fn multiple_data_sheets_run_admitted_when_a_subscriber_leaves_the_report() {
 /// A subscriber that puts another report with the property in its place: that report is not the one the call asked for, so it
 /// refuses.
 #[test]
-fn multiple_data_sheets_run_refused_when_a_subscriber_sets_another_such_report() {
-    assert_refused(
-        "substituted",
-        with_subscriber("if ReportId = 50961 then NewReportId := 50963;", "RunNoLayout"),
-    );
+fn multiple_data_sheets_run_when_a_subscriber_sets_another_such_report() {
+    let source = src() + &subscriber("if ReportId = 50961 then NewReportId := 50963;");
+    assert_as_without_the_property(&source, "XMS Sub Tests", "RunNoLayout");
 }
 
 /// A subscriber that puts a report without the property in its place: that report runs as it does without this change.
@@ -519,15 +527,12 @@ fn multiple_data_sheets_run_substituted_by_a_report_without_it_keeps_that_report
     );
 }
 
-/// Only the instance the measured call makes runs as measured: a variable of the same report that a subscriber uses while the
-/// call runs refuses.
+/// Only the instance the pinned call makes is unflagged: a variable of the same report that a subscriber uses while the
+/// call runs is under the assumption.
 #[test]
-fn multiple_data_sheets_variable_used_during_an_admitted_run_refuses() {
-    let src = src() + &subscriber_with("V: Report \"XMS Multi\";", "V.UseRequestPage(false);");
-    assert_refused(
-        "subscriber variable",
-        Built::from_source(&src).run_in("XMS Sub Tests", "RunNoLayout"),
-    );
+fn multiple_data_sheets_variable_used_during_an_admitted_run_is_assumed() {
+    let source = src() + &subscriber_with("V: Report \"XMS Multi\";", "V.UseRequestPage(false);");
+    assert_as_without_the_property(&source, "XMS Sub Tests", "RunNoLayout");
 }
 
 /// SaveAs of these layouts raises no SubstituteReport in the runner, as for the report without the property
@@ -543,26 +548,17 @@ fn multiple_data_sheets_saveas_xml_does_not_ask_a_substituting_subscriber() {
     );
 }
 
-/// A variable of a report that declares the property refuses before the code runs, as on main: declared only, its getters,
-/// its layout streams and a procedure of the report. The probe used none.
 #[test]
-fn multiple_data_sheets_report_variable_refuses_as_on_main() {
-    for p in [
-        "Declared",
-        "Language",
-        "DefaultLayout",
-        "ExcelLayout",
-        "FormatRegion",
-        "Procedure",
-    ] {
-        assert_refused(p, Built::from_source(&src()).run_in("XMS Variable Uses", p));
+fn multiple_data_sheets_report_variable_runs_as_without_the_property() {
+    for p in ["Language", "DefaultLayout", "ExcelLayout", "FormatRegion", "Procedure"] {
+        assert_as_without_the_property(&src(), "XMS Variable Uses", p);
     }
+    let (declared, assumed) = outcome(&src(), "XMS Variable Uses", "Declared");
+    assert!(declared.contains('x') && !assumed, "{declared}");
 }
 
-/// A [ReportHandler] for such a report takes a variable of it: the handler is refused before the run, so a test that binds it
-/// is not run, as on main.
 #[test]
-fn multiple_data_sheets_report_handler_is_not_run() {
+fn multiple_data_sheets_report_handler_is_not_blocked() {
     let l = al_testkit::compile(&src());
     let oi = (l.program.objects.iter())
         .position(|o| o.name == "XMS Handler Tests")
@@ -570,17 +566,19 @@ fn multiple_data_sheets_report_handler_is_not_run() {
     let ri = (l.program.objects[oi].routines.iter())
         .position(|r| r.name == "ExcelHandler")
         .expect("handler");
-    let why = al_testkit::blocked(&l)[oi][ri]
-        .clone()
-        .expect("the handler is refused before the run");
-    assert!(
-        why.to_ascii_lowercase().contains("excellayoutmultipledatasheets"),
-        "{why}"
-    );
+    assert_eq!(al_testkit::blocked(&l)[oi][ri], None);
+}
+
+/// The pinned calls stay unflagged.
+#[test]
+fn multiple_data_sheets_pinned_calls_are_not_assumed() {
+    for p in ["MultiDataset", "RunNoLayout", "RunModalExcel"] {
+        assert!(!outcome(&src(), "XMS Tests", p).1, "{p}");
+    }
 }
 
 #[test]
-fn multiple_data_sheets_shapes_not_measured_refuse() {
+fn multiple_data_sheets_other_calls_run_as_without_the_property() {
     for p in [
         "RunWord",
         "SavePdfOfWord",
@@ -637,7 +635,7 @@ fn multiple_data_sheets_shapes_not_measured_refuse() {
         "SaveExcelAnswerDropped",
         "SaveXmlOptionFormat",
     ] {
-        assert_refused(p, Built::from_source(&src()).run_in("XMS Tests", p));
+        assert_as_without_the_property(&src(), "XMS Tests", p);
     }
 }
 

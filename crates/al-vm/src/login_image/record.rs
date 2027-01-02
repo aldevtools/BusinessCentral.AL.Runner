@@ -7,9 +7,10 @@ use super::freeze::{Holder, Walker};
 use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
+use al_builtins::marks::Transfer;
 use al_builtins::value::{
     Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
-    ProbedSource, RecordState, RowOrigin, TableGlobals, Value, VersionEntry, VersionSource,
+    ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
 
@@ -23,13 +24,15 @@ pub(crate) struct RecordNode {
     temp: Option<NodeId>,
     company: Option<String>,
     change_company_called: bool,
+    moved_to_session_company: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
     decimal_cut_filters: Vec<PlainFilter>,
+    filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
     marks: Vec<Vec<Frozen>>,
     marked_only: bool,
-    read_isolation: i32,
+    read_isolation: al_builtins::read_isolation::ReadIsolation,
     security_filtering: i32,
     declared_security_filtering: i32,
     declared_security_filtering_unpinned: bool,
@@ -45,9 +48,11 @@ pub(crate) struct RecordNode {
     touched: bool,
     assigned: bool,
     inserted: bool,
+    holds_own_insert: bool,
+    row_id: Option<(i64, [u8; 16])>,
     fields_from_other: bool,
-    whole_write_unmeasured: bool,
     copied_in: bool,
+    array_element: bool,
     dirty_base: Option<Vec<Frozen>>,
     is_dirty_base: DirtyNode,
     last_modify: Option<Vec<Frozen>>,
@@ -60,10 +65,17 @@ pub(crate) struct RecordNode {
     /// The node of its table globals set (`None`: unset).
     globals: Option<NodeId>,
     unpinned_buffer: Option<&'static str>,
-    view_assumption: Option<al_builtins::assumptions::Assumption>,
-    buffer_assumption: Option<al_builtins::assumptions::Assumption>,
+    get_table_lookup_key: bool,
+    key_walk: al_builtins::key_walk::Stand,
+    view_assumptions: std::collections::BTreeSet<al_builtins::assumptions::Assumption>,
+    buffer_assumption: Option<al_builtins::value::BufferAssumption>,
+    innermost_xrec_assumed: bool,
     auto_calc_dropped: bool,
+    row_source: RowSource,
+    request_page_source: bool,
     methods: al_builtins::record_op::MethodTrail,
+    /// ADR-088: what `Transfer::SessionImage` carries, at the freeze and again at the thaw.
+    value_marks: al_builtins::marks::Marks,
 }
 
 impl RecordNode {
@@ -82,6 +94,7 @@ impl RecordNode {
                 b.row.as_ref().map_or(0, String::len) + b.assigned.len() * size_of::<usize>()
             });
         all(&self.fields)
+            + self.value_marks.heap_bytes()
             + self.filters.len() * size_of::<PlainFilter>()
             + self
                 .marks
@@ -119,6 +132,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
+    write_mark: al_builtins::load_write_mark::WriteMark,
 }
 
 #[derive(Debug)]
@@ -152,6 +166,7 @@ struct VersionNode {
     log: usize,
     via: al_builtins::value::VersionVia,
     failed_inserts: u32,
+    failed_insert_hook: al_builtins::value::DatabaseHookEffect,
     failed_insert_before_copy: bool,
     deleted: bool,
     fields_replaced: bool,
@@ -177,6 +192,28 @@ impl RecordNode {
     pub(crate) fn temp(&self) -> Option<NodeId> {
         self.temp
     }
+
+    /// Puts `f` in the image's record, where a thaw reads field values: `"field"`, a `"mark"`, the `"saved system id"` of
+    /// its own read, or the `"position"`.
+    #[cfg(test)]
+    pub(super) fn plant(&mut self, place: &str, f: Frozen) {
+        match place {
+            "field" => self.fields.push(f),
+            "mark" => self.marks.push(vec![f]),
+            "saved system id" => {
+                self.own_read = Some(OwnReadNode {
+                    got: true,
+                    cleared: false,
+                    system_id: f,
+                    version: None,
+                    commits: 0,
+                    store_changes: 0,
+                    current: false,
+                })
+            }
+            _ => self.position = Some(vec![f]),
+        }
+    }
 }
 
 impl Walker<'_> {
@@ -189,9 +226,13 @@ impl Walker<'_> {
             temp_id,
             company,
             change_company_called,
+            moved_to_session_company,
             crm,
+            // Only a record of a CRM table is opened, and those are refused.
+            crm_opened: _,
             fields,
             filters,
+            filter_generation,
             decimal_cut_filters,
             filter_group,
             marks,
@@ -212,9 +253,13 @@ impl Walker<'_> {
             touched,
             assigned,
             inserted,
+            holds_own_insert,
+            row_id,
+            // Only a read of a test sets it (`Session::free_read_of_load`), and an image holds what the login left.
+            free_read: _,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -226,16 +271,25 @@ impl Walker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
-            view_assumption,
+            get_table_lookup_key,
+            key_walk,
+            view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             failed_insert_id,
             run_page_link,
             page_view,
             rolled_read,
+            flow_key_read,
             auto_calc_dropped,
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
+            row_source,
+            request_page_source,
+            // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
+            uncreated_import: _,
+            value_marks,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -247,6 +301,10 @@ impl Walker<'_> {
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
+        // The frozen fields are values alone: the thaw would lose the mark (al-vm `platform/assumed_value.rs`).
+        if fields.value_mark().is_some() {
+            return Err(refuse("Record holding a value that rests on an assumption"));
+        }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
         }
@@ -254,6 +312,9 @@ impl Walker<'_> {
             return Err(refuse("Record with a page's view mark"));
         }
         // The variable's own read of a row holding a rolled Time (al-vm `records/time_rollover.rs`) is not imaged.
+        if flow_key_read.is_some() {
+            return Err(refuse("Record holding its own read in the order of a FlowField"));
+        }
         if rolled_read.0.is_some() {
             return Err(refuse("Record holding its own read of a rolled Time"));
         }
@@ -263,7 +324,9 @@ impl Walker<'_> {
         }
         let temp = match temp_id.as_ref().map(|t| (t, t.image_parts())) {
             Some((_, p)) if p.by_value_copy => return Err(refuse("temporary Record of a by-value copy's table")),
-            Some((_, p)) if p.rows_unmeasured => return Err(refuse("temporary Record whose rows are not measured")),
+            Some((t, _)) if t.rows_watched() => {
+                return Err(refuse("temporary Record whose rows rest on an assumption"));
+            }
             Some((t, _)) => Some(self.handle(Holder::TempTable(t.clone()), 1, format!("{path} temporary table"))),
             None => None,
         };
@@ -307,9 +370,11 @@ impl Walker<'_> {
             temp,
             company: company.clone(),
             change_company_called: *change_company_called,
+            moved_to_session_company: *moved_to_session_company,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
             decimal_cut_filters: plain_cut_filters,
+            filter_generation: *filter_generation,
             filter_group: *filter_group,
             marks: frozen_marks,
             marked_only: *marked_only,
@@ -329,13 +394,15 @@ impl Walker<'_> {
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            holds_own_insert: *holds_own_insert,
+            row_id: *row_id,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
-            failed_insert: *failed_insert,
+            failed_insert: failed_insert.as_ref().map(|f| f.version),
             row_origin: *row_origin,
             version_entry,
             own_read,
@@ -343,10 +410,19 @@ impl Walker<'_> {
             by_value_ref_source: by_value_ref_source.0,
             globals,
             unpinned_buffer: *unpinned_buffer,
-            view_assumption: *view_assumption,
-            buffer_assumption: *buffer_assumption,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: match key_walk.stand.read == fields.read_id() {
+                true => key_walk.stand.clone(),
+                false => Default::default(),
+            },
+            view_assumptions: view_assumptions.clone(),
+            buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
             auto_calc_dropped: *auto_calc_dropped,
+            row_source: *row_source,
+            request_page_source: *request_page_source,
             methods: *methods,
+            value_marks: value_marks.transfer(Transfer::SessionImage),
         })
     }
 
@@ -372,7 +448,12 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState { list, buffer, partial } = l;
+        let LoadState {
+            list,
+            buffer,
+            partial,
+            write_mark,
+        } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
@@ -407,6 +488,7 @@ impl Walker<'_> {
             list: list.clone(),
             buffer,
             partial: *partial,
+            write_mark: *write_mark,
         })
     }
 
@@ -416,6 +498,7 @@ impl Walker<'_> {
             source,
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -446,6 +529,7 @@ impl Walker<'_> {
             log: *log,
             via: *via,
             failed_inserts: *failed_inserts,
+            failed_insert_hook: *failed_insert_hook,
             failed_insert_before_copy: *failed_insert_before_copy,
             deleted: *deleted,
             fields_replaced: *fields_replaced,
@@ -462,6 +546,8 @@ impl Walker<'_> {
             version,
             commits,
             store_changes,
+            // Read only on the way to an import into the same local variable, which no image holds.
+            statement: _,
         } = m;
         let store = match temp {
             Some(id) => self.session.temps.get(&id).map_or(0, |s| s.change_counter()),
@@ -491,9 +577,11 @@ impl Maker<'_> {
             temp,
             company,
             change_company_called,
+            moved_to_session_company,
             fields,
             filters,
             decimal_cut_filters,
+            filter_generation,
             filter_group,
             marks,
             marked_only,
@@ -513,9 +601,11 @@ impl Maker<'_> {
             touched,
             assigned,
             inserted,
+            holds_own_insert,
+            row_id,
             fields_from_other,
-            whole_write_unmeasured,
             copied_in,
+            array_element,
             dirty_base,
             is_dirty_base,
             last_modify,
@@ -527,25 +617,38 @@ impl Maker<'_> {
             by_value_ref_source,
             globals,
             unpinned_buffer,
-            view_assumption,
+            get_table_lookup_key,
+            key_walk,
+            view_assumptions,
             buffer_assumption,
+            innermost_xrec_assumed,
             auto_calc_dropped,
+            row_source,
+            request_page_source,
             methods,
+            value_marks,
         } = n;
-        let temp_id = temp.map(|t| self.temp_id(t));
-        let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.values(v));
+        let temp_id = temp.and_then(|t| self.temp_id(t));
+        let rows = |v: &Option<Vec<Frozen>>| v.as_ref().map(|v| self.field_values(v));
         RecordState {
             table: *table,
             temporary: *temporary,
             company: company.clone(),
             change_company_called: *change_company_called,
+            moved_to_session_company: *moved_to_session_company,
             crm: false,
+            crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
-            fields: self.values(fields).into(),
+            fields: {
+                let mut fields = al_builtins::record_fields::Fields::from(self.field_values(fields));
+                fields.set_read_id(key_walk.read);
+                fields
+            },
             filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
+            filter_generation: *filter_generation,
             filter_group: *filter_group,
-            marks: marks.iter().map(|m| self.values(m)).collect(),
+            marks: marks.iter().map(|m| self.field_values(m)).collect(),
             marked_only: *marked_only,
             read_isolation: *read_isolation,
             security_filtering: *security_filtering,
@@ -557,15 +660,18 @@ impl Maker<'_> {
             adhoc: adhoc.clone(),
             ascending: *ascending,
             field_descending: *field_descending,
-            position: position.as_ref().map(|v| Rc::from(self.values(v))),
+            position: position.as_ref().map(|v| Rc::from(self.field_values(v))),
             auto_calc: auto_calc.clone(),
             load: self.load(load),
             touched: *touched,
             assigned: *assigned,
             inserted: *inserted,
+            holds_own_insert: *holds_own_insert,
+            row_id: *row_id,
+            free_read: None,
             fields_from_other: *fields_from_other,
-            whole_write_unmeasured: *whole_write_unmeasured,
             copied_in: *copied_in,
+            array_element: *array_element,
             dirty_base: rows(dirty_base),
             is_dirty_base: match is_dirty_base {
                 DirtyNode::Unknown(why) => DirtyBase::Unknown(why),
@@ -577,27 +683,36 @@ impl Maker<'_> {
                     dirty_only,
                     stale_store,
                 } => DirtyBase::Row {
-                    base: self.values(base),
-                    alt: alt.as_ref().map(|a| self.values(a)),
+                    base: self.field_values(base),
+                    alt: alt.as_ref().map(|a| self.field_values(a)),
                     dirty_only: *dirty_only,
                     stale_store: *stale_store,
                 },
             },
             last_modify: rows(last_modify),
-            failed_insert: *failed_insert,
+            // The session's counters start again at the thaw: only the version goes on.
+            failed_insert: failed_insert.map(|v| Rc::new(al_builtins::failed_insert::FailedInsert::of_version(v))),
             row_origin: *row_origin,
             version_entry: VersionEntry(version_entry.as_ref().map(|e| self.version_entry(e))),
             own_read: OwnRead(own_read.as_ref().map(|m| self.own_read(m, temp_id.as_ref()))),
             probed_source: ProbedSource(probed_source.0, probed_source.1),
             by_value_ref_source: ByValueRefSource(*by_value_ref_source),
-            globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g).share()),
+            globals: globals.map_or_else(TableGlobals::default, |g| self.globals(g)),
             unpinned_buffer: *unpinned_buffer,
-            view_assumption: *view_assumption,
-            buffer_assumption: *buffer_assumption,
+            get_table_lookup_key: *get_table_lookup_key,
+            key_walk: key_walk.clone().into(),
+            view_assumptions: view_assumptions.clone(),
+            buffer_assumption: buffer_assumption.clone(),
+            innermost_xrec_assumed: *innermost_xrec_assumed,
+            uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: *row_source,
+            request_page_source: *request_page_source,
+            value_marks: value_marks.transfer(Transfer::SessionImage),
             rolled_read: Default::default(),
+            flow_key_read: None,
             failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,
@@ -620,6 +735,7 @@ impl Maker<'_> {
                 row_cache: Default::default(),
             }),
             partial: l.partial,
+            write_mark: l.write_mark,
         }
     }
 
@@ -627,7 +743,7 @@ impl Maker<'_> {
         HeldVersion {
             source: Rc::new(VersionSource {
                 version: e.version,
-                key: Rc::from(self.values(&e.key)),
+                key: Rc::from(self.field_values(&e.key)),
                 how: e.how,
                 table_written: e.table_written,
                 company: e.company.clone(),
@@ -639,6 +755,7 @@ impl Maker<'_> {
             }),
             via: e.via,
             failed_inserts: e.failed_inserts,
+            failed_insert_hook: e.failed_insert_hook,
             failed_insert_before_copy: e.failed_insert_before_copy,
             deleted: e.deleted,
             fields_replaced: e.fields_replaced,
@@ -654,10 +771,11 @@ impl Maker<'_> {
         OwnReadAt {
             got: m.got,
             cleared: m.cleared,
-            system_id: self.value(&m.system_id),
+            system_id: self.field_values(std::slice::from_ref(&m.system_id)).remove(0),
             version: m.version,
             commits: m.commits,
             store_changes: if m.current { store } else { m.store_changes },
+            statement: None,
         }
     }
 }

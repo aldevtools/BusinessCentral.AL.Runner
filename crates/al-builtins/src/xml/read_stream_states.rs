@@ -1,10 +1,9 @@
-//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams corpus PR 1867 measured beyond main's reads (assumed
-//! `xml-stream-states`, tests/al-language/xml/xml/XmlReadFromStreamStates.al, XmlReadFromUntouchedInStream.al and
+//! What `XmlDocument.ReadFrom(InStream, ..)` does with the streams the pinned corpus measured beyond main's reads (pinned
+//! tests/al-language/xml/xml/XmlReadFromStreamStates.al, XmlReadFromUntouchedInStream.al and
 //! XmlReadFromStreamEncodings.al, the same values on BC 27.5, 28.5 and 29.0): an InStream that was never opened, the statement
 //! form with XmlReadOptions of a read that fails, and bytes without a byte order mark that are no UTF-8 text.
 
 use super::*;
-use crate::assumptions::{Assumption, assume};
 
 /// `ReadFrom` of an InStream that was never opened, no CreateInStream (XmlReadFromUntouchedInStream.al:44-120) or assigned
 /// from one that was not (:122-137, XmlReadFromStreamStates.al:562 `AssignedFromNeverOpened_Forms`): the value forms answer
@@ -18,7 +17,6 @@ pub(super) fn never_opened(c: &mut dyn Ctx, stream: &Value) -> Option<NResult> {
     if !matches!(&*h.borrow(), LibraryValue::Empty) {
         return None;
     }
-    assume(Assumption::XmlStreamStates);
     Some(match uninitialized("InStream") {
         Signal::Error(e) if c.ret_used() => {
             c.set_last_error(*e);
@@ -44,86 +42,94 @@ pub(super) fn options_statement_raises(rest: &str, message: &str) -> bool {
 /// The declaration XmlReadFromStreamEncodings.al `NoBom_Latin1Declaration` wrote before ISO-8859-1 bytes.
 const LATIN1_DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>";
 
-/// What `ReadFrom` makes of bytes without a byte order mark that are no UTF-8 text, as corpus PR 1867 measured them through
-/// every InStream encoding (XmlReadFromStreamEncodings.al), or `None` for main's answer:
-/// - `Ok(text)`: the bytes start with exactly [`LATIN1_DECLARATION`] and read as ISO-8859-1 (`NoBom_Latin1Declaration`, root
-///   text `a` U+00E9);
-/// - `Err(answer)`: no declaration and a byte E9 after one start tag without attributes and text ([`measured_lead`]), the
-///   value form: false, and 'Invalid character in the given encoding. Line 1, position N.' (Xml:Xml) in GetLastErrorText, N
-///   the byte's place on the line (`NoBom_NoDeclaration_Latin1Byte`, `<r>a` then E9: position 5); exactly the bytes `x` E9
-///   or `x<r>` E9 `</r>`: 'Data at the root level is invalid. Line 1, position 1.', the syntax error first
-///   (XmlReadFromStreamBeforeE9.al:125 `text then tag`, :127 `text only`), value forms only;
-/// - `Ok(text)` too: a root of [`measured_lead`] closed by its end tag, then the E9 as the last byte, which is not read
-///   (XmlReadFromStreamBeforeE9.al:81 `after root`: root `r` with text `a`), value forms only.
+/// What `ReadFrom` makes of bytes without a byte order mark that are no UTF-8 text, or `None` for main's answer:
+/// - `Ok(text)`: the bytes start with exactly [`LATIN1_DECLARATION`] and read as ISO-8859-1 (XmlReadFromStreamEncodings.al
+///   `NoBom_Latin1Declaration`, root text `a` U+00E9), or the E9 as the last byte is not read (`before_e9`);
+/// - `Err(answer)`: ASCII text around one byte E9 (`before_e9`), the value form: false and the parser's text in GetLastErrorText.
 ///
 /// The statement forms are not measured.
 pub(super) fn non_utf8(c: &mut dyn Ctx, bytes: &[u8]) -> Option<Result<String, NResult>> {
     let bad = std::str::from_utf8(bytes).err()?;
     if bytes.starts_with(LATIN1_DECLARATION) {
-        assume(Assumption::XmlStreamStates);
         return Some(Ok(bytes.iter().map(|&b| char::from(b)).collect()));
     }
-    let before = &bytes[..bad.valid_up_to()];
-    // E9 then ASCII is one bad byte; E9 as the last byte is an unfinished sequence.
-    let one_byte = matches!(
-        (bad.error_len(), bytes.len() - bad.valid_up_to()),
-        (Some(1), _) | (None, 1)
-    );
-    let e9 = (bytes[bad.valid_up_to()], one_byte, c.ret_used()) == (0xE9, true, true);
-    if (e9, bad.valid_up_to() + 1, closed_root(before)) == (true, bytes.len(), true) {
-        assume(Assumption::XmlStreamStates);
-        return Some(Ok(String::from_utf8_lossy(before).into_owned()));
-    }
-    // Exactly the measured bytes: `x` E9 with E9 last (:127), `x<r>` E9 `</r>` (:125).
-    if c.ret_used() && [&b"x\xE9"[..], b"x<r>\xE9</r>"].contains(&bytes) {
-        assume(Assumption::XmlStreamStates);
-        c.set_last_error(xml_data_failure(
-            "Data at the root level is invalid. Line 1, position 1.",
-            1,
-            1,
-        ));
-        return Some(Err(Ok(Value::Boolean(false))));
-    }
-    let measured = (
-        measured_lead(before),
-        bytes[bad.valid_up_to()],
-        bad.error_len(),
-        c.ret_used(),
-    ) == (true, 0xE9, Some(1), true);
-    if !measured {
+    let at = bad.valid_up_to();
+    // One byte E9, which `from_utf8` rejects as one bad byte or as an unfinished sequence at the end, ASCII before it and after
+    // it, the value form: the cells of XmlReadFromStreamBeforeE9.al.
+    let one_byte = matches!((bad.error_len(), bytes.len() - at), (Some(1), _) | (None, 1));
+    if (bytes[at], one_byte, c.ret_used()) != (0xE9, true, true) || !bytes[at + 1..].is_ascii() {
         return None;
     }
-    assume(Assumption::XmlStreamStates);
-    let pos = before.len() + 1;
+    let (before, after) = (std::str::from_utf8(&bytes[..at]).ok()?, &bytes[at + 1..]);
+    before_e9(c, before, after.is_empty())
+}
+
+/// What `ReadFrom` makes of the ASCII `before` the single byte E9, with `last` set when nothing follows it, as the probe
+/// XmlReadFromStreamBeforeE9.al measured it on 27.5, 28.5 and 29.0 (value forms, with and without XmlReadOptions): the parser
+/// decodes up to the byte and parses that text first.
+/// - The E9 as the last byte is an unfinished sequence: the stream reads as `before` alone (`E9_AfterParsableText` `after root`,
+///   `text in root, no close`; `E9_RootLevel_BrokenBefore_A` `text only`; `E9_InsideRoot_BrokenBefore_A` `two roots`).
+/// - Anything after the E9: a syntax error that `before` holds is the answer, reported at its own place (`E9_InsideRoot_*`
+///   `mismatched close`, `bad entity`; `E9_RootLevel_BrokenBefore_A` `text then tag`); else the parser meets the byte,
+///   'Invalid character in the given encoding.' at its line and position, whatever markup it stands in: after text or a complete
+///   document, or inside a tag, attribute value, comment, CDATA section, processing instruction or entity, or with nothing
+///   before it (`E9_AfterParsableText`, `E9_InMarkup_ParsableBefore_A` and `_B`, `E9_RootLevel_BrokenBefore_A` `e9 first`
+///   and `lt then e9`, `_B`, `E9_InsideRoot_*` `lf before e9`, `crlf before e9`, `unclosed start`).
+///
+/// `None`: a failure that is none of those, whose text is not pinned there.
+fn before_e9(c: &mut dyn Ctx, before: &str, last: bool) -> Option<Result<String, NResult>> {
+    const SYNTAX: [&str; 4] = [
+        "Data at the root level is invalid.",
+        "There are multiple root elements.",
+        "Reference to undeclared entity",
+        "The '",
+    ];
+    let failed = |c: &mut dyn Ctx, message: &str, line: usize, pos: usize| {
+        c.set_last_error(xml_data_failure(message, line, pos));
+        Some(Err(Ok(Value::Boolean(false))))
+    };
+    let end_of = |text: &str| {
+        (
+            text.matches('\n').count() + 1,
+            text.len() - text.rfind('\n').map_or(0, |n| n + 1) + 1,
+        )
+    };
+    // The text the parser has before the byte: `before` without the markup it stands in when that markup is not closed.
+    let head = match before.rfind('<') {
+        Some(at) if !last && !before[at..].contains('>') => &before[..at],
+        _ => before,
+    };
+    let (line, pos) = end_of(head);
+    match super::parse::parse_document_detail(head, false, false) {
+        Ok(Ok(_)) if last => Some(Ok(before.to_string())),
+        Ok(Ok(_)) if !last => failed_at_byte(c, before),
+        Ok(Err(Some(f)))
+            if SYNTAX.iter().any(|m| f.message.starts_with(m)) && ((f.line, f.pos) < (line, pos) || last) =>
+        {
+            failed(c, &f.message, f.line, f.pos)
+        }
+        Ok(Err(Some(f))) if last => {
+            let open = "Unexpected end of file has occurred. The following elements are not closed:";
+            f.message
+                .starts_with(open)
+                .then(|| failed(c, &f.message, f.line, f.pos))?
+        }
+        // The parser ran out of input: no root yet, or its failure is at the end of the text.
+        Ok(Err(Some(f))) if f.message.starts_with("Root element is missing.") || (f.line, f.pos) == (line, pos) => {
+            failed_at_byte(c, before)
+        }
+        _ => None,
+    }
+}
+
+/// The failure of the parser meeting the byte E9 right after `before`.
+fn failed_at_byte(c: &mut dyn Ctx, before: &str) -> Option<Result<String, NResult>> {
+    let line = before.matches('\n').count() + 1;
+    let pos = before.len() - before.rfind('\n').map_or(0, |n| n + 1) + 1;
     c.set_last_error(xml_data_failure(
-        &format!("Invalid character in the given encoding. Line 1, position {pos}."),
-        1,
+        &format!("Invalid character in the given encoding. Line {line}, position {pos}."),
+        line,
         pos,
     ));
     Some(Err(Ok(Value::Boolean(false))))
-}
-
-/// Whether `before` is a root of [`measured_lead`] closed by the end tag of its name (`<r>a</r>`).
-fn closed_root(before: &[u8]) -> bool {
-    let Some(name) = before.strip_prefix(b"<").and_then(|r| r.split(|&b| b == b'>').next()) else {
-        return false;
-    };
-    let end_tag = [b"</", name, b">"].concat();
-    before.strip_suffix(end_tag.as_slice()).is_some_and(measured_lead)
-}
-
-/// Whether the bytes before the E9 byte have the shape of `<r>a` in `NoBom_NoDeclaration_Latin1Byte`: one start tag of an
-/// ASCII name without attributes, then ASCII letters and digits. .NET parses those bytes before it meets the byte, so a
-/// prefix that does not parse fails with its own error first: not measured.
-fn measured_lead(before: &[u8]) -> bool {
-    let Some(rest) = before.strip_prefix(b"<") else {
-        return false;
-    };
-    let Some(close) = rest.iter().position(|&b| b == b'>') else {
-        return false;
-    };
-    let (name, text) = (&rest[..close], &rest[close + 1..]);
-    let name_ok = name.first().is_some_and(u8::is_ascii_alphabetic) && name.iter().all(u8::is_ascii_alphanumeric);
-    let text_ok = text.first().is_some_and(u8::is_ascii_alphanumeric) && text.iter().all(u8::is_ascii_alphanumeric);
-    name_ok && text_ok
 }

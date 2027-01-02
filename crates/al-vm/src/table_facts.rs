@@ -28,6 +28,14 @@ pub(crate) struct TableFacts {
     pub(crate) insert_unqueued: bool,
     /// The positions of the Blob fields, ascending, each with its kind (`blob_transfer::FieldKind::of`).
     pub(crate) blob_fields: Box<[(usize, FieldKind)]>,
+    /// The position of the column whose value may carry the mark of an assumption (`platform::assumed_value`): a platform
+    /// table's, known by its object id. `None` in every other table, also in the Key table.
+    pub(crate) assumed_column: Option<usize>,
+    /// A platform table with rows of which several values can rest on an assumption (`platform::value_read::row_mark`).
+    pub(crate) row_marked: bool,
+    /// The positions of a platform table's columns that await their corpus pin, each with the assumption a read of its value
+    /// marks (`platform::value_read`). Empty in every other table.
+    pub(crate) awaiting_columns: Box<[(usize, al_builtins::assumptions::Assumption)]>,
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.
     pub(crate) xrec_named: std::sync::OnceLock<bool>,
@@ -35,6 +43,18 @@ pub(crate) struct TableFacts {
     pub(crate) own_xrec_uses: std::sync::OnceLock<crate::records::insert_delete_xrec::OwnXrecUses>,
     /// The table is placed as in the cell of `records/same_dep_cell.rs` (`Session::same_dep_cell`). Worked out on first use.
     pub(crate) same_dep_cell: crate::records::same_dep_cell::SameDepCell,
+    /// The table extensions in the order they run (`ext_validate_order.rs` `Session::ext_lists`). Worked out on first use.
+    pub(crate) ext_order: crate::ext_validate_order::ExtOrder,
+}
+
+fn awaiting_columns(o: &ir::ObjectHead) -> Box<[(usize, al_builtins::assumptions::Assumption)]> {
+    let (Some(id), Some(t)) = (o.id, &o.table) else {
+        return Box::default();
+    };
+    let columns = t.fields.iter().enumerate();
+    columns
+        .filter_map(|(at, f)| Some((at, al_builtins::platform::assumption_of_column(id, f.id)?)))
+        .collect()
 }
 
 /// The facts of each object of `heads`, by object index; an object that is no table has the default ones.
@@ -44,9 +64,13 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .enumerate()
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
+            assumed_column: crate::platform::assumed_value::assumed_column_of(o),
+            row_marked: o.table.is_some() && o.id.is_some_and(crate::platform::value_read::has_row_mark),
+            awaiting_columns: awaiting_columns(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
             same_dep_cell: Default::default(),
+            ext_order: Default::default(),
             unresolved_init: o
                 .table
                 .as_ref()

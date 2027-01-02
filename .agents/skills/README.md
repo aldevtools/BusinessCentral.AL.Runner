@@ -8,7 +8,7 @@ Format: `<name>/SKILL.md` with `name` and `description` (agentskills). `.claude/
 | `ci-log-digest` | see why CI is red | `tools/ci-digest.py` |
 | `pr-context` | start on a pull request | `tools/pr-context.sh`, `tools/pr-state.py` |
 | `issue-context` | start on an issue | `tools/issue-card.py` |
-| `code-owner-lookup` | find the module that owns a behavior | `tools/codemap-owner.py`, `docs/codemap.md` |
+| `code-owner-lookup` | find the module that owns a behavior | `tools/codemap-owner.py`, `docs/codemap.md`, `docs/codemap/<crate>.md` |
 | `corpus-lookup` | find the corpus case that pins a behavior | `tools/corpus-find.sh` |
 
 The tools need Python 3 (standard library) and a logged-in `gh`. Their tests: `python3 tools/tests/test_<tool>.py`

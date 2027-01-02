@@ -30,7 +30,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
-versions="27 28 29"
+# VERSIONS (for example "28") limits the comparison to the files of those versions: a leg of the CI matrix has one.
+versions="${VERSIONS:-27 28 29}"
 bin="${AL_TEST_CLI:-$root/target/release/al-test-cli}"
 
 compare() {

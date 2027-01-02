@@ -18,6 +18,7 @@
 
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
+use al_builtins::native::{Collection, mark_collection};
 use al_builtins::value::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -116,8 +117,9 @@ impl Session {
         let sc = &mut self.error_scopes;
         let start = sc.starts.pop().unwrap_or(0);
         if matches!(&outcome, Err(e) if !matches!(e, Signal::Exit(_) | Signal::Break | Signal::Continue)) {
-            sc.held.truncate(start);
-            return outcome;
+            let dropped = sc.held.split_off(start);
+            self.keep_collected(dropped);
+            return mark_collection(outcome, Collection::Scope);
         }
         if !sc.starts.is_empty() || sc.held.len() <= start {
             return outcome;
@@ -127,25 +129,40 @@ impl Session {
         // the summary is not measured.
         if al_builtins::errorinfo::is_internal(&held[0]) {
             if held.len() > 1 {
+                self.keep_collected(held);
                 return Err(Signal::Unsupported(
                     "several collected errors at the end of the scope, the first an Internal one (the summary text is not pinned)"
                         .into(),
                 ));
             }
             let collected = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
-            return Err(Signal::Error(Box::new(
-                al_builtins::errorinfo::internal_scope_end_error(&held[0], &collected),
-            )));
+            return mark_collection(
+                Err(Signal::Error(Box::new(
+                    al_builtins::errorinfo::internal_scope_end_error(&held[0], &collected),
+                ))),
+                Collection::Scope,
+            );
         }
         let first = al_builtins::errorinfo::message_of(&held[0]).unwrap_or_default();
         let message = if held.len() == 1 { first } else { summary(&first) };
         // corpus:"PA Misc Contracts"/ErrorCollection_ScopeExitText, ErrorCollection_SingleError: code Dialog.
-        Err(Signal::Error(Box::new(AlError {
+        let error = Signal::Error(Box::new(AlError {
             message,
             code: "Dialog".into(),
             call_stack: String::new(),
             ..Default::default()
-        })))
+        }));
+        let raised = crate::field_error_flag::scope_end_error(&held, error);
+        self.keep_collected(held);
+        mark_collection(Err(raised), Collection::Scope)
+    }
+
+    /// Drops what the innermost open scope holds (`ClearCollectedErrors`, `GetCollectedErrors(true)`).
+    fn clear_collected(&mut self) {
+        if let Some(&s) = self.error_scopes.starts.last() {
+            let dropped = self.error_scopes.held.split_off(s);
+            self.keep_collected(dropped);
+        }
     }
 
     /// The error-collection builtins; `None` when `id` is not one of them.
@@ -162,9 +179,7 @@ impl Session {
                 self.error_scopes.starts.is_empty() || !self.error_scopes.visible().is_empty(),
             )),
             ids::SYSTEM_CLEARCOLLECTEDERRORS_1 => {
-                if let Some(&s) = self.error_scopes.starts.last() {
-                    self.error_scopes.held.truncate(s);
-                }
+                self.clear_collected();
                 Ok(Value::Null)
             }
             ids::SYSTEM_GETCOLLECTEDERRORS_1 => {
@@ -185,12 +200,10 @@ impl Session {
                     .error_scopes
                     .visible()
                     .iter()
-                    .filter_map(al_builtins::errorinfo::copy_of)
+                    .filter_map(al_builtins::errorinfo::copy_handed_out)
                     .collect();
                 if clear {
-                    if let Some(&s) = self.error_scopes.starts.last() {
-                        self.error_scopes.held.truncate(s);
-                    }
+                    self.clear_collected();
                 }
                 Ok(Value::List(Rc::new(RefCell::new(copies))))
             }

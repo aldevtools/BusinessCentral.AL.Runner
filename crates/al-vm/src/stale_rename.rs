@@ -21,7 +21,7 @@
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
-use crate::rename::RenameRef;
+use crate::rename::References;
 use crate::state::TxWriteKind;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{DirtyBase, RowOrigin, RtType, Value};
@@ -50,13 +50,13 @@ impl Session {
         cx: &AccessContext,
         rec: &Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         old: &[Value],
         new: &[Value],
         from_al: bool,
         own_note: usize,
     ) -> Result<(), Signal> {
-        if rec.borrow().temporary || self.crm_connection_of(rec).is_some() {
+        if rec.borrow().temporary || self.crm_registration_of(rec).is_some() {
             return Ok(());
         }
         let Some(mine) = row_version(t, old) else {
@@ -80,6 +80,15 @@ impl Session {
         if mine > self.tx.committed_row_version {
             return Ok(());
         }
+        // A Rename, through a Record or a RecordRef, of a row that changed since a read without a lock (corpus PR 3180, "LT SW
+        // Tests" Write_Rename_RaisesRecordChanged, Write_RecordRefRename_RaisesRecordChanged): on a table with no code or
+        // subscriber of its Rename, as the cells have.
+        let committed = (self.store.committed_get(cx, t, &old_pk)).and_then(|row| row_version(t, &row));
+        if !self.rename_runs_code(t)
+            && self.changed_since_free_read(t, rec, &old_pk, (mine, theirs, committed), own_note)
+        {
+            return Err(self.changed_since_free_read_error(t, rec)?);
+        }
         let new_stored = self
             .store
             .get(cx, t, &Self::sql_key(rec, t, new))
@@ -96,6 +105,16 @@ impl Session {
                 t.name
             )),
         }
+    }
+
+    /// Whether a Rename of `t` may run code: a trigger of the table or an extension, a subscriber, a database trigger in the app set.
+    fn rename_runs_code(&self, t: &TableDef) -> bool {
+        let events = &self.engine.events;
+        self.table_trigger(t, "OnRename").is_some()
+            || (["OnBeforeRename", "OnRename", "OnAfterRename"].iter()).any(|n| !self.ext_triggers(t, n).is_empty())
+            || (["onbeforerenameevent", "onafterrenameevent"].iter())
+                .any(|e| events.is_subscribed(t.object as usize, e))
+            || events.has_global_triggers
     }
 
     /// Whether the stale Rename is the measured shape (:887 Mode 5, :2894, :2920). Every fact is required as measured.
@@ -193,7 +212,7 @@ impl Session {
     /// but DataClassification,
     /// with one `const` where() on a field of the renamed table outside its key (`TableRelation = "RBK Where Master"
     /// where(Name = const('N'))`, :200).
-    fn measured_stale_table(&self, t: &TableDef, refs: &[RenameRef]) -> Result<(), &'static str> {
+    fn measured_stale_table(&self, t: &TableDef, refs: &References) -> Result<(), &'static str> {
         let engine = &self.engine;
         let object = t.object as usize;
         // Both tables state DataClassification and nothing else (:185, :196).
@@ -220,7 +239,7 @@ impl Session {
                 "a key other than one Code[20] field without a property, a secondary key, or a table property other than DataClassification",
             );
         }
-        let [r] = refs else {
+        let Some(r) = refs.sole() else {
             return Err("not exactly one relation targets the table");
         };
         let (child_index, pos, arm) = r.parts();

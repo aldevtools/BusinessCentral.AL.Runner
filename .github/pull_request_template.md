@@ -26,7 +26,7 @@ neighbor app under tests/neighbors/<topic>/ (tests/neighbors/README.md) and past
 `tools/neighbor-diff.sh --changed` prints. CI runs the same check. -->
 
 ## Before review (CONTRIBUTING.md, "Before you ask for review")
-- [ ] Every served behavior cites a corpus test (file:line) or an assumption entry (`assume(...)` call, `awaiting` probe pull request, regenerated `docs/probes-needed.md` row; see `docs/agents/assumptions.md`)
+- [ ] Every served behavior cites a corpus test (file:line) or an assumption entry (`assume(...)` call, `awaiting` probe pull request; see `docs/agents/assumptions.md`)
 - [ ] Probe: one small standalone extension proved it on a local BC; the corpus case is its translation; if the case differs, the pull request says why
 - [ ] The corpus case ran red before and green after (`--file` or `--codeunit`), and its not-passing line is deleted
 - [ ] Error texts come only from the corpus

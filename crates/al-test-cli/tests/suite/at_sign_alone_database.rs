@@ -2,18 +2,18 @@
 //! `at-sign-alone-database-blank`): BQ Tests 9b and 9c of corpus pull request 1495 (merged at
 //! 93fa2e44cdc1ccfd94b50bdbef1659f1892f195e, not pinned yet)
 //! (tests/al-language/pages/background-tasks/BgTaskQueryCache.al), its record/filters/AtSignAloneReads.al, and the neighbors. The
-//! AL is the neighbor app's (tests/neighbors/at-sign-alone-database), one copy. Delete this file when the pin is in the corpus.
+//! AL is the neighbor app's (at-sign-alone-database of runner PR 8716), one copy. Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Probe.al");
-const ROUTES: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Routes.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Neighbors.al");
-const CRM: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Crm.al");
-const METHODS: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Methods.al");
-const SOURCES: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Sources.al");
-const TYPES: &str = include_str!("../../../../tests/neighbors/at-sign-alone-database/src/Types.al");
+const PROBE: &str = include_str!("../fixtures/at-sign-alone-database/Probe.al");
+const ROUTES: &str = include_str!("../fixtures/at-sign-alone-database/Routes.al");
+const NEIGHBORS: &str = include_str!("../fixtures/at-sign-alone-database/Neighbors.al");
+const CRM: &str = include_str!("../fixtures/at-sign-alone-database/Crm.al");
+const METHODS: &str = include_str!("../fixtures/at-sign-alone-database/Methods.al");
+const SOURCES: &str = include_str!("../fixtures/at-sign-alone-database/Sources.al");
+const TYPES: &str = include_str!("../fixtures/at-sign-alone-database/Types.al");
 
 fn outcomes(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = format!("{src}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
@@ -194,9 +194,19 @@ fn at_sign_alone_types_cells() {
 #[test]
 fn at_sign_alone_other_source_neighbors() {
     let o = outcomes(SOURCES, "AN Source Neighbor Tests");
-    assert_eq!(o.len(), 6);
+    assert_eq!(o.len(), 7);
     for (name, r, marks) in &o {
         match name.as_str() {
+            "AtSignAlone_CountOverDateSource_Language1036" => {
+                assert!(
+                    matches!(r, Outcome::NotRun(w) if w.contains("the Date row answer of a CalcFormula filter '@' in a session of language 1036")),
+                    "{name}: {r:?}"
+                );
+                assert!(
+                    !marks.contains(&Assumption::AtSignAloneDatabaseBlank),
+                    "{name}: {marks:?}"
+                );
+            }
             "AtSignAlone_SumOverIntegerSource_Language1036" => {
                 assert!(
                     matches!(r, Outcome::NotRun(w) if w.contains("in a session of language 1036 (not measured)")),

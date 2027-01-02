@@ -303,7 +303,7 @@ impl Lowerer<'_> {
             // An internal procedure of a page extension in another app with the name and parameter types of a public or
             // protected procedure of the page: the page's own code and a Page variable's call from another object run the
             // page's procedure, the extension's own code runs the extension's (corpus:"LT WD PageExt Internal Twin" with
-            // xapp-a WdXaTwin.al and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
+            // xapp-a corpus:table:"LT WD XA Entry", corpus:"LT WD XA Log", corpus:page:"LT WD XA Apply" and xapp-b corpus:pageextension:"LT WD XB Apply Ext": `base public;base protected`, `ext internal public-twin;ext internal
             // protected-twin`, `base public`; corpus branch al-runtime-rs-staging-1030c, al-runner issue 6294). Only the call
             // that resolves that way is pinned (a Page variable call from an app other than the extension's); the other
             // combinations stay refused. The outside call the corpus pins comes from one third app (the corpus test app);
@@ -368,7 +368,19 @@ impl Lowerer<'_> {
         Ok(())
     }
 
-    /// Whether the routine being lowered was made from a property expression (a control's source).
+    /// The number `id` of the object that `n` names (`Database::"X"`, `Page::"X"`), marked when it is the number of a Moved
+    /// table bound over a table of an app that is not seen (`Workspace::moved_number_over_unseen`; assumption
+    /// `moved-table-without-live-app`).
+    fn object_number(&self, n: &SyntaxNode, id: i32) -> ir::Expr {
+        let app = self.ws.files[self.file].app;
+        if self.ws.moved_number_over_unseen(app, id as u32)
+            && al_syntax::ast::first_significant_green_token(n).is_some_and(|t| t.text.eq_ignore_ascii_case("database"))
+        {
+            self.assume(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp);
+        }
+        ir::Expr::Const(ir::Const::Integer(id))
+    }
+
     /// The kind of object `Kw::Name` names when it is an object literal (`Database::"X"`, `Report::"X"`, ...) and
     /// neither the file's app nor an app it sees declares that object (al-runner issues 8101, 8099).
     fn names_no_loaded_object(&self, kw: &str, name: &str) -> Option<ObjKind> {
@@ -398,7 +410,13 @@ impl Lowerer<'_> {
             "`{text}` names no {} that this app or its dependencies declare",
             kind.label()
         );
-        if self.ws.has_unloaded_dependency(app) {
+        let literal = text.split_once("::").map_or(text, |(_, name)| name);
+        if let Some(by) = self
+            .ws
+            .unsourced_declarers(kind, &crate::types::property_object_parts(literal))
+        {
+            reason.push_str(&format!("; declared without AL source by {by}"));
+        } else if self.ws.has_unloaded_dependency(app) {
             reason.push_str("; a dependency was skipped as not found");
         }
         if self.ws.sees_base_application(app) {
@@ -415,85 +433,17 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether the routine is an event publisher, which has no code of its own.
+    pub(crate) fn is_event_publisher(&self, object: usize, routine: usize) -> bool {
+        self.routine_has_attribute(object, routine, &["IntegrationEvent", "BusinessEvent", "InternalEvent"])
+    }
+
+    /// Whether the routine being lowered was made from a property expression (a control's source).
     pub(crate) fn in_synthetic_routine(&self) -> bool {
         self.routine_nodes
             .get(self.oi)
             .get(self.routine_idx)
             .is_some_and(|r| crate::pages::is_synthetic(&r.name()))
-    }
-
-    /// `CurrPage.Chart` where `Chart` is a `usercontrol` of this page: a control add-in, which the runtime
-    /// does not model as a value (Base Application's chart pages pass theirs to a `var` parameter).
-    pub(crate) fn control_add_in(&self, n: &SyntaxNode) -> Option<String> {
-        let name = self.usercontrol_name(n)?;
-        Some(format!(
-            "`CurrPage.{name}` is a control add-in (usercontrol): control add-ins are not modelled"
-        ))
-    }
-
-    /// The name, as its `usercontrol` declares it, of the usercontrol `n` names (`CurrPage.Chart`), when it is one of the
-    /// object being lowered.
-    pub(crate) fn usercontrol_name(&self, n: &SyntaxNode) -> Option<String> {
-        // Only a node whose text starts with `CurrPage.` can name one: look at its first token before the text of the whole
-        // node is built (this runs for every argument of every call).
-        // Comments are trivia too, but a comment before `CurrPage` would also make the text check below fail.
-        let first = al_syntax::ast::first_significant_green_token(n)?;
-        if first.text != "CurrPage" {
-            return None;
-        }
-        let text = n.text_string();
-        let name = text
-            .trim()
-            .strip_prefix("CurrPage.")?
-            .trim()
-            .trim_matches('"')
-            .to_string();
-        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ') {
-            return None;
-        }
-        let object = self.ws.object_ast(self.oi).syntax().text_string();
-        let lower_object = object.to_ascii_lowercase();
-        let lower = name.to_ascii_lowercase();
-        let (at, quoted) = match lower_object.find(&format!("usercontrol({lower};")) {
-            Some(at) => (at, false),
-            None => (lower_object.find(&format!("usercontrol(\"{lower}\";"))?, true),
-        };
-        let start = at + "usercontrol(".len() + usize::from(quoted);
-        Some(object.get(start..start + name.len())?.to_string())
-    }
-
-    /// The call `node` of procedure `method` of the add-in of usercontrol `control` (ADR-027 section 3 row 18): it raises
-    /// the add-in's not-instantiated error when it runs (al-vm `control_add_in.rs`, pinned by corpus:"LT AC ControlAddIn").
-    /// The error names the page; only pages without a caption are pinned (the TZ fixtures, LT AO Addin Card, LT F3 Addin
-    /// Page), so the call on a page with a caption refuses when it runs. The arguments are not evaluated; whether BC
-    /// evaluates one that calls a procedure before the error is not pinned, so such a call refuses when it runs too.
-    pub(crate) fn control_add_in_call(&self, node: &SyntaxNode, control: String, args: &[SyntaxNode]) -> ir::Expr {
-        let refused = |why: &str| ir::Expr::Refused(format!("call `{}`: {why}", node.text()));
-        let page = match self.ws.objects[self.oi].kind {
-            ObjKind::Page => Some(self.oi),
-            ObjKind::PageExtension => self.ws.extension_target(self.oi),
-            _ => None,
-        };
-        let Some(page) = page else {
-            return refused("a control add-in call outside a page (not pinned)");
-        };
-        if self.ws.sets_caption(page) {
-            return refused(
-                "a control add-in call on a page with a caption (which name its error shows is not pinned)",
-            );
-        }
-        if args
-            .iter()
-            .any(|a| al_syntax::ast::contains_kind(a, SyntaxKind::CallExpr))
-        {
-            return refused(
-                "a control add-in call with an argument that calls a procedure (whether BC evaluates it before the error is not pinned)",
-            );
-        }
-        ir::Expr::ControlAddInCall {
-            control,
-            page: self.ws.objects[page].name.clone(),
-        }
     }
 
     /// Why a name cannot be lowered in a page or report extension: it is a variable or procedure of
@@ -590,8 +540,23 @@ impl Lowerer<'_> {
     /// with no XLIFF name. Such a Label keeps the step 1 refusal.
     pub(crate) fn label_xliff_id(&self, routine: Option<&ast::Routine>, name: &str) -> Option<String> {
         let o = &self.ws.objects[self.oi];
-        let kind = al_ir::xliff_object_kind(o.kind)?;
-        let mut id = al_ir::xliff_part(kind, &o.name);
+        // The unit of a Label an extension of a table, page or report declares starts with the word and the hash of the name of
+        // the object it extends (its note names `TableExtension <extension> - NamedType <label>`): corpus
+        // Translations/AL Language Coverage Tests.da-DK.xlf:246-250 (`Table 2805606060` is the hash of `LOC LabelGen Row`),
+        // LabelMaxLengthGeneralDa.al:104 (LabelGen_TableExtensionGlobal).
+        let (kind, owner) = match o.kind {
+            ObjKind::TableExtension | ObjKind::PageExtension | ObjKind::ReportExtension => {
+                let target = self.ws.extension_target(self.oi)?;
+                let word = match o.kind {
+                    ObjKind::TableExtension => "Table",
+                    ObjKind::PageExtension => "Page",
+                    _ => "Report",
+                };
+                (word, &self.ws.objects[target].name)
+            }
+            other => (al_ir::xliff_object_kind(other)?, &o.name),
+        };
+        let mut id = al_ir::xliff_part(kind, owner);
         if let Some(r) = routine {
             let top = r.syntax().parent().is_some_and(|p| p.kind() == SyntaxKind::ObjectBody);
             let routine_name = r.name();
@@ -698,7 +663,6 @@ impl Lowerer<'_> {
     /// The read of the Label (or TextConst with one text) variable `name` of this object (a global with `global`): its text,
     /// translatable unless it is a TextConst or Locked.
     fn label_var_read(&self, name: &str, global: bool) -> L<ir::Expr> {
-        self.note_verbatim_read(name, global);
         let (labels, textconsts, locked) = if global {
             (&self.global_labels, &self.global_textconsts, &self.global_locked_labels)
         } else {
@@ -707,19 +671,6 @@ impl Lowerer<'_> {
         let plain = textconsts.contains(name) || locked.contains(name);
         let (xliff, max) = self.label_unit(name, global);
         self.label_read_xliff(labels[name].clone(), !plain, self.oi, xliff, max)
-    }
-
-    /// Marks assumption `verbatim-literal-positions` when the Label or TextConst `name` (a global with `global`) was declared
-    /// with a multiline text literal.
-    fn note_verbatim_read(&self, name: &str, global: bool) {
-        let set = if global {
-            &self.global_verbatim_texts
-        } else {
-            &self.local_verbatim_texts
-        };
-        if set.contains(name) {
-            self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
-        }
     }
 
     pub(crate) fn constant(&self, n: &SyntaxNode) -> L<ir::Const> {
@@ -733,13 +684,9 @@ impl Lowerer<'_> {
             },
             SyntaxKind::Decimal => ir::Const::Decimal(text.to_string()),
             SyntaxKind::StringLit => {
-                let value = al_syntax::ast::string_lit_text(text);
                 // A `@'...'` of more characters is a Text (language/PLiteralExpressions.al:152-173); one of one character or
-                // none is typed as its plain counterpart only by the probe.
-                if al_syntax::ast::is_verbatim_lit(text) && value.chars().count() <= 1 {
-                    self.assume(al_builtins::assumptions::Assumption::VerbatimLiteralPositions);
-                }
-                ir::Const::Text(value)
+                // none is typed as its plain counterpart (text/verbatim-literals/VerbatimLiteralCharConversions.al:18-101).
+                ir::Const::Text(al_syntax::ast::string_lit_text(text))
             }
             SyntaxKind::BigIntLit => ir::Const::BigInteger(text[..text.len() - 1].parse().map_err(|_| bad())?),
             SyntaxKind::Ident if text.eq_ignore_ascii_case("true") => ir::Const::Boolean(true),
@@ -782,6 +729,102 @@ impl Lowerer<'_> {
         })
     }
 
+    // Corpus PR 2344, language/operators/general/ProbePredicateTests.Codeunit.al:60-266.
+    // The subscriber and its publisher must both declare exactly (var Row; var Ref: RecordRef).
+    fn membership_subscriber(&self, table: usize, receiver: &str) -> bool {
+        let object = &self.ws.objects[self.oi];
+        if object.kind != ObjKind::Codeunit
+            || object.manual_subscribers
+            || self.ws.objects[table].app != object.app
+            || self.locals.get(receiver) != Some(&0)
+        {
+            return false;
+        }
+        let signature = |routine: &ast::Routine, file| {
+            let mut params = routine.params();
+            let (Some(row), Some(reference), None) = (params.next(), params.next(), params.next()) else {
+                return false;
+            };
+            row.is_var() && reference.is_var() && routine.return_type().is_none()
+                && reference.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("recordref"))
+                && row.type_ref().is_some_and(|ty|ty.type_name().eq_ignore_ascii_case("record") && !ty.is_temporary() &&
+                   matches!(self.ws.resolve_ref(file,ObjKind::Table,&ty.object_name_parts()),Resolution::Found(i) if i==table))
+        };
+        let Some(routine) = self.routine_nodes.get(self.oi).get(self.routine_idx) else {
+            return false;
+        };
+        signature(routine, self.file)
+            && routine.attributes().any(|attr| {
+                if !matches!(self.subscriber_publisher(&attr), ir::PublisherRef::Only(id) if id as usize == table) {
+                    return false;
+                }
+                let Some(name) = attr.args().and_then(|args| args.children().nth(2)) else {
+                    return false;
+                };
+                let text = name.text_string();
+                let event = text.trim().trim_matches(['\'', '"']);
+                self.routine_nodes.get(table).iter().any(|publisher| {
+                    publisher.name().eq_ignore_ascii_case(event)
+                        && publisher
+                            .attributes()
+                            .any(|a| a.name().eq_ignore_ascii_case("IntegrationEvent"))
+                        && signature(publisher, self.ws.objects[table].file)
+                })
+            })
+    }
+
+    fn membership_table_id(&self, entry: &SyntaxNode) -> Option<i32> {
+        let Res::ObjectId(id) = self.res(entry)? else {
+            return None;
+        };
+        let base = entry.children().next()?;
+        if entry.kind() != SyntaxKind::ScopeExpr
+            || base.kind() != SyntaxKind::NameRef
+            || !base.text_string().trim().eq_ignore_ascii_case("database")
+        {
+            return None;
+        }
+        let app = self.ws.objects[self.oi].app;
+        let table = self.ws.lookup(Some(app), ObjKind::Table, &id.to_string())?;
+        (self.ws.objects[table].app == app).then_some(*id)
+    }
+
+    fn membership_blank_enum(&self, receiver: &str, rhs: &SyntaxNode) -> bool {
+        if rhs.kind() != SyntaxKind::ParenExpr {
+            return false;
+        }
+        let Some(eq) = rhs.children().next() else { return false };
+        if eq.kind() != SyntaxKind::BinExpr || sig_tokens(&eq).first().is_none_or(|op| op.text() != "=") {
+            return false;
+        }
+        let mut sides = eq.children();
+        let (Some(field), Some(value)) = (sides.next(), sides.next()) else {
+            return false;
+        };
+        let Some(Res::EnumValue { object, value: 0 }) = self.res(&value) else {
+            return false;
+        };
+        let same_record = |node: &SyntaxNode| {
+            node.kind() == SyntaxKind::MemberExpr
+                && node.children().next().is_some_and(|base| {
+                    base.kind() == SyntaxKind::NameRef
+                        && matches!(self.res(&base), Some(Res::Local(name)) if name == receiver)
+                })
+        };
+        matches!(self.ty_ref(&field), Ty::Enum(_))
+            && matches!(self.res(&field), Some(Res::Field { .. }))
+            && same_record(&field)
+            && value.kind() == SyntaxKind::ScopeExpr
+            && value
+                .children()
+                .next()
+                .is_some_and(|base| same_record(&base) && self.res(&base) == self.res(&field))
+            && self.members[*object]
+                .enum_values
+                .iter()
+                .any(|(ordinal, name)| *ordinal == 0 && name == " ")
+    }
+
     fn guard_numeric_in_followed_by_boolean(&mut self, op: &str, lhs: &SyntaxNode, rhs: &SyntaxNode) -> L<()> {
         let is_membership = |node: &SyntaxNode| {
             node.kind() == SyntaxKind::BinExpr
@@ -800,7 +843,7 @@ impl Lowerer<'_> {
         }
         // The measured shapes (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean, eager right side corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean): an Integer field
         // of a local Record variable `in` a set of two Integer literals, `and` a Boolean field of the same variable (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean)
-        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). Every other shape keeps the refusal.
+        // or an unqualified call of a procedure of the same object (corpus:"Probe Predicate Tests"/RecordFieldFollowedByBoolean). The table-ID case below has its own guard.
         let local_record = |node: &SyntaxNode| {
             node.children()
                 .next()
@@ -830,36 +873,60 @@ impl Lowerer<'_> {
                     .is_some_and(|callee| callee.kind() == SyntaxKind::NameRef)
                 && matches!(self.res(rhs), Some(Res::Proc { .. }))
         };
-        let two_integer_literals = |set: SyntaxNode| {
-            let entries: Vec<_> = set.children().collect();
-            set.kind() == SyntaxKind::SetExpr
-                && entries.len() == 2
-                && entries
-                    .iter()
-                    .all(|entry| entry.kind() == SyntaxKind::Literal && matches!(self.ty_ref(entry), Ty::Integer))
-        };
-        let measured = op == "and"
-            && subject_record.is_some()
-            && (same_record_boolean() || bare_procedure_call())
-            && operands.next().is_some_and(two_integer_literals);
-        if !measured {
-            return Err(
+        // Read the same two-entry Integer field membership once for both measured forms.
+        if op == "and"
+            && let Some(receiver) = subject_record.as_deref()
+            && let Some(set) = operands.next().filter(|set| set.kind() == SyntaxKind::SetExpr)
+        {
+            let mut entries = set.children();
+            if let (Some(first), Some(second), None) = (entries.next(), entries.next(), entries.next()) {
+                let literal =
+                    |node: &SyntaxNode| node.kind() == SyntaxKind::Literal && matches!(self.ty_ref(node), Ty::Integer);
+                if literal(&first) && literal(&second) && (same_record_boolean() || bare_procedure_call()) {
+                    return Ok(());
+                }
+                if let Some(condition) = lhs.parent()
+                    && condition.parent().is_some_and(|stmt| {
+                        stmt.kind() == SyntaxKind::IfStmt && stmt.children().next().as_ref() == Some(&condition)
+                    })
+                    && let Some(Res::Field { table, .. }) = self.res(&subject)
+                    && self.membership_subscriber(*table, receiver)
+                    && let (Some(a), Some(b)) = (self.membership_table_id(&first), self.membership_table_id(&second))
+                    && a != b
+                    && self.membership_blank_enum(receiver, rhs)
+                {
+                    self.assume(al_builtins::assumptions::Assumption::TableIdMembershipBlankEnum);
+                    return Ok(());
+                }
+            }
+        }
+        Err(
                 "an Integer `in` set followed by and, or or xor with a Boolean: BC answers `1 in [1, 2] and false` with Yes (corpus P143Prec_InAnd_Int), which no reading of the precedence explains (docs/probes-needed.md)"
                     .into(),
-            );
-        }
-        Ok(())
+        )
     }
 
     pub(crate) fn expr(&mut self, n: &SyntaxNode) -> L<ir::Expr> {
         // Parentheses are the expression inside, with its records.
-        if !self.tys_on || n.kind() == SyntaxKind::ParenExpr {
+        if n.kind() == SyntaxKind::ParenExpr {
             return self.expr_raw(n);
+        }
+        let reads = self.reads_interface(n);
+        if !self.tys_on {
+            let e = self.expr_raw(n)?;
+            return match reads {
+                Some(check) => self.interface_read(check, e),
+                None => Ok(e),
+            };
         }
         let mark = self.tys.len();
         match self.expr_raw(n) {
-            Ok(e) => {
+            Ok(mut e) => {
                 self.seal_expr(mark, n, &e);
+                if let Some(check) = reads {
+                    e = self.interface_read(check, e)?;
+                    self.seal_expr(mark, n, &e);
+                }
                 Ok(e)
             }
             Err(m) => {
@@ -1016,6 +1083,9 @@ impl Lowerer<'_> {
                             }
                         }
                     }
+                    if let Some(compared) = self.interface_in(&kids[0], set, &l, &elems)? {
+                        return Ok(compared);
+                    }
                     return Ok(ir::Expr::In(Box::new(l), elems));
                 }
                 let r = self.operand(&kids[1], operand_use)?;
@@ -1086,6 +1156,7 @@ impl Lowerer<'_> {
             IndexExpr if matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::DotNet(_))) => {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
+            IndexExpr if self.returned_array_element(n).is_some() => self.returned_element_expr(n),
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;
@@ -1101,6 +1172,7 @@ impl Lowerer<'_> {
             CallExpr => {
                 let args: Vec<SyntaxNode> = kids.get(1).map(|a| a.children().collect()).unwrap_or_default();
                 self.call(n, &kids[0], &args)
+                    .and_then(|e| self.interface_add_range(n, e))
             }
             ScopeExpr => match self.res(n).cloned() {
                 // `--tdd`: a stub field or enum value is declared by the compile that follows; here it is refused.
@@ -1164,7 +1236,7 @@ impl Lowerer<'_> {
                     Ty::Integer => Ok(ir::Expr::Const(ir::Const::Integer(i))),
                     _ => Err("option value without its option type".into()),
                 },
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 _ => {
                     // `Enum::Member` of a system enum whose member list has no such member.
                     let text = n.text_string();
@@ -1202,7 +1274,7 @@ impl Lowerer<'_> {
                         && kids[0].kind() == NameRef
                         && kids[0].text_string().trim().eq_ignore_ascii_case("this") =>
                 {
-                    // `this.Id` (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+                    // `this.Id` (corpus:"PR Query Probe" `PeekThis`).
                     let layout = self.checked.queries[query].as_ref().ok_or("query layout")?;
                     if layout.query.columns[column].filter_element {
                         return Err("reading a filter element of a query (not pinned)".into());
@@ -1234,7 +1306,7 @@ impl Lowerer<'_> {
                     })
                 }
                 // `Database::A.B."Name"`: a namespace-qualified object id.
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 // `this.BaseVar` in a reportextension compiles and raises when it runs (corpus:"PY This Probe":
                 // ReportExtension_ThisBaseVariable_ReadInATrigger, BC 27.5 and 29.0). For a page extension BC aborts the
                 // page with a text this corpus does not pin.
@@ -1248,11 +1320,9 @@ impl Lowerer<'_> {
                     _ => Err("`this.<variable of the base>` in this extension (what BC raises is not pinned)".into()),
                 },
                 Some(Res::Local(name)) if self.local_textconst_languages.contains_key(&name) => {
-                    self.note_verbatim_read(&name, false);
                     textconst_read(&self.local_textconst_languages[&name])
                 }
                 Some(Res::Global(name)) if self.global_textconst_languages.contains_key(&name) => {
-                    self.note_verbatim_read(&name, true);
                     textconst_read(&self.global_textconst_languages[&name])
                 }
                 Some(Res::Local(name)) if self.local_labels.contains_key(&name) => self.label_var_read(&name, false),
@@ -1294,34 +1364,13 @@ impl Lowerer<'_> {
                         ret_used: true,
                     })
                 }
-                // `GetLocation(Code)."Bin Mandatory"`: a field of what a procedure returns. A call result is not a
-                // place, so the base is evaluated and the field read off the record it gives. No corpus test
-                // reads a field of a returned record (docs/probes-needed.md).
                 Some(Res::Field { table, id })
-                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| b.kind() == SyntaxKind::CallExpr) =>
+                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| self.is_record_value(b)) =>
                 {
-                    self.readable_field_pos(table, id)?;
-                    if self.is_coverage_test_id(table, id) {
-                        return Err(al_builtins::platform::coverage_test_id_refusal(
-                            "the Test ID of a record a procedure returns",
-                        ));
-                    }
-                    let field = self.field_ref(table, id);
-                    Ok(ir::Expr::FieldOf(Box::new(self.expr(&kids[0])?), field))
+                    self.field_of_record_value(&kids[0], table, id)
                 }
                 _ => {
                     let place = self.place(n)?;
-                    if let Some((l, flag)) = self.qcp_ret {
-                        if place == ir::Place::Local(l) {
-                            // The named return value of an OnQueryClosePage read before it has one reads as Yes, in a Format
-                            // and as a condition (corpus:page:"LT QCR Named ReadFirst"/OnQueryClosePage, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed `read=Yes;branch=true`).
-                            return Ok(ir::Expr::Ternary(
-                                Box::new(ir::Expr::Load(ir::Place::Local(flag))),
-                                Box::new(ir::Expr::Load(place)),
-                                Box::new(ir::Expr::Const(ir::Const::Boolean(true))),
-                            ));
-                        }
-                    }
                     Ok(ir::Expr::Load(place))
                 }
             },
@@ -1396,7 +1445,7 @@ impl Lowerer<'_> {
         let found = layout.controls.iter().position(|c| c.name.eq_ignore_ascii_case(name));
         // A parameterless TestPage method that returns a TestAction, written without parentheses (`P.OK.Invoke()`), is the
         // method when no control has its name: a parameterless method reads the same without parentheses
-        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
+        // (corpus:"LT CA TestPage Tests"/Ca07_CaptionWithoutParentheses, corpus:"Assert"/RecordCount RecRef.Count).
         // A control of that name wins (corpus:"Keyword Action Name Tests"/NonKeywordActionDeleteInvokeRunsItsTrigger).
         if found.is_none() && matches!(self.ty_ref(recv), Ty::TestPage(_)) {
             if let Some(m) = ["OK", "Cancel", "Yes", "No", "Edit", "View"]
@@ -1559,9 +1608,10 @@ fn char_at_expr(base: ir::Expr, index: ir::Expr) -> ir::Expr {
     if let (ir::Expr::Const(ir::Const::Text(t)), ir::Expr::Const(ir::Const::Integer(i))) = (&base, &index)
         && !(1..=t.encode_utf16().count() as i64).contains(&i64::from(*i))
     {
+        let (message, code) = ir::INDEX_OUTSIDE_ARRAY;
         return ir::Expr::Fail {
-            message: "Index was outside the bounds of the array.".into(),
-            code: "AL:IndexOutOfRange".into(),
+            message: message.into(),
+            code: code.into(),
         };
     }
     ir::Expr::CharAt(Box::new(base), Box::new(index))

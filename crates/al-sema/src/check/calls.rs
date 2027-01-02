@@ -298,17 +298,27 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A procedure written without parentheses in a call on `CurrPage.<usercontrol>` runs before the add-in's error
+    /// (lower/control_add_in.rs): its name `a` is resolved like any argument of a known receiver.
+    pub(crate) fn add_in_procedure_argument(
+        &mut self,
+        sc: &mut Scope,
+        node: &SyntaxNode,
+        callee: &SyntaxNode,
+        a: &SyntaxNode,
+    ) -> bool {
+        let text = callee.text_string().trim_start().to_ascii_lowercase();
+        text.starts_with("currpage") && self.lookup_callable(sc, node, &super::name_of(a)).is_some()
+    }
+
     /// Procedures and functions named `n`, skipping variables and fields: a
     /// call `UserSecurityId()` means the function even in a table with a
     /// field of that name.
     pub(crate) fn lookup_callable(&mut self, sc: &mut Scope, node: &SyntaxNode, n: &str) -> Option<Vec<Cand>> {
         // The record of a `with` statement first (corpus:"LT WithAmb":
         // P195_With_ProcedureSameNameAsTableProcedure, P195_With_BuiltInMethodSameNameAsCodeunitProcedure).
-        for (t, w) in sc.withs.clone().iter().rev() {
-            if let Some(E::Callable(mut cs)) = self.member(sc, t, n) {
-                cs.iter_mut().for_each(|c| c.with_off = Some(*w));
-                return Some(cs);
-            }
+        if let Some(E::Callable(cs)) = self.with_name(sc, node, n, true) {
+            return Some(cs);
         }
         // A procedure declared in the request page of the report or report extension whose request page code calls it (al-runner
         // issue 6651: a report extension's request page calls its own local procedure named as a local one of the base report;
@@ -330,7 +340,7 @@ impl<'a> Checker<'a> {
         // Pinned only for one procedure on each side, declared by the table itself, with the same parameters. Any other
         // shape (other parameters, more overloads, a procedure of a table extension) is not pinned: AR1006 here, and the
         // lowering refuses the call (`Lowerer::report_item_same_name_refusal`).
-        if let Some(c) = self.own_named_caption_bare(sc, node, n) {
+        if let Some(c) = self.own_named_bare(sc, node, n) {
             return Some(c);
         }
         if sc.report_item && sc.rec_unqualified && !self.members[sc.self_obj].procedures_named(n).is_empty() {
@@ -385,7 +395,7 @@ impl<'a> Checker<'a> {
         // A bare call in a table that declares a procedure of a built-in Record method's name is the built-in on Rec when it does
         // not fit the procedure, as `Rec.` is (`member`): bare `Insert()` and `Get(1)` next to own Insert(Integer; Text; Boolean)
         // and Get(Record; Record) (corpus:table:"LT Y36 SameArity"/Delete, corpus:table:"LT Y36 SameArity"/Validate, corpus:table:"LT Y36 SameArity"/BareInsertAndGet, corpus:"LT Y36 SameArity"/Y36_SameArity_Insert_InsideTable), bare `Init()`
-        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures QzInitOverload.al). The procedures come
+        // next to Init(A; B) (corpus:"LT RcB Init"/QZ_TableInitOverload_NextToBuiltin, corpus:"LT RcB Init"/QZ_TableInitSameSignature_HidesBuiltin, fixtures corpus:table:"LT QZ Init Row", corpus:table:"LT QZ Init Hide"). The procedures come
         // first, so they win a call both fit. Table extension code is not pinned.
         if !c.is_empty()
             && sc.rec_unqualified
@@ -499,28 +509,6 @@ impl<'a> Checker<'a> {
             c = self.global_cands(n);
         }
         (!c.is_empty()).then_some(c)
-    }
-
-    /// The bare call `Caption(..)` in a page or page extension that declares procedures named Caption: the platform method
-    /// where BC names it (`own_named_page_methods::caption_names_platform`). `call` is the call node.
-    fn own_named_caption_bare(&self, sc: &Scope, call: &SyntaxNode, n: &str) -> Option<Vec<Cand>> {
-        use crate::own_named_page_methods::{CaptionReceiver, call_args, caption_names_platform, own_captions};
-        let page = match self.ws.objects[sc.oi].kind {
-            ObjKind::Page => sc.oi,
-            ObjKind::PageExtension => self.ws.extension_target(sc.oi)?,
-            _ => return None,
-        };
-        if !n.eq_ignore_ascii_case("Caption") {
-            return None;
-        }
-        let me @ Ty::Object(ObjKind::Page, _) = sc.globals.get("currpage")? else {
-            return None;
-        };
-        let own = own_captions(self.ws, page);
-        if own.is_empty() || !caption_names_platform(self.ws, CaptionReceiver::Bare, call_args(call), &own, sc.oi) {
-            return None;
-        }
-        Some(self.catalog_cands("Page", "Caption", true, me))
     }
 
     /// A table and a table extension of another app may declare a procedure with the same name and parameter types (BC
@@ -658,7 +646,7 @@ impl<'a> Checker<'a> {
             }
             return Some(e);
         }
-        // `this.Id` in a query's own code: the running query's column (corpus queries/PRQueryOpenColumn.al `PeekThis`).
+        // `this.Id` in a query's own code: the running query's column (corpus:"PR Query Probe" `PeekThis`).
         if let Some(rec) = sc.rec.clone() {
             if matches!(rec, Ty::Object(ObjKind::Query, _)) && sc.self_obj == sc.oi {
                 if let Some(r) = self.field_res(sc, &rec, &n) {
@@ -740,14 +728,7 @@ impl<'a> Checker<'a> {
         // One copy of the name for the common case (a variable); the spelling as written only when it is not one.
         if !sc.withs.is_empty() {
             let n = name_of(node);
-            for (t, w) in sc.withs.clone().iter().rev() {
-                let Some(mut e) = self.member(sc, t, &n) else { continue };
-                if let Some(r) = self.field_res(sc, t, &n) {
-                    self.record_with(sc, node, r, Some(*w));
-                }
-                if let E::Callable(cs) = &mut e {
-                    cs.iter_mut().for_each(|c| c.with_off = Some(*w));
-                }
+            if let Some(e) = self.with_name(sc, node, &n, false) {
                 return Some(e);
             }
         }
@@ -865,7 +846,7 @@ impl<'a> Checker<'a> {
             return Some(E::Callable(base));
         }
         // A bare `Run()` / `Run(Rec)` in a codeunit's own code is `this.Run()`: the instance method on the running
-        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures QzBareRun.al). An own procedure
+        // codeunit (corpus:"LT AJ This Run"/QZ_BareRun_WithOnRunCode, corpus:"LT AJ This Run"/QZ_BareRun_OnRunRaisesError, corpus:"LT AJ This Run"/QZ_BareRunRec_IfNotRun, fixtures corpus:"LT QZ Bare Run", corpus:"LT QZ Bare Run Rec", corpus:"LT QZ Bare Run Error"). An own procedure
         // or variable named Run resolved above.
         if key == "run" && self.ws.objects[sc.oi].kind == ObjKind::Codeunit && sc.self_obj == sc.oi {
             let me = Ty::Object(ObjKind::Codeunit, self.ws.objects[sc.oi].name.as_str().into());

@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::clientless::NoClientDialog;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{Instance, RtType, Value};
@@ -116,6 +117,11 @@ fn typed_page(kind: UiKind, params: usize, by_var: &[bool], p: Option<&RtType>) 
     kind == UiKind::Page && params == 1 && by_var == [true] && matches!(p, Some(RtType::Page(_)))
 }
 
+/// Whether `r` is a handler function: a routine with a handler attribute.
+pub(crate) fn is_handler_routine(r: &al_ir::Routine) -> bool {
+    r.attributes.iter().any(|a| UiKind::from_attribute(&a.name).is_some())
+}
+
 /// A page handler found for a page: (object, routine, instance).
 pub(crate) type BoundHandler = (usize, usize, Rc<RefCell<Instance>>);
 
@@ -129,8 +135,18 @@ pub struct UiHandler {
     routine: usize,
     instance: Rc<RefCell<Instance>>,
     fired: bool,
+    /// How many times the handler ran (`Session::ui_handler_runs`).
+    runs: u64,
     /// A `[ModalPageHandler]` whose first parameter is a `Page` and whose second is `var Response: Action`.
     typed: bool,
+}
+
+impl UiHandler {
+    /// Marks the handler as used and counts the run.
+    fn run(&mut self) {
+        self.fired = true;
+        self.runs += 1;
+    }
 }
 
 /// The handlers bound while a test method runs.
@@ -139,6 +155,8 @@ pub(crate) struct UiScope {
     handlers: Vec<UiHandler>,
     /// A handler is running: a UI call from inside it is not pinned by the corpus.
     pub(crate) in_handler: bool,
+    /// The kind the running handler took, while `in_handler`.
+    pub(crate) handling: Option<UiKind>,
     /// The kind and the error text of the last dialog no handler took (`dispatch_ui_returning`): which UI call an error with
     /// the code MissingUIHandler came from, for a rule pinned for one kind (`pages/page_run_close.rs`).
     last_unhandled: Option<(UiKind, String)>,
@@ -157,6 +175,12 @@ impl UiScope {
 }
 
 impl Session {
+    /// Whether the running test method bound `routine` of `object` as a handler function.
+    pub(crate) fn is_bound_handler(&self, object: usize, routine: usize) -> bool {
+        (self.ui_state.scope.as_ref())
+            .is_some_and(|s| s.handlers.iter().any(|h| h.object == object && h.routine == routine))
+    }
+
     /// The (object, routine) of each handler of `kind` bound to the running test method.
     pub(crate) fn bound_handlers(&self, kind: UiKind) -> Vec<(usize, usize)> {
         self.ui_state.scope.as_ref().map_or_else(Vec::new, |s| {
@@ -166,6 +190,43 @@ impl Session {
                 .map(|h| (h.object, h.routine))
                 .collect()
         })
+    }
+
+    /// How many times a handler of the running test method ran so far (a dialog, a message, a page: each runs one).
+    pub(crate) fn ui_handler_runs(&self) -> u64 {
+        self.ui_state
+            .scope
+            .as_ref()
+            .map_or(0, |s| s.handlers.iter().map(|h| h.runs).sum())
+    }
+
+    /// The (object, routine) of the first handler of `kind` the test bound for `page`, without marking it as used: the one
+    /// `bind_page_handler` hands the page to. `None` for no handler, or one whose parameter is a `Page` variable.
+    pub(crate) fn bound_test_page_handler(&self, kind: UiKind, page: u32) -> Option<(usize, usize)> {
+        let scope = self.ui_state.scope.as_ref()?;
+        let h = scope.handlers.iter().find(|h| h.kind == kind && h.page == Some(page))?;
+        (!h.typed).then_some((h.object, h.routine))
+    }
+
+    /// Whether the running test method has no handler function.
+    pub(crate) fn no_handler_bound(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
+    }
+
+    /// Whether a test method runs and has no handler function. [`Self::no_handler_bound`] also holds outside a test method.
+    pub(crate) fn in_test_without_handlers(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_some_and(|s| s.handlers.is_empty())
+    }
+
+    /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
+    /// the last dialog none took, and the page handlers running (al-vm `setup_ask_left.rs`).
+    pub(crate) fn handlers_line(&self) -> String {
+        let scope = self.ui_state.scope.as_ref().map(|s| {
+            let fired: Vec<bool> = s.handlers.iter().map(|h| h.fired).collect();
+            (fired, s.in_handler, s.last_unhandled.clone())
+        });
+        let answered = &self.ui_state.dev_endpoint.answered;
+        crate::state_render::content(&(scope, self.ui_state.page_handler_depth, answered.len()))
     }
 
     /// Checks that routine `routine` of `object` has the signature BC requires
@@ -295,6 +356,7 @@ impl Session {
             routine,
             instance,
             fired: optional,
+            runs: 0,
             typed: typed_modal(kind, r.params, &r.by_var, ty(0), ty(1)) || typed_page(kind, r.params, &r.by_var, ty(0)),
         })
     }
@@ -320,6 +382,7 @@ impl Session {
         self.ui_state.scope = Some(UiScope {
             handlers,
             in_handler: false,
+            handling: None,
             last_unhandled: None,
             shadowed,
         });
@@ -354,6 +417,7 @@ impl Session {
         shown: &str,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        self.note_dialog_call(kind);
         // A dialog of a CaptionClass run is measured only where `CaptionDialogs` lets it run (record/captions/
         // corpus:"CCF State Free Tests"/StateFree_BranchTaken_Card_RowTakesMessageBranch, al-runner issue 7391).
         if let Some(why) = self.caption_dialog_refusal(kind.label(), kind == UiKind::Message) {
@@ -361,10 +425,7 @@ impl Session {
         }
         self.check_shadowed_caller(kind)?;
         let Some(scope) = self.ui_state.scope.as_mut() else {
-            return Err(Signal::unsupported(format!(
-                "{} outside a test method (what the runner does then is not pinned)",
-                kind.label()
-            )));
+            return Err(self.unhandled_ui_outside_a_test_method(kind, shown));
         };
         if scope.in_handler {
             return Err(Signal::unsupported(format!(
@@ -389,9 +450,11 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         let (object, routine, instance) = (h.object, h.routine, h.instance.clone());
         scope.in_handler = true;
+        scope.handling = Some(kind);
+        self.note_dialog_handled();
         // A value too long for the handler's parameter fails before the handler runs, with the error of the conversion and no
         // prefix (handlers/... corpus:"LT SyT Message"/Message_Long `af235`).
         let bound: Result<Vec<Value>, Signal> = {
@@ -408,21 +471,43 @@ impl Session {
         };
         let args = match bound {
             Ok(a) => a,
-            Err(e) => {
+            Err(mut e) => {
                 if let Some(scope) = self.ui_state.scope.as_mut() {
                     scope.in_handler = false;
+                }
+                if let Signal::Error(e) = &mut e {
+                    e.raised_by.handler = true;
                 }
                 return Err(e);
             }
         };
-        let result = self.call(object, routine, instance, args);
+        let result = self.call_as(crate::EffectRole::Handler, object, routine, instance, args);
         if let Some(scope) = self.ui_state.scope.as_mut() {
             scope.in_handler = false;
         }
         // An error raised inside a Message or Confirm handler comes out of the dialog call with the test framework's prefix
         // on its code (corpus:"Probe Unhandled Ui"/ErrorInsideHandler_ComesOutOfTheMessageCall_AsTestWrappedDialog: text as raised, code TestWrapped:Dialog). A StrMenu
         // handler's error keeps its own code (corpus:"LT PnC Unhandled Ui"/Handler_Error_StrMenu `Dialog`).
+        // The missing transaction of a write below a request page handler keeps its code too (corpus PR 2504, B1, B2, B4 and B5), as does
+        // a TryFunctionWrite there (corpus PR 2523, S6).
         match result {
+            Err(Signal::Error(e))
+                if matches!(
+                    e.code.as_str(),
+                    "DB:BWTMissing" | crate::transactions::TRY_FUNCTION_WRITE
+                ) && self.in_request_handler() =>
+            {
+                assume(Assumption::RequestPageHandlerNoTransaction);
+                Err(Signal::Error(e))
+            }
+            // The TryFunctionWrite keeps it without a request page handler too (corpus PR 2532, C2 and C3; C4, a plain Error, is wrapped).
+            Err(Signal::Error(mut e))
+                if matches!(kind, UiKind::Message | UiKind::Confirm)
+                    && e.code == crate::transactions::TRY_FUNCTION_WRITE =>
+            {
+                e.read_hits = e.read_hits.with(Assumption::TryFunctionWriteCallerName);
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm) && !e.code.starts_with("TestWrapped") =>
             {
@@ -431,6 +516,41 @@ impl Session {
             }
             other => other,
         }
+    }
+
+    /// Runs `f`, the OnRun trigger of a test codeunit that the bc-linux websocket runner runs, with
+    /// [`Session::unhandled_ui_outside_a_test_method`] allowed to answer a dialog (assumption `unhandled-ui-in-test-onrun`).
+    pub fn in_test_onrun<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let before = std::mem::replace(&mut self.ui_state.in_test_onrun, true);
+        let r = f(self);
+        self.ui_state.in_test_onrun = before;
+        r
+    }
+
+    /// The error of a `Message` or `Confirm` that no test method's handler scope is there to take. The one measured
+    /// shape (assumption `unhandled-ui-in-test-onrun`; local reading in the file header of
+    /// corpus:"LT DO Msg" / corpus:"LT DO Confirm", `codeunits/run-onrun/DiscoveryOnRun.al`:62-65, three majors): raised
+    /// while a test codeunit's OnRun runs, inside a `Codeunit.Run` whose result the caller uses. That run returns false with
+    /// the error "Unhandled UI: <Message|Confirm> <text>", the code `MissingUIHandler` (the text of a test method's
+    /// unhandled dialog, corpus:"Probe Unhandled Ui"). Every other dialog outside a test method is refused. (StrMenu: corpus PR 2115, OnRun_StrMenu_Guarded: the options only.)
+    fn unhandled_ui_outside_a_test_method(&mut self, kind: UiKind, shown: &str) -> Signal {
+        if self.ui_state.in_test_onrun
+            && matches!(kind, UiKind::Message | UiKind::Confirm | UiKind::StrMenu)
+            && !self.tx.guarded_runs.is_empty()
+        {
+            assume(Assumption::UnhandledUiInTestOnrun);
+            return Signal::Error(Box::new(AlError {
+                message: format!("Unhandled UI: {} {shown}", kind.label()),
+                code: "MissingUIHandler".into(),
+                call_stack: String::new(),
+                code_read_hit: Some(Assumption::UnhandledUiInTestOnrun),
+                ..Default::default()
+            }));
+        }
+        Signal::unsupported(format!(
+            "{} outside a test method (what the runner does then is not pinned)",
+            kind.label()
+        ))
     }
 
     /// `FilterPageBuilder.RunModal` of a builder with one filter control whose record is `record`.
@@ -455,12 +575,12 @@ impl Session {
             ));
         }
         if !scope.handlers.iter().any(|h| h.kind == UiKind::FilterPage) {
-            self.last_error = AlError {
+            self.replace_last_error(AlError {
                 message: "Unhandled UI: FilterPage 9598".into(),
                 code: "MissingUIHandler".into(),
                 call_stack: String::new(),
                 ..Default::default()
-            };
+            });
             return Ok(false);
         }
         let handed = crate::refs::record_ref_shared(record);
@@ -511,6 +631,11 @@ impl Session {
             .is_some_and(|s| s.handlers.iter().all(|h| h.kind == kind))
     }
 
+    /// Whether any handler is bound to the running test.
+    pub(crate) fn has_any_ui_handler(&self) -> bool {
+        self.ui_state.scope.as_ref().is_some_and(|s| !s.handlers.is_empty())
+    }
+
     /// Whether a handler of `kind` is bound to the running test.
     pub(crate) fn has_ui_handler(&self, kind: UiKind) -> bool {
         self.ui_state
@@ -545,7 +670,8 @@ impl Session {
         if !bound {
             return Ok(None);
         }
-        let (answer, mut finals) = self.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response])?;
+        let (answer, mut finals) =
+            self.in_http_handler(|s| s.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response]))?;
         let response = finals.pop().unwrap_or(Value::Null);
         Ok(Some((answer, response)))
     }
@@ -671,7 +797,7 @@ impl Session {
                 ..Default::default()
             })));
         };
-        h.fired = true;
+        h.run();
         Ok((h.object, h.routine, h.instance.clone()))
     }
 
@@ -689,7 +815,7 @@ impl Session {
             .handlers
             .iter_mut()
             .find(|h| h.kind == kind && h.typed && h.page == Some(page))?;
-        h.fired = true;
+        h.run();
         Some((h.object, h.routine, h.instance.clone()))
     }
 
@@ -740,7 +866,7 @@ impl Session {
             .iter_mut()
             .find(|h| h.kind == kind && h.page == Some(page))
             .map(|h| {
-                h.fired = true;
+                h.run();
                 (h.object, h.routine, h.instance.clone())
             }))
     }
@@ -815,7 +941,7 @@ impl Session {
         }
         if modal {
             return Some(match self.in_write_transaction() {
-                Ok(true) => crate::transactions::transaction_stopped(),
+                Ok(true) => self.transaction_stopped(),
                 Ok(false) => Signal::Unsupported(
                     "Page.RunModal in install code with no write open: what BC raises then is not pinned".into(),
                 ),

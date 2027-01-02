@@ -6,6 +6,7 @@
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
+use al_testkit::refusal as unsupported;
 use al_testkit::text;
 
 const SRC: &str = r#"
@@ -26,13 +27,6 @@ codeunit 50100 C
 fn run(body: &str) -> Result<Value, Signal> {
     let src = SRC.replace("__BODY__", body);
     al_testkit::run_in(&src, "C", "F")
-}
-
-fn unsupported(r: Result<Value, Signal>) -> String {
-    match r {
-        Err(Signal::Unsupported(why)) => why.into_reason(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 #[test]

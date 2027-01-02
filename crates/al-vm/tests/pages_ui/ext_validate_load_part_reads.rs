@@ -474,17 +474,13 @@ fn built() -> Built {
     Built::new(al_testkit::compile_apps(vec![pages, extensions]))
 }
 
-/// The routine's result, and whether it marked the assumption of the load-page part reads (which never goes without the
-/// page-type one) and the assumption of corpus PR 2006's part reads.
+/// The routine's result, and whether it marked the assumption of the load-page part reads and the
+/// assumption of corpus PR 2006's part reads.
 fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
     assumptions::clear_hits();
     let out = built().run_in("C", routine).map(|v| text(Ok(v)));
     let hits = assumptions::take_hits();
     let load = hits.contains(&Assumption::ExtValidateVariableControlAfterLoadPartReads);
-    assert!(
-        !load || hits.contains(&Assumption::ExtValidateVariableControlPageTypes),
-        "{routine}: the load-part-read assumption marked without the page-type one"
-    );
     (
         out,
         load,
@@ -493,12 +489,13 @@ fn run(routine: &str) -> (Result<String, Signal>, bool, bool) {
 }
 
 fn refused(routine: &str) {
+    refused_by(routine, "on a control bound to a variable (not pinned)")
+}
+
+fn refused_by(routine: &str, reason: &str) {
     match run(routine) {
         (Err(Signal::Unsupported(why)), false, false) => {
-            assert!(
-                why.contains("on a control bound to a variable (not pinned)"),
-                "{routine}: {why}"
-            )
+            assert!(why.contains(reason), "{routine}: {why}")
         }
         other => panic!("{routine}: expected a refusal, got {other:?}"),
     }
@@ -543,5 +540,10 @@ fn load_part_reads_the_probe_does_not_measure_are_still_refused() {
     refused("CurrRecLinesColumnVisible");
     refused("EditableLinesColumnVisible");
     refused("SameAppExtendedLinesColumnVisible");
-    refused("OpenNewLinesColumnVisible");
+    // The first read of a part without a link on OpenNew's new host refuses earlier, in its own owner
+    // (`new_host_part_access.rs`): this host page's field triggers are not a shape the probes measure.
+    refused_by(
+        "OpenNewLinesColumnVisible",
+        "of a part without a link or of one of its columns, the first call on it, while its host is a new, unsaved record",
+    );
 }

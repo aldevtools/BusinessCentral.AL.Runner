@@ -1,3 +1,0 @@
-# BcContainerHelper's route (one session, the sequence model begins before OnRun), the route PR 1827 and PR 1833 measured.
---test-driver
-bccontainerhelper

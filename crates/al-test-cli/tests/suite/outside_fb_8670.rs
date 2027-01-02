@@ -1,4 +1,4 @@
-//! Al-runner issue 8670, through the neighbor app tests/neighbors/8670-bg-worker-filter-group1 (copies of corpus PR 1507,
+//! Al-runner issue 8670, through the neighbor app 8670-bg-worker-filter-group1 of runner PR 8676 (copies of corpus PR 1507,
 //! tests/al-language/pages/background-tasks/BgTaskWorkerFilterGroup1.al, and of corpus PR 1514, BgTaskWorkerFilterGroup1Shapes.al):
 //! the test session's filter in filter group 1 after a worker took it back, read in a later test, and the worker's calls no
 //! cell measures (`al-vm` group1_sessions.rs, group1_sessions/worker.rs).
@@ -9,10 +9,10 @@ use al_testrun::isolation::TestIsolation;
 
 fn outcomes(codeunit: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
     let src = [
-        include_str!("../../../../tests/neighbors/8670-bg-worker-filter-group1/src/Probe.al"),
-        include_str!("../../../../tests/neighbors/8670-bg-worker-filter-group1/src/Shapes.al"),
-        include_str!("../../../../tests/neighbors/8670-bg-worker-filter-group1/src/Neighbors.al"),
-        include_str!("../../../../tests/neighbors/8670-bg-worker-filter-group1/src/Assert.al"),
+        include_str!("../fixtures/8670-bg-worker-filter-group1/Probe.al"),
+        include_str!("../fixtures/8670-bg-worker-filter-group1/Shapes.al"),
+        include_str!("../fixtures/8670-bg-worker-filter-group1/Neighbors.al"),
+        include_str!("../fixtures/8670-bg-worker-filter-group1/Assert.al"),
     ]
     .join("\n");
     let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);

@@ -69,7 +69,7 @@ objects), for every app given with `--impact-of` and every non-Microsoft app tho
 | Report extension: dataset columns, triggers, request page | `ReportExtension` object (ADR-025) | report run |
 | Enum extension: new values; values that implement an interface | `EnumExtension` object and its `implements` | enum value list read (`Ordinals`, `Names`, iteration, `case` with an else branch); interface dispatch through that enum |
 | Interface implementation used through a Base App enum or variable | `implements` on the extension's codeunits (`Workspace::implementers_of`) | `(interface, implementer)` dispatched |
-| Install-time code: `Subtype = Install` codeunits, subscribers to company-initialize events | Install codeunits; subscribers whose publisher runs in the install baseline (`baseline.rs`) | every table the install baseline writes with the extension and not without it (`baseline::tables_written`), matched against tables a test reads |
+| Install-time code: `Subtype = Install` codeunits, subscribers to company-initialize events | Install codeunits; subscribers whose publisher runs in the install baseline (`baseline.rs`) | every table the install baseline writes with the extension and not without it (`write_reach::tables_written`), matched against tables a test reads |
 | Manual subscribers (`EventSubscriberInstance = Manual`), procedures only the extension calls | IR | not impact points of their own; they run only through one of the above |
 
 Not impact points: upgrade codeunits (an impact run installs fresh), permission set extensions (the runtime has no

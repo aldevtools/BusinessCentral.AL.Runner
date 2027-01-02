@@ -61,7 +61,9 @@ sorted order.
 
 Each app installs after the apps it depends on. The runner sorts the apps of a run as `Sort-AppFilesByDependencies`
 does (steps 2 and 3 above): the apps in list order, each app's dependencies first, in app.json order, depth-first, an
-app already added skipped. The list is `Program::apps` in its order, which is the runner's own, not a pipeline's: the
+app already added skipped. The list is `Program::apps` in its order, which is the runner's own, not a pipeline's (a pass
+that keeps or grows the compile of another pass has the kept apps first in `Program::apps` and sorts by `AppInfo::list_position`,
+the place the same pass has when compiled from source, ADR-063 as built point 1, al-runner issue 11002): the
 dependency apps in their compile order (`al-testrun/src/compile_cache.rs`, `dependency_order`: every app after the
 apps it depends on; Microsoft's base apps first, then Microsoft's other apps, then the rest, each group by app name and
 then app id), then the apps given on the command line in the order given. So two independent dependency apps install
@@ -70,6 +72,13 @@ stays (application apps, test-toolkit apps, partner apps, apps under test); with
 
 Owner: `al-testrun/src/install.rs`, `InstallView` (the sort and what each install sees) and `plan` (the routines in
 that order).
+
+Corpus passes (December 27, 2026): the corpus apps are workspace apps, so they install in the order `al-test-cli` lists
+them, with and without the compile cache. The expected values were recorded in the order the corpus CI job publishes
+the apps, so `al-test-cli` reads that order from the job's `app_dirs` in the corpus `.github/workflows/ci.yml`: the job
+that tests the main app, or the pass's first suite app. Apps the job does not list go last. Without such a job the shared
+apps stand in the runner's own rule order (`deps::corpus_publish_dirs`), the suite's extra apps last, and one line on
+stderr says so.
 
 ### 2. Independent apps: one fixed order, each install once
 
@@ -123,6 +132,10 @@ proof parts of `install_orders.rs`, and the "order not known" view of `InstallVi
 - A run's result can depend on the order of the APPs on the command line, where two of them are independent, and on
   the names of two independent dependency apps (decision 1). The same command line and apps give the same result.
 - Install runs get cheaper: no captures, rewinds or repeated installs.
+- A partner login that changes isolated storage is judged on a replay of the install run, which logs in after each
+  partner app and company step (`al-testrun` `runtime/login_points.rs`). A codeunit served beside two independent partner
+  apps is a flagged pass (`partner-login-isolated-storage`). Of two independent apps the replay knows the run's order only:
+  an install write of an app that the publishing tool could put first is not seen before that app's place.
 
 ## Conformance
 

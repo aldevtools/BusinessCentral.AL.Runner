@@ -69,8 +69,11 @@ impl crate::Session {
         std::mem::replace(&mut self.pages.action_tally, outer)
     }
 
-    /// A report starts (`report_run_entered`): counts it when a tally is armed. Answers whether its request page opens.
-    pub(crate) fn note_report_start(&mut self, request_page: bool) -> bool {
+    /// A report starts (`report_run_entered`), by `Run` or `RunModal` (`run`) or not, with its request page when `window`:
+    /// counts it when a tally is armed, and tells a watch (`watched_calls.rs`). Answers whether its request page opens.
+    pub(crate) fn note_report_start(&mut self, run: bool, window: bool) -> bool {
+        self.note_report_run_start(run, window);
+        let request_page = run && window;
         if let Some(t) = self.pages.action_tally.as_mut() {
             t.report_runs.push(request_page);
         }

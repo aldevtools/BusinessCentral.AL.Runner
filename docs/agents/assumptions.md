@@ -16,9 +16,8 @@ Error texts come only from the corpus.
   probe: ... }` (copy any file there; the file name must be the id; `build.rs` collects the files, so two
   branches that each add one do not conflict), and call `assumptions::assume(Assumption::YourId)` on the
   path (at runtime, or `Lowerer::assume` in `al-sema/src/lower.rs` for a compile-time choice, which becomes
-  an `ir::Stmt::Assume`). Mark only the part no corpus test pins. Regenerate the table in
-  `docs/probes-needed.md` in the same pull request (`al-test-cli --root . --assumptions-doc`); a test fails while
-  it is stale (see "Generated files" below).
+  an `ir::Stmt::Assume`). Mark only the part no corpus test pins. The entry file is the row a reviewer reads;
+  the merge train regenerates the table in `docs/probes-needed.md`.
   When a probe pins it, delete the entry's file: the compiler lists the marker sites that remain.
   `al-runner test --top-assumptions` ranks the entries by flagged passes; `--list-assumptions`
   prints the registry with the counts of the last run (also in `al-test-cli`).
@@ -31,8 +30,8 @@ Error texts come only from the corpus.
   says `Fixes #N` even though its passes are flagged (owner, 2026-10-28: close implemented issues, they can be
   reopened); `Refs #N` only while cases of the issue are still refused. Once every awaited case is in the pinned corpus, `al-test-cli --root .
   --awaiting-assumptions` (run by `cargo test`, `check.sh` and `tools/corpus_bump.sh`) gives one verdict per entry
-  (ADR-081): a wrong value blocks until the code is fixed; when every awaited test passes it fails and prints the
-  edits that remove the entry and cite the pin; awaited tests that do not run yet are serving pending (listed per
+  (ADR-081, amendment 2): a wrong value that main already gives goes on the not-passing list with an issue; when every awaited test passes the bump tool removes the entry itself when it can, else the check prints the
+  edits that remove the entry and cite the pin and the entry waits as a row of `metrics/awaiting-pending.txt` (it does not fail the bump); awaited tests that do not run yet are serving pending (listed per
   area, the entry stays, `metrics/awaiting-pending.txt` lists it and only a bump adds a line). Landed tests that the oracle of the
   newest version has no case of are a warning, and the entry stays. `--awaiting-assumptions --summary`
   prints one status line, the oldest entry first.

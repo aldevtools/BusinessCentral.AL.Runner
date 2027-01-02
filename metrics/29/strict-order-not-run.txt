@@ -11,12 +11,10 @@
 88512 RQ_WF02_InsertCommit
 88512 RQ_WF03_NextTestSees
 88512 RQ_WF04_StartSession
-88513 RQ_WF11_NextCodeunitSees
 88514 RQ_WD01_InsertNoCommit
 88514 RQ_WD02_InsertCommit
 88514 RQ_WD03_NextTestSees
 88514 RQ_WD04_StartSession
-88515 RQ_WD11_NextCodeunitSees
 
 # not run: Clear of a TestPage that is open, trapping or a part (not pinned). The SingleInstance "LT HS Shape Subs"
 # still holds the open host page of the test before it, which was refused mid-run (an action on a new row whose key was

@@ -17,7 +17,9 @@
 //! The record argument is read once, for every entry, by `arg_facts.rs`; the argument shapes these entries serve that no
 //! corpus cell measures yet (al-runner issues 9151, 9157, 9184) also run through `guarded-run-consistent-arg`. Every other
 //! shape is refused. The posting preview and Post action shapes of corpus PR 1709 (errors/ConsistentGuardedRunPreviewArgs.al)
-//! run through `guarded-run-consistent-preview` (`preview_args.rs`).
+//! run through `guarded-run-consistent-preview` (`preview_args.rs`). The nested guarded run with a record argument or any
+//! CommitBehavior, and its outer run's ends, of corpus PR 2340 (merged, pin pending) run through
+//! `guarded-run-nested-drop-cells` (`nested_drop.rs`).
 //!
 //! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
 //! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
@@ -36,6 +38,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod nested_drop;
 mod other_vars;
 mod page_args;
 mod page_view;
@@ -43,6 +46,7 @@ mod posting_entry;
 mod preview_args;
 mod set_site;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
+pub(crate) use nested_drop::DropCells;
 pub(crate) use page_view::{
     page_view_copied, page_view_ended, page_view_group0_follow, page_view_group0_kept, page_view_into_variant,
     page_view_opened,
@@ -132,11 +136,7 @@ pub(crate) enum RunArg {
 impl RunArg {
     /// The argument of a run whose record argument is `v`; `field_facts` are the facts of each table's fields, `tables` the
     /// schema of each table.
-    pub(crate) fn of(
-        v: Option<&Value>,
-        field_facts: &[Vec<FieldFacts>],
-        tables: &[Option<std::sync::Arc<al_data::TableDef>>],
-    ) -> RunArg {
+    pub(crate) fn of(v: Option<&Value>, field_facts: &[Vec<FieldFacts>], tables: &crate::tables::Tables) -> RunArg {
         match v {
             None => RunArg::None,
             Some(Value::Record(r)) => {
@@ -203,7 +203,8 @@ impl ArgFilter {
     }
 }
 
-/// The record argument of a guarded run, kept to compare as the run ends: corpus PR 1598 measured only an inner codeunit
+/// The filters and marks a record holds, kept to compare later: an action of a page (`pages/expr_set_value.rs`), and the
+/// record argument of a guarded run, compared as the run ends. For the run, corpus PR 1598 measured only an inner codeunit
 /// that leaves the argument's filters, current filter group, marked rows and MarkedOnly as the caller set them, and a mark
 /// the argument itself sets
 /// (`_MarkRec_Fails`, step `frec`).
@@ -221,7 +222,7 @@ impl ArgRecord {
         let Some(Value::Record(rec)) = v else { return None };
         let r = rec.borrow();
         let (filters, marks, marked_only, filter_group) =
-            (r.filters.clone(), r.marks.clone(), r.marked_only, r.filter_group);
+            (r.filters.to_vec(), r.marks.clone(), r.marked_only, r.filter_group);
         drop(r);
         Some(ArgRecord {
             rec: rec.clone(),
@@ -233,7 +234,7 @@ impl ArgRecord {
     }
 
     /// Whether the argument has the filters, current filter group, marked rows and MarkedOnly it started with.
-    fn filters_kept(&self) -> bool {
+    pub(crate) fn filters_kept(&self) -> bool {
         let r = self.rec.borrow();
         let same_key =
             |a: &Vec<Value>, b: &Vec<Value>| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y));
@@ -258,6 +259,8 @@ pub(crate) struct RunStart<'a> {
     pub(crate) arg_record: Option<&'a ArgRecord>,
     /// A guarded run nested in this one failed and dropped its marks (`GuardedBody::marks_dropped_inside`).
     pub(crate) marks_dropped_inside: bool,
+    /// How the cells of corpus PR 2340 serve that drop (`GuardedBody::drop_cells`).
+    pub(crate) drop_cells: DropCells,
     /// A guarded run started inside this one (`GuardedBody::runs_inside`).
     pub(crate) runs_inside: bool,
     /// What variables that had called `Consistent` on a mark did after it (`GuardedBody::marker_uses`).
@@ -529,7 +532,7 @@ impl Session {
         let top_level = self.tx.guarded_runs.is_empty();
         let no_commit = self.commits == start.commits;
         if start.marks_dropped_inside {
-            self.outer_end_after_nested_drop(top_level && no_commit, arg, before, &after, end)?;
+            self.outer_end_after_nested_drop(top_level && no_commit, &start, before, &after, end)?;
         }
         if before.is_empty() && after.is_empty() {
             return Ok(None);
@@ -577,6 +580,25 @@ impl Session {
                 && o.commit_behavior_at_start != CommitBehavior::Error
         });
         let first_drop = outer.as_ref().is_none_or(|o| !o.marks_dropped_inside);
+        // A nested drop the cells of corpus PR 2340 measure and `drop_scope_measured` does not (`nested_drop.rs`).
+        let cells_shape = outer
+            .as_ref()
+            .is_some_and(|o| nested_drop::cells(o.commit_behavior_at_start, &facts, after.len()));
+        let cells_too = drop_scope_measured && cells_shape && dropped && end == RunEnd::Failed("Dialog");
+        let nested_cells = !drop_scope_measured
+            && cells_shape
+            && dropped
+            && no_commit
+            && first_drop
+            && end == RunEnd::Failed("Dialog");
+        if nested_cells {
+            assume(Assumption::GuardedRunNestedDropCells);
+            if let Some(o) = outer {
+                o.marks_dropped_inside = true;
+                o.drop_cells = DropCells::New;
+            }
+            return Ok(None);
+        }
         if facts.end_shape() && no_commit && first_drop && drop_scope_measured && (dropped || raised) {
             assume(Assumption::GuardedRunConsistentEnd);
             if !facts.end_measured(before, &after, end, page_view) {
@@ -584,6 +606,9 @@ impl Session {
             }
             if let Some(o) = outer {
                 o.marks_dropped_inside = true;
+                if cells_too {
+                    o.drop_cells = DropCells::Shared;
+                }
             }
             return Ok(raised.then(|| self.inconsistent_error(after[0].0 as usize)));
         }
@@ -624,14 +649,24 @@ impl Session {
     fn outer_end_after_nested_drop(
         &self,
         top_level_no_commit: bool,
-        arg: RunArg,
+        start: &RunStart,
         before: &[(u32, MarkState)],
         after: &[(u32, MarkState)],
         end: RunEnd,
     ) -> Result<(), Signal> {
+        // A drop the nested-run cells of corpus PR 2340 served: the outer ends they measure (`nested_drop.rs`).
+        if start.drop_cells == DropCells::NewRefused {
+            return self.outer_end_by_nested_cells(start, end);
+        }
+        if start.drop_cells != DropCells::No && top_level_no_commit && before.is_empty() && after.is_empty() {
+            // `Shared`: main serves a failed end; the normal end is the cells' alone.
+            if start.drop_cells == DropCells::New || end == RunEnd::Succeeded {
+                return self.outer_end_by_nested_cells(start, end);
+            }
+        }
         if top_level_no_commit && before.is_empty() && after.is_empty() && end == RunEnd::Failed("Dialog") {
             assume(Assumption::GuardedRunConsistentEnd);
-            let measured_arg = arg == RunArg::None;
+            let measured_arg = start.arg == RunArg::None;
             if !measured_arg {
                 assume(Assumption::GuardedRunConsistentArg);
             }
@@ -687,7 +722,7 @@ impl Session {
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
         let t = &self.engine.program.objects[table];
-        if self.caption_refused(table).is_some() || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
+        if self.error_caption_refused(table) || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return Signal::unsupported(format!(
                 "the inconsistency error of table {}, whose caption a tableextension or a translation sets (not measured)",
                 t.name

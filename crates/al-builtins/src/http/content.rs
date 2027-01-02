@@ -9,30 +9,24 @@ pub(super) fn write_from(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
     let t = text(a, 0)?;
     with_content(r, |s| {
         s.note(Call::WriteText);
-        // Only the first text write on the request's own uninitialized content is the shape corpus PR 1424 measured
-        // (assumption http-contains-empty-name); a write on any other content leaves headers that probe did not see.
-        if s.written || !s.uninitialized {
-            s.headers.borrow_mut().edited = true;
-        }
-        s.write_body(t.into_bytes(), false)
+        set_default_content_type(&mut s.headers.borrow_mut().items, false);
+        s.replace_body(t.into_bytes());
     })
     .map(|()| Value::Null)
 }
 
 /// `WriteFrom(SecretText)`: the body is the secret's text and the content is secret: `IsSecretContent` is true, `ReadAs(SecretText)`
-/// gives it back, `ReadAs(Text)` answers false, and the headers no longer list the Content-Type
+/// gives it back, `ReadAs(Text)` answers false, and `Contains('Content-Type')` answers false while the headers list one
+/// name: the Content-Type is a SecretText entry now (`headers::set_default_content_type`)
 /// (corpus:"LT P97 Content Secret"/Secret_Content_Basics, corpus:"LT P97 Content Secret"/Plain_Content_Basics, corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream; al-runner issue 6161). A later
 /// WriteFrom of text or a stream, and Clear, make it plain again (corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream, corpus:"LT P97 Content Secret"/Secret_Content_Headers).
 pub(super) fn write_from_secret(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let (t, _) = text_or_secret(a, 0)?;
     with_content(r, |s| {
         s.note(if t.is_empty() { Call::Other } else { Call::WriteSecret });
-        s.write_body(t.into_bytes(), false);
+        s.replace_body(t.into_bytes());
         s.secret = true;
-        let mut bag = s.headers.borrow_mut();
-        bag.items.retain(|(n, _)| !n.eq_ignore_ascii_case("Content-Type"));
-        bag.unnamed_secret_header = true;
-        bag.edited = true;
+        set_default_content_type(&mut s.headers.borrow_mut().items, true);
     })
     .map(|()| Value::Null)
 }
@@ -58,9 +52,6 @@ pub(super) fn is_secret_content(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut 
 pub(super) fn read_as_secret(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let used = c.ret_used();
     let (data, uninit, shape) = with_content(r, |s| {
-        s.read_since_write = true;
-        // `Contains('')` after a read is not measured (`HeaderBag::edited`).
-        s.headers.borrow_mut().edited = true;
         let shape = s.secret_read;
         s.note(if used { Call::SecretUsed } else { Call::SecretStatement });
         (s.data.clone(), s.uninitialized, shape)
@@ -98,68 +89,92 @@ fn content_not_initialized() -> Out {
     )
 }
 
-/// `WriteFrom(InStream)` takes the bytes the stream has left. The source then is not at its end
-/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice); any other use of it is not pinned and refused (`stream::hand_to_content`).
-pub(super) fn write_from_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+/// `WriteFrom(InStream)` takes the bytes the stream has left and leaves the content's headers as they are, the Content-Type
+/// too ([`stream_write_type`]). A stream that was never created raises NotInitialized and the content keeps its body
+/// (corpus:"LT HtT Content Stream"/HttpContent_WriteStream_ChangedTypesAcrossStreamStates `uninitialized`). What the stream
+/// answers afterwards: `stream::hand_to_content`.
+pub(super) fn write_from_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let mut r = r;
-    let keep_type = with_content(r.as_deref_mut(), |s| keep_stream_content_type(c, s, a.first()))??;
-    let bytes = crate::stream::hand_to_content(&mut a[0])?;
-    if keep_type {
-        assume(crate::assumptions::Assumption::HttpStreamWriteKeepsRemovedContentType);
+    let kept = with_content(r.as_deref_mut(), |s| stream_write_type(s))??;
+    if matches!(kept, StreamType::Changed)
+        && matches!(&a[0], Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::Empty))
+    {
+        return Err(crate::xml::uninitialized("InStream"));
     }
+    let bytes = crate::stream::hand_to_content(&mut a[0])?;
     with_content(r, |s| {
         s.note(Call::Other);
-        s.write_body(bytes, keep_type);
-        s.headers.borrow_mut().edited = true;
+        s.replace_body(bytes);
         s.from_stream = true;
+        match kept {
+            StreamType::Secret => keep_secret_content_type(&mut s.headers.borrow_mut().items),
+            // Main set the default here.
+            StreamType::OfSecretContent => assume(crate::assumptions::Assumption::HttpSecretHeaderNames),
+            StreamType::Default | StreamType::Changed => {}
+        }
     })
     .map(|()| Value::Null)
 }
 
-/// Whether `WriteFrom(InStream)` keeps the content's Content-Type as it is (assumption
-/// http-stream-write-keeps-removed-content-type) instead of setting the default (`write_body`). The content of a response
-/// a test handler filled is in no measured state, whatever its headers hold: it refuses, also after a `Clear`. A secret content, and a
-/// Content-Type of exactly `text/plain; charset=utf-8`, take the default as main did (corpus:"LT P97 Content Secret"/Secret_WriteFromInStream;
-/// corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite). Every other header state runs only in the states corpus PR 1424 measured
-/// (tests/al-language/http/content/HttpContent.al:717-793), on the minors it measured, else it refuses before the stream is
-/// read:
-/// - the headers hold nothing, or, after a WriteFrom, exactly `Content-Type: application/json`;
-/// - the content is initialized, no WriteFrom(InStream) and no ReadAs since the last WriteFrom or Clear, its body was not
-///   handed out as a stream, and it has no secret header;
-/// - the stream is an InStream of a Blob field, at its start, never read, assigned or handed to a content before.
-fn keep_stream_content_type(c: &dyn Ctx, s: &HttpContentState, stream: Option<&Value>) -> Result<bool, Signal> {
-    if s.handler_filled {
-        return unmeasured_stream_write();
-    }
-    if s.secret {
-        return Ok(false);
-    }
-    let headers = s.headers.borrow();
-    let content_type = find(&headers.items, "Content-Type").map(|(_, values)| values.as_slice());
-    if content_type.is_some_and(|v| v == ["text/plain; charset=utf-8"]) {
-        return Ok(false);
-    }
-    let measured_type = headers.items.is_empty()
-        || (s.written && headers.items.len() == 1 && content_type.is_some_and(|v| v == ["application/json"]));
-    let measured_content = !s.uninitialized
-        && !s.from_stream
-        && !s.stream_taken
-        && !s.read_since_write
-        && !headers.unnamed_secret_header
-        && headers.secret.is_empty();
-    let measured_stream = matches!(stream, Some(Value::Library(_, cell)) if matches!(&*cell.borrow(),
-        LibraryValue::InStream(s) if s.on_blob_field && s.pos == 0 && s.uses == 0 && !s.shared_by_assign
-            && !s.handed_to_content && !s.owner_gone && !s.not_initialized));
-    if measured_type && measured_content && measured_stream && c.http_probe_1424_measured() {
-        return Ok(true);
-    }
-    unmeasured_stream_write()
+/// The Content-Type a `WriteFrom(InStream)` finds, and leaves.
+enum StreamType {
+    /// Exactly the default a text write sets (corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite).
+    Default,
+    /// A SecretText entry (http-secret-header-names).
+    Secret,
+    /// None, or another one, on a secret content without a SecretText entry (http-secret-header-names).
+    OfSecretContent,
+    /// None, or another one: a Content-Type removed, cleared with the headers, added again or never there.
+    Changed,
 }
 
-fn unmeasured_stream_write() -> Result<bool, Signal> {
-    unsupported(
-        "HttpContent.WriteFrom(InStream) with a changed Content-Type in an unmeasured version, header or stream state",
-    )
+/// The Content-Type `WriteFrom(InStream)` leaves on a content. Measured with a Content-Type that is not the default: none, and
+/// one media type (corpus:"LT HtT Content WriteStream Sh"/S2_ReaddedTypes, seven of them), next to other headers
+/// (corpus:"LT HtT Content WriteStream Sh"/S3_OtherHeadersNextToIt, corpus:"LT HtT Content WriteStream Sh"/S6_SecretHeader), on a
+/// content never written, written, written from a stream before, read, copied, cleared, a request's and a response's
+/// (corpus:"LT HtT Content Stream" HttpContent_WriteStream_*, HttpRequestContent_* and HttpResponseContent_*;
+/// corpus:"LT HtT Content WriteStream Sh", S1, S4, S5, S7 and its cells 10 and 13). The content of a response a test handler
+/// filled arrives with the headers the handler left, none or the default (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing,
+/// corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content), and is written like any other. Several values and a value
+/// that is no media type (TryAddWithoutValidation) are not measured and refuse, before the stream is read; so does the content of a
+/// handler's response on a major the handler cases do not assert (`HttpContentState::handler_unmeasured`).
+fn stream_write_type(s: &HttpContentState) -> Result<StreamType, Signal> {
+    if s.handler_unmeasured {
+        return unmeasured_stream_write();
+    }
+    let headers = s.headers.borrow();
+    let values = match find(&headers.items, "Content-Type") {
+        Some(h) if h.secret => return Ok(StreamType::Secret),
+        Some(h) => &h.values[..],
+        None => &[],
+    };
+    match values {
+        [v] if v == "text/plain; charset=utf-8" => Ok(StreamType::Default),
+        _ if s.secret => Ok(StreamType::OfSecretContent),
+        [] => Ok(StreamType::Changed),
+        [v] if is_media_type(v) => Ok(StreamType::Changed),
+        _ => unmeasured_stream_write(),
+    }
+}
+
+fn unmeasured_stream_write() -> Result<StreamType, Signal> {
+    unsupported("HttpContent.WriteFrom(InStream) with a changed Content-Type in an unmeasured header state")
+}
+
+/// The charset of the first value of the Content-Type, a SecretText one too (http-secret-header-names).
+fn content_charset(items: &[Header]) -> Option<String> {
+    let entry = find(items, "Content-Type")?;
+    let charset = entry.values.first()?.split(';').skip(1).find_map(|p| {
+        let (k, v) = p.split_once('=')?;
+        k.trim()
+            .eq_ignore_ascii_case("charset")
+            .then(|| v.trim().trim_matches('"').to_ascii_lowercase())
+    });
+    // Without a text value and with UTF-8 the body reads as it did before the header was read at all.
+    if entry.secret && (entry.plain || charset.as_deref().is_some_and(|c| c != "utf-8")) {
+        assume(crate::assumptions::Assumption::HttpSecretHeaderNames);
+    }
+    charset
 }
 
 /// `ReadAs(var Text)` gives the body back, UTF-8 decoded; a content nobody wrote to reads as an empty text and
@@ -179,9 +194,6 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
     // (corpus:"LT P97 Content Secret"/TryReadText with corpus:"LT P97 Content Secret"/Secret_Content_Basics, corpus:"LT P97 Content Secret"/Secret_Overwrite_Order, corpus:"LT P97 Content Secret"/Secret_EmptyValue, corpus:"LT P97 Content Secret"/Secret_WriteFromInStream). The statement form is not pinned.
     if with_content(r.as_deref_mut(), |s| {
         s.note(Call::Other);
-        s.read_since_write = true;
-        // `Contains('')` after a read is not measured (`HeaderBag::edited`).
-        s.headers.borrow_mut().edited = true;
         s.secret
     })? {
         if c.ret_used() {
@@ -192,31 +204,16 @@ pub(super) fn read_as(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -
         );
     }
     let (data, uninit, charset, taken) = with_content(r, |s| {
-        let charset = s
-            .headers
-            .borrow()
-            .items
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case("Content-Type"))
-            .and_then(|(_, v)| v.first().cloned())
-            .and_then(|t| {
-                t.split(';').skip(1).find_map(|p| {
-                    let (k, v) = p.split_once('=')?;
-                    k.trim()
-                        .eq_ignore_ascii_case("charset")
-                        .then(|| v.trim().trim_matches('"').to_ascii_lowercase())
-                })
-            });
+        let charset = content_charset(&s.headers.borrow().items);
         // Reading the body makes the content buffer it, and its headers then list a Content-Length of the body's length when they
         // hold none (corpus:"LT PnE Http Content"/WriteFromText_ThenReadAndHeaders reads `5` after WriteFrom('hello')
-        // and ReadAs; http/AyContentLength.al:ContentLength_* and PY_*: none after ReadAs(InStream), an empty body reads
+        // and ReadAs; corpus:"LT AY Content Length" ContentLength_* and PY_*: none after ReadAs(InStream), an empty body reads
         // `0`). A Content-Length the headers already hold stays as it is: one an earlier read put there (PY_ContentLength_LongerBodyAfterRead
-        // `second_read` Yes[5]) and one added by hand (corpus:"LT AY Content Length"/SE_ContentLength_AddedByHandBeforeRead SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
+        // `second_read` Yes[5]) and one added by hand (corpus:"LT AY Content Length"/SE_ContentLength_AddedByHandBeforeRead `Yes[3]`).
         if !s.uninitialized {
             let mut bag = s.headers.borrow_mut();
             if find(&bag.items, "Content-Length").is_none() {
-                bag.items
-                    .push(("Content-Length".into(), vec![s.data.len().to_string()]));
+                push_value(&mut bag.items, "Content-Length", s.data.len().to_string(), false);
             }
         }
         let taken = s.stream_taken && (s.copied || s.from_stream);
@@ -278,9 +275,6 @@ pub(super) fn read_as_stream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     // call answers is not pinned.
     if with_content(r.as_deref_mut(), |s| {
         s.note(Call::Other);
-        s.read_since_write = true;
-        // `Contains('')` after a read is not measured (`HeaderBag::edited`).
-        s.headers.borrow_mut().edited = true;
         s.secret
     })? {
         return unsupported(
@@ -363,24 +357,19 @@ impl HttpContentState {
         {
             let mut c = copy.borrow_mut();
             c.items = bag.items.clone();
-            c.secret = bag.secret.clone();
-            c.unnamed_secret_header = bag.unnamed_secret_header;
-            // `Contains('')` on a copy is not measured (`HeaderBag::edited`).
-            c.edited = true;
+            c.contains_empty_unmeasured = bag.contains_empty_unmeasured;
         }
         HttpContentState {
             data: self.data.clone(),
             headers: copy,
             uninitialized: self.uninitialized,
             stream_taken: self.stream_taken,
-            written: self.written,
             copied: true,
+            handler_unmeasured: self.handler_unmeasured,
             from_stream: self.from_stream,
             secret: self.secret,
             secret_read,
             untouched: false,
-            read_since_write: self.read_since_write,
-            handler_filled: self.handler_filled,
         }
     }
 
@@ -396,29 +385,22 @@ impl HttpContentState {
         let headers = new_header_list(HeaderKind::Content);
         {
             let mut bag = headers.borrow_mut();
-            bag.items
-                .push(("Content-Type".into(), vec!["text/plain; charset=utf-8".into()]));
-            bag.edited = true;
+            bag.items.push(Header::default_content_type());
+            bag.contains_empty_unmeasured = self.handler_unmeasured;
         }
-        self.read_since_write = false;
         self.data = Vec::new();
         self.headers = headers;
         self.uninitialized = false;
         self.stream_taken = false;
-        self.written = false;
         self.from_stream = false;
         self.secret = false;
     }
 
-    /// `WriteFrom` of text or a stream replaces the body. The header collection stays the one every `HttpHeaders` handed out
-    /// shows, with its other headers kept.
-    ///
-    /// Pinned: a text write, and a stream write on headers whose Content-Type is the default, set the Content-Type to
-    /// `text/plain; charset=utf-8`, put first when it was removed (corpus:"LT P87 Content Headers"/AddThenWrite_Text, corpus:"LT P87 Content Headers"/WriteThenAdd_Text, corpus:"LT P87 Content Headers"/RewriteKeepsHeader;
-    /// corpus:"LT P87 Content Type"/HeaderBeforeWrite, corpus:"LT P87 Content Type"/WriteAfterRemovedType; corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite; corpus:"LT P100 Content Headers"/P100_Text_KnownHeaders).
-    ///
-    /// Assumed: with `keep_type` (a stream write in a state `keep_stream_content_type` admits) the Content-Type stays as it
-    /// is, absent or `application/json` (assumption http-stream-write-keeps-removed-content-type).
+    /// A `WriteFrom` replaces the body. The header collection stays the one every `HttpHeaders` handed out shows, with its
+    /// other headers kept. A text write sets the Content-Type to `text/plain; charset=utf-8`, put first when it was removed
+    /// (corpus:"LT P87 Content Headers"/AddThenWrite_Text, corpus:"LT P87 Content Headers"/WriteThenAdd_Text, corpus:"LT P87 Content Headers"/RewriteKeepsHeader;
+    /// corpus:"LT P87 Content Type"/HeaderBeforeWrite, corpus:"LT P87 Content Type"/WriteAfterRemovedType; corpus:"LT P100 Content Headers"/P100_Text_KnownHeaders);
+    /// a stream write leaves it ([`stream_write_type`]).
     ///
     /// A Content-Length the headers already hold (see `read_as`) is not
     /// rewritten: it stays for an empty body (corpus:"LT AY Content Length"/ContentLength_SecondWriteFrom `empty`
@@ -426,25 +408,10 @@ impl HttpContentState {
     /// stream body (corpus:"LT AY Content Length"/PY_ContentLength_LongerBodyAfterRead, corpus:"LT AY Content Length"/PY_ContentLength_ShorterBodyAfterRead, corpus:"LT AY Content Length"/PY_ContentLength_InStreamAfterRead `Yes[5]`).
     /// Pinned for a value a read put there (corpus:"LT AY Content Length" PY_ContentLength_*) and for one added by hand, before or after a
     /// read, with or without a body before it (AyContentLength.al:366-460, Y2_ContentLength_AddedByHand*).
-    fn write_body(&mut self, data: Vec<u8>, keep_type: bool) {
-        self.read_since_write = false;
-        if !keep_type {
-            let mut bag = self.headers.borrow_mut();
-            match bag
-                .items
-                .iter_mut()
-                .find(|(n, _)| n.eq_ignore_ascii_case("Content-Type"))
-            {
-                Some((_, v)) => *v = vec!["text/plain; charset=utf-8".into()],
-                None => bag
-                    .items
-                    .insert(0, ("Content-Type".into(), vec!["text/plain; charset=utf-8".into()])),
-            }
-        }
+    fn replace_body(&mut self, data: Vec<u8>) {
         self.data = data;
         self.uninitialized = false;
         self.stream_taken = false;
-        self.written = true;
         self.from_stream = false;
         self.secret = false;
     }

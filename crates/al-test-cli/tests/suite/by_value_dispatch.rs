@@ -141,7 +141,7 @@ codeunit 50166 "BD Test"
     end;
 
     [Test]
-    procedure TemporaryToSubscriber_Refused()
+    procedure TemporaryToSubscriber_FreshView()
     var
         Line: Record "BD Row" temporary;
     begin
@@ -149,11 +149,12 @@ codeunit 50166 "BD Test"
         Line.Insert();
         Line.SetRange(Code, 'A');
         Publisher.Raise(Line);
-        Expect(Subscriber.Take(), '');
+        Expect(Subscriber.Take(), 'temp=No f={}');
     end;
 
+    // Served: cell `Interface_Default` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure Interface_Group0Filter_Refused()
+    procedure Interface_Group0Filter_Flagged()
     var
         Line: Record "BD Row";
         Filters: Interface "BD IFilters";
@@ -161,7 +162,7 @@ codeunit 50166 "BD Test"
         Seed(Line);
         Line.SetRange(Code, 'A');
         Filters := Impl;
-        Expect(Filters.Filters(Line), '');
+        Expect(Filters.Filters(Line), 'temp=No f={}');
     end;
 
     [Test]
@@ -190,7 +191,7 @@ codeunit 50166 "BD Test"
 
     // The copy does not keep the caller's SetLoadFields after a read: its own FindFirst loads every field (corpus PR 1543,
     // record/filters/ByValueLoadFieldsAfterRead.al:194-209 ByValueLoad_LoadFieldsThenFindFirst, `amount loaded=Yes` after the
-    // copy's read); the refused neighbors of that rule are in tests/neighbors/8839-setloadfields-byvalue-copy.
+    // copy's read); the refused neighbors of that rule are in 8839-setloadfields-byvalue-copy of runner PR 8855.
     [Test]
     procedure SetLoadFields_AfterARead_Flagged()
     var
@@ -216,15 +217,16 @@ codeunit 50166 "BD Test"
         Expect(Callee.TotalAfterFind(Line), '0');
     end;
 
+    // Served: cell `Iso_ReadCommitted_TwoFilters` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure ReadIsolation_Refused()
+    procedure ReadIsolation_Pinned()
     var
         Line: Record "BD Row";
     begin
         Seed(Line);
         Line.ReadIsolation := IsolationLevel::ReadCommitted;
         Line.SetRange(Status, Line.Status::Posted);
-        Expect(Callee.Filters(Line), '');
+        Expect(Callee.Filters(Line), 'temp=No f={}');
     end;
 
     [Test]
@@ -248,8 +250,9 @@ codeunit 50166 "BD Test"
         Expect(Line.OwnFilters(Other), '');
     end;
 
+    // Served: cell `OwnTableRec_ToOwn_UpdLock` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure TableProcedure_RecFromTableCode_Refused()
+    procedure TableProcedure_RecFromTableCode_Flagged()
     var
         Line: Record "BD Row";
     begin
@@ -275,17 +278,17 @@ fn by_value_copies_outside_the_measured_calls_and_record_state_refuse_or_keep_ma
     let o = run(DISPATCH, "BD Test");
     let want = [
         ("Codeunit_Group0Filter_Pinned", PASS, false),
-        // A subscriber's copy of a temporary record with a filter is not measured (al-runner issue 8295): its view reads refuse.
-        ("TemporaryToSubscriber_Refused", VIEW_REFUSED, false),
-        ("Interface_Group0Filter_Refused", VIEW_REFUSED, false),
+        // A subscriber's copy of a temporary record handed to a stored parameter is a fresh record (`by-value-subscriber-view`).
+        ("TemporaryToSubscriber_FreshView", PASS, true),
+        ("Interface_Group0Filter_Flagged", PASS, true),
         ("Interface_NoFilter_KeepsMain", PASS, false),
         ("TemporaryToInterface_Refused", VIEW_REFUSED, false),
         ("SetLoadFields_AfterARead_Flagged", PASS, true),
         ("SetAutoCalcFields_Flagged", PASS, true),
-        ("ReadIsolation_Refused", VIEW_REFUSED, false),
+        ("ReadIsolation_Pinned", PASS, false),
         ("TableProcedure_SameRecord_Pinned", PASS, false),
         ("TableProcedure_OtherVariable_Refused", VIEW_REFUSED, false),
-        ("TableProcedure_RecFromTableCode_Refused", VIEW_REFUSED, false),
+        ("TableProcedure_RecFromTableCode_Flagged", PASS, true),
         ("TableProcedure_OtherVariable_NoFilter_KeepsMain", PASS, false),
     ];
     check(&o, &want);

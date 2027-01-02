@@ -91,6 +91,33 @@ fn the_default_encoding_is_code_page_437() {
 fn the_call_stack_mark_round_trips_through_the_default_encoding() {
     let t = "\"C\"(CodeUnit 50100).Collect line 3\r\n\u{FDD0}";
     let bytes = Encoding::MsDos.encode(t);
-    assert!(Encoding::MsDos.decode_pinned(&bytes));
-    assert_eq!(Encoding::MsDos.decode(&bytes), t);
+    let blob = new_blob();
+    write_bytes(&blob, &bytes);
+    let stream = InState::live(blob, Encoding::MsDos);
+    assert!(stream.decode_pinned(&bytes));
+    assert_eq!(stream.decode(&bytes), t);
+}
+
+/// U+0301 through `OutStream.WriteText`: D6 on the default and MS-DOS stream, B4 on Windows (assumption
+/// `write-text-accent-bytes`, probe branch probe-yaml-accent-bytes). No other mark gets a best fit, and the shared encoder keeps its byte.
+#[test]
+fn the_accent_is_written_as_the_acute_accent_by_write_text_only() {
+    let bytes = |enc: Encoding| enc.encode(&accent_fit(enc, "e\u{301}x".to_string()));
+    assert_eq!(bytes(Encoding::MsDos), vec![0x65, 0xD6, 0x78]);
+    assert_eq!(bytes(Encoding::Windows), vec![0x65, 0xB4, 0x78]);
+    assert_eq!(bytes(Encoding::Utf8), vec![0x65, 0xCC, 0x81, 0x78]);
+    assert_eq!(bytes(Encoding::Utf16), vec![0x65, 0, 0x01, 0x03, 0x78, 0]);
+    assert_eq!(accent_fit(Encoding::MsDos, "e\u{300}".to_string()), "e\u{300}");
+    assert_eq!(Encoding::MsDos.encode("\u{301}"), b"?".to_vec());
+}
+
+/// The MS-DOS encoding of an ASCII text is its bytes: what the loop over its characters writes, which a text with one
+/// other character takes.
+#[test]
+fn an_ascii_text_on_an_ms_dos_stream_is_written_as_each_character_is() {
+    for c in (0u8..128).map(char::from) {
+        let alone = Encoding::MsDos.encode(&c.to_string());
+        assert_eq!(alone, vec![c as u8]);
+        assert_eq!(Encoding::MsDos.encode(&format!("{c}\u{e9}"))[..1], alone[..]);
+    }
 }

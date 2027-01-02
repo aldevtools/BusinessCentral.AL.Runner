@@ -75,6 +75,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
     }
     let (m, files) = read_package_at_with(path, build)?;
     let mut manifest = Manifest {
+        unsourced: Default::default(),
         publisher: m.publisher.clone(),
         version: m.version.to_string(),
         // A package file's own resources, for NavApp.GetResource of the test app (corpus:"Test NavApp GetResource");
@@ -115,8 +116,7 @@ pub fn load(path: &Path, build: Option<&str>) -> Result<AppInput, String> {
         }),
         runtime: None,
         app_json_keys: Vec::new(),
-        // A workspace app; only the platform package's grants are applied (issue 7853).
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: m.internals_visible_to.clone(),
     };
     let mut versions = AppVersions::parse(
         None,

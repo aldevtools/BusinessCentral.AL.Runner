@@ -760,17 +760,66 @@ fn a_dependency_folder_is_packed_into_a_source_package() {
     );
 }
 
+fn git(repo: &Path, args: &[&str]) {
+    let o = std::process::Command::new("git")
+        .args(args)
+        .current_dir(repo)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+/// A new git repository that holds copies of `scripts` under tools/, so an answer of the script does not depend on
+/// this checkout's files or history.
+fn script_repo(scripts: &[&str]) -> tempfile::TempDir {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("tools")).unwrap();
+    for f in scripts {
+        std::fs::copy(root().join("tools").join(f), d.path().join("tools").join(f)).unwrap();
+    }
+    git(d.path(), &["init", "-q"]);
+    d
+}
+
+/// Commits every file of `repo`.
+fn commit_all(repo: &Path) {
+    git(repo, &["add", "."]);
+    git(
+        repo,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "base",
+        ],
+    );
+}
+
 /// `neighbor-diff.sh --stale-mode APP` says "note" only for a folder inside the repository (physical path) that git
 /// reports unchanged; an app outside the repository, or one reached through a symlink, is judged by its real path.
 #[cfg(unix)] // makes a symlink
 #[test]
 fn the_stale_note_needs_a_folder_inside_the_repository_that_git_reports_unchanged() {
+    // A repository of its own: the neighbor folders of this checkout are deleted once their fixes merge.
+    let repo = script_repo(&["neighbor-diff.sh", "binary-inputs.txt", "citations_only.py"]);
+    let inside = repo.path().join("tests/neighbors/topic");
+    std::fs::create_dir_all(&inside).unwrap();
+    std::fs::write(inside.join("differences.tsv"), "P::A\tREFUSED x\n").unwrap();
+    commit_all(repo.path());
     let mode = |app: &Path| -> String {
         let o = std::process::Command::new("bash")
-            .arg(root().join("tools/neighbor-diff.sh"))
+            .arg(repo.path().join("tools/neighbor-diff.sh"))
             .args(["--base", "HEAD", "--stale-mode"])
             .arg(app)
-            .current_dir(root())
+            .current_dir(repo.path())
             .output()
             .unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
@@ -781,15 +830,11 @@ fn the_stale_note_needs_a_folder_inside_the_repository_that_git_reports_unchange
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("differences.tsv"), "P::A\tREFUSED x\n").unwrap();
     assert_eq!(mode(&outside), "strict");
-    let inside = std::fs::read_dir(root().join("tests/neighbors"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .find(|p| p.is_dir())
-        .expect("a neighbor folder");
+    assert_eq!(mode(&inside), "note");
     let link = d.path().join("link");
     std::os::unix::fs::symlink(&inside, &link).unwrap();
     // The symlink resolves to the same folder, so both get the same answer, never a path git cannot place.
-    assert_eq!(mode(&link), mode(&inside));
+    assert_eq!(mode(&link), "note");
 }
 
 /// A corpus bump rewrites the citation tokens of a neighbor folder's `differences.tsv` (review r1 of PR 9588, MED 2).
@@ -797,42 +842,15 @@ fn the_stale_note_needs_a_folder_inside_the_repository_that_git_reports_unchange
 /// change of the file, or of another file of the folder, is "strict".
 #[test]
 fn a_folder_whose_only_change_is_a_citation_rewrite_keeps_the_stale_note() {
-    let d = tempfile::tempdir().unwrap();
+    let d = script_repo(&["neighbor-diff.sh", "binary-inputs.txt", "citations_only.py"]);
     let repo = d.path();
-    let git = |args: &[&str]| {
-        let o = std::process::Command::new("git")
-            .args(args)
-            .current_dir(repo)
-            .output()
-            .unwrap();
-        assert!(
-            o.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&o.stderr)
-        );
-    };
-    std::fs::create_dir_all(repo.join("tools")).unwrap();
-    for f in ["neighbor-diff.sh", "binary-inputs.txt", "citations_only.py"] {
-        std::fs::copy(root().join("tools").join(f), repo.join("tools").join(f)).unwrap();
-    }
     let app = repo.join("tests/neighbors/topic");
     std::fs::create_dir_all(app.join("src")).unwrap();
     let token = |name: &str| format!("{}:\"{name}\"/T", "corpus");
     let tsv = app.join("differences.tsv");
     std::fs::write(&tsv, format!("P::A\tPINNED {}\n", token("LT Old"))).unwrap();
     std::fs::write(app.join("src/a.al"), "codeunit 50100 X { }\n").unwrap();
-    git(&["init", "-q"]);
-    git(&["add", "."]);
-    git(&[
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "commit",
-        "-q",
-        "-m",
-        "base",
-    ]);
+    commit_all(repo);
     let mode = || -> String {
         let o = std::process::Command::new("bash")
             .arg(repo.join("tools/neighbor-diff.sh"))
@@ -860,37 +878,11 @@ fn a_folder_whose_only_change_is_a_citation_rewrite_keeps_the_stale_note() {
 #[test]
 fn the_main_run_gets_its_own_sidecar_when_the_sidecar_sources_differ() {
     // A repository of its own with the script, so the answer does not depend on this checkout's history.
-    let d = tempfile::tempdir().unwrap();
+    let d = script_repo(&["neighbor-diff.sh", "binary-inputs.txt"]);
     let repo = d.path();
-    let git = |args: &[&str]| {
-        let o = std::process::Command::new("git")
-            .args(args)
-            .current_dir(repo)
-            .output()
-            .unwrap();
-        assert!(
-            o.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&o.stderr)
-        );
-    };
     std::fs::create_dir_all(repo.join("tools/dotnet-sidecar")).unwrap();
-    for f in ["neighbor-diff.sh", "binary-inputs.txt"] {
-        std::fs::copy(root().join("tools").join(f), repo.join("tools").join(f)).unwrap();
-    }
     std::fs::write(repo.join("tools/dotnet-sidecar/Dispatch.cs"), "// main\n").unwrap();
-    git(&["init", "-q"]);
-    git(&["add", "."]);
-    git(&[
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "commit",
-        "-q",
-        "-m",
-        "base",
-    ]);
+    commit_all(repo);
     let answer = || -> String {
         let o = std::process::Command::new("bash")
             .arg(repo.join("tools/neighbor-diff.sh"))
@@ -904,7 +896,7 @@ fn the_main_run_gets_its_own_sidecar_when_the_sidecar_sources_differ() {
     assert_eq!(answer(), "shared");
     std::fs::write(repo.join("tools/dotnet-sidecar/Dispatch.cs"), "// head\n").unwrap();
     assert_eq!(answer(), "own", "a changed sidecar source");
-    git(&["checkout", "-q", "--", "tools/dotnet-sidecar"]);
+    git(repo, &["checkout", "-q", "--", "tools/dotnet-sidecar"]);
     std::fs::write(repo.join("tools/dotnet-sidecar/New.cs"), "// head\n").unwrap();
     assert_eq!(answer(), "own", "a new, untracked sidecar source");
     let script = std::fs::read_to_string(root().join("tools/neighbor-diff.sh")).unwrap();

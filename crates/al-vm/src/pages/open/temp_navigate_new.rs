@@ -9,6 +9,8 @@
 //! `controls.rs`).
 
 use super::*;
+use crate::pages::pinned_shape::props_in;
+use crate::pages::pinned_shape::trace_log_routine;
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
 
@@ -64,7 +66,7 @@ impl Session {
         let table = self.table(&rec)?.object as usize;
         Ok(!engine.events.any_subscriber_of(object)
             && !engine.events.any_subscriber_of(table)
-            && measured_page_code(&engine.program, object, table)
+            && measured_page_code(self, object, table)
             && measured_table(&engine.program, table))
     }
 
@@ -191,10 +193,7 @@ impl Session {
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow);
         st.borrow_mut().close.insert_failed_at_set_value();
-        Ok(Some(error_code(
-            format!("Validation error for Field: ,  Message = '{}'", e.message),
-            "TestValidation",
-        )))
+        Ok(Some(crate::pages::draft::unnamed_validation_error(&e.message)))
     }
 }
 
@@ -216,7 +215,8 @@ fn opens_on_row(page_type: &al_ir::PageType, temporary: bool) -> bool {
 /// - OnOpenPage present (`inserts_rows`); OnNewRecord, OnAfterGetCurrRecord and OnClosePage that only call procedures which
 ///   change their own variables, with arguments that read (`only_calls`); OnInsertRecord and OnModifyRecord the same, then
 ///   `exit(true)`; no other trigger.
-fn measured_page_code(program: &ir::Program, object: usize, table: usize) -> bool {
+fn measured_page_code(sess: &crate::Session, object: usize, table: usize) -> bool {
+    let program = &sess.engine.program;
     let o = &program.objects[object];
     let (Some(page), Some(rec)) = (o.page.as_ref(), o.rec_slot) else {
         return false;
@@ -235,10 +235,10 @@ fn measured_page_code(program: &ir::Program, object: usize, table: usize) -> boo
         let b = body(*r);
         match name.to_ascii_lowercase().as_str() {
             "onopenpage" => inserts_rows(&b, rec, nav_temp, &page_var),
-            "onnewrecord" | "onaftergetcurrrecord" | "onclosepage" => only_calls(program, &b),
+            "onnewrecord" | "onaftergetcurrrecord" | "onclosepage" => only_calls(sess, table, &b),
             "oninsertrecord" | "onmodifyrecord" => match b.split_last() {
                 Some((ir::Stmt::Exit(Some(ir::Expr::Const(ir::Const::Boolean(true)))), calls)) => {
-                    only_calls(program, calls)
+                    only_calls(sess, table, calls)
                 }
                 _ => false,
             },
@@ -355,13 +355,6 @@ fn measured_table(program: &ir::Program, object: usize) -> bool {
         && !o.routines.iter().any(|r| r.is_trigger)
 }
 
-/// Whether every property of `props` is one of `allowed` (by name).
-fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
-    props
-        .iter()
-        .all(|(k, _)| allowed.iter().any(|a| k.eq_ignore_ascii_case(a)))
-}
-
 /// The statements of a body without the position marks.
 fn code(stmts: &[ir::Stmt]) -> Vec<&ir::Stmt> {
     stmts
@@ -407,9 +400,12 @@ fn inserts_rows(stmts: &[&ir::Stmt], rec: usize, nav_temp: bool, page_var: &dyn 
 }
 
 /// The logging triggers of pages 64864, 64867 and 64868 (`Log.Add('C:' + Rec.Label)`): each statement a call of a procedure
-/// without attributes (so no event publisher) whose statements only assign to its own variables (`own_variable`; the log's
-/// Add, :56), every argument and the instance read only.
-fn only_calls(program: &ir::Program, stmts: &[&ir::Stmt]) -> bool {
+/// without attributes (so no event publisher), every argument and the instance read only, and the procedure is one of two:
+/// the private log's Add, whose statements only assign to its own variables (`own_variable`; :56), or the shared trace's Add
+/// (`trace_log_routine`: it adds the line to a list of its own and, with its Boolean on, inserts a row into the trace's entry
+/// table, which is not `table`, the page's source table; the Boolean is never on, decided from the program).
+fn only_calls(sess: &crate::Session, table: usize, stmts: &[&ir::Stmt]) -> bool {
+    let program = &sess.engine.program;
     stmts.iter().all(|s| match s {
         ir::Stmt::Expr(ir::Expr::Call {
             object,
@@ -430,6 +426,8 @@ fn only_calls(program: &ir::Program, stmts: &[&ir::Stmt]) -> bool {
                                 .iter()
                                 .all(|s| matches!(s, ir::Stmt::Assign(p, e) if own_variable(o, p) && reads(e)))
                     })
+                    // The shared trace's Add (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348 at corpus b9d177abd).
+                    || trace_log_routine(&sess.engine, *object, *routine, &[table])
         }
         _ => false,
     })

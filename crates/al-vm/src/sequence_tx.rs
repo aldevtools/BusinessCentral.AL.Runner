@@ -733,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_failed_run_after_a_sequence_change_gives_up() {
-        // FG of the neighbor app 9473-seq-called-commit: a guarded run commits, then fails; no cell.
+        // FG of the neighbor app 9473-seq-called-commit of runner PR 9982: a guarded run commits, then fails; no cell.
         assert!(run("(iwcF)(w)x").0.gave_up);
         // With no sequence changed, nothing to answer.
         assert!(!run("(F)(iw)x").0.gave_up);
@@ -745,7 +745,7 @@ mod tests {
         for newest in [true, false] {
             assert!(run_on("(iwc)(w)x", newest).1.contains_key(&key()), "{newest}");
         }
-        // UG of the neighbor app 9473-seq-called-commit: a Commit() in the OnRun of a codeunit the body runs, no cell on
+        // UG of the neighbor app 9473-seq-called-commit of runner PR 9982: a Commit() in the OnRun of a codeunit the body runs, no cell on
         // BC 27 and 28; on BC 29 the earlier tests' commits of PR 1572 keep wherever they ran.
         assert!(run_on("(iwC)(w)x", false).0.gave_up);
         assert!(run_on("(iwC)(w)x", true).1.contains_key(&key()));

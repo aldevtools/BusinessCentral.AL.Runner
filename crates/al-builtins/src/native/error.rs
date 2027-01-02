@@ -12,6 +12,9 @@ pub struct AlError {
     pub exception: ExceptionKind,
     /// The Message of the exception `GetLastErrorObject` answers, where it is not `message`; `None`: it is `message`.
     pub exception_message: Option<String>,
+    /// The text of the error where it holds half of a surrogate pair, which `message` cannot: only `GetLastErrorText` reads
+    /// it. `message` is then one whose text is not pinned ([`unpinned_text_error`]), so every other reader refuses.
+    pub exact_text: Option<crate::text::Txt>,
     /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
     /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
     /// `errorinfo-internal-text`). `None`: it is `message`.
@@ -26,17 +29,119 @@ pub struct AlError {
     pub stackless: bool,
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
-    /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
-    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
+    /// and for the last error a used result of false leaves after a pinned filter text into a number
+    /// (`evaluate/filter_text.rs`).
     pub read_hits: crate::assumptions::HitBits,
+    /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
+    /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
+    /// `status_refusal`).
+    pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
-    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
-    /// `commit_builtin`, assumption `autorollback-commit-error-code`).
+    /// readers of the text do not. Set for example for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// `commit_builtin`, assumption `autorollback-commit-error-code`). With `relation-where-self-code` the reader also answers
+    /// another code than `code` (`error_fns.rs` `get_last_error_code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
+    /// The assumption whose answer is the text `GetLastErrorText(true)` gives for this error, where the message is not empty:
+    /// only that reader marks it (`GetLastErrorText(false)` and `GetLastErrorCode` keep main's answer, and so does the true
+    /// reader of an empty message). Set only by `Error(<global Text variable>)` (`ErrorTextForm::GlobalText`, assumption
+    /// `error-global-text-forms`).
+    pub text_read_hit: Option<crate::assumptions::Assumption>,
+    /// Raised by `Error(<global Text or Code variable>)`: at a boundary no probe measured the error takes main's origin
+    /// (`AlError::at_unmeasured_boundary`).
+    pub global_text: bool,
+    /// Raised by `Error` with a string literal as its only argument (not a Label, a variable, a call or arguments to
+    /// substitute), and its text was not empty where it was raised. Read by al-vm `bgsession.rs` `failed_session_served`.
+    pub bare_literal: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).
     pub frames: ErrorFrames,
+    /// The builtin call that raised the error itself ([`AlError::note_raised_by`]). AL code cannot read it; al-vm
+    /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
+    /// cells measure.
+    pub raised_by: RaisedBy,
+}
+
+/// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
+/// `call` and `record` stay `None` for an error AL code raised other than by a builtin call (it left a routine first). Like
+/// [`ErrorFrames`] it takes no part in the error's equality.
+#[derive(Clone, Copy, Default)]
+pub struct RaisedBy {
+    /// The builtin call that raised it (al-vm `exec/run.rs` `op_builtin`).
+    pub call: Option<crate::builtin_id::BuiltinId>,
+    /// The record the raising record method ran on (al-vm `records.rs` `record_op`).
+    pub record: Option<RaisedOnRecord>,
+    /// The shape of the TableRelation whose check raised it (al-vm `relations.rs`).
+    pub relation: Option<RelationShape>,
+    /// How the error relates to the error collection (al-vm `errorcollect.rs`).
+    pub collection: Collection,
+    /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
+    /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
+    pub handler: bool,
+    /// Whether the use of an interface value raised it ([`interface_use`]): a read of or a call on one that holds no
+    /// implementation, or a search for one, assigned or not, in a List. A TryFunction traps it in its receiver and its
+    /// arguments (al-vm `exec/run.rs` `op_try_args`).
+    pub interface_use: bool,
+    /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
+    /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
+    pub query_message: Option<std::num::NonZeroU64>,
+}
+
+/// [`RaisedBy::collection`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Collection {
+    /// Neither of the others.
+    #[default]
+    None,
+    /// Left a procedure with `[ErrorBehavior(ErrorBehavior::Collect)]`, or was rethrown by the end of its scope.
+    Scope,
+}
+
+/// The state of the record a record method that raised an error ran on ([`RaisedBy::record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RaisedOnRecord {
+    pub temporary: bool,
+    /// Moved to another company by `ChangeCompany`.
+    pub other_company: bool,
+}
+
+/// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
+/// condition unless `KeyPartlyNamedByConst` or `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelationShape {
+    /// No where(): the related field is the related table's one-field primary key.
+    ToOneFieldKey,
+    /// To the Field table, with one const() where().
+    ToFieldTableByOneConst,
+    /// One const() where() on the related table's one-field primary key, the related field outside the key.
+    ByOneConstOnOneFieldKey,
+    /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
+    /// related field is another field of that key, and at least one key field has neither.
+    KeyPartlyNamedByConst,
+    Other,
+}
+
+impl PartialEq for RaisedBy {
+    fn eq(&self, _: &RaisedBy) -> bool {
+        true
+    }
+}
+
+impl Eq for RaisedBy {}
+
+impl std::fmt::Debug for RaisedBy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let call = self.call.map_or("none", |id| id.name());
+        f.debug_struct("RaisedBy")
+            .field("call", &call)
+            .field("record", &self.record)
+            .field("relation", &self.relation)
+            .field("collection", &self.collection)
+            .field("handler", &self.handler)
+            .field("query_message", &self.query_message.is_some())
+            .finish()
+    }
 }
 
 /// The frames of an error ([`AlError::frames`]), innermost first: boxed, and nothing until the first frame, so an error
@@ -85,9 +190,52 @@ impl AlError {
         self.frames.0.get_or_insert_with(Default::default).push(frame);
     }
 
-    /// Marks the assumptions of `read_hits`: every reader of the last error (`GetLastErrorText`, `GetLastErrorCode`,
-    /// `GetLastErrorCallStack`, `GetLastErrorObject`) calls it.
+    /// Notes `id` as the call that raised the error, as builtin call `id` returns it (al-vm `exec/run.rs` `op_builtin`): only
+    /// the first builtin, and only while the error has no frame, so a builtin that ran AL code (a trigger, a codeunit) keeps
+    /// the call inside it that raised the error, and an error AL code raised otherwise keeps `None`.
+    #[cold]
+    pub fn note_raised_by(&mut self, id: crate::builtin_id::BuiltinId) {
+        if self.raised_by.call.is_none() && self.frames().is_empty() {
+            self.raised_by.call = Some(id);
+        }
+    }
+
+    /// Notes the state of `rec`, as a record method on it returns the error (al-vm `records.rs` `record_op`), on the same terms
+    /// as [`AlError::note_raised_by`].
+    #[cold]
+    pub fn note_raised_on(&mut self, rec: &crate::value::RecordState) {
+        if self.raised_by.record.is_none() && self.frames().is_empty() {
+            self.raised_by.record = Some(RaisedOnRecord {
+                temporary: rec.temporary,
+                other_company: rec.company.is_some(),
+            });
+        }
+    }
+
+    /// The error with the assumption marks of `inner` added, for a fresh error that stands for it (`read_hits`, `text_hits`,
+    /// `code_read_hit`, `text_read_hit`): a reader of the new error marks what a reader of `inner` would.
+    pub fn with_marks_of(mut self, inner: &AlError) -> AlError {
+        self.read_hits = self.read_hits | inner.read_hits;
+        self.text_hits = self.text_hits | inner.text_hits;
+        self.code_read_hit = self.code_read_hit.or(inner.code_read_hit);
+        self.text_read_hit = self.text_read_hit.or(inner.text_read_hit);
+        self
+    }
+
+    /// Marks the assumptions of `read_hits` and `text_hits`: each reader of the last error that shows its text
+    /// (`GetLastErrorText`, `GetLastErrorObject`) calls it.
     pub fn mark_read(&self) {
+        crate::assumptions::add_hit_bits(self.read_hits | self.text_hits);
+    }
+
+    /// Marks the assumptions of `text_hits` alone: a place that passes the text on to AL code without reading the last error.
+    pub fn mark_text(&self) {
+        crate::assumptions::add_hit_bits(self.text_hits);
+    }
+
+    /// Marks the assumptions of `read_hits` alone: the readers that show no text (`GetLastErrorCode`,
+    /// `GetLastErrorCallStack`) call it.
+    pub fn mark_read_beside_text(&self) {
         crate::assumptions::add_hit_bits(self.read_hits);
     }
 
@@ -103,7 +251,19 @@ impl AlError {
         if let Some(origin) = e.main_origin.take() {
             e.origin = origin;
         }
-        e
+        e.at_unmeasured_boundary()
+    }
+
+    /// The error as it leaves a boundary the probes of `Error(<global Text variable>)` did not measure ([`leave_builtin`] names
+    /// the measured ones; a TestRunner's OnAfterTestRun is none: a test cannot run a TestRunner, so no probe reaches it,
+    /// events/platform-triggers/PTestRunnerTriggers.al:6): main's origin (refused for the true reader) and no assumption mark.
+    /// Any other error is unchanged.
+    pub fn at_unmeasured_boundary(mut self) -> AlError {
+        if self.global_text {
+            self.origin = ErrorOrigin::Unknown;
+            self.text_read_hit = None;
+        }
+        self
     }
 }
 
@@ -118,6 +278,10 @@ pub enum ExceptionKind {
     Dialog,
     /// `Error(Text, ...)` with a text that is not a literal (a Label, a variable): assumed the same exception.
     DialogComputed,
+    /// A failed `BindSubscription` or `UnbindSubscription` (`unbind`): NavNCLEventBindingException, no inner exception; set
+    /// only by al-vm `dispatch.rs` `binding_error` (assumption `subscription-failure-last-error`). `raised`: the statement
+    /// form, whose .NET trace goes on past the two platform frames.
+    EventBinding { unbind: bool, raised: bool },
     /// `Get` without a row: NavCSideRecordNotFoundException, code `DB:RecordNotFound` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow).
     RecordNotFound,
     /// A division by zero: NavALException with an inner exception, code `AL:DivideByZero` (corpus:"LT LEO Tests"/GetLastErrorObject_AfterDivisionByZero).
@@ -138,6 +302,9 @@ pub enum ExceptionKind {
     /// `missing_table_of_record_ref_get`): a NavALException whose Message is the text, on every version
     /// (RecordRefGetCallerName.al:160-161, :2150-2151); only `Message` and `GetType` are served.
     MissingObject,
+    /// The copy-filters error `SetTableView` raises for a record of another table (al-vm `pages/page_var_view.rs`):
+    /// code `DB:Ok`, and `TestWrapped:CSide` once it leaves a test page's action (al-vm `pages/actions.rs`).
+    CopyAllFilters,
 }
 
 /// How the text of `Error(Text, ...)` or `FieldError(Field, Text)` is written in the code: the text `GetLastErrorText(true)`
@@ -211,6 +378,22 @@ pub fn with_origin<T>(r: Result<T, Signal>, origin: ErrorOrigin) -> Result<T, Si
     })
 }
 
+/// `s` as the error of a raise site whose `GetLastErrorText(true)` text corpus PR 2462 measured: the flag answers `origin`
+/// through assumption `last-error-flag-runtime-errors`. Only that reader marks it. Each caller cites its cell; a signal
+/// that is no AL error is unchanged.
+pub fn flag_measured(mut s: Signal, origin: ErrorOrigin) -> Signal {
+    if let Signal::Error(e) = &mut s {
+        e.origin = origin;
+        e.text_read_hit = Some(crate::assumptions::Assumption::LastErrorFlagRuntimeErrors);
+    }
+    s
+}
+
+/// [`flag_measured`] where the flag leaves the text as it is.
+pub fn flag_same_text(s: Signal) -> Signal {
+    flag_measured(s, ErrorOrigin::SameText)
+}
+
 /// Refuses what the runtime does not implement (ADR-071 decision 4: the one helper; do not add a private copy). Takes
 /// free text (key `legacy`) or a keyed refusal: `unsupported(refuse!(keys::NAME, "text {}", value))`.
 pub fn unsupported<T>(what: impl Into<Refusal>) -> Result<T, Signal> {
@@ -256,6 +439,26 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
     })))
 }
 
+/// Marks the error of `r` as raised by the use of an interface value ([`RaisedBy::interface_use`]).
+pub fn interface_use<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    r.map_err(|s| match s {
+        Signal::Error(mut e) => {
+            e.raised_by.interface_use = true;
+            Signal::Error(e)
+        }
+        other => other,
+    })
+}
+
+/// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).
+pub fn mark_collection<T>(r: Result<T, Signal>, how: Collection) -> Result<T, Signal> {
+    if let Err(Signal::Error(mut e)) = r {
+        e.raised_by.collection = how;
+        return Err(Signal::Error(e));
+    }
+    r
+}
+
 /// Non-local control flow (ADR-002, ADR-011).
 #[derive(Debug, Clone)]
 pub enum Signal {
@@ -268,9 +471,22 @@ pub enum Signal {
     /// case no corpus test pins). The runner reports the test as not run.
     /// ADR-071: the refusal carries a key (`legacy` for free text) and the text.
     Unsupported(Refusal),
+    /// An error BC raises that no AL code catches (a .NET exception): it passes `asserterror`, a TryFunction,
+    /// `Codeunit.Run`, a page background task and an isolated event, which match [`Signal::Error`] only, and the test
+    /// fails with its message. A reader that asks whether the code raised at all uses [`Signal::raised`].
+    Uncatchable(Box<AlError>),
 }
 
 impl Signal {
+    /// The error BC raised in the code that ran, catchable ([`Signal::Error`]) or not ([`Signal::Uncatchable`]);
+    /// `None` for control flow and a refusal.
+    pub fn raised(&self) -> Option<&AlError> {
+        match self {
+            Signal::Error(e) | Signal::Uncatchable(e) => Some(e),
+            _ => None,
+        }
+    }
+
     /// A refusal from free text (ADR-071 decision 5: the key `legacy`) or a keyed `Refusal`.
     #[cold]
     #[inline(never)]
@@ -279,9 +495,63 @@ impl Signal {
     }
 }
 
+/// The builtins an error of `Error(<global Text or Code variable>)` leaves with its mark: the raise itself and the transfers the
+/// probe cells measured (corpus PR 2326, `GlobalTextErrorForms.al`): `Codeunit.Run`, a table trigger through `Insert`, `Modify`,
+/// `Delete`, `DeleteAll`, `Rename` or `Validate` (a table field's OnValidate), `Xmlport.Export`, a page's OnOpenPage and OnAfterGetRecord through `TestPage.OpenView`.
+/// A procedure call, an event, `asserterror` and a TryFunction are no builtin and keep the mark. Every other builtin (a Message
+/// or Confirm handler, `TestPage.Invoke`, `SetValue` or `OpenNew`, a report, an xmlport, a query, `RecordRef` and `FieldRef`
+/// operations ...) is a boundary no cell measured: the mark goes.
+const MARK_KEPT_BY: &[&str] = &[
+    "Dialog.ErrorGlobalText",
+    "Dialog.ErrorGlobalTextPinned",
+    "Codeunit.Run",
+    "Record.Insert",
+    "Record.Modify",
+    "Record.Delete",
+    "Record.Validate",
+    "Record.Rename",
+    "Record.DeleteAll",
+    "Xmlport.Export",
+    "TestPage.OpenView",
+];
+
+/// `r`, the result of builtin `id`, as the error leaves it: the error notes `id` as the call that raised it
+/// ([`AlError::note_raised_by`]), and an error of a global Text or Code variable keeps its answer only through the builtins of
+/// [`MARK_KEPT_BY`] (`AlError::at_unmeasured_boundary` drops it).
+pub fn leave_builtin<T>(id: crate::builtin_id::BuiltinId, r: Result<T, Signal>) -> Result<T, Signal> {
+    match r {
+        Err(Signal::Error(mut e)) => {
+            e.note_raised_by(id);
+            let name = id.name().split('#').next().unwrap_or_default();
+            if e.global_text && !MARK_KEPT_BY.contains(&name) {
+                Err(Signal::Error(Box::new(e.at_unmeasured_boundary())))
+            } else {
+                Err(Signal::Error(e))
+            }
+        }
+        r => r,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh error that stands for another one (a report column's wrapped error) carries its assumption marks.
+    #[test]
+    fn an_error_standing_for_another_keeps_its_marks() {
+        use crate::assumptions::Assumption;
+        let inner = AlError {
+            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::MediaImportEmptyStream),
+            code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+            text_read_hit: Some(Assumption::ErrorGlobalTextForms),
+            ..Default::default()
+        };
+        let e = AlError::default().with_marks_of(&inner);
+        assert!(e.read_hits.has(Assumption::MediaImportEmptyStream));
+        assert_eq!(e.code_read_hit, Some(Assumption::AutorollbackCommitErrorCode));
+        assert_eq!(e.text_read_hit, Some(Assumption::ErrorGlobalTextForms));
+    }
 
     /// Issue 9985: an error's frames cost one pointer and no allocation until it unwinds, and `Signal` (what moves through
     /// every `Result` of the VM) does not grow with `AlError`, which it boxes. Measured on 64-bit: `AlError` 176 bytes

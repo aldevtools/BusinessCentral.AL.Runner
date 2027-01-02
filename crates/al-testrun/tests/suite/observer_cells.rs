@@ -95,11 +95,14 @@ fn run(cell_tap: bool) -> CorpusRuntime {
 }
 
 fn run_src(cell_tap: bool, tests: &str) -> CorpusRuntime {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../corpus/tests/al-language/_fixtures/ProbeObserver.Codeunit.al"
-    );
-    let fixture = std::fs::read_to_string(path).expect("the corpus submodule is checked out");
+    // The corpus moved the fixtures to `al-language-support`; an older pin has them in `al-language`.
+    let fixture = ["al-language-support", "al-language"]
+        .iter()
+        .find_map(|folder| {
+            let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/tests");
+            std::fs::read_to_string(format!("{corpus}/{folder}/_fixtures/ProbeObserver.Codeunit.al")).ok()
+        })
+        .expect("the corpus submodule is checked out");
     CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "main".into(),

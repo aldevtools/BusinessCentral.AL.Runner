@@ -150,6 +150,16 @@ impl<'g> View<'g> {
             .unwrap_or(false)
     }
 
+    /// Every app of `apps` (`Program::apps`) in the order BC visits them: ascending app id, each app's dependencies before
+    /// it, depth first, the dependencies themselves in ascending app id too. `dispatch::visit_orders` cites the pins for
+    /// event subscribers, al-testrun `open_order_apps` those for a company open.
+    pub fn walk_by_app_id(&self, apps: &[al_ir::AppInfo]) -> Vec<usize> {
+        let keys = crate::dispatch::app_id_keys(apps);
+        let mut roots: Vec<usize> = (0..apps.len()).collect();
+        roots.sort_by_key(|&a| &keys[a]);
+        crate::dispatch::dependency_walk(apps.len(), *self, &roots)
+    }
+
     /// Whether app `a` names app `b` as a dependency of its own.
     pub fn depends_directly(&self, a: usize, b: usize) -> bool {
         self.graph.direct.get(a).is_some_and(|d| d.contains(&b))
@@ -313,7 +323,19 @@ impl AppGraph {
     }
 }
 
-/// Per object of `program`: whether it is an object of an app of `Program::implied_compile_apps`, or the object an
+/// Whether the compile of an object of kind `kind` of an app that used an implied edge is measured: an app of that form
+/// with table extensions of Sales Line and Customer and codeunits (a TableNo Customer one, an event subscriber on
+/// Customer) compiles and runs as BC gives it (corpus PR 1843, tests/al-language-xapp-p/WxlXpObjects.al,
+/// tests/al-language/table-objects/extensions/xrec-insert-delete/XRecLayoutTests.al:420 `A_P_Modify`, :460
+/// `A_P_ModifyProcAssigns`: the extension's fields and the subscriber are read and run in the tests). The tables it
+/// extends are measured with it. Every other kind (a page, a report, an enum extension, a table of its own, ...) keeps
+/// the mark: assumption `application-floor-implies-dependencies`.
+fn compiled_as_measured(kind: al_ir::ObjKind) -> bool {
+    matches!(kind, al_ir::ObjKind::TableExtension | al_ir::ObjKind::Codeunit)
+}
+
+/// Per object of `program`: whether it is an object of an app of `Program::implied_compile_apps` (of a kind the compile
+/// does not measure, [`compiled_as_measured`]), or the object an
 /// extension object of such an app extends (by kind and id, `ObjKind::extended`). When such an app extends an enum,
 /// also the objects whose globals or declaration name that enum; and the enums such an app extends, for
 /// [`AppGraph::mark_called`] (an enum's value list holds the values of its extensions). Empty when the program names
@@ -323,7 +345,7 @@ fn compiled_through_implied(program: &al_ir::Program) -> (Vec<bool>, HashSet<usi
     if apps.is_empty() {
         return (Vec::new(), HashSet::new());
     }
-    let of_app = |o: &al_ir::Object| apps.contains(&o.app);
+    let of_app = |o: &al_ir::Object| apps.contains(&o.app) && !compiled_as_measured(o.kind);
     let extended: HashSet<(al_ir::ObjKind, u32)> = (program.objects.iter())
         .filter(|o| of_app(o))
         .filter_map(|o| Some((o.kind.extended()?, o.extends_id?)))

@@ -1,9 +1,11 @@
 //! The refusal key lists of all crates together (ADR-071 conformance; owner decision 2026-11-10: one list per crate
 //! that refuses, checked together here): unique, lower case and dotted, a known area, no entry named `legacy`, one
-//! file per key named by it, every key used, and the generated table of `docs/probes-needed.md` current.
+//! file per key named by it, every key used, and the generated table of `docs/probes-needed.md` current where it must be.
 
+use al_builtins::assumptions::{PROBES_TABLE_MUST_BE_CURRENT, PROBES_TABLE_UNCHANGED_SINCE, check_probes_table};
 use al_builtins::refusal::{AREAS, LEGACY};
 use al_test_cli::refusal_keys::{LISTS, all, probes_needed_doc};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 fn repo() -> PathBuf {
@@ -129,6 +131,31 @@ fn every_entry_is_used_somewhere() {
     );
 }
 
+/// Without this line of `ci.yml` both table tests pass a stale table everywhere, `main` included.
+#[test]
+fn ci_requires_current_tables_outside_ordinary_pull_requests() {
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).expect("ci.yml");
+    let name = format!("{PROBES_TABLE_MUST_BE_CURRENT}:");
+    let line = ci.lines().map(str::trim).find(|l| l.starts_with(&name));
+    let want = format!(
+        "{name} ${{{{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train-') || \
+         startsWith(github.head_ref, 'corpus-bump/')) && '1' || '0' }}}}"
+    );
+    assert_eq!(line, Some(want.as_str()));
+}
+
+#[test]
+fn ci_refuses_a_table_change_in_an_ordinary_pull_request() {
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).expect("ci.yml");
+    let name = format!("{PROBES_TABLE_UNCHANGED_SINCE}:");
+    let line = ci.lines().map(str::trim).find(|l| l.starts_with(&name));
+    let want = format!(
+        "{name} ${{{{ github.event_name == 'pull_request' && github.base_ref == 'main' && \
+         !startsWith(github.head_ref, 'train-') && !startsWith(github.head_ref, 'corpus-bump/') && 'HEAD^1' || '' }}}}"
+    );
+    assert_eq!(line, Some(want.as_str()));
+}
+
 #[test]
 fn the_refusal_keys_table_of_probes_needed_is_current() {
     let path = repo().join("docs/probes-needed.md");
@@ -138,8 +165,10 @@ fn the_refusal_keys_table_of_probes_needed_is_current() {
         std::fs::write(&path, &new).expect("write docs/probes-needed.md");
         return;
     }
-    assert!(
-        new == text,
-        "the refusal keys table of docs/probes-needed.md is stale: run al-test-cli --root . --refusals-doc"
-    );
+    let strict = std::env::var_os(PROBES_TABLE_MUST_BE_CURRENT).is_some_and(|v| v == "1");
+    let command = "al-test-cli --root . --refusals-doc";
+    if let Some(note) = check_probes_table(&text, &new, strict, command).unwrap_or_else(|e| panic!("{e}")) {
+        // Written to the stream itself: the test harness captures `eprintln!` of a passing test.
+        let _ = writeln!(std::io::stderr(), "{note}");
+    }
 }

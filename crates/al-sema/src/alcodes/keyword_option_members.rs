@@ -12,11 +12,11 @@
 //! AL0105 for an option member named unquoted by one of the 24 parameter-name keywords in an option
 //! type (`O: Option Zero,Key;`; `end`, `begin` and `var` take AL0104 or AL0519 by place,
 //! `type_diagnostic`), or by one of seven words in a field's OptionMembers, at the word (al-runner
-//! issue 8657, assumption `keyword-option-members`). Skips files the parser did not accept.
+//! issue 8657, corpus must-not-compile 3560 to 3627). [`check`] skips files the parser did not accept; [`check_last_member`]
+//! reads the one shape of them the corpus pins.
 
 use super::{PARAM_NAME_KEYWORDS, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
-use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The words the AL compilers reject unquoted in the OptionMembers property; of 99 words measured, these seven give
@@ -95,6 +95,49 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, types: &[Synta
     }
 }
 
+/// The one shape of a file the parser did not accept that the corpus pins: `begin` or `var`, unquoted, as the last member
+/// of the option type of a local variable, after a comma (`O: Option Zero,Begin;`, must-not-compile 3562 and 3583). The
+/// parser stops at the word (`parse_errors` holds its offset: the type ends at the comma and the parse error starts at
+/// the next token) and the AL compilers give AL0104 `';' expected` there first. As the only member, and in a parameter, a
+/// return type or a global, the last member is not measured and keeps main's answer.
+pub(super) fn check_last_member(
+    ws: &Workspace,
+    oi: usize,
+    types: &[SyntaxNode],
+    parse_errors: &[usize],
+    out: &mut Vec<Diagnostic>,
+) {
+    let file = ws.objects[oi].file;
+    for ty in types {
+        let in_local_var = ty.parent().is_some_and(|d| {
+            d.kind() == SyntaxKind::VarDecl
+                && d.ancestors()
+                    .nth(2)
+                    .is_some_and(|routine| ast::Routine::cast(routine).is_some())
+        });
+        let toks = significant(ty);
+        let (Some(first), Some(last)) = (toks.first(), toks.last()) else {
+            continue;
+        };
+        if !(in_local_var && first.kind() == SyntaxKind::Ident && first.text().eq_ignore_ascii_case("option")) {
+            continue;
+        }
+        if last.kind() != SyntaxKind::Comma || toks.len() < 3 {
+            continue;
+        }
+        let Some(word) = std::iter::successors(last.next_token(), |t| t.next_token()).find(|t| !t.kind().is_trivia())
+        else {
+            continue;
+        };
+        let at: usize = word.text_range().start().into();
+        let is_word = word.kind() == SyntaxKind::Ident
+            && (word.text().eq_ignore_ascii_case("begin") || word.text().eq_ignore_ascii_case("var"));
+        if is_word && parse_errors.contains(&at) {
+            push(out, ws, file, at, "AL0104", "Syntax error, ';' expected".to_string());
+        }
+    }
+}
+
 fn significant(n: &SyntaxNode) -> Vec<SyntaxToken> {
     n.descendants_with_tokens()
         .filter_map(|e| e.into_token())
@@ -110,20 +153,17 @@ enum Place {
     Return,
 }
 
-/// One unquoted keyword member of a comma-separated list: whether it is the first member, the token after it, and the
-/// registry entry the rule rests on (a compile refusal ends before any test runs, so it carries no flagged-pass mark; the
-/// gate names the entry so that deleting it at the pin names this check).
+/// One unquoted keyword member of a comma-separated list: whether it is the first member and the token after it.
 struct Member {
     word: SyntaxToken,
     first: bool,
     next: Option<SyntaxToken>,
-    _rests_on: Assumption,
 }
 
 /// The first diagnostic the AL compilers give for `member` of an option type written at `place`, as (offset, code,
 /// message), or `None` where this check does not judge it. Each cell is a must-not-compile case of corpus PR 1502
 /// (al-runner issue 8657; the PR body lists them by place and position). `begin` and `var` as the last member stop this
-/// parser already. The AL compiler fails with an internal error (AL0999 at the start of the file) for `var` as the first
+/// parser already ([`check_last_member`]). The AL compiler fails with an internal error (AL0999 at the start of the file) for `var` as the first
 /// member of a parameter's type and `end` as the first member of a parameter's or a return type's, which are not judged.
 fn type_diagnostic(member: &Member, place: Place) -> Option<(usize, &'static str, String)> {
     let word = &member.word;
@@ -171,7 +211,6 @@ fn keyword_members(list: &[SyntaxToken], words: &[&str]) -> Vec<Member> {
                 word: one.clone(),
                 first: i == 0,
                 next: list.get(i + 1).cloned(),
-                _rests_on: Assumption::KeywordOptionMembers,
             });
         }
     }

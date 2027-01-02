@@ -1,0 +1,42 @@
+﻿2026-12-23T07:06:47.1817857Z Current runner version: '2.338.2'
+2026-12-23T07:07:56.1647416Z ##[group]Run cargo clippy --all-targets -- -D warnings
+2026-12-23T07:07:56.1647849Z [36;1mcargo clippy --all-targets -- -D warnings[0m
+2026-12-23T07:07:56.1683878Z shell: /usr/bin/bash -e {0}
+2026-12-23T07:11:14.6810282Z ##[end-action id=__self_2.fetch;outcome=success;conclusion=success;duration_ms=38498]
+2026-12-23T07:11:14.6852693Z ##[group]Run tools/run_test_binaries.sh --workspace --no-default-features -- \
+2026-12-23T07:11:14.6853274Z [36;1mtools/run_test_binaries.sh --workspace --no-default-features -- \[0m
+2026-12-23T07:11:14.6853749Z [36;1m  --all --except al-test-cli:must_not_compile[0m
+2026-12-23T07:11:14.6888667Z shell: /usr/bin/bash -e {0}
+2026-12-23T07:11:14.6888925Z env:
+2026-12-23T07:11:14.6889486Z   ALRT_DOTNET_SIDECAR: /home/runner/work/BusinessCentral.AL.Runner/BusinessCentral.AL.Runner/target/dotnet-sidecar/AlDotNetSidecar.dll
+2026-12-23T07:11:14.6890118Z   ALRT_REQUIRE_DOTNET: 1
+2026-12-23T07:11:14.6890357Z   NIGHTLY_SET: false
+2026-12-23T07:11:14.6890605Z   CARGO_PROFILE_DEV_DEBUG: line-tables-only
+2026-12-23T07:11:14.6890906Z   CARGO_HOME: /home/runner/.cargo
+2026-12-23T07:11:14.6891168Z   CARGO_INCREMENTAL: 0
+2026-12-23T07:11:14.6891393Z   CARGO_TERM_COLOR: always
+2026-12-23T07:11:14.6891642Z   CACHE_ON_FAILURE: false
+2026-12-23T07:11:14.6891878Z ##[endgroup]
+2026-12-23T07:29:15.8927938Z ---- last_error_ranges::an_empty_literal_on_a_fieldref_and_a_keyindex_outside_the_keys stdout ----
+2026-12-23T07:29:15.8927943Z 
+2026-12-23T07:29:15.8928613Z thread 'last_error_ranges::an_empty_literal_on_a_fieldref_and_a_keyindex_outside_the_keys' (159103) panicked at crates/al-test-cli/tests/suite/last_error_ranges.rs:43:9:
+2026-12-23T07:29:15.8928768Z RemovedKeyInExtension: Fail("Index out of bounds.")
+2026-12-23T07:29:15.8928983Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-23T07:29:15.8928987Z 
+2026-12-23T07:29:15.8928991Z 
+2026-12-23T07:29:15.8929077Z failures:
+2026-12-23T07:29:15.8929308Z     last_error_ranges::an_empty_literal_on_a_fieldref_and_a_keyindex_outside_the_keys
+2026-12-23T07:29:15.8929312Z 
+2026-12-23T07:29:15.8929590Z test result: FAILED. 2097 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; finished in 680.85s
+2026-12-23T07:29:15.8929594Z 
+2026-12-23T07:29:15.8930157Z ##[endgroup]
+2026-12-23T07:29:15.9031540Z ##[error]test binary al-test-cli-test-suite failed
+2026-12-23T07:29:15.9138958Z ##[group]al-vm-test-dotnet: ok
+2026-12-23T07:29:16.1776096Z 
+2026-12-23T07:29:16.1776412Z ##[endgroup]
+2026-12-23T07:29:16.1807183Z ##[error]Process completed with exit code 1.
+2026-12-23T07:29:16.2456367Z Post job cleanup.
+2026-12-23T07:29:16.2492457Z ##[start-action display=Run Swatinem/rust-cache@v2;id=__c3e8fa10-739c-46bb-be4a-1650c10e6b4d.__Swatinem_rust-cache]
+2026-12-23T07:29:16.2516668Z ##[end-action id=__c3e8fa10-739c-46bb-be4a-1650c10e6b4d.__Swatinem_rust-cache;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-23T07:29:16.2660272Z Post job cleanup.
+2026-12-23T07:29:16.4878029Z [command]/usr/bin/git version

@@ -1,11 +1,11 @@
 //! al-runner issue 8657: a member of an option type named, unquoted, by one of the words the AL compiler rejects as a
 //! parameter name does not compile (`O: Option Zero,Key;`), and a table field's OptionMembers property rejects a list of
 //! its own (`OptionMembers = Zero,If;`). The AL compilers of the BC artifacts of every supported major and a BC container
-//! give the first diagnostic below at the word (assumption `keyword-option-members`).
+//! give the first diagnostic below at the word (corpus must-not-compile 3560 to 3627).
 
 use super::*;
 
-/// The words of `PARAM_NAME_KEYWORDS` this checker judges in an option type: `begin` and `var` stop the parser already.
+/// The words of `PARAM_NAME_KEYWORDS` this checker judges in an option type: `begin` and `var` are in `CELLS`.
 const TYPE_WORDS: [&str; 22] = [
     "Actions",
     "Area",
@@ -157,8 +157,20 @@ type Cell = Option<(&'static str, &'static str, bool)>;
 /// Every cell of Begin, End and Var in an option type that the AL compilers of every supported major measured the same,
 /// each a must-not-compile case of corpus PR 1502: (word, place, position, first diagnostic as (code, message, at the
 /// comma after the word rather than the word)). `None` is an internal error of the AL compiler (AL0999 at the start of the
-/// file), not judged. Begin and Var as the last member are left out: they stop this parser already.
-const CELLS: [(&str, &str, &str, Cell); 35] = [
+/// file), not judged. Begin and Var as the last member are in a local variable only (3562, 3583); in the other places they compile as on main.
+const CELLS: [(&str, &str, &str, Cell); 37] = [
+    (
+        "Begin",
+        "local",
+        "last",
+        Some(("AL0104", "Syntax error, ';' expected", false)),
+    ),
+    (
+        "Var",
+        "local",
+        "last",
+        Some(("AL0104", "Syntax error, ';' expected", false)),
+    ),
     (
         "Begin",
         "local",
@@ -406,5 +418,23 @@ fn quoted_members_and_other_words_compile() {
         for name in ["\"If\"", "Key", "Local", "Exit", "Foo"] {
             assert!(at_name(shape, name).is_empty(), "{what}: {name}");
         }
+    }
+}
+
+/// `begin` and `var` as the last member of a list outside a local variable, and as the only member, are not measured: main's
+/// answer, no diagnostic.
+#[test]
+fn begin_and_var_last_outside_a_local_variable_keep_main() {
+    for (what, shape) in TYPE_SHAPES {
+        if what == "local variable" || what == "first member" {
+            continue;
+        }
+        for w in ["Begin", "Var"] {
+            assert!(at_name(shape, w).is_empty(), "{what}: {w}");
+        }
+    }
+    let only = "codeunit 50101 \"U\" { procedure P() var O: Option W; begin end; }";
+    for w in ["Begin", "Var"] {
+        assert!(at_name(only, w).is_empty(), "only member: {w}");
     }
 }

@@ -14,13 +14,13 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe of corpus pull request 1908, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBeside.al");
+const PROBE: &str = include_str!("../fixtures/10169-joined-beside/ProbeJoinedBeside.al");
 
 /// The corpus follow-up of pull request 1908 (corpus pull request 1935, merged at e577c0578, not pinned yet), whole, as the neighbor app holds it:
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedBesideShapes.al, one fact changed from an And page
 /// and from an Or page of 1908 each, LT NW9 Tests :2712 (12 cells, :2721-:2875) and LT NW9 Relation Tests :3119 (2 cells,
 /// :3128 and :3142) green on BC 29.1 OnPrem in 3 runs of 3.
-const SHAPES: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedBesideShapes.al");
+const SHAPES: &str = include_str!("../fixtures/10169-joined-beside/ProbeJoinedBesideShapes.al");
 
 /// The cells of LT NW4 (beside an array element, a cue-group FactBox, a FactBox enqueuing through a procedure, the three at
 /// once) and LT NW5 (the six-condition relation page) pass, flagged with the new entry; LT NW6 keeps main's refusal.
@@ -71,7 +71,7 @@ fn issue_10169_joined_visible_beside_shapes() {
 /// ListNewLineExtraCodeCodedSortedViewPagePropertiesActionVisibleJoinedTrue.al, every And and Or page of 1908 with
 /// MarkLine's Visible true on the new line (1720 :581, :595), LT NV4 Tests (8 cells), LT NV5 Tests (16) and LT NV6 Tests
 /// (16) green on BC 29.1 OnPrem in 3 runs of 3, each reading the action's Visible() Yes.
-const TRUE_FORMS: &str = include_str!("../../../../tests/neighbors/10169-joined-beside/src/ProbeJoinedTrue.al");
+const TRUE_FORMS: &str = include_str!("../fixtures/10169-joined-beside/ProbeJoinedTrue.al");
 
 /// The cells of LT NV4 and LT NV5 pass, flagged with the entry, with the action's Visible() Yes; LT NV6, every fact at
 /// once as LT NW6, keeps main's refusal.
@@ -104,8 +104,7 @@ fn issue_10169_joined_visible_true_beside_cells() {
 /// when it fails.
 #[test]
 fn issue_10169_joined_visible_beside_unmeasured_refused() {
-    const REFUSED: &str =
-        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideRefused.al");
+    const REFUSED: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideRefused.al");
     let src = format!("{PROBE}\n{SHAPES}\n{REFUSED}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Refusal Neighbor Tests");
     assert_eq!(o.len(), 3);
@@ -128,8 +127,7 @@ fn issue_10169_joined_visible_beside_unmeasured_refused() {
 /// and so is a choice row of another line only: the refusal reaches any row of the related table.
 #[test]
 fn issue_10169_joined_visible_beside_claims_refused() {
-    const CLAIMS: &str =
-        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedBesideClaims.al");
+    const CLAIMS: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedBesideClaims.al");
     let src = format!("{PROBE}\n{SHAPES}\n{CLAIMS}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NW9 Claim Neighbor Tests");
     assert_eq!(o.len(), 7);
@@ -157,8 +155,7 @@ fn issue_10169_joined_visible_beside_claims_refused() {
 /// which BC reads Yes, keeps the refusal of a read off the measured steps.
 #[test]
 fn issue_10169_joined_visible_true_unmeasured_refused() {
-    const REFUSED: &str =
-        include_str!("../../../../tests/neighbors/10169-joined-beside/src/NeighborsJoinedTrueRefused.al");
+    const REFUSED: &str = include_str!("../fixtures/10169-joined-beside/NeighborsJoinedTrueRefused.al");
     let src = format!("{PROBE}\n{TRUE_FORMS}\n{REFUSED}");
     let o = super::outside_fb_8712::outcomes(&src, "LT NV9 True Neighbor Tests");
     assert_eq!(o.len(), 3);

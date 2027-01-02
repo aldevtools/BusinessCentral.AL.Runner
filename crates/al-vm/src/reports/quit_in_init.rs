@@ -44,9 +44,7 @@ impl Session {
     pub(super) fn report_instance(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
         match receiver {
             Some(Value::Codeunit(rc)) => {
-                if let Some(report) = self.engine.program.objects[rc.borrow().object as usize].report.as_ref() {
-                    dependency_items::require_pinned_entry(report, false)?;
-                }
+                self.admit_start(rc.borrow().object as usize, Start::Variable)?;
                 if how == InitQuit::StopsTakingDeferred && self.quit_deferred_on(&rc) {
                     return Ok((rc.clone(), self.take_deferred_quit(&rc)));
                 }
@@ -54,10 +52,12 @@ impl Session {
                 // Used again after a Run, it is a new instance: OnInitReport runs.
                 // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
                 // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
-                if std::mem::take(&mut rc.borrow_mut().rerun) {
-                    rc.borrow_mut().initialized = false;
+                self.start_again(&rc);
+                let first = !rc.borrow().initialized;
+                let quit = first && self.report_init(&rc)?;
+                if first && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
+                    self.used_first_without_start(&rc)?;
                 }
-                let quit = !rc.borrow().initialized && self.report_init(&rc)?;
                 match how {
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
                     InitQuit::Refuses if quit => unsupported(QUIT_BEFORE_NON_RUN),

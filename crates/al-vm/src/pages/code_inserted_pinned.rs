@@ -23,6 +23,7 @@
 use super::pinned_body::{
     Callees, Names, callees_are, object_code_reads_as, page_is, page_reads_as, table_is, table_reads_as,
 };
+use super::pinned_shape::trace_log_routine;
 use super::state::CodedObjects;
 use super::*;
 
@@ -326,6 +327,8 @@ impl Session {
             return false;
         }
         let mut compared = vec![host, table];
+        // The tables the pages read (`trace_log_routine`): the host's, each part's and each table of the set.
+        let mut page_tables = vec![table];
         for &(control, lines, code) in &set.parts {
             let Some(part) = page
                 .controls
@@ -341,6 +344,7 @@ impl Session {
                 return false;
             }
             compared.push(part);
+            page_tables.extend(super::pinned_body::page_table(program, part));
         }
         for &(slot, lines) in set.tables {
             let Some(o) = named(program, ir::ObjKind::Table, names.bound(slot)) else {
@@ -351,6 +355,7 @@ impl Session {
             {
                 return false;
             }
+            page_tables.push(o);
         }
         let task = names.bound('N').and_then(|n| n.parse::<u32>().ok()).and_then(|id| {
             program
@@ -361,19 +366,33 @@ impl Session {
         let codeunits = set
             .codeunits
             .iter()
-            .map(|&(slot, lines)| (named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
-            .chain([(task, set.task)])
+            .map(|&(slot, lines)| (slot, named(program, ir::ObjKind::Codeunit, names.bound(slot)), lines))
+            .chain([('N', task, set.task)])
             .collect::<Vec<_>>();
-        for (o, lines) in codeunits {
+        // The log codeunit (slot `L`) may be the shared trace instead: then every procedure of it the code calls is its Add
+        // (`trace_log_routine`); the rest of the codeunit is not called by the pages.
+        let mut traced = None;
+        for (slot, o, lines) in codeunits {
             let Some(o) = o else {
                 return false;
             };
-            if engine.events.any_subscriber_of(o) || !object_code_reads_as(program, o, lines, &mut callees, names) {
+            if engine.events.any_subscriber_of(o) {
+                return false;
+            }
+            let mut own = Callees::new();
+            if object_code_reads_as(program, o, lines, &mut own, names) {
+                callees.extend(own);
+            } else if slot == 'L' {
+                traced = Some(o);
+            } else {
                 return false;
             }
             compared.push(o);
         }
         callees.iter().all(|&(o, r)| {
+            if Some(o) == traced {
+                return trace_log_routine(&self.engine, o, r, &page_tables);
+            }
             compared.contains(&o)
                 || CODED_OUTSIDE.iter().any(|&(object, routine)| {
                     program.objects[o].name == object
@@ -633,10 +652,7 @@ const CODED_USAGE: &[&str] = &[
     "field KindName in Kinds = expr begin exit(TempKind.\"Name\"); end {caption='Kind'; drilldown=true; \
         style=Unfavorable; styleexpr=Stale}",
     "  trigger ondrilldown: begin Stale := true; end",
-    "  trigger __sourceset: begin TempKind.\"Name\" := ((((NewValue.IsInteger() or NewValue.IsBigInteger()) or \
-        NewValue.IsDecimal()) or (NewValue.IsOption() or NewValue.IsDate())) ? fail('The expression \
-        Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a \
-        Microsoft.Dynamics.Nav.Runtime.NavText value.', 'TypeConversion') : NewValue); end",
+    "  trigger __sourceset: begin TempKind.\"Name\" := Into(NewValue, 180230); end",
     "trigger onaftergetcurrrecord: var Log: Codeunit \"«L»\"; Parameters: Dictionary of [Text, Text]; begin if Stale \
         then begin Log.Add((('W.AGCR(' + Rec.\"Name\") + '/s)')); end else begin Log.Add((('W.AGCR(' + Rec.\"Name\") \
         + ')')); end; if (((GroupCode = Rec.\"Group Code\") and (EntryNo = Rec.\"Entry No.\")) and (not Stale)) then \
@@ -706,7 +722,7 @@ const CODED_HOST: &[&str] = &[
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Custom1 in Group = expr begin exit(CustomValue[1]); end {applicationarea=Basic, Suite; captionclass=expr \
         begin exit(CustomHeader[1]); end; editable=false; tooltip='Specifies the first custom value.'}",
-    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 4102); end",
+    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 135174); end",
     "field Show Blank in Group = Show Blank {applicationarea=Basic, Suite; visible=false; editable=true}",
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Old Flag in Group = Old Flag {applicationarea=Basic, Suite; visible=false; editable=true; \
@@ -947,7 +963,7 @@ const REPRO_CODED_HOST: &[&str] = &[
     "field Sorting in Group = Sorting {applicationarea=Basic, Suite; caption='Sorting'}",
     "field Custom1 in Group = expr begin exit(CustomValue[1]); end {applicationarea=Basic, Suite; captionclass=expr \
         begin exit(CustomHeader[1]); end; editable=false; tooltip='Specifies the first custom value.'}",
-    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 4102); end",
+    "  trigger __sourceset: begin CustomValue[1] := Into(NewValue, 135174); end",
     "field Show Blank in Group = Show Blank {applicationarea=Basic, Suite; visible=false; editable=true}",
     "  trigger onvalidate: begin SaveChangeAndCalculate(); end",
     "field Kind Type in Group = Kind Type {applicationarea=Basic, Suite; visible=expr begin exit((Rec.\"Kind Type\" \

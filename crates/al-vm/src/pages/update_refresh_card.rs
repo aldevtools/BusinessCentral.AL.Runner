@@ -22,10 +22,13 @@ impl Session {
         if method == PageMethod::DrillDown {
             self.defer_host_refresh_after_part_drilldown(st)?;
         }
+        self.defer_parts_after_drilldown(st, method)?;
         if let Some((before, true)) = rec_before {
             self.settle_next_only_card_assist_edit(st, before)?;
         }
-        self.run_refresh(st)
+        let refreshed = self.run_refresh(st);
+        st.borrow_mut().part_pass.armed = false;
+        refreshed
     }
 
     /// corpus:"PAG CardAssistEditSav Tests"/AssistEditRefreshesAfterSyncStoredTheEditedRow (card corpus:page:"Next Refresh Card"):

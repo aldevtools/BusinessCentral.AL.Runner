@@ -446,6 +446,7 @@ fn install_code_selects_the_tests_that_use_a_table_it_writes() {
 /// statically over the trace of the install baseline it is given: why every test runs, and the baseline's keys.
 fn select_in_run(base: &str) -> (Vec<Option<String>>, Option<Vec<String>>) {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -466,7 +467,7 @@ fn select_in_run(base: &str) -> (Vec<Option<String>>, Option<Vec<String>>) {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     type Seen = Option<(Vec<Option<String>>, Option<Vec<String>>)>;
@@ -546,6 +547,7 @@ fn a_subscriber_the_install_code_can_reach_but_did_not_reach_selects_as_usual() 
 /// The run of the tests with the impact trace on, without the extension (what `impact-index build` records).
 fn traced() -> CorpusRuntime {
     let manifest = |p: &str| Manifest {
+        unsourced: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,
@@ -566,7 +568,7 @@ fn traced() -> CorpusRuntime {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     CorpusRuntime::try_run_suites_with(

@@ -12,6 +12,7 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
+mod open_branch;
 mod run;
 mod types;
 
@@ -60,12 +61,11 @@ pub(crate) enum Op {
         i: u32,
         kind: SingleWriteKind,
     },
-    /// `d := read(place p)` (any place: fields, array elements, base globals). `value` is true where the expression reads the
-    /// place as a value (`Expr::Load`), false where the place is taken by reference (`Session::read_place`).
+    /// `d := read(place p)` (any place: fields, array elements, base globals), read as `how` says.
     ReadPlace {
         d: u16,
         p: u32,
-        value: bool,
+        how: PlaceRead,
     },
     /// Local `i := a`; a Record or a Library value goes through `write` (copy semantics).
     StoreLocal {
@@ -82,12 +82,6 @@ pub(crate) enum Op {
         /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
-    },
-    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
-    /// `Session::store_record_of_variant`).
-    StoreRecordOfVariant {
-        p: u32,
-        a: u16,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -365,13 +359,15 @@ pub(crate) enum Op {
     TryArgs {
         end: u32,
         d: u16,
+        /// The call is itself inside the arguments of another such call (`compile/late_interface_args.rs`).
+        nested: bool,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    /// `lone`: what the body is when it is one statement ([`LoneBody`]).
     Assert {
         end: u32,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -477,6 +473,29 @@ impl Op {
     }
 }
 
+/// What an `asserterror` body is when it is one statement and nothing else (`Op::Assert`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LoneBody {
+    /// More than one statement, or one of another kind.
+    No,
+    /// One `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    FieldRefWrite,
+    /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
+    Insert,
+}
+
+impl LoneBody {
+    pub(crate) fn of(body: &[ir::Stmt]) -> Self {
+        if crate::fieldref_value_into::lone_write(body) {
+            LoneBody::FieldRefWrite
+        } else if crate::records::lone_insert(body) {
+            LoneBody::Insert
+        } else {
+            LoneBody::No
+        }
+    }
+}
+
 /// Where the value of an `Op::ConvertFieldValue` goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FieldValueSite {
@@ -488,6 +507,17 @@ pub(crate) enum FieldValueSite {
     Measured,
     /// `exit(FR.Value())` into a Text or Code return (`fieldref_value_text::fieldref_value_at_exit`).
     TextExit,
+}
+
+/// How `Op::ReadPlace` reads its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceRead {
+    /// An expression reads the place as a value (`Expr::Load`).
+    Value,
+    /// The place is taken by reference (`Session::read_place`).
+    Reference,
+    /// A Media or MediaSet field taken by reference as the receiver of this builtin (`Session::read_media_receiver`).
+    MediaReceiver(al_builtins::builtin_id::BuiltinId),
 }
 
 pub(crate) struct CallSite {
@@ -505,6 +535,9 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
+    /// The by-value arguments that are a `var` Record parameter of the calling routine or a procedure's Record result
+    /// (`variant_copy::record_params`). Empty for almost every call.
+    pub record_params: Box<[(u16, crate::variant_copy::RecordArg)]>,
 }
 
 /// How `Op::SingleWrite` writes its global.
@@ -527,6 +560,9 @@ pub(crate) struct BuiltinSite {
     pub native: Option<al_builtins::native::NativeFn>,
     pub class: al_builtins::builtin_id::Class,
     pub receiver: Option<u16>,
+    /// The receiver (without one, the `var` argument) is read from a place (a variable, an element, a
+    /// field), not the return value of a call.
+    pub receiver_place: bool,
     pub receiver_arg: Option<ir::Arg>,
     /// The global the builtin writes in place (see `Op::SingleWrite`): its refill is noted after the call.
     pub single_write: Option<u32>,
@@ -536,11 +572,14 @@ pub(crate) struct BuiltinSite {
     /// A registered native whose receiver and arguments are all values (nothing is written back) and that has no
     /// special handling in `run_builtin`: it runs on the short path (`Session::run_plain_builtin`).
     pub plain: bool,
-    /// `InStream.Read` or `OutStream.Write` on a local stream variable, with at most two arguments: that local. While it
-    /// holds a stream the call runs on the stream path (`Session::run_stream_builtin`), the native on the local in place.
-    pub stream_local: Option<u16>,
+    /// `InStream.Read`, `OutStream.Write`, `TextBuilder.Append` or `AppendLine` on a local variable, with at most two
+    /// arguments: that local. While it holds such a handle the native runs on the local in place
+    /// (`Session::run_in_place_builtin`).
+    pub in_place_local: Option<u16>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
+    /// A static `Page.Run` whose record is written as a Variant (`unopened_refs::page_run_names_variant`). Never `plain`.
+    pub page_run_variant: bool,
 }
 
 pub(crate) enum AuxSite {
@@ -560,16 +599,24 @@ pub(crate) enum AuxSite {
     FieldOf {
         pos: usize,
     },
+    /// `Call()[i]`: the array is the operand; the registers hold its indexes, in order. `dims` are the array's dimensions.
+    IndexOf {
+        dims: Vec<u32>,
+        indexes: Vec<u16>,
+    },
     QueryColumn {
         column: usize,
-        /// The query is a global variable of the routine's object: its slot (`query_reopen`).
-        global: Option<usize>,
     },
-    /// The value `:=` or a loop stores into `var` Decimal parameter `i` (`Session::var_decimal_store`): checked before the
-    /// store for a right side `var_decimal_field::checked_store` names (`store`), and marking the parameter written.
-    VarDecimal {
+    /// The value a `:=` stores into `var` parameter `i` (`Session::var_param_store`): checked before the store for a
+    /// Decimal one (`store`: which write, `var_decimal_field::store_kind`), and noting the write.
+    VarParam {
         i: u16,
         store: Option<al_builtins::ops::VarStore>,
+    },
+    /// The value of `place`, which a call binds to a `var` Variant parameter: noted when the place is a RecordRef
+    /// (`VariantRefs::note_bound_to_var`).
+    IntoVarVariant {
+        place: ir::Place,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {
@@ -581,6 +628,11 @@ pub(crate) enum AuxSite {
     Fit {
         max: u32,
         why: String,
+    },
+    /// The interface value in `a`, whose read for a parameter waits for the later arguments (`compile/late_interface_args.rs`):
+    /// at its place, or read after them with the register of the first value in `early` (`interfaces::note_late_read`).
+    InterfaceWaits {
+        early: Option<u16>,
     },
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
     /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
@@ -604,10 +656,7 @@ pub(crate) enum FaultKind {
         code: String,
     },
     /// A call of a control add-in procedure: the error the add-in that was never created raises (`ir::Expr::ControlAddInCall`).
-    ControlAddIn {
-        control: String,
-        page: String,
-    },
+    ControlAddIn(crate::control_add_in::Call),
 }
 
 pub(crate) struct SpecialSite {
@@ -638,6 +687,8 @@ pub(crate) struct IfaceSite {
     pub recv: u16,
     pub arg_regs: Vec<u16>,
     pub args: Vec<ir::Arg>,
+    /// As [`CallSite::record_params`].
+    pub record_params: Box<[(u16, crate::variant_copy::RecordArg)]>,
 }
 
 pub(crate) struct AppendSite {
@@ -673,13 +724,15 @@ pub(crate) struct ForSite {
     pub cap_loop: Option<u16>,
 }
 
-/// The compiled form of one routine.
-/// A statement a capture watches: its marker and the locals it writes by its shape.
+/// A statement a capture watches: its marker, the locals it writes and the field it assigns by its shape.
 pub(crate) struct CapSite {
     pub pos: u32,
     pub writes: Vec<usize>,
+    /// The record local and the position of the field (`capture::assigned_field`).
+    pub field: Option<(usize, usize)>,
 }
 
+/// The compiled form of one routine.
 pub(crate) struct Chunk {
     pub code: Vec<Op>,
     pub cap_sites: Vec<CapSite>,
@@ -690,6 +743,8 @@ pub(crate) struct Chunk {
     pub builtins: Vec<BuiltinSite>,
     pub fors: Vec<ForSite>,
     pub appends: Vec<AppendSite>,
+    /// The `if` and `case` statements an unknown comparison may leave open, in code order.
+    pub open_branches: Vec<open_branch::OpenBranch>,
     pub dotnets: Vec<DotNetSite>,
     pub aux: Vec<AuxSite>,
     pub foreachs: Vec<ForeachSite>,

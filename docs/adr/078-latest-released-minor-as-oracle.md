@@ -160,8 +160,8 @@ build (point 2), so it shows when a newer build differs from the pinned one.
 Each item is its own pull request. Nothing changes before the corpus switch.
 
 1. **`tools/corpus_bump.sh`**: `legs="27.5 28.5 29.0"` (line 46), the `*_id[29.0]` lines near 408-411 and the header
-   (line 8) go. The legs come from the manifest by major (point 4). `tools/corpus_bump_pr.py` `LEGS` (line 32) and
-   `tools/tests/test_corpus_bump_harness.py` follow, unless ADR-077 decision 10 has deleted `--from-pr` by then.
+   (line 8) go. The legs come from the manifest by major (point 4). `tools/corpus_bump_pr.py` `LEGS` (line 32)
+   follows, unless ADR-077 decision 10 has deleted `--from-pr` by then.
 2. **`oracle/oracle.toml`**: the 29 block's `bc_version`, `bc_build` and `ci_bc_build` move to 29.1. The bump does
    this, never a hand edit. A bump that changes a leg's minor also moves `bc_build` to a build of the new minor; the
    bump refuses when `bc_build` and the manifest name different minors, so the runner never loads 29.0 apps against a

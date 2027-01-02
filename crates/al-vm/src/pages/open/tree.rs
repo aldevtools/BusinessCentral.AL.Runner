@@ -91,7 +91,7 @@ impl Session {
 
     /// Every row of the tree's view with its level, in the page's order, the tree's own cut left out.
     pub(in crate::pages) fn tree_rows(&mut self, rec: &Rec, level: usize) -> Result<Vec<(Vec<Value>, i32)>, Signal> {
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        let all = Rc::new(RefCell::new(rec.borrow().working_copy()));
         all.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
         let mut rows: Vec<(Vec<Value>, i32)> = Vec::new();
         self.ret_used = true;
@@ -173,7 +173,7 @@ impl Session {
             && top.iter().zip(&shown).all(|(a, b)| Self::same_key(a, b));
         let cut = match level {
             Some(level) if plain => al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: level,
                 expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
@@ -311,7 +311,7 @@ impl Session {
         st.borrow_mut().tree_shown = shown_keys.clone();
         let cut = match level {
             Some(level) if expanded.is_empty() => al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: level,
                 expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
@@ -330,7 +330,7 @@ impl Session {
             // The client's rows become the rows that show now, in the view's order, from the rows it read; the others wait.
             {
                 let mut s = st.borrow_mut();
-                let mut read: Vec<_> = std::mem::take(&mut s.window);
+                let mut read: Vec<_> = s.window.take();
                 read.append(&mut s.tree_hidden);
                 for (key, _) in &rows {
                     if let Some(i) = read.iter().position(|w| Self::same_key(&w.key, key)) {
@@ -351,7 +351,7 @@ impl Session {
             return Ok(());
         }
         // The client reads the rows again from the row it stands on.
-        st.borrow_mut().window = Vec::new();
+        st.borrow_mut().window.clear();
         self.arrive(st)
     }
 }

@@ -1,3 +1,0 @@
-# A test runner with TestIsolation = Function (al-runner's own runner), the shape of issue 8002.
---isolation
-test

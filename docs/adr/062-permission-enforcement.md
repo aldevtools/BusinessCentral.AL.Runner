@@ -69,7 +69,7 @@
 2. With sets assigned, the session has exactly the union of those sets: an access they do not grant raises the
    permission error, one they grant goes through (`corpus:"Test Perm Mock Enforcement"/MockedSet_WithoutTheGrant_RefusesInsert, corpus:"Test Perm Mock Enforcement"/MockedSet_WithTheGrant_AllowsInsert`,
    `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet`). The runner sets grant what D365 Full Access, D365 Basic and
-   LOCAL name plus Execute on everything, nothing else (`QcRunnerSets.al:14-24, 267-294`).
+   LOCAL name plus Execute on everything, nothing else (`the file header of corpus:"LT QC Runner Sets Tests", corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable`).
 3. `Set` of a set that does not exist fails in Microsoft's AL (`"Permission Set".Get`: `The Permission Set does not
    exist. ...`, DB:RecordNotFound) and leaves the session with All Objects only (`corpus:"LT P116 Mock Basics"/P116_UnknownSet`). A tenant
    permission set cannot be assigned this way (`corpus:"LT AV Set Permission Filter"`, header).
@@ -93,17 +93,17 @@
    - The `[InherentPermissions]` attribute on a procedure grants for that call and every call made from it, and ends
      when the procedure returns; scope Permissions and Both grant, Entitlements does not; `ReadPermission` and
      `WritePermission` inside it report it (`corpus:"LT CP Permission Leads"/Inherent_PlainMethod, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_AttributeMethod, corpus:"LT CP Permission Leads"/Inherent_AttributeThenPlain, corpus:"LT CP Permission Leads"/Inherent_NestedSameCodeunit, corpus:"LT CP Permission Leads"/Inherent_NestedOtherCodeunit`,
-     `al-language-testlibraries/test-framework/testpermissions/BiInherentPerms.al:4-12, 172-288`).
+     `the file header of corpus:"LT BI IP Tests", corpus:"LT BI IP Tests"`).
    - `RequiredPermissions` on an external business event has no run-time effect (`corpus:"LT BI IP Tests"/BiIp_RequiredPermissionsRaise`).
 6. **FlowFields.** `CalcFields` of a FlowField whose CalcFormula table the user cannot read fails with an
    `IndirectRead` error (code DB:ClientReadDenied), also inside `if`; a user with `r` on that table gets the value
    (`corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead, corpus:"LT CP Permission Leads"/CalcField_TryFunction_NoRead, corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/CalcField_IndirectRead, corpus:"LT CP Permission Leads"/CalcField_NoMock`).
 7. **A read of a table with no rows raises no permission error** (Count, CalcFields, a plain read:
-   `CpPermLeads.al:12, 47, 107, 161`). With rows, Count and FindFirst fail with `Read`
+   `the file header of corpus:"LT CP Permission Leads", corpus:"LT CP Permission Leads"/CalcField_RecordIf_NoRead_EmptyTable, corpus:"LT CP Permission Leads"/Indirect_DirectCount_EmptyTable, corpus:"LT CP Permission Leads"/Inherent_PlainMethod_EmptyTable`). With rows, Count and FindFirst fail with `Read`
    (`corpus:"LT CP Permission Leads"/Indirect_DirectCount`, `corpus:"LT QC Runner Sets Tests"/RunnerSets_TestAppTable`). `Get` of an existing row with read granted works
    (`corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`).
 8. `DeleteAll` and `ModifyAll` under a read-only set raise nothing **on an empty table**; with rows they are not pinned
-   (`TestMockBasics.al:47-50, 70-71`; the earlier `asserterror` rolled the seed back, `:65`).
+   (`corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`; the earlier `asserterror` rolled the seed back, `:65`).
 9. **ExcludedPermissionSets** subtracts per permission: Full (RIMD) excluding a set with `R` keeps Insert and loses Read
    (`corpus:"LT CP Permission Leads"/Excluded_FullSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetCount, corpus:"LT CP Permission Leads"/Excluded_ExclSetInsert, corpus:"LT CP Permission Leads"/Excluded_EmptySetCount`).
 10. **Wildcards.** `page * = X` is one Metadata Permission row with object id 0 (`corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO`).
@@ -123,7 +123,7 @@
 | Part | Pinned values | Where |
 |---|---|---|
 | Kind | `TableData`; `Page` (page insert, not from sets); `System` | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`, `corpus:"LT CF Page Leads"/ApiPage_OnInsertRecordInsertsAndReturnsFalse`, `corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys` |
-| Operation | `Read`, `Insert`, `Modify`, `Delete`, `IndirectRead`, `IndirectInsert`, `IndirectModify`; `Execute` (System only) | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`, `CpPermLeads.al:31, 115`, `corpus:"LT CO Permission Leads"/Subscriber_WithPermissionsProperty_UserReadOnly_CO` |
+| Operation | `Read`, `Insert`, `Modify`, `Delete`, `IndirectRead`, `IndirectInsert`, `IndirectModify`; `Execute` (System only) | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet`, `corpus:"LT CP Permission Leads"/CalcField_FieldRefIf_NoRead, corpus:"LT CP Permission Leads"/Indirect_EmptySet_WriterInsert`, `corpus:"LT CO Permission Leads"/Subscriber_WithPermissionsProperty_UserReadOnly_CO` |
 | App name | the app whose code makes the access: the test app for its own and system tables, `Base Application` when Base Application code reads Company Information | `corpus:"LT QC Runner Sets Tests"/RunnerSets_SystemTable`, `corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions` |
 | Code | `DB:ClientReadDenied`, `DB:ClientInsertDenied`, `DB:ClientModifyDenied`, `DB:ClientDeleteDenied`; `DB:ExecuteObjDenied` (System); `TestWrapped:Permission` from a TestPage action | `corpus:"LT P116 Mock Basics"/P116_ReadOnlySet, corpus:"LT P116 Mock Basics"/P116_FullSet`, `corpus:"LT P109 CheckLicenseFile"/P109_CheckLicenseFile_UnknownKeys`, `corpus:"LT P116 Page Perms"/P116_PageWithPermissions` |
 

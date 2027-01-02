@@ -3,14 +3,16 @@
 //! OnAfterResolveAutoFormat of `Auto Format` from there. The runtime raises none of them and formats the pinned types natively. A
 //! subscriber outside Microsoft's apps (Microsoft's app: a dependency app whose publisher is "Microsoft"; the app under test never
 //! is one) that writes the event's result could change the text, so where one is active the format is refused, by what the test
-//! can see (`Unraised::seen_by`):
+//! can see:
 //!
 //! 1. no writer: the format runs (the corpus subscribers corpus:"LT P114 Glob Subs"/AutoFormatTranslate and
 //!    corpus:"LT P118 Sys Subs"/AutoFormatTranslate log and never write Translation);
-//! 2. a writer the test can see: refused, except the cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure (the
+//! 2. a writer the test codeunit names (`Session::test_declares`): refused, except the cells corpus:"LT W Pt Observe"/TestPage_List, corpus:"LT W Pt Observe"/TestPage_CardCue measure (the
 //!    caller proves them, `measured`): there BC raised no event and the value stayed as without the subscriber;
-//! 3. a writer the test cannot see that holds no SingleInstance codeunit: refused (the reporter's shape);
-//! 4. a writer the test cannot see that holds a SingleInstance codeunit: the format runs as before this check (the corpus fixture
+//! 3. a writer it does not name that holds no SingleInstance codeunit: refused (the reporter's shape), a bound Manual one
+//!    also in the measured cells (no cell measured it);
+//! 4. a writer it does not name that holds a SingleInstance codeunit: a Manual one that is bound is refused as in 2
+//!    (al-runner issue 12564); else the format runs as before this check (the corpus fixture
 //!    corpus:"LT W Pt Subs"/AutoFormatTranslate writes only in a log mode its own tests set). A known hole until the event is
 //!    raised (docs/probes-needed.md, "AutoFormatType of a decimal control").
 //!
@@ -19,7 +21,7 @@
 //! a subscriber outside Microsoft's apps (a dependency app published by Microsoft) that can write the
 //! result of AutoFormatTranslate (UI Helper Triggers) or of OnResolveAutoFormat /
 //! OnAfterResolveAutoFormat (Auto Format), events the runtime does not raise (al-runner issue 8011):
-//! the four tiers by what the test can see (`Unraised::seen_by`). Entry points:
+//! the four tiers above. Entry points:
 //! `Session::auto_format_writer_refusal`, called by `pages/auto_format_writer_cell.rs` (page
 //! controls, with the two measured cells), `column_formatter.rs` `decimal_column_formatter` (report
 //! columns) and the `System.AutoFormatWriterGuard#1` builtin that lowering
@@ -57,22 +59,35 @@ impl Session {
     /// Why a format of AutoFormatType `kind` is refused for a subscriber that can write its result, or `None` (see the module).
     /// `measured`: the caller proved one of the two measured cells of tier 2.
     pub(crate) fn auto_format_writer_refusal(&self, kind: &str, measured: bool) -> Option<String> {
+        // Tiers 2 to 4 of the module header.
+        self.auto_format_writer(kind, |u| {
+            if self.test_declares(u) {
+                !measured
+            } else {
+                u.witnesses.len() == 1 || (!measured && self.unraised_seen(u))
+            }
+        })
+    }
+
+    /// Whether a parent-field report column over a field of AutoFormatType `kind` takes no format from that field: for a
+    /// writer the test codeunit names or one with no SingleInstance log. A writer that counts only because it is bound
+    /// keeps the field, so the column is refused.
+    pub(crate) fn drops_parent_field_format(&self, kind: &str) -> bool {
+        self.auto_format_writer(kind, |u| self.test_declares(u) || u.witnesses.len() == 1)
+            .is_some()
+    }
+
+    /// The refusal text for the first active writer of AutoFormatType `kind` for which `counts` holds.
+    fn auto_format_writer(&self, kind: &str, counts: impl Fn(&Unraised) -> bool) -> Option<String> {
         if !al_builtins::pagefmt::resolved_auto_format_type(kind) {
             return None;
         }
-        let program = &self.engine.program;
-        let test = self.test_object.and_then(|t| program.objects.get(t));
         for (key, name) in EVENTS.iter() {
             let Some(subs) = self.engine.events.unraised.get(key) else {
                 continue;
             };
             for u in subs.iter().filter(|u| self.active_foreign_writer(u)) {
-                let refused = if u.seen_by(test, self.test_object) {
-                    !measured
-                } else {
-                    u.witnesses.len() == 1
-                };
-                if refused {
+                if counts(u) {
                     return Some(format!(
                         "AutoFormatType {} while {} subscribes to {name} and can set its result (BC resolves the format through that event, which the runtime does not raise)",
                         kind.trim(),
@@ -116,7 +131,7 @@ impl Session {
             .heads()
             .get(u.object)
             .is_some_and(|h| self.of_microsoft_app(h.app));
-        if microsoft || (u.manual && !self.is_bound_object(u.object)) {
+        if microsoft || !self.unraised_active(u, self.bound_at()) {
             return false;
         }
         !self.reads_only(u.object, u.routine)
@@ -126,22 +141,23 @@ impl Session {
     /// no statement of it was lowered to a refusal, a failure or a stub (the statement lowering could not read may be the
     /// write), and it neither assigns a `var` parameter nor hands one on by `var`.
     fn reads_only(&self, object: usize, routine: usize) -> bool {
+        self.read_whole(object, routine).is_some_and(|r| {
+            !(0..r.params)
+                .filter(|&i| r.by_var.get(i).copied().unwrap_or(false))
+                .any(|slot| writes_parameter(r, slot))
+        })
+    }
+
+    /// Routine `routine` of `object` where lowering kept every statement of it.
+    fn read_whole(&self, object: usize, routine: usize) -> Option<&al_ir::Routine> {
         let blocked = self
             .engine
             .blocked
             .get(object)
             .and_then(|o| o.get(routine))
             .is_some_and(|b| b.is_some());
-        let Some(r) = self
-            .engine
-            .program
-            .objects
-            .get(object)
-            .and_then(|o| o.routines.get(routine))
-        else {
-            return false;
-        };
-        !blocked && !lowered_away(r.body.stmts()) && !writes_var_parameter(r)
+        let r = self.engine.program.objects.get(object)?.routines.get(routine)?;
+        (!blocked && !lowered_away(r.body.stmts())).then_some(r)
     }
 }
 
@@ -157,13 +173,9 @@ fn lowered_away(body: &[Stmt]) -> bool {
     found
 }
 
-/// Whether routine `r` assigns a `var` parameter (also an element of it, or as a loop variable) or hands it on by `var`.
-fn writes_var_parameter(r: &al_ir::Routine) -> bool {
-    (0..r.params)
-        .filter(|&i| r.by_var.get(i).copied().unwrap_or(false))
-        .any(|slot| {
-            let is_slot = |p: &Place| root_local(p) == Some(slot);
-            let body = r.body.stmts();
-            !crate::effects::stmts_keep_local(body, &is_slot) || crate::effects::passes_by_var(body, &is_slot)
-        })
+/// Whether routine `r` assigns its parameter `slot` (also an element of it, or as a loop variable) or hands it on by `var`.
+fn writes_parameter(r: &al_ir::Routine, slot: usize) -> bool {
+    let is_slot = |p: &Place| root_local(p) == Some(slot);
+    let body = r.body.stmts();
+    !crate::effects::stmts_keep_local(body, &is_slot) || crate::effects::passes_by_var(body, &is_slot)
 }

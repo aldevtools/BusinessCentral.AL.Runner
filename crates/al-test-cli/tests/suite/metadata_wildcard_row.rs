@@ -1,6 +1,6 @@
-//! The Metadata Permission row of a permission set whose `Permissions` is exactly `page * = X` (corpus:"LT CO Permission Leads":
-//! 461-478, crates/al-vm/src/platform/permissions.rs `metadata_wildcard_row`). Every other wildcard keeps main's refusal (al-runner
-//! issue 8032 asks for `table * = X`, which no corpus case measures yet).
+//! The rows of permission sets that grant whole object types (crates/al-vm/src/platform/whole_type_grants.rs): `page * = X` in
+//! Metadata Permission (corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO), the other measured
+//! grants in all three tables (corpus:"PERM Wildcard Grant Rows"). A set of any other shape keeps the refusal.
 
 use super::y48_platform_probes::outcomes_alone;
 use al_test_cli::report::Outcome;
@@ -17,6 +17,7 @@ permissionset 50107 "W Includes" { Assignable = true; IncludedPermissionSets = "
 permissionset 50108 "W Excludes" { Assignable = true; ExcludedPermissionSets = "W Page X"; Permissions = page * = X; }
 permissionset 50109 "W Extended" { Assignable = true; Permissions = page * = X; }
 permissionsetextension 50110 "W Ext" extends "W Extended" { Permissions = codeunit T = X; }
+permissionset 50112 "W Table Mixed" { Assignable = true; Permissions = table * = X, codeunit * = X, codeunit T = x; }
 permissionset 50111 "W Caption Upper" { Assignable = true; Caption = 'Wild caption'; Permissions = PAGE * = X; }
 "#;
 
@@ -30,8 +31,17 @@ fn src() -> String {
 "#
         )
     };
+    let expanded = |name: &str, read: &str| {
+        format!(
+            r#"  [Test] procedure {name}() var E: Record "Expanded Permission"; begin
+    E.SetRange("Role ID", 'W TABLE MIXED'); E.SetRange("Object ID", Codeunit::T); E.FindFirst(); Error('%1', {read}); end;
+"#
+        )
+    };
     format!(
-        "{SETS}\ncodeunit 50000 T {{ Subtype = Test;\n{}{}{}{}{}{}{}{}{}{}{}}}\n",
+        "{SETS}\ncodeunit 50000 T {{ Subtype = Test;\n{}{}{}{}{}{}{}{}{}{}{}{}{}}}\n",
+        expanded("NamedCount", "E.Count()"),
+        expanded("NamedLevel", r#"E."Execute Permission""#),
         test("PageX", "W PAGE X"),
         test("TableX", "W TABLE X"),
         test("PageRX", "W PAGE RX"),
@@ -47,7 +57,7 @@ fn src() -> String {
 }
 
 #[test]
-fn only_the_measured_page_wildcard_gives_a_row() {
+fn only_measured_whole_type_grants_give_rows() {
     let o = outcomes_alone(&src());
     let get = |name: &str| {
         &o.iter()
@@ -58,11 +68,22 @@ fn only_the_measured_page_wildcard_gives_a_row() {
     assert_eq!(*get("PageX"), Outcome::Fail("Page 0 X=Yes;".into()));
     // A Caption on the set and an upper-case `PAGE` change nothing: the Role Name is the existing rule, AL is case-insensitive.
     assert_eq!(*get("CaptionUpper"), Outcome::Fail("Page 0 X=Yes;".into()));
+    // corpus:"PERM Wildcard Grant Rows"/Rows_WTable, corpus:"PERM Wildcard Grant Rows"/Rows_WCu, and
+    // corpus:"PERM Wildcard Grant Rows"/Rows_MixTable for a named grant of another type.
+    assert_eq!(*get("TableX"), Outcome::Fail("Table 0 X=Yes;".into()));
+    assert_eq!(*get("CodeunitX"), Outcome::Fail("Codeunit 0 X=Yes;".into()));
+    assert_eq!(
+        *get("PageMixed"),
+        Outcome::Fail("Codeunit 50000 X=Yes;Page 0 X=Yes;".into())
+    );
+    // `x` beside `X`: corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu counts the row, no test reads its level.
+    assert_eq!(*get("NamedCount"), Outcome::Fail("1".into()));
+    match get("NamedLevel") {
+        Outcome::NotRun(why) => assert!(why.contains("in a combination of levels that is not pinned"), "{why}"),
+        other => panic!("NamedLevel: {other:?}"),
+    }
     for name in [
-        "TableX",
         "PageRX",
-        "PageMixed",
-        "CodeunitX",
         "NotAssignable",
         "NoAssignable",
         "Includes",

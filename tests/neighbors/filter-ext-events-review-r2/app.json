@@ -1,0 +1,14 @@
+{
+  "id": "7c2a1d55-8230-4e0a-8d11-2923cc000201",
+  "name": "HXQ Probe Tests",
+  "publisher": "al-runner probes",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 80151, "to": 80152 }],
+  "dependencies": [
+    { "id": "7c2a1d55-8230-4e0a-8d11-2923aa000201", "name": "HXQ Probe A", "publisher": "al-runner probes", "version": "1.0.0.0" },
+    { "id": "7c2a1d55-8230-4e0a-8d11-2923bb000201", "name": "HXQ Probe B", "publisher": "al-runner probes", "version": "1.0.0.0" }
+  ]
+}

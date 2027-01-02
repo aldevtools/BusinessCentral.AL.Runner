@@ -193,12 +193,13 @@ fn add_first_of_an_attribute_to_a_lone_element_raises() {
     );
 }
 
-/// Element states the pin does not have keep main's result: an empty element and an attribute taken off another element are
-/// added; a name the element already has raises InvalidOperation.
+/// An element without a child raises as one with children does (XmlEmptyStringStates.al `Element_AddAttribute_NoAttributeNoChild`).
+/// Shapes outside the measured states keep main's result: an attribute taken off another element is added; a name the element
+/// already has raises InvalidOperation.
 #[test]
-fn add_first_of_an_attribute_outside_the_pinned_cell_keeps_main() {
+fn add_first_of_an_attribute_outside_the_measured_states_keeps_main() {
     let r = |p| al_testkit::text(al_testkit::run_in(ADD_FIRST, "D", p));
-    assert_eq!(r("EmptyLone"), r#"ok <a k="v" />"#);
+    assert_eq!(r("EmptyLone"), "Argument <a />");
     assert_eq!(
         r("DuplicateName"),
         "InvalidOperation <a k=\"1\">\n  <b />\n</a>".replace("\n", "\r\n")

@@ -6,6 +6,8 @@
 //! except a DateTime. The same value through a Variant converts as pinned
 //! (corpus:"LT Y62 Undefined Date"/VariantHoldingUndefined_IntoNumbers).
 
+use al_testkit::refusal;
+
 const SRC: &str = r#"
 table 50716 TemporalRow
 {
@@ -263,13 +265,6 @@ fn more_values_take_the_rule_of_their_kind() {
             &err("DateTime", "System.Int32")
         )
     );
-}
-
-fn refusal(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
-    match r {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
 }
 
 /// Places the probes did not measure keep the refusal (review of the 9265 change): builtins other than List.Add, an

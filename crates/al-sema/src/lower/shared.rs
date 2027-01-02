@@ -226,8 +226,6 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         local_textconst_languages: HashMap::default(),
         global_locked_labels: Default::default(),
         local_locked_labels: Default::default(),
-        global_verbatim_texts: Default::default(),
-        local_verbatim_texts: Default::default(),
         global_maxlength_labels: Default::default(),
         local_maxlength_labels: Default::default(),
         global_var_attrs: HashMap::default(),
@@ -235,6 +233,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         run_refusals: Default::default(),
         run_failures: Default::default(),
         with_places: HashMap::default(),
+        region: None,
         reasons: Vec::new(),
         refusal_at: None,
         unresolved_call: false,
@@ -245,15 +244,16 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         report_reasons: &sh.report_reasons,
         memo: &tl.memo,
         ret_ty: None,
-        qcp_ret: None,
         hidden_locals: Vec::new(),
         hidden_base: 0,
         curr_field_args: None,
         stream_scope: Vec::new(),
         loops: Vec::new(),
         var_params: Vec::new(),
+        mock_value_params: Vec::new(),
         named_ret: None,
         reads_var_max_len: false,
+        has_with: false,
         ret_decl: None,
         routine_nodes: &tl.nodes,
         ext_slots: &sh.ext_slots,
@@ -294,9 +294,6 @@ fn note_global_label_facts(lw: &mut Lowerer<'_>, v: &ast::VarDecl, n: &str, labe
     }
     if v.type_ref().as_ref().is_some_and(label_locked) {
         lw.global_locked_labels.insert(key.clone());
-    }
-    if v.type_ref().as_ref().is_some_and(verbatim_text_decl) {
-        lw.global_verbatim_texts.insert(key.clone());
     }
     if v.type_ref().as_ref().is_some_and(plain_text_constant) {
         lw.global_plain_text_constants.insert(key.clone());
@@ -415,14 +412,8 @@ pub(crate) fn lower_object<'a>(
                 report_ext: None,
                 namespace: o.namespace.clone(),
                 extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
-                layouts: o
-                    .scanned_layouts
-                    .iter()
-                    .map(|l| ir::LayoutDecl {
-                        name: l.name.clone(),
-                        properties: l.properties.clone(),
-                    })
-                    .collect(),
+                extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
+                layouts: layout_decls(&o.scanned_layouts),
                 modified_fields: Vec::new(),
             },
             positions: Vec::new(),
@@ -836,6 +827,7 @@ pub(crate) fn lower_object<'a>(
         report_ext: ext_irs[oi].clone(),
         namespace: o.namespace.clone(),
         extends_id: ws.extension_target(oi).and_then(|t| ws.objects[t].id),
+        extends_app: ws.extension_target(oi).map(|t| ws.objects[t].app as u32),
         layouts: if matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension) {
             crate::reports::layouts_of(&obj)
         } else {
@@ -869,8 +861,18 @@ pub(crate) fn lower_object<'a>(
     }
 }
 
-/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify":
-/// 168-178: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
+/// The layouts a declaration scan read of an uncompiled object, as the IR reports them.
+fn layout_decls(layouts: &[al_syntax::scan::ScannedLayout]) -> Vec<ir::LayoutDecl> {
+    layouts
+        .iter()
+        .map(|l| ir::LayoutDecl {
+            name: l.name.clone(),
+            properties: l.properties.clone(),
+        })
+        .collect()
+}
+
+/// A tableextension's Caption is the caption of a table that declares none (corpus:"TableExt Field Modify"/TableExt_CaptionProperty_TableCaptionAndMetadata: TableCaption, RecordRef.Caption and AllObjWithCaption of the table). With a Caption on the table too, or on
 /// two extensions, which one wins is not pinned: the reads of the caption refuse (`CAPTION_REFUSED`). One extension's Caption
 /// over the table's own is the caption the runtime reads (`EXT_CAPTION_OVER_OWN`; corpus writer Y5, branch
 /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests"); AllObjWithCaption of it stays refused.
@@ -1075,12 +1077,16 @@ pub(crate) fn calc_const(
         let Some(kind) = kind.filter(|k| *k != ObjKind::Enum) else {
             return Err(format!("CalcFormula const({raw}) is not understood yet"));
         };
-        let Resolution::Found(o) = ws.resolve_ref(file, kind, std::slice::from_ref(&name)) else {
-            return Err(format!("CalcFormula const({raw}): `{name}` is outside the workspace"));
+        let parts = std::slice::from_ref(&name);
+        let outside = || format!("CalcFormula const({raw}): `{name}` is outside the workspace");
+        let id = match ws.resolve_ref(file, kind, parts) {
+            Resolution::Found(o) => ws.objects[o]
+                .id
+                .ok_or_else(|| format!("CalcFormula const({raw}) has no object id"))?,
+            // An object of a package without AL source: its symbol file gives the id (ADR-013, amendment 2026-12-26).
+            Resolution::Missing => ws.unsourced_object_id(file, kind, parts).ok_or_else(outside)? as u32,
+            Resolution::Ambiguous(_) => return Err(outside()),
         };
-        let id = ws.objects[o]
-            .id
-            .ok_or_else(|| format!("CalcFormula const({raw}) has no object id"))?;
         return match ty {
             Ty::Integer => Ok(ir::Const::Integer(id as i32)),
             Ty::BigInteger => Ok(ir::Const::BigInteger(i64::from(id))),
@@ -1293,10 +1299,10 @@ pub(crate) fn plain_text_constant(t: &ast::TypeRef) -> bool {
     }
 }
 
-/// Whether a declaration is an empty Label or TextConst of a form corpus PR 1892 puts into a Variant as a TextConstant
-/// (assumption `verbatim-literal-positions`; tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22
-/// with :119-123, :32-33 with :160-163): `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and
-/// `TextConst ENU = @''`, with either quote form of the empty text (the assumption reads `@''` as `''`).
+/// Whether a declaration is an empty Label or TextConst of a form that goes into a Variant as a TextConstant
+/// (tests/al-language/text/verbatim-literals/VerbatimLiteralDeclarations.al:21-22 with :119-123, :32-33 with :160-163):
+/// `Label ''`, `Label @'', MaxLength = 5`, `TextConst ENU = ''` and `TextConst ENU = @''`, with either quote form of the
+/// empty text (`@''` reads as `''`).
 pub(crate) fn empty_text_constant(t: &ast::TypeRef) -> bool {
     let empty = |text: &al_syntax::SyntaxToken| text.kind() == SyntaxKind::StringLit && !text_not_empty(text);
     match type_tokens(t).as_slice() {
@@ -1358,16 +1364,9 @@ fn type_tokens(t: &ast::TypeRef) -> Vec<al_syntax::SyntaxToken> {
         .collect()
 }
 
-/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of VaTTextConst.al:13 among them; the empty text of :16 never goes into a Variant).
+/// A string literal with at least one character between its quotes (every pinned text has one, `Simple` of corpus:"LT VaT TextConst" among them; the empty text of corpus:"LT VaT TextConst" never goes into a Variant).
 fn text_not_empty(t: &al_syntax::SyntaxToken) -> bool {
     t.kind() == SyntaxKind::StringLit && !ast::string_lit_text(t.text()).is_empty()
-}
-
-/// Whether a Label or TextConst declaration holds a multiline text literal `@'...'` (assumption `verbatim-literal-positions`).
-pub(crate) fn verbatim_text_decl(t: &ast::TypeRef) -> bool {
-    type_tokens(t)
-        .iter()
-        .any(|k| k.kind() == SyntaxKind::StringLit && ast::is_verbatim_lit(k.text()))
 }
 
 /// Whether a declaration is of type `TextConst`.

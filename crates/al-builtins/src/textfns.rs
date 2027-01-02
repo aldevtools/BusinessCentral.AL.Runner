@@ -301,7 +301,7 @@ fn last_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NRe
     let len = if ascii { st.len() } else { u16s(&st).len() };
     // On an empty text a start index of 0 or 1 finds nothing, and the empty text at 1
     // (corpus:"LT TxA Search 1"/LastIndexOf_StartIndex_Empty: `E.LastIndexOf('', 1) = 1`, `('a', 1) = 0`, `('a', 0) = 0`,
-    // no error), and `E.LastIndexOf('', 0)` is 1 too (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero PW_LastIndexOf_EmptyValue_StartZero).
+    // no error), and `E.LastIndexOf('', 0)` is 1 too (corpus:"LT TxA Search 1"/PW_LastIndexOf_EmptyValue_StartZero).
     if len == 0 && a.len() > 1 && matches!(int(a, 1)?, 0 | 1) {
         return Ok(Value::Integer(if sb.is_empty() { 1 } else { 0 }));
     }
@@ -979,8 +979,8 @@ fn with_string<T>(h: &Rc<RefCell<LibraryValue>>, f: impl FnOnce(&mut crate::text
 fn grow_capacity(h: &Rc<RefCell<LibraryValue>>) {
     let (len, cap) = match &*h.borrow() {
         // The lossy text has the length of the exact one: a lone half and its U+FFFD are one unit each.
-        LibraryValue::Text(s) => (text_len_over(s.audited_str(), 16), 16i64),
-        LibraryValue::TextCap(s, c) => (text_len_over(s.audited_str(), i64::from(*c)), i64::from(*c)),
+        LibraryValue::Text(s) => (text_len_over(s, 16), 16i64),
+        LibraryValue::TextCap(s, c) => (text_len_over(s, i64::from(*c)), i64::from(*c)),
         _ => return,
     };
     if len > cap {
@@ -990,14 +990,14 @@ fn grow_capacity(h: &Rc<RefCell<LibraryValue>>) {
     }
 }
 
-/// The UTF-16 length of `s` (`Value::text_len`), or its byte length when that is at most `cap`: a text has no more UTF-16
-/// units than bytes, so it does not outgrow `cap` then, and the count (a walk of the whole text at every append) is not
-/// needed.
-fn text_len_over(s: &str, cap: i64) -> i64 {
-    if s.len() as i64 <= cap {
-        return s.len() as i64;
+/// The UTF-16 length of `t`, or its byte length when that is at most `cap`: a text has no more UTF-16 units than bytes,
+/// so it does not outgrow `cap` then.
+fn text_len_over(t: &crate::text::Txt, cap: i64) -> i64 {
+    let bytes = t.audited_str().len() as i64;
+    if bytes <= cap {
+        return bytes;
     }
-    Value::text_len(s) as i64
+    t.utf16_len() as i64
 }
 
 /// A Text argument of a TextBuilder method. A call stack text (it holds `CALL_STACK_MARK`) is carried into the builder
@@ -1020,38 +1020,26 @@ fn tb_text(a: &[Value], i: usize) -> Result<crate::text::Txt, Signal> {
 }
 
 fn tb_append(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let (h, t) = (string_of(r)?, tb_text(a, 0)?);
-    // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
-    with_string(&h, |s| {
-        crate::text::half_kept(&[s, &t]);
-        s.push_txt(&t)
-    });
-    grow_capacity(&h);
+    let h = string_of(r)?;
+    match a.first() {
+        // `tb_text` gives a copy of just this text.
+        Some(Value::Text(t) | Value::Code(t)) if !t.has_marker() => tb_push(&h, t, ""),
+        _ => tb_push(&h, &tb_text(a, 0)?, ""),
+    }
     Ok(Value::Boolean(true))
 }
 
-/// `Append` of a Variant (lowering picks this for an argument that is a Variant variable or parameter): a Variant holding an Integer, BigInteger, Decimal, Boolean, Date, Time or DateTime raises the
-/// Variant-to-Text conversion error and appends nothing; a Text or Code appends. Pinned for Date (also blank), DateTime (also blank),
-/// Time, Decimal, Boolean and Integer, and for the fields of every such type through `RecordRef.FieldIndex(i).Value()`
-/// (corpus:"LT TBV Tests"/Variant_Dates, Variant_Decimals, Variant_OtherTypes, RecordRef_FieldIndexValue;
-/// corpus:"LT NumTxt Format"/TextBuilderAppend_VariantNumber_Result, TextBuilderAppend_VariantNumber_Result). Other kinds keep the plain
-/// `Append`. A `FieldRef.Value()` written directly as the argument stays on `tb_append`, which refuses a number (only the form through
-/// a Variant parameter is pinned).
-pub fn tb_append_variant(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    if let Some(
-        Value::Integer(_)
-        | Value::BigInteger(_)
-        | Value::Decimal(_)
-        | Value::Boolean(_)
-        | Value::Date(..)
-        | Value::Time(_)
-        | Value::DateTime(_),
-    ) = a.first()
-    {
-        // Any value of the Variant-to-Text conversion that raises gives the pinned error text.
-        crate::ops::convert(Value::Integer(0), &crate::value::RtType::Text(None))?;
-    }
-    tb_append(c, r, a)
+/// Puts `t` and then `end` at the end of the text.
+fn tb_push(h: &Rc<RefCell<LibraryValue>>, t: &crate::text::Txt, end: &str) {
+    with_string(h, |s| {
+        // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
+        crate::text::half_kept(&[s, t]);
+        s.push_txt(t);
+        if !end.is_empty() {
+            s.push_str(end);
+        }
+    });
+    grow_capacity(h);
 }
 
 /// `Append(FieldRef.Value())` written directly as the argument appends the value as `Format` shows it, for the field types the
@@ -1100,13 +1088,7 @@ fn tb_append_line(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         tb_text(a, 0)?
     };
-    with_string(&h, |s| {
-        // A lone half is appended as it is (LtSurrogateHalves.al Ops_tb_1).
-        crate::text::half_kept(&[s, &t]);
-        s.push_txt(&t);
-        s.push_str("\r\n");
-    });
-    grow_capacity(&h);
+    tb_push(&h, &t, "\r\n");
     Ok(Value::Boolean(true))
 }
 
@@ -1142,7 +1124,7 @@ fn tb_to_text(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResul
     let u = s.units();
     let (start, count) = (int(a, 0)?, int(a, 1)?);
     // A start of 0 reads from the first character: `ToText(0, 10)` of ten characters is all of them, `ToText(0, 0)` of an empty
-    // builder is empty (text/textbuilder-bigtext/TxCTextBuilderEdit.al:312-330, 365-380).
+    // builder is empty (corpus:"LT TxC TB ToText"/ToText_Overloads, corpus:"LT TxC TB ToText"/ToText_EmptyBuilder).
     let start = if start == 0 && (0..=u.len() as i64).contains(&count) {
         1
     } else {
@@ -1180,13 +1162,11 @@ fn tb_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     let h = string_of(r)?;
     // The lossy text has the length of the exact one: a lone half and its U+FFFD are one unit each.
-    Ok(Value::Integer(
-        with_string(&h, |s| Value::text_len(s.audited_str())) as i32
-    ))
+    Ok(Value::Integer(with_string(&h, |s| s.utf16_len()) as i32))
 }
 
 /// `Length(N)` cuts the text to N characters or extends it with NUL characters, and the capacity grows to hold it
-/// (corpus:"LT TxC TB Clear Len"/Length_Getter_Setter Length_Getter_Setter; corpus:"LT TxC TB MaxCap"/Length_Larger_Than_Capacity
+/// (corpus:"LT TxC TB Clear Len"/Length_Getter_Setter; corpus:"LT TxC TB MaxCap"/Length_Larger_Than_Capacity
 /// Length_Larger_Than_Capacity); above the largest capacity it overflows (corpus:"LT TxC TB Clear Len"/Length_Errors). A negative length,
 /// and the answer of the setter, are not pinned.
 fn tb_set_length(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -1277,7 +1257,7 @@ fn tb_capacity(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
         return Ok(Value::Integer(capacity_of(&h)));
     }
     let n = int(a, 0)?;
-    let len = with_string(&h, |s| Value::text_len(s)) as i64;
+    let len = with_string(&h, |s| s.utf16_len()) as i64;
     if n < len || n > i64::from(i32::MAX) {
         return unsupported("TextBuilder.Capacity set below the length or above the maximum (not pinned)");
     }
@@ -1430,17 +1410,17 @@ fn bt_read(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // A whole read of rendered report content gives its mark (ADR-040 amendment 2026-11-12, A2; `rendered_text`).
     let text = match crate::rendered_text::read_in(a.first(), false, "BigText.Read") {
         Some(read) => read?,
-        None => crate::stream::read_all_text(&mut a[0])?,
+        None => crate::stream_bigtext::read_all_text(&mut a[0])?,
     };
     with_string(&h, |s| *s = text.into());
     Ok(Value::Boolean(true))
 }
 
-/// `Write(OutStream)`: appends the text in the stream's encoding (see `stream::write_bigtext`).
+/// `Write(OutStream)`: appends the text in the stream's encoding (see `stream_bigtext::write_bigtext`).
 fn bt_write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let text = with_string(&h, |s| s.clone());
-    crate::stream::write_bigtext(&mut a[0], &text)?;
+    crate::stream_bigtext::write_bigtext(&mut a[0], &text)?;
     Ok(Value::Null)
 }
 

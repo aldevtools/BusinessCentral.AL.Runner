@@ -19,13 +19,13 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 
 /// "API Webhook Subscription".
-const API_WEBHOOK_SUBSCRIPTION: u32 = 2_000_000_095;
+pub(crate) const API_WEBHOOK_SUBSCRIPTION: u32 = 2_000_000_095;
 /// Base Application's "API Webhook Notification Mgt.", whose `GetDatabaseTableTriggerSetup` reads it.
 const API_WEBHOOK_NOTIFICATION_MGT: u32 = 6153;
 
 impl Session {
     /// Whether the denied `access` by the record method `method` on `rec` is the measured read above. Every fact is
-    /// required by equality: the setup of a table is being asked (`EventState::db_setup_table`), the method is `IsEmpty`,
+    /// required by equality: the setup of a table is being asked (`EventState::db_setup_ask`), the method is `IsEmpty`,
     /// the access a read of "API Webhook Subscription", the running code is codeunit 6153 of Base Application, and the table holds no row in
     /// the record's company.
     pub(crate) fn trigger_setup_read_unchecked(
@@ -41,7 +41,7 @@ impl Session {
                 && heads[o].id == Some(API_WEBHOOK_NOTIFICATION_MGT)
                 && self.of_base_application(program.objects[o].app)
         });
-        let measured = self.events.db_setup_table.is_some()
+        let measured = self.events.db_setup_ask.is_some()
             && method == RecordOp::IsEmpty
             && access.op == Op::Read
             && access.kind == 0

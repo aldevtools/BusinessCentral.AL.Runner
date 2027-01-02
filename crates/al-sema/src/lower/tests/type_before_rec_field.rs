@@ -492,7 +492,7 @@ fn a_bare_system_function_named_like_a_field_outside_the_measured_shapes_keeps_m
 
 #[test]
 fn a_declared_global_rec_is_its_own_variable_in_a_procedure_of_a_codeunit_without_subtype() {
-    // TableNoBareSystemFunction.al:459-482: a procedure reads the declared `Rec`, OnRun the record given to Codeunit.Run.
+    // corpus:"TNBSF Tests"/GlobalRecVariable_BareNames_Source: a procedure reads the declared `Rec`, OnRun the record given to Codeunit.Run.
     let src = "codeunit 50111 \"Probe Handler\"\n{\n    TableNo = \"Probe Context\";\n    trigger OnRun() begin Rec.\"Entry No.\" := 1; end;\n    var\n        Rec: Record \"Probe Context\";\n    procedure P() begin Rec.\"Entry No.\" := 2; end;\n}";
     let (_, l) = lower_files(&[("t.al", SYSTEM_NAMES_TABLE), ("c.al", src)], false);
     assert!(refusals(&l).is_empty(), "{:?}", refusals(&l));

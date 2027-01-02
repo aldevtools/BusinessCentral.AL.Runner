@@ -28,7 +28,7 @@ codeunit 69871 "LO C"
     procedure EmptyLiteral(): Text begin asserterror Error(''); exit(GetLastErrorText(true)); end;
     procedure FromLabel(): Text begin asserterror Error(Lbl); exit(GetLastErrorText(true)); end;
     procedure FromLabelArgs(): Text begin asserterror Error(ArgLbl, 'x'); exit(GetLastErrorText(true)); end;
-    procedure FromGlobalText(): Text begin GlobalText := 'g'; asserterror Error(GlobalText); exit(GetLastErrorText(true)); end;
+    procedure FromGlobalTextCodeOperand(): Text var Op: Code[10]; begin GlobalText := 'g %1'; Op := 'a'; asserterror Error(GlobalText, Op); exit(GetLastErrorText(true)); end;
     procedure FromLocalText(): Text var T: Text; begin T := 'v %1'; asserterror Error(T, 1); exit(GetLastErrorText(true)); end;
     procedure FromConcat(): Text var T: Text; begin T := 'v'; asserterror Error(T + ' w'); exit(GetLastErrorText(true)); end;
     procedure FromStrSubstNo(): Text begin asserterror Error(StrSubstNo(ArgLbl, 'y')); exit(GetLastErrorText(true)); end;
@@ -285,22 +285,34 @@ fn the_text_forms_of_error_and_fielderror_answer_the_pinned_texts() {
 
 #[test]
 fn an_error_text_of_an_unpinned_form_is_refused() {
-    // FieldError(Field, ErrorInfo) is pinned only on a Text field that holds a value, with a message that is not collectible
-    // or with no message (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag): an Option field, a collectible
-    // ErrorInfo with a message and a blank Text field keep the refusal.
-    for routine in [
-        "FromGlobalText",
-        "FieldErrGlobalText",
-        "FieldErrInfoOption",
-        "FieldErrInfoCollectible",
-        "FieldErrInfoBlankText",
-        "FieldErrInfoLabel",
-        "FieldErrInfoTextVar",
-        "FieldErrInfoMessageSet",
-        "FieldErrInfoEmptyMessageSet",
-    ] {
+    // Error(<global Text variable>, <Code operand>) is unmeasured (error-global-text-forms measures Integer, Decimal, Boolean, Date and Text operands).
+    // A FieldError with a global Text variable is unmeasured too.
+    for routine in ["FromGlobalTextCodeOperand", "FieldErrGlobalText"] {
         match run_in(SRC, "LO C", routine) {
             Err(Signal::Unsupported(m)) => assert!(m.contains("does not pin"), "{routine}: {m}"),
+            other => panic!("{routine}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_fielderror_errorinfo_answers_the_measured_fields_and_creations() {
+    // corpus-pr2462:"LT EXI FieldError Info" FieldTypes, CreateLiteral, BlankRow, CreateLabel, CreateVariable, MessageProperty,
+    // EmptyMessage, through assumption `last-error-flag-runtime-errors`.
+    for (routine, want) in [
+        ("FieldErrInfoOption", "FieldError on field LO Row.Kind"),
+        ("FieldErrInfoCollectible", "FieldError on field LO Row.Name"),
+        ("FieldErrInfoBlankText", "FieldError on field LO Row.Name"),
+        ("FieldErrInfoLabel", "FieldError on field LO Row.Name"),
+        ("FieldErrInfoTextVar", "FieldError on field LO Row.Name"),
+        ("FieldErrInfoMessageSet", "FieldError on field LO Row.Name"),
+        (
+            "FieldErrInfoEmptyMessageSet",
+            "FieldError for incorrect value of LO Row.Name",
+        ),
+    ] {
+        match run_in(SRC, "LO C", routine) {
+            Ok(v) => assert_eq!(text(Ok(v)), want, "{routine}"),
             other => panic!("{routine}: {other:?}"),
         }
     }
@@ -326,8 +338,10 @@ fn info_after(create: &str, after: &str) -> Result<al_builtins::value::Value, Si
 }
 
 #[test]
-fn a_fielderror_errorinfo_answers_only_when_nothing_was_set_after_create() {
+fn a_fielderror_errorinfo_answers_only_after_a_measured_write() {
     // The pin sets nothing after Create (corpus:"LT SN LET More Forms"/TryFieldErrorInfo, corpus:"LT SN LET More Forms"/FieldErrorInfoAndBlankDateTime_ExcludeFlag).
+    // Writes of Message, Title, DetailedMessage, DataClassification and ErrorType go through assumption
+    // `last-error-flag-runtime-errors` (corpus-pr2462:"LT EXI FieldError Info" SetAfterCreate, MessageProperty).
     let pinned = [
         (
             "ErrorInfo.Create('not allowed')",
@@ -340,14 +354,18 @@ fn a_fielderror_errorinfo_answers_only_when_nothing_was_set_after_create() {
     ];
     for (create, want) in pinned {
         // A read changes nothing.
-        for after in ["", "T := Info.Title; T := Info.Message; T := Format(Info.FieldNo);"] {
-            assert_eq!(text(info_after(create, after)), want, "{create} {after}");
-        }
         for after in [
+            "",
+            "T := Info.Title; T := Info.Message; T := Format(Info.FieldNo);",
             "Info.DataClassification := DataClassification::SystemMetadata;",
             "Info.ErrorType := ErrorType::Internal;",
             "Info.DetailedMessage := 'd';",
             "Info.Title := 't';",
+            "Info.Message := Info.Message;",
+        ] {
+            assert_eq!(text(info_after(create, after)), want, "{create} {after}");
+        }
+        for after in [
             "Info.Verbosity := Verbosity::Warning;",
             "Info.FieldNo := 2;",
             "Info.RecordId := R.RecordId;",
@@ -360,7 +378,6 @@ fn a_fielderror_errorinfo_answers_only_when_nothing_was_set_after_create() {
             "Info.TableId := 1;",
             "Info.SystemId := CreateGuid();",
             "Info.Collectible := Info.Collectible;",
-            "Info.Message := Info.Message;",
         ] {
             match info_after(create, after) {
                 Err(Signal::Unsupported(m)) => assert!(m.contains("does not pin"), "{create} {after}: {m}"),

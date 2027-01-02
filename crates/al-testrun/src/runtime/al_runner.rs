@@ -105,6 +105,8 @@ impl Steps {
                 }
                 served.iter().copied().for_each(al_builtins::assumptions::assume);
                 let permissions = test_permissions(obj, routine);
+                // As `RunnerReset::before` does for the built-in steps: the method's own TestPermissions, which `test_method_permissions_disabled` reads.
+                session.test_method_permissions = Some((session.test_object_by_content(), permissions.clone()));
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)
             }
         }
@@ -186,7 +188,7 @@ impl Steps {
             Steps::Al { runner, instance, .. } => {
                 session.clear_stop();
                 if let Some(e) = failure {
-                    session.last_error = e.read_after_test_run();
+                    session.replace_last_error(e.read_after_test_run());
                 }
                 let permissions = test_permissions(obj, routine);
                 after_test_run(
@@ -315,7 +317,7 @@ impl Steps {
         // The OnRun error stays the last error: `Ok := Codeunit.Run(...)` in the runner finds it
         // (RpReader.Codeunit.al:119-125 P5).
         if let Some(e) = error {
-            session.last_error = e.read_after_test_run();
+            session.replace_last_error(e.read_after_test_run());
         }
         let permissions = codeunit_permissions(obj);
         let on_run_wrote = session.row_versions_handed_out() != rows_from.get();
@@ -424,7 +426,7 @@ fn trigger_failed(session: &Session, runner: usize, which: &str, e: Signal) -> S
     let name = runner_name(session, runner);
     match e {
         Signal::Unsupported(r) => format!("the test runner codeunit {name}'s {which} trigger was refused: {r}"),
-        Signal::Error(e) => format!(
+        Signal::Error(e) | Signal::Uncatchable(e) => format!(
             "the test runner codeunit {name}'s {which} trigger failed (what the platform does then is not probed): {}",
             e.message
         ),
@@ -580,7 +582,7 @@ pub(crate) fn drive<R>(
             "the test runner codeunit {name} did not run this test codeunit"
         )),
         (Err(Signal::Unsupported(r)), _) => Err(format!("the test runner codeunit {name} was refused: {r}")),
-        (Err(Signal::Error(e)), _) => Err(format!(
+        (Err(Signal::Error(e) | Signal::Uncatchable(e)), _) => Err(format!(
             "the test runner codeunit {name} failed (what BC reports then is not pinned): {}",
             e.message
         )),

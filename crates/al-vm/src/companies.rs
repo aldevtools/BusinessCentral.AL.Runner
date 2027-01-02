@@ -19,6 +19,23 @@ use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
 use al_ir::BASE_APPLICATION_APP_ID;
+use std::rc::Rc;
+
+/// The Company row `Database.CopyCompany` inserts, while it does (`Session::copy_company`): the insert gives the row its Id and
+/// copies the rows of the source company between the Before and the After event (`Session::company_insert_after_before_event`).
+pub(crate) struct CopyCompanyInsert {
+    pub(crate) rec: Rec,
+    source: String,
+    destination: String,
+    name_at: usize,
+    id_at: usize,
+    /// [`al_data::memory::MemStore::company_stamp`] of the source when the copy started: a Before subscriber that wrote into the
+    /// source (ChangeCompany, committed or not) changes it (not measured: refused where the rows are copied).
+    source_stamp: u64,
+    /// Whether the rows are copied (the Before insert event is over). A Company insert or a `Database.CopyCompany` of a
+    /// subscriber of the After event is main's answer; one of a Before subscriber is refused (main refused every Before subscriber).
+    copied: bool,
+}
 
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
@@ -29,22 +46,28 @@ const CORPUS_OTHER_COMPANY: &str = "My Company";
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
 
-/// The Base Application tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]): Company
-/// Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection Setup, CRM Connection
-/// Setup.
-const EMPTY_IN_CORPUS_OTHER_COMPANY: [u32; 6] = [79, 98, 242, 311, 5330, 7200];
+/// The id of the app System Application, which holds the table User Login.
+const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
+
+/// The (app id, table id) of the tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]):
+/// of Base Application Company Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection
+/// Setup and CRM Connection Setup, and of System Application User Login (9008): install-upgrade/UlInstallUserLoginTests.al
+/// (`CompanyOpen_ChangeCompany_UserLoginRows`, `InstallPerCompany_ChangeCompany_UserLoginRows`, `InstallPerDatabase_UserLoginRows`,
+/// `TestSession_Control_UserLoginRows`: IsEmpty Yes, Count 0, FindFirst and Get find no row in "My Company", on BC 27.5, 28.5 and 29.0).
+const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
+    (BASE_APPLICATION_APP_ID, 79),
+    (BASE_APPLICATION_APP_ID, 98),
+    (BASE_APPLICATION_APP_ID, 242),
+    (BASE_APPLICATION_APP_ID, 311),
+    (BASE_APPLICATION_APP_ID, 5330),
+    (BASE_APPLICATION_APP_ID, 7200),
+    (SYSTEM_APPLICATION_APP_ID, 9008),
+];
 
 impl Session {
     /// The Company table, if the program compiled it.
     pub(crate) fn company_table(&self) -> Option<std::sync::Arc<TableDef>> {
-        let oi = self
-            .engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.id == Some(COMPANY_TABLE) && o.table.is_some())?;
-        self.engine.tables[oi].clone()
+        self.engine.tables[self.engine.program.objects.table(COMPANY_TABLE)?].clone()
     }
 
     /// CompanyProperty.DisplayName: non-empty (corpus:"Test BC Platform Contracts"/CompanyProperty_DisplayName_NonEmpty).
@@ -76,7 +99,12 @@ impl Session {
 
     /// Whether `t` is the Company table.
     pub(crate) fn is_company_table(&self, t: &TableDef) -> bool {
-        self.engine.program.objects[t.object as usize].id == Some(COMPANY_TABLE)
+        self.is_company_object(t.object)
+    }
+
+    /// Whether the table of object index `object` is the Company table.
+    pub(crate) fn is_company_object(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].id == Some(COMPANY_TABLE)
     }
 
     /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the
@@ -138,6 +166,13 @@ impl Session {
             .filter(|stored| stored == name))
     }
 
+    /// Whether the company `name` exists: `find_company`, or the corpus database's second company `My Company`, which
+    /// the Company table lacks unless `--companies` declares it (corpus PR 2323, the case "GU7586 Service Clients":
+    /// `GetUrl(ClientType::Api, 'My Company')` names an existing company, `'MY COMPANY'` does not).
+    pub(crate) fn company_exists(&self, name: &str) -> Result<bool, Signal> {
+        Ok(name == CORPUS_OTHER_COMPANY || self.find_company(name)?.is_some())
+    }
+
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and
     /// for `RecordRef.Open` (record/TestChangeCompanyFiltersCopyDeleteContracts.al:225-227, 253-256).
     pub(crate) fn company_missing(name: &str) -> Signal {
@@ -149,12 +184,17 @@ impl Session {
     /// baseline made for the session company, since a company BC creates holds such rows too.
     pub(crate) fn cx_for(&self, rec: &Rec, t: &TableDef) -> Result<AccessContext, Signal> {
         let r = rec.borrow();
-        let company = r.company.as_deref().unwrap_or(&self.cx.company);
+        self.cx_in(r.company.as_deref(), r.temporary, t)
+    }
+
+    /// [`Self::cx_for`] of a record whose own company is `switched` (none: the session's).
+    pub(crate) fn cx_in(&self, switched: Option<&str>, temporary: bool, t: &TableDef) -> Result<AccessContext, Signal> {
+        let company = switched.unwrap_or(&self.cx.company);
         let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only
         // the per-company tables of the apps under test are answered, unless the backup was explicitly selected to supply
         // that company's rows.
-        if !self.companies.is_empty() && t.per_company && !r.temporary {
+        if !self.companies.is_empty() && t.per_company && !temporary {
             if let Some(why) = self.company_unknown.get(&(company.to_string(), t.object)) {
                 return unsupported(format!("{} in company {company}: {why}", t.name));
             }
@@ -194,7 +234,7 @@ impl Session {
                     t.name
                 ));
             }
-            if r.company.is_some()
+            if switched.is_some()
                 && self.companies.iter().any(|c| c == company)
                 && !self.engine.unseeded.contains_key(&(t.object as usize))
             {
@@ -206,15 +246,15 @@ impl Session {
         }
         // A temporary record keeps its rows when it changes company (record/TestChangeCompanyFiltersCopy
         // DeleteContracts.al:133-136): its rows do not belong to a company.
-        let Some(company) = r.company.as_ref().filter(|_| !r.temporary) else {
+        let Some(company) = switched.filter(|_| !temporary) else {
             return Ok(self.cx.clone());
         };
         // A company `Database.CopyCompany` made from the session company holds its rows as they were
         // (corpus:"LT Y22 Copy Company Tests"/Y22_CopyCompany_CopiesCompanyAndRows), install rows included,
         // and the rows of the restored database (test data) too: the store serves the source's there (al-runner issue 6507).
-        let full_copy = self.full_copies.contains(company.as_str());
+        let full_copy = self.full_copies.contains(company);
         if t.per_company
-            && !r.temporary
+            && !temporary
             && (self.engine.unseeded.contains_key(&(t.object as usize))
                 || ((self.baseline_rows.contains(&t.object) || self.backs_rows(t.object))
                     && !full_copy
@@ -226,7 +266,7 @@ impl Session {
             ));
         }
         Ok(AccessContext {
-            company: company.clone().into(),
+            company: company.into(),
             user: self.cx.user.clone(),
         })
     }
@@ -260,8 +300,11 @@ impl Session {
             }
             None => {
                 company == CORPUS_OTHER_COMPANY
-                    && app_id.is_some_and(|a| a.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
-                    && obj.id.is_some_and(|id| EMPTY_IN_CORPUS_OTHER_COMPANY.contains(&id))
+                    && app_id.zip(obj.id).is_some_and(|(a, id)| {
+                        EMPTY_IN_CORPUS_OTHER_COMPANY
+                            .iter()
+                            .any(|(app, table)| a.eq_ignore_ascii_case(app) && *table == id)
+                    })
             }
         }
     }
@@ -338,6 +381,11 @@ impl Session {
     /// of a copy: session-system/company/Y22CopyCompany.al (corpus pin 92031e20, BC 27-29). Every other shape is
     /// refused.
     pub(crate) fn copy_company(&mut self, args: &[Value]) -> Result<Value, Signal> {
+        if self.copy_company.as_ref().is_some_and(|c| !c.copied) {
+            return unsupported(
+                "Database.CopyCompany inside a subscriber of a Database.CopyCompany (no stable result: LtCsModeTests.al header)",
+            );
+        }
         let (Some(source), Some(destination)) = (
             args.first().and_then(al_builtins::native::text_of),
             args.get(1).and_then(al_builtins::native::text_of),
@@ -454,12 +502,7 @@ impl Session {
                 "Database.CopyCompany after a write to the Company table in the open transaction (not pinned)",
             );
         }
-        // The Company's OnBeforeInsertEvent and its database trigger were not observed (Y22CopyCompany.al binds neither).
-        if self.has_listeners(t.object as usize, "onbeforeinsertevent", None)? {
-            return unsupported(
-                "Database.CopyCompany with a subscriber to the Company's OnBeforeInsertEvent (not pinned)",
-            );
-        }
+        // The Company's database trigger was not observed (LtCs*.al bind only the table events).
         if self.global_enabled(&t, crate::globaltriggers::GlobalOp::Insert)? {
             return unsupported(
                 "Database.CopyCompany with the database insert trigger on for the Company table (not pinned)",
@@ -489,10 +532,6 @@ impl Session {
                 ));
             }
         }
-        self.store.copy_company(source, destination);
-        if source == &*self.cx.company || self.full_copies.contains(source) {
-            self.full_copies.insert(destination.to_string());
-        }
         let Value::Record(company) = self.default_value(&al_builtins::value::RtType::Record(t.object, false)) else {
             unreachable!("a record type makes a record")
         };
@@ -503,19 +542,93 @@ impl Session {
                     Signal::Unsupported("Database.CopyCompany: a destination name that is no Company key".into())
                 })?;
             c.fields[evaluation_at] = source_row[evaluation_at].clone();
-            c.fields[id_at] = Value::Guid(self.fresh_guid());
         }
-        self.run_trigger_unknown = Some(
-            "the RunTrigger of the Company insert that Database.CopyCompany makes is not pinned (Y22CopyCompany.al does not log it)",
-        );
+        let outer = self.copy_company.replace(CopyCompanyInsert {
+            rec: company.clone(),
+            source: source.to_string(),
+            destination: destination.to_string(),
+            name_at,
+            id_at,
+            source_stamp: self.store.company_stamp(source),
+            copied: false,
+        });
         let inserted = self.record_op(
             al_builtins::record_op::RecordOp::Insert,
             &company,
             &mut [Value::Boolean(false)],
         );
-        self.run_trigger_unknown = None;
+        self.copy_company = outer;
         inserted?;
         Ok(Value::Null)
+    }
+
+    /// Whether `rec` is the Company row the running `Database.CopyCompany` inserts.
+    pub(crate) fn is_copy_company_row(&self, rec: &Rec) -> bool {
+        self.copy_company.as_ref().is_some_and(|c| Rc::ptr_eq(&c.rec, rec))
+    }
+
+    /// After the Before insert event of a Company row: a plain `Insert()` gives Rec its Id. For the Company row
+    /// `Database.CopyCompany` inserts, between the Before and the After insert event, the new company gets its
+    /// Id and the rows of the source, under the Name the Before subscribers left in Rec (LtCsModeTests.al `Before_SetsName_After_Reads`:
+    /// the rows are in the company of the changed name). Rec.Id is empty in the Before event and set in the After event, the
+    /// new company does not exist before it (LtCsCombinedTests.al header, LtCsModeTests.al `Before_ReadsRows`). A Name changed to
+    /// another that is free is the measured one; any other name the subscribers set is not pinned. A Company insert by a
+    /// subscriber of the copy is not pinned (LtCsModeTests.al header: no stable result).
+    pub(crate) fn company_insert_after_before_event(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        run_trigger: bool,
+    ) -> Result<(), Signal> {
+        if !self.is_company_table(t) {
+            return Ok(());
+        }
+        if self.copy_company.as_ref().is_none_or(|c| c.copied) {
+            // A plain Company insert: Rec.Id is empty in the Before event and set in the After event, as for the copy
+            // (LtCsCombinedTests.al header and `setup log 5`, BC 27-29). Only the insert with RunTrigger false is measured
+            // (`setup log 3`, rt=No); an `Insert(true)` keeps main's result, and a preset Id stays.
+            let id_at = t.fields.iter().position(|f| f.id == 8000);
+            if let Some(i) = id_at
+                && !run_trigger
+                && !rec.borrow().temporary
+                && matches!(rec.borrow().fields[i], Value::Guid(g) if g == [0; 16])
+            {
+                rec.borrow_mut().fields[i] = Value::Guid(self.fresh_guid());
+            }
+            return Ok(());
+        }
+        if !self.is_copy_company_row(rec) {
+            return unsupported(
+                "a Company insert by a subscriber of Database.CopyCompany (no stable result: LtCsModeTests.al header)",
+            );
+        }
+        let Some(c) = self.copy_company.as_ref() else {
+            return Ok(());
+        };
+        let (source, destination, name_at, id_at) = (c.source.clone(), c.destination.clone(), c.name_at, c.id_at);
+        if self.store.company_stamp(&source) != c.source_stamp {
+            return unsupported(
+                "Database.CopyCompany of a source company that a subscriber of the Company insert wrote into before the copy (not pinned: the cells copy an untouched source)",
+            );
+        }
+        let name = al_builtins::native::text_of(&rec.borrow().fields[name_at]).map(|n| n.to_string());
+        let Some(name) = name else {
+            return unsupported("Database.CopyCompany: a Name a subscriber left that is no text");
+        };
+        if name != destination && !(self.company_spelled(&name)? == Some(false) && !name.trim().is_empty()) {
+            return unsupported(
+                "Database.CopyCompany with a subscriber that sets the Company Name to a taken, empty or other-case name (not pinned: only a free name, LtCsModeTests.al Before_SetsName_After_Reads)",
+            );
+        }
+        rec.borrow_mut().fields[id_at] = Value::Guid(self.fresh_guid());
+        self.store.copy_company(&source, &name);
+        if let Some(c) = self.copy_company.as_mut() {
+            c.copied = true;
+        }
+        if source == *self.cx.company || self.full_copies.contains(&source) {
+            self.full_copies.insert(name);
+        }
+        Ok(())
     }
 
     /// Whether `name` is a company spelled exactly so (`Some(true)`), no company in any case (`Some(false)`), or a

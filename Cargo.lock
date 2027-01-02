@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "al-bcdb"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "al-bcdb-cli"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-bcdb",
  "al-bcdb-std",
@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "al-bcdb-std"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-bcdb",
  "al-host",
@@ -38,9 +38,11 @@ dependencies = [
 
 [[package]]
 name = "al-builtins"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-version",
+ "flate2",
+ "memchr",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -48,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "al-cache"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-ir",
  "al-sema",
@@ -62,14 +64,14 @@ dependencies = [
 
 [[package]]
 name = "al-data"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
 ]
 
 [[package]]
 name = "al-deps"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-ir",
  "al-sema",
@@ -79,15 +81,17 @@ dependencies = [
  "flate2",
  "quick-xml",
  "rayon",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
  "ureq",
 ]
 
 [[package]]
 name = "al-host"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "jiff",
  "md-5",
@@ -98,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "al-ir"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "postcard",
@@ -108,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "al-link"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-ir",
  "postcard",
@@ -117,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "al-rapidstart"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-host",
  "flate2",
@@ -126,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "al-sema"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "al-ir",
@@ -141,11 +145,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
 name = "al-syntax"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-version",
  "libc",
@@ -155,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "al-test-cli"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "al-data",
@@ -181,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "al-testfiles"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-deps",
  "toml",
@@ -189,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "al-testkit"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "al-ir",
@@ -201,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "al-testrun"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "al-cache",
@@ -226,11 +232,11 @@ dependencies = [
 
 [[package]]
 name = "al-version"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 
 [[package]]
 name = "al-vm"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-builtins",
  "al-data",
@@ -242,11 +248,12 @@ dependencies = [
  "flate2",
  "rust_decimal",
  "sha2",
+ "unicode-general-category",
 ]
 
 [[package]]
 name = "alrunner-cli"
-version = "3.0.0-alpha.17"
+version = "3.0.0-alpha.18"
 dependencies = [
  "al-bcdb-std",
  "al-builtins",
@@ -265,6 +272,7 @@ dependencies = [
  "flate2",
  "libc",
  "mimalloc",
+ "rayon",
  "serde_json",
  "sha2",
  "tempfile",
@@ -1225,7 +1233,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -1333,6 +1341,12 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+
+[[package]]
+name = "unicode-general-category"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
 
 [[package]]
 name = "unicode-ident"

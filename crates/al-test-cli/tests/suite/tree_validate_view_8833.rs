@@ -1,14 +1,14 @@
 //! Al-runner issue 8833: a control's OnValidate that calls CurrPage.Update on a tree page (ShowAsTree), with or without a filter
 //! on Rec (al-vm pages/validate_view_refresh.rs, assumption tree-validate-view-refresh). The reporter's repro, the cells of
 //! corpus pull request 1539 (pages/currpage/TreeValidateFilterRefresh.al) and the neighbors past them, as the neighbor app
-//! tests/neighbors/8833-tree-update-false-refresh holds them.
+//! 8833-tree-update-false-refresh of runner PR 8841 holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::TreeValidateViewRefresh;
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Neighbors.al");
+const PROBE: &str = include_str!("../fixtures/8833-tree-update-false-refresh/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8833-tree-update-false-refresh/Neighbors.al");
 
 /// The refusal of a call the cells do not make after the rule ran.
 const UNMEASURED: &str = "a call on a tree page of TreeValidateFilterRefresh.al or TreeValidateFilterShapes.al after the page read its row or the view again";
@@ -20,8 +20,8 @@ const UNMEASURED: &str = "a call on a tree page of TreeValidateFilterRefresh.al 
 fn issue_8833_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8833-tree-update-false-refresh/src/ReproTests.al")
+        include_str!("../fixtures/8833-tree-update-false-refresh/Repro.al"),
+        include_str!("../fixtures/8833-tree-update-false-refresh/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Tree Tests");
     assert!(

@@ -9,6 +9,7 @@
 
 use super::{Ident, pos};
 use crate::Session;
+use crate::platform::set;
 use al_builtins::native::Ctx;
 use al_builtins::value::{RtType, Value};
 use al_data::{Row, Store, TableDef};
@@ -246,10 +247,10 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
     rows.iter()
         .map(|&(object_type, name, object_id)| {
             let mut r = super::blank(t);
-            r[pos(t, 3)] = super::option(t, 3, object_type);
-            r[pos(t, 9)] = text(t, 9, name);
-            r[pos(t, 6)] = Value::Integer(object_id);
-            r[pos(t, 12)] = Value::Boolean(true);
+            set!(r, t, 3, super::option(t, 3, object_type));
+            set!(r, t, 9, text(t, 9, name));
+            set!(r, t, 6, Value::Integer(object_id));
+            set!(r, t, 12, Value::Boolean(true));
             r
         })
         .collect()
@@ -260,6 +261,16 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
 pub(crate) enum ServiceTable {
     WebService,
     TenantWebService,
+}
+
+/// One web service row that names an object ([`Session::service_rows`]).
+pub(crate) struct NamingRow {
+    pub(crate) name: String,
+    pub(crate) published: bool,
+    /// Every column but Object Type, Object ID, Service Name and Published is as a blank row has it.
+    pub(crate) blank_else: bool,
+    /// A fresh tenant has a row with this Service Name for the object.
+    pub(crate) seeded: bool,
 }
 
 /// The first id of the system fields (SystemId, SystemCreatedAt, ...): a fresh tenant's row and an inserted row differ there.
@@ -304,14 +315,32 @@ impl Session {
         Ok(false)
     }
 
-    /// The rows of the table `which` that name the object: the store's rows when the program has the table, else the rows of
-    /// a fresh tenant ([`ServiceRow`]).
+    /// The rows of the table `which` that name the object, as one of [`ServiceRow`]'s cases ([`Session::service_rows`]).
     pub(crate) fn service_table_row(
         &self,
         which: ServiceTable,
         object_type: i32,
         object_id: i32,
     ) -> Result<ServiceRow, al_builtins::native::Signal> {
+        let mut rows = self.service_rows(which, object_type, object_id)?;
+        Ok(match (rows.pop(), rows.is_empty()) {
+            (None, _) => ServiceRow::None,
+            (Some(r), true) if r.published && r.blank_else => ServiceRow::Plain {
+                name: r.name,
+                seeded: r.seeded,
+            },
+            _ => ServiceRow::Other,
+        })
+    }
+
+    /// Every row of the table `which` that names the object, in primary key order: the store's rows when the program has
+    /// the table, else the row of a fresh tenant above.
+    pub(crate) fn service_rows(
+        &self,
+        which: ServiceTable,
+        object_type: i32,
+        object_id: i32,
+    ) -> Result<Vec<NamingRow>, al_builtins::native::Signal> {
         let table = match which {
             ServiceTable::WebService => WEB_SERVICE,
             ServiceTable::TenantWebService => TENANT_WEB_SERVICE,
@@ -323,58 +352,65 @@ impl Session {
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id == Some(table))
             .and_then(|oi| self.engine.tables[oi].clone());
         let Some(t) = loaded else {
-            return Ok(seeded.map_or(ServiceRow::None, |name| ServiceRow::Plain {
-                name: name.to_string(),
-                seeded: true,
-            }));
+            return Ok(seeded
+                .map(|name| NamingRow {
+                    name: name.to_string(),
+                    published: true,
+                    blank_else: true,
+                    seeded: true,
+                })
+                .into_iter()
+                .collect());
         };
-        let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
-            lang: al_builtins::filter::filter_language(),
-            field: pos(&t, id),
-            expr: al_builtins::filter::FilterExpr::Eq(v),
-            group: 0,
+        let eq = |id: u32, v: Value| {
+            Ok::<_, al_builtins::native::Signal>(al_builtins::filter::FieldFilter {
+                equal_ends: None,
+                lang: al_builtins::filter::filter_language(),
+                field: pos(&t, id)?,
+                expr: al_builtins::filter::FilterExpr::Eq(v),
+                group: 0,
+            })
         };
         let filters = [
-            eq(3, super::option(&t, 3, object_type)),
-            eq(6, Value::Integer(object_id)),
+            eq(3, super::option(&t, 3, object_type))?,
+            eq(6, Value::Integer(object_id))?,
         ];
         let err = |e: al_data::StoreError| al_builtins::native::Signal::unsupported(format!("{e}"));
-        let scan = al_data::Scan {
-            key: 0,
-            filters: &filters,
-            ascending: true,
-            after: None,
-        };
-        let row = match self.store.count(&self.cx, &t, &filters).map_err(err)? {
-            0 => return Ok(ServiceRow::None),
-            1 => self.store.next(&self.cx, &t, &scan).map_err(err)?,
-            _ => return Ok(ServiceRow::Other),
-        };
-        let Some(row) = row else { return Ok(ServiceRow::None) };
-        // Object Type, Object ID, Service Name and Published = Yes set, every other column as a blank row has it: the
-        // columns of the rows of a fresh tenant (`web_service_rows`) and of a row inserted with only these set.
+        // Object Type, Object ID, Service Name and Published set, every other column as a blank row has it: the columns of
+        // the rows of a fresh tenant (`web_service_rows`) and of a row inserted with only these set.
         let blank = super::blank(&t);
-        let plain = t.fields.iter().enumerate().all(|(i, f)| match f.id {
-            3 | 6 | 9 => true,
-            12 => matches!(row[i], Value::Boolean(true)),
-            id if id >= SYSTEM_FIELDS => true,
-            _ => matches!(
-                al_builtins::ops::compare(&row[i], &blank[i]),
-                Ok(std::cmp::Ordering::Equal)
-            ),
-        });
-        let name = match &row[pos(&t, 9)] {
-            Value::Text(n) | Value::Code(n) => n.as_str().to_string(),
-            _ => return Ok(ServiceRow::Other),
-        };
-        Ok(match plain {
-            true => ServiceRow::Plain {
+        let mut out = Vec::new();
+        let mut after: Option<Vec<Value>> = None;
+        loop {
+            let scan = al_data::Scan {
+                key: 0,
+                filters: &filters,
+                ascending: true,
+                after: after.as_deref(),
+            };
+            let Some(row) = self.store.next(&self.cx, &t, &scan).map_err(err)? else {
+                return Ok(out);
+            };
+            let blank_else = t.fields.iter().enumerate().all(|(i, f)| match f.id {
+                3 | 6 | 9 | 12 => true,
+                id if id >= SYSTEM_FIELDS => true,
+                _ => matches!(
+                    al_builtins::ops::compare(&row[i], &blank[i]),
+                    Ok(std::cmp::Ordering::Equal)
+                ),
+            });
+            let (name, blank_else) = match &row[pos(&t, 9)?] {
+                Value::Text(n) | Value::Code(n) => (n.as_str().to_string(), blank_else),
+                _ => (String::new(), false),
+            };
+            out.push(NamingRow {
                 seeded: seeded == Some(name.as_str()),
+                published: matches!(row[pos(&t, 12)?], Value::Boolean(true)),
                 name,
-            },
-            false => ServiceRow::Other,
-        })
+                blank_else,
+            });
+            after = Some(al_data::position(&t, 0, &row));
+        }
     }
 
     /// The seed rows that depend on the program only (All Profile, Web Service, Tenant Web Service), without their
@@ -467,12 +503,16 @@ impl Session {
                 TENANT_REPORT_LAYOUT_SELECTION => {
                     for &(report, layout) in TENANT_REPORT_LAYOUT_SELECTIONS {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = Value::Integer(report);
-                        r[pos(t, 2)] = text(t, 2, layout);
+                        set!(r, t, 1, Value::Integer(report));
+                        set!(r, t, 2, text(t, 2, layout));
                         // The Base Application's id on every row (corpus:"LT AD Plat Rows Layout"/Rows_TenantReportLayoutSelection_01,
                         // BC 27, 28 and 29).
-                        r[pos(t, 3)] =
-                            Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid"));
+                        set!(
+                            r,
+                            t,
+                            3,
+                            Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid"))
+                        );
                         self.insert_seed(t, r);
                     }
                     wrote = true;
@@ -481,11 +521,11 @@ impl Session {
                 ODATA_EDM_TYPE => {
                     for &(key, description, edm_xml) in ODATA_EDM_TYPES {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = text(t, 1, key);
-                        r[pos(t, 2)] = text(t, 2, description);
+                        set!(r, t, 1, text(t, 1, key));
+                        set!(r, t, 2, text(t, 2, description));
                         let blob = al_builtins::stream::new_blob();
                         al_builtins::stream::write_bytes(&blob, edm_xml.as_bytes());
-                        r[pos(t, 10)] = Value::Blob(blob);
+                        set!(r, t, 10, Value::Blob(blob));
                         self.insert_seed(t, r);
                     }
                     wrote = true;
@@ -508,13 +548,13 @@ impl Session {
                     // the flag, so it is not set here (ADR-046 amendment 2).
                     for (k, name) in i.companies.iter().enumerate() {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = text(t, 1, name);
+                        set!(r, t, 1, text(t, 1, name));
                         let mut id = i.company_id;
                         if *name != i.company {
                             id[8] = (k >> 8) as u8;
                             id[9] = k as u8;
                         }
-                        r[pos(t, 8000)] = Value::Guid(id);
+                        set!(r, t, 8000, Value::Guid(id));
                         if let Some(p) = t.fields.iter().position(|f| f.id == 2_000_000_000) {
                             r[p] = Value::Guid(self.fresh_system_id());
                         }
@@ -525,15 +565,15 @@ impl Session {
                 }
                 COMPANY => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = text(t, 1, &i.company);
-                    r[pos(t, 8000)] = Value::Guid(i.company_id);
+                    set!(r, t, 1, text(t, 1, &i.company));
+                    set!(r, t, 8000, Value::Guid(i.company_id));
                     r
                 }
                 USER => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = Value::Guid(i.user_sid);
-                    r[pos(t, 2)] = text(t, 2, &i.user_id);
-                    r[pos(t, 3)] = text(t, 3, SESSION_USER_FULL_NAME);
+                    set!(r, t, 1, Value::Guid(i.user_sid));
+                    set!(r, t, 2, text(t, 2, &i.user_id));
+                    set!(r, t, 3, text(t, 3, SESSION_USER_FULL_NAME));
                     r
                 }
                 // Every User has a User Property row (onprem permissions/access-control/TestUserPropertySessionUser.al:312-330).
@@ -578,8 +618,8 @@ impl Session {
                 }
                 ACCESS_CONTROL => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = Value::Guid(i.user_sid);
-                    r[pos(t, 2)] = text(t, 2, "SUPER");
+                    set!(r, t, 1, Value::Guid(i.user_sid));
+                    set!(r, t, 2, text(t, 2, "SUPER"));
                     r
                 }
                 _ => continue,

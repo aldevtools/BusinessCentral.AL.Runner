@@ -1,12 +1,12 @@
 //! Al-runner issue 8845: the Value of a field control in a cuegroup (al-vm pages/cue_value.rs, assumption cuegroup-field-value).
 //! The reporter's repro, the cue cells of corpus pull request 1538 (testpage/GetFieldByControlId.al) and the neighbors past them,
-//! as the neighbor apps tests/neighbors/8845-cue-field-value and 8832-getfield-control-id hold them.
+//! as the neighbor apps 8845-cue-field-value of runner PR 8837 and 8832-getfield-control-id hold them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
 use al_builtins::assumptions::Assumption::{CuegroupFieldValue, TestPageGetFieldControlId};
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8832-getfield-control-id/src/Probe.al");
+const PROBE: &str = include_str!("../fixtures/8832-getfield-control-id/Probe.al");
 
 /// The reporter's test passes: the Text field in the cuegroup on a Card reads `0`, the same field in a group its text. Main read
 /// the text.
@@ -14,8 +14,8 @@ const PROBE: &str = include_str!("../../../../tests/neighbors/8832-getfield-cont
 fn issue_8845_repro_passes() {
     let src = format!(
         "{}\n{}",
-        include_str!("../../../../tests/neighbors/8845-cue-field-value/src/Repro.al"),
-        include_str!("../../../../tests/neighbors/8845-cue-field-value/src/ReproTests.al")
+        include_str!("../fixtures/8845-cue-field-value/Repro.al"),
+        include_str!("../fixtures/8845-cue-field-value/ReproTests.al")
     );
     let o = outcomes(&src, "Repro Cue Tests");
     assert!(
@@ -27,7 +27,7 @@ fn issue_8845_repro_passes() {
 /// The cue cells pass under both entries: each type by its name and through GetField on a Card (:742), a CardPart (:856), a
 /// ListPart (:923), a List (:990) and a Document (:2116), the Text field of :653, and a DateFormula and a wide Boolean on a Card
 /// (:2216), also a blank formula and false (:3209); on the CardPart read through a Card by name (:2166) under the cue entry, and
-/// by id through the TestPart (:3159) under both. On a RoleCenter (:1076), where BC finds no such field, the read refuses.
+/// by id through the TestPart (:3159) under both. On a RoleCenter (:1076) BC finds no such field: pinned, without a flag.
 #[test]
 fn cue_cells_pass() {
     let mut o = outcomes(PROBE, "LT GFI Tests");
@@ -45,9 +45,7 @@ fn cue_cells_pass() {
     let bad: Vec<_> = cue
         .iter()
         .filter(|(n, r, marks)| match n.as_str() {
-            "CueTypesRoleCenter_ValueByNameAndById" => {
-                !matches!(r, Outcome::NotRun(why) if why.starts_with("Value of a field control in a cuegroup on a RoleCenter"))
-            }
+            "CueTypesRoleCenter_ValueByNameAndById" => *r != Outcome::Pass || !marks.is_empty(),
             "CueTypesPartThroughHost_ValueByName" => *r != Outcome::Pass || *marks != [CuegroupFieldValue],
             _ => {
                 *r != Outcome::Pass
@@ -67,8 +65,8 @@ fn cue_cells_pass() {
 /// (BC shows `0` for each).
 #[test]
 fn neighbors_past_the_cells() {
-    let src = include_str!("../../../../tests/neighbors/8845-cue-field-value/src/Neighbors.al");
-    let more_src = include_str!("../../../../tests/neighbors/8845-cue-field-value/src/MoreNeighbors.al");
+    let src = include_str!("../fixtures/8845-cue-field-value/Neighbors.al");
+    let more_src = include_str!("../fixtures/8845-cue-field-value/MoreNeighbors.al");
     let mut o = outcomes(src, "LT CFN Tests");
     o.extend(outcomes(src, "LT CFN Wide Tests"));
     let more = outcomes(&format!("{src}\n{more_src}"), "LT CFN More Tests");

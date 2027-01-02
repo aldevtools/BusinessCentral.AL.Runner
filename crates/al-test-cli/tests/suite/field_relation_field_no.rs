@@ -1,6 +1,7 @@
 //! al-runner issue 8249: Field.RelationFieldNo of a TableRelation that names a table and no field is 0, not the target's first key
-//! field (corpus:"RFN Relation Field No Tests"). The shapes the probe did not measure refuse a read of RelationFieldNo
-//! while the row's other columns read as on main.
+//! field (corpus:"RFN Relation Field No Tests"). The shapes next to them that the rule covers read it through the assumption
+//! `relation-field-no-without-field` (al-runner issue 10396); a fact no cell has refuses a read of RelationFieldNo while the
+//! row's other columns read as on main.
 //!
 //! Needs `System.app` of the pinned build in the artifact cache (`al_testfiles`).
 
@@ -186,7 +187,7 @@ codeunit 50120 T
     [Test]
     procedure ConditionalRelation() begin Expect(19, '0/0'); end;
 
-    // Not measured: a read of RelationFieldNo refuses, RelationTableNo reads as on main.
+    // Outside the pinned shapes: 0 through the assumption where Expect is called, else a read of RelationFieldNo refuses.
     local procedure FieldNoOf(FieldNo: Integer): Integer
     var
         F: Record Field;
@@ -208,13 +209,13 @@ codeunit 50120 T
     [Test]
     procedure EnumTargetKey() begin if FieldNoOf(21) = 0 then; end;
     [Test]
-    procedure FilterWhere() begin if FieldNoOf(22) = 0 then; end;
+    procedure FilterWhere() begin Expect(22, '50100/0'); end;
     [Test]
-    procedure FieldWhere() begin if FieldNoOf(23) = 0 then; end;
+    procedure FieldWhere() begin Expect(23, '50100/0'); end;
     [Test]
-    procedure TextSourceField() begin if FieldNoOf(24) = 0 then; end;
+    procedure TextSourceField() begin Expect(24, '50100/0'); end;
     [Test]
-    procedure CodeOntoIntegerKey() begin if FieldNoOf(25) = 0 then; end;
+    procedure CodeOntoIntegerKey() begin Expect(25, '50101/0'); end;
     [Test]
     procedure GuidOntoOtherTable() begin if FieldNoOf(26) = 0 then; end;
     [Test]
@@ -222,11 +223,11 @@ codeunit 50120 T
     [Test]
     procedure RowVersionRelation() begin if FieldNoOf(28) = 0 then; end;
     [Test]
-    procedure FlowFieldSource() begin if FieldNoOf(29) = 0 then; end;
+    procedure FlowFieldSource() begin Expect(29, '50100/0'); end;
     [Test]
-    procedure ShorterCodeField() begin if FieldNoOf(30) = 0 then; end;
+    procedure ShorterCodeField() begin Expect(30, '50100/0'); end;
     [Test]
-    procedure LongerCodeField() begin if FieldNoOf(31) = 0 then; end;
+    procedure LongerCodeField() begin Expect(31, '50100/0'); end;
     [Test]
     procedure TemporaryTarget() begin if FieldNoOf(32) = 0 then; end;
     [Test]
@@ -234,13 +235,13 @@ codeunit 50120 T
     [Test]
     procedure DisabledField() begin if FieldNoOf(34) = 0 then; end;
     [Test]
-    procedure TestTableRelationFalse() begin if FieldNoOf(35) = 0 then; end;
+    procedure TestTableRelationFalse() begin Expect(35, '50100/0'); end;
     [Test]
     procedure RelationOntoOwnTable() begin if FieldNoOf(36) = 0 then; end;
     [Test]
     procedure GuidToUserWithWhere() begin if FieldNoOf(37) = 0 then; end;
     [Test]
-    procedure IntegerKeyWithWhere() begin if FieldNoOf(38) = 0 then; end;
+    procedure IntegerKeyWithWhere() begin Expect(38, '50101/0'); end;
     [Test]
     procedure TemporarySource()
     var
@@ -257,7 +258,7 @@ codeunit 50120 T
         F.Get(Database::"Key Source", 1);
         if F.RelationFieldNo = 0 then;
     end;
-    // A read of the row that does not read RelationFieldNo, of a field outside the measured shapes: main's answer.
+    // A read of the row that does not read RelationFieldNo, of a field outside the pinned shapes: main's answer.
     [Test]
     procedure UnmeasuredRowOtherColumn()
     var
@@ -290,7 +291,7 @@ pub(super) fn assert_clean_pass(o: &[(String, Outcome, Vec<Assumption>)], names:
 }
 
 pub(super) fn assert_assumed(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str]) {
-    assert_assumed_by(o, names, Assumption::RelationFieldNoKeyShapes);
+    assert_assumed_by(o, names, Assumption::RelationFieldNoWithoutField);
 }
 
 pub(super) fn assert_assumed_by(o: &[(String, Outcome, Vec<Assumption>)], names: &[&str], a: Assumption) {
@@ -311,38 +312,46 @@ pub(super) fn assert_refused(o: &[(String, Outcome, Vec<Assumption>)], names: &[
     }
 }
 
-/// The measured shapes read 0, clean passes; every other shape refuses a read of RelationFieldNo; named fields and conditional relations keep main's pinned answer.
+/// The pinned shapes read 0, clean passes; a read a measured family holds reads 0, flagged; any other keeps main's refusal of a
+/// read of RelationFieldNo; named fields and conditional relations keep main's pinned answer.
 #[test]
 fn issue_8249_relation_without_field_reads_field_no_zero() {
     let src = format!("{TABLES}{TESTS}");
     let o = run_alone(&[(APP_ID, AppKind::Workspace, &src)]);
+    // No measured family holds these reads within one app, and main refused them: main's answer (owner's decision on PR 10861,
+    // 2026-12-18).
     assert_refused(
+        &o,
+        &[
+            "RowVersionRelation",
+            "ObsoletePendingField",
+            "DisabledField",
+            "GuidToUserWithWhere",
+            "TemporarySource",
+            "FilterWhere",
+            "FieldWhere",
+            "TextSourceField",
+            "FlowFieldSource",
+            "ShorterCodeField",
+            "LongerCodeField",
+            "TestTableRelationFalse",
+            "IntegerKeyWithWhere",
+        ],
+    );
+    // A measured family (`field_relation/families.rs`), or main's flagged shape (FieldIsPrimaryKey, corpus PR 1688).
+    assert_assumed(
         &o,
         &[
             "OptionTargetKey",
             "EnumTargetKey",
-            "FilterWhere",
-            "FieldWhere",
-            "TextSourceField",
-            "CodeOntoIntegerKey",
             "GuidOntoOtherTable",
             "TwoConstWheres",
-            "RowVersionRelation",
-            "FlowFieldSource",
-            "ShorterCodeField",
-            "LongerCodeField",
             "TemporaryTarget",
-            "ObsoletePendingField",
-            "DisabledField",
-            "TestTableRelationFalse",
             "RelationOntoOwnTable",
-            "GuidToUserWithWhere",
-            "IntegerKeyWithWhere",
-            "TemporarySource",
+            "CodeOntoIntegerKey",
+            "FieldIsPrimaryKey",
         ],
     );
-    // A field that is its table's whole Code[20] key: corpus PR 1688, through the assumption.
-    assert_assumed(&o, &["FieldIsPrimaryKey"]);
     assert_clean_pass(
         &o,
         &[
@@ -369,9 +378,9 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
     );
 }
 
-/// A relation onto a table of another app, and a field a table extension of another app declares: not measured, refused.
+/// A relation onto a table of another app, and a field a table extension of another app declares, read 0 through the assumption.
 #[test]
-fn issue_8249_other_app_target_and_extension_are_refused() {
+fn issue_10396_other_app_target_and_extension_read_field_no_zero() {
     let test = r#"
 tableextension 50130 "Other Ext" extends "Item Like"
 {
@@ -394,7 +403,8 @@ codeunit 50120 T
         F: Record Field;
     begin
         F.Get(Database::"Item Like", 50130);
-        if F.RelationFieldNo = 0 then;
+        if F.RelationFieldNo <> 0 then
+            Error('field %1', F.RelationFieldNo);
     end;
 
     [Test]
@@ -403,7 +413,8 @@ codeunit 50120 T
         F: Record Field;
     begin
         F.Get(Database::"Own Source", 2);
-        if F.RelationFieldNo = 0 then;
+        if F.RelationFieldNo <> 0 then
+            Error('field %1', F.RelationFieldNo);
     end;
 
     [Test]
@@ -420,7 +431,7 @@ codeunit 50120 T
         (OTHER_ID, AppKind::Workspace, TABLES),
         (APP_ID, AppKind::Workspace, test),
     ]);
-    assert_refused(&o, &["OtherAppExtension", "OtherAppTarget"]);
+    assert_assumed(&o, &["OtherAppExtension", "OtherAppTarget"]);
     assert_clean_pass(&o, &["OtherAppTargetTableNo"]);
 }
 

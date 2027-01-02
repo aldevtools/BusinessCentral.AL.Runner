@@ -116,8 +116,8 @@ codeunit 69971 C
 
 /// Row 1's OnDelete writes a whole record into Rec (`Rec := Other`). The cursor reads row 2 from the table, so row 2
 /// starts without that whole-write mark, as a row of main's snapshot does, and the Validate in its OnDelete gets the
-/// copy of the row as read (the T1D layout, corpus PR 2010 at a4033236 XRecOwnValidateTests.al `T1D_DeleteAll_Range`
-/// :857), not Rec before the Validate.
+/// copy of the row as read (the T1D layout, table-objects/extensions/xrec-insert-delete/XRecOwnValidateTests.al
+/// `T1D_DeleteAll_Range` :857), not Rec before the Validate.
 #[test]
 fn a_row_the_cursor_reads_starts_without_an_earlier_rows_whole_write() {
     let seen = al_testkit::error_message(al_testkit::run_in(WHOLE_WRITE_SRC, "C", "Rows"));

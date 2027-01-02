@@ -924,6 +924,7 @@ mod tests {
             .map(|id| OracleCase {
                 id: id.clone(),
                 bc_failed: false,
+                bc_skipped: false,
             })
             .collect();
         let recorded = |k: &CaseId| match k.name.as_str() {

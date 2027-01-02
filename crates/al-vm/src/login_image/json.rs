@@ -1,9 +1,10 @@
 //! A JSON tree (al-builtins `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue are handles onto one node tree) in
 //! the arena: each node of the tree is a library node, its children by node, its parent (a `Weak`) by node when it is
 //! alive. A login that leaves a JsonObject in a SingleInstance global (corpus PR 1869, LoginA.al:139 `Json.Add('k', 1)`
-//! in the holder its login fills) is imaged. One cell reached under two kinds, or both as a child of a tree and as a
-//! value of its own (a token taken out of a tree that is held too), is deferred: the arena gives a node one kind.
-//! Entry points: `Walker::json`, `Walker::json_kind`, `Maker::json`.
+//! in the holder its login fills) is imaged. A variable is an object of its own over a node (al-builtins `json/var.rs`), so
+//! two variables on one node, or one on a member of a held tree, keep that in the image. One object reached under two
+//! kinds is deferred: the arena gives a node one kind.
+//! Entry points: `Walker::json`, `Walker::json_var`, `Walker::json_kind`, `Maker::json`.
 
 use super::NotImaged;
 use super::arena::{Frozen, Node, NodeId};
@@ -12,17 +13,42 @@ use super::thaw::Maker;
 use al_builtins::json::{Handle, JsonCell, JsonNode, Scalar};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::LibraryValue;
+use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::mem::size_of;
 use std::rc::Rc;
 
-/// A JSON cell's content: its node with the children by node, its live parent by node, and its two marks.
+/// A JSON cell's content: its node with the children by node, its live parent by node, and its marks.
 #[derive(Debug)]
 pub(crate) struct JsonFrozen {
     shape: Shape,
     parent: Option<NodeId>,
     unpinned: Option<&'static str>,
+    assumed: Option<al_builtins::assumptions::Assumption>,
     unassigned_null: bool,
+    added_scalar: bool,
+    left_behind: bool,
+}
+
+impl JsonFrozen {
+    /// A tree node of `how` (`"object"` or `"array"`: its children are `kids`) under `parent`, for an image whose own JSON
+    /// links are broken.
+    #[cfg(test)]
+    pub(super) fn plant(how: &str, kids: Vec<NodeId>, parent: Option<NodeId>) -> Self {
+        let shape = match how {
+            "object" => Shape::Object(kids.into_iter().map(|id| ("k".to_string(), id)).collect()),
+            _ => Shape::Array(kids),
+        };
+        JsonFrozen {
+            shape,
+            parent,
+            unpinned: None,
+            assumed: None,
+            unassigned_null: false,
+            added_scalar: false,
+            left_behind: false,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -31,6 +57,8 @@ enum Shape {
     Array(Vec<NodeId>),
     /// A typed AL value (`Scalar::Val`).
     Value(Frozen),
+    /// A number read as a double (`Scalar::Double`).
+    Double(Decimal),
     Null,
     Undefined,
     Raw(String),
@@ -42,7 +70,7 @@ enum Shape {
 /// How the walk reached each JSON cell, by address: as a value of a kind (`Some`), or as a child of a tree (`None`).
 pub(crate) type JsonKinds = HashMap<usize, Option<LibraryKind>>;
 
-fn is_json(kind: &LibraryKind) -> bool {
+pub(crate) fn is_json(kind: &LibraryKind) -> bool {
     matches!(
         kind,
         LibraryKind::JsonObject | LibraryKind::JsonArray | LibraryKind::JsonToken | LibraryKind::JsonValue
@@ -67,6 +95,16 @@ impl Walker<'_> {
         }
     }
 
+    /// The node a Json variable object is on.
+    pub(crate) fn json_var(&mut self, node: &Handle, path: &str) -> Result<NodeId, NotImaged> {
+        self.json_kind(None, node, path)?;
+        Ok(self.handle(
+            Holder::Library(LibraryKind::JsonToken, node.clone()),
+            1,
+            path.to_string(),
+        ))
+    }
+
     /// The content of a JSON cell; its children and its live parent are nodes.
     pub(crate) fn json(&mut self, c: &JsonCell, path: &str) -> Result<JsonFrozen, NotImaged> {
         let child = |w: &mut Self, h: &Handle, at: String| -> Result<NodeId, NotImaged> {
@@ -89,6 +127,7 @@ impl Walker<'_> {
                 Shape::Array(out)
             }
             JsonNode::Scalar(Scalar::Val(v)) => Shape::Value(self.value(v, path)?),
+            JsonNode::Scalar(Scalar::Double(d)) => Shape::Double(*d),
             JsonNode::Scalar(Scalar::Null) => Shape::Null,
             JsonNode::Scalar(Scalar::Undefined) => Shape::Undefined,
             JsonNode::Scalar(Scalar::Raw(r)) => Shape::Raw(r.clone()),
@@ -101,7 +140,10 @@ impl Walker<'_> {
             shape,
             parent,
             unpinned: c.unpinned,
+            assumed: c.assumed,
             unassigned_null: c.unassigned_null,
+            added_scalar: c.added_scalar,
+            left_behind: c.left_behind,
         })
     }
 
@@ -131,9 +173,70 @@ impl JsonFrozen {
                 Shape::Array(items) => items.len() * size_of::<NodeId>(),
                 Shape::Value(v) => super::size::all(std::slice::from_ref(v)),
                 Shape::Raw(r) => r.len(),
-                Shape::Null | Shape::Undefined | Shape::Infinite { .. } => 0,
+                Shape::Double(_) | Shape::Null | Shape::Undefined | Shape::Infinite { .. } => 0,
             }
     }
+}
+
+impl JsonFrozen {
+    /// The nodes this node holds as children.
+    fn children(&self) -> Vec<NodeId> {
+        match &self.shape {
+            Shape::Object(entries) => entries.iter().map(|&(_, id)| id).collect(),
+            Shape::Array(items) => items.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// `Some(what)` when the JSON links of `arena` are not a forest: a child link or a parent link that leads back to its own
+/// node. A walk of a live session never writes one; a broken image does, and the JSON writer recurses over the children
+/// and `Path()` over the parents without end (reviewer bot, PR 9497, round 5). The two directions are checked apart: a
+/// node may be a child of its parent and name that parent as its own parent.
+pub(super) fn cycle(arena: &super::arena::Arena) -> Option<&'static str> {
+    let json = |id: NodeId| match arena.nodes.get(id.0 as usize) {
+        Some(Node::Library(_, super::library::LibraryNode::Json(j))) => Some(j),
+        _ => None,
+    };
+    type Direction = (&'static str, fn(&JsonFrozen) -> Vec<NodeId>);
+    let directions: [Direction; 2] = [
+        ("a JSON child link leads back to its own node", JsonFrozen::children),
+        ("a JSON parent link leads back to its own node", |j| {
+            j.parent.into_iter().collect()
+        }),
+    ];
+    for (what, next) in directions {
+        // 0 = not seen, 1 = on the current path, 2 = done; an explicit stack, as the cycle must not overflow ours.
+        let mut state = vec![0u8; arena.nodes.len()];
+        for start in 0..arena.nodes.len() {
+            if json(NodeId(start as u32)).is_none() || state[start] != 0 {
+                continue;
+            }
+            state[start] = 1;
+            let mut stack = vec![(start, next(json(NodeId(start as u32)).unwrap()).into_iter())];
+            while let Some((at, kids)) = stack.last_mut() {
+                let at = *at;
+                match kids.next() {
+                    None => {
+                        state[at] = 2;
+                        stack.pop();
+                    }
+                    Some(kid) => {
+                        let Some(j) = json(kid) else { continue };
+                        match state[kid.0 as usize] {
+                            1 => return Some(what),
+                            0 => {
+                                state[kid.0 as usize] = 1;
+                                stack.push((kid.0 as usize, next(j).into_iter()));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 impl Maker<'_> {
@@ -143,11 +246,12 @@ impl Maker<'_> {
             Shape::Object(entries) => JsonNode::Object(
                 entries
                     .iter()
-                    .map(|(k, id)| (k.clone(), self.library_handle(*id)))
+                    .map(|(k, id)| (k.clone(), self.json_handle(*id)))
                     .collect(),
             ),
-            Shape::Array(items) => JsonNode::Array(items.iter().map(|id| self.library_handle(*id)).collect()),
+            Shape::Array(items) => JsonNode::Array(items.iter().map(|id| self.json_handle(*id)).collect()),
             Shape::Value(v) => JsonNode::Scalar(Scalar::Val(self.value(v))),
+            Shape::Double(d) => JsonNode::Scalar(Scalar::Double(*d)),
             Shape::Null => JsonNode::Scalar(Scalar::Null),
             Shape::Undefined => JsonNode::Scalar(Scalar::Undefined),
             Shape::Raw(r) => JsonNode::Scalar(Scalar::Raw(r.clone())),
@@ -155,9 +259,12 @@ impl Maker<'_> {
         };
         LibraryValue::Json(JsonCell {
             node,
-            parent: j.parent.map(|id| Rc::downgrade(&self.library_handle(id))),
+            parent: j.parent.map(|id| Rc::downgrade(&self.json_handle(id))),
             unpinned: j.unpinned,
+            assumed: j.assumed,
             unassigned_null: j.unassigned_null,
+            added_scalar: j.added_scalar,
+            left_behind: j.left_behind,
         })
     }
 }
@@ -193,6 +300,7 @@ codeunit 50120 JKeeper
     end;
     procedure AddViaJ2() begin J2.Add('b', true); end;
     procedure Keys(): Text begin exit(Format(J.Keys().Count())); end;
+    procedure AddViaToken(): Text var O: JsonObject; begin O := T.AsObject(); O.Add('z', 1); exit(T.Path() + Format(J)); end;
 }
 "#;
 
@@ -254,13 +362,16 @@ codeunit 50120 JKeeper
     }
 
     #[test]
-    fn a_token_held_beside_the_tree_it_is_in_is_deferred() {
+    fn a_token_held_beside_the_tree_it_is_in_thaws_on_the_node_of_the_tree() {
         let (mut s, at) = session();
         call(&mut s, at, "Fill");
         call(&mut s, at, "TakeToken");
-        match image(&mut s) {
-            Err(NotImaged::Value { what, .. }) => assert!(what.contains("(deferred)"), "{what}"),
-            other => panic!("{:?}", other.map(|_| ()).map_err(|w| w.reason())),
-        }
+        let image = image(&mut s).unwrap_or_else(|why| panic!("no image: {}", why.reason()));
+        let lines = s.state_lines();
+        let mut twin = thaw(&s, &image);
+        assert_eq!(lines, twin.state_lines());
+        let ours = call(&mut s, at, "AddViaToken");
+        assert!(ours.contains("o{") && ours.contains("z"), "{ours}");
+        assert_eq!(ours, call(&mut twin, at, "AddViaToken"));
     }
 }

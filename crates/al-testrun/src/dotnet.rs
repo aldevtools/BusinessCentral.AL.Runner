@@ -109,6 +109,8 @@ pub(crate) struct Resolved {
     pub(crate) runtime: crate::dotnet_runtime::RuntimeChoice,
     /// The folders the sidecar probes (`dotnet_runtime::probe_folders`).
     pub(crate) assembly_dirs: Vec<PathBuf>,
+    /// What the runtime was chosen for, for its flag at each call (`dotnet_runtime::Need::mark`).
+    need: crate::dotnet_runtime::Need,
 }
 
 /// What the sidecars of one host cost, so start-up is reported apart from the calls
@@ -721,7 +723,7 @@ pub(crate) fn major(v: &str) -> Option<u32> {
 }
 
 pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
-    let need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
+    let mut need = crate::dotnet_runtime::need(cfg.service_runtime.as_ref(), cfg.bc_major)?;
     let needed = need.major;
     if let Some(p) = &cfg.dotnet {
         if !p.is_file() {
@@ -731,9 +733,10 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
             ));
         }
     }
-    // An explicit path is a file, read against the runner's folder as the sidecar's path is (`find_sidecar`).
-    let explicit = cfg.dotnet.clone().map(|p| std::path::absolute(&p).unwrap_or(p));
-    let Some(dotnet) = explicit.or_else(locate_dotnet) else {
+    // A file read against the runner's folder, as the sidecar's path is (`find_sidecar`): the helper's program and its
+    // `DOTNET_ROOT` must not be relative, whether the path was given or found through `DOTNET_ROOT` or `PATH`.
+    let found = cfg.dotnet.clone().or_else(locate_dotnet);
+    let Some(dotnet) = found.map(al_deps::cache::from_start_dir) else {
         return Err(format!(
             "needs the .NET {needed} runtime; 'dotnet' not found (looked in DOTNET_ROOT, PATH, /usr/share/dotnet, /usr/lib/dotnet, ~/.dotnet)"
         ));
@@ -752,7 +755,12 @@ pub(crate) fn resolve(cfg: &SidecarConfig) -> Result<Resolved, String> {
         sidecar,
         versions,
         runtime,
-        assembly_dirs: crate::dotnet_runtime::probe_folders(&cfg.assembly_dirs, cfg.other_build_dir.as_deref(), &need),
+        assembly_dirs: crate::dotnet_runtime::probe_folders(
+            &cfg.assembly_dirs,
+            cfg.other_build_dir.as_deref(),
+            &mut need,
+        ),
+        need,
     })
 }
 
@@ -823,13 +831,10 @@ pub fn sidecar_cache_dir(flag: Option<&Path>, env: &dyn Fn(&str) -> Option<Strin
         return Some(root.join(SUB));
     }
     let var = |k: &str| env(k).filter(|v| !v.trim().is_empty());
-    if let Some(x) = var("XDG_CACHE_HOME") {
-        return Some(Path::new(&x).join("al-runtime-rs").join(SUB));
-    }
-    if let Some(h) = var("HOME") {
-        return Some(Path::new(&h).join(".cache").join("al-runtime-rs").join(SUB));
-    }
-    al_deps::cache::default_cache_root(env).map(|r| r.join(SUB))
+    let xdg = var("XDG_CACHE_HOME").map(PathBuf::from);
+    xdg.or_else(|| var("HOME").map(|h| Path::new(&h).join(".cache")))
+        .map(|base| al_deps::cache::from_start_dir(base.join("al-runtime-rs").join(SUB)))
+        .or_else(|| al_deps::cache::default_cache_root(env).map(|r| r.join(SUB)))
 }
 
 /// The error when [`sidecar_cache_dir`] finds no folder to build the helper in.
@@ -868,7 +873,7 @@ fn find_sidecar(cfg: &SidecarConfig, dotnet: &Path) -> Result<PathBuf, String> {
     if let Some(p) = cfg.sidecar.clone().or(from_env) {
         // The process starts in a working folder of its own (`current_dir` below): a relative path is read against the
         // folder the runner was started in.
-        let p = std::path::absolute(&p).unwrap_or(p);
+        let p = al_deps::cache::from_start_dir(p);
         return if p.is_file() {
             Ok(p)
         } else {
@@ -1400,6 +1405,9 @@ impl SidecarSession {
                 return Err(DotNetFailure::Refused(why));
             }
         }
+        if let Ok(r) = &self.resolved {
+            r.need.mark();
+        }
         let began = std::time::Instant::now();
         let reply = self.raw_request(req);
         let mut st = lock(&self.shared.stats);
@@ -1801,6 +1809,7 @@ mod tests {
         std::fs::write(fx.join("System.Diagnostics.DiagnosticSource.dll"), b"").unwrap();
         std::fs::write(root.join("dotnet"), b"").unwrap();
         let resolved = Resolved {
+            need: crate::dotnet_runtime::need(None, Some(28)).unwrap(),
             dotnet: root.join("dotnet"),
             sidecar: PathBuf::new(),
             versions: vec!["8.0.32".into()],
@@ -2015,6 +2024,17 @@ mod tests {
     }
 
     #[test]
+    fn a_relative_helper_cache_is_read_against_the_start_folder() {
+        // Issue 10190: the helper starts in a working folder of its own, so its path and folders must not be relative.
+        let here = std::env::current_dir().unwrap();
+        for var in ["ALRUNNER_CACHE", "XDG_CACHE_HOME", "HOME", "USERPROFILE"] {
+            let pairs = [(var, "rel")];
+            let dir = sidecar_cache_dir(None, &env(&pairs)).unwrap();
+            assert!(dir.starts_with(here.join("rel")), "{var}: {}", dir.display());
+        }
+    }
+
+    #[test]
     fn on_windows_without_home_the_helper_goes_under_the_app_cache_root() {
         // Issue 5747: Windows sets neither HOME nor XDG_CACHE_HOME; the app cache then uses USERPROFILE.
         let e = env(&[
@@ -2023,12 +2043,13 @@ mod tests {
         ]);
         assert_eq!(
             sidecar_cache_dir(None, &e),
-            Some(
+            Some(al_deps::cache::from_start_dir(
+                // Absolute on Windows; here the drive letter is a relative folder name.
                 PathBuf::from(r"C:\Users\me")
                     .join(".cache")
                     .join("al-runtime")
                     .join("dotnet-sidecar")
-            )
+            ))
         );
         assert_eq!(
             sidecar_cache_dir(None, &e).map(|d| d.parent().map(Path::to_path_buf)),

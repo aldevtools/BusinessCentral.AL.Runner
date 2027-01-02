@@ -4,19 +4,23 @@
 //! (oracle and corpus disagree, unreadable input, bad arguments).
 //!
 //! The binary: run each oracle version, report, check the not-passing lists. Exit 0 ok, 1 a list does
-//! not hold, 2 setup error. A version runs in passes (`passes`, `run_version_passes`): the main app
+//! not hold, 2 setup error. A version runs in passes (`pass::passes`, `run_version_passes`): the main app
 //! with the suites of the main environment, then one pass per set of `extra_apps` (oracle.toml) with
 //! only those suites; the reports are joined before `--json`/`--markdown` are written. The main pass
 //! keeps its compile (`PassCompile`), and the next pass grows it by its own apps (ADR-063;
 //! `AL_FRESH_PASS_COMPILE=1` turns it off). Entry points: `main`, `run`, `run_version_passes`,
 //! `run_version`, `find_explained`, `drift_summary`.
 
+mod job_order;
+
 use al_host::dotnet::DotNetHost;
 use al_test_cli::args::{self, Args, Parsed};
 use al_test_cli::dotnet::{SidecarConfig, SidecarHost};
+use al_test_cli::pass::{Pass, passes};
 use al_test_cli::{
-    awaiting_pending, awaiting_remove, cell_report, config, corpus, deps, drift, explain, insight, not_passing, oracle,
-    output, pass_loss, pin, report, runner::Runner, runtime, select, target, work,
+    awaiting_pending, awaiting_pending_removal, awaiting_remove, cell_report, config, corpus, deps, drift, explain,
+    insight, main_apps::MainApps, not_passing, oracle, output, pass_loss, pin, report, runner::Runner, runtime, select,
+    target, work,
 };
 use al_testrun::report_render::RenderHost;
 use std::collections::BTreeSet;
@@ -85,8 +89,9 @@ fn read(p: &Path) -> Result<String, String> {
     std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
+/// Every file this tool writes goes through the one atomic write (`awaiting_remove::replace_file`).
 fn write(p: &Path, s: &str) -> Result<(), String> {
-    std::fs::write(p, s).map_err(|e| format!("{}: {e}", p.display()))
+    awaiting_remove::replace_file(p, s)
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -130,6 +135,10 @@ fn run() -> Result<ExitCode, String> {
         al_test_cli::host::set_files_dir(dir.clone());
     }
     let root = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
+    // A corpus run answers what the server that measured the pinned corpus answers (measured_server.rs).
+    if let Some(identifier) = al_test_cli::measured_server::identifier(&root)? {
+        al_test_cli::host::set_measured_application_identifier(identifier);
+    }
     if args.check_citations || args.rewrite_citations.is_some() {
         return citations(&root, args.rewrite_citations.as_deref());
     }
@@ -309,16 +318,28 @@ fn awaiting_assumptions(
     if args.update_awaiting_pending && !complete {
         return Err("--update-awaiting-pending needs every configured BC version: leave out --bc-version".into());
     }
+    // A version a run leaves out may be the one real BC skipped a case on: only a run of every configured version
+    // removes an entry. Whether the run compared an entry's awaited tests decides the rest (`Lists::settle`).
+    if args.apply_removals && !complete {
+        return Err("--apply-removals needs every configured BC version: leave out --bc-version".into());
+    }
     let corpus_root = root.join(&cfg.corpus_repo);
     let pin = awaiting::Pin::at_checkout(&corpus_root)?;
     let mut list: Vec<(awaiting::Entry, Presence)> = Vec::new();
-    for e in awaiting::with_extra(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
+    for e in awaiting::entries_or_injected(std::env::var("AL_AWAITING_EXTRA").ok().as_deref())? {
         let p = awaiting::presence(&pin, &e.awaiting).map_err(|r| format!("assumption `{}`: {r}", e.id))?;
         list.push((e, p));
     }
     let pending_path =
         std::env::var_os("AL_AWAITING_PENDING_FILE").map_or_else(|| root.join(awaiting_pending::PATH), PathBuf::from);
     let pending_file = awaiting_pending::Pending::parse(&read(&pending_path)?)?;
+    let lists = Lists {
+        complete,
+        pin: &cfg.corpus_commit,
+        path: &pending_path,
+        file: &pending_file,
+        known: list.iter().map(|(e, _)| e.id.to_string()).collect(),
+    };
     if args.summary {
         let oracle = oracle_case_ids(oracle_path, versions)?;
         let mut lacking = std::collections::BTreeMap::new();
@@ -361,14 +382,7 @@ fn awaiting_assumptions(
     }
     if landed.is_empty() {
         println!("awaiting assumptions: {}, none with its corpus pin landed", list.len());
-        let failed = pending_ratchet(
-            args,
-            complete,
-            &pending_path,
-            &pending_file,
-            &cfg.corpus_commit,
-            &BTreeSet::new(),
-        )?;
+        let failed = lists.settle(args, Default::default())?;
         return Ok(ExitCode::from(u8::from(failed)));
     }
     // Run exactly the codeunits of the landed entries; the verdict, not the ratchet, decides.
@@ -397,54 +411,110 @@ fn awaiting_assumptions(
     println!();
     let run: Vec<&str> = versions.iter().map(|v| v.bc_version.as_str()).collect();
     let mut failed = false;
-    let mut pending = BTreeSet::new();
-    for (e, keys, compiles) in &landed {
+    let mut staged = awaiting_remove::Staged::read(root)?;
+    let mut found = awaiting_pending::Run::default();
+    let mut oracle = Vec::new();
+    for v in versions {
+        oracle.extend(
+            oracle_case_ids(oracle_path, &[v])?
+                .into_iter()
+                .map(|id| (v.bc_version.clone(), id)),
+        );
+    }
+    // The evidence rule: the run changes an entry's rows or files only when it ran every oracle case of the entry's
+    // awaited tests on every version (`awaiting_pending::Run`). A wrong value it found stands either way.
+    let ran_all: Vec<bool> = landed
+        .iter()
+        .map(|(_, keys, _)| awaiting::ran_every_oracle_case(keys, &cases, &oracle))
+        .collect();
+    for ((e, _, _), ran) in landed.iter().zip(&ran_all) {
+        if !ran {
+            // An oracle case of the entry did not run (a dependency fetch collects none): the run cannot settle it.
+            found.unsettled.insert(e.id.to_string());
+        }
+    }
+    // One decision for the combined command: a run that may not publish the list's new pin edits no file either.
+    let may_edit = !(lists.complete
+        && args.update_awaiting_pending
+        && awaiting_pending::refuses_new_pin(lists.file, lists.pin, &found.unsettled).is_some());
+    for ((e, keys, compiles), &ran) in landed.iter().zip(&ran_all) {
         let v = awaiting::verdict(e.id, keys, &cases, compiles);
         let m = awaiting::message(e, &v, &run.join(", "));
+        let whole = v.compared() && ran;
+        if whole {
+            found.observed.insert(e.id.to_string());
+        }
         match &v {
             awaiting::Verdict::NoOracleCase { .. } => eprintln!("{m}"),
+            // Only tests that ran are evidence: a partial run lists no id, prints no `pending-serve` line, removes nothing.
+            awaiting::Verdict::PendingServe { .. } | awaiting::Verdict::Remove { .. } if !whole => eprintln!(
+                "assumption `{}`: the run did not run every awaited test on every version, so it decides nothing for the entry (its lists and files stay)",
+                e.id
+            ),
             awaiting::Verdict::PendingServe { .. } => {
                 println!("{m}");
-                pending.insert(e.id.to_string());
+                found.pending.insert(e.id.to_string());
             }
-            awaiting::Verdict::Remove { .. } => {
-                failed |= remove(args, root, e, &m)?;
+            awaiting::Verdict::Remove { areas, unmeasured, .. } => {
+                failed |= remove(
+                    args.apply_removals && may_edit,
+                    e,
+                    &m,
+                    areas,
+                    unmeasured,
+                    &mut found.removals,
+                    &mut staged,
+                )?;
                 continue;
             }
             _ => println!("{m}"),
         }
         failed |= v.blocks();
     }
-    failed |= pending_ratchet(
-        args,
-        complete,
-        &pending_path,
-        &pending_file,
-        &cfg.corpus_commit,
-        &pending,
-    )?;
+    // The write order of the combined command (review of PR 10785, round 9): the list first (one rename, and it refuses
+    // before any file changes), then the staged files. A failure at any step leaves a state the complete retry finishes.
+    failed |= lists.settle(args, found)?;
+    for p in staged.commit(root)? {
+        println!("  applied: {}", p.display());
+    }
     Ok(ExitCode::from(u8::from(failed)))
 }
 
-/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`): with `--apply-removals` and an
-/// automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>` per file; else it prints
-/// the edits and why the tool does not apply them. Whether the check fails.
-fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -> Result<bool, String> {
-    let file = root.join(awaiting_remove::ENTRY_DIR).join(format!("{}.rs", e.id));
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    // An entry of `AL_AWAITING_EXTRA` has no file: its edits name the id.
-    let variant = awaiting_remove::variant(&text).unwrap_or(e.id);
-    // Read the texts now: an earlier removal of this run may have rewritten a file this entry shares with it.
-    let (plan, edits) = awaiting_remove::plan_now(root, e, variant)?;
-    match (plan, args.apply_removals) {
+/// ADR-081 decision 3 for landed entry `e` whose awaited tests all pass (message `m`, `areas` of its cases): with `apply`
+/// (`--apply-removals` and a run that may publish the list pin, round 7) and an automatic plan (`awaiting_remove::plan`) it removes the entry and prints `applied: <path>`
+/// per file. A removal the tool cannot apply changes no test result, so it prints the edits, why the tool does not, and
+/// a `pending-remove <area>` line per area, adds the entry to `removals` (`awaiting_pending_removal.rs`) and does not
+/// fail (owner, 2026-12-13). A removal with `unmeasured` cases (skipped by real BC on a version) is never automatic. An automatic removal without `--apply-removals` is a dry run: it names the flag and fails.
+/// Whether the check fails.
+fn remove(
+    apply: bool,
+    e: &al_test_cli::awaiting::Entry,
+    m: &str,
+    areas: &BTreeSet<String>,
+    unmeasured: &[String],
+    removals: &mut awaiting_pending_removal::Now,
+    staged: &mut awaiting_remove::Staged,
+) -> Result<bool, String> {
+    // The staged texts include what an earlier removal of this run rewrites in a file this entry shares with it.
+    let (plan, edits) = staged.plan(e);
+    // A case real BC skipped on a version gives that version no pin: the mark of a shape served there stays until a
+    // person has measured it (review of PR 10785, HIGH 2).
+    let plan = match plan {
+        awaiting_remove::Plan::Auto(_) if !unmeasured.is_empty() => awaiting_remove::Plan::Manual(vec![format!(
+            "{}: real BC skipped awaited test(s) on a version, so no pin measures them there: {}",
+            e.id,
+            unmeasured.join(", ")
+        )]),
+        plan => plan,
+    };
+    match (plan, apply) {
         (awaiting_remove::Plan::Auto(edits), true) => {
             println!(
                 "assumption `{}`: the pin landed: removed by the bump tool (ADR-081)",
                 e.id
             );
-            for p in awaiting_remove::apply(root, &edits)? {
-                println!("  applied: {}", p.display());
-            }
+            // Nothing is written here: `commit` runs after the list (`Lists::settle`).
+            staged.stage(edits);
             Ok(false)
         }
         (plan, _) => {
@@ -454,48 +524,58 @@ fn remove(args: &Args, root: &Path, e: &al_test_cli::awaiting::Entry, m: &str) -
             }
             match plan {
                 awaiting_remove::Plan::Auto(_) => {
-                    println!("  the bump tool removes it by itself: run with --apply-removals")
+                    println!("  the bump tool removes it by itself: run with --apply-removals");
+                    Ok(true)
                 }
                 awaiting_remove::Plan::Manual(why) => {
                     println!("  the bump tool cannot remove it by itself; apply the edits by hand:");
                     why.iter().for_each(|w| println!("  cannot: {w}"));
+                    print!("{}", al_test_cli::awaiting::pending_remove_lines(e, areas));
+                    removals.insert(e.id.to_string(), areas.clone());
+                    Ok(false)
                 }
             }
-            Ok(true)
         }
     }
 }
 
-/// ADR-081: `metrics/awaiting-pending.txt` against the entries serving pending now (`pending`) at corpus pin `pin`.
-/// With `--update-awaiting-pending` it rewrites the file (an id is added only at a new pin); else it prints each
-/// problem. Whether the check fails. Only when `complete` (every configured version ran): the pending set of a
-/// selection is no judge of the global file.
-fn pending_ratchet(
-    args: &Args,
+/// `metrics/awaiting-pending.txt` (ADR-081 decisions 2 and 3: the serving-pending ids, the pending-removal rows and the
+/// corpus pin they share), its path and parsed text, and the ids of every entry of the registry. Only when `complete`
+/// (every configured version ran) does a run judge the list: the sets of a selection are no judge of the global file.
+struct Lists<'a> {
     complete: bool,
-    path: &Path,
-    file: &awaiting_pending::Pending,
-    pin: &str,
-    pending: &BTreeSet<String>,
-) -> Result<bool, String> {
-    if !complete {
-        return Ok(false);
-    }
-    if args.update_awaiting_pending {
-        let new = awaiting_pending::update(file, pin, pending)?;
-        std::fs::write(path, new.render()).map_err(|e| format!("{}: {e}", path.display()))?;
+    pin: &'a str,
+    path: &'a Path,
+    file: &'a awaiting_pending::Pending,
+    known: BTreeSet<String>,
+}
+
+impl Lists<'_> {
+    /// The list against what the run found (`found.pending`, `found.removals`, and the `observed` ids, the entries whose
+    /// awaited tests it compared; an entry it did not compare keeps its id and rows, whatever the reason). With
+    /// `--update-awaiting-pending` it rewrites the file by one rename (an id or row is added only at a new pin);
+    /// else it prints each problem. Whether the check fails. The one path of every run, with or without a landed entry.
+    fn settle(&self, args: &Args, mut found: awaiting_pending::Run) -> Result<bool, String> {
+        if !self.complete {
+            return Ok(false);
+        }
+        found.known = self.known.clone();
+        if !args.update_awaiting_pending {
+            let problems = awaiting_pending::check(self.file, self.pin, &found);
+            problems.iter().for_each(|p| println!("{p}"));
+            return Ok(!problems.is_empty());
+        }
+        let new = awaiting_pending::update(self.file, self.pin, &found)?;
+        awaiting_remove::replace_file(self.path, &new.render())?;
         println!(
-            "{}: {} serving pending at corpus pin {pin}",
-            path.display(),
-            new.ids.len()
+            "{}: {} serving pending, {} pending removal(s) at corpus pin {}",
+            self.path.display(),
+            new.ids.len(),
+            new.removals.lines.len(),
+            self.pin
         );
-        return Ok(false);
+        Ok(false)
     }
-    let problems = awaiting_pending::check(file, pin, pending);
-    for p in &problems {
-        println!("{p}");
-    }
-    Ok(!problems.is_empty())
 }
 
 /// The pass-loss input of BC major `major` (ADR-081 decision 1): the old pin's report (`--pass-loss-before`) and the
@@ -653,7 +733,7 @@ fn awaiting_pending_grown(root: &Path, base: &al_test_cli::base_oracle::Base) ->
     };
     let was = Pending::parse(&was)?;
     let now = Pending::parse(&read(&root.join(PATH))?)?;
-    match awaiting_pending::update(&was, &now.pin, &now.ids) {
+    match awaiting_pending::update(&was, &now.pin, &awaiting_pending::Run::of(&now)) {
         Ok(_) => Ok(false),
         Err(e) => {
             println!("\n### {e}\n");
@@ -799,64 +879,6 @@ struct PassCompile {
     kept: Option<runtime::KeptCompile>,
 }
 
-/// One compile and run of a version. The main pass runs the main app and the suites that need no app beyond the
-/// corpus CI's main environment; each other pass runs the suites whose CI job installs the same extra apps
-/// (`SuiteEntry::extra_apps`), in an environment of their own, without the main app's tests.
-struct Pass {
-    main: bool,
-    /// (id, name) of the apps this pass loads beyond the declared dependencies.
-    extra_apps: Vec<(String, String)>,
-    /// The service-tier settings of the pass's suites (`SuiteEntry::server_settings`, as written there) and what they ask for.
-    server_settings: Vec<String>,
-    settings: config::ServerSettings,
-}
-
-impl Pass {
-    /// The pass's name in `metrics/<major>/work.json` (`work::pass_name`).
-    fn work_name(&self) -> String {
-        let extra_names: Vec<String> = self.extra_apps.iter().map(|(_, name)| name.clone()).collect();
-        work::pass_name(self.main, &extra_names, &self.server_settings)
-    }
-}
-
-/// The passes of `version`, the main one first, each with the version's table narrowed to its suites.
-fn passes(version: &config::VersionEntry) -> Vec<(config::VersionEntry, Pass)> {
-    let mut groups: Vec<(Vec<config::ExtraApp>, Vec<config::SuiteEntry>)> = vec![(Vec::new(), Vec::new())];
-    for suite in &version.suites {
-        // One pass per environment: the same extra apps, the same extra corpus folders and the same server settings.
-        let same_env = |(extra, suites): &&mut (Vec<config::ExtraApp>, Vec<config::SuiteEntry>)| {
-            *extra == suite.extra_apps
-                && suites
-                    .first()
-                    .map_or(suite.extra_dirs.is_empty() && suite.server_settings.is_empty(), |s| {
-                        s.extra_dirs == suite.extra_dirs && s.server_settings == suite.server_settings
-                    })
-        };
-        match groups.iter_mut().find(same_env) {
-            Some((_, suites)) => suites.push(suite.clone()),
-            None => groups.push((suite.extra_apps.clone(), vec![suite.clone()])),
-        }
-    }
-    groups
-        .into_iter()
-        .enumerate()
-        .map(|(i, (extra, suites))| {
-            let server_settings = suites.first().map(|s| s.server_settings.clone()).unwrap_or_default();
-            // `OracleFile::parse` checked every suite's settings.
-            let settings = suites.first().and_then(|s| s.settings().ok()).unwrap_or_default();
-            let mut view = version.clone();
-            view.suites = suites;
-            let pass = Pass {
-                main: i == 0,
-                extra_apps: extra.into_iter().map(|a| (a.id, a.name)).collect(),
-                server_settings,
-                settings,
-            };
-            (view, pass)
-        })
-        .collect()
-}
-
 /// Runs every pass of `version` and joins them: one exit code, the main app's sets, one report.
 #[allow(clippy::too_many_arguments)]
 fn run_version_passes(
@@ -881,8 +903,8 @@ fn run_version_passes(
     // The report renderer's warning is said once for the version, by the first pass whose renderer was unavailable.
     let mut render_note = not_passing::RenderNote::default();
     let share = multi && !runtime::fresh_pass_compile();
-    // The test codeunits of the main app: the same for every pass.
-    let index = corpus::discover(&root.join(&cfg.corpus_app)).map_err(|e| format!("corpus: {e}"))?;
+    // The test codeunits of the main apps: the same for every pass.
+    let index = MainApps::of(root, cfg).discover().map_err(|e| format!("corpus: {e}"))?;
     for (i, (view, pass)) in all.iter().enumerate() {
         let grow = PassCompile {
             keep: share && i < last,
@@ -937,6 +959,14 @@ fn run_version_passes(
         }
         return Err(unmatched.into_iter().next().unwrap_or_default());
     };
+    if let Some(rep) = joined.rep.as_mut() {
+        rep.measured_server = al_test_cli::measured_server::identifier(root)?
+            .as_deref()
+            .and_then(al_test_cli::measured_server::report_line);
+        if let Some(line) = &rep.measured_server {
+            println!("BC {}: {line}", version.bc_version);
+        }
+    }
     if let Some(rep) = &joined.rep {
         joined.code = joined.code.max(work_ratchet(args, root, version, rep)?);
         let all = args.all_versions;
@@ -1080,6 +1110,8 @@ fn run_version(
     render_note: &mut not_passing::RenderNote,
 ) -> Result<(VersionRun, Option<runtime::KeptCompile>), String> {
     let mut kept_out = None;
+    // The pass's job sets the public base addresses (or none): the passes run one after the other on this thread.
+    al_test_cli::host::set_public_base_urls(pass.settings.public_base_urls.clone());
     let r = run_version_inner(
         args,
         root,
@@ -1176,27 +1208,93 @@ fn fetch_deps_done(
     Ok(VersionRun::empty(0))
 }
 
-/// The corpus apps published before the main app (`deps::corpus_publish_dirs`), without the apps that run as suites.
+/// The app whose CI job a pass takes its publish order from: the main app's, or the pass's first suite's.
+fn tested_app<'a>(cfg: &'a config::OracleFile, version: &'a config::VersionEntry, pass: &Pass) -> &'a str {
+    match version.suites.first() {
+        Some(s) if !pass.main => &s.app,
+        _ => &cfg.main_apps()[0],
+    }
+}
+
+/// The app folders of a pass in load order, and for each test app of the version where its folder is in that list
+/// (`app_index`, where the runtime finds its objects): the corpus apps CI publishes before the main app (corpus
+/// `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`), the main app, then each test app once. A pass
+/// of `alone` suites publishes their apps only (corpus PR 2034, `SuiteEntry::alone`).
+#[allow(clippy::type_complexity)]
+fn pass_app_dirs<'a>(
+    root: &Path,
+    cfg: &config::OracleFile,
+    version: &'a config::VersionEntry,
+    pass: &Pass,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>, Vec<(&'a str, usize)>), String> {
+    let corpus_deps = if pass.alone {
+        Vec::new()
+    } else {
+        publish_dirs(root, cfg, &version.suites, tested_app(cfg, version, pass))?
+    };
+    let mut app_dirs = corpus_deps.clone();
+    if !pass.alone {
+        app_dirs.extend_from_slice(MainApps::of(root, cfg).dirs());
+    }
+    let mut app_index: Vec<(&str, usize)> = Vec::new();
+    for suite in &version.suites {
+        if !app_index.iter().any(|(a, _)| *a == suite.app) {
+            app_index.push((&suite.app, app_dirs.len()));
+            app_dirs.push(root.join(&suite.app));
+        }
+    }
+    Ok((corpus_deps, app_dirs, app_index))
+}
+
+/// The test codeunits a selection compiles from: the main apps' (`main`) and each suite's, in app and id order.
+fn compile_roots(
+    main: impl Iterator<Item = (usize, u32)>,
+    version: &config::VersionEntry,
+    app_index: &[(&str, usize)],
+    suite_cases: &[Vec<oracle::OracleCase>],
+) -> Vec<(usize, u32)> {
+    let mut v: Vec<(usize, u32)> = main.collect();
+    for (suite, cases) in version.suites.iter().zip(suite_cases) {
+        if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
+            v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The apps whose dependencies a pass loads: the main apps, or for a pass of `alone` suites the probe app the job
+/// published.
+fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::VersionEntry, pass: &Pass) -> MainApps {
+    match version.suites.first() {
+        Some(s) if pass.alone => MainApps::only(root.join(&s.app)),
+        _ => MainApps::of(root, cfg),
+    }
+}
+
+/// The corpus apps published before the main app (`MainApps::publish_dirs`, without the apps of suites), then `own`: the
+/// `extra_dirs` of the pass's suite.
 ///
-/// The folders some suite lists in `extra_dirs` are left out (CI publishes them in that suite's job only); `own` is
-/// the pass's own list, which follows the internals fixture in its order.
-fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
-    let mut skip: Vec<PathBuf> = suites.iter().map(|s| root.join(&s.app)).collect();
-    let all_extra = cfg.versions.iter().flat_map(|v| &v.suites).flat_map(|s| &s.extra_dirs);
-    skip.extend(all_extra.map(|d| root.join(d)));
-    let mut dirs = deps::corpus_publish_dirs_without(&root.join(&cfg.corpus_app), &skip)?;
+/// The list then takes the order of the CI job that tests `tested` (`job_order::apply`). Without such a job it keeps
+/// `deps::corpus_publish_dirs`'s order, with `own` after the shared apps.
+fn publish_dirs(
+    root: &Path,
+    cfg: &config::OracleFile,
+    suites: &[config::SuiteEntry],
+    tested: &str,
+) -> Result<Vec<PathBuf>, String> {
+    let mut dirs = MainApps::of(root, cfg).publish_dirs()?;
     let own: Vec<PathBuf> = suites
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
         .unwrap_or_default();
-    // CI's `app_dirs` lists the internals fixture first, then these apps, then the cross-app fixtures.
-    let at = dirs
-        .iter()
-        .position(|d| d.ends_with("al-language-internals-fixture"))
-        .map_or(0, |i| i + 1);
-    for (n, d) in own.into_iter().enumerate() {
-        dirs.insert(at + n, d);
-    }
+    dirs.extend(own);
+    let folder = tested
+        .strip_prefix(&cfg.corpus_repo)
+        .unwrap_or(tested)
+        .trim_start_matches('/');
+    job_order::apply(&root.join(&cfg.corpus_repo), folder, &mut dirs);
     Ok(dirs)
 }
 
@@ -1215,7 +1313,7 @@ impl StrictOrder {
     fn of(
         root: &Path,
         index: &corpus::CorpusIndex,
-        main_app: usize,
+        first_main: usize,
         cases: &[oracle::OracleCase],
         version: &config::VersionEntry,
         app_index: &[(&str, usize)],
@@ -1227,16 +1325,17 @@ impl StrictOrder {
             only: Vec::new(),
             listed: Default::default(),
         };
-        let mut add = |run: &str, app: usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
-            for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
-                s.only.push((app, id));
-                s.listed.insert((run.to_string(), id));
-            }
-        };
-        add("", main_app, index, cases);
+        let mut add =
+            |run: &str, app: &dyn Fn(u32) -> usize, ix: &corpus::CorpusIndex, cases: &[oracle::OracleCase]| {
+                for id in al_test_cli::strict_order::codeunits(&names, ix, cases.iter().map(|c| c.id.codeunit)) {
+                    s.only.push((app(id), id));
+                    s.listed.insert((run.to_string(), id));
+                }
+            };
+        add("", &|id| first_main + index.app_of(id), index, cases);
         for ((suite, (_, ix)), cases) in version.suites.iter().zip(suite_data).zip(suite_cases) {
             if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
-                add(&suite.name, *app, ix, cases);
+                add(&suite.name, &|_| *app, ix, cases);
             }
         }
         s.only.sort_unstable();
@@ -1384,6 +1483,47 @@ fn slowest_tests(results: &[al_testrun::runtime::TestResult]) -> Vec<report::Slo
         .collect()
 }
 
+/// The cases of the suite's files that only read (`SuiteEntry::readings_only_files`) are left out.
+fn without_readings_only(
+    suite: &config::SuiteEntry,
+    cases: Vec<oracle::OracleCase>,
+    index: &corpus::CorpusIndex,
+) -> Vec<oracle::OracleCase> {
+    select::Selection {
+        files: suite.readings_only_files.clone(),
+        ..Default::default()
+    }
+    .without(cases, index)
+}
+
+/// The awaited cases of one suite's oracle `cases` on BC `bc_version`, with the outcome and the recorded marks the
+/// run gave each (`--awaiting-assumptions`).
+fn awaited_cases(
+    bc_version: &str,
+    cases: &[oracle::OracleCase],
+    ix: &corpus::CorpusIndex,
+    outcome: &dyn Fn(&al_testrun::CaseId) -> al_testrun::Outcome,
+    marks: &dyn Fn(&al_testrun::CaseId) -> Option<Vec<&'static str>>,
+) -> Vec<al_test_cli::awaiting::AwaitedCase> {
+    cases
+        .iter()
+        .filter_map(|c| {
+            let cu = ix.codeunits.get(&c.id.codeunit)?;
+            Some(al_test_cli::awaiting::AwaitedCase {
+                bc_version: bc_version.to_string(),
+                codeunit: c.id.codeunit,
+                codeunit_name: cu.name.clone(),
+                name: c.id.name.clone(),
+                outcome: outcome(&c.id),
+                bc_failed: c.bc_failed,
+                bc_skipped: c.bc_skipped,
+                marks: marks(&c.id),
+                area: al_test_cli::awaiting::area_label(&cu.area),
+            })
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_version_inner(
     args: &Args,
@@ -1429,27 +1569,13 @@ fn run_version_inner(
     if !pass.main {
         all_cases.clear();
     }
-    // When real BC ran each test codeunit: the run clock of a codeunit starts there, so what the oracle recorded from
+    // When real BC ran each test codeunit: the run clock of a codeunit starts on that day, so what the oracle recorded from
     // `Today` is what the run sees.
     let mut clocks = oracle::parse_clocks(&junit_text).map_err(|e| format!("{}: {e}", junit_path.display()))?;
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).
     let mut suite_data = Vec::new();
     for suite in &version.suites {
-        // The suite's oracle is described by its own app: changes elsewhere in the corpus do not matter.
-        let scope = match suite.app.strip_prefix(cfg.corpus_repo.as_str()) {
-            Some(rest) if rest.starts_with('/') => format!("{}/", rest.trim_start_matches('/').trim_end_matches('/')),
-            _ => "tests/".to_string(),
-        };
-        pin::check_in(
-            &root.join(&cfg.corpus_repo),
-            suite
-                .corpus_commit
-                .as_deref()
-                .unwrap_or_else(|| version.oracle_commit(&cfg.corpus_commit)),
-            &cfg.corpus_commit,
-            &scope,
-        )
-        .map_err(|e| format!("BC {} {}: {e}", version.bc_version, suite.name))?;
+        pin::check_suite(root, cfg, version, suite)?;
         let path = oracle_path.parent().unwrap_or(Path::new(".")).join(&suite.oracle);
         let text = read(&path)?;
         if suite.format == config::OracleFormat::Junit {
@@ -1457,7 +1583,7 @@ fn run_version_inner(
         }
         let cases = parse_oracle(&text, suite.format).map_err(|e| format!("{}: {e}", path.display()))?;
         let suite_index = corpus::discover(&root.join(&suite.app)).map_err(|e| format!("{}: {e}", suite.app))?;
-        suite_data.push((cases, suite_index));
+        suite_data.push((without_readings_only(suite, cases, &suite_index), suite_index));
     }
     // The cases this run is about: everything, the selection, or the one `--explain` names.
     let explained = match &args.explain {
@@ -1550,7 +1676,7 @@ fn run_version_inner(
             leg.build = asked.build;
         }
     }
-    let app_versions = version.app_versions_for_leg(target::read_app_versions(&root.join(&cfg.corpus_app))?)?;
+    let app_versions = version.app_versions_for_leg(MainApps::of(root, cfg).app_versions()?)?;
     let mut chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).map_err(|e| e.to_string())?;
     println!("target: BC {}, runtime {}", chosen.target.bc, chosen.target.runtime);
     // Which build ran: two runs compared as "the same build" must show the same line.
@@ -1561,23 +1687,11 @@ fn run_version_inner(
         eprintln!("note: {note}");
     }
     let symbols = al_version::corpus_symbols(&chosen.target.bc, &cfg.released());
-    // The corpus apps CI publishes before the main app (the internals fixture, the cross-app fixtures, including
-    // fixture D, which the main app does not depend on), in CI's order, then the main app (corpus
-    // `.github/workflows/ci.yml`, `app_dirs`; `deps::corpus_publish_dirs`).
-    let corpus_deps = publish_dirs(root, cfg, &version.suites)?;
+    let (corpus_deps, app_dirs, app_index) = pass_app_dirs(root, cfg, version, pass)?;
     // The apps install in that order where they do not depend on each other (`install::InstallView`, ADR-082 decision 2).
-    let main_app = corpus_deps.len();
-    let mut app_dirs = corpus_deps.clone();
-    app_dirs.push(root.join(&cfg.corpus_app));
-    // The other test apps of this version follow the main app (before any dependency app), each
-    // once however many runs use it. `app_index` is where the runtime finds its objects.
-    let mut app_index: Vec<(&str, usize)> = Vec::new();
-    for suite in &version.suites {
-        if !app_index.iter().any(|(a, _)| *a == suite.app) {
-            app_index.push((&suite.app, app_dirs.len()));
-            app_dirs.push(root.join(&suite.app));
-        }
-    }
+    // The main apps follow the corpus dependencies; a codeunit's is `first_main + index.app_of(id)`.
+    let first_main = corpus_deps.len();
+    let main_apps = if pass.alone { 0 } else { cfg.main_apps().len() };
     let mut apps = app_dirs
         .iter()
         .map(|d| runtime::load_app(d))
@@ -1606,8 +1720,7 @@ fn run_version_inner(
     let deps = if args.no_deps {
         deps::load_platform(Some(&provision))?
     } else {
-        let deps = deps::load_corpus(
-            &root.join(&cfg.corpus_app),
+        let deps = published_apps(root, cfg, version, pass).load_dependencies(
             &corpus_deps,
             &args.deps,
             Some(&provision),
@@ -1635,11 +1748,11 @@ fn run_version_inner(
         }
         None => println!("bc build: none needed (every dependency came from --deps)"),
     }
-    kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     let layout_sources = deps.layout_sources();
-    manifests.extend(deps.manifests);
+    deps.extend_run(&mut kinds, &mut manifests);
     let dependency_summary = deps.summary;
     let skipped_dependencies = deps.skipped;
+    let unsourced_objects = deps.unsourced;
     apps.extend(deps.apps);
     println!("{}", license.line());
     if args.fetch_deps {
@@ -1706,12 +1819,12 @@ fn run_version_inner(
     let (dotnet, renderer) = dotnet_config(host, args, root, version.major, bc_build.as_deref());
     let mut runs = vec![runtime::SuiteRun {
         name: String::new(),
-        app: None,
+        apps: None,
         runner: None,
         driver: None,
     }];
-    // The main run takes the corpus app's test codeunits only, as before; another pass does not run them.
-    runs[0].app = Some(main_app);
+    // The main run takes the main apps' test codeunits only, as before; another pass does not run them.
+    runs[0].apps = Some((first_main..first_main + main_apps).collect());
     if !pass.main {
         runs.clear();
     }
@@ -1719,7 +1832,7 @@ fn run_version_inner(
         let app = app_index.iter().find(|(a, _)| *a == suite.app).map(|(_, i)| *i);
         runs.push(runtime::SuiteRun {
             name: suite.name.clone(),
-            app,
+            apps: app.map(|a| vec![a]),
             runner: suite.runner,
             // ADR-074: the driver the suite's oracle was recorded with (its format says which).
             driver: Some(suite.format.driver()),
@@ -1728,15 +1841,10 @@ fn run_version_inner(
     // A selection roots the compile at the selected test codeunits (app index, object id); so does a pass without the
     // main app's tests, at its suites' codeunits.
     let only = (selecting || !pass.main).then(|| {
-        let mut v: Vec<(usize, u32)> = cases.iter().map(|c| (main_app, c.id.codeunit)).collect();
-        for (suite, cases) in version.suites.iter().zip(&suite_cases_all) {
-            if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
-                v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
-            }
-        }
-        v.sort_unstable();
-        v.dedup();
-        v
+        let main = cases
+            .iter()
+            .map(|c| (first_main + index.app_of(c.id.codeunit), c.id.codeunit));
+        compile_roots(main, version, &app_index, &suite_cases_all)
     });
     let mut opts = runtime::RunOptions {
         // ADR-061 section 5: the fixed run seed 1 keeps the ratchet repeatable; `--seed N` is for local checks.
@@ -1756,13 +1864,15 @@ fn run_version_inner(
         test_time_limit: None,
         lazy: Vec::new(),
         test_runner: args.test_runner.unwrap_or_default(),
-        // The corpus CI runs a test codeunit without handlers through BC's TestRunnerHub, which takes its isolation from
-        // the codeunit's RequiredTestIsolation, on BC 28 and later; on BC 27 it runs every codeunit under Microsoft's runner
-        // 130450 (TestIsolation = Codeunit), where the property has no effect. A difference of the CI's harness, not of
-        // the platform (the file header of corpus:"LT QU Codeunit A").
+        // The corpus CI script runs a test codeunit through BC's TestRunnerHub, which takes its isolation from the
+        // codeunit's RequiredTestIsolation, on BC 28 and later, and only without handlers and with TestPermissions =
+        // Disabled; every other codeunit, and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation =
+        // Codeunit), where the property has no effect. A difference of the CI's harness, not of the platform (the file
+        // headers of corpus:"LT QU Codeunit A" and corpus:"LT RQ Codeunit A").
         required_isolation: chosen
             .target
             .has(al_version::Gate::TestRunnerHubRequiredIsolationFrom28),
+        hub_by_ci_script: true,
         coverage: false,
         execute: false,
         capture: Default::default(),
@@ -1781,6 +1891,7 @@ fn run_version_inner(
         run_only: None,
         entries: Vec::new(),
         skipped_dependencies,
+        unsourced_objects,
         layout_sources,
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
@@ -1808,7 +1919,7 @@ fn run_version_inner(
     let strict = StrictOrder::of(
         root,
         index,
-        main_app,
+        first_main,
         &cases,
         version,
         &app_index,
@@ -1957,21 +2068,16 @@ fn run_version_inner(
     // `--awaiting-assumptions`: every selected case with its codeunit's name.
     if let Some(out) = awaited {
         let mut take = |cases: &[oracle::OracleCase], ix: &corpus::CorpusIndex, suite: &str| {
-            for c in cases {
-                let Some(cu) = ix.codeunits.get(&c.id.codeunit) else {
-                    continue;
-                };
-                out.push(al_test_cli::awaiting::AwaitedCase {
-                    bc_version: version.bc_version.clone(),
-                    codeunit: c.id.codeunit,
-                    codeunit_name: cu.name.clone(),
-                    name: c.id.name.clone(),
-                    outcome: rt.outcome_in(suite, &c.id),
-                    bc_failed: c.bc_failed,
-                    marks: rt.assumptions_in(suite, &c.id).iter().map(|a| a.info().id).collect(),
-                    area: cu.area.clone(),
-                });
-            }
+            out.extend(awaited_cases(
+                &version.bc_version,
+                cases,
+                ix,
+                &|c| rt.outcome_in(suite, c),
+                &|c| {
+                    rt.recorded_assumptions_in(suite, c)
+                        .map(|m| m.iter().map(|a| a.info().id).collect())
+                },
+            ));
         };
         take(&cases, index, "");
         for ((suite, cases), (_, ix)) in version.suites.iter().zip(&suite_cases).zip(&suite_data) {
@@ -2728,6 +2834,10 @@ fn slowest_and_chain_lines(p: &al_testrun::runtime::Phases) -> Vec<String> {
 }
 
 #[cfg(test)]
+mod pass_tests;
+#[cfg(test)]
+mod publish_dirs_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2810,6 +2920,7 @@ mod tests {
                 name: "A".into(),
             },
             bc_failed: false,
+            bc_skipped: false,
         }];
         let index = corpus::CorpusIndex::default();
         let target = |path: &Path| Target {

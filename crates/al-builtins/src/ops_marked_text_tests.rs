@@ -38,14 +38,18 @@ fn a_marked_text_that_differs_before_its_marker_compares_exactly() {
     assert!(compare(&Value::Text("ab".into()), &Value::Text("ab\u{FDD0}".into())).is_err());
 }
 
-// The size text of a placeholder output (`placeholder_output::size_text`): no evidence measures a comparison or a join of it.
+// The size text of a placeholder output (`placeholder_output::size_text`): no evidence measures a comparison of it. A join with
+// `+` keeps it a size text (issue 11423, point 3), so what it joins to is still refused where it is seen.
 #[test]
-fn a_size_text_refuses_a_comparison_and_a_join() {
+fn a_size_text_refuses_a_comparison_and_stays_one_in_a_join() {
     let size = crate::placeholder_output::size(&"pdf".into());
     let _ = size; // makes `sizes_made` true
     let t = Value::Text(crate::native::SIZE_TEXT_MARK.to_string().into());
     let empty = Value::Text("".into());
     assert!(compare(&t, &empty).is_err());
     assert!(compare(&empty, &t).is_err());
-    assert!(arith(Arith::Add, &t, &Value::Text("tail".into())).is_err());
+    let joined = arith(Arith::Add, &t, &Value::Text("tail".into())).unwrap();
+    assert!(crate::placeholder_output::is_size_text(&joined));
+    assert!(compare(&joined, &empty).is_err());
+    assert!(arith(Arith::Mul, &t, &empty).is_err());
 }

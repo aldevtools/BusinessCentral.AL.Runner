@@ -65,7 +65,7 @@ impl Session {
             // Y80_Gone_ReadOnly_OpenEdit_DeleteAllUpdate `second action log` empty, also Y80_Gone_NoNew_OpenView_*). One that put
             // rows back, or a modal page, is not pinned.
             let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             self.ret_used = true;
             let refilled = matches!(
                 self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -91,7 +91,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -122,7 +122,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::Row;
-            s.window = Vec::new();
+            s.window.clear();
             s.draft = false;
             s.refresh.cancel();
         }
@@ -132,7 +132,7 @@ impl Session {
             let r = self.arrive(st);
             let mut s = st.borrow_mut();
             s.landing_first = false;
-            s.window_from_start = true;
+            s.window.from_start = true;
             return r.map(|()| true);
         }
         // The cursor on the last of two rows (:459 `R:20;R:20;R:10;R:20;R:20;C:20;`): the window reads from the row up, the row
@@ -147,7 +147,7 @@ impl Session {
         st.borrow_mut().open_reads_above = false;
         r?;
         self.page_trigger(st, "onaftergetrecord", vec![])?;
-        st.borrow_mut().window_from_start = true;
+        st.borrow_mut().window.from_start = true;
         self.current_record_trigger(st, None)?;
         Ok(true)
     }

@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::pages::pinned_shape::{PinnedCode, TestCall};
+use crate::pages::state::row_block::is_a_load;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
@@ -69,7 +70,7 @@ impl Session {
         if !Self::same_values(&stored, &rec.borrow().fields) || !(2..=4).contains(&self.view_row_count(st)?) {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         let above = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-2)])?;
         Ok(matches!(above, Value::Integer(0 | -1)))
@@ -99,7 +100,7 @@ impl Session {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            if below.len() == Self::WINDOW {
+            if is_a_load(below.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -112,7 +113,7 @@ impl Session {
         rec.borrow_mut().fields = start.clone();
         let mut above = Vec::new();
         while self.nav_next(st, -1)? {
-            if above.len() + below.len() == Self::WINDOW {
+            if is_a_load(above.len() + below.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -125,10 +126,10 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = above;
-            s.window_from_start = true;
-            s.window_eof = true;
-            s.window_whole = true;
+            s.window.set_rows(above);
+            s.window.from_start = true;
+            s.window.eof = true;
+            s.window.whole = true;
             s.cursor = Cursor::Row;
             s.draft = false;
             s.temp_ws_preloaded = true;
@@ -137,7 +138,7 @@ impl Session {
     }
 
     /// Reads the row Rec stands on (OnAfterGetRecord) as a row of the client's window; Rec is left on the stored row.
-    fn read_window_row(&mut self, st: &St) -> Result<crate::pages::WindowRow, Signal> {
+    pub(in crate::pages) fn read_window_row(&mut self, st: &St) -> Result<crate::pages::WindowRow, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let stored = rec.borrow().fields.to_vec();
@@ -235,7 +236,7 @@ impl Session {
             if !self.nav_next(st, 1)? {
                 break;
             }
-            if rows.len() == Self::WINDOW {
+            if is_a_load(rows.len()) {
                 return unsupported(
                     "a temporary Worksheet whose row was set before it opened, with more rows than a window holds (not pinned)",
                 );
@@ -247,7 +248,7 @@ impl Session {
         self.set_xrec_fields(st, start.into_vec());
         {
             let mut s = st.borrow_mut();
-            s.window = rows;
+            s.window.set_rows(rows);
             s.refresh.cancel();
         }
         self.current_record_trigger(st, None)?;

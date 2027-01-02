@@ -4,9 +4,10 @@
 //! SqExistingRestart.al, measured on BC 29.0 under runners 130450 and 61301: after a Record write the asserterror undoes
 //! the step at once, also in a test that passes (RE :892, RE2 :976, DE :2487, RE5 :1224); with nothing reached since the
 //! step it keeps it (RE3 :1059, RE4 :1142). Until a corpus bump pins them, a test that reads such a sequence is a flagged
-//! pass; every other shape refuses the later calls on the sequence.
+//! pass. Shapes PR 1573 does not hold are answered by the cells of corpus PRs 2065 and 2429 where they hold them
+//! (`later-codeunit-sequences`); every other shape refuses the later calls on the sequence.
 
-use super::runner_isolation::{not_run, results_on};
+use super::runner_isolation::{not_run, results_on, results_with};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 
@@ -25,6 +26,13 @@ fn flagged(o: &[Row], test: &str, seen: &str) {
     let r = row(o, test);
     assert_eq!(r.2, Outcome::Fail(seen.into()), "{test}: {o:?}");
     assert!(r.3.contains(&ID), "{test} is not flagged {ID}: {r:?}");
+}
+
+/// `test` failed with `seen` and passed through `later-codeunit-sequences`.
+fn flagged_later(o: &[Row], test: &str, seen: &str) {
+    let r = row(o, test);
+    assert_eq!(r.2, Outcome::Fail(seen.into()), "{test}: {o:?}");
+    assert!(r.3.contains(&"later-codeunit-sequences"), "{test}: {r:?}");
 }
 
 /// The fixture of each cell: OnRun makes the sequence when it is missing (Insert(Name, 1, 1), Next twice: Current 2),
@@ -158,22 +166,31 @@ fn a_failed_tests_rollback_right_after_the_asserterror_keeps_the_kept_restart() 
 fn asserterror_shapes_beside_the_cells_are_refused() {
     let o = cells(TestIsolation::Codeunit);
     for (test, key) in [
+        // Cell N1 of corpus PR 2458 takes a Next after the Record write: measured by that PR's CI, refused as on main.
         ("C_NXReads", "'P5NX'"),
         ("C_WBReads", "'P5WB'"),
-        ("C_CWReads", "'P5CW'"),
         ("C_RDReads", "'P5RD'"),
         ("C_ARReads", "'P5AR'"),
         ("C_LBReads", "'P5LB'"),
         ("C_GRReads", "'P5GR'"),
         ("C_HKReads", "'P5HK'"),
         ("C_DPReads", "'P5DP'"),
-        ("C_DNReads", "'P5DN'"),
-        ("C_NRReads", "'P5NR'"),
-        ("C_COReads", "'P5CO'"),
         ("C_TSReads", "'P5TS'"),
     ] {
         assert!(not_run(&row(&o, test).2, key), "{test}: {o:?}");
     }
+}
+
+/// Shapes corpus PR 1573 does not hold and the merged cells of corpus PR 2065 (SeqRestartRollback.al) do: a
+/// CompanyWide = false sequence (R13:1158), a Delete with nothing reached (D2:1762), a Restart with nothing reached (R4:427;
+/// the reads of a cell only log, so NR and CO are the same step).
+#[test]
+fn the_cells_of_pr_2065_answer_what_pr_1573_does_not() {
+    let o = cells(TestIsolation::Codeunit);
+    flagged_later(&o, "C_CWReads", "OBS cur=2 row=No");
+    flagged_later(&o, "C_DNReads", "OBS missing row=No");
+    flagged_later(&o, "C_NRReads", "OBS cur=1002 row=No");
+    flagged_later(&o, "C_COReads", "OBS cur=1002 row=No");
 }
 
 #[test]
@@ -192,17 +209,167 @@ fn a_read_in_the_steps_test_after_the_asserterror_is_refused() {
     }
 }
 
+/// PR 1573 is measured on the 29 series alone. The older minors read the cells of corpus PR 2065, measured on every
+/// supported major: a write undoes the step (R2:262, D1:1680), nothing reached keeps it (R4:427). DE's test fails after
+/// the asserterror, which no corpus cell can hold (a green corpus test cannot fail): corpus PR 2065's header records the
+/// undone step behind a failed test (R6, D5).
 #[test]
-fn on_bc_27_and_28_the_asserterror_cells_are_refused() {
+fn on_bc_27_and_28_the_asserterror_cells_read_what_pr_2065_measures() {
     for major in [27, 28] {
         let target = al_version::Target::for_bc(al_version::BcVersion::new(major, 5));
         let o = cells_on(TestIsolation::Codeunit, Some(&target));
-        for (test, key) in [
-            ("C_RE5Reads", "'P5RE5'"),
-            ("C_RE4Reads", "'P5RE4'"),
-            ("C_DEReads", "'P5DE'"),
-        ] {
-            assert!(not_run(&row(&o, test).2, key), "BC {major} {test}: {o:?}");
-        }
+        flagged_later(&o, "C_RE5Reads", "OBS cur=2 row=No");
+        flagged_later(&o, "C_RE4Reads", "OBS cur=1002 row=No");
+        flagged_later(&o, "C_DEReads", "OBS cur=2 row=No");
+    }
+}
+
+/// A codeunit with no `OnRun` trigger, or with one that changes nothing: its test restarts a sequence an earlier codeunit
+/// made, writes a row and runs `asserterror`, so nothing is left to carry. The later codeunit's read is still flagged.
+#[test]
+fn a_later_codeunit_is_flagged_after_an_undone_step_that_leaves_nothing_to_carry() {
+    let maker = r#"
+codeunit 50790 "P5 Maker"
+{
+    Subtype = Test;
+    trigger OnRun() begin NumberSequence.Insert('P5V1', 1, 1); NumberSequence.Next('P5V1'); NumberSequence.Insert('P5V2', 1, 1); NumberSequence.Next('P5V2'); end;
+    [Test] [HandlerFunctions('Msg')] procedure A_Makes() begin Message('m'); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}
+"#;
+    let pair = |id: u32, name: &str, onrun: &str| {
+        format!(
+            r#"
+codeunit {id} "P5 {name}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows";
+    {onrun}
+    [Test] [HandlerFunctions('Msg')] procedure A_{name}WritesCommits() begin Message('m'); Rows.Put('{name}-INIT'); Commit(); end;
+    [Test] [HandlerFunctions('Msg')] procedure B_{name}Step() begin Message('m'); NumberSequence.Restart('P5{name}', 1002); Rows.Put('{name}-B1'); asserterror Error('inner'); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}}
+codeunit {reader} "P5 {name} Reader"
+{{
+    Subtype = Test;
+    [Test] [HandlerFunctions('Msg')] procedure D_{name}Reads() begin Message('m'); Error('OBS cur=%1', NumberSequence.Current('P5{name}')); end;
+    [MessageHandler] procedure Msg(M: Text) begin end;
+}}
+"#,
+            reader = id + 1
+        )
+    };
+    let src = [
+        maker.to_string(),
+        pair(50792, "V1", ""),
+        pair(50794, "V2", "trigger OnRun() begin end;"),
+    ]
+    .concat();
+    // Only the strict order keeps a codeunit without an `OnRun` write in the carry chain (`order_hint.rs`).
+    let opts = al_testrun::runtime::RunOptions {
+        isolation: Some(TestIsolation::Codeunit),
+        strict_order: true,
+        ..Default::default()
+    };
+    let o = results_with(&src, opts, None);
+    flagged_later(&o, "D_V1Reads", "OBS cur=1");
+    flagged_later(&o, "D_V2Reads", "OBS cur=1");
+}
+
+/// A sequence the `OnRun` made with `CompanySpecific = false` and took a number from, which a test only restarted: pinned
+/// (SeqCarry.al:371-372 and :411, read by :508, :516 and :536), so the later codeunit's read is not flagged. Two Restarts
+/// with nothing between them stay as main answers them (clean). Every other step, a failing call, and a rollback inside
+/// the run after the Restart are not measured there and stay flagged.
+#[test]
+fn a_later_codeunit_runs_clean_on_a_restarted_sequence_the_on_run_made() {
+    let pair = |id: u32, name: &str, specific: bool, step: &str| {
+        format!(
+            r#"
+codeunit {id} "P5 {name}"
+{{
+    Subtype = Test;
+    var Rows: Codeunit "Rows"; Publisher: Codeunit "P5 Publisher"; InnerErr: Label 'inner';
+    trigger OnRun() begin NumberSequence.Insert('P5{name}', 1, 1, {specific}); NumberSequence.Next('P5{name}', {specific}); NumberSequence.Insert('P5{name}x', 1, 1, {specific}); NumberSequence.Next('P5{name}x', {specific}); end;
+    [Test] procedure A_{name}WritesCommits() begin Rows.Put('{name}-INIT'); Commit(); end;
+    [Test] procedure B_{name}() var Msg: Text; begin Msg := 'x'; {step} end;
+}}
+codeunit {reader} "P5 {name} Reader"
+{{
+    Subtype = Test;
+    [Test] procedure D_{name}Reads() begin Error('OBS cur=%1', NumberSequence.Current('P5{name}', {specific})); end;
+}}
+"#,
+            reader = id + 1
+        )
+    };
+    let restart = |name: &str| format!("NumberSequence.Restart('P5{name}', 30, false);");
+    let next = |name: &str| format!("NumberSequence.Next('P5{name}', false);");
+    let between = |name: &str, step: &str| format!("{} {step} {}", restart(name), restart(name));
+    let then = |name: &str, step: &str| format!("{} {step}", restart(name));
+    let clean = [("OR", restart("OR")), ("RR", between("RR", ""))];
+    let flagged = [
+        ("NB", format!("{} {}", next("NB"), restart("NB"))),
+        ("NA", then("NA", &next("NA"))),
+        ("RNR", between("RNR", &next("RNR"))),
+        ("RGR", between("RGR", "NumberSequence.Range('P5RGR', 3, false);")),
+        ("FC", then("FC", "asserterror NumberSequence.Range('P5FC', 0, false);")),
+        ("FR", then("FR", "if Codeunit.Run(Codeunit::\"P5 Boom\") then;")),
+        ("AV", then("AV", "asserterror Error(Msg);")),
+        (
+            "TS",
+            then(
+                "TS",
+                "NumberSequence.Restart('P5TSx', 30, false); asserterror Error(InnerErr);",
+            ),
+        ),
+        ("TF", then("TF", "Error('the test fails');")),
+        ("UW", then("UW", "Rows.Put('UW-B1'); asserterror Error(InnerErr);")),
+        ("KE", then("KE", "asserterror Error(InnerErr);")),
+        // A failed isolated event subscriber is rolled back: after the Restart, and with the Restart inside it.
+        ("IA", then("IA", "Publisher.Fail('P5IA', false);")),
+        ("IR", "Publisher.Fail('P5IR', true);".to_string()),
+    ];
+    let mut src = vec![
+        r#"
+codeunit 50795 "P5 Boom"
+{
+    trigger OnRun() begin Error('boom'); end;
+}
+codeunit 50796 "P5 Publisher"
+{
+    procedure Fail(Name: Text; Restart: Boolean) begin OnFail(Name, Restart); end;
+    [IntegrationEvent(false, false, true)] local procedure OnFail(Name: Text; Restart: Boolean) begin end;
+}
+codeunit 50797 "P5 Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"P5 Publisher", OnFail, '', false, false)]
+    local procedure OnFail(Name: Text; Restart: Boolean)
+    begin
+        if Restart then NumberSequence.Restart(Name, 30, false);
+        Error('boom');
+    end;
+}
+"#
+        .to_string(),
+    ];
+    let mut id = 50800;
+    for (name, step) in clean.iter().chain(&flagged) {
+        src.push(pair(id, name, false, step));
+        id += 2;
+    }
+    src.push(pair(id, "CS", true, "NumberSequence.Restart('P5CS', 30);"));
+    let opts = al_testrun::runtime::RunOptions {
+        isolation: Some(TestIsolation::Codeunit),
+        strict_order: true,
+        ..Default::default()
+    };
+    let o = results_with(&src.concat(), opts, None);
+    for (name, _) in &clean {
+        let read = row(&o, &format!("D_{name}Reads"));
+        assert_eq!(read.2, Outcome::Fail("OBS cur=1".into()), "{o:?}");
+        assert!(!read.3.contains(&"later-codeunit-sequences"), "{read:?}");
+    }
+    for name in flagged.iter().map(|(n, _)| *n).chain(["CS"]) {
+        flagged_later(&o, &format!("D_{name}Reads"), "OBS cur=1");
     }
 }

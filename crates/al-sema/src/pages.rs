@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 mod client_expr;
 mod group_visible;
 pub(crate) mod rec_method;
-pub use client_expr::{ClientExpr, binary_arithmetic, client_expression};
+pub use client_expr::{ClientExpr, binary_arithmetic, client_expression, xor_client_error};
 pub use group_visible::{bound_to_procedure_call, client_expression_of, procedure_bound_value};
 use rec_method::unquoted_rec_name;
 
@@ -61,6 +61,18 @@ pub fn dynamic_type(prop: &str) -> Option<PropType> {
         "autoformatexpression" | "captionclass" => Some(PropType::Text),
         _ => None,
     }
+}
+
+/// The properties that get a routine: those of [`dynamic_type`], and `ShowMandatory` when its expression has none of the
+/// forms the client compile fails on or changes (no call, no member but `Rec`'s, no arithmetic). Its routine is no property
+/// value: the property keeps its text, and the page opens as it did before (`al_ir::show_mandatory_routine_name`).
+fn routine_type(prop: &str, value: &str) -> Option<PropType> {
+    if prop.eq_ignore_ascii_case("showmandatory") {
+        // `::` is left out too: the lowering cannot take every such value, and a routine it refuses refuses the page's tests.
+        let plain = client_expression(value).is_none() && binary_arithmetic(value).is_empty() && !value.contains("::");
+        return plain.then_some(PropType::Boolean);
+    }
+    dynamic_type(prop)
 }
 
 /// Whether a property value is a literal rather than an expression.
@@ -253,7 +265,7 @@ pub fn member_call_shape(text: &str) -> bool {
 
 /// Text of a call control whose SourceExpression is pinned as written: a call ([`call_shape`] or [`member_call_shape`])
 /// with an empty argument list or one argument that is a field of `Rec`, with no white space. BC keeps the text as
-/// written, `Rec.` included (record/X3PageControlCalls.al:142-147: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
+/// written, `Rec.` included (corpus:"LT X3 PCF Call Controls"/ApiPage_CallControlRows: `Format(Rec.Kind)`, `Rec.DisplayCode()`,
 /// `Names.NameOf(Rec."No.")`, `Names.Fixed()`). Other arguments, white space and a bare name are not pinned.
 pub fn call_source_pinned(text: &str) -> bool {
     let t = text.trim();
@@ -331,10 +343,10 @@ pub fn source_text_pinned(text: &str, var_field: bool) -> bool {
 ///   corpus:page:"PG PcfExpr Card", corpus:pageextension:"PG PcfExpr Card Ext");
 /// - a unary minus before one field of `Rec` (`-Rec.Qty`: corpus:page:"PG PcfExpr Card");
 /// - parentheses around a field of `Rec`, a `not` shape or a binary shape (`(Rec.Qty)`, `(not IsNullGuid(Rec.Link))`,
-///   `(Rec.Qty <> 0)`: :51, :55, :60);
-/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (:54-57, :61-66, :73,
-///   :90-91), each operand a field of `Rec` (plain or quoted), a number, a text literal, a pinned call, a variable of the owner or a
-///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (:58).
+///   `(Rec.Qty <> 0)`: corpus:page:"PG PcfExpr Card");
+/// - operands joined by one operator, repeated or not, of `>`, `<>`, `=`, `and`, `or`, `+`, `*`, `div`, `mod` (corpus:page:"PG PcfExpr Card",
+///   corpus:pageextension:"PG PcfExpr Card Ext"), each operand a field of `Rec` (plain or quoted), a number, a text literal, a pinned call, a variable of the owner or a
+///   parenthesized shape; and `Rec.<field> in [<number> .. <number>]` (corpus:page:"PG PcfExpr Card").
 ///
 /// Any other text keeps the behavior it had before: a bare name, an array element (`Costs[I]`: Editable `True`,
 /// corpus:"LT SM PCF Source Forms"/SourceForms_Rows), a field or call of a record variable, a quoted name, a built-in name used as an
@@ -554,6 +566,39 @@ pub fn global_names(obj: &ast::Object) -> BTreeSet<String> {
         .collect()
 }
 
+/// The variables of a report's own `requestpage` section a control binds by name (lower case): the types al-vm
+/// `pages/request_binding.rs` serves. A control over any other one stays an expression source, which is not lowered.
+pub fn served_section_names(obj: &ast::Object) -> BTreeSet<String> {
+    use crate::types::Ty;
+    if obj.kind() != "report" {
+        return BTreeSet::new();
+    }
+    let served = |ty: &Ty| {
+        matches!(
+            ty,
+            Ty::Text(_)
+                | Ty::Code(_)
+                | Ty::Integer
+                | Ty::BigInteger
+                | Ty::Decimal
+                | Ty::Boolean
+                | Ty::Date
+                | Ty::Time
+                | Ty::DateTime
+                | Ty::Duration
+                | Ty::Guid
+                | Ty::DateFormula
+                | Ty::Option(_)
+                | Ty::Enum(_)
+        )
+    };
+    obj.request_page_var_decls()
+        .filter(|v| v.type_ref().is_some_and(|t| served(&Ty::from_type_ref(&t))))
+        .flat_map(|v| v.names())
+        .map(|n| n.to_lowercase())
+        .collect()
+}
+
 /// A control's section and the properties and source of it that need routines:
 /// (property name, type, offset used in the name, expression text).
 ///
@@ -579,8 +624,10 @@ fn needed(
         if holder && !name.eq_ignore_ascii_case("visible") {
             continue;
         }
-        let Some(ty) = dynamic_type(&name) else { continue };
         let value = p.value_text();
+        let Some(ty) = routine_type(&name, &value) else {
+            continue;
+        };
         if !is_literal(ty, &value) {
             out.push((
                 name.to_ascii_lowercase(),
@@ -800,7 +847,8 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
         if !["page", "pageextension", "report", "reportextension"].contains(&kind.as_str()) {
             continue;
         }
-        let globals = global_names(&obj);
+        let mut globals = global_names(&obj);
+        globals.extend(served_section_names(&obj));
         let extension_routines: Option<BTreeSet<String>> = kind
             .ends_with("extension")
             .then(|| obj.routines().map(|r| r.name().to_lowercase()).collect());
@@ -816,11 +864,7 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                 .enumerate()
                 .filter_map(|(ordinal, sec)| {
                     let expr = sec.args_raw().get(1).cloned()?;
-                    let len = format!(
-                        "\nprocedure {}(): Variant begin exit({expr}); end;",
-                        column_name(ordinal)
-                    )
-                    .len();
+                    let len = column_routine_text(ordinal, sec, &expr).len();
                     Some((usize::from(sec.syntax().text_range().end()) - base, len))
                 })
                 .collect()
@@ -848,12 +892,23 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                 p.value_text()
             ));
         }
+        // One routine per `ShowMandatory` expression text of the object (`al_ir::show_mandatory_routine_name`).
+        let mut show_mandatory = BTreeSet::new();
         for sec in control_sections(&obj) {
             for (prop, ty, offset, expr) in needed(&sec, base, &globals, extension_routines.as_ref(), rec_methods) {
                 let offset = shifted(offset);
+                let routine = if prop == "showmandatory" {
+                    let name = al_ir::show_mandatory_routine_name(&expr);
+                    if !show_mandatory.insert(name.clone()) {
+                        continue;
+                    }
+                    name
+                } else {
+                    synthetic_name(&prop, offset)
+                };
                 text.push_str(&format!(
                     "\nprocedure {}(): {} begin exit({}); end;",
-                    synthetic_name(&prop, offset),
+                    routine,
                     ty.al(),
                     expr
                 ));
@@ -879,13 +934,7 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
                     continue;
                 };
                 let at = usize::from(sec.syntax().text_range().end());
-                inserts.push((
-                    at,
-                    format!(
-                        "\nprocedure {}(): Variant begin exit({expr}); end;",
-                        column_name(ordinal)
-                    ),
-                ));
+                inserts.push((at, column_routine_text(ordinal, sec, &expr)));
             }
         }
     }
@@ -894,6 +943,40 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
     }
     inserts.sort_by_key(|(at, _)| *at);
     Some(inserts)
+}
+
+/// The expression of a dataset column that BC evaluates for each Decimal value it writes: the `AutoFormatExpression` of a
+/// column that itself states an `AutoFormatType` of `column_format_is_evaluated` (a type the table field declares does not
+/// count). A literal has nothing to run; every other expression is kept, whatever it calls.
+fn column_format_expression(sec: &ast::Section) -> Option<String> {
+    let property = |name: &str| {
+        sec.properties()
+            .find(|p| p.name().eq_ignore_ascii_case(name))
+            .map(|p| p.value_text().trim().to_string())
+    };
+    let kind = property("AutoFormatType")?;
+    let expr = property("AutoFormatExpression")?;
+    (al_builtins::pagefmt::column_format_is_evaluated(&kind) && !is_literal(PropType::Text, &expr)).then_some(expr)
+}
+
+/// The synthetic routines of the `ordinal`-th column: its source, and its format expression (`column_format_expression`).
+fn column_routine_text(ordinal: usize, sec: &ast::Section, expr: &str) -> String {
+    let mut text = format!(
+        "\nprocedure {}(): Variant begin exit({expr}); end;",
+        column_name(ordinal)
+    );
+    if let Some(format) = column_format_expression(sec) {
+        text.push_str(&format!(
+            "\nprocedure {}(): Text[80] begin exit({format}); end;",
+            column_format_name(ordinal)
+        ));
+    }
+    text
+}
+
+/// Name of the synthetic routine of the `ordinal`-th column's format expression.
+pub fn column_format_name(ordinal: usize) -> String {
+    format!("__columnformat_{ordinal}")
 }
 
 /// The `column` sections of a report or reportextension dataset, in source order.
@@ -921,6 +1004,8 @@ pub struct RawControl {
     /// `modify` blocks of page extensions that apply to this control, in the order the extensions
     /// apply: (extension object, the `modify` section).
     pub modifies: Vec<(usize, ast::Section)>,
+    /// A page extension's `move...` moved this control.
+    pub moved: bool,
     /// Declared in the layout's `area(FactBoxes)` (or within a control there).
     pub factbox: bool,
 }
@@ -934,6 +1019,10 @@ pub struct Layout {
     pub action_areas: Vec<al_ir::ActionArea>,
     /// The unprobed assumptions this layout rests on (an extension adding into an implicit category group).
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
+    pub dropped_parts: usize,
+    /// The `usercontrol`s among `dropped_parts`.
+    pub user_controls: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -943,6 +1032,7 @@ struct Node {
     section: ast::Section,
     owner: Option<usize>,
     modifies: Vec<(usize, ast::Section)>,
+    moved: bool,
     children: Vec<usize>,
     /// The control is only an anchor for extensions: it is not part of the page the test client sees
     /// (a `systempart`).
@@ -1032,6 +1122,8 @@ struct Tree {
     assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The nodes of `separator`s: an anchor of `addafter`/`addbefore` only (`find_anchor`).
     separators: Vec<usize>,
+    /// The `usercontrol`s declared so far (`Layout::user_controls`).
+    user_controls: usize,
 }
 
 /// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
@@ -1098,6 +1190,7 @@ fn layout_of(
         implicit_assume,
         assumes: Vec::new(),
         separators: Vec::new(),
+        user_controls: 0,
     };
     for top in sections {
         let n = top.name().to_ascii_lowercase();
@@ -1189,6 +1282,7 @@ impl Tree {
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
             "systempart" | "customaction" | "usercontrol" | "fileuploadaction" => {
+                self.user_controls += usize::from(name == "usercontrol");
                 let idx = self.nodes.len();
                 self.nodes.push(Node {
                     name: arg0,
@@ -1196,6 +1290,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1214,6 +1309,7 @@ impl Tree {
                     section: s.clone(),
                     owner,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1237,6 +1333,7 @@ impl Tree {
             section: s.clone(),
             owner,
             modifies: Vec::new(),
+            moved: false,
             children: Vec::new(),
             anchor_only: false,
         });
@@ -1392,7 +1489,7 @@ impl Tree {
             }
             // movefirst / movelast into a group, moveafter / movebefore next to a control, of one control of the layout, inside one
             // group and from one group into another (corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageOpensAndControlsWork
-            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows, fixtures QzPageExtMoves.al).
+            // QZ_PageExtMoves_PageOpensAndControlsWork, corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows, fixtures corpus:table:"LT QZ Move Row", corpus:page:"LT QZ Move Card", corpus:pageextension:"LT QZ Move Ext").
             // Actions move the same way, one or several at once, into an action group or an area of `actions` too (al-runner
             // issue 6483): a test page names an action and never lists them, and no table reports their order, so the order a
             // move gives them is not observable (ADR-009); each one stays in the tree with what it holds. Several controls of
@@ -1480,6 +1577,7 @@ impl Tree {
                 for &m in &ms {
                     let (from, at) = self.parent_list(m).expect("checked above");
                     self.list_mut(from).remove(at);
+                    self.nodes[m].moved = true;
                 }
                 if let Some(holder) = holder {
                     let list = self.list_mut(holder);
@@ -1610,6 +1708,7 @@ impl Tree {
                     section: op.section.clone(),
                     owner: None,
                     modifies: Vec::new(),
+                    moved: false,
                     children: Vec::new(),
                     anchor_only: true,
                 });
@@ -1671,9 +1770,14 @@ impl Tree {
             areas,
             reasons,
             mut assumes,
+            user_controls,
             ..
         } = self;
         assumes.dedup();
+        let dropped_parts = nodes
+            .iter()
+            .filter(|n| n.anchor_only && n.kind == al_ir::ControlKind::Part)
+            .count();
         let mut slots: Vec<Option<Node>> = nodes.into_iter().map(Some).collect();
         let mut controls = Vec::new();
         fn emit(slots: &mut [Option<Node>], idx: usize, parent: Option<usize>, out: &mut Vec<RawControl>) {
@@ -1693,6 +1797,7 @@ impl Tree {
                 section: n.section,
                 owner: n.owner,
                 modifies: n.modifies,
+                moved: n.moved,
                 factbox: false,
             });
             for c in n.children {
@@ -1726,6 +1831,8 @@ impl Tree {
             action_areas,
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
+            dropped_parts,
+            user_controls,
         }
     }
 }
@@ -1752,7 +1859,7 @@ pub enum LinkRhs {
 const NOT_BLANK_TERMS: [&str; 2] = ["<> ''", "<>''"];
 
 /// `"Enum Name"::Member` or `Enum::"Member"`: the enum and member names, unquoted; `None` for any other text.
-fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
+pub(crate) fn qualified_enum_value(inner: &str) -> Option<(String, String)> {
     let mut quote = false;
     let at = inner.char_indices().find_map(|(i, c)| match c {
         '"' => {
@@ -1852,38 +1959,46 @@ pub fn parse_run_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, boo
     parse_sub_page_link_kinds(text).map_err(|e| e.replace("SubPageLink", "RunPageLink"))
 }
 
+/// One `SubPageLink` or `RunPageLink` entry `Field = kind(inner)`: the field unquoted, the lower-case kind and the text
+/// between the parentheses as written.
+pub(crate) fn split_link_entry(item: &str) -> Result<(String, String, &str), String> {
+    let eq = {
+        // The first `=` outside quotes separates the part's field from the rhs.
+        let mut quote: Option<char> = None;
+        item.char_indices().find_map(|(i, c)| match (quote, c) {
+            (Some(q), c) if c == q => {
+                quote = None;
+                None
+            }
+            (Some(_), _) => None,
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                None
+            }
+            (None, '=') => Some(i),
+            _ => None,
+        })
+    };
+    let Some(eq) = eq else {
+        return Err(format!("SubPageLink entry `{item}`"));
+    };
+    let rhs = item[eq + 1..].trim();
+    let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
+    if !rhs.ends_with(')') {
+        return Err(format!("SubPageLink entry `{item}`"));
+    }
+    Ok((
+        crate::scan::unquote_double(&item[..eq]),
+        rhs[..open].trim().to_ascii_lowercase(),
+        rhs[open + 1..rhs.len() - 1].trim(),
+    ))
+}
+
 /// `parse_sub_page_link` with, per entry, whether it is written `const(...)` (not `field(...)` or `filter(...)`).
 pub fn parse_sub_page_link_kinds(text: &str) -> Result<Vec<(String, LinkRhs, bool)>, String> {
     let mut out = Vec::new();
     for item in crate::scan::split_trimmed(text, ',') {
-        let eq = {
-            // The first `=` outside quotes separates the part's field from the rhs.
-            let mut quote: Option<char> = None;
-            item.char_indices().find_map(|(i, c)| match (quote, c) {
-                (Some(q), c) if c == q => {
-                    quote = None;
-                    None
-                }
-                (Some(_), _) => None,
-                (None, '\'' | '"') => {
-                    quote = Some(c);
-                    None
-                }
-                (None, '=') => Some(i),
-                _ => None,
-            })
-        };
-        let Some(eq) = eq else {
-            return Err(format!("SubPageLink entry `{item}`"));
-        };
-        let left = crate::scan::unquote_double(&item[..eq]);
-        let rhs = item[eq + 1..].trim();
-        let open = rhs.find('(').ok_or_else(|| format!("SubPageLink entry `{item}`"))?;
-        if !rhs.ends_with(')') {
-            return Err(format!("SubPageLink entry `{item}`"));
-        }
-        let kind = rhs[..open].trim().to_ascii_lowercase();
-        let inner = rhs[open + 1..rhs.len() - 1].trim();
+        let (left, kind, inner) = split_link_entry(&item)?;
         let parsed = match kind.as_str() {
             "field" => match inner.get(..7) {
                 Some(head) if head.eq_ignore_ascii_case("filter(") && inner.ends_with(')') => {
@@ -2159,8 +2274,8 @@ mod tests {
             .collect()
     }
 
-    // Corpus pages/extensions/TestPageExtensionControlTrapped_Page.al (`addafter("Rec Text")`),
-    // testpage/TestPageExtensionActionWithPart_Page.al (`addfirst(FactBoxes)`), testpage/TestPageExtensionActionInvoke_Page.al
+    // Corpus corpus:table:"PXR Row", corpus:page:"PXR List", corpus:pageextension:"PXR List Ext" (`addafter("Rec Text")`),
+    // corpus:page:"TPXP List", corpus:page:"TPXP FactBox", corpus:pageextension:"TPXP List Ext" (`addfirst(FactBoxes)`), corpus:page:"TPX List", corpus:pageextension:"TPX List Ext"
     // (`addlast(Processing)`): extension controls land where the section names them.
     #[test]
     fn extension_sections_place_controls_first_last_after_and_before() {
@@ -2210,7 +2325,7 @@ mod tests {
         }
     }
 
-    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
+    // corpus:"Test Page Control Fld PageExt"/QZ_PageExtMoves_PageControlFieldRows: B, Id, C | E, D, A.
     #[test]
     fn moves_of_an_extension_reorder_the_controls_inside_and_across_groups() {
         let base = "page 50100 P { layout { area(Content) { group(G) { field(Id; Rec.Id) { } field(A; Rec.A) { } field(B; Rec.B) { } } group(D2) { field(C; Rec.C) { } field(D; Rec.D) { } field(E; Rec.E) { } } } } }";
@@ -2363,7 +2478,7 @@ mod tests {
 
     // A page that declares no `actions` still has the area an extension adds to. Microsoft's own extensions of
     // Base App pages do it and compile in real BC; the corpus tests that open them pass there
-    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
+    // (corpus:"TP Modal Handler Precompiled"/RunModalOnErrorMessages_HandlerInvokesOk_ReturnsActionOk
     // over "Error Messages" + `addfirst(Processing)`, RunModalOnNoSeries_HandlerInvokesOk_ReturnsActionOk over
     // "No. Series" + `addfirst(Prompting)`).
     #[test]
@@ -2492,7 +2607,7 @@ mod tests {
         assert_eq!(l.controls[0].kind, al_ir::ControlKind::CueGroup);
     }
 
-    // Corpus testpage/TestPagePromotedActionref_Page.al: an actionref is a control that names its target.
+    // Corpus corpus:page:"TPR List", corpus:pageextension:"TPR List Ext": an actionref is a control that names its target.
     #[test]
     fn an_actionref_is_a_control() {
         let base = "page 50100 P { actions { area(Processing) { action(Act) { } } area(Promoted) { actionref(Act_Promoted; Act) { } } } }";
@@ -2506,7 +2621,7 @@ mod tests {
     // A page field whose source is a lone quoted name with spaces or punctuation
     // (`field("Assign-to No."; "Assign-to No.")` in Base Application) keeps its quotes in the routine
     // that reads it; unquoted, `exit(Assign-to No.)` parses as a subtraction. The quotes of the
-    // control's name are not part of the name (testpage/TestPageActionRunPageView.al names controls
+    // control's name are not part of the name (corpus:"ARPV Tests", corpus:"ARPV Precompiled Tests" names controls
     // the same way).
     #[test]
     fn a_lone_quoted_field_source_keeps_its_quotes_in_the_routine() {

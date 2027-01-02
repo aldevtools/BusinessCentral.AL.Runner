@@ -2,12 +2,12 @@
 //! an ad hoc key handed by value to a parameter that is not temporary (al-runner issue 9662). The copy has the view of a fresh
 //! record in the shapes corpus PR 1691 (record/filters/ByValuePageProcedureView.al, open) measures, flagged by
 //! `by-value-page-rec` and `by-value-temporary-adhoc-key`. The shapes it does not measure keep main's answer. The AL is the
-//! neighbor app's (tests/neighbors/byvalue-page-callee), one copy: objects after the probe's, a log table in place of its
+//! neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
 //! SingleInstance log.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 
-const SRC: &str = include_str!("../../../../tests/neighbors/byvalue-page-callee/src/ByValuePageRec.al");
+const SRC: &str = include_str!("../fixtures/byvalue-page-callee/ByValuePageRec.al");
 
 #[test]
 fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes() {

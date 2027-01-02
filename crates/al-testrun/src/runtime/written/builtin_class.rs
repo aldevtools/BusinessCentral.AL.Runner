@@ -281,6 +281,8 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "FormatOptionColumn",
     "FormatRecordId",
     "FormatVariant",
+    "FormatXmlNode",
+    "FromFieldClass",
     "FromIsolationLevel",
     "GetCollectedErrors",
     "GetDocumentUrl",
@@ -532,6 +534,8 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
                 imports: kind == al_ir::ObjKind::XmlPort,
             }
         }
+        // Only raises: the search of a codeunit in a List of codeunits (al-builtins `collections.rs`).
+        "Codeunit" if method == "Searched" => Neutral,
         "Codeunit" => CodeunitVar,
         "Report" | "Xmlport" => ReportOrXmlportVar {
             files: method.starts_with("SaveAs"),
@@ -592,6 +596,8 @@ mod tests {
     fn every_builtin_has_a_class() {
         let mut unlisted: Vec<&str> = al_builtins::builtin_id::BuiltinId::all()
             .filter(|id| {
+                // As `written.rs` `builtin` asks.
+                let id = id.written_base();
                 let name = id.name();
                 let kind = name.split('.').next().unwrap_or("");
                 let method = id.method();

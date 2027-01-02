@@ -14,18 +14,23 @@
 //!   ("when database triggers are enabled", :125-165).
 //! - `OnGlobalInsert`, `OnGlobalModify` and `OnGlobalDelete` are not published in BC 27.5 and 28.1,
 //!   even when `GetGlobalTableTriggerMask` answers 15; `OnGlobalRename` is (:125-165).
+//! - With the mask 4 alone and OnDatabaseDelete the one database event on, neither `DeleteAll` nor `Delete` raises
+//!   `OnGlobalDelete` (corpus:"DRO Probe"/AllRowCode_PrimaryKey_Order, corpus:"DRO Probe"/AllRowCode_SingleDelete_Control).
+//!   Only the writes that probe makes run there ([`GlobalSetup::delete_mask`]).
 //!
 //! What it does not pin, and so is an assumption (docs/probes-needed.md): that a mask bit of 8
 //! is the one for Rename (the corpus answers 15, every bit; the bits 16 to 128 alone raise nothing); that the setup is asked once per table
 //! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
-//! Entry points: `global_setup`, `global_enabled`, `global_trigger`, `end_install_session_setups`,
+//! Entry points: `global_setup`, `global_enabled`, `global_answered_off`, `global_trigger`, `end_install_session_setups`,
 //! `write_raises_no_global_event`.
 
 use crate::Session;
 use crate::dispatch::EventCall;
+use crate::group1_sessions::HandedRef;
 use crate::records::Rec;
+use crate::records::delete_all_order::RowPlace;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
@@ -34,8 +39,14 @@ use al_data::TableDef;
 /// What the subscribers of `Global Triggers` answered for one table.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GlobalSetup {
+    /// The subscribers were asked and returned. `false` while they are being asked, and for a table noted as asked without
+    /// an ask (`setup_ask_cells.rs`).
+    pub answered: bool,
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
+    /// `GetGlobalTableTriggerMask` answered 4 and OnDatabaseDelete is the one database event on, for a normal table of an
+    /// app. Only the writes delete_mask.rs names run on such a table.
+    pub delete_mask: bool,
     pub insert: bool,
     pub modify: bool,
     pub delete: bool,
@@ -48,10 +59,33 @@ pub(crate) struct GlobalSetup {
     pub held: crate::held_login::AskReads,
 }
 
+/// The answers and the failed asks the session holds, per table (`EventState::global_setups`, `EventState::failed_asks`).
+pub(crate) type Asked = (
+    std::collections::HashMap<usize, GlobalSetup>,
+    std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
+);
+
 impl GlobalSetup {
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
-    pub(crate) fn answer(&self) -> [bool; 5] {
-        [self.global_rename, self.insert, self.modify, self.delete, self.rename]
+    pub(crate) fn answer(&self) -> [bool; 6] {
+        [
+            self.global_rename,
+            self.delete_mask,
+            self.insert,
+            self.modify,
+            self.delete,
+            self.rename,
+        ]
+    }
+
+    /// Whether a write `op` of the table raises an event.
+    pub(crate) fn raises(&self, op: GlobalOp) -> bool {
+        match op {
+            GlobalOp::Insert => self.insert,
+            GlobalOp::Modify => self.modify,
+            GlobalOp::Delete => self.delete,
+            GlobalOp::Rename => self.rename || self.global_rename,
+        }
     }
 }
 
@@ -63,8 +97,10 @@ pub(crate) enum GlobalOp {
     Rename,
 }
 
-/// The Rename bit of the table trigger mask. The corpus sets all four bits (15) and nothing else.
+/// The Rename bit of the table trigger mask. Of the masks with it the corpus answers only all four bits (15).
 const MASK_RENAME: i32 = 8;
+/// The one mask of a single low bit the corpus answers ([`GlobalSetup::delete_mask`]).
+const MASK_DELETE: i32 = 4;
 const MASK_ALL: i32 = 15;
 /// The trigger setup ask of "Global Triggers", by its lowercase event name.
 pub(crate) const SETUP_ASK: &str = "getdatabasetabletriggersetup";
@@ -73,13 +109,26 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
 }
 
+impl crate::Engine {
+    /// Whether the table object at `object` is one an app declares, of the normal TableType.
+    pub(crate) fn is_normal_table_of_an_app(&self, object: usize) -> bool {
+        let of_an_app = self.program.objects[object].id.is_some_and(|id| id < 2_000_000_000);
+        let table_type = &self.object_facts[object].table_type;
+        of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
+    }
+}
+
 impl Session {
     /// Raises a `Global Triggers` event. While the SQL counters log record methods, its AL code is not logged: it is part
     /// of the record method that raised it (sqlcount.rs, `SqlCounters::mute_begin`). Its start and end are boundaries of
     /// the raise watch, when one runs (raise_watch.rs).
     fn raise_global(&mut self, call: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         self.raise_watch_boundary(Some(call.event));
-        let m = self.sql.mute_begin(self.calls_made, call.event == SETUP_ASK);
+        let m = self.sql.mute_begin(
+            self.calls_made,
+            call.event == SETUP_ASK,
+            self.test_permissions_disabled(),
+        );
         let r = self.raise(call, args);
         self.sql.mute_end(m, self.calls_made);
         self.raise_watch_boundary(None);
@@ -94,6 +143,16 @@ impl Session {
         self.events.failed_asks.clear();
     }
 
+    /// The trigger setups the session asked for so far ([`Session::put_back_trigger_setups`]).
+    pub(crate) fn trigger_setups_asked(&self) -> Asked {
+        (self.events.global_setups.clone(), self.events.failed_asks.clone())
+    }
+
+    /// The asks made since [`Session::trigger_setups_asked`] gave `asked` are undone: the next write of such a table asks again.
+    pub(crate) fn put_back_trigger_setups(&mut self, asked: Asked) {
+        (self.events.global_setups, self.events.failed_asks) = asked;
+    }
+
     /// The setup of table `t`, asking the subscribers the first time (BC caches it per session), with the codeunits whose
     /// marked state the ask read or wrote.
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
@@ -104,10 +163,20 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         match asked {
             Ok(setup) => {
-                let setup = GlobalSetup { uses, held, ..setup };
+                self.carry_ask_marks(&held);
+                // The instances of a started session end with it, and `held` has their marks: a later take reads none of them.
+                if self.background_session {
+                    uses.read.clear();
+                }
+                let setup = GlobalSetup {
+                    answered: true,
+                    uses,
+                    held,
+                    ..setup
+                };
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }
@@ -115,6 +184,16 @@ impl Session {
                 self.events.global_setups.remove(&table);
                 Err(e)
             }
+        }
+    }
+
+    /// What the ask read of the held login is the answer's: a take of it carries it ([`Session::reads_again`]). The runner's
+    /// own steps (a test codeunit's OnRun asks first) use the answer to run triggers no test reads (LgnDisabledLoginWrites.al,
+    /// the OnRun of TestArithmeticContracts.al: ALTFixtureCleanup deletes); where the asker is a test's own code, it takes the
+    /// answer and carries them.
+    pub(crate) fn carry_ask_marks(&self, held: &crate::held_login::AskReads) {
+        if self.runner_steps == 0 {
+            al_builtins::assumptions::add_hit_bits(held.marks());
         }
     }
 
@@ -145,16 +224,21 @@ impl Session {
                 other => return unsupported(format!("Global Triggers: mask {}", other.describe())),
             };
             // The bits 16, 32, 64 and 128 raise nothing (corpus:"LT Y79 Install Unrelated"/Clean,
-            // corpus:"LT Y79 Install Unrelated"/Verdicts: tables whose subscriber adds one of them); of the low four only 0 and 15 are pinned.
+            // corpus:"LT Y79 Install Unrelated"/Verdicts: tables whose subscriber adds one of them); of the low four only 0, 15 and, for deletes, 4
+            // are pinned.
             let low = mask & MASK_ALL;
             let high = mask & !MASK_ALL;
-            if (low != 0 && low != MASK_ALL) || !matches!(high, 0 | 16 | 32 | 64 | 128) {
+            setup.delete_mask = mask == MASK_DELETE;
+            if !setup.delete_mask && ((low != 0 && low != MASK_ALL) || !matches!(high, 0 | 16 | 32 | 64 | 128)) {
                 return unsupported(format!(
                     "Global Triggers: table trigger mask {mask} for {} (the bits 16 to 128 alone and the low four together, 0 or 15, are pinned; which of the low bits is Rename is not)",
                     t.name
                 ));
             }
             setup.global_rename = low & MASK_RENAME != 0;
+            if setup.delete_mask {
+                self.delete_mask_answered(t, &setup)?;
+            }
         }
         if !no_company && self.engine.events.is_subscribed(key, SETUP_ASK) {
             let mut args = [
@@ -179,17 +263,30 @@ impl Session {
                 names: &n,
                 sender: None,
             };
-            let outer = self.events.db_setup_table.replace(table);
+            let outer = self.events.db_setup_ask.replace(self.frames.len());
             let raised = self.raise_global(&call, &mut args);
-            self.events.db_setup_table = outer;
-            raised?;
+            self.events.db_setup_ask = outer;
+            match raised {
+                // The subscribers of corpus:"DRO Probe" raise no error: what the write does with one is not measured.
+                Err(Signal::Error(_)) if setup.delete_mask => return Err(Self::unmeasured_delete_mask(t)),
+                other => other?,
+            }
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
             setup.modify = on(&args[2]);
             setup.delete = on(&args[3]);
             setup.rename = on(&args[4]);
         }
+        let delete_only = [setup.insert, setup.modify, setup.delete, setup.rename] == [false, false, true, false];
+        if setup.delete_mask && !delete_only {
+            return Err(Self::unmeasured_delete_mask(t));
+        }
         Ok(setup)
+    }
+
+    /// Whether `t` is a table an app declares, of the normal TableType: the tables whose row code corpus:"DRO Probe" measures.
+    pub(crate) fn normal_table_of_an_app(&self, t: &TableDef) -> bool {
+        self.engine.is_normal_table_of_an_app(t.object as usize)
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.
@@ -209,12 +306,45 @@ impl Session {
         self.events
             .global_setups
             .get(&(t.object as usize))
-            .is_some_and(|s| !match op {
-                GlobalOp::Insert => s.insert,
-                GlobalOp::Modify => s.modify,
-                GlobalOp::Delete => s.delete,
-                GlobalOp::Rename => s.rename || s.global_rename,
-            })
+            .is_some_and(|s| !s.delete_mask && !s.raises(op))
+    }
+
+    /// Whether a write of table `t` asks no subscriber any more: none subscribes, or the setup was asked, also when the ask
+    /// still runs.
+    pub(crate) fn global_setup_noted(&self, t: &TableDef) -> bool {
+        !self.engine.events.has_global_triggers || self.events.global_setups.contains_key(&(t.object as usize))
+    }
+
+    /// Whether the setup was asked for table `t` and does not leave `op` off (its opposite, with the setup not asked yet
+    /// on neither side, is [`Self::global_known_off`]).
+    pub(crate) fn global_asked_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        self.events.global_setups.contains_key(&(t.object as usize)) && !self.global_known_off(t, op)
+    }
+
+    /// Whether the setup was asked for table `t` and `GetGlobalTableTriggerMask` adds a global table trigger to the write
+    /// of `op`: the Rename bit, or the Delete mask.
+    pub(crate) fn global_table_trigger_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| match op {
+            GlobalOp::Rename => s.global_rename,
+            GlobalOp::Delete => s.delete_mask,
+            GlobalOp::Insert | GlobalOp::Modify => false,
+        })
+    }
+
+    /// Whether the setup was asked for table `t` and turned `op` on.
+    pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))
+    }
+
+    /// Whether the subscribers of `Global Triggers` answered for table `t` earlier in this session and left every event
+    /// off. It never asks. The answer is taken as [`Session::global_setup`] takes it, with what the ask read.
+    pub(crate) fn global_answered_off(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let off = (self.events.global_setups.get(&(t.object as usize)))
+            .is_some_and(|s| s.answered && !s.answer().contains(&true));
+        if off {
+            self.global_setup(t)?;
+        }
+        Ok(off)
     }
 
     /// Whether database events are on for `op` on table `t`.
@@ -223,12 +353,10 @@ impl Session {
             return Ok(false);
         }
         let s = self.global_setup(t)?;
-        Ok(match op {
-            GlobalOp::Insert => s.insert,
-            GlobalOp::Modify => s.modify,
-            GlobalOp::Delete => s.delete,
-            GlobalOp::Rename => s.rename || s.global_rename,
-        })
+        if s.delete_mask && !self.in_measured_delete_mask_write(t) {
+            return Err(Self::unmeasured_delete_mask(t));
+        }
+        Ok(s.raises(op))
     }
 
     /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
@@ -252,7 +380,7 @@ impl Session {
         // tables, so no value of them reaches an output. A global of any other instance (`MarkedUses::wrote_not_single`)
         // is not.
         self.global_setup(&t).is_ok_and(|s| {
-            s.answer() == [false; 5] && s.uses.read.is_empty() && s.uses.wrote.is_empty() && !s.uses.wrote_not_single
+            s.answer() == [false; 6] && s.uses.read.is_empty() && s.uses.wrote.is_empty() && !s.uses.wrote_not_single
         })
     }
 
@@ -291,13 +419,7 @@ impl Session {
             GlobalOp::Insert => self.insert_setup(t, plain_insert)?,
             _ => self.global_setup(t)?,
         };
-        let any = match op {
-            GlobalOp::Insert => setup.insert,
-            GlobalOp::Modify => setup.modify,
-            GlobalOp::Delete => setup.delete,
-            GlobalOp::Rename => setup.rename || setup.global_rename,
-        };
-        if !any {
+        if !setup.raises(op) {
             return Ok(());
         }
         let key = self.engine.events.global_key;
@@ -315,7 +437,7 @@ impl Session {
                 names(&["RecRef"]),
                 vec![crate::refs::record_ref_shared(rec)],
             )),
-            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![handle(rec)])),
+            GlobalOp::Delete => calls.push(("ondatabasedelete", names(&["RecRef"]), vec![self.delete_event_ref(rec)])),
             GlobalOp::Rename => {
                 let Some(x) = xrec else {
                     return unsupported("Global Triggers: a rename without its old row");
@@ -347,7 +469,16 @@ impl Session {
             };
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
-            self.raise_global(&call, &mut args)?;
+            match op {
+                GlobalOp::Delete => self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| {
+                    s.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))
+                })?,
+                GlobalOp::Modify => self.in_bulk_view(rec, |s| s.raise_global(&call, &mut args))?,
+                GlobalOp::Rename => {
+                    self.with_handed_ref(HandedRef::new(rec, &args[0]), |s| s.raise_global(&call, &mut args))?
+                }
+                GlobalOp::Insert => self.raise_global(&call, &mut args)?,
+            }
         }
         Ok(())
     }

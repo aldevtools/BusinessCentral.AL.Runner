@@ -71,6 +71,9 @@ pub(super) enum Row {
     /// Its OnAfterInitRecord asked Skip below a row skipped in the measured shape, in a measured child shape
     /// (`skips_whole_row`): nothing of it was read or stored (module header).
     InitSkipped,
+    /// Its OnAfterInitRecord asked Break and the import stopped before the row (`xp_stop_import`): the one stop the Break scan of
+    /// the rest of the document is measured for (`prefixed_import::break_measured`).
+    InitBroke,
     /// Anything else.
     Other,
 }
@@ -133,6 +136,39 @@ pub(super) fn skips_whole_row(schema: &Schema, node: usize, view_const: bool) ->
         && n.auto_save
         && (n.source_view.is_none() || view_const)
         && measured_below(schema, node)
+}
+
+/// Whether the flow a text attribute's OnAfterAssignVariable asked for in row `node` (element `elem`) is acted on there in a measured
+/// shape (`Session::xp_act_on_attr_flow`; FreshChild_LangTagQuit, _LangTagBreak, _LangTagBreakUnbound, XpAutoUpdateAssign.al:2386, :2334,
+/// :2438, xmlport "LT XAU ChildLog"): a table element that names its parent row in LinkTable with LinkFields, the parent being the
+/// shape the assumption names (`parent_measured`: right below the root text element, plain AutoSave, a real table, stored before its
+/// linked child rows or skipped in its measured shape), AutoSave without AutoUpdate, AutoReplace or UseTemporary, no SourceTableView, whose own nodes and those below it are
+/// field attributes, text attributes and table elements with measured triggers, and whose element carries that one attribute, no
+/// other attribute and no element. Every other row keeps main's path.
+pub(super) fn attr_flow_measured(schema: &Schema, node: usize, elem: &Elem, parent_measured: bool) -> bool {
+    let n = schema.node(node);
+    nested_table(schema, node)
+        && n.link_node == n.parent
+        && !n.link_fields.is_empty()
+        && plain_autosave(n)
+        && n.source_view.is_none()
+        && parent_measured
+        && measured_below(schema, node)
+        && elem.attrs.len() == 1
+        && elem.elements().next().is_none()
+}
+
+/// Whether row `node`, whose linked child rows are read next, is in the shape `xmlport-stored-again-assign-triggers` names for them
+/// (`RowAt::parent_measured`): skipped in its measured shape (`skipped`), or stored before them (`stored_first`) with plain
+/// AutoSave on a real table (`temporary`: the record's table is temporary) right below the root (`stored_again_assigned`).
+pub(super) fn linked_rows_measured(
+    schema: &Schema,
+    node: usize,
+    skipped: bool,
+    stored_first: bool,
+    temporary: bool,
+) -> bool {
+    skipped || (stored_first && stored_again_assigned(schema, node, true, temporary))
 }
 
 /// Whether `node` and every node below it are field attributes, text attributes or table elements with measured triggers

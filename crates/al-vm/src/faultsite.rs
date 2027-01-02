@@ -10,7 +10,14 @@
 //! The first call site of a record operation on each table the store's access watch watches (`MemStore::watch`) is kept
 //! too, for the reason of code that reached the rows of install code that did not run to its end (al-runner issue 9114).
 //!
-//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`, `take_watch_sites`.
+//! The diagnostics a routine that did not run to its end leaves (the fault site, the object that raised the error, the
+//! write-back of the failed routine) are put back to what the routine began with by [`Session::forget_refusal`], so a
+//! session that ran such a routine is held to what AL code can read of it, not to its diagnostics (al-runner install
+//! code that is shared once per run, `install_once.rs`).
+//!
+//! Entry points: `FaultFrame`, `trace_faults`, `fault_site`, `note_fault`, `take_watch_sites`, `note_raised_mark`,
+//! `forget_uncaught_raise`,
+//! `forget_refusal`.
 
 use crate::Session;
 
@@ -50,6 +57,35 @@ impl Session {
     /// recorded site may then belong to an earlier refusal that was caught.
     pub fn refusal_site(&self) -> Option<&[FaultFrame]> {
         (!self.fault_site_lost && !self.fault_site.is_empty()).then_some(&self.fault_site[..])
+    }
+
+    /// What the session holds before a routine runs that the runner may stop, for [`Session::forget_refusal`].
+    /// Before a routine runs that the runner may stop, for [`Session::forget_uncaught_raise`].
+    pub fn note_raised_mark(&mut self) {
+        self.raised_before = self.error_raised_in;
+    }
+
+    /// The routine ended with an error no AL code caught. That error set `error_raised_in` without setting
+    /// `last_error`, which AL code reads with it (`GetLastErrorText`): it goes back to the object it was before, that of
+    /// the last error the routine caught when it caught one.
+    pub fn forget_uncaught_raise(&mut self) {
+        self.error_raised_in = self.raised_before;
+    }
+
+    /// The object whose routine raised the last error that left a routine (for tests of the two methods above).
+    #[doc(hidden)]
+    pub fn error_raised_in(&self) -> Option<usize> {
+        self.error_raised_in
+    }
+
+    /// The routine ended with a refusal or an error that no AL code caught: it forgets the diagnostics of that end.
+    /// Both are run-internal:
+    /// - `fault_site`, `fault_site_lost`: read only by the runner for the reason text (`--explain`); AL code cannot read
+    ///   them. The caller reads the site before this.
+    /// - `error_finals`: the write-back of the failed routine, for the AL call site the error reaches next; none does.
+    pub fn forget_refusal(&mut self) {
+        self.clear_fault_site();
+        self.error_finals = None;
     }
 
     /// A record operation on table `table` (object index, `records/op_inner.rs`): between [`Session::arm_watch_sites`] and

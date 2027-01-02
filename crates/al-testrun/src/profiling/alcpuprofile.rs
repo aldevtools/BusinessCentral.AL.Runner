@@ -9,7 +9,7 @@
 //! `Database (in memory)` node, and under it one node per operation and table (`FindSet "Sales Line"`), with the
 //! count as `hitCount` and the runner's in-memory time. They carry no SQL text: the runner runs none.
 
-use super::{CodeunitProfile, Node, Thread};
+use super::{AppRef, CodeunitProfile, Node, Thread};
 #[cfg(test)]
 use super::{Collected, UNIX_EPOCH_FROM_YEAR_1_US};
 use serde_json::{Value, json};
@@ -141,12 +141,7 @@ pub(super) fn node_json(
         },
         "hitCount": hit_count,
         "children": children,
-        "declaringApplication": {
-            "appName": n.app.name,
-            "appPublisher": n.app.publisher,
-            "appVersion": n.app.version,
-            "appId": app_id_n(&n.app.id),
-        },
+        "declaringApplication": application(&n.app),
         "applicationDefinition": {
             "objectType": if synthetic { "System" } else { n.object_type },
             "objectName": if synthetic { DATABASE_NODE } else { &*n.object_name },
@@ -160,6 +155,16 @@ pub(super) fn node_json(
         v["isSynthetic"] = json!(true);
     }
     v
+}
+
+/// The `declaringApplication` object of an app.
+pub(super) fn application(app: &AppRef) -> Value {
+    json!({
+        "appName": app.name,
+        "appPublisher": app.publisher,
+        "appVersion": app.version,
+        "appId": app_id_n(&app.id),
+    })
 }
 
 /// The label of one record-operation node: `FindSet "Sales Line"`, `Insert "Buffer" (temporary)`.
@@ -334,8 +339,17 @@ fn merged_nodes(ps: &[CodeunitProfile]) -> Vec<Node> {
     nodes
 }
 
-/// The runner's own block: the unit of every time, the threads and, per test codeunit, its total and its tests.
-pub(super) fn runner_block(options: &super::Options, ps: &[CodeunitProfile]) -> Value {
+/// [`runner_head`] with the `recordOperations` list, for the files built in memory.
+#[cfg(test)]
+fn runner_block(options: &super::Options, ps: &[CodeunitProfile]) -> Value {
+    let mut v = runner_head(options, ps);
+    v["recordOperations"] = super::record_ops::entries(ps).collect();
+    v
+}
+
+/// The runner's own block: the unit of every time, the threads and, per test codeunit, its total and its tests; all
+/// but the `recordOperations` list.
+pub(super) fn runner_head(options: &super::Options, ps: &[CodeunitProfile]) -> Value {
     let mut busy: std::collections::BTreeMap<usize, u64> = Default::default();
     for p in ps {
         *busy.entry(p.thread.id).or_default() += p.wall_ns / 1000;

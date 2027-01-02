@@ -1,0 +1,11 @@
+# What the server that the pinned corpus was measured on answers to `Session.ApplicationIdentifier()`.
+# One line: the corpus commit it was read for, then the answer. A corpus bump changes the commit here, so whoever
+# moves the pin states the value (al-test-cli tests `the_measured_identifier_belongs_to_the_corpus_pin`).
+# One value answers for BC 27.5, 28.5 and 29.0: it is right only when the servers of all three majors answer it, so
+# whoever moves the pin checks each.
+# Only al-test-cli reads this file; al-runner answers 'NAV'. After the next corpus update, corpus runs and user runs
+# answer System Application's IsOnPrem differently until al-runner issue 12168 is closed: on the measured container
+# the tenant id is 'common', so code that expects a Guid there fails when IsOnPrem is No; an online sandbox is not
+# measured. This file goes away together with 12168, when al-runner answers 'FIN' with a well-formed tenant id:
+# https://github.com/aldevtools/BusinessCentral.AL.Runner/issues/12171
+600cb7324e0473968dfc2b2ebc419cfde9fd4bcf NAV

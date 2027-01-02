@@ -22,9 +22,8 @@ impl Session {
                 && !s.draft
                 && !s.dirty
                 && !s.stale
-                && s.window_from_start
+                && s.window.short_from_start()
                 && s.window.len() >= 2
-                && s.window.len() < Self::WINDOW
         };
         shape
             && self.has_source(st)
@@ -49,7 +48,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let before_key = {
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+            let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
             probe.borrow_mut().fields = self.page_xrec_fields(st).into();
             self.row_key(&probe)?
         };

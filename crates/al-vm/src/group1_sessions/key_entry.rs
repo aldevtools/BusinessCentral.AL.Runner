@@ -1,6 +1,6 @@
 //! A group 1 entry that holds one value of a Code field of the primary key: what another record of the table reads of it
 //! (corpus PR 1873, pages/run-modal/empty-lookup-validate/EmptyLookupValidate.al, and corpus PR 1882, pages/run-modal/
-//! empty-lookup-getrecord/GetRecordGlobalFilter.al; assumption `empty-view-open-stamps-key` until they are pinned).
+//! empty-lookup-getrecord/GetRecordGlobalFilter.al).
 //!
 //! The probes set the entry with a Record's `SetRange("No.", 'ORD-X')` in filter group 1 ("No." is a Code field of the
 //! primary key: 1873 :1630-:1632 RunModal0_Empty_PkFg1, 1882 :49-:51 and every `KeyFg1` cell). 1873 leaves it set for the
@@ -47,6 +47,7 @@ impl Session {
             table: rec.borrow().table,
             filters: e.filters.clone(),
             step: LoopStep::Other,
+            asks: None,
         };
         match (method, args) {
             // Neither reads a row: Copy takes the other record's filters (:1311), GetView(false) shows the reader's own
@@ -81,7 +82,7 @@ impl Session {
     /// row to hide (1873 :1650-:1820, the pages opened after RunModal0_Empty_PkFg1 over `Start(false)`). The page does not
     /// stamp the entry's value: :1789 RunModal0_Empty_PkSetFilterEqualRange shows a blank new line.
     pub(crate) fn key_entry_page_over_empty(&mut self, rec: &Rec, table: u32) -> bool {
-        let holds_entry = match self.global_group1.filters.by_table.get(&table) {
+        let holds_entry = match self.global_group1.filters.read(table) {
             Some(e) => {
                 !e.signature.is_empty() && group1_signature(&rec.borrow()).is_empty() && self.key_entry_form(rec, e)
             }

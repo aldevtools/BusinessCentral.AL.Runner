@@ -65,6 +65,9 @@ struct Event {
     cost: Cost,
     /// The cost rests on these assumptions, not on pins: a pass through it is flagged.
     assume: Vec<Assumption>,
+    /// Every trigger setup ask that used [`SqlCounters::free_in_setup_ask`] in this method ran in a test codeunit with
+    /// `TestPermissions = Disabled`, the state of corpus:"LT SZ Sql Budget" ([`ask_pinned`]).
+    ask_pinned: bool,
 }
 
 /// The cost of one record method under the buffer rule (SkSqlBudget.al).
@@ -242,6 +245,10 @@ pub(crate) struct SqlCounters {
     /// Outermost muted events that stayed clean through [`SqlCounters::free_in_setup_ask`], all told: a logged record
     /// method they ran inside carries its assumption ([`SqlCounters::leave`]).
     muted_free: u64,
+    /// The part of `muted_free` that ran in a test codeunit without `TestPermissions = Disabled`, all told.
+    muted_free_other: u64,
+    /// The outermost muted event runs in a test codeunit with `TestPermissions = Disabled`.
+    mute_perms_disabled: bool,
     /// Database tables an Insert into was logged for: a later Insert into one is not the session's first write to it.
     inserted: std::collections::HashSet<u32>,
     /// Database tables written by a logged record method since the last logged read of them.
@@ -298,6 +305,7 @@ pub(crate) struct Entry {
     muted_calls: u64,
     muted_dirty: u64,
     muted_free: u64,
+    muted_free_other: u64,
 }
 
 /// What [`SqlCounters::mute_begin`] noted.
@@ -355,6 +363,7 @@ impl SqlCounters {
             muted_calls: self.muted_calls,
             muted_dirty: self.muted_dirty,
             muted_free: self.muted_free,
+            muted_free_other: self.muted_free_other,
         }
     }
 
@@ -364,13 +373,14 @@ impl SqlCounters {
     /// subscribers, which read only the RecordRef. So the event stays clean only while its code reads records in
     /// dependency apps alone and touches the store no other way, or, in the trigger setup ask (`setup_ask`), calls
     /// `ReadPermission` ([`SqlCounters::free_in_setup_ask`]).
-    pub(crate) fn mute_begin(&mut self, calls: u64, setup_ask: bool) -> Option<Muted> {
+    pub(crate) fn mute_begin(&mut self, calls: u64, setup_ask: bool, perms_disabled: bool) -> Option<Muted> {
         if !self.active {
             return None;
         }
         if self.mute == 0 {
             self.mute_open = self.open;
             self.mute_setup_ask = setup_ask;
+            self.mute_perms_disabled = perms_disabled;
         }
         self.mute += 1;
         Some(Muted {
@@ -393,13 +403,15 @@ impl SqlCounters {
                 self.muted_dirty += 1;
             } else if self.mute_free_used {
                 self.muted_free += 1;
+                self.muted_free_other += u64::from(!self.mute_perms_disabled);
             }
             self.mute_free_used = false;
+            self.mute_perms_disabled = false;
         }
     }
 
     /// Whether record method `m`, run by the AL code of the muted event, keeps it clean although an app under test runs it:
-    /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 not pinned yet:
+    /// `ReadPermission` in the trigger setup ask (assumption `sql-setup-ask-read-permission`, corpus PR 1571 pins the shapes of [`ask_pinned`]:
     /// SkSqlBudget.al:439 "plain first" is 1 with XApp A's setup ask subscribers, which call `ReadPermission` on a database
     /// record of their own app, tests/al-language-xapp-a/LmXaLoginCaches.al:312, :399; corpus PR 1942 measures it in every
     /// permission state, also when ReadPermission answers No, SkSqlPermAsk.al:106, :180, :254, :324).
@@ -472,6 +484,7 @@ impl SqlCounters {
         if self.muted_free != e.muted_free {
             assume.push(Assumption::SqlSetupAskReadPermission);
         }
+        let ask_pinned = self.muted_free_other == e.muted_free_other;
         self.log.push(Event {
             kind,
             temp,
@@ -484,6 +497,7 @@ impl SqlCounters {
             copy,
             cost,
             assume,
+            ask_pinned,
         });
         if self.log.len() > LOG_CAP {
             self.reset();
@@ -738,7 +752,10 @@ impl SqlCounters {
             // Corpus PR 1942 (SkSqlPermAsk.al:106, :180, :254, :324) measures SqlStatementsExecuted across a setup ask that
             // calls ReadPermission; SqlRowsRead across it keeps the dirty segment's answer (assumption
             // `sql-setup-ask-read-permission`).
-            if counter == SqlCounter::RowsRead && e.assume.contains(&Assumption::SqlSetupAskReadPermission) {
+            if counter == SqlCounter::RowsRead
+                && e.assume.contains(&Assumption::SqlSetupAskReadPermission)
+                && !ask_pinned(seg, e, counter)
+            {
                 return None;
             }
             sum += match (e.cost, counter) {
@@ -752,7 +769,14 @@ impl SqlCounters {
             };
         }
         let mut on_value = SqlAssumed::default();
-        for a in seg.iter().flat_map(|e| e.assume.iter().copied()).chain(assumed) {
+        let marks = seg.iter().flat_map(|e| {
+            let pinned = ask_pinned(seg, e, counter);
+            e.assume
+                .iter()
+                .copied()
+                .filter(move |&a| !(pinned && a == Assumption::SqlSetupAskReadPermission))
+        });
+        for a in marks.chain(assumed) {
             if !on_value.note(a) {
                 al_builtins::assumptions::assume(a);
             }
@@ -836,6 +860,8 @@ impl SqlCounters {
             mute_setup_ask,
             mute_free_used,
             muted_free,
+            muted_free_other,
+            mute_perms_disabled,
             inserted,
             written_since_read,
             reads_since_write,
@@ -866,6 +892,8 @@ impl SqlCounters {
             && !*mute_setup_ask
             && !*mute_free_used
             && *muted_free == 0
+            && *muted_free_other == 0
+            && !*mute_perms_disabled
             && inserted.is_empty()
             && written_since_read.is_empty()
             && reads_since_write.is_empty()
@@ -1101,6 +1129,38 @@ fn step_len(evs: &[Event], want: Kind) -> Option<usize> {
 /// The row counts a FindSet loop over a database table was measured for: corpus:"LT BL Sql Counters"/RoReset, corpus:"LT BL Sql Counters"/RoMeasure (N = 1, 2, 5, 10, 20),
 /// SkSqlBudget.al:742-762 (TX: 1 and 3) and :547-571 (TW: 10).
 const LOOP_ROWS: [usize; 6] = [1, 2, 3, 5, 10, 20];
+
+/// Whether the cost of `e` of segment `seg` for `counter` is pinned although XApp A's setup ask subscribers ran
+/// `ReadPermission` in the ask it raised (the part of assumption `sql-setup-ask-read-permission` that corpus PR 1571 pinned,
+/// merged into the pin). Both shapes ran in a test codeunit with `TestPermissions = Disabled` (SkSqlBudget.al:366) of
+/// tests/al-language, which depends on tests/al-language-xapp-a (app.json):
+/// - the statements of the first Insert into a table after a Commit: 1 ("plain first"), and at least 2 with OnDatabaseInsert
+///   enabled ("gt first >= 2"), corpus:"LT SZ Sql Budget"/SZ_FirstInsert_TriggerSetupRunsAl, SkSqlBudget.al:439;
+/// - both counters of the first Insert(true) into an AutoIncrement table, in the loop whose sum is measured ([`tw_loop`]).
+///
+/// The rows read of any other method, other segments and other permission states keep the assumption.
+fn ask_pinned(seg: &[Event], e: &Event, counter: SqlCounter) -> bool {
+    e.ask_pinned
+        && e.kind == Kind::Insert
+        && match e.cost {
+            Cost::Statements(1) | Cost::StatementsAtLeast(2) => counter == SqlCounter::Statements,
+            Cost::Exact(2, 1) => tw_loop(seg),
+            _ => false,
+        }
+}
+
+/// The segment of corpus:"LT SZ Sql Budget"/TW_FindFirstOrInsert_Counts, SkSqlBudget.al:600-625 (BuildPath :939-947): five times
+/// a FindFirst that finds nothing and an Insert(true) into the AutoIncrement table, 11 statements and 5 rows read together
+/// with the setup ask of the first Insert. Only the sum is measured; the split stays assumption `sql-autoincrement-insert-cost`.
+fn tw_loop(seg: &[Event]) -> bool {
+    let costed: Vec<&Event> = seg.iter().filter(|e| e.cost != Cost::Exact(0, 0)).collect();
+    costed.len() == 10
+        && costed.iter().enumerate().all(|(i, e)| match (i % 2, e.kind, e.cost) {
+            (0, Kind::FindFirst, Cost::Exact(1, 0)) => !e.ok,
+            (1, Kind::Insert, Cost::Exact(s, 1)) => s == if i == 1 { 2 } else { 1 },
+            _ => false,
+        })
+}
 
 /// Checks the FindSet loops over database tables in a segment sized by the buffer rule, whose methods `read_cost` costs one by
 /// one (FindSet 1/1, each Next 0/1): each Next belongs to a FindSet that found a row, right after it or another Next of its

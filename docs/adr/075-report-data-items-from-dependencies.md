@@ -5,6 +5,10 @@
 - Amends: [ADR-025](025-multiple-reportextensions-per-run.md), decision 2 (cross-app order) and decision 4 (first refusal)
 - Related: [ADR-022](022-compile-cache.md)
 
+## Amendment, 2026-12-24 (accepted by the owner's supervisor)
+
+The entry points are the ones the corpus measures: static SaveAs to XML, SaveAs to XML on a report variable for added columns, RunModal of a report variable with its request page and request-page fields (corpus pull request 2717), and Run of a report variable with its request page (codeunit 67569 for Cancel and for an error in the handler; OK only with its own cell). Assumption entry until all of them are pinned. Every other entry point stays refused.
+
 ## Context
 
 A report extension can introduce a data item. A downstream extension in an app

@@ -10,6 +10,13 @@
 //! (unix today, [`unchanged`]); elsewhere it is read on every request, and its files are not walked
 //! (`KeptApps::change_times`).
 //!
+//! The dependency apps (al-runner issues 5856, 10572): [`dependencies`] keeps those of the last request and reads them
+//! again when the request chooses others, or when anything it chose them from or read them from changed: the entries of
+//! each search folder and the record beside it, everything under each app read, and each file read by a name an app
+//! folder's `app.json` declares, such as a logo outside it. The download cache and local artifact folders the feed
+//! chooses from are not watched: the chosen packages are, a newly arrived one is not looked for. Their digest is of their content and is made once per read
+//! (`dependency_digest`), so a request that reads nothing again hashes nothing of them.
+//!
 //! What a warm server keeps between requests while the files it came from are unchanged, and the one
 //! rule of "unchanged" (`Stamp`: length and modification time, on unix also device, inode and change
 //! time; a stamp taken less than 2 s after the file changed is racy and equals none, as in git's
@@ -24,8 +31,11 @@
 //! `stamps`.
 
 use crate::apps::{self, AppInput};
+use al_testrun::deps::Dependencies;
+use rayon::prelude::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// A file whose modification or change time is less than this before the moment it is stamped is not trusted
@@ -84,10 +94,122 @@ fn stamp(p: &Path, now: SystemTime) -> Option<Stamp> {
     })
 }
 
-/// Each folder of `search` and its entries, and each file of `read`: another package in a folder, or a package changed,
-/// changes them (the dependency apps a warm server keeps, `run.rs` `KeptDependencies`).
-pub fn stamps(search: &[PathBuf], read: &[PathBuf]) -> Stamps {
-    stamps_at(search, read, SystemTime::now())
+/// The dependency apps of a run and, for a warm server, the digest of what they give the compile
+/// ([`dependency_digest`]), made once per read: the key of the kept compile holds it (`workspace_layer::warm_key`).
+#[derive(Clone)]
+pub struct LoadedDependencies {
+    pub deps: Arc<Dependencies>,
+    pub digest: [u8; 32],
+}
+
+/// The dependency apps a warm server read for a request (`WarmCtx::dependencies`).
+pub struct KeptDependencies {
+    /// The request's apps and options that chose them.
+    key: String,
+    /// The files they were chosen from and read from ([`dependency_stamps`]), stamped after the read at the moment
+    /// before it: a file that changed during the read has a racy stamp.
+    stamps: Stamps,
+    loaded: LoadedDependencies,
+}
+
+/// The dependency apps `load` reads: those `kept` holds when the same `key` chose them and no file they were chosen
+/// from or read from changed (issue 10572), else read again and kept. Without `kept` (a one-shot run) they are read, and
+/// the digest is zeros: nothing is keyed by it.
+pub fn dependencies(
+    kept: Option<&mut Option<KeptDependencies>>,
+    key: impl FnOnce() -> String,
+    search: &[PathBuf],
+    load: impl FnOnce() -> Result<Dependencies, String>,
+) -> Result<LoadedDependencies, String> {
+    // The moment before the read: a file that changes while it is read has a racy stamp and is read again.
+    dependencies_at(kept, key, search, load, SystemTime::now())
+}
+
+/// [`dependencies`] stamping at the moment `now`.
+fn dependencies_at(
+    kept: Option<&mut Option<KeptDependencies>>,
+    key: impl FnOnce() -> String,
+    search: &[PathBuf],
+    load: impl FnOnce() -> Result<Dependencies, String>,
+    now: SystemTime,
+) -> Result<LoadedDependencies, String> {
+    let Some(kept) = kept else {
+        return Ok(LoadedDependencies {
+            deps: Arc::new(load()?),
+            digest: [0; 32],
+        });
+    };
+    let key = key();
+    if let Some(k) = kept
+        .as_ref()
+        .filter(|k| k.key == key && k.stamps == dependency_stamps(search, &k.loaded.deps, now))
+    {
+        return Ok(k.loaded.clone());
+    }
+    let deps = Arc::new(load()?);
+    let loaded = LoadedDependencies {
+        digest: dependency_digest(&deps),
+        deps,
+    };
+    *kept = Some(KeptDependencies {
+        key,
+        stamps: dependency_stamps(search, &loaded.deps, now),
+        loaded: loaded.clone(),
+    });
+    Ok(loaded)
+}
+
+/// Each folder of `search`, its entries (another package there may be chosen) and the record beside it, everything
+/// under each app read ([`app_stamps`]) and each file read by a declared name (`Dependencies::named_reads`).
+fn dependency_stamps(search: &[PathBuf], deps: &Dependencies, now: SystemTime) -> Stamps {
+    let records: Vec<PathBuf> = search.iter().map(|p| record_beside(p)).collect();
+    let mut out = stamps_at(search, &records, now);
+    for p in &deps.paths {
+        out.extend(app_stamps(p, &[], now));
+    }
+    for p in &deps.named_reads {
+        out.extend(tree_at(p, now));
+    }
+    out
+}
+
+/// The record beside a package or app folder, `<path>.json`: it can name the build of its variables (`al_deps::load`).
+fn record_beside(path: &Path) -> PathBuf {
+    let mut record = path.as_os_str().to_owned();
+    record.push(".json");
+    record.into()
+}
+
+/// What the dependency apps give the compile, by content: each app's dependencies, manifest and source. The source of a
+/// lazily read package is its identity, of another package the bytes of its file, of a folder its AL and translation
+/// files. So apps read again with the same content keep the compile.
+fn dependency_digest(d: &Dependencies) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    let mut add = |bytes: &[u8]| al_cache::digest::put(&mut h, bytes);
+    for (i, app) in d.apps.iter().enumerate() {
+        let manifest = &d.manifests[i];
+        add(app.id.as_bytes());
+        add(app.dependencies.join(",").as_bytes());
+        add(&al_testrun::workspace_cache::manifest_digest(manifest));
+        if let Some(l) = &d.lazy[i] {
+            add(&l.identity);
+        } else if d.paths[i].is_dir() {
+            add(&al_testrun::compile_cache::source_hash(app));
+            let translations = manifest.translation_source.as_ref().and_then(|t| t.0.identity());
+            add(&translations.unwrap_or_default());
+        } else {
+            match std::fs::read(&d.paths[i]) {
+                Ok(bytes) => add(&bytes),
+                Err(e) => add(e.to_string().as_bytes()),
+            }
+        }
+    }
+    add(d.summary.join("\n").as_bytes());
+    add(al_testrun::deps::unsourced_digest(&d.unsourced)
+        .unwrap_or_default()
+        .as_bytes());
+    h.finalize().into()
 }
 
 fn stamps_at(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
@@ -111,7 +233,7 @@ fn stamps_at(search: &[PathBuf], read: &[PathBuf], now: SystemTime) -> Stamps {
 /// changed, added or removed changes them. A linked folder is followed, as the loaders read through it, once: a link back
 /// to a folder already walked is stamped and not entered again.
 fn tree_at(root: &Path, now: SystemTime) -> Stamps {
-    let mut out: Stamps = vec![(root.to_path_buf(), stamp(root, now))];
+    let mut paths = vec![root.to_path_buf()];
     let mut walked: BTreeSet<PathBuf> = BTreeSet::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -119,14 +241,27 @@ fn tree_at(root: &Path, now: SystemTime) -> Stamps {
             continue;
         }
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
-        for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
-            if p.is_dir() {
+        for e in rd.filter_map(Result::ok) {
+            let p = e.path();
+            // The entry's own type saves a `stat`; only a link (or an unknown type) is followed to see what it is.
+            let dir = match e.file_type() {
+                Ok(t) if !t.is_symlink() => t.is_dir(),
+                _ => p.is_dir(),
+            };
+            if dir {
                 stack.push(p.clone());
             }
-            let s = stamp(&p, now);
-            out.push((p, s));
+            paths.push(p);
         }
     }
+    // One `stat` per path is most of the cost of an unchanged large folder, so they run side by side.
+    let mut out: Stamps = paths
+        .into_par_iter()
+        .map(|p| {
+            let s = stamp(&p, now);
+            (p, s)
+        })
+        .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
@@ -134,10 +269,8 @@ fn tree_at(root: &Path, now: SystemTime) -> Stamps {
 /// The files an app's load read: its folder (or package file) as a [`tree_at`], the record next to it (`<path>.json`, the
 /// build of its variables, `al_deps::load`), and the files and folders outside it that the load read.
 fn app_stamps(path: &Path, outside: &[PathBuf], now: SystemTime) -> Stamps {
-    let mut record = path.as_os_str().to_owned();
-    record.push(".json");
     let mut out = tree_at(path, now);
-    out.extend(stamps_at(&[], &[PathBuf::from(record)], now));
+    out.extend(stamps_at(&[], &[record_beside(path)], now));
     for p in outside {
         out.extend(tree_at(p, now));
     }
@@ -146,7 +279,7 @@ fn app_stamps(path: &Path, outside: &[PathBuf], now: SystemTime) -> Stamps {
 
 /// Whether an app kept with the stamps `kept` is unchanged, its files now stamped `current`: equal stamps that all carry
 /// a change time. Without one (off unix today) a same-length edit with the old modification time leaves the stamp as
-/// it was, so such an app is read on every request; the dependency stamps ([`stamps`]) are compared without it.
+/// it was, so such an app is read on every request; the dependency stamps (`dependency_stamps`) are compared without it.
 fn unchanged(kept: &Stamps, current: &Stamps) -> bool {
     kept == current && kept.iter().all(|(_, s)| s.as_ref().is_none_or(|s| s.unix.is_some()))
 }
@@ -386,6 +519,48 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_file_outside_a_dependency_folder_that_the_load_read_is_read_again() {
+        let d = tempfile::tempdir().unwrap();
+        let (dep, elsewhere) = (d.path().join("dep"), d.path().join("elsewhere/logo.png"));
+        let project = al_deps::load::parse_app_json(
+            r#"{"id":"82050000-0000-0000-0000-000000000003","name":"App","publisher":"P","version":"1.0.0.0","dependencies":[{"id":"82050000-0000-0000-0000-000000000004","name":"Dep","publisher":"P","version":"1.0.0.0"}]}"#,
+        )
+        .unwrap();
+        let search = vec![dep.clone()];
+        let absolute = elsewhere.to_string_lossy().replace('\\', "/");
+        for (declared, file) in [("../logo.png", d.path().join("logo.png")), (&absolute, elsewhere)] {
+            write(
+                &dep.join("app.json"),
+                &format!(
+                    r#"{{"id":"82050000-0000-0000-0000-000000000004","name":"Dep","publisher":"P","version":"1.0.0.0","logo":"{declared}"}}"#
+                ),
+            );
+            write(&file, "one");
+            let (mut kept, loads) = (None, std::cell::Cell::new(0));
+            let mut once = || {
+                let load = || {
+                    loads.set(loads.get() + 1);
+                    al_testrun::deps::load_project_with(&project, &[], &search, None, None, true, false)
+                };
+                let loaded = dependencies_at(Some(&mut kept), || "k".to_string(), &search, load, later()).unwrap();
+                match &loaded.deps.manifests[0].logo {
+                    Some(al_ir::AppLogo::File(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+                    other => panic!("{declared}: {other:?}"),
+                }
+            };
+            assert_eq!(once(), "one");
+            assert_eq!(once(), "one");
+            assert_eq!(loads.get(), 1, "{declared}: unchanged");
+            write(&file, "three");
+            assert_eq!(once(), "three", "{declared}");
+            write(&d.path().join("dep.json"), r#"{"build":"28.5.54151.58194"}"#);
+            once();
+            assert_eq!(loads.get(), 3, "{declared}: the record beside the folder");
+            std::fs::remove_file(d.path().join("dep.json")).unwrap();
+        }
+    }
+
+    #[test]
     fn another_build_or_another_set_of_apps_reads_again_and_keeps_only_those() {
         let d = tempfile::tempdir().unwrap();
         let app = workspace(d.path());
@@ -461,21 +636,9 @@ mod tests {
     /// Unix only, as its one user: an app is kept only with stamps that carry a change time.
     #[cfg(unix)]
     fn warm_key(inputs: &[AppInput]) -> String {
-        let none = al_testrun::deps::Dependencies {
-            apps: Vec::new(),
-            manifests: Vec::new(),
-            summary: Vec::new(),
-            log: Vec::new(),
-            build: None,
-            application_aggregate: Vec::new(),
-            lazy: Vec::new(),
-            paths: Vec::new(),
-            skipped: Vec::new(),
-            skipped_details: Vec::new(),
-        };
         let target = al_version::Target::for_bc(al_version::BcVersion::new(29, 0));
         let a = crate::args::TestArgs::default();
-        crate::workspace_layer::warm_key(&a, inputs, &none, &BTreeSet::new(), &target)
+        crate::workspace_layer::warm_key(&a, inputs, [0; 32], &BTreeSet::new(), &target)
     }
 
     // The key of serve's kept compile holds each app's manifest digest, which formats and hashes every translation unit.

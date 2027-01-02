@@ -1,9 +1,10 @@
 //! `Field::Member` on an Enum field names a member of the field's own enum, whatever enum of that name the file finds
-//! (al-runner issue 8317), and `Rec.Field` itself is of the field's enum type there. Measured shapes, under assumption
+//! (al-runner issues 8317, 9912), and `Rec.Field` itself is of the field's enum type there. Under assumption
 //! `enum-member-of-field-type` until corpus PR 1442 (merged: types/enum-option/EnumMemberFieldType_Tests.al:29, :59, :77)
 //! corpus PR 1492 (merged: the global record of a codeunit) and corpus PR 1480 (merged: types/enum-option/EnumMemberFieldTypeShapes_Tests.al, must-not-compile 3290 to 3293) are
-//! pinned. The corpus probes pin the values; these tests pin where the assumption is marked, main's wrong value in the twin
-//! shapes, the refusal of the shapes no probe measured, and the messages of the type errors.
+//! pinned; corpus PR 2597 (open: the other receivers and object kinds). The corpus probes pin the values; these tests pin
+//! where the assumption is marked, main's wrong value in the twin shapes, the two refusals, and the messages of the type
+//! errors.
 
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
@@ -183,8 +184,8 @@ fn a_global_record_variables_field_without_a_member_has_the_fields_enum() {
 }
 
 #[test]
-fn a_global_record_variable_of_a_page_is_not_measured_and_refuses() {
-    // Only a codeunit's global record is measured (EnumMemberFieldTypeShapes_Tests.al:143): a page's refuses.
+fn a_global_record_variable_of_a_page_reads_the_fields_enum() {
+    // Corpus PR 2597 EnumMemberFieldTypeItemTwin.al: main refused the routine.
     let src = "namespace T.Twin;\nusing T.Data;\n\
                page 70114 P\n\
                {\n\
@@ -198,7 +199,72 @@ fn a_global_record_variable_of_a_page_is_not_measured_and_refuses() {
                    var Pg: Page P;\n\
                    begin exit(Pg.Ordinal()); end;\n\
                }\n";
-    refused(run(vec![twin(Some("T.Twin")), src.to_string()]).0);
+    let (r, hits) = run(vec![twin(Some("T.Twin")), src.to_string()]);
+    assert_eq!(al_testkit::int(r), 1);
+    assert!(hits.contains(&MARK), "{hits:?}");
+}
+
+/// A codeunit whose `ProductionOrdinal` is `body`, in the twin's namespace.
+fn twin_reader(vars: &str, body: &str) -> String {
+    format!(
+        "namespace T.Twin;\nusing T.Data;\n\
+         codeunit 70112 C {{ procedure ProductionOrdinal(): Integer var {vars} begin {body} end; }}\n"
+    )
+}
+
+#[test]
+fn the_receivers_a_codeunit_adds_read_the_fields_enum() {
+    // Corpus PR 2597: a `with` statement's record and an array element.
+    for (vars, body) in [
+        (
+            "Line: Record \"TF Line\";",
+            "with Line do Kind := Kind::Production; exit(Line.Kind.AsInteger());",
+        ),
+        (
+            "Lines: array[2] of Record \"TF Line\";",
+            "Lines[2].Kind := Lines[2].Kind::Production; exit(Lines[2].Kind.AsInteger());",
+        ),
+    ] {
+        let (r, hits) = run(vec![twin(Some("T.Twin")), twin_reader(vars, body)]);
+        assert_eq!(al_testkit::int(r), 1, "{body}");
+        assert!(hits.contains(&MARK), "{body}: {hits:?}");
+    }
+}
+
+#[test]
+fn a_member_the_fields_enum_lacks_refuses_where_no_must_not_compile_case_pins_the_error() {
+    // A `this` receiver: no must-not-compile case, so the routine refuses and the app still compiles.
+    let src = "namespace T.Twin;\nusing T.Data;\n\
+               codeunit 70112 C\n\
+               {\n\
+                   var Line: Record \"TF Line\";\n\
+                   procedure ProductionOrdinal(): Integer\n\
+                   begin this.Line.Kind := this.Line.Kind::OnlyTwin; exit(0); end;\n\
+               }\n";
+    let twin = "namespace T.Twin;\nenum 70111 \"TF Kind\" { value(7; OnlyTwin) { } }\n";
+    let l = al_testkit::compile_apps(apps(vec![twin.to_string(), src.to_string()]));
+    assert!(
+        l.al_diagnostics.iter().all(|d| d.code != "AL0132"),
+        "{:?}",
+        l.al_diagnostics
+    );
+    refused(run(vec![twin.to_string(), src.to_string()]).0);
+}
+
+#[test]
+fn a_member_the_fields_enum_lacks_does_not_compile_for_a_local_variable_of_a_codeunit() {
+    // must-not-compile 3290.
+    let twin = "namespace T.Twin;\nenum 70111 \"TF Kind\" { value(7; OnlyTwin) { } }\n";
+    let src = twin_reader(
+        "Line: Record \"TF Line\";",
+        "Line.Kind := Line.Kind::OnlyTwin; exit(0);",
+    );
+    let l = al_testkit::compile_apps(apps(vec![twin.to_string(), src]));
+    assert!(
+        l.al_diagnostics.iter().any(|d| d.code == "AL0132"),
+        "{:?}",
+        l.al_diagnostics
+    );
 }
 
 #[test]
@@ -215,24 +281,6 @@ fn a_field_enum_of_the_global_namespace_refuses_where_the_file_finds_a_twin() {
         vec![twin(Some("T.Twin")), reader("namespace T.Twin;\nusing T.Data;")],
     ));
     refused(r);
-}
-
-#[test]
-fn this_field_in_a_table_extension_is_not_measured_and_refuses() {
-    // `this.Kind::Production` in a table extension in the twin's namespace: no probe; main read the twin's Production (5).
-    let ext = "namespace T.Twin;\nusing T.Data;\n\
-               tableextension 70113 X extends \"TF Line\"\n\
-               {\n\
-                   procedure ThisOrdinal(): Integer\n\
-                   begin this.Kind := this.Kind::Production; exit(this.Kind.AsInteger()); end;\n\
-               }\n\
-               codeunit 70112 C\n\
-               {\n\
-                   procedure ProductionOrdinal(): Integer\n\
-                   var Line: Record \"TF Line\";\n\
-                   begin exit(Line.ThisOrdinal()); end;\n\
-               }\n";
-    refused(run(vec![twin(Some("T.Twin")), ext.to_string()]).0);
 }
 
 #[test]

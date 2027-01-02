@@ -20,10 +20,13 @@ use std::sync::OnceLock;
 mod dump;
 mod implied_use;
 mod moved_tables;
+pub(crate) use moved_tables::Naming;
+mod package_path;
 pub(crate) mod stored;
 mod subscriber_publisher;
-mod verbatim;
+pub use subscriber_publisher::Subscription;
 
+use package_path::package_entry_path;
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};
 
@@ -244,6 +247,12 @@ pub struct DotNetSym {
     pub decl: ast::DotNetTypeDecl,
 }
 
+/// The case fold of an object name: the key of `by_name` and of every name lookup, and the fold that the text check of
+/// `moved_tables` uses. Unicode lower case, so a non-ASCII letter folds too.
+pub(crate) fn fold_name(name: &str) -> String {
+    name.to_lowercase()
+}
+
 pub struct Workspace {
     pub apps: Vec<AppSource>,
     pub files: Vec<SourceFileData>,
@@ -256,6 +265,8 @@ pub struct Workspace {
     pub kinds: Vec<AppKind>,
     /// For each app, the set of apps it can see (itself + transitive dependencies).
     visible: Vec<BTreeSet<usize>>,
+    /// The objects of the dependency packages without AL source (`set_unsourced`).
+    unsourced: std::sync::Arc<al_ir::UnsourcedObjects>,
     by_name: HashMap<(ObjKind, String), Vec<usize>>,
     by_id: HashMap<(ObjKind, u32), Vec<usize>>,
     /// The preprocessor symbols of each app, for parsing files later.
@@ -268,7 +279,7 @@ pub struct Workspace {
     /// when written) to (subscriber object, index in its `subscribers`). The platform codeunits, which no app need declare, are
     /// found here (`codeunit_subscribers`).
     subscribers_of: HashMap<(ObjKind, String), Vec<(usize, usize)>>,
-    /// Event subscribers of scanned objects by the publisher object their name names (`subscribers_of`).
+    /// Event subscribers of scanned objects by publisher object; `scanned_subscriber_publishers` decides the objects.
     subscribers_by_publisher: HashMap<usize, Vec<(usize, usize)>>,
     /// Scanned objects that implement an interface, by lower-case interface name.
     implementers_of: HashMap<String, Vec<usize>>,
@@ -297,9 +308,9 @@ pub struct Workspace {
     /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
     /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
     bc_major: Option<u16>,
-    /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
-    /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
-    internals_granted: Vec<String>,
+    /// The `InternalsVisibleTo` grants of the apps, as (granting app id, granted app id), lower case, matched by id and
+    /// publisher by the caller ([`Workspace::set_internals_granted`]).
+    internals_granted: Vec<(String, String)>,
     /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
     /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
     propagate_dependencies: Vec<(String, bool)>,
@@ -347,16 +358,23 @@ impl Workspace {
         }
     }
 
-    /// Sets the apps the platform package's `InternalsVisibleTo` grants (ids; issue 7853). The caller matches each grant
-    /// by app id and publisher, as alc 18.0.39.10160 does.
-    pub fn set_internals_granted(&mut self, app_ids: Vec<String>) {
-        self.internals_granted = app_ids;
+    /// Sets the apps' `InternalsVisibleTo` grants, as (granting app id, granted app id). The caller matches each grant
+    /// by app id and publisher, as alc 18.0.39.10160 does (issue 7853).
+    pub fn set_internals_granted(&mut self, grants: Vec<(String, String)>) {
+        self.internals_granted = grants;
     }
 
     /// Whether the platform package grants app `app` access to its internal members (see `set_internals_granted`).
     pub fn internals_granted_to(&self, app: usize) -> bool {
+        self.internals_grant_between(PLATFORM_APP_ID, app)
+    }
+
+    /// Whether the app with id `from` grants app `app` access to its internal members and objects.
+    pub(crate) fn internals_grant_between(&self, from: &str, app: usize) -> bool {
         let id = &self.apps[app].id;
-        self.internals_granted.iter().any(|g| g.eq_ignore_ascii_case(id))
+        self.internals_granted
+            .iter()
+            .any(|(granter, granted)| granter.eq_ignore_ascii_case(from) && granted.eq_ignore_ascii_case(id))
     }
 
     /// The preprocessor symbols app `app` was parsed with.
@@ -457,6 +475,7 @@ impl Workspace {
         let mut ws = Workspace {
             kinds,
             visible: Vec::new(),
+            unsourced: Default::default(),
             files: Vec::new(),
             objects: Vec::new(),
             dotnet: Vec::new(),
@@ -894,7 +913,7 @@ impl Workspace {
             let o = &self.objects[i];
             for (si, sub) in o.subscribers.iter().enumerate() {
                 let kind = ObjKind::from_keyword(&sub.publisher_kind);
-                for p in self.scanned_subscriber_publishers(o.file, kind, &sub.publisher) {
+                for p in self.scanned_subscriber_publishers(o.file, kind, sub) {
                     self.subscribers_by_publisher.entry(p).or_default().push((i, si));
                 }
                 let name = sub.publisher.join(".").to_lowercase();
@@ -911,7 +930,7 @@ impl Workspace {
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
     /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
-    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
+    /// and a diamond are corpus pull request 1786 (IxMultiExtends*.al) (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         let mut next = 0;
@@ -928,8 +947,8 @@ impl Workspace {
         out
     }
 
-    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
-    /// `interface-multi-extends` (a diamond needs two bases too).
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of interface
+    /// lists (corpus pull request 1786; a diamond needs two bases too).
     pub fn interface_multi_extends(&self, i: usize) -> bool {
         self.interface_family(i)
             .into_iter()
@@ -970,13 +989,28 @@ impl Workspace {
     }
 
     /// The page that page extension or page customization `i` changes, when it is in the workspace. A page
-    /// customization is no extension: its page is the one `customizes` names. `None` for any other object.
+    /// customization is no extension: its page is the one `customizes` names, resolved as an `extends` name is, also
+    /// when the compile left it out (`restrict_to`). `None` for any other object and for a page that cannot be read.
     pub fn base_page(&self, i: usize) -> Option<usize> {
         if self.objects[i].kind == ObjKind::PageExtension {
             return self.extension_target(i);
         }
         let parts = self.object_ast(i).customizes_parts()?;
-        self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+        match self.resolve_in_scope(self.objects[i].file, ObjKind::Page, &parts, Tiers::Compiler, false) {
+            Resolution::Found(t) => Some(t).filter(|&t| self.usable(t)),
+            _ => None,
+        }
+    }
+
+    /// The app id and source path of object `o`, in the form BC orders the keys of one app's table extensions by: the
+    /// path as the package stores it ([`package_entry_path`]), upper-cased, compared byte by byte (assumption
+    /// `table-extension-key-order`).
+    pub fn key_order_path(&self, o: usize) -> (String, String) {
+        let file = &self.files[self.objects[o].file];
+        (
+            self.apps[file.app].id.clone(),
+            package_entry_path(&file.path.replace('\\', "/")).to_ascii_uppercase(),
+        )
     }
 
     /// The extensions of object `i`, in object order.
@@ -984,8 +1018,8 @@ impl Workspace {
         self.ext_of.get(&i).map_or(&[], Vec::as_slice)
     }
 
-    /// Subscribers (object, index in its `subscribers`) of scanned objects that name `publisher` as their publisher (see
-    /// `scanned_subscriber_publishers`).
+    /// Subscribers (object, index in its `subscribers`) of scanned objects indexed under `publisher`;
+    /// `scanned_subscriber_publishers` decides the objects.
     pub fn subscribers_of(&self, publisher: usize) -> Vec<(usize, usize)> {
         self.subscribers_by_publisher
             .get(&publisher)
@@ -1268,7 +1302,7 @@ impl Workspace {
     }
 
     /// Whether object `i` takes part in the compile: not a dependency's, or not left out by `restrict_to`.
-    fn in_compile(&self, i: usize) -> bool {
+    pub(crate) fn in_compile(&self, i: usize) -> bool {
         match self.compiled.get() {
             Some(c) => c[i] || self.kinds[self.objects[i].app] != AppKind::Dependency,
             None => true,
@@ -1304,7 +1338,17 @@ impl Workspace {
     /// Why name `name` of `kind` does not resolve. `name` is as written in the source.
     pub fn outside_workspace(&self, kind: ObjKind, name: &str) -> String {
         let bare = name.trim().trim_matches('"');
-        format!("{} `{}` is outside the workspace", kind.label(), bare)
+        let mut why = format!("{} `{}` is outside the workspace", kind.label(), bare);
+        if let Some(by) = self.unsourced_declarers(kind, &crate::types::qualified_parts(name.trim())) {
+            why.push_str(&format!("; it is declared by {by}, without AL source"));
+        }
+        why
+    }
+
+    /// The packages without AL source that declare an object `parts` may mean.
+    pub fn unsourced_declarers(&self, kind: ObjKind, parts: &[String]) -> Option<String> {
+        let ids: Vec<i32> = self.unsourced.declaring(kind, parts).map(|(_, o)| o.id).collect();
+        self.unsourced.declarers(|o| o.kind == kind && ids.contains(&o.id))
     }
 
     /// Why object `i` is unusable, for messages.
@@ -1393,7 +1437,7 @@ impl Workspace {
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
-        let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
+        let names = self.by_name.entry((o.kind, fold_name(&o.name))).or_default();
         let with: Vec<usize> = names
             .iter()
             .copied()
@@ -1484,7 +1528,7 @@ impl Workspace {
     pub fn in_scope_tiers(&self, file: usize, kind: ObjKind, name: &str) -> bool {
         let f = &self.files[file];
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .filter(|&&i| self.sees(f.app, self.objects[i].app))
@@ -1498,7 +1542,7 @@ impl Workspace {
     pub fn named_objects_visible(&self, file: usize, kind: ObjKind, name: &str) -> Vec<usize> {
         let app = self.files[file].app;
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1524,15 +1568,51 @@ impl Workspace {
     /// Whether an app of `visible` names, in its dependency ids `lists(a)`, an app that is not loaded (the aggregate
     /// excepted once Base Application is among `visible`).
     fn any_unloaded<'a>(&'a self, visible: &BTreeSet<usize>, lists: impl Fn(usize) -> &'a [String]) -> bool {
-        let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let sees_base = visible
+        let sees_base = self.visible_has_base_application(visible);
+        visible.iter().any(|&a| self.names_unloaded(lists(a), sees_base))
+    }
+
+    /// Whether Base Application is among `visible`.
+    fn visible_has_base_application(&self, visible: &BTreeSet<usize>) -> bool {
+        visible
             .iter()
-            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-        visible.iter().any(|&a| {
-            lists(a)
-                .iter()
-                .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
+            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
+    }
+
+    /// The one rule for "this dependency is missing": whether `ids` names an app that is not loaded. The `Application`
+    /// aggregate never is (it has no source and declares no objects): it hides nothing once `sees_base`.
+    fn names_unloaded(&self, ids: &[String], sees_base: bool) -> bool {
+        ids.iter().any(|d| {
+            let loaded = self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(d));
+            !loaded && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
         })
+    }
+
+    /// Sets what the packages without AL source of the run list (ADR-013, amendment 2026-12-26).
+    pub fn set_unsourced(&mut self, unsourced: std::sync::Arc<al_ir::UnsourcedObjects>) {
+        self.unsourced = unsourced;
+    }
+
+    /// The constant id `Codeunit::X` (and `Page::`, `Database::`, ...) has when no loaded object answers to `parts`
+    /// as a compiled one: a platform table nothing provides, or an object of a package without AL source.
+    pub fn id_of_unloaded_object(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
+        let platform = (kind == ObjKind::Table)
+            .then(|| self.unprovided_platform_table_id(file, parts))
+            .flatten();
+        platform.or_else(|| self.unsourced_object_id(file, kind, parts))
+    }
+
+    /// The id of the object `parts` names in a package without AL source that an app `file`'s app sees depends on.
+    /// `None` also when two such objects have the name, and when a loaded object the file can see has it: two of those
+    /// are ambiguous, not missing.
+    pub fn unsourced_object_id(&self, file: usize, kind: ObjKind, parts: &[String]) -> Option<i32> {
+        if !matches!(self.resolve_ref(file, kind, parts), Resolution::Missing) {
+            return None;
+        }
+        let visible = &self.visible[self.files[file].app];
+        let declared = visible.iter().flat_map(|&a| &self.apps[a].dependencies);
+        let (_, object) = self.unsourced.resolve_for(kind, parts, declared)?;
+        Some(object.id)
     }
 
     /// The id of the platform table `parts` names when nothing provides rows for it. The id is
@@ -1587,6 +1667,20 @@ impl Workspace {
         }
     }
 
+    /// The table a `TableRelation` path names and, when the path ends in a field of it, that field's name: the whole path names
+    /// a table, or all but the last part do. One rule for lowering and for the checks.
+    pub fn relation_path_target<'p>(&self, file: usize, path: &'p [String]) -> Option<(usize, Option<&'p str>)> {
+        let table = |parts: &[String]| match self.resolve_relation_target(file, ObjKind::Table, parts) {
+            Resolution::Found(t) => Some(t),
+            _ => None,
+        };
+        if let Some(t) = table(path) {
+            return Some((t, None));
+        }
+        let (field, rest) = path.split_last().filter(|(_, rest)| !rest.is_empty())?;
+        table(rest).map(|t| (t, Some(field.as_str())))
+    }
+
     /// `check_usable`: leave out objects of a dependency file that does not parse. That parses
     /// the file of every candidate, which the extension index must not trigger.
     fn resolve_in_scope(
@@ -1609,6 +1703,7 @@ impl Workspace {
             if let Ok(id) = name.parse::<u32>() {
                 return self.pick_real(
                     Some(f.app),
+                    true,
                     self.by_id
                         .get(&(kind, id))
                         .into_iter()
@@ -1621,7 +1716,7 @@ impl Workspace {
         }
         let cands: Vec<usize> = self
             .by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1631,6 +1726,7 @@ impl Workspace {
             let ns = Some(parts[..parts.len() - 1].join("."));
             return self.pick_real(
                 Some(f.app),
+                false,
                 cands
                     .into_iter()
                     .filter(|&i| eq_ns(&self.objects[i].namespace, &ns))
@@ -1668,7 +1764,7 @@ impl Workspace {
         ];
         for tier in tiers {
             if !tier.is_empty() {
-                return self.pick_real(Some(f.app), tier);
+                return self.pick_real(Some(f.app), false, tier);
             }
         }
         Resolution::Missing
@@ -1688,16 +1784,24 @@ impl Workspace {
     ///
     /// From an app that BC lets see a moved stub's app and not its live table's app, the name binds the stub
     /// ([`Self::binds_moved_stub`]).
-    fn pick_real(&self, from: Option<usize>, tier: Vec<usize>) -> Resolution {
-        pick(self.without_moved_stubs(from, tier))
+    /// `by_id`: the tier is the tables of one id (a name given as an id), not of one name.
+    fn pick_real(&self, from: Option<usize>, by_id: bool, tier: Vec<usize>) -> Resolution {
+        pick(self.without_moved_stubs(from, by_id, tier))
     }
 
     /// The candidates of `tier` without the stubs that give way (see [`Self::pick_real`]): unchanged when it holds one candidate
     /// or only stubs.
-    fn without_moved_stubs(&self, from: Option<usize>, tier: Vec<usize>) -> Vec<usize> {
+    fn without_moved_stubs(&self, from: Option<usize>, by_id: bool, tier: Vec<usize>) -> Vec<usize> {
         if let Some(stub) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_stub(from, i))) {
             let live = self.moved_table_of_dependency(stub);
             return tier.into_iter().filter(|&i| Some(i) != live).collect();
+        }
+        // A Moved table that BC's view finds alone: the others are tables of apps it does not see.
+        if tier.len() > 1
+            && let Some(bound) =
+                from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_table(from, i, by_id)))
+        {
+            return vec![bound];
         }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
@@ -1727,12 +1831,16 @@ impl Workspace {
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),
-            Err(_) => self.by_name.get(&(kind, name_or_id.to_lowercase())),
+            Err(_) => self.by_name.get(&(kind, fold_name(name_or_id))),
         };
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
         let first = seen.next()?;
-        match self.pick_real(from_app, std::iter::once(first).chain(seen).collect()) {
+        match self.pick_real(
+            from_app,
+            name_or_id.parse::<u32>().is_ok(),
+            std::iter::once(first).chain(seen).collect(),
+        ) {
             Resolution::Found(i) => Some(i),
             _ => Some(first),
         }

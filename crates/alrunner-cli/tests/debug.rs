@@ -342,6 +342,46 @@ fn a_breakpoint_stops_before_its_statement_with_the_stack_and_the_locals_over_tc
     breakpoint_session(Client::tcp(&fixture("breakpoint"), &[]));
 }
 
+/// The values of `Locals` come from the renderer of the captures (ADR-048 decision 8): an Enum is the name of its member.
+#[test]
+fn an_enum_local_shows_the_name_of_its_member() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("T.al");
+    std::fs::write(
+        d.path().join("app.json"),
+        r#"{"id":"11111111-0000-0000-0000-000000000077","name":"enum","publisher":"Test","version":"1.0.0.0","dependencies":[]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &file,
+        "enum 50400 \"DE Shade\" { value(0; None) { } value(1; Red) { Caption = 'Crimson'; } }
+codeunit 50401 \"DE Tests\"
+{
+    Subtype = Test;
+    [Test]
+    procedure Shows()
+    var
+        S: Enum \"DE Shade\";
+    begin
+        S := S::Red;
+        S := S::None;
+    end;
+}
+",
+    )
+    .unwrap();
+    let mut c = Client::stdio(&d.path().to_string_lossy());
+    c.start(json!({"linesStartAt1": true, "columnsStartAt1": true}));
+    c.set_breakpoints(&file.to_string_lossy(), &[11]);
+    c.request("configurationDone", json!({}));
+    c.stopped();
+    let top = c.top_frame();
+    let vars = c.locals(top["id"].as_i64().unwrap());
+    assert_eq!(vars["S"], "\"Red\"", "{vars:?}");
+    c.request("continue", json!({"threadId": 1}));
+    assert_eq!(c.finish(), 0);
+}
+
 #[test]
 fn the_same_session_over_stdio_writes_only_frames_on_stdout() {
     // `read_frame` fails the test on any byte of stdout that is not part of a frame.

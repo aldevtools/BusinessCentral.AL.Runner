@@ -15,10 +15,8 @@
 //!
 //! The install baseline (ADR-013 decision 5, ADR-046): the dependency apps' install code
 //! (`install::plan`), Company-Initialize, the company data codeunit if any (`company_data.rs`), then
-//! the apps under test (`install::run_apps_under_test`), captured once. `tables_written_or_loaded`
-//! adds the package-data loads and, when the reach writes through a RecordRef, the tables a RecordRef
-//! opens (every table for an Open by a run-time id). Entry points: `BaselineRun`, `run`,
-//! `tables_written`, `tables_written_or_loaded`. `BaselineRun::read_resources`: whether the install
+//! the apps under test (`install::run_apps_under_test`), captured once. The tables install code writes:
+//! `write_reach.rs`. Entry points: `BaselineRun`, `run`. `BaselineRun::read_resources`: whether the install
 //! code read a resource file, kept in the cache file and with a kept baseline, so an entry with
 //! resources of its own is refused alike whether the baseline ran or was kept (al-runner issue 8206).
 
@@ -48,12 +46,25 @@ pub struct BaselineRun {
     pub restored: Vec<al_data::memory::RestoredChange>,
     /// With [`run_traced`]: what the install code raised and touched (`impact_trace::keys`).
     pub trace: Option<Vec<String>>,
+    /// With [`run_traced`]: the workspace objects the install code entered (`affected::entered_keys`).
+    pub entered: Vec<String>,
     /// The recorded runs of the login code over this baseline (`install::login_work_date`), kept in its file of the
     /// compile cache so that a later run replays them instead of running the code again.
     pub login: Vec<LoginRecord>,
+    /// The tables `install-company-triggers-all-apps` marks, followed from what the install code wrote
+    /// (`company_open_marks::OtherOpens::finish`; `InstallFacts::company_triggers_marks`).
+    pub company_triggers_marks: Option<BTreeSet<u32>>,
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
+}
+
+/// The baseline of `run` with its trace and the workspace objects its install code entered.
+pub(crate) fn parts(run: Option<BaselineRun>) -> (Option<Baseline>, Option<Vec<String>>, Vec<String>) {
+    match run {
+        Some(run) => (Some(run.baseline), run.trace, run.entered),
+        None => (None, None, Vec::new()),
+    }
 }
 
 /// One recorded run of the login code that sets WorkDate when a test session opens the company
@@ -229,6 +240,22 @@ pub fn run_traced_halting(
     clock: crate::host::RunClock,
     halt: Option<Arc<std::sync::atomic::AtomicBool>>,
 ) -> Option<BaselineRun> {
+    run_with_points(engine, lowered, trace, company, perturb, clock, halt, None)
+}
+
+/// [`run_traced_halting`]; with `at_point`, the replay of it aside that has logins after each partner app
+/// (`runtime/login_points.rs`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_with_points(
+    engine: &Arc<Engine>,
+    lowered: &Lowered,
+    trace: bool,
+    company: Option<&CompanyData>,
+    perturb: &crate::stability::Perturb,
+    clock: crate::host::RunClock,
+    halt: Option<Arc<std::sync::atomic::AtomicBool>>,
+    mut at_point: crate::install_orders::AtPoint,
+) -> Option<BaselineRun> {
     let objs = &lowered.program.objects;
     // (object, routine, keep what it wrote when it stops early, no company chosen)
     //
@@ -334,11 +361,20 @@ pub fn run_traced_halting(
     // Where the apps installed after the company is built begin.
     let late_from = late_apps.as_ref().map(|_| roots.len());
     roots.extend(late_roots);
-    if roots.is_empty() && company_missing.is_none() {
+    if roots.is_empty() && company_missing.is_none() && at_point.is_none() {
+        return None;
+    }
+    // No point among the apps that install before the partner apps: a login of one of them (a partner app that one of
+    // Microsoft's needs, `split_microsoft`) is not replayed.
+    let among_first = |&(o, _): &(usize, usize)| app_group.contains(&objs[o].app);
+    if at_point.is_some()
+        && (crate::partner_login::subscribers(lowered, &engine.events, false, None).iter()).any(among_first)
+    {
         return None;
     }
 
     crate::install::ensure_facts(engine, lowered, perturb.install_order);
+    crate::company_open_marks::OtherOpens::begin(engine);
     // A variant of a stability run (ADR-058 section 7): install code sees the variant's host values (clock, seeds,
     // identity, company), as the tests do. The run's clock, as the tests' sessions have it (`RunClock`).
     let host = crate::host::host_perturbed(clock, perturb);
@@ -366,6 +402,10 @@ pub fn run_traced_halting(
     // The company is built on the server kind its recipe names; the apps under test install, and the tests run, on the
     // run's own.
     if let Some(e) = company.and_then(|c| c.environment) {
+        // The logins of a replay have the run's kind only: it does not stand for a company built on another.
+        if at_point.is_some() && e != run_environment {
+            return None;
+        }
         session.set_environment(e);
     }
     // The apps under test install after the company exists: while the dependency apps install, Company-Initialize and the
@@ -409,9 +449,13 @@ pub fn run_traced_halting(
         install_app: None,
     };
     let mut k = 0;
-    while k < roots.len() {
-        if k == partner_from && partner_from < early_installs {
-            let group = crate::install_orders::PartnerGroup {
+    // A replay has points at partner apps without install code too.
+    let mut partner_due = partner_from < early_installs || (at_point.is_some() && !partner_group.is_empty());
+    let company_end = late_from.unwrap_or(roots.len());
+    while k < company_end || (partner_due && k == partner_from) {
+        if k == partner_from && partner_due {
+            partner_due = false;
+            let group = crate::install_orders::InstallGroup {
                 view: &view,
                 group: partner_group.clone(),
                 held: held.clone(),
@@ -421,22 +465,14 @@ pub fn run_traced_halting(
                 run: &mut st,
                 from: partner_from,
                 to: early_installs,
+                partner: true,
             };
-            crate::install_orders::install_partner_apps(&mut session, &group, &mut inst);
+            crate::install_orders::install_group(&mut session, &group, &mut inst, &mut at_point);
             k = early_installs;
             continue;
         }
-        let is_late_root = late_from.is_some_and(|f| k >= f);
-        if k < early_installs || is_late_root {
-            let group_end = if k < toolkit_from {
-                toolkit_from
-            } else if k < partner_from {
-                partner_from
-            } else if k < early_installs {
-                early_installs
-            } else {
-                roots.len()
-            };
+        if k < early_installs {
+            let group_end = if k < toolkit_from { toolkit_from } else { partner_from };
             let app = objs[roots[k].0].app;
             let mut end = k + 1;
             while end < group_end && objs[roots[end].0].app == app {
@@ -444,10 +480,8 @@ pub fn run_traced_halting(
             }
             if k < toolkit_from {
                 view.apply(&mut session, app, &app_group, &held_for_apps);
-            } else if k < early_installs {
-                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             } else {
-                view.apply(&mut session, app, &late_group, &under_test);
+                view.apply(&mut session, app, &toolkit_group, &held_for_toolkit);
             }
             st.run_app(&mut session, &(k..end).collect::<Vec<_>>(), false);
             k = end;
@@ -457,7 +491,13 @@ pub fn run_traced_halting(
         session.set_apps_not_installed(Some(held.clone()));
         session.set_installing_app(None);
         st.run_root(&mut session, k);
+        if let Some(at_point) = &mut at_point {
+            at_point(&mut session);
+        }
         k += 1;
+    }
+    if let Some(from) = late_from {
+        st.install_late_apps(&mut session, from, (&view, late_group, under_test), &mut at_point);
     }
     let ran = st.roots_ran();
     let steps_built = st.steps_built;
@@ -476,9 +516,16 @@ pub fn run_traced_halting(
     }
     // The workspace app's own install codeunits run here, once, so that the data they write is part of what every
     // test codeunit starts from (publishing the app runs them once; they are not re-run for each codeunit).
-    let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
+    let workspace_installs =
+        crate::install::run_apps_under_test(lowered, &mut session, perturb.install_order, &mut at_point);
+    // The engine keeps the first marks it is given: a replay, which nothing of the run may see, gives none.
+    let company_triggers_marks = match at_point {
+        Some(_) => None,
+        None => crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order),
+    };
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
-    // apps under test's install code included).
+    // apps under test's install code included). Those of an assumed table are on the tables each routine wrote already
+    // (`Session::mark_tables_written_by`).
     for a in al_builtins::assumptions::take_hits() {
         notes.push(format!(
             "{ASSUMPTION_NOTE}`{}` (--list-assumptions describes it)",
@@ -486,7 +533,11 @@ pub fn run_traced_halting(
         ));
     }
     let restored = session.restored_changes();
-    let trace = trace.then(|| crate::impact_trace::keys(&lowered.program, &session.take_impact_trace()));
+    let traced = trace.then(|| session.take_impact_trace());
+    let entered = traced.as_ref().map_or_else(Vec::new, |t| {
+        crate::affected::entered_keys(&lowered.program, t, &lowered.dependency)
+    });
+    let trace = traced.map(|t| crate::impact_trace::keys(&lowered.program, &t));
     session.set_install_scope(false);
     let mut baseline = session.capture_baseline();
     baseline.workspace_installs = Some(workspace_installs);
@@ -502,7 +553,9 @@ pub fn run_traced_halting(
         total: roots.len(),
         restored,
         trace,
+        entered,
         login: Vec::new(),
+        company_triggers_marks,
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }
@@ -566,386 +619,6 @@ fn unseeded_tables(
             }
         }
     }
-    out
-}
-
-/// What a reach does through a `RecordRef` ([`tables_written_or_loaded`]).
-#[derive(Default)]
-struct RecRefWrites {
-    /// The tables a `RecordRef.Open` with a constant id or a `RecordRef.GetTable` of a stored record opens.
-    opens: BTreeSet<u32>,
-    /// A RecordRef whose table `opens` may not hold: every source other than those two (an `Open` with a table id known
-    /// only at run time, `GetTable` of a Variant or of a place that is not a stored record variable, `Get(RecordId)`, an
-    /// assignment to a RecordRef variable such as `R := RecId.GetRecord()` or `R := FieldRef.Record()`), and every write
-    /// whose RecordRef is not a local variable of the reach (a parameter of the root, a global, a returned value).
-    any_table: bool,
-    /// An Insert, Modify, Rename, ModifyAll, Delete or DeleteAll on a RecordRef.
-    writes: bool,
-}
-
-/// The tables that code reachable from `routine` of `object` writes rows to: a record variable's
-/// `Insert`, `Modify`, `Rename`, `ModifyAll` or `Validate`-free equivalents, found in the lowered
-/// bodies of everything it calls (not of event subscribers). Temporary
-/// records are left out. Writes through a `RecordRef` are counted only by [`tables_written_or_loaded`].
-pub(crate) fn tables_written(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (false, false))
-}
-
-/// [`tables_written`] and the tables a `NavApp.LoadPackageData` with a constant table id fills (al-runner issue 7359): what
-/// a root that stopped or could not run leaves without the rows BC has. The order analyses of the install routines keep
-/// [`tables_written`] (a load writes no SystemCreatedAt the corpus orders).
-///
-/// Also the tables a `RecordRef` can write when the reach writes through one (Insert, Modify, Rename or ModifyAll on a
-/// RecordRef): each table a `RecordRef.Open` with a constant table id or a `RecordRef.GetTable` of a record not declared
-/// temporary opens; when one `RecordRef.Open` takes a table id known only at run time, every table. Code that stopped
-/// did not write what came after the stop, and the static reach is all that shows it (review of al-runner PR 8119, probes
-/// n19d, n23).
-pub(crate) fn tables_written_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (true, false))
-}
-
-/// [`tables_written_or_loaded`] and the tables a record variable's `Delete` or `DeleteAll` in the reach deletes from: every
-/// table whose rows the reach can change. For the mark of assumption `subscriber-publisher-by-id` on a bare-id install
-/// subscriber (`install::assume_by_id_install_tables`).
-pub(crate) fn tables_changed_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (true, true))
-}
-
-/// The tables the `RecordRef`s of routine `r` of `o` can open, by its own body ([`RecRefWrites::opens`]), whether or not
-/// they write; `None` when one can open a table `opens` may not hold ([`RecRefWrites::any_table`]; a write through a
-/// parameter counts as one from outside, as for a root). For `runtime/table_reads.rs`.
-pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<BTreeSet<u32>> {
-    let obj = &lowered.program.objects[o];
-    let rt = &obj.routines[r];
-    let (mut out, mut recref) = (BTreeSet::new(), RecRefWrites::default());
-    WriteWalk {
-        locals: &rt.locals,
-        root_params: rt.params,
-        globals: &obj.globals,
-        heads: lowered.program.objects.heads(),
-        loads: true,
-        deletes: false,
-        out: &mut out,
-        recref: &mut recref,
-    }
-    .stmts(&rt.body);
-    if recref.any_table { None } else { Some(recref.opens) }
-}
-
-use al_builtins::value::RtType;
-use al_ir::{Arg, Expr, Place, Stmt};
-
-/// The variable place `p` is or indexes into (`Local` or `Global`); `None` for a field and for the variable of another
-/// object's instance (ADR-023: page and report extension code, which no install routine runs).
-pub(crate) fn variable_of(p: &Place) -> Option<&Place> {
-    match p {
-        Place::Local(_) | Place::Global(_) => Some(p),
-        Place::Index(inner, _) => variable_of(inner),
-        Place::Field(..) | Place::BaseGlobal(_) | Place::ExtGlobal(..) | Place::RecGlobal(..) => None,
-    }
-}
-
-/// The table of the record variable (not declared temporary) place `p` is, among `locals` and `globals`.
-pub(crate) fn record_table(locals: &[al_ir::Slot], globals: &[al_ir::Slot], p: &Place) -> Option<u32> {
-    let ty = match variable_of(p)? {
-        Place::Local(i) => &locals.get(*i)?.ty,
-        Place::Global(i) => &globals.get(*i)?.ty,
-        _ => return None,
-    };
-    match ty {
-        RtType::Record(t, false) => Some(*t),
-        _ => None,
-    }
-}
-
-/// The record methods [`tables_written`] counts as writes; `Delete` and `DeleteAll` too when `deletes`.
-pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
-    matches!(method, "Insert" | "Modify" | "Rename" | "ModifyAll")
-        || (deletes && matches!(method, "Delete" | "DeleteAll"))
-}
-
-/// The walk of [`tables_written_in`] over one routine body.
-struct WriteWalk<'a> {
-    locals: &'a [al_ir::Slot],
-    /// The parameters of the routine when it is the root of the walk (they come from outside the reach), else 0.
-    root_params: usize,
-    globals: &'a [al_ir::Slot],
-    heads: &'a [al_ir::ObjectHead],
-    loads: bool,
-    /// A record variable's `Delete` and `DeleteAll` count too ([`tables_changed_or_loaded`]).
-    deletes: bool,
-    out: &'a mut BTreeSet<u32>,
-    recref: &'a mut RecRefWrites,
-}
-impl WriteWalk<'_> {
-    /// `NavApp.LoadPackageData(Database::X)` with a constant table id writes the rows of table X (al-runner issue 7359:
-    /// a refused load leaves the table without the rows the app ships, as a stopped root's Insert does).
-    fn package_data_table(&mut self, args: &[Arg]) {
-        let Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) = args.first() else {
-            return;
-        };
-        let found = self
-            .heads
-            .iter()
-            .position(|o| o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n)));
-        if let Some(t) = found {
-            self.out.insert(t as u32);
-        }
-    }
-    /// `RecordRef.Open`, `RecordRef.GetTable`, `RecordRef.Get` and the RecordRef writes on `receiver`, for
-    /// [`RecRefWrites`].
-    fn recordref(&mut self, method: &str, receiver: &Arg, args: &[Arg]) {
-        match method {
-            "Open" => match args.first() {
-                Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) => {
-                    let found = self.heads.iter().position(|o| {
-                        o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n))
-                    });
-                    self.recref.opens.extend(found.map(|t| t as u32));
-                }
-                _ => self.recref.any_table = true,
-            },
-            "GetTable" => {
-                let place = match args.first() {
-                    Some(Arg::Ref(p) | Arg::Value(Expr::Load(p))) => Some(p),
-                    _ => None,
-                };
-                match place.and_then(|p| self.record_of(p)) {
-                    Some(t) => {
-                        self.recref.opens.insert(t);
-                    }
-                    None => self.recref.any_table = true,
-                }
-            }
-            "Get" | "GetTableVariant" => self.recref.any_table = true,
-            "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" => {
-                self.recref.writes = true;
-                let local = match receiver {
-                    Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => *i >= self.root_params,
-                    _ => false,
-                };
-                if !local {
-                    self.recref.any_table = true;
-                }
-            }
-            _ => {}
-        }
-    }
-    /// Whether place `p` is a RecordRef variable.
-    fn is_recordref(&self, p: &Place) -> bool {
-        let ty = match p {
-            Place::Local(i) => self.locals.get(*i).map(|s| &s.ty),
-            Place::Global(i) => self.globals.get(*i).map(|s| &s.ty),
-            _ => None,
-        };
-        matches!(
-            ty,
-            Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))
-        )
-    }
-    fn record_of(&self, p: &Place) -> Option<u32> {
-        record_table(self.locals, self.globals, p)
-    }
-    fn arg(&mut self, a: &Arg) {
-        match a {
-            Arg::Value(e) => self.expr(e),
-            Arg::Ref(p) => self.place(p),
-        }
-    }
-    fn place(&mut self, p: &Place) {
-        match p {
-            Place::Index(inner, idx) => {
-                self.place(inner);
-                idx.iter().for_each(|e| self.expr(e));
-            }
-            Place::Field(inner, _) => self.place(inner),
-            _ => {}
-        }
-    }
-    fn expr(&mut self, e: &Expr) {
-        match e {
-            Expr::Const(_)
-            | Expr::BaseInstance
-            | Expr::ThisInstance
-            | Expr::Refused(_)
-            | Expr::Fail { .. }
-            | Expr::ControlAddInCall { .. } => {}
-            Expr::TddStub { args, .. } => args.iter().for_each(|a| self.expr(a)),
-            Expr::TddFit { inner, .. }
-            | Expr::FitOrRefuse { inner, .. }
-            | Expr::VarSectionValue(inner)
-            | Expr::CompoundFieldValue(inner) => self.expr(inner),
-            Expr::Load(p) => self.place(p),
-            Expr::Unary(_, a) | Expr::Convert(_, a) | Expr::DotNetCoerce(_, a) | Expr::DotNetOperand(a, _) => {
-                self.expr(a)
-            }
-            Expr::Binary(_, a, b) | Expr::CharAt(a, b) => {
-                self.expr(a);
-                self.expr(b);
-            }
-            Expr::In(a, set) => {
-                self.expr(a);
-                for s in set {
-                    match s {
-                        al_ir::SetElem::One(e) => self.expr(e),
-                        al_ir::SetElem::Range(a, b) => {
-                            a.iter().chain(b).for_each(|e| self.expr(e));
-                        }
-                    }
-                }
-            }
-            Expr::Ternary(a, b, c) => {
-                self.expr(a);
-                self.expr(b);
-                self.expr(c);
-            }
-            Expr::Call { instance, args, .. } => {
-                instance.iter().for_each(|e| self.expr(e));
-                args.iter().for_each(|a| self.arg(a));
-            }
-            Expr::InterfaceCall { receiver, args, .. } => {
-                self.expr(receiver);
-                args.iter().for_each(|a| self.arg(a));
-            }
-            Expr::InterfaceTest { value, .. } | Expr::EnumImpl { value, .. } => self.expr(value),
-            Expr::Control { page, .. } => self.expr(page),
-            Expr::QueryColumn { query, .. } => self.expr(query),
-            Expr::FieldOf(base, _) => self.expr(base),
-            Expr::DotNet { receiver, args, .. } => {
-                receiver.iter().for_each(|e| self.expr(e));
-                args.iter().for_each(|a| self.arg(a));
-            }
-            Expr::Builtin { id, receiver, args, .. } => {
-                if self.loads && id.name() == "NavApp.LoadPackageData#1" {
-                    self.package_data_table(args);
-                }
-                if let (true, Some(r), Some(rest)) = (self.loads, receiver, id.name().strip_prefix("RecordRef.")) {
-                    self.recordref(rest.split('#').next().unwrap_or(""), r, args);
-                }
-                if let Some(r) = receiver {
-                    if let Some(rest) = id.name().strip_prefix("Record.") {
-                        let method = rest.split('#').next().unwrap_or("");
-                        if is_record_write(method, self.deletes) {
-                            let place = match &**r {
-                                Arg::Ref(p) => Some(p),
-                                Arg::Value(Expr::Load(p)) => Some(p),
-                                Arg::Value(_) => None,
-                            };
-                            if let Some(t) = place.and_then(|p| self.record_of(p)) {
-                                self.out.insert(t);
-                            }
-                        }
-                    }
-                    self.arg(r);
-                }
-                args.iter().for_each(|a| self.arg(a));
-            }
-        }
-    }
-    fn stmts(&mut self, body: &[Stmt]) {
-        for s in body {
-            match s {
-                Stmt::Assign(p, e) => {
-                    if self.loads && self.is_recordref(p) {
-                        self.recref.any_table = true;
-                    }
-                    self.place(p);
-                    self.expr(e);
-                }
-                Stmt::Expr(e) => self.expr(e),
-                Stmt::If(c, a, b) => {
-                    self.expr(c);
-                    self.stmts(a);
-                    self.stmts(b);
-                }
-                Stmt::While(c, b) | Stmt::Repeat(b, c) => {
-                    self.expr(c);
-                    self.stmts(b);
-                }
-                Stmt::For {
-                    var, from, to, body, ..
-                } => {
-                    self.place(var);
-                    self.expr(from);
-                    self.expr(to);
-                    self.stmts(body);
-                }
-                Stmt::Foreach { var, collection, body } => {
-                    self.place(var);
-                    self.expr(collection);
-                    self.stmts(body);
-                }
-                Stmt::Case {
-                    scrutinee,
-                    branches,
-                    otherwise,
-                } => {
-                    self.expr(scrutinee);
-                    for (labels, b) in branches {
-                        for l in labels {
-                            match l {
-                                al_ir::SetElem::One(e) => self.expr(e),
-                                al_ir::SetElem::Range(a, b) => {
-                                    a.iter().chain(b).for_each(|e| self.expr(e));
-                                }
-                            }
-                        }
-                        self.stmts(b);
-                    }
-                    self.stmts(otherwise);
-                }
-                Stmt::Exit(e) => e.iter().for_each(|e| self.expr(e)),
-                Stmt::AssertError(b) => self.stmts(b),
-                Stmt::Break | Stmt::Continue | Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => {}
-            }
-        }
-    }
-}
-
-fn tables_written_in(
-    lowered: &Lowered,
-    object: usize,
-    routine: usize,
-    (loads, deletes): (bool, bool),
-) -> BTreeSet<u32> {
-    let mut out = BTreeSet::new();
-    let mut recref = RecRefWrites::default();
-    let mut seen = BTreeSet::new();
-    let mut stack = vec![(object, routine)];
-    while let Some((o, r)) = stack.pop() {
-        if !seen.insert((o, r)) {
-            continue;
-        }
-        let obj = &lowered.program.objects[o];
-        let rt = &obj.routines[r];
-        WriteWalk {
-            locals: &rt.locals,
-            root_params: if (o, r) == (object, routine) { rt.params } else { 0 },
-            globals: &obj.globals,
-            heads: lowered.program.objects.heads(),
-            loads,
-            deletes,
-            out: &mut out,
-            recref: &mut recref,
-        }
-        .stmts(&rt.body);
-        lowered.calls_into(o, r, &mut stack);
-    }
-    if recref.writes {
-        out.extend(recref.opens);
-        if recref.any_table {
-            let heads = lowered.program.objects.heads();
-            out.extend(
-                (0..heads.len())
-                    .filter(|&t| heads[t].kind == al_ir::ObjKind::Table)
-                    .map(|t| t as u32),
-            );
-        }
-    }
-    // Rows that event subscribers of those writes add are not counted: which of them run depends on
-    // data (a subscriber that writes a table when something else is configured), and counting every
-    // subscriber the tables could reach marks tables BC does not fill (measured: Dimension
-    // Correction). A table only a subscriber fills stays unmarked (docs/probes-needed.md).
     out
 }
 

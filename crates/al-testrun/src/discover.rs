@@ -3,15 +3,29 @@
 //! A deliberately shallow text scan: it reads no syntax tree, so it is cheap enough to run over a
 //! whole bucket before anything is compiled (to choose what to compile for a test filter).
 //!
-//! Finds `Subtype = Test` codeunits and their `[Test]` procedure names in AL text, without a syntax
-//! tree. `objects.rs`: every object a text declares, with its members (what a corpus citation names).
+//! Finds `Subtype = Test` codeunits and their `[Test]` procedure names in AL text. `objects.rs`: the one walk
+//! over a text, every object it declares with its members; this module asks it for the test codeunits and holds
+//! the text helpers it reads with (the code of a text as the `al_syntax` lexer reads it, words, names).
 
 pub mod objects;
+
+use objects::ObjectDecl;
+
+/// Every `Subtype = Test` codeunit in `src` with its id, in the order of the text.
+fn test_objects(src: &str) -> impl Iterator<Item = (u32, ObjectDecl)> {
+    let all = objects::declarations(src).into_iter().filter(|o| o.test_codeunit);
+    all.filter_map(|o| Some((o.id?, o)))
+}
+
+/// The `[Test]` procedure names of `o`.
+fn names(o: ObjectDecl) -> Vec<String> {
+    o.members.into_iter().filter(|m| m.test).map(|m| m.name).collect()
+}
 
 /// `(codeunit id, [Test] procedure names)` for every `Subtype = Test` codeunit in `src`
 /// (comments are ignored).
 pub fn test_codeunits(src: &str) -> Vec<(u32, Vec<String>)> {
-    scan(src).into_iter().map(|c| (c.0, names(c.1))).collect()
+    test_objects(src).map(|(id, o)| (id, names(o))).collect()
 }
 
 /// A `[Test]` procedure of a `Subtype = Test` codeunit ([`test_procedures`]).
@@ -34,33 +48,28 @@ pub fn test_procedures(src: &str) -> Vec<TestProcedure> {
         .chain(src.match_indices('\n').map(|(i, _)| i + 1))
         .collect();
     let mut out = Vec::new();
-    for (codeunit, tests, _, _, codeunit_name) in scan(src) {
-        for (name, at) in tests {
-            let line = line_starts.partition_point(|&s| s <= at);
+    for (codeunit, o) in test_objects(src) {
+        for m in o.members.into_iter().filter(|m| m.test) {
+            let line = line_starts.partition_point(|&s| s <= m.name_at);
             out.push(TestProcedure {
                 codeunit,
-                codeunit_name: codeunit_name.clone(),
-                name,
+                codeunit_name: o.name.clone(),
+                name: m.name,
                 line: line as u32,
-                column: (at - line_starts[line - 1] + 1) as u32,
+                column: (m.name_at - line_starts[line - 1] + 1) as u32,
             });
         }
     }
     out
 }
 
-/// The names of scanned tests, without where they start.
-fn names(tests: Vec<(String, usize)>) -> Vec<String> {
-    tests.into_iter().map(|t| t.0).collect()
-}
-
 /// The ids of the `Subtype = Test` codeunits in `src` that set `RequiredTestIsolation = Disabled`. Microsoft's recipe
 /// runs them only in a second pass of its UnitTest lane (BCApps `build/scripts/RunTestsInBcContainer.ps1`).
 pub fn isolation_disabled_codeunits(src: &str) -> Vec<u32> {
-    scan(src)
-        .into_iter()
-        .filter(|c| c.3.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("disabled")))
-        .map(|c| c.0)
+    let disabled = |v: &str| v.eq_ignore_ascii_case("disabled");
+    test_objects(src)
+        .filter(|(_, o)| o.required_test_isolation.as_deref().is_some_and(disabled))
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -69,102 +78,57 @@ pub fn isolation_disabled_codeunits(src: &str) -> Vec<u32> {
 /// codeunit has no such property. Microsoft's recipe picks the company of a run from it (BCApps
 /// `build/scripts/AppObjectValidation.psm1`, regex `TestType\s+=\s+(\w+);`).
 pub fn test_codeunit_types(src: &str) -> Vec<(u32, Option<String>)> {
-    scan(src).into_iter().map(|c| (c.0, c.2)).collect()
+    test_objects(src).map(|(id, o)| (id, o.test_type)).collect()
 }
 
 /// `(codeunit id, codeunit name, [Test] procedure names)` for every `Subtype = Test` codeunit in `src`: the tests a run
 /// stopped at its memory limit before its compile ended reports as not run (ADR-066 amendment 10, decision 6).
 pub fn test_codeunits_named(src: &str) -> Vec<(u32, String, Vec<String>)> {
-    scan(src).into_iter().map(|c| (c.0, c.4, names(c.1))).collect()
+    test_objects(src)
+        .map(|(id, o)| (id, o.name.clone(), names(o)))
+        .collect()
 }
 
-/// One test codeunit of [`scan`]: id, `[Test]` procedures (name, byte offset where it starts), `TestType`,
-/// `RequiredTestIsolation` (as written), name.
-type Scanned = (u32, Vec<(String, usize)>, Option<String>, Option<String>, String);
-
-/// Blanks `//` line comments, `/* */` block comments, directive lines and the text of string
-/// literals, so a `//` inside quotes is not mistaken for a comment and words in a string are not code.
-/// Every byte keeps its offset (a blanked byte becomes a space, a newline stays): the scan reads a quoted
-/// procedure name from the original text at the same offset.
-fn strip_comments(src: &str) -> String {
-    let directives = directive_starts(src);
-    let b = src.as_bytes();
-    let mut out = String::with_capacity(src.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            q @ (b'\'' | b'"') => {
-                let start = i;
-                i += 1;
-                while i < b.len() && b[i] != q && b[i] != b'\n' {
-                    i += 1;
-                }
-                i = (i + 1).min(b.len());
-                // The text of a string is blanked (same length): words inside it (`codeunit 449`) are not code.
-                blank(&mut out, &src[start..i], true);
-            }
-            b'/' if b.get(i + 1) == Some(&b'/') => {
-                let start = i;
-                while i < b.len() && b[i] != b'\n' {
-                    i += 1;
-                }
-                blank(&mut out, &src[start..i], false);
-            }
-            // A directive (`#region`, `#endregion`, `#pragma`, `#if`) starts where the lexer reads a `Directive` token
-            // and runs to the end of its line. Its text is not code: `#region (former codeunit 50149)` is no object header
-            // (al-runner issue 8350).
-            b'#' if directives.binary_search(&i).is_ok() => {
-                let start = i;
-                while i < b.len() && b[i] != b'\n' && b[i] != b'\r' {
-                    i += 1;
-                }
-                blank(&mut out, &src[start..i], false);
-            }
-            b'/' if b.get(i + 1) == Some(&b'*') => {
-                let start = i;
-                i += 2;
-                while i < b.len() && !(b[i] == b'*' && b.get(i + 1) == Some(&b'/')) {
-                    i += 1;
-                }
-                i = (i + 2).min(b.len());
-                blank(&mut out, &src[start..i], false);
-            }
-            _ => {
-                let start = i;
-                while i < b.len() && !matches!(b[i], b'\'' | b'"' | b'/' | b'#') {
-                    i += 1;
-                }
-                if i == start {
-                    i += 1;
-                }
-                out.push_str(&src[start..i]);
-            }
-        }
-    }
-    out
-}
-
-/// The byte offsets where the `al_syntax` lexer starts a `Directive` token, in order: the lexer owns which white space
-/// and comments may come before a directive on its line.
-fn directive_starts(src: &str) -> Vec<usize> {
-    let mut at = 0;
-    let mut out = Vec::new();
+/// `src` as code only. The `al_syntax` lexer says what is what: white space, comments and directive lines are spaces, so
+/// are the texts of string literals and quoted names (their first and last byte stay), and so is a literal or comment
+/// it cannot read to its end. So a word or a brace in any of them is no code (`#region (former codeunit 50149)`,
+/// al-runner issue 8350; `'codeunit 449'`; the lines of a multiline `@'..'` literal). Every byte keeps its offset and
+/// every newline stays: a name is read from `src` at the same offset. Also returns where each directive starts.
+fn code_of(src: &str) -> (String, Vec<usize>) {
+    use al_syntax::SyntaxKind as K;
+    let mut code = String::with_capacity(src.len());
+    let mut directives = Vec::new();
     for t in al_syntax::lex(src) {
-        if t.kind == al_syntax::SyntaxKind::Directive {
-            out.push(at);
+        let at = code.len();
+        let text = &src[at..at + t.len as usize];
+        if t.kind == K::Directive {
+            directives.push(at);
         }
-        at += t.len as usize;
+        match t.kind {
+            K::StringLit | K::QuotedIdent => {
+                let last = text.len() - 1;
+                code.push_str(&text[..1]);
+                blank(&mut code, &text[1..last]);
+                code.push_str(&text[last..]);
+            }
+            K::Error if text.starts_with(['\'', '"', '@', '/']) => blank(&mut code, text),
+            // Most tokens are ASCII spaces and line ends: already code as they are.
+            K::Whitespace | K::Newline if text.is_ascii() => code.push_str(text),
+            k if k.is_trivia() => blank(&mut code, text),
+            _ => code.push_str(text),
+        }
     }
-    out
+    (code, directives)
 }
 
-/// One space per byte of `text`, except newlines and (`keep_quotes`) the quote characters.
-fn blank(out: &mut String, text: &str, keep_quotes: bool) {
-    out.extend(text.bytes().map(|c| match c {
-        b'\n' => '\n',
-        b'\'' | b'"' if keep_quotes => c as char,
-        _ => ' ',
-    }));
+/// One space per byte of `text`, except newlines.
+fn blank(out: &mut String, text: &str) {
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        out.extend(std::iter::repeat_n(' ', line.len()));
+    }
 }
 
 /// The procedure name that starts at `at` in `src`: a quoted identifier as written between its quotes
@@ -183,28 +147,7 @@ fn name_at(src: &str, at: usize) -> Option<&str> {
     (end > 0).then(|| &rest[..end])
 }
 
-/// Whether bracket word `w` is `name` (lower case) once its spaces are dropped: `[ Test ]` is `[test]`.
-fn attribute_is(w: &str, name: &str) -> bool {
-    w.chars()
-        .filter(|c| !matches!(c, ' ' | '\t'))
-        .map(|c| c.to_ascii_lowercase())
-        .eq(name.chars())
-}
-
-/// Whether word `w` and the word after it say `Subtype = Test` (the `=` is no word). The one reader of a test codeunit's
-/// subtype, for `scan` and `objects.rs`.
-fn says_test_subtype(w: &str, next: Option<&str>) -> bool {
-    w.eq_ignore_ascii_case("subtype") && next.is_some_and(|v| v.eq_ignore_ascii_case("test"))
-}
-
-/// Whether bracket word `w` marks a test procedure: `[Test]`, or `[TestDataSource(..)]` on a data-driven procedure that
-/// has no `[Test]` (al-runner issue 7180; corpus:"LT BI DD Only" and its file header). The one reader, for `scan` and
-/// `objects.rs`.
-fn is_test_attribute(w: &str) -> bool {
-    attribute_is(w, "[test]") || attribute_is(w, "[testdatasource")
-}
-
-/// The words of comment-stripped code with their byte offsets (the same in the original text).
+/// The words of [`code_of`]'s code with their byte offsets (the same in the original text).
 fn words(src: &str) -> Vec<(usize, &str)> {
     let mut spans: Vec<(usize, &str)> = Vec::new();
     let mut start = None;
@@ -232,58 +175,6 @@ fn words(src: &str) -> Vec<(usize, &str)> {
         spans.push((s, &src[s..]));
     }
     spans
-}
-
-/// Returns `(codeunit id, [Test] procedure names)` for every test codeunit in `src`.
-fn scan(original: &str) -> Vec<Scanned> {
-    let stripped = strip_comments(original);
-    let src = stripped.as_str();
-    debug_assert_eq!(src.len(), original.len());
-    let spans = words(src);
-    let words: Vec<&str> = spans.iter().map(|w| w.1).collect();
-    // Each codeunit as scanned, and whether it says `Subtype = Test`.
-    let mut out: Vec<(Scanned, bool)> = Vec::new();
-    let mut i = 0;
-    while i < words.len() {
-        let w = words[i];
-        if w.eq_ignore_ascii_case("codeunit") {
-            if let Some(id) = words.get(i + 1).and_then(|n| n.parse::<u32>().ok()) {
-                // Only an object header is followed by an id; `Record Codeunit` etc. is not.
-                let (at, kw) = spans[i + 1];
-                let name = name_at(original, at + kw.len()).unwrap_or_default().to_string();
-                out.push(((id, Vec::new(), None, None, name), false));
-                i += 2;
-                continue;
-            }
-        }
-        if let Some((cur, is_test)) = out.last_mut() {
-            if w.eq_ignore_ascii_case("subtype") {
-                if says_test_subtype(w, words.get(i + 1).copied()) {
-                    *is_test = true;
-                }
-            } else if w.eq_ignore_ascii_case("testtype") {
-                if let Some(v) = words.get(i + 1) {
-                    cur.2.get_or_insert_with(|| v.to_string());
-                }
-            } else if w.eq_ignore_ascii_case("requiredtestisolation") {
-                if let Some(v) = words.get(i + 1) {
-                    cur.3.get_or_insert_with(|| v.to_string());
-                }
-            } else if is_test_attribute(w) {
-                if let Some(pos) = words[i + 1..].iter().position(|w| w.eq_ignore_ascii_case("procedure")) {
-                    // The name is read from the original text: a quoted name is blanked in `src` (issue 5572).
-                    let (at, kw) = spans[i + 1 + pos];
-                    if let Some(name) = name_at(original, at + kw.len()) {
-                        let rest = &original[at + kw.len()..];
-                        let start = at + kw.len() + rest.len() - rest.trim_start().len();
-                        cur.1.push((name.to_string(), start));
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-    out.into_iter().filter(|c| c.1).map(|c| c.0).collect()
 }
 
 #[cfg(test)]
@@ -474,5 +365,138 @@ mod tests {
                     .to_vec()
             )]
         );
+    }
+
+    fn two_tests(body: &str) -> String {
+        format!(
+            "codeunit 50150 \"Repro Tests\"\n{{\n    Subtype = Test;\n\n    [Test]\n    procedure FirstTest()\n    var\n        Lib: Codeunit \"Repro Lib\";\n        K: Enum \"Repro Kind\";\n    begin\n        {body}\n    end;\n\n    [Test]\n    procedure SecondTest()\n    begin\n    end;\n}}\n"
+        )
+    }
+
+    fn both() -> Vec<(u32, Vec<String>)> {
+        vec![(50150, vec!["FirstTest".to_string(), "SecondTest".to_string()])]
+    }
+
+    /// al-runner issue 11073: a word `Codeunit` before a number inside a codeunit is code, never a header.
+    #[test]
+    fn code_that_says_codeunit_and_a_number_does_not_start_a_codeunit() {
+        for body in [
+            "Lib.Take(\"Repro Kind\"::Codeunit, 12);",
+            "Lib.Take(\"Repro Kind\"::Codeunit,12);",
+            "Lib.Take(K::Codeunit, 12);",
+            "Lib.Take(\"Repro Kind\"::\"Codeunit\", 12);",
+            "case K of K::Codeunit: Codeunit 12 end;",
+            "case K of\n            K::Codeunit:\n                12;\n        end;",
+        ] {
+            assert_eq!(test_codeunits(&two_tests(body)), both(), "{body}");
+        }
+    }
+
+    // Al-runner issue 11073: the same in an attribute's arguments, and in a property of another object.
+    #[test]
+    fn an_attribute_or_property_that_says_codeunit_and_a_number_does_not_start_a_codeunit() {
+        let subscriber = "codeunit 50150 \"Repro Tests\"\n{\n    Subtype = Test;\n    [EventSubscriber(ObjectType::Codeunit, 12, 'OnX', '', false, false)]\n    local procedure S()\n    begin end;\n    [Test]\n    procedure FirstTest()\n    begin end;\n    [Test]\n    procedure SecondTest()\n    begin end;\n}\npage 50100 P { actions { area(Processing) { action(A) { RunObject = codeunit 50150; } } } }\n";
+        assert_eq!(test_codeunits(subscriber), both());
+    }
+
+    // Al-runner issue 11073: a property is read from the object body only, where it starts a declaration.
+    #[test]
+    fn code_that_compares_a_property_name_sets_no_property() {
+        let src = "codeunit 50100 \"Lib\"\n{\n    procedure P(Subtype: Integer; TestType: Integer)\n    begin\n        if Subtype = Test then;\n        Take(Subtype, Test);\n    end;\n}\ncodeunit 50101 \"T\"\n{\n    Subtype = Test;\n    [Test]\n    procedure A()\n    begin\n        if TestType = UnitTest then;\n        if RequiredTestIsolation = Disabled then;\n    end;\n}\n";
+        assert_eq!(test_codeunits(src), vec![(50101, vec!["A".to_string()])]);
+        assert_eq!(test_codeunit_types(src), vec![(50101, None)]);
+        assert_eq!(isolation_disabled_codeunits(src), Vec::<u32>::new());
+    }
+
+    // Headers that stay found: after a namespace and `using`, under `#if`, the id on the next line, two in a file.
+    #[test]
+    fn headers_in_every_layout_are_found() {
+        let body = "{ Subtype = Test; [Test] procedure X() begin end; }";
+        let one = |id| (id, vec!["X".to_string()]);
+        let src = format!(
+            "namespace A.Codeunit;\nusing B.C;\ncodeunit\n50100 \"A\" {body}\n#if CLEAN\ncodeunit 50101 \"B\" {body}\n#endif\ncodeunit 50102 \"C\" implements \"I\" {body}\n"
+        );
+        assert_eq!(test_codeunits(&src), vec![one(50100), one(50101), one(50102)]);
+        // A comment between the id and the name.
+        let src = format!("codeunit 50103 /* c */ \"D\" {body}");
+        assert_eq!(test_codeunits_named(&src)[0].1, "D");
+    }
+
+    // Braces split between the branches of a `#if` count once: the codeunits after them are still at the top level.
+    #[test]
+    fn braces_split_between_the_branches_of_a_condition_count_once() {
+        let test = "[Test] procedure X() begin end;";
+        let one = |id| (id, vec!["X".to_string()]);
+        let next = format!("codeunit 50102 \"N\" {{ Subtype = Test; {test} }}\n");
+        for split in [
+            format!(
+                "#if A\ncodeunit 50101 \"S\"\n{{\n#elif B\ncodeunit 50101 \"S\"\n{{\n#else\ncodeunit 50101 \"S\"\n{{\n#endif\n Subtype = Test; {test}\n}}\n"
+            ),
+            format!(
+                "codeunit 50101 \"S\"\n{{\n Subtype = Test;\n#if not CLEAN\n {test}\n}}\n#else\n {test}\n}}\n#endif\n"
+            ),
+            // Without `#else` the depth after `#endif` is the branch's: a brace opened and closed by the same condition.
+            format!(
+                "table 1 T {{ fields {{\n#if not CLEAN\n field(1; A; Integer) {{\n#endif\n#if not CLEAN\n }}\n#endif\n }} }}\ncodeunit 50101 \"S\" {{ Subtype = Test; {test} }}\n"
+            ),
+        ] {
+            let src = format!("{split}{next}");
+            let found = test_codeunits(&src);
+            assert_eq!(
+                found.iter().map(|c| c.0).collect::<Vec<_>>(),
+                vec![50101, 50102],
+                "{src}"
+            );
+            assert_eq!(found[1], one(50102));
+        }
+    }
+
+    /// The ids and tests of `src` followed by one more test codeunit, 50102: nothing before it may hide it.
+    fn with_next(src: &str) -> Vec<(u32, Vec<String>)> {
+        test_codeunits(&format!(
+            "{src}codeunit 50102 \"N\" {{ Subtype = Test; [Test] procedure Y() begin end; }}\n"
+        ))
+    }
+
+    fn tests_of(id: u32, names: &[&str]) -> (u32, Vec<String>) {
+        (id, names.iter().map(|s| s.to_string()).collect())
+    }
+
+    // Review r1 of PR 11086, HIGH 1: a multiline text literal is text, whatever braces and quotes its lines hold.
+    #[test]
+    fn braces_in_a_multiline_text_literal_are_text() {
+        for literal in [
+            "@'{\n  \"a\": 1\n}'",
+            "@'{\n  \"a\": {\n'",
+            "@'\n}\n}'",
+            "@'it''s\n}\ncodeunit 7 No {\n'",
+            "@'// /*\n#if X\n'",
+        ] {
+            let src = format!(
+                "codeunit 50101 \"S\"\n{{\n Subtype = Test;\n [Test]\n procedure A()\n begin J := {literal}; end;\n [Test]\n procedure B()\n begin end;\n}}\n"
+            );
+            assert_eq!(
+                with_next(&src),
+                vec![tests_of(50101, &["A", "B"]), tests_of(50102, &["Y"])],
+                "{literal}"
+            );
+        }
+    }
+
+    // Review r1 of PR 11086, HIGH 2: braces under a `#if` without `#else` hide no header and no test.
+    #[test]
+    fn braces_under_a_condition_without_else_hide_nothing() {
+        let both = vec![tests_of(50101, &["A"]), tests_of(50102, &["Y"])];
+        for src in [
+            // The header and its `{` once per condition: the depth is 2 after the second.
+            "#if A\ncodeunit 50101 \"S\" {\n#endif\n#if not A\ncodeunit 50101 \"S\" {\n#endif\n Subtype = Test;\n [Test] procedure A() begin end;\n}\n",
+            // Switched-off code with an unmatched `{`, inside and above a codeunit.
+            "codeunit 50101 \"S\" {\n Subtype = Test;\n#if OLD\n trigger OnRun() begin end; {\n#endif\n [Test] procedure A() begin end;\n}\n",
+            "#if OLD\ntable 1 T {\n#endif\ncodeunit 50101 \"S\" { Subtype = Test; [Test] procedure A() begin end; }\n",
+            // An unmatched `}`: the depth is 0 inside the codeunit.
+            "codeunit 50101 \"S\" {\n#if OLD\n }\n#endif\n Subtype = Test;\n [Test] procedure A() begin end;\n}\n",
+        ] {
+            assert_eq!(with_next(src), both, "{src}");
+        }
     }
 }

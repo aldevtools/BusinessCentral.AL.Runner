@@ -66,11 +66,6 @@ impl Session {
             return Some(Value::Null);
         }
         self.note_dev_endpoint_answer(kind, &shown, "Action::None");
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let none = members.iter().position(|m| m == "None").unwrap_or(0) as i32;
-        Some(Value::Option(none, members))
+        Some(crate::pages::platform_close::action_value("None"))
     }
 }

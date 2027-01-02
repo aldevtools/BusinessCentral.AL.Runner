@@ -12,16 +12,16 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it.
-const PROBE: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/ProbeLaterRelationSix.al");
+const PROBE: &str = include_str!("../fixtures/9733-later-relation-six/ProbeLaterRelationSix.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9733-later-relation-six/Neighbors.al");
 
 /// The neighbors the review of PR 9739 (2026-12-01 04:45Z) asks for, each with BC's answer (BC 29.1).
-const EXACT: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/ExactNeighbors.al");
+const EXACT: &str = include_str!("../fixtures/9733-later-relation-six/ExactNeighbors.al");
 
 /// The neighbors whose relation conditions play other roles than the cells give them (review of PR 9739, 2026-12-02).
-const ROLES: &str = include_str!("../../../../tests/neighbors/9733-later-relation-six/src/RoleNeighbors.al");
+const ROLES: &str = include_str!("../fixtures/9733-later-relation-six/RoleNeighbors.al");
 
 /// Every cell passes, flagged with the new entry and 9606's: six conditions with no row (the repro), the line's row,
 /// that row filtered out by the extra field or by an extra const condition, and seven other counts of conditions.

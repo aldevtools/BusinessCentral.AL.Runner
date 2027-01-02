@@ -151,7 +151,7 @@ fn machine() -> Machine {
 struct Busy(Child);
 impl Busy {
     fn in_dir(dir: &Path) -> Busy {
-        Busy(Command::new("sleep").arg("60").current_dir(dir).spawn().unwrap())
+        Busy(Command::new("sleep").arg("3600").current_dir(dir).spawn().unwrap())
     }
 }
 impl Drop for Busy {

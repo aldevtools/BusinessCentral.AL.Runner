@@ -51,10 +51,12 @@ iterate on either). `./target/release/al-test-cli --help` lists every flag.
    `--file SUFFIX` (repeatable, union). Only the selected test codeunits are compiled and run,
    and only the selected cases are checked against the lists. Add `--no-deps` for a run of about half a
    second when the test needs no Microsoft app.
-4. Before committing, one run with `--baseline-diff` on each of BC 27, 28 and 29 (`--bc-version N`, about 20 s each; owner, 2026-11-10): it lists,
-   by area, the regressions, the stale lines, the cases still listed and the cases without an
-   outcome. Then `--prune-not-passing --bc-version N`, one run per major, deletes the stale lines of that major (without
-   `--bc-version` it prunes only the newest; it refuses while a selection is active).
+4. Before the push, one run with `--baseline-diff --bc-version 29` (owner, 2026-12-22; it replaces the run on all three
+   versions): it lists, by area, the regressions, the stale lines, the cases still listed and the cases without an
+   outcome. A change that depends on the BC version also runs the version it names. BC 27, 28 and 29 run in the merge
+   train and in the CI of a pull request that is not a draft. The orchestrator prunes the stale lines while building the
+   train, with `--prune-not-passing --bc-version N`, one run per major (without `--bc-version` it prunes only the newest; it
+   refuses while a selection is active).
    On a machine that cannot render reports, `--baseline-diff` first warns once with the renderer's reason: the Word-layout
    report cases it then lists as regressions are the machine's, not the change's.
 5. `--timings` says where a run spent its time (load, compile, install baseline, tests).
@@ -92,8 +94,10 @@ not listed; it is not a failure.
 
 ## Generated docs and ids
 
-The table in `docs/probes-needed.md` is regenerated in the PR that changes the assumption registry
-(`al-test-cli --root . --assumptions-doc`); a test fails while it is stale. The coverage maps
+The tables in `docs/probes-needed.md` must be current on `main`, on a merge train and on a corpus bump
+(`PROBES_TABLE_MUST_BE_CURRENT` in `ci.yml`; `al-test-cli --root . --assumptions-doc` and `--refusals-doc`
+write them). A pull request into `main` that is neither of these two must not change them, and its CI job
+`test` fails if it does (`PROBES_TABLE_UNCHANGED_SINCE`): the row text a reviewer reads is the entry file itself. The coverage maps
 (`docs/corpus-coverage.*`, `docs/corpus-behavior-coverage.*`) are not committed: `--coverage-map` and
 `--behavior-coverage-map` write them locally, and CI on `main` uploads them as an artifact.
 
@@ -104,17 +108,36 @@ After adding a builtin to the catalog or a registry, or an invented id: `cargo r
 
 **PR CI is the gate** (owner, 2026-11-05). Do not run `./check.sh`, `cargo test --workspace` or an
 `--all-versions` corpus run locally before a pull request: on this shared machine they cost up to an
-hour, and PR CI runs the full corpus on every major in about 6 to 12 minutes. Locally run
+hour, and CI runs the full corpus on every major for the merge train. Locally run
 `cargo test -p` and `cargo clippy -p ... -- -D warnings` for the crates you touched, and `cargo fmt --all`. `./check.sh` (fmt, clippy, all tests, the lists) stays for a person who
 wants the full check on their own machine.
+
+**Local Business Central** (owner, 2026-12-22): a probe runs locally only as a small standalone app on one BC version, on
+one container that stays up between runs (1 to 2 minutes per run). The full corpus app takes about 27 minutes and up to
+13 cores per version on a local container, so it runs only in the CI of the corpus pull request, which measures BC 27, 28 and 29.
 
 ## Draft pull requests and merge trains
 
 Open the pull request as a draft and without auto-merge (owner, 2026-11-09): CI runs only the `test` job on a draft (owner, 2026-11-10),
-so it takes little of the CI queue. The orchestrator reviews it. Every reviewed PR lands through
+so it takes little of the CI queue. The orchestrator reviews it.
+While building the train, the orchestrator prunes the stale not-passing lines on BC 27, 28 and 29 and commits them on the
+train branch. Every reviewed PR lands through
 a merge train, never on its own (owner, 2026-11-13): the train's pull request runs CI once for all of them. An outside
 PR with one small thing left joins the train as it is, and the orchestrator fixes that thing in the train. The orchestrator fixes or hands back
 what that run reports.
+
+## Axis table and matrix first
+
+Owner, 2026-12-15, from a study of 760 blocking review findings: 55 % said "serves a shape no probe measures", and
+such findings were narrowed away 1.6 times as often as measured. Two rules follow.
+
+1. **Matrix first.** Before the runtime code, the probe writer lists every fact its fixture holds constant and
+   flips each once in one probe matrix (`.claude/agents/al-probe-writer.md`, "Cells").
+2. **Axis table.** A pull request whose head newly serves a shape ships `probe-facts.tsv` (what the probe measured,
+   held constant and did not measure) and `axes.tsv` (what the gate serves per axis) in its neighbor folder.
+   `tools/axis_table.py` fails a served value that has no probe cell. `tools/neighbor-diff.sh --plan` and `--changed`
+   run it, locally and in the CI job `neighbor check`. Format: `tests/neighbors/README.md`, "Axis table". Test:
+   `python3 tools/tests/test_axis_table.py`.
 
 ## Commands agents never run
 
@@ -127,6 +150,10 @@ workflow run; observation runs are local, and CI is only the PR's own run.
 - **Never start a workflow run.** What that covers and how to observe instead: `docs/agents/brief.md`, rule 7.
 
 ## Corpus bumps
+
+The rules are in ADR-081, amendment 2: a bump only moves the pin. It holds no runtime behavior, and no corpus,
+partner or Microsoft test that passes on main may fail or stop running. New cases that do not pass go on the
+not-passing lists with an issue per area.
 
 **Corpus bumps**: `tools/corpus_bump.sh RUN_ID` takes the oracle from a green corpus master run.
 `tools/corpus_bump.sh --from-pr N[,N...]` (owner, 2026-11-05) does not wait for that run (about 55
@@ -151,8 +178,9 @@ count as its own cap. Generated files (`@generated` or `Generated by` in the fir
 `crates/*/tests` are exempt. Never raise a cap or add a row (the owner decides); split the file (see
 `docs/codemap.md`) and lower the cap. New code goes into a new module, not into a listed file.
 
-**Codemap size cap** (`crates/al-test-cli/tests/suite/codemap.rs`): `docs/codemap.md` may not pass 40,000 bytes.
-It is one line per module; detail goes in the module's `//!` header. Never raise the cap.
+**Codemap size cap** (`crates/al-test-cli/tests/suite/codemap.rs`): `docs/codemap.md` may not pass 32,000 bytes,
+and each `docs/codemap/<crate>.md` may not pass 5,000. A crate has its section in one file only. The map is one
+line per module; detail goes in the module's `//!` header. Never raise a cap.
 
 **Code ratchets** (`cargo test -p al-test-cli --test fn_length_ratchet --test os_access_ratchet`, about 2 s each):
 a `fn` body under `crates/*/src` may not pass 250 code lines (blank and comment lines not counted); the longer

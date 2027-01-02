@@ -1,4 +1,5 @@
-//! `al-runner test --profile PATH [--profile-mode instrumentation|sampling] [--profile-interval US]` and the serve
+//! `al-runner test --profile PATH [--profile-mode instrumentation|sampling] [--profile-interval US]
+//! [--profile-filter-values]` and the serve
 //! field `profile` (`{"path": ..., "mode": ..., "intervalUs": ...}`): starts al-testrun's profiler before the run,
 //! then writes the `.alcpuprofile` files and the summary, with `file://` links to the sources of the APPs given as
 //! folders. Manual: `docs/manual/profiling.md`.
@@ -19,6 +20,8 @@ pub struct Request {
     pub path: PathBuf,
     pub mode: Mode,
     pub interval_us: u64,
+    /// The filter values are part of each record operation.
+    pub filter_values: bool,
 }
 
 /// What the parser collects before it can build a [`Request`] (`--profile-mode` may come before `--profile`).
@@ -27,6 +30,7 @@ pub struct Flags {
     pub path: Option<PathBuf>,
     pub mode: Option<String>,
     pub interval: Option<String>,
+    pub filter_values: bool,
 }
 
 impl Flags {
@@ -36,6 +40,7 @@ impl Flags {
             "--profile" => self.path = Some(value()?.into()),
             "--profile-mode" => self.mode = Some(value()?),
             "--profile-interval" => self.interval = Some(value()?),
+            "--profile-filter-values" => self.filter_values = true,
             _ => return Ok(false),
         }
         Ok(true)
@@ -49,6 +54,9 @@ impl Flags {
             }
             if self.interval.is_some() {
                 return Err("--profile-interval needs --profile PATH".into());
+            }
+            if self.filter_values {
+                return Err("--profile-filter-values needs --profile PATH".into());
             }
             return Ok(None);
         };
@@ -68,6 +76,7 @@ impl Flags {
             path: path.clone(),
             mode,
             interval_us,
+            filter_values: self.filter_values,
         }))
     }
 }
@@ -83,6 +92,10 @@ pub fn from_json(v: &serde_json::Value) -> Result<Option<Request>, String> {
         path: Some(path.into()),
         mode: s("mode"),
         interval: v.get("intervalUs").map(|n| n.to_string().trim_matches('"').to_string()),
+        filter_values: match v.get("filterValues") {
+            None | Some(serde_json::Value::Null) => false,
+            Some(f) => f.as_bool().ok_or("`profile.filterValues` needs true or false")?,
+        },
     }
     .request()
     .map_err(|e| {
@@ -101,6 +114,7 @@ pub fn begin(r: &Request) {
         mode: r.mode,
         interval_us: r.interval_us,
         statement_times: true,
+        filter_values: r.filter_values,
     });
 }
 
@@ -109,8 +123,16 @@ pub fn begin(r: &Request) {
 /// hard memory limit (`--max-memory`, or the cgroup's `memory.max`; ADR-066 amendment 10, decision 6): it stops before
 /// the resident memory passes the limit, keeps the files it completed and says what it left out.
 pub fn end(r: &Request, apps: &[PathBuf], max_memory: Option<u64>) {
-    let Some(c) = profiling::finish() else { return };
+    let Some(mut c) = profiling::finish() else { return };
     let roots = app_roots(apps);
+    profiling::record_ops::set_absolute(&mut c, &|app, file| {
+        let dir = roots
+            .iter()
+            .find(|(id, _)| id.eq_ignore_ascii_case(&app.id))?
+            .1
+            .as_path();
+        Some(dir.join(file.replace('\\', "/")).to_string_lossy().replace('\\', "/"))
+    });
     let url_of = |n: &Node| -> Option<String> {
         let dir = roots
             .iter()
@@ -158,9 +180,25 @@ fn app_roots(apps: &[PathBuf]) -> Vec<(String, PathBuf)> {
             let text = std::fs::read_to_string(p.join("app.json")).ok()?;
             let v: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
             let id = v.get("id")?.as_str()?.to_string();
-            Some((id, std::fs::canonicalize(p).unwrap_or_else(|_| p.clone())))
+            Some((
+                id,
+                std::fs::canonicalize(p).map_or_else(|_| p.clone(), without_verbatim),
+            ))
         })
         .collect()
+}
+
+/// `canonicalize` gives a `\\?\` path on Windows, which no editor takes: `\\?\C:\a` is `C:\a` and `\\?\UNC\s\h` is
+/// `\\s\h`.
+fn without_verbatim(p: PathBuf) -> PathBuf {
+    let Some(s) = p.to_str() else { return p };
+    if let Some(share) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{share}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p
+    }
 }
 
 /// `file:///abs/path` with forward slashes; spaces and `#`/`%`/`?` encoded.
@@ -185,6 +223,28 @@ fn file_url(p: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_verbatim_prefix_is_dropped() {
+        for (given, want) in [
+            (r"\\?\C:\a\b", r"C:\a\b"),
+            (r"\\?\UNC\server\share\a", r"\\server\share\a"),
+            ("/home/a", "/home/a"),
+        ] {
+            assert_eq!(without_verbatim(given.into()), PathBuf::from(want));
+        }
+    }
+
+    #[test]
+    fn filter_values_are_asked_for_by_flag_or_field() {
+        let mut f = Flags::default();
+        assert!(f.take("--profile-filter-values", || unreachable!()).unwrap());
+        assert!(f.request().unwrap_err().contains("needs --profile PATH"));
+        let ask = |v: serde_json::Value| from_json(&serde_json::json!({"path": "p", "filterValues": v}));
+        assert!(ask(true.into()).unwrap().unwrap().filter_values);
+        assert!(!ask(serde_json::Value::Null).unwrap().unwrap().filter_values);
+        assert!(ask("yes".into()).unwrap_err().contains("`profile.filterValues`"));
+    }
 
     #[test]
     fn flags_make_a_request() {

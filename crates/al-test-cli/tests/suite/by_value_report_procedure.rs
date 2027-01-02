@@ -857,13 +857,14 @@ codeunit 50186 "BR Test"
         Expect(GetLastErrorText(), 'f={} n=3 key=Id');
     end;
 
+    // Served: cells `ReportCallee_UpdLock` and `TableRecCaller_UpdLock` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
-    procedure FromTableProcedure_Refused()
+    procedure FromTableProcedure_Flagged()
     var
         Row: Record "BR Row";
     begin
         Seed();
-        Expect(Row.DescribeThroughReport(), '');
+        Expect(Row.DescribeThroughReport(), 'f={} n=3 key=Id');
     end;
 
     [Test]
@@ -995,7 +996,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         ("FromCodeunit_FilterGroup3_Refused", VIEW_REFUSED, false),
         // ByValue_ReportProcedure_FromPageAction.
         ("FromPageAction_Flagged", PASS, true),
-        ("FromTableProcedure_Refused", VIEW_REFUSED, false),
+        ("FromTableProcedure_Flagged", PASS, true),
         ("FromAnotherReport_Refused", VIEW_REFUSED, false),
         // The same callers with no filter on the record: main kept their view with no flag (`key=Id amount loaded=No` for a
         // SetLoadFields with or without a FlowField key, `key=Name` for a secondary key), where the measured callers' cells show BC

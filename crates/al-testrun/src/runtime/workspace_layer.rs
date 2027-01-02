@@ -171,7 +171,10 @@ impl Layer {
                 i.n_cached
             ),
             granted: {
-                let mut ids = super::internals_grant::granted_app_ids(i.apps, i.manifests);
+                let mut ids: Vec<String> = super::internals_grant::internals_grants(i.apps, i.manifests)
+                    .into_iter()
+                    .map(|(from, to)| format!("{from}>{to}"))
+                    .collect();
                 ids.sort();
                 ids
             },

@@ -9,7 +9,9 @@ use al_version::BcVersion;
 #[derive(Debug, serde::Deserialize)]
 pub struct OracleFile {
     pub corpus_repo: String,
-    pub corpus_app: String,
+    /// `corpus_app`: the corpus main app, or a list of them; read it through [`OracleFile::main_apps`].
+    #[serde(rename = "corpus_app", deserialize_with = "one_or_list")]
+    main_apps: Vec<String>,
     pub corpus_commit: String,
     /// The companies of the oracle's database (ADR-046 decision 2 and amendment 1, A6): the corpus run declares them as
     /// `--companies` does. Absent: one company.
@@ -20,6 +22,20 @@ pub struct OracleFile {
     pub released_minors: Option<Vec<String>>,
     #[serde(rename = "version")]
     pub versions: Vec<VersionEntry>,
+}
+
+/// A string is a list with one entry.
+fn one_or_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Form {
+        One(String),
+        List(Vec<String>),
+    }
+    Ok(match <Form as serde::Deserialize>::deserialize(d)? {
+        Form::One(app) => vec![app],
+        Form::List(apps) => apps,
+    })
 }
 
 /// `companies` in `oracle.toml`: a list of names, the session company first, or `"all"`.
@@ -132,8 +148,8 @@ pub struct SuiteEntry {
     pub extra_apps: Vec<ExtraApp>,
     /// Corpus app folders (relative to the repository root) the corpus CI publishes in the job of this suite only
     /// (corpus `.github/workflows/ci.yml`, `app_dirs` of that job: `tests/al-language-xhandler-*`, the cross-app
-    /// default test handler fixtures). They are published in this suite's pass, in the order given and right after the
-    /// internals fixture as CI does, and in no other pass: a default handler of an installed app runs for the test
+    /// default test handler fixtures). They are published in this suite's pass, in the order of the CI job
+    /// (`job_order`; the order given here without one), and in no other pass: a default handler of an installed app runs for the test
     /// codeunits of other apps.
     #[serde(default)]
     pub extra_dirs: Vec<String>,
@@ -142,20 +158,41 @@ pub struct SuiteEntry {
     /// is per service tier); [`SuiteEntry::settings`] reads them, and a setting the runner does not know is an error.
     #[serde(default)]
     pub server_settings: Vec<String>,
+    /// The job that recorded this suite's oracle published its app and no other corpus app (corpus
+    /// `.github/workflows/nightly-windows.yml`, job `isolation-probe`, corpus PR 2034): the suite runs in a pass of its
+    /// own that loads this suite's app only, without the main app and the other corpus apps (`pass.rs` `passes`).
+    #[serde(default)]
+    pub alone: bool,
+    /// The corpus CI installs this suite's app in the job of this suite only (corpus `.github/workflows/ci.yml`, job
+    /// `test-install-session`), and the app subscribes to events of every session of its environment (Company Triggers
+    /// OnCompanyOpen, corpus tests/al-language-install-session/IsInstallSession.al:82): the suite runs in a pass of its own,
+    /// shared with no other suite, with the main app loaded and without the main app's tests (`pass.rs` `passes`).
+    #[serde(default)]
+    pub own_environment: bool,
+    /// Test files of this suite's app (path suffixes) whose cases the report does not compare with the oracle: the file
+    /// says in its header that its tests fail on purpose and assert nothing (their failure text carries readings), and that
+    /// they only share the id range of the suite's fixture (corpus tests/al-language-isolation-probe/src/DiscoveryOnRunProbe.al:1-17).
+    /// Read once, where the suite's oracle is loaded (`main.rs`, `Selection::without`).
+    #[serde(default)]
+    pub readings_only_files: Vec<String>,
 }
 
 /// The service-tier settings of a suite's job ([`SuiteEntry::server_settings`]) the runner knows how to follow.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettings {
     /// `DisableWriteInsideTryFunctions=false` (the job "BC TryWrites"): writes inside a TryFunction whose result is used
     /// run, as `--allow-write-in-try-functions` does (al-runner issue 7143).
     pub allow_write_in_try_functions: bool,
+    /// PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl (the job "BC HttpsUrls", corpus PR 2113):
+    /// all four or none, as written.
+    pub public_base_urls: Option<al_host::PublicBaseUrls>,
 }
 
 impl SuiteEntry {
     /// What [`SuiteEntry::server_settings`] asks for; an unknown setting or value is an error.
     pub fn settings(&self) -> Result<ServerSettings, String> {
         let mut out = ServerSettings::default();
+        let mut public: [Option<String>; 4] = Default::default();
         for s in &self.server_settings {
             let (name, value) = s
                 .split_once('=')
@@ -164,13 +201,34 @@ impl SuiteEntry {
                 ("DisableWriteInsideTryFunctions", "false") => out.allow_write_in_try_functions = true,
                 ("DisableWriteInsideTryFunctions", "true") => out.allow_write_in_try_functions = false,
                 _ => {
-                    return Err(format!(
-                        "suite {}: server setting `{s}` is not one the runner follows (only DisableWriteInsideTryFunctions)",
-                        self.name
-                    ));
+                    let slot = [
+                        "PublicWebBaseUrl",
+                        "PublicWinBaseUrl",
+                        "PublicSOAPBaseUrl",
+                        "PublicODataBaseUrl",
+                    ]
+                    .iter()
+                    .position(|n| *n == name.trim());
+                    let Some(slot) = slot else {
+                        return Err(format!(
+                            "suite {}: server setting `{s}` is not one the runner follows (only DisableWriteInsideTryFunctions and the four Public...BaseUrl settings)",
+                            self.name
+                        ));
+                    };
+                    public[slot] = Some(value.trim().to_string());
                 }
             }
         }
+        out.public_base_urls = match public {
+            [None, None, None, None] => None,
+            [Some(web), Some(win), Some(soap), Some(odata)] => Some(al_host::PublicBaseUrls { web, win, soap, odata }),
+            _ => {
+                return Err(format!(
+                    "suite {}: the settings PublicWebBaseUrl, PublicWinBaseUrl, PublicSOAPBaseUrl and PublicODataBaseUrl are followed together, all four or none",
+                    self.name
+                ));
+            }
+        };
         Ok(out)
     }
 }
@@ -236,6 +294,12 @@ impl OracleFile {
         self.versions.iter().map(|v| (v.major, self.leg_symbols(v))).collect()
     }
 
+    /// The folders of the corpus main apps, relative to the repository root; never empty. `main_apps::MainApps` owns
+    /// what is done with them.
+    pub fn main_apps(&self) -> &[String] {
+        &self.main_apps
+    }
+
     pub fn parse(text: &str) -> Result<OracleFile, String> {
         let f: OracleFile = toml::from_str(text).map_err(|e| e.to_string())?;
         if let Some(l) = &f.released_minors {
@@ -248,6 +312,9 @@ impl OracleFile {
             if let Some(c) = &v.companies {
                 c.companies().map_err(|e| format!("version {}: {e}", v.major))?;
             }
+        }
+        if f.main_apps.is_empty() {
+            return Err("corpus_app = []: name at least one app".into());
         }
         if f.versions.is_empty() {
             return Err("no [[version]] table".into());
@@ -424,9 +491,99 @@ extra_dirs = ["corpus/tests/al-language-xhandler-lib", "corpus/tests/al-language
         );
     }
 
+    // The corpus nightly job `isolation-probe` publishes the probe app only (corpus PR 2034): the suite says `alone`.
+    #[test]
+    fn a_suite_says_its_job_published_its_app_alone() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+alone = true
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert!(v.suites[0].alone);
+        assert!(
+            !OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .any(|v| v.suites.iter().any(|s| s.alone))
+        );
+    }
+
+    // The isolation probe app holds DiscoveryOnRunProbe.al, whose tests fail on purpose and only read (its header): the suite names
+    // the file, and a suite that names none keeps every case.
+    #[test]
+    fn a_suite_names_the_files_whose_cases_only_carry_readings() {
+        let t = format!(
+            r#"{TOML}
+[[version.suite]]
+name = "isolation-function"
+app = "corpus/tests/al-language-isolation-probe"
+oracle = "28/xunit-isolation-function.xml"
+baseline = "metrics/28/not-passing-isolation-function.txt"
+readings_only_files = ["src/DiscoveryOnRunProbe.al"]
+"#
+        );
+        let f = OracleFile::parse(&t).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        assert_eq!(v.suites[0].readings_only_files, ["src/DiscoveryOnRunProbe.al"]);
+        assert!(
+            OracleFile::parse(TOML)
+                .unwrap()
+                .versions
+                .iter()
+                .all(|v| v.suites.iter().all(|s| s.readings_only_files.is_empty()))
+        );
+    }
+
     // The corpus CI job "BC TryWrites" runs its app on a service tier with DisableWriteInsideTryFunctions=false (corpus
     // .github/workflows/ci.yml, job test-trywrite-allowed, `server_settings`): the suite names the setting, and runs as
     // `--allow-write-in-try-functions` does. A setting the runner does not know is an error, never ignored.
+    // The corpus job "BC HttpsUrls" (corpus PR 2113, `server_settings`): the four public base addresses are followed together.
+    #[test]
+    fn a_suite_names_the_four_public_base_addresses_of_its_job() {
+        let four = r#"["PublicWebBaseUrl=https://w/BC/", "PublicWinBaseUrl=https://x:1/BC/", "PublicSOAPBaseUrl=https://s:2/BC/WS/", "PublicODataBaseUrl=https://o:3/BC/OData/"]"#;
+        let with = |settings: &str| {
+            OracleFile::parse(&format!(
+                r#"{TOML}
+[[version.suite]]
+name = "https-geturl"
+app = "corpus/tests/al-language-https-geturl"
+oracle = "28/junit-https.xml"
+baseline = "metrics/28/not-passing-https.txt"
+server_settings = {settings}
+"#
+            ))
+        };
+        let f = with(four).unwrap();
+        let v = f.versions.iter().find(|v| v.major == 28).unwrap();
+        let urls = v.suites[0].settings().unwrap().public_base_urls.unwrap();
+        assert_eq!(
+            (
+                urls.web.as_str(),
+                urls.win.as_str(),
+                urls.soap.as_str(),
+                urls.odata.as_str()
+            ),
+            (
+                "https://w/BC/",
+                "https://x:1/BC/",
+                "https://s:2/BC/WS/",
+                "https://o:3/BC/OData/"
+            )
+        );
+        // Three of the four are no job of the corpus: an error, never a partial set.
+        let three = four.replace(r#", "PublicODataBaseUrl=https://o:3/BC/OData/""#, "");
+        assert!(with(&three).is_err());
+    }
+
+    // (the job "BC TryWrites")
     #[test]
     fn a_suite_names_the_server_settings_of_its_job() {
         let t = format!(
@@ -444,7 +601,8 @@ server_settings = ["DisableWriteInsideTryFunctions=false"]
         assert_eq!(
             v.suites[0].settings(),
             Ok(ServerSettings {
-                allow_write_in_try_functions: true
+                allow_write_in_try_functions: true,
+                ..ServerSettings::default()
             })
         );
         let default = t.replace("=false", "=true");

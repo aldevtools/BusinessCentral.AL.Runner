@@ -68,7 +68,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::unsupported;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
-use al_data::{AccessContext, Store, TableDef, memory::MemStore};
+use al_data::{AccessContext, TableDef, memory::MemStore};
 use al_version::BulkWrite;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -554,10 +554,10 @@ fn calc_formulas<'a>(
         return None;
     }
     let plain = |v: &al_ir::CalcValue| match *v {
-        al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) => true,
+        al_ir::CalcValue::Const(_) | al_ir::CalcValue::Filter(_) | al_ir::CalcValue::QuotedFilter(_) => true,
         al_ir::CalcValue::Field(x) => !flow_field(row, x),
         al_ir::CalcValue::FieldFilter(x) => !flow_field(row, x),
-        al_ir::CalcValue::UpperLimit(_) => false,
+        al_ir::CalcValue::UpperLimit(_) | al_ir::CalcValue::UpperLimitOfFilter(_) => false,
     };
     let mut formulas = vec![calc];
     for c in &calc.conds {
@@ -602,9 +602,10 @@ fn calc_reads_one_table(row: &al_ir::Table, source: Option<&al_ir::Table>, calc:
         && calc.conds.iter().all(|c| {
             !flow_field(source, c.field)
                 && match c.value {
-                    al_ir::CalcValue::Field(x) | al_ir::CalcValue::UpperLimit(x) | al_ir::CalcValue::FieldFilter(x) => {
-                        !flow_field(row, x)
-                    }
+                    al_ir::CalcValue::Field(x)
+                    | al_ir::CalcValue::UpperLimit(x)
+                    | al_ir::CalcValue::FieldFilter(x)
+                    | al_ir::CalcValue::UpperLimitOfFilter(x) => !flow_field(row, x),
                     _ => true,
                 }
         })
@@ -778,7 +779,7 @@ impl Session {
         al_version::bulk_commit_ends_cached_row(target, kind).map(|r| al_builtins::assumptions::inherited_in(target, r))
     }
 
-    fn in_worker(&self) -> bool {
+    pub(crate) fn in_worker(&self) -> bool {
         self.pages.bg_worker.is_some()
     }
 
@@ -813,14 +814,14 @@ impl Session {
                 && r.adhoc.is_none()
                 && (shape != Shape::Read || r.field_descending == 0)
                 && !r.marked_only
-                && r.read_isolation == 0
+                && r.read_isolation.assigned() == 0
                 && r.security_filtering == r.declared_security_filtering
                 && r.auto_calc.is_empty()
                 && (!all_fields || r.load.list.request().is_none())
         };
         // A lock the test session holds on another table (`TxState::lock_tx`) is not the read's: a worker reads outside the
         // test session's transaction (corpus:"Test Page BgTask Tx Tests").
-        if !plain || self.tx.open.locked_tables.contains(&t.object) {
+        if !plain || self.tx.open.table_locked(t.object) {
             return Ok(false);
         }
         Ok(!self.view_store(rec)?.is_virtual(t))
@@ -957,10 +958,7 @@ impl Session {
         given: usize,
         plain: bool,
     ) -> Result<Option<Vec<Value>>, Signal> {
-        let fresh = self
-            .store_for(rec)?
-            .get(cx, t, pk)
-            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        let fresh = self.one_row(rec, cx, t, pk)?;
         if plain && given == t.keys[0].len() && rec.borrow().ascending && self.cached_form(rec, t, false)? {
             return self.cached_row(rec, cx, t, pk, fresh);
         }
@@ -1102,7 +1100,7 @@ impl Session {
 
     /// What AL code's `CalcFields` of `positions` on `rec`, which calculated `fresh`, answers: through the cache when
     /// `calc_key` keys it and no table its formulas read is virtual (its entry ends only with commits of stored tables; the
-    /// neighbor app 8677-bg-cache-calcfields, Platform.al). A worker's repeated call answers its first answer (:6147-:6189,
+    /// neighbor app 8677-bg-cache-calcfields of runner PR 8682, Platform.al). A worker's repeated call answers its first answer (:6147-:6189,
     /// :6219, :6249, :6255), also after SetLoadFields and Get (:7255), of a temporary record (BgTaskCalcCache.al:474, open corpus
     /// PR 1533) and with its sort fields descending, with one entry for both directions (:522, :540); the test session's call
     /// fills the entry before it writes (:6237, :6243).

@@ -96,12 +96,13 @@ impl Session {
         t: &Option<Arc<al_data::TableDef>>,
         c: &al_ir::ReportColumn,
     ) -> Result<String, Signal> {
-        // A parent's field (`MeasuredField::ParentField`) whose AutoFormatType a subscriber outside Microsoft's apps could
-        // write keeps main's rule for another item's field: no field, not flagged, no refusal.
+        // A parent's field (`MeasuredField::ParentField`) keeps main's rule for another item's field (no field, not
+        // flagged, no refusal) where `drops_parent_field_format` holds. A writer that counts only because it is bound
+        // does not drop it: the field stays and the check below refuses.
         let places_at = c.places_table.zip(c.places_field).filter(|&at| {
             c.measured_field != al_ir::MeasuredField::ParentField
                 || field_property(&self.engine.program, at, "AutoFormatType")
-                    .is_none_or(|k| self.auto_format_writer_refusal(&k, false).is_none())
+                    .is_none_or(|k| !self.drops_parent_field_format(&k))
         });
         let from_field = |name: &str| match (t, c.field, places_at) {
             (Some(t), Some(pos), _) => self.field_property(t, pos, name),
@@ -130,27 +131,21 @@ impl Session {
             )));
         }
         // The shapes al-sema `reports/column_source.rs` measures (`ir::MeasuredField`).
-        use al_builtins::assumptions::{Assumption, assume};
         match c.measured_field {
             // A field's AutoFormatType 2: the formatter of a column's own AutoFormatType 2 (`#,##0.00###`, corpus PR 1652).
             al_ir::MeasuredField::UnitAmount => {
-                assume(Assumption::ReportColumnFieldUnitAmountFormat);
                 let expr = from_field("AutoFormatExpression");
                 return column_formatter(None, field_type.as_deref(), expr.as_deref(), None);
             }
             // AutoFormatType 1 beside DecimalPlaces: the AutoFormatType decides from BC 28, the DecimalPlaces before
             // (corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
-            al_ir::MeasuredField::AmountOverPlaces { assumed } => {
-                if assumed {
-                    assume(Assumption::ReportColumnFieldAmountPlacesFormat);
-                }
+            al_ir::MeasuredField::AmountOverPlaces => {
                 if self.has(al_version::Gate::AutoFormatAmountFieldRoundsFrom28) {
                     return column_formatter(None, field_type.as_deref(), None, None);
                 }
             }
             // A parent's field in a child column: its DecimalPlaces, `#,##0.####` for AutoFormatType 1 (corpus PR 1652).
             al_ir::MeasuredField::ParentField if places_at.is_some() => {
-                assume(Assumption::ReportColumnParentFieldFormat);
                 if field_type.as_deref() == Some("1") {
                     return dataset::decimal_formatter(Some("0:4"));
                 }

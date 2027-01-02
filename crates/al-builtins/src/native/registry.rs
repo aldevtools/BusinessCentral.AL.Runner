@@ -1,4 +1,5 @@
 use super::*;
+use crate::collections::list_search_not_supported;
 use crate::text::Txt;
 
 pub type NativeFn = fn(&mut dyn Ctx, Option<&mut Value>, &mut [Value]) -> Result<Value, Signal>;
@@ -9,13 +10,13 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         crate::conv::option_field_variant::format(c, r, a, format_1, false)
     }),
     ("System.FormatRecordId#1", format_record_id),
+    ("System.FormatXmlNode#1", format_xml_node),
     ("System.Format#2", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_2, true)
     }),
     ("System.FormatVariant#1", |c, r, a| {
         crate::conv::option_field_variant::format(c, r, a, format_variant, false)
     }),
-    ("TextBuilder.AppendVariant#1", crate::textfns::tb_append_variant),
     // `RecordRef.GetTable(V)` with a Variant argument (lowering picks it): the VM drops the record's company.
     ("RecordRef.GetTableVariant#1", |c, r, a| {
         c.ref_op("RecordRef.GetTableVariant#1", r, a)
@@ -60,13 +61,107 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setfilter_fieldref_value(r, a)
     }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
-    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_local_value_id`): the call runs
     // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
     ("FieldRef.ValueInteger#1", |c, r, a| {
         with_written_arg(
             c,
             crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
             "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    // The same for a typed Boolean, into `Value` and `Validate` (al-vm `typed_boolean_write`).
+    ("FieldRef.ValueBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    // The same for a filter on one typed Boolean (al-vm `Session::assume_typed_boolean`).
+    ("FieldRef.SetRangeBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetRangeTyped#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.SetFilterBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetFilterTyped#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
+    // The same for a Text, Code or Label, a Variant and a `FieldRef.Value()` value, into `Value` and `Validate`
+    // (al-sema `fieldref_written_id`; al-vm `fieldref_media_text`).
+    ("FieldRef.ValueText#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefText,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValueVariant#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefVariant,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValueFieldRefValue#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefFieldValue,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateText#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefText,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateVariant#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefVariant,
+            "FieldRef.Validate#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateFieldRefValue#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefFieldValue,
+            "FieldRef.Validate#1",
             r,
             a,
         )
@@ -83,6 +178,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.FormatAutoFormatField#1", format_auto_format_field),
     ("System.AutoFormatWriterGuard#1", auto_format_writer_guard),
     ("System.FormatOptionColumn#1", format_option_column),
+    ("System.FromFieldClass#1", from_field_class),
     ("System.FromIsolationLevel#1", from_isolation_level),
     ("System.OptionCaptionML#1", option_caption_ml),
     ("System.Evaluate#1", crate::evaluate::evaluate),
@@ -101,8 +197,12 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("System.EvaluateBounded#1", crate::evaluate::evaluate_bounded),
     ("System.EvaluateDateVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateEnumField#1", crate::evaluate::evaluate_enum_field),
+    ("System.EvaluateEnumTarget#1", crate::evaluate::evaluate_enum_target),
     ("System.EvaluateEnumVariable#1", crate::evaluate::evaluate_variable),
     ("System.EvaluateLocalVariable#1", crate::evaluate::evaluate_variable),
+    ("System.EvaluateBooleanVariable#1", crate::evaluate::evaluate_variable),
+    ("System.EvaluateNumber#1", crate::evaluate::evaluate_number),
+    ("System.EvaluateOtherNumber#1", crate::evaluate::evaluate_other_number),
     ("System.EvaluateOptionField#1", crate::evaluate::evaluate_option_field),
     (
         "System.EvaluateIsolationLevelVariable#1",
@@ -125,8 +225,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dialog.ErrorNotLiteral#1", error_text_not_literal),
     ("Dialog.ErrorConstant#1", error_text_constant),
     ("Dialog.ErrorComputed#1", error_text_computed),
+    ("Dialog.ErrorGlobalText#1", error_text_global_text),
+    ("Dialog.ErrorGlobalTextPinned#1", error_text_global_text_pinned),
     ("Record.FieldErrorConstant#1", field_error_constant),
     ("Record.FieldErrorComputed#1", field_error_computed),
+    ("FieldRef.FieldErrorLiteral#1", field_error_literal),
     ("ErrorInfo.CreateLiteral#1", crate::errorinfo::create_literal),
     ("Dialog.Error#1", crate::errorinfo::raise),
     ("Session.GetExecutionContext#1", execution_context),
@@ -156,10 +259,14 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             .into();
         Ok(Value::Option(0, members))
     }),
-    // 'NAV' on the probed sandbox tier, so System Application's IsOnPrem() is true there together with IsSaaS():
-    // corpus:"Probe Environment Contracts"/SystemFunctions_Answers, corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers.
-    ("Session.ApplicationIdentifier#1", |_, _, _| {
-        Ok(Value::Text("NAV".into()))
+    // The pinned corpus measured 'NAV' on its sandbox server (corpus:"Probe Environment Contracts"/SystemFunctions_Answers,
+    // corpus:"Probe Environment Contracts"/EnvironmentInformation_Answers); a newer server measured 'FIN', not yet in the
+    // pin (corpus-pr2655:"PV Environment Testability"). `Ctx::application_identifier` says which one a run gives. After
+    // the next corpus update, corpus runs and user runs answer System Application's IsOnPrem() differently until
+    // al-runner issue 12168 is closed: on the measured container the tenant id is 'common', so code that expects a Guid
+    // there fails when IsOnPrem is No; an online sandbox is not measured.
+    ("Session.ApplicationIdentifier#1", |c, _, _| {
+        Ok(Value::Text(c.application_identifier().into()))
     }),
     ("ProductName.Full#1", |_, _, _| {
         Ok(Value::Text("Dynamics 365 Business Central".into()))
@@ -171,8 +278,11 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         Ok(Value::Text("Microsoft Dynamics 365 Business Central".into()))
     }),
     // False in a test: measured on real BC by corpus:"Probe Environment Contracts"/UserPermissions_And_AzureAdUserManagement_Answers
-    // (Assert.IsFalse(TaskScheduler.CanCreateTask())).
-    ("TaskScheduler.CanCreateTask#1", |_, _, _| Ok(Value::Boolean(false))),
+    // (Assert.IsFalse(TaskScheduler.CanCreateTask())); true in install code and in the Company Triggers subscribers of the install
+    // session (corpus tests/al-language-install-session/IsInstallSessionTests.al:89, :94, :138, :16 "true in install code, false in the test").
+    ("TaskScheduler.CanCreateTask#1", |c, _, _| {
+        Ok(Value::Boolean(c.install_without_client()))
+    }),
     // CreateTask, TaskExists, CancelTask and SetTaskReady keep the session's tasks: `Ctx::session_op` (al-vm tasks.rs).
     ("Session.StartSession#1", start_session),
     ("Session.StartSession#2", start_session_timeout),
@@ -286,6 +396,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Report.ObjectId#1", vm_only),
     ("Report.IsReadOnly#1", vm_only),
     ("Report.Preview#1", vm_only),
+    ("Report.TargetFormat#1", vm_only),
     ("RequestPage.Update#1", vm_only),
     ("RequestPage.Caption#1", vm_only),
     ("RequestPage.Editable#1", vm_only),
@@ -425,7 +536,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsInStream#1", |_, r, _| is(r, "InStream")),
     ("Variant.IsOutStream#1", |_, r, _| is(r, "OutStream")),
     // `IsBinary` is No for every value the corpus puts in a Variant: numbers, text, a record, a Blob field's value, an InStream,
-    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (types/variant/LTP89IsMisc.al:Binary_*).
+    // an OutStream, a TextBuilder, a FieldRef and an empty Variant (corpus:"LT P89 Is Misc" Binary_*).
     ("Variant.IsBinary#1", |_, _, _| Ok(Value::Boolean(false))),
     ("Variant.IsBoolean#1", |_, r, _| is(r, "Boolean")),
     ("Variant.IsInteger#1", |_, r, _| is(r, "Integer")),
@@ -502,6 +613,59 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Interface.AssertAssigned#1", |_, _, a| match a.first() {
         Some(Value::Null) | None => raise("Interface not initialized", "InvalidOperation"),
         Some(v) => Ok(v.clone()),
+    }),
+    // Every other read of an interface variable (al-sema `lower/interface_read.rs` says which expressions read):
+    // the same error, under an assumption only when the variable is unset (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Read#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            super::error::interface_use(raise("Interface not initialized", "InvalidOperation"))
+        }
+        Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Contains` and `IndexOf` on a List of interfaces: an assigned one goes on to the List, which
+    // answers that it is not supported; an unset one raises the same here (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Searched#1", |_, _, a| match a.first() {
+        Some(Value::Null) | None => {
+            crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+            list_search_not_supported("NavInterfaceHandle")
+        }
+        Some(v) => Ok(v.clone()),
+    }),
+    // The search value of `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a List of codeunits: not supported,
+    // whatever the list holds (corpus-pr3226:"TAE Codeunit Search Tests"/Remove_Empty_Alone).
+    ("Codeunit.Searched#1", |_, _, _| {
+        crate::assumptions::assume(crate::assumptions::Assumption::UnassignedInterfaceRead);
+        list_search_not_supported("NavCodeunitHandle")
+    }),
+    // The search value of `Remove` and `LastIndexOf` on a List of interfaces, assigned or not
+    // (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Removed#1", |_, _, a| {
+        crate::assumptions::assume(match a.first() {
+            Some(Value::Null) | None => crate::assumptions::Assumption::UnassignedInterfaceRead,
+            _ => crate::assumptions::Assumption::AssignedInterfaceValue,
+        });
+        list_search_not_supported("NavInterfaceHandle")
+    }),
+    // `I in [J, ...]` of assigned interfaces, `J` the first element; an unset one raised at its read. The third argument
+    // says that `J` was converted to the interface of `I`: BC then names its handle type (corpus-pr3163:"LT UNI Uses Tests").
+    ("Interface.Compare#2", |c, _, a| {
+        let id = |v: &Value| match v {
+            Value::Codeunit(i) => c.codeunit_id(i.borrow().object),
+            _ => None,
+        };
+        let (Some(left), Some(right)) = (a.first().and_then(id), a.get(1).and_then(id)) else {
+            return unsupported("`in` of interface values that hold no codeunit");
+        };
+        crate::assumptions::assume(crate::assumptions::Assumption::AssignedInterfaceValue);
+        let right = match a.get(2) {
+            Some(Value::Boolean(true)) => "NavInterfaceHandle".to_string(),
+            _ => format!("Codeunit{right}"),
+        };
+        raise(
+            format!("Unable to compare operands of type Codeunit{left} with {right}."),
+            "InvalidComparison",
+        )
     }),
     // A Variant assigned to an Integer: a BigInteger or a Duration beyond the Integer range raises TypeConversion:Overflow
     // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant). Everything
@@ -582,7 +746,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
 ];
 
 /// `id` with `w` set while it runs (`Ctx::set_written_arg`) and cleared after, whatever it returns (the
-/// `FieldRef.Value*` entries above).
+/// `FieldRef.Value*` and `FieldRef.Validate*` entries above).
 fn with_written_arg(
     c: &mut dyn Ctx,
     w: crate::fieldref_variant_cells::WrittenArg,
@@ -681,6 +845,12 @@ pub const INVENTED_IDS: &[&str] = &[
     "Media.ToVariant#1",
     "TextBuilder.AppendFieldValue#1",
     "Interface.AssertAssigned#1",
+    "Interface.Read#1",
+    "List.AddRangeInterfaces#1",
+    "Interface.Searched#1",
+    "Interface.Removed#1",
+    "Codeunit.Searched#1",
+    "Interface.Compare#2",
     "Variant.FromOptionField#1",
     "Variant.FromTextConstant#1",
     "Variant.FromTransactionType#1",
@@ -773,12 +943,12 @@ pub(super) fn label_within_max_length(text: String, max: usize) -> Txt {
     }
 }
 
-/// An OptionCaption read through `System.TranslatedText#1` with its field (ADR-053 step 2): the captions a translation file
-/// gives in the language in force come from `Ctx::translated_option_caption` (the one owner); with none, `value` stays. With
-/// one, an Option value takes the translated captions (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, Format `Tweede` and `Derde` under 1043); with the
-/// field's `members`, `value` is the text an Evaluate reads: a translated caption becomes its member's name, and a member
+/// An OptionCaption read through `System.TranslatedText#1` with its field (ADR-053 step 2). An Option value takes the
+/// captions in force (`Ctx::option_captions_in_force`; corpus:"LT TA Xliff Tests"/TA_Captions_And_Options, Format `Tweede`
+/// and `Derde` under 1043). With the field's `members`, `value` is the text an Evaluate reads, against the list of
+/// `Ctx::translated_option_caption`: a translated caption becomes its member's name, and a member
 /// name that is also its source caption stays (`evaluate::translated_member_text`). With `evaluate_reads_them` (the lowering
-/// marks an Evaluate that reads the translated captions itself) the text stays under the probe language.
+/// marks an Evaluate that reads the captions itself) the text stays.
 fn translated_option(
     c: &mut dyn Ctx,
     value: &Value,
@@ -786,23 +956,28 @@ fn translated_option(
     members: Option<&str>,
     evaluate_reads_them: bool,
 ) -> Result<Value, Signal> {
+    // An Option value: the one owner of the captions (al-vm `option_captions.rs`).
+    if let (Value::Option(o, current), None) = (value, members) {
+        let Some(shown) = c.option_captions_in_force(table, field)? else {
+            return Ok(value.clone());
+        };
+        if shown.texts.len() != current.len() || shown.texts == *current {
+            return Ok(value.clone());
+        }
+        if !shown.pinned {
+            crate::assumptions::assume(crate::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        }
+        return Ok(Value::Option(*o, shown.texts));
+    }
+    // The Evaluate reads the captions itself, in every language (`evaluate::translated_caption`).
+    if matches!((value, members), (Value::Text(_), Some(_))) && evaluate_reads_them {
+        return Ok(value.clone());
+    }
     let Some(list) = c.translated_option_caption(table, field)? else {
         return Ok(value.clone());
     };
     let captions: Vec<String> = list.split(',').map(str::to_string).collect();
     match (value, members) {
-        (Value::Option(o, current), None) => {
-            if captions.len() != current.len() {
-                return unsupported(format!(
-                    "{what} translated with another number of entries than the members (not pinned)"
-                ));
-            }
-            Ok(Value::Option(*o, captions.into()))
-        }
-        // The Evaluate reads the translated captions itself under the probe language (`evaluate::translated_caption`).
-        (Value::Text(_), Some(_)) if evaluate_reads_them && crate::format::under_probe_language(c.language()) => {
-            Ok(value.clone())
-        }
         (Value::Text(_), Some(members)) => crate::evaluate::translated_member_text(value, &captions, members, source),
         _ => unsupported(format!("{what} translated, read from this kind of value (not pinned)")),
     }

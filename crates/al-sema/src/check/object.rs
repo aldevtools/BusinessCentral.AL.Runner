@@ -37,6 +37,8 @@ impl<'a> Checker<'a> {
             company_data_apps: Vec::new(),
             keep_demand: false,
             kept_demand: None,
+            with_draft: None,
+            currpage_subjects: Vec::new(),
         }
     }
 
@@ -575,94 +577,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// AL0132 and AL0383 for a `SubPageLink` `const(...)` on an Enum field of the part's table that names a value the enum lacks:
-    /// qualified, `const("Enum"::Nope)`, is AL0132 (corpus must-not-compile 2276), bare, `const(Nope)`, is AL0383 (2277); both on
-    /// corpus branch al-runtime-rs-staging-uj 1dc037a8. Only an enum of the workspace that no extension adds to is judged, and only
-    /// a bare name that is no number.
-    fn al_sub_page_link_enum_values(&mut self, oi: usize, obj: &ast::Object) {
-        if self.ws.objects[oi].kind != ObjKind::Page || self.ws.is_dependency(oi) {
-            return;
-        }
-        let file = self.ws.objects[oi].file;
-        for sec in crate::pages::control_sections(obj) {
-            if !sec.name().eq_ignore_ascii_case("part") {
-                continue;
-            }
-            let Some(text) = sec
-                .properties()
-                .find(|p| p.name().eq_ignore_ascii_case("SubPageLink"))
-                .map(|p| p.value_text())
-            else {
-                continue;
-            };
-            let Some(part) = sec
-                .args()
-                .get(1)
-                .and_then(|n| self.resolve_quiet(file, ObjKind::Page, n))
-            else {
-                continue;
-            };
-            let Some(ti) = self
-                .source_table(part)
-                .and_then(|t| self.resolve_quiet(self.ws.objects[part].file, ObjKind::Table, &t))
-            else {
-                continue;
-            };
-            let Ok(entries) = crate::pages::parse_run_page_link_kinds(&text) else {
-                continue;
-            };
-            for (left, rhs, is_const) in entries {
-                let Some(field) = self.members[ti].field(&left) else {
-                    continue;
-                };
-                let Ty::Enum(field_enum) = &field.ty else { continue };
-                let field_name = field.name.clone();
-                let (enum_name, member, code) = match rhs {
-                    crate::pages::LinkRhs::EnumValue(e, m) => (e, m, "AL0132"),
-                    crate::pages::LinkRhs::Filter(m)
-                        if is_const
-                            && !m.is_empty()
-                            && m.chars().all(|c| c.is_alphanumeric() || c == '_')
-                            && !m.chars().all(|c| c.is_ascii_digit()) =>
-                    {
-                        (field_enum.to_string(), m, "AL0383")
-                    }
-                    _ => continue,
-                };
-                let Some(ei) = self.resolve_quiet(file, ObjKind::Enum, &enum_name) else {
-                    continue;
-                };
-                if self.ws.is_dependency(ei)
-                    || !self.ws.extensions_of(ei).is_empty()
-                    || self.members[ei]
-                        .enum_values
-                        .iter()
-                        .any(|(_, n)| n.eq_ignore_ascii_case(&member))
-                {
-                    continue;
-                }
-                let message = if code == "AL0132" {
-                    let shown = crate::alcodes::quoted_if_needed(&self.ws.objects[ei].name);
-                    format!("'{shown}' does not contain a definition for '{member}'")
-                } else {
-                    format!("The option value '{member}' is not defined on field '{field_name}'.")
-                };
-                self.diags.push(Diagnostic {
-                    file: self.ws.files[file].path.clone(),
-                    app: self.ws.files[file].app,
-                    offset: usize::from(sec.syntax().text_range().start()),
-                    code,
-                    message,
-                });
-            }
-        }
-    }
-
     pub(crate) fn check_object(&mut self, oi: usize) {
         let ctx = self.object_ctx(oi);
         let obj = self.ws.object_ast(oi);
         self.al_page_field_sources(oi, &obj);
-        self.al_sub_page_link_enum_values(oi, &obj);
+        self.al_option_value_places(oi, &obj);
         for r in ast::routines_in(obj.syntax()) {
             let offset = usize::from(r.syntax().text_range().start());
             if !self.all_routines && self.ws.routine_unreached(oi, offset) {
@@ -876,38 +795,7 @@ impl<'a> Checker<'a> {
             return;
         }
         if node.kind() == SyntaxKind::WithStmt {
-            // `with Rec do Stmt`: the record's members come before every variable and procedure of the code around
-            // it (corpus:"LT WithAmb": a field wins over a global, a
-            // local, a procedure of the codeunit and a builtin method of the same name; corpus:"LT WithN":
-            // the inner statement's record first, then the outer's). The record expression itself is read in the
-            // scope outside this statement.
-            let mut kids = node.children();
-            let record = kids.next();
-            let pushed = match &record {
-                Some(r) if is_expr(r.kind()) => {
-                    let t = self.ty(sc, r);
-                    // Names are only taken from a record whose table is known: an unresolved one would swallow every
-                    // name and hide the unresolved-name diagnostics.
-                    let known = match &t {
-                        Ty::Record { table, .. } => self.resolve(sc, ObjKind::Table, table).is_some(),
-                        Ty::Object(kind, name) => self.resolve(sc, *kind, name).is_some(),
-                        // A RecordRef or a FieldRef subject (al-runner issue 8082: alc accepts its bare members, warning
-                        // AL0606); the lowering refuses running it.
-                        Ty::Builtin(name) => matches!(&**name, "RecordRef" | "FieldRef"),
-                        _ => false,
-                    };
-                    known.then(|| {
-                        sc.withs.push((t, usize::from(node.text_range().start())));
-                    })
-                }
-                _ => None,
-            };
-            for child in kids {
-                self.walk(sc, &child);
-            }
-            if pushed.is_some() {
-                sc.withs.pop();
-            }
+            self.walk_with(sc, node);
             return;
         }
         if node.kind() == SyntaxKind::AssignStmt {
@@ -1028,6 +916,23 @@ impl<'a> Checker<'a> {
                     let t = self.ty(sc, &child);
                     self.al_condition(sc, &child, &t);
                     self.tdd_settle(sc, &child, &Ty::Boolean);
+                } else {
+                    self.walk(sc, &child);
+                }
+            }
+            return;
+        }
+        // The compile errors of a `for` statement (`for_loop.rs`); its loop variable and bounds are the first three
+        // expressions.
+        if node.kind() == SyntaxKind::ForStmt {
+            let mut head = Vec::new();
+            for child in node.children() {
+                if head.len() < 3 && is_expr(child.kind()) {
+                    let t = self.ty(sc, &child);
+                    head.push((child, t));
+                    if head.len() == 3 {
+                        self.al_for_loop(sc, node, &head);
+                    }
                 } else {
                     self.walk(sc, &child);
                 }

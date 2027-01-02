@@ -9,8 +9,9 @@
 //! Not here: the second test of each shape codeunit (HS07, HS09, HS11, HS13: OpenNew with a hidden or shown factbox,
 //! SetValue on the key, an action). The runtime refuses the action on that new row (`new_row_action_shapes_are_refused`).
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
-use al_testkit::outcomes_in;
+use al_testkit::{outcomes_and_marks_in, outcomes_in};
 
 const SRC: &str = r#"
 table 99620 "LT HS Row" { fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } } keys { key(PK; Id) { Clustered = true; } } }
@@ -316,13 +317,16 @@ codeunit 99624 "LT HS Simple Help"
 
 /// Runs `tests` (the body of a test codeunit) against [`SIMPLE`].
 fn run_simple(tests: &str) -> Vec<(String, Outcome)> {
-    let src = format!(
+    outcomes_in(&simple_src(tests), "T")
+}
+
+fn simple_src(tests: &str) -> String {
+    format!(
         "{SIMPLE}\ncodeunit 99625 T {{ Subtype = Test; TestPermissions = Disabled;
         var H: Codeunit \"LT HS Simple Help\"; Holder: Codeunit \"LT HS Holder\";
         {tests}
         }}"
-    );
-    outcomes_in(&src, "T")
+    )
 }
 
 // HS01 + HS02: the held host reached from the test while its TestPage is open, after TestPage.Close in the same test, and in
@@ -389,9 +393,10 @@ fn refused(o: &(String, Outcome), why: &str) -> bool {
 
 const PART_REFUSED: &str = "a part of a page that is not open, reached by the code of that page";
 
-// Closes the probe does not measure stay refused: the built-in OK action, the close at the end of the test (the next test
-// reaches the page), a modal page closed after its handler raised an error. A modal run closed with OK answers (pinned:
-// corpus:"LT WD Part After RunModal").
+// Closes the probe does not measure stay refused: the built-in OK action and the close at the end of the test (the next
+// test reaches the page). A modal run closed with OK answers (pinned: corpus:"LT WD Part After RunModal"). A RunModal
+// that ends in its handler's error clears the variable (assumption `modal-handler-error-close-outside-lookup`), so the
+// part answers as the part of a variable that never ran.
 #[test]
 fn closes_the_probe_does_not_measure_stay_refused() {
     let o = run_simple(
@@ -403,20 +408,43 @@ fn closes_the_probe_does_not_measure_stay_refused() {
         end;
         [Test] procedure D5b_NextTest() begin H.Reach(); end;
         [Test] [HandlerFunctions('FailingHandler')] procedure F1_HandlerError() var P: Page \"LT HS Host\"; begin
-            H.Seed(); asserterror P.RunModal(); P.PartTouch();
+            H.Seed(); asserterror P.RunModal(); H.Check('1', Format(P.PartTouch()));
         end;
         [Test] [HandlerFunctions('OkHandler')] procedure F2_HandlerOk() var P: Page \"LT HS Host\"; begin
             H.Seed(); P.RunModal(); H.Check('1', Format(P.PartTouch()));
         end;
         [ModalPageHandler] procedure FailingHandler(var Pg: TestPage \"LT HS Host\") begin Error('handler failed'); end;
+        [Test] procedure F3_NeverRun() var P: Page \"LT HS Host\"; begin
+            H.Seed(); H.Check('1', Format(P.PartTouch()));
+        end;
         [ModalPageHandler] procedure OkHandler(var Pg: TestPage \"LT HS Host\") begin Pg.OK().Invoke(); end;",
     );
-    assert_eq!(o.len(), 5, "{o:?}");
+    assert_eq!(o.len(), 6, "{o:?}");
     assert!(refused(&o[0], PART_REFUSED), "{o:?}");
     assert!(matches!(o[1].1, Outcome::Pass), "{o:?}");
     assert!(refused(&o[2], PART_REFUSED), "{o:?}");
-    assert!(refused(&o[3], PART_REFUSED), "{o:?}");
-    assert!(matches!(o[4].1, Outcome::Pass), "{o:?}");
+    assert!(o[3..].iter().all(|t| matches!(t.1, Outcome::Pass)), "{o:?}");
+}
+
+// Only the use of the variable that a failed RunModal cleared is flagged, not the use of one that never ran.
+#[test]
+fn a_part_call_on_a_cleared_page_variable_is_flagged() {
+    let o = outcomes_and_marks_in(
+        &simple_src(
+            "[Test] [HandlerFunctions('FailingHandler')] procedure F1_HandlerError() var P: Page \"LT HS Host\"; begin
+                H.Seed(); asserterror P.RunModal(); H.Check('1', Format(P.PartTouch()));
+            end;
+            [Test] procedure F3_NeverRun() var P: Page \"LT HS Host\"; begin
+                H.Seed(); H.Check('1', Format(P.PartTouch()));
+            end;
+            [ModalPageHandler] procedure FailingHandler(var Pg: TestPage \"LT HS Host\") begin Error('handler failed'); end;",
+        ),
+        "T",
+    );
+    let cleared = Assumption::ModalHandlerErrorCloseOutsideLookup;
+    let flagged: Vec<bool> = o.iter().map(|t| t.2.contains(&cleared)).collect();
+    assert!(o.iter().all(|t| matches!(t.1, Outcome::Pass)), "{o:?}");
+    assert_eq!(flagged, [true, false], "{o:?}");
 }
 
 // Inside the held part only what the probe measured runs: a page method of the part (CurrPage.Update) and a method of its Rec

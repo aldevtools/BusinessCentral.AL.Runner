@@ -26,8 +26,8 @@ pub struct Manifest {
     pub preprocessor_symbols: Vec<String>,
     /// `Description` of `NavxManifest.xml`, `description` of an `app.json`.
     pub description: String,
-    /// The modules `<InternalsVisibleTo>` of `NavxManifest.xml` names (`<Module Id=".." Publisher=".."/>`); empty for an
-    /// `app.json`, whose `internalsVisibleTo` is not read.
+    /// The modules `<InternalsVisibleTo>` of `NavxManifest.xml` names (`<Module Id=".." Publisher=".."/>`); of an `app.json`, its
+    /// `internalsVisibleTo`.
     pub internals_visible_to: Vec<InternalsGrant>,
 }
 
@@ -276,7 +276,7 @@ pub(crate) fn manifest_of_source_zip(app_json: &str, vars: &Vars) -> Result<Mani
             .ok()
             .and_then(|v| v["description"].as_str().map(str::to_string))
             .unwrap_or_default(),
-        internals_visible_to: Vec::new(),
+        internals_visible_to: crate::load::app_json_internals_visible_to(text),
     })
 }
 
@@ -312,6 +312,13 @@ fn with_archive<T>(
     let root = zip.find("app.json").ok_or(PackageError::NoManifest)?;
     let manifest = manifest_of_source_zip(&String::from_utf8_lossy(&zip.read(root)?), vars)?;
     f(&zip, manifest, true)
+}
+
+/// The bytes of the package's `SymbolReference.json`; `None` when it has none.
+pub fn read_symbol_file(app: &[u8], vars: &Vars) -> Result<Option<Vec<u8>>, PackageError> {
+    with_archive(app, 0, vars, &mut |zip, _, _| {
+        Ok(zip.find("SymbolReference.json").map(|e| zip.read(e)).transpose()?)
+    })
 }
 
 /// Reads only the manifest and whether the package has AL source: `.al` files, or no objects at all

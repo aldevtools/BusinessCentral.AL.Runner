@@ -4,8 +4,21 @@ use super::*;
 use crate::state::ReportStart;
 
 impl al_builtins::format::FormatCtx for Session {
+    fn codeunit_id(&self, object: u32) -> Option<i32> {
+        let o = self.engine.program.objects.get(object as usize)?;
+        (o.kind == al_ir::ObjKind::Codeunit).then_some(o.id? as i32)
+    }
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
+    }
+    fn system_table_option(&self, members: &[String]) -> bool {
+        self.engine.tables.iter().flatten().any(|t| {
+            self.engine.program.objects[t.object as usize]
+                .id
+                .is_some_and(|id| id >= crate::hostvalues::SYSTEM_ID)
+                && (t.fields.iter())
+                    .any(|f| matches!(&f.ty, al_builtins::value::RtType::Option(m) if m[..] == *members))
+        })
     }
     fn carries_unread(&self) -> bool {
         self.company_build
@@ -14,22 +27,62 @@ impl al_builtins::format::FormatCtx for Session {
     /// corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031 `Ja`; corpus:"BD Region Tests"/BdSetterLanguage_1036_EnUS_Run `mars` in a Run), else the
     /// session's.
     fn language(&self) -> i32 {
+        if self.report.init_language_set {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+        }
         self.report
             .curr_report_language
             .or(self.report.run_language)
             .unwrap_or(self.global_language())
     }
     fn region(&self) -> Option<String> {
-        self.report.format_region.clone()
+        // An `en-US` that a trigger kept for the read-back (neither the property nor a variable) formats as no region.
+        let kept_for_reading = !self.report.region_property && !self.report.variable_region;
+        self.report
+            .format_region
+            .clone()
+            .filter(|r| !(kept_for_reading && r == "en-US"))
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    fn dutch_report_language(&self) -> bool {
-        self.report.curr_report_language == Some(2067)
+    fn report_running(&self) -> bool {
+        !self.report.report_preview_pinned.is_empty()
+            || !self.report.report_running.is_empty()
+            || self.report.curr_report_language.is_some()
+            || self.report.run_language.is_some()
+    }
+    fn region_of_document(&self) -> bool {
+        let region = self.report.format_region.as_deref();
+        self.report.region_after_language && region.and_then(al_builtins::format::document_region).is_some()
+    }
+    fn region_set_first(&self) -> bool {
+        self.report.report_preview_pinned.last() == Some(&ReportStart::Run)
+            && !self.report.region_property
+            && !self.report.variable_region
+            && !self.report.region_after_language
+            && self.report.run_language.is_none()
+            && matches!(
+                (self.report.format_region.as_deref(), self.report.curr_report_language),
+                (Some("nl-BE"), Some(2067)) | (Some("de-DE"), None | Some(1031))
+            )
+    }
+    fn document_language(&self) -> Option<i32> {
+        let region = self.report.format_region.as_deref()?;
+        self.report
+            .curr_report_language
+            // nl-BE set before 2067 is measured too (corpus PR 3087, `Docs_RegionFirst`), and main formats nothing under it.
+            .filter(|&l| self.report.region_after_language || (l == 2067 && region == "nl-BE"))
+            .filter(|&l| al_builtins::format::document_pair(l, region))
+    }
+    fn measured_report_language(&self) -> Option<i32> {
+        let n = self.report.curr_report_language?;
+        let dutch = n == 2067
             && matches!(
                 self.report.report_preview_pinned.last(),
                 Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
-            )
+            );
+        (dutch || self.language_alone_served(n)).then_some(n)
+    }
+    fn report_columns_left_out(&self) -> bool {
+        Session::report_columns_left_out(self)
     }
     fn key_ref_fields(
         &self,
@@ -46,8 +99,19 @@ impl al_builtins::format::FormatCtx for Session {
     }
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         let t = self.engine.tables.get(table as usize)?.clone()?;
-        if self.caption_checked(&t).is_err() && !self.record_id_name_measured(table as usize) {
-            return None;
+        // Format 9 runs for a table whose caption read step 1 never refused, and for the one measured extended shape; a
+        // table an extension extends whose caption step 1 refuses stays refused (an own-app extension too: format 9 is not
+        // served for it). The measured shape decides before the caption read, which would otherwise mark an assumption
+        // format 9 does not use.
+        if !self.record_id_name_measured(table as usize) {
+            let extended_refused = self.extended(table as usize) && self.caption_refused(table as usize).is_some();
+            if self
+                .caption_checked(&t, crate::translations::CaptionReader::Other)
+                .is_err()
+                || extended_refused
+            {
+                return None;
+            }
         }
         Some(self.engine.program.objects[table as usize].namespace.clone())
     }
@@ -92,6 +156,10 @@ impl al_builtins::format::FormatCtx for Session {
                     && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
                     && !self.region_language_pinned_for(n) =>
             {
+                if self.language_alone_served(n) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+                    return None;
+                }
                 Some(format!(
                     "after CurrReport.Language := {n} in a report not started by Run (the formats in that language are not built)"
                 ))
@@ -102,10 +170,16 @@ impl al_builtins::format::FormatCtx for Session {
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
     /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
-        match self.report.curr_report_language {
+        let language = self.language();
+        let pinned = match self.report.curr_report_language {
             Some(n) => self.region_language_pinned_for(n),
-            None => self.report.run_language.unwrap_or(self.global_language()) == 1033,
+            None => language == 1033,
+        };
+        if !pinned && self.language_in_region(language) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportLanguageEveryStart);
+            return true;
         }
+        pinned
     }
     /// A read through Format or Evaluate takes the caption a translation file gives (ADR-053 step 2): refused only where
     /// that cannot be looked up.
@@ -121,7 +195,7 @@ impl al_builtins::format::FormatCtx for Session {
     /// The caption a value declares, else its name (corpus:"Test Enum Caption"); in another language the caption the app's
     /// translation file gives (ADR-053 step 2).
     fn enum_name(&self, id: u32, value: i32) -> String {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_caption_translated(id, value) {
             return t;
         }
@@ -130,15 +204,50 @@ impl al_builtins::format::FormatCtx for Session {
                 return c;
             }
         }
-        let o = &self.engine.program.objects[id as usize];
         if let Some((_, c)) = o.enum_captions.iter().find(|(v, _)| *v == value) {
             return c.clone();
         }
-        o.enum_values
-            .iter()
-            .find(|(v, _)| *v == value)
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| value.to_string())
+        declared_name(o, value)
+    }
+}
+
+impl Session {
+    /// The name the member of enum `id` with ordinal `value` is declared with, not its caption; the ordinal when no member
+    /// has it (corpus:"LT OB Enum"/EnumBlank_FS_Format `f3`).
+    pub(crate) fn enum_member_name(&self, id: u32, value: i32) -> String {
+        declared_name(self.read_enum(id), value)
+    }
+
+    /// Whether the member of enum `id` with ordinal `value` is declared with `Caption = ''`.
+    pub(crate) fn enum_caption_declared_empty(&self, id: u32, value: i32) -> bool {
+        let captions = &self.read_enum(id).enum_captions;
+        captions.iter().any(|(v, c)| *v == value && c.is_empty())
+    }
+
+    /// Enum `id`, for a read of its values: the one place this file notes such a read for the impact index.
+    fn read_enum(&self, id: u32) -> &al_ir::Object {
+        self.note_enum(id);
+        &self.engine.program.objects[id as usize]
+    }
+}
+
+/// The declared name of the value of enum `o` with ordinal `value`, else the ordinal.
+fn declared_name(o: &al_ir::Object, value: i32) -> String {
+    o.enum_values
+        .iter()
+        .find(|(v, _)| *v == value)
+        .map_or_else(|| value.to_string(), |(_, n)| n.clone())
+}
+
+impl Session {
+    /// Whether this run stands for the server that the pinned corpus is measured on (`al-test-cli`, the line of
+    /// `metrics/measured-server.txt`), and the identifier that server answers. `None` in every other run. Every fact
+    /// of that server is served behind this.
+    pub(crate) fn measured_server(&self) -> Option<&str> {
+        match self.host.identity.environment() {
+            al_host::Environment::Saas => self.host.measured_application_identifier.as_deref(),
+            _ => None,
+        }
     }
 }
 
@@ -149,13 +258,19 @@ impl al_builtins::native::Ctx for Session {
     fn supported_major(&self) -> bool {
         Session::supported_major(self)
     }
-    fn http_probe_1424_measured(&self) -> bool {
+    fn http_handler_response_measured(&self) -> bool {
+        al_version::http_handler_response_measured(self.engine.target.as_ref())
+    }
+    fn media_image_mime_validated(&self) -> bool {
         let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
+        al_builtins::assumptions::inherited_in(target, al_version::media_image_mime_validated(target))
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
+    }
+    fn raised_in_own_used_try(&self) -> bool {
+        self.in_own_used_try()
     }
     fn error_text_raise(&self) -> Result<(), Signal> {
         // An Error of a CaptionClass run is measured only where `CaptionDialogs` lets it raise (record/captions/
@@ -174,8 +289,12 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        Session::source_option_captions_in_force(self, table)
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<al_builtins::conv::option_field_variant::CaptionsInForce>, Signal> {
+        Session::option_captions_in_force(self, table, field)
     }
 
     fn http_send(
@@ -225,13 +344,16 @@ impl al_builtins::native::Ctx for Session {
     }
     fn last_error(&self) -> AlError {
         self.bg_note_last_error_read();
-        self.last_error.clone()
+        (*self.last_error).clone()
     }
     fn session_without_error(&self) -> bool {
         self.bg_worker_without_error()
     }
     fn set_last_error(&mut self, e: AlError) {
         self.set_last_error_of_builtin(e);
+    }
+    fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
+        self.mark_last_error_read(a);
     }
     fn field_error_with_form(
         &mut self,
@@ -240,7 +362,11 @@ impl al_builtins::native::Ctx for Session {
         form: al_builtins::native::ErrorTextForm,
     ) -> Result<Value, Signal> {
         self.field_error_form = Some(form);
-        let r = self.record(al_builtins::record_op::RecordOp::FieldError, rec, args);
+        let r = if matches!(rec, Some(Value::Record(_))) {
+            self.record(al_builtins::record_op::RecordOp::FieldError, rec, args)
+        } else {
+            self.ref_op("FieldRef.FieldError#1", rec, args)
+        };
         self.field_error_form = None;
         r
     }
@@ -260,7 +386,10 @@ impl al_builtins::native::Ctx for Session {
                     op: crate::sequence_start::RecordCall::Other,
                     temporary: rc.borrow().temporary,
                 };
-                self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
+                self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, None, args)?;
+                    Session::record_validate_variant(s, &rc, args)
+                })
             }
             other => Err(Signal::unsupported(format!("Record.Validate on {}", other.describe()))),
         }
@@ -327,11 +456,19 @@ impl al_builtins::native::Ctx for Session {
     }
     fn session_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Result<Value, Signal> {
         self.note_session_call(id);
+        if id != al_builtins::builtin_id::ids::DATABASE_CURRENTTRANSACTIONTYPE_1 {
+            self.note_other_tx_call();
+        }
         Session::session_op(self, id, args)
     }
     fn media_store(&mut self) -> Option<&mut al_builtins::media::MediaStore> {
+        self.note_other_tx_call();
         Some(&mut self.media)
     }
+    fn note_media_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        self.bg_note_set_import(set, member);
+    }
+
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {
         Session::is_stored_tenant_media_id(self, id)
     }
@@ -392,9 +529,16 @@ impl al_builtins::native::Ctx for Session {
     fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.test_local_blob_fields.holds(b)
     }
+    fn is_temporary_table(&self, table: u32) -> bool {
+        self.engine.object_facts[table as usize].table_type == Some(ir::TableType::Temporary)
+    }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
+    }
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::to_base64_leaves_dotnet_in_place(target))
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
@@ -472,6 +616,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         self.personalization_of_session_user()
+    }
+    fn platform_text_language(&self) -> Option<i32> {
+        Session::platform_text_language(self)
     }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         Some((
@@ -595,6 +742,9 @@ impl al_builtins::native::Ctx for Session {
         }
         ModuleLookup::NotInstalled
     }
+    fn is_codeunit_instance(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].kind == al_ir::ObjKind::Codeunit
+    }
     fn codeunit_shape(&self, id: u32) -> al_builtins::native::CodeunitShape {
         use al_builtins::native::CodeunitShape;
         let Some(any) = self.engine.codeunit_object(Some(id)) else {
@@ -603,22 +753,44 @@ impl al_builtins::native::Ctx for Session {
         let Some(o) = self.engine.compiled_codeunit(Some(id)).filter(|&o| o == any) else {
             return CodeunitShape::Other("a codeunit of a dependency app that was not compiled");
         };
-        // Corpus PR 1601 (EnTErrorInfoRunAction.al) measures a codeunit of no Subtype with neither OnRun nor TableNo
-        // (73027) and with both (75840); no other shape (assumption errorinfo-add-action-run).
         let obj = &self.engine.program.objects[o];
         let on_run = obj
             .routines
             .iter()
             .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-        let table_no = obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("TableNo"));
-        match (
-            crate::transactions::declared_subtype(&obj.properties),
-            on_run == table_no,
-        ) {
-            (None, true) => CodeunitShape::Normal { on_run },
-            (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
-            (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
+        let sets = |p: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(p));
+        // Codeunit Math declares `Access = Public` (corpus:"LT EnT ErrorInfo Run Action"/RunCell_SystemApplicationCodeunit).
+        let internal =
+            |(k, v): &(String, String)| k.eq_ignore_ascii_case("Access") && !v.trim().eq_ignore_ascii_case("Public");
+        let other_property =
+            sets("SingleInstance") || sets("EventSubscriberInstance") || obj.properties.iter().any(internal);
+        match crate::transactions::declared_subtype(&obj.properties) {
+            None if other_property => CodeunitShape::Other(
+                "a codeunit that sets SingleInstance, EventSubscriberInstance or Access = Internal",
+            ),
+            None if on_run == sets("TableNo") => CodeunitShape::Normal { on_run },
+            None => CodeunitShape::OnRunOrTableNo,
+            Some(s) if s.eq_ignore_ascii_case("Test") => CodeunitShape::Test,
+            Some(_) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
+    }
+    fn procedures_named(
+        &self,
+        id: u32,
+        named: &dyn Fn(&str) -> bool,
+    ) -> Option<Vec<al_builtins::native::DeclaredProcedure>> {
+        let o = self.engine.compiled_codeunit(Some(id))?;
+        let routines = self.engine.program.objects[o].routines.iter();
+        let declared = |r: &al_ir::Routine| al_builtins::native::DeclaredProcedure {
+            name: r.name.clone(),
+            signature: r.signature.clone(),
+        };
+        Some(
+            routines
+                .filter(|r| !r.is_trigger && named(&r.name))
+                .map(declared)
+                .collect(),
+        )
     }
     fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
         use al_builtins::native::ProcedureLookup;
@@ -668,6 +840,11 @@ impl al_builtins::native::Ctx for Session {
     fn install_without_client(&self) -> bool {
         self.install_without_client
     }
+    fn application_identifier(&self) -> String {
+        self.measured_server()
+            .unwrap_or(al_builtins::native::DEFAULT_APPLICATION_IDENTIFIER)
+            .to_string()
+    }
     fn in_test_run(&self) -> bool {
         self.in_test_codeunit
     }
@@ -677,6 +854,9 @@ impl al_builtins::native::Ctx for Session {
     fn hub_disabled(&self) -> bool {
         self.hub_disabled
     }
+    fn starts_sessions(&self) -> bool {
+        self.background_session || self.in_test_codeunit && self.hub_disabled
+    }
     fn start_background_session(
         &mut self,
         codeunit: i32,
@@ -684,6 +864,12 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
     ) -> Result<i32, Signal> {
         Session::start_background_session(self, codeunit, company, record, None)
+    }
+    fn started_session_did_not_open(&self) -> bool {
+        self.started_open.failed
+    }
+    fn unopened_session_id(&self) -> Option<i32> {
+        self.started_open.unopened
     }
     fn start_background_session_timeout(
         &mut self,
@@ -695,8 +881,23 @@ impl al_builtins::native::Ctx for Session {
         Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
-        self.note_enum(id);
-        Some(self.engine.program.objects[id as usize].enum_values.clone())
+        Some(self.read_enum(id).enum_values.clone())
+    }
+    fn enum_extended(&self, id: u32) -> bool {
+        self.engine.program.objects.enum_extended(id as usize)
+    }
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        let mut members = self.enum_members(id)?;
+        self.enum_list_order(id, &mut members, |(v, _)| *v, None);
+        Some(members)
+    }
+    fn option_names_behind(&self, shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
+        let of = |(captions, _): &&(std::sync::Arc<[String]>, _)| std::sync::Arc::ptr_eq(captions, shown);
+        self.events
+            .captions_shown
+            .iter()
+            .rfind(of)
+            .map(|(_, names)| names.clone())
     }
     fn evaluate_record_id(
         &mut self,
@@ -789,7 +990,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
             Some(caption) => (caption, true),
-            None => (self.caption(&def), false),
+            None => (self.read_caption(&def), false),
         };
         Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),
@@ -835,11 +1036,11 @@ impl al_builtins::native::Ctx for Session {
         }))
     }
     fn enum_captions(&self, id: u32) -> Vec<(i32, String)> {
-        self.note_enum(id);
+        let o = self.read_enum(id);
         if let Ok(Some(t)) = self.enum_captions_translated(id) {
             return t;
         }
-        let mut captions = self.engine.program.objects[id as usize].enum_captions.clone();
+        let mut captions = o.enum_captions.clone();
         for (v, c) in self.enum_ml_captions(id, None).unwrap_or_default() {
             captions.retain(|(w, _)| *w != v);
             captions.push((v, c));
@@ -850,11 +1051,20 @@ impl al_builtins::native::Ctx for Session {
         matches!(self.enum_captions_translated(id), Ok(Some(_)))
             .then(|| self.engine.program.objects[id as usize].enum_captions.clone())
     }
+    fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        self.enum_caption_file_of(id)
+    }
+    fn enum_caption_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        self.enum_caption_unit_of_language(id, ordinal)
+    }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()
     }
     fn ret_used(&self) -> bool {
         self.ret_used
+    }
+    fn receiver_holders(&self, object: &Value) -> usize {
+        self.receiver.of(object)
     }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)
@@ -1033,6 +1243,7 @@ impl Session {
     /// Whether the report's region was set after `CurrReport.Language := n` as one of the pairs corpus:"BD Region Tests" measures.
     fn region_language_pinned_for(&self, n: i32) -> bool {
         n == 1033
+            || al_builtins::format::FormatCtx::document_language(self) == Some(n)
             || self
                 .report
                 .format_region
@@ -1070,6 +1281,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, call, args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }
@@ -1085,7 +1297,17 @@ impl Session {
                         s.runner_sets_insert(&rc)?;
                     }
                     let before = s.begin_al_record_call(method, &rc);
+                    // Only a call on an AL Record can account for accesses during a duplicate-copy hook.
+                    let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
+                        && matches!(
+                            method,
+                            al_builtins::record_op::RecordOp::Get | al_builtins::record_op::RecordOp::IsEmpty
+                        );
+                    let start = watch.then(|| s.store.accesses());
                     let r = s.record_op_from_al(method, &rc, args);
+                    if let Some(start) = start {
+                        s.note_failed_insert_hook_read(method, &rc, args, &r, start);
+                    }
                     s.end_al_record_call(before);
                     s.setfilter_from_al = false;
                     r

@@ -12,13 +12,13 @@ use al_builtins::assumptions::Assumption::{
 use al_test_cli::report::Outcome;
 
 /// The probe, whole, as the neighbor app holds it (its first line says so).
-const PROBE: &str = include_str!("../../../../tests/neighbors/9606-later-relation-code/src/ProbeLaterRelationCode.al");
+const PROBE: &str = include_str!("../fixtures/9606-later-relation-code/ProbeLaterRelationCode.al");
 
 /// The neighbors just past the cells, each with BC's answer (BC 29.1).
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/9606-later-relation-code/src/Neighbors.al");
+const NEIGHBORS: &str = include_str!("../fixtures/9606-later-relation-code/Neighbors.al");
 
 /// The neighbors the review of PR 9612 asks for, each with BC's answer (BC 29.1).
-const REVIEW: &str = include_str!("../../../../tests/neighbors/9606-later-relation-code/src/ReviewNeighbors.al");
+const REVIEW: &str = include_str!("../fixtures/9606-later-relation-code/ReviewNeighbors.al");
 
 /// Every cell passes, flagged with the new entry: no related row (the repro of 9606), the line's row, an inactive row,
 /// another line's row, the line's row in another case, and a row that starts with the typed value.

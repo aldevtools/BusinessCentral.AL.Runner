@@ -1,12 +1,9 @@
 //! `Database.CurrentTransactionType`: the session's transaction type, what a set does at each point of a transaction, what a
 //! Commit and the start of a test method do to it, and what the type rests on when no corpus case pins it
 //! (`TxState::type_origin`). The Update report decision that reads it lives in `reports/transaction_world.rs`.
-//!
-//! `Database.CurrentTransactionType`: what a set does at each point of a transaction, what a Commit
-//! and the start of a test method do to the type, and what it rests on when no corpus case pins it
-//! (`TypeOrigin`). Entry points: `current_transaction_type` (from `sessionops.rs`),
-//! `transaction_type_seen` (every reader of the type).
+//! Entry points: `current_transaction_type` (from `sessionops.rs`), `transaction_type_seen` (every reader of the type).
 
+use crate::globaltriggers::GlobalOp;
 use crate::transactions::{TxPhase, al_error_code};
 use crate::{Session, Signal};
 use al_builtins::assumptions::Assumption;
@@ -30,6 +27,20 @@ fn type_members() -> std::sync::Arc<[String]> {
         .into()
 }
 
+/// The error of a set to `new` in a transaction that has started at `from`.
+fn cannot_change_type(from: i32, new: i32) -> Signal {
+    let members = type_members();
+    let name = |t: i32| members.get(t as usize).cloned().unwrap_or_default();
+    al_error_code(
+        &format!(
+            "The transaction type cannot be changed after a transaction has started.\\\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\\\The error occurred because the transaction type was changed from {} to {}.",
+            name(from),
+            name(new)
+        ),
+        "DB:CannotChangeTransactionType",
+    )
+}
+
 /// What the session's transaction type rests on when no corpus case pins it (`TxState::type_origin`). The default: a pinned
 /// value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -37,7 +48,117 @@ pub(crate) struct TypeOrigin {
     /// The assumptions the value went through, every one of them (a carried type a Commit then kept rests on both).
     pub(crate) marks: al_builtins::assumptions::HitBits,
 }
+
+/// Which database calls ran in the open transaction (`OpenTx::calls`): whether a CurrentTransactionType set after them is the
+/// cell of corpus:"TxS Set After Call". Only a transaction seen from its start to the set, with the one call of the cells and
+/// nothing else that may have reached the database, is [`TxCalls::Cell`]. Two things tell that something else ran: the count of
+/// store operations of the thread (`al_data::memory::store_ops`), and a call of a builtin that needs the session, whatever it does
+/// (`Session::note_other_tx_call`: a number sequence, the isolated storage, a query). Outside the call the count must not move (a
+/// TableRelation check, a page), and the call itself is exactly one operation: a read that reads more inside the call (a FlowField
+/// it filters on or calculates) is another call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum TxCalls {
+    /// Something else than the call of the cells ran, or the transaction's start was not seen.
+    #[default]
+    Other,
+    /// Nothing ran since the transaction began at this count of store operations: a Commit statement or a test's start.
+    Started(u64),
+    /// The call of the cells is running, on this table (object index).
+    InCell(u32),
+    /// The one call the cells write or read with ran on this table, and ended at this count of store operations: an Insert or a
+    /// FindFirst statement without RunTrigger on a record variable of an application table with nothing set on it, no filter
+    /// either (corpus:"TxS Set After Call"/SetAfterCall).
+    Cell { table: u32, ops: u64 },
+}
+
+impl TxCalls {
+    /// A transaction that begins now.
+    pub(crate) fn started() -> TxCalls {
+        TxCalls::Started(al_data::memory::store_ops())
+    }
+}
+
+/// The start of a record method ([`Session::tx_call_begins`]).
+#[derive(Clone, Copy)]
+pub(crate) struct TxCallStart {
+    /// The serial of the last routine call.
+    serial: u64,
+    /// The count of store operations.
+    ops: u64,
+}
+
 impl Session {
+    /// Something that is not the call of the cells of corpus:"TxS Set After Call" ran and may have reached the database.
+    pub(crate) fn note_other_tx_call(&mut self) {
+        self.tx.open.calls = TxCalls::Other;
+    }
+
+    /// A record method begins (`record_op_inner`); [`Self::tx_call_ends`] takes the answer.
+    pub(crate) fn tx_call_begins(&mut self) -> TxCallStart {
+        let ops = al_data::memory::store_ops();
+        if matches!(self.tx.open.calls, TxCalls::Started(at) if at != ops) {
+            self.note_other_tx_call();
+        }
+        TxCallStart {
+            serial: self.calls_made,
+            ops,
+        }
+    }
+
+    /// Notes a database call of a record that is not temporary (`records/op_inner.rs`) before it sets the phase.
+    pub(crate) fn note_tx_call(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) {
+        let cell = matches!(method, RecordOp::Insert | RecordOp::FindFirst)
+            && args.is_empty()
+            && !self.ret_used
+            && self.tx.phase == TxPhase::Fresh
+            && crate::records::plain_view(&rec.borrow())
+            && rec.borrow().filters.is_empty()
+            && !rec.borrow().read_isolation.found_for_update()
+            && self.variable_of_application_table(t, rec);
+        self.tx.open.calls = match self.tx.open.calls {
+            TxCalls::Started(_) if cell => TxCalls::InCell(t.object),
+            _ => TxCalls::Other,
+        };
+    }
+
+    /// The record method that began at `start` ends: the call of the cells is one store operation, runs no AL code and stores its
+    /// row. An Insert whose error is deferred to a later statement (a duplicate key) stored none.
+    pub(crate) fn tx_call_ends(&mut self, start: TxCallStart, done: bool) {
+        if let TxCalls::InCell(table) = self.tx.open.calls {
+            let ops = al_data::memory::store_ops();
+            let stored = done && self.tx.open.deferred_insert.is_none();
+            self.tx.open.calls = if stored && self.calls_made == start.serial && ops == start.ops + 1 {
+                TxCalls::Cell { table, ops }
+            } else {
+                TxCalls::Other
+            };
+        }
+    }
+
+    /// Whether the cells' one call is all that ran in the open transaction up to now, on a table without a table extension (the
+    /// table of the cells has none).
+    fn only_the_cell_ran(&self) -> bool {
+        matches!(self.tx.open.calls, TxCalls::Cell { table, ops }
+            if ops == al_data::memory::store_ops() && !self.extended(table as usize))
+    }
+
+    /// Whether `rec` is a record variable (no RecordRef) of an application table: not a system or virtual table, not one of a
+    /// table connection, and without an AutoIncrement field.
+    fn variable_of_application_table(&self, t: &al_data::TableDef, rec: &crate::records::Rec) -> bool {
+        let obj = &self.engine.program.objects[t.object as usize];
+        let auto_increment = obj
+            .table
+            .as_ref()
+            .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
+        !rec.borrow().crm && !self.through_recordref && obj.id.is_none_or(|id| id < 2_000_000_000) && !auto_increment
+    }
+
     /// `Database.CurrentTransactionType`, read with no argument and set with one (corpus:"Probe System Enum Members":
     /// 60-161; TestClearAllTransactionTypeContracts.al:224-253):
     /// - a test starts as UpdateNoLocks, and a set before any database call takes effect;
@@ -50,20 +171,30 @@ impl Session {
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
-        // After a lock (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not pinned.
-        if self.tx.phase != TxPhase::Write && self.tx.open.locks.any() {
+        // After a Record.LockTable and no write, at UpdateNoLocks, the set is as after a write (`Self::set_after_lock`).
+        // After another lock (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not
+        // pinned outside the company open (`Self::company_open_set`).
+        let locked = self.tx.phase != TxPhase::Write && self.tx.open.locks.any();
+        if let Some(done) = self.company_open_set(new) {
+            self.moment_type_set(new, false);
+            return done.map(|()| Value::Null);
+        }
+        let measured_lock =
+            self.tx.open.only_lock_table() && self.tx.transaction_type == TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+        if locked && !measured_lock {
             return unsupported(
-                "Database.CurrentTransactionType set after a LockTable or a locking ReadIsolation (not pinned)",
+                "Database.CurrentTransactionType set after a locking ReadIsolation or a RecordRef.LockTable, or after a \
+                 LockTable at another type than UpdateNoLocks (not pinned)",
             );
         }
         // At the start of a codeunit's first test method the test runner's transaction may have started (the description of
         // corpus pull request 1520): until a Commit or the rollback of an asserterror in the code of the test ends it, a set is
         // one after the start.
-        let fresh = self.tx.phase == TxPhase::Fresh && !self.tx.open.runner_tx;
+        let fresh = !locked && self.tx.phase == TxPhase::Fresh && !self.tx.open.runner_tx;
         // The set is a step of the moment an Update report is measured at (`OpenTx::moment`).
         self.moment_type_set(
             new,
-            fresh || (self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
+            fresh || (!locked && self.tx.phase == TxPhase::Fresh && new == self.tx.transaction_type),
         );
         if fresh {
             // After a rollback in a codeunit's first test method the set takes effect as after a Commit
@@ -76,13 +207,92 @@ impl Session {
             (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
             return Ok(Value::Null);
         }
-        self.set_after_start(new)?;
+        if locked {
+            self.set_after_lock(new)?;
+        } else {
+            self.set_after_start(new)?;
+        }
         Ok(Value::Null)
     }
 
+    /// A set to `new` while the test session opens the company, after a read or a lock and no write (`None`: the rules
+    /// of every other place decide). Measured by the cells of corpus-pr2655:"LT COS Tests", assumption
+    /// `company-open-pending-transaction`:
+    /// - the transaction has started after a locking ReadIsolation or a LockTable on a database table, and after a read
+    ///   of [`Self::note_company_open_read`]. After every other read the set takes effect, any number of times;
+    /// - started at UpdateNoLocks: Update and Snapshot raise, the others have no effect; at Update: UpdateNoLocks and
+    ///   Browse have no effect; at Browse, Snapshot or Report: UpdateNoLocks and Update raise. No cell: `None`.
+    fn company_open_set(&mut self, new: i32) -> Option<Result<(), Signal>> {
+        let open = &self.tx.open;
+        let pending = self.tx.phase == TxPhase::Read || (self.tx.phase == TxPhase::Fresh && open.locks.any());
+        if !(self.opening_company && pending) {
+            return None;
+        }
+        let from = self.tx.transaction_type;
+        let started = open.locks.any() || open.read_started;
+        let done = match (started, from, new) {
+            (false, ..) => {
+                self.set_company_open_type(new);
+                Ok(())
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT)
+            | (true, BROWSE | SNAPSHOT | REPORT, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE) => {
+                Err(cannot_change_type(from, new))
+            }
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
+            | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE) => Ok(()),
+            _ => return None,
+        };
+        al_builtins::assumptions::assume(Assumption::CompanyOpenPendingTransaction);
+        Some(done)
+    }
+
+    /// The type the company open sets or resets to: only a reader of the type is flagged.
+    pub(crate) fn set_company_open_type(&mut self, new: i32) {
+        let marks = al_builtins::assumptions::HitBits::default().with(Assumption::CompanyOpenPendingTransaction);
+        (self.tx.transaction_type, self.tx.type_origin) = (new, TypeOrigin { marks });
+    }
+
+    /// After a read of a database table while the test session opens the company: whether it started the transaction.
+    /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
+    /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
+    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
+    /// with the server's data cache, and the runner has none: they start nothing here.
+    pub(crate) fn note_company_open_read(&mut self, method: RecordOp, args: &[Value], read: &Result<Value, Signal>) {
+        if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
+            return;
+        }
+        let first = matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-");
+        self.tx.open.read_started |= match (method, self.tx.transaction_type) {
+            (RecordOp::FindSet, _) => true,
+            (RecordOp::Find, _) => first,
+            (RecordOp::Get, BROWSE | SNAPSHOT | UPDATE) => true,
+            _ => false,
+        };
+    }
+
+    /// A set to `new` after a Record.LockTable with no write, at UpdateNoLocks: as after a write. Update and Snapshot
+    /// raise, every other set has no effect (corpus-pr2655:"LT COS Tests", assumption
+    /// `transaction-type-set-after-locktable`).
+    fn set_after_lock(&mut self, new: i32) -> Result<(), Signal> {
+        let from = self.transaction_type_seen()?;
+        al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterLocktable);
+        match new {
+            UPDATE | SNAPSHOT => Err(cannot_change_type(from, new)),
+            TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT => Ok(()),
+            _ => unsupported(format!(
+                "Database.CurrentTransactionType set to ordinal {new} after a lock"
+            )),
+        }
+    }
+
     /// A set to `new` once the transaction may have started: after a database call, or at the start of a codeunit's first
-    /// test method (`OpenTx::runner_tx`). Measured (record/TxTypeSetAfterCall.al TxS01 to TxS15 of the open probe,
-    /// `transaction-type-set-after-start`; the pins named at each arm):
+    /// test method (`OpenTx::runner_tx`). Pinned by corpus:"TxS Set After Call", TxS01 to TxS15
+    /// (the cases named at each arm), for the one Insert or FindFirst they run ([`TxCalls::Cell`]). After any other call the same answer
+    /// rests on `transaction-type-set-after-start`, but for the sets another case pins (a DeleteAll of no row at UpdateNoLocks
+    /// and a set to Report, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows; a DeleteAll at
+    /// Update and a set to Snapshot, corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored)
+    /// and those that ran unmarked before the probe: after a write every set at UpdateNoLocks, and Update at Update:
     /// - a set to the type the transaction has has no effect;
     /// - after a write: at UpdateNoLocks a set to Update or Snapshot raises DB:CannotChangeTransactionType and a set to
     ///   Browse or Report has no effect; at Update no set has an effect;
@@ -108,53 +318,46 @@ impl Session {
                 name(new)
             ));
         }
-        let pinned = match (decided, from, new) {
-            // A set to the type it has after a write at UpdateNoLocks or Update: main's answer, kept (the passing tests
-            // corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows make it after a write at UpdateNoLocks; TxS01 and TxS07 measure it).
-            // After a read it rests on the open probe (TxS11 to TxS15).
-            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) if new == from => true,
-            (_, _, _) if new == from => false,
+        self.note_set_after_other_call(decided, from, new);
+        match (decided, from, new) {
+            // After a write corpus:"TxS Set After Call"/TxS01_NoLocksWrite_SetUpdateNoLocks_NoEffect and TxS07, after a read TxS11
+            // to TxS15, one per type.
+            _ if new == from => Ok(()),
             // A set to Report after a read at the Update the test before left (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
-            (false, UPDATE, REPORT) => true,
-            (false, ..) => {
-                return unsupported(format!(
-                    "Database.CurrentTransactionType set to {} after a read call while the type is {} (whether the read \
-                     started the transaction depends on the server's data cache: not pinned)",
-                    name(new),
-                    name(from)
-                ));
-            }
-            // After a write at UpdateNoLocks: a set to Update raises and a set to Report has no effect
-            // (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterWrite_ErrorOrIgnored, corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows), a set to Browse or Report has no effect and a set to Snapshot raises
-            // (corpus:"LT PlT Database"/CurrentTransactionType_ReadsWorkInBrowseAndReport); at Update a set to Snapshot has no effect
-            // (corpus:"Probe ClearAll TxType"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored).
-            (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT | BROWSE | REPORT) | (_, UPDATE, SNAPSHOT) => true,
-            (_, TRANSACTION_TYPE_UPDATE_NO_LOCKS | UPDATE, _) => false,
+            (false, UPDATE, REPORT) => Ok(()),
+            (false, ..) => unsupported(format!(
+                "Database.CurrentTransactionType set to {} after a read call while the type is {} (whether the read \
+                 started the transaction depends on the server's data cache: not pinned)",
+                name(new),
+                name(from)
+            )),
+            // corpus:"TxS Set After Call"/TxS02_NoLocksWrite_SetUpdate_Raises, corpus:"TxS Set After Call"/TxS03_NoLocksWrite_SetSnapshot_Raises.
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, UPDATE | SNAPSHOT) => Err(cannot_change_type(from, new)),
+            // corpus:"TxS Set After Call"/TxS04_NoLocksWrite_SetBrowse_NoEffect and TxS05; at Update corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect
+            // and TxS08 to TxS10.
+            (true, TRANSACTION_TYPE_UPDATE_NO_LOCKS, BROWSE | REPORT)
+            | (true, UPDATE, TRANSACTION_TYPE_UPDATE_NO_LOCKS | SNAPSHOT | BROWSE | REPORT) => Ok(()),
             // A write at another type raises (`gate_read_only_type`), so it cannot have started the transaction.
-            _ => {
-                return unsupported(format!(
-                    "Database.CurrentTransactionType set to {} after a database call while the type is {} (not pinned)",
-                    name(new),
-                    name(from)
-                ));
-            }
+            _ => unsupported(format!(
+                "Database.CurrentTransactionType set to {} after a database call while the type is {} (not pinned)",
+                name(new),
+                name(from)
+            )),
+        }
+    }
+
+    /// Marks a set of [`Self::set_after_start`] that has no effect after a call the cells do not make, and the type it leaves.
+    fn note_set_after_other_call(&mut self, after_write: bool, from: i32, new: i32) {
+        let probed = if after_write {
+            from == UPDATE && matches!(new, TRANSACTION_TYPE_UPDATE_NO_LOCKS | BROWSE | REPORT)
+        } else {
+            new == from
         };
-        if !pinned {
+        if probed && (!self.only_the_cell_ran() || self.tx.open.locks.any()) {
             al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterStart);
             let origin = &mut self.tx.type_origin;
             origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);
         }
-        if new != from && from == TRANSACTION_TYPE_UPDATE_NO_LOCKS && matches!(new, UPDATE | SNAPSHOT) {
-            return Err(al_error_code(
-                &format!(
-                    "The transaction type cannot be changed after a transaction has started.\\\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\\\The error occurred because the transaction type was changed from {} to {}.",
-                    name(from),
-                    name(new)
-                ),
-                "DB:CannotChangeTransactionType",
-            ));
-        }
-        Ok(())
     }
 
     /// Before the rollback of an asserterror: whether it ends the transaction the test runner may have started before a
@@ -173,9 +376,8 @@ impl Session {
 
     /// A write of a record that is not temporary (`records/op_inner.rs`, before the events and triggers of the call), at a
     /// type that does not write: Snapshot, Browse and Report raise DB:TransActionIsReadOnly in the shapes of
-    /// record/TxTypeSetAfterCall.al TxS16 to TxS34 of corpus pull request 1520 (`transaction-type-read-only-writes`; the text
-    /// and the code are pinned for a report's own TransactionType, corpus:"W3 Tx Probe"/TransactionTypeBrowse_ReportThatWrites, corpus:"W3 Tx Probe"/TransactionTypeReport_ReportThatWrites, corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites), checked by
-    /// [`Self::read_only_write_measured`]. Every other write there is refused.
+    /// corpus:"TxS Set After Call"/WriteAtType, TxS16 to TxS34, checked by [`Self::read_only_write_measured`]; where
+    /// [`Self::read_only_write_pinned`] says no, through `transaction-type-read-only-writes`. Every other write there is refused.
     pub(crate) fn gate_read_only_type(
         &mut self,
         method: RecordOp,
@@ -184,9 +386,36 @@ impl Session {
         args: &[Value],
         cx: &al_data::AccessContext,
     ) -> Result<(), Signal> {
-        // A report that entered the world of its TransactionType = Update writes there.
-        if self.report.report_running.last().is_some_and(|r| r.update_world) {
-            return Ok(());
+        let run = self.report.report_running.last();
+        let page = run.is_some_and(|r| r.request_page != crate::state::RequestPagePhase::Closed);
+        match run.and_then(|r| r.typed_world) {
+            // A report that entered the world of its TransactionType = Update writes there (record/TxTypeUpdateReport.al TxU13 to
+            // TxU15 of corpus pull request 1488).
+            Some((UPDATE, _)) => return Ok(()),
+            // One of TransactionType = Snapshot does not: an Insert as a condition (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites;
+            // its app subscribes to the global triggers, which are off for the table), and as statements an Insert, a Modify and a
+            // Delete (corpus PR 2466, IsolatedSubscriberMoreCommits.al Q1, Q5 and Q6). Any other write, and one in a Codeunit.Run the report
+            // does, keeps the answer from before: no cell is measured. While its request page is open the type does not count yet: a
+            // write in OnOpenPage stays, also when the report's own code is refused later (corpus PR 2472,
+            // ReportSnapshotWritePlaces.al: Snapshot_RequestPageOpen_*, Snapshot_OpenPageThenDataItem_*).
+            Some((SNAPSHOT, world))
+                if world == self.tx.tx_world
+                    && !page
+                    && match method {
+                        RecordOp::Insert => true,
+                        RecordOp::Modify | RecordOp::Delete => !self.ret_used,
+                        _ => false,
+                    }
+                    && self.plain_write(method, t, rec, args)?
+                    && !self.global_enabled(t, global_op(method))?
+                    && self.write_changes_a_row(method, t, rec, cx)? =>
+            {
+                if !self.ret_used {
+                    al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+                }
+                return Err(type_is_read_only());
+            }
+            _ => {}
         }
         if !matches!(self.tx.transaction_type, SNAPSHOT | BROWSE | REPORT) {
             return Ok(());
@@ -212,37 +441,40 @@ impl Session {
                 "{} while Database.CurrentTransactionType is {} (measured for Insert of a new key, Modify that changes a row, \
                  Delete of a row, DeleteAll and ModifyAll of a matching row, without RunTrigger, of an application table \
                  with no AutoIncrement field, no subscriber of its database events and no global database trigger, in the \
-                 code of a test)",
+                 code of a test; with a subscriber of the global triggers in the session, only after an earlier write of \
+                 the table asked it and it left every trigger of the table off)",
                 method.name(),
                 type_members().get(ty as usize).cloned().unwrap_or_default()
             ));
         }
-        al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
-        Err(al_error_code(
-            "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
-            "DB:TransActionIsReadOnly",
-        ))
+        if !self.read_only_write_pinned(method, ty, t, rec, cx)? {
+            al_builtins::assumptions::assume(Assumption::TransactionTypeReadOnlyWrites);
+        }
+        Err(type_is_read_only())
     }
 
-    /// Whether a write at a type that does not write has the shape the cells measure (TxTypeSetAfterCall.al TxS16 to TxS34): a
-    /// record variable of an application table with no AutoIncrement field, in the code of a test (not in a report, a
-    /// Codeunit.Run, a TryFunction or a page, not under TransactionModel None), the statement form, no RunTrigger, no
-    /// subscriber of the table's database events and no global database trigger, so no AL code runs for the call before
-    /// the write. Insert of a key that is not stored, Modify that changes a field of a fully loaded row that is stored,
-    /// Delete of a stored row, DeleteAll (also of no row) and ModifyAll of at least one row, with no FlowField filter.
-    fn read_only_write_measured(
+    /// Whether a write of [`Self::read_only_write_measured`] is a cell of the pinned corpus: its app has a subscriber of the
+    /// global triggers, and it deletes no row only at Snapshot (corpus:"TxS Set After Call"/TxS34_Snapshot_DeleteAllNoRows_Raises).
+    fn read_only_write_pinned(
+        &mut self,
+        method: RecordOp,
+        ty: i32,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<bool, Signal> {
+        Ok(self.engine.events.has_global_triggers
+            && (method != RecordOp::DeleteAll || ty == SNAPSHOT || self.rows_filtered(t, rec, cx)?.0 > 0))
+    }
+
+    /// Whether no AL code runs for the write before it reaches the database: no RunTrigger and no subscriber of the table's
+    /// database events. The global database triggers are the caller's to check.
+    fn no_code_before_write(
         &mut self,
         method: RecordOp,
         t: &al_data::TableDef,
-        rec: &crate::records::Rec,
         args: &[Value],
-        cx: &al_data::AccessContext,
     ) -> Result<bool, Signal> {
-        let obj = &self.engine.program.objects[t.object as usize];
-        let auto_increment = obj
-            .table
-            .as_ref()
-            .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
         let events: &[&str] = match method {
             RecordOp::Insert => &["onbeforeinsertevent", "onafterinsertevent"],
             RecordOp::Modify | RecordOp::ModifyAll => &["onbeforemodifyevent", "onaftermodifyevent"],
@@ -254,18 +486,7 @@ impl Session {
             Some(v) => crate::ops::truthy(v)?,
             None => false,
         };
-        if !(self.report.report_running.is_empty()
-            && self.tx.tx_world == 0
-            && self.tx.try_depth == 0
-            && !self.no_transaction()
-            && !rec.borrow().crm
-            && !self.through_recordref
-            && !self.ret_used
-            && obj.id.is_none_or(|id| id < 2_000_000_000)
-            && !auto_increment
-            && !run
-            && !self.engine.events.has_global_triggers)
-        {
+        if run {
             return Ok(false);
         }
         for e in events {
@@ -273,6 +494,69 @@ impl Session {
                 return Ok(false);
             }
         }
+        Ok(true)
+    }
+
+    /// Whether a write at a type that does not write has the shape the cells measure (corpus:"TxS Set After Call", TxS16 to TxS34): a
+    /// record variable of an application table with no AutoIncrement field, in the code of a test (not in a report, a
+    /// Codeunit.Run, a TryFunction or a page, not under TransactionModel None), the statement form, no RunTrigger, no
+    /// subscriber of the table's database events and no global database trigger ([`Self::no_global_trigger_measured`]), so no
+    /// AL code runs for the call before the write. Insert of a key that is not stored, Modify that changes a field of a fully loaded row that is stored,
+    /// Delete of a stored row, DeleteAll (also of no row) and ModifyAll of at least one row, with no FlowField filter.
+    fn read_only_write_measured(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        cx: &al_data::AccessContext,
+    ) -> Result<bool, Signal> {
+        Ok(self.report.report_running.is_empty()
+            && self.tx.tx_world == 0
+            && !self.no_transaction()
+            && !self.ret_used
+            && self.plain_write(method, t, rec, args)?
+            && self.write_changes_a_row(method, t, rec, cx)?
+            && self.no_global_trigger_measured(t, rec)?)
+    }
+
+    /// Whether no global database trigger can run for a write of `t`, in the state the cells measure. Their app holds
+    /// subscribers of `Global Triggers` that answer nothing for the cells' table (corpus:"ALT Global Trigger Sub"/EnableGlobalTableTriggers,
+    /// corpus:"ALT Global Trigger Sub"/EnableDatabaseTableTriggers), and the cell's first DeleteAll has asked them before the type is
+    /// set (corpus:"TxS Set After Call"/Reset). So with a subscriber: an earlier write asked, every event is off, and the
+    /// write is in the code of a test ([`Self::in_test_code`]; corpus:"TxS Set After Call"/WriteAtType,
+    /// corpus:"TxS Set After Call"/SetAfterTrappedWrite). A table not asked yet is not measured: whether BC asks before it raises.
+    /// Nor is a record in another company (ChangeCompany): the answer is kept per table, and whether BC asks again there is open
+    /// (corpus pull request 2660, TxS94 to TxS98). Without a subscriber no trigger can run.
+    fn no_global_trigger_measured(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec) -> Result<bool, Signal> {
+        Ok(!self.engine.events.has_global_triggers
+            || (self.in_test_code() && rec.borrow().company.is_none() && self.global_answered_off(t)?))
+    }
+
+    /// Whether the write is one on a record variable of an application table with no AutoIncrement field, outside a TryFunction, with
+    /// no AL code before it ([`Session::no_code_before_write`]).
+    fn plain_write(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        Ok(self.tx.try_depth == 0
+            && self.variable_of_application_table(t, rec)
+            && self.no_code_before_write(method, t, args)?)
+    }
+
+    /// Whether the write would change the table: an Insert of a key that is not stored, a Modify that changes a field of a fully
+    /// loaded row that is stored, a Delete of a stored row, a DeleteAll (also of no row) and a ModifyAll of at least one row, with no
+    /// FlowField filter.
+    fn write_changes_a_row(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<bool, Signal> {
         let mut stored = || -> Result<Option<Vec<Value>>, Signal> {
             let pk: Vec<Value> = {
                 let r = rec.borrow();
@@ -311,12 +595,23 @@ impl Session {
                 changed
             }
             _ => {
-                let (filters, flow) = self.split_filters(rec)?;
-                let rows = al_data::Store::count(&*self.store_for(rec)?, cx, t, &filters)
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?;
-                flow.is_empty() && (method == RecordOp::DeleteAll || rows > 0)
+                let (rows, no_flow_filter) = self.rows_filtered(t, rec, cx)?;
+                no_flow_filter && (method == RecordOp::DeleteAll || rows > 0)
             }
         })
+    }
+
+    /// How many stored rows the record's filters on stored fields leave, and whether it has no FlowField filter.
+    fn rows_filtered(
+        &mut self,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        cx: &al_data::AccessContext,
+    ) -> Result<(usize, bool), Signal> {
+        let (filters, flow) = self.split_filters(rec)?;
+        let rows = al_data::Store::count(&*self.store_for(rec)?, cx, t, &filters)
+            .map_err(|e| Signal::unsupported(format!("{e}")))?;
+        Ok((rows, flow.is_empty()))
     }
 
     /// `TxState::transaction_type` as AL code sees it, through the assumptions it rests on (`TxState::type_origin`): a type a
@@ -346,6 +641,7 @@ impl Session {
         self.start_test_transaction_type();
         self.tx.phase = TxPhase::Fresh;
         self.tx.open.locks = Default::default();
+        self.tx.open.calls = TxCalls::started();
         self.moment_at_test_start();
     }
 
@@ -372,5 +668,22 @@ impl Session {
     /// the type it left.
     pub fn test_method_ended(&mut self) {
         self.tx.test_ended = true;
+    }
+}
+
+/// The error of a write at a type that does not write (corpus:"W3 Tx Probe"/TransactionTypeSnapshot_ReportThatWrites).
+fn type_is_read_only() -> Signal {
+    al_error_code(
+        "Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.",
+        "DB:TransActionIsReadOnly",
+    )
+}
+
+/// The database trigger of a row write.
+fn global_op(method: RecordOp) -> GlobalOp {
+    match method {
+        RecordOp::Modify => GlobalOp::Modify,
+        RecordOp::Delete => GlobalOp::Delete,
+        _ => GlobalOp::Insert,
     }
 }

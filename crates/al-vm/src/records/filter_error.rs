@@ -8,21 +8,68 @@
 //! `date_filter_error_in_language` (by `records/measured_setfilter.rs`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+
+/// The reason of a date no Date filter reads, `bad` the failing value (corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts).
+pub(crate) fn date_format_reason(bad: &str) -> String {
+    format!(
+        "The format of the Date '{bad}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+    )
+}
 
 impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).
     pub(crate) fn filter_error(&self, t: &TableDef, pos: usize, shown: &str, reason: &str) -> Signal {
+        self.filter_error_naming(t, &self.field_caption(t, pos), shown, reason)
+    }
+
+    /// `filter_error` with the name `field` for the field.
+    pub(super) fn filter_error_naming(&self, t: &TableDef, field: &str, shown: &str, reason: &str) -> Signal {
         Signal::Error(Box::new(AlError {
             message: format!(
-                "The filter \"{shown}\" is not valid for the {} field on the {} table. {reason}",
-                self.field_caption(t, pos),
+                "The filter \"{shown}\" is not valid for the {field} field on the {} table. {reason}",
                 self.caption(t)
             ),
             code: "Filter:CSide".into(),
             call_stack: String::new(),
             ..Default::default()
         }))
+    }
+
+    /// The Filter:CSide error of a filter text whose value `value` is no member of an Option or Enum field that shows `options`,
+    /// in the session language: 1033 (corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033), 1030
+    /// (corpus:"LT GL Filter NonMember"/Enum_NonMember_Danish1030) and 2067 (corpus:"LT ECR Enum Readers"/ECR_FilterWordsStatus_2067).
+    /// `None` for every other language (not pinned).
+    pub(super) fn not_an_option_error(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        shown: &str,
+        value: &str,
+        options: &[String],
+    ) -> Option<Signal> {
+        let options = options.join(",");
+        let (field, table) = (self.field_caption(t, pos), self.caption(t));
+        let message = match self.global_language() {
+            1033 => {
+                let reason = format!("'{value}' is not an option. The existing options are: {options}");
+                return Some(self.filter_error(t, pos, shown, &reason));
+            }
+            1030 => format!(
+                "Filteret \"{shown}\" er ikke gyldigt for feltet {field} i tabellen {table}. '{value}' er ikke en indstilling. De tilg\u{e6}ngelige indstillinger er: {options}"
+            ),
+            2067 => format!(
+                "Het filter \"{shown}\" is niet geldig voor het veld {field} in de tabel {table}. '{value}' is geen optie. De bestaande opties zijn: {options}"
+            ),
+            _ => return None,
+        };
+        Some(Signal::Error(Box::new(AlError {
+            message,
+            code: "Filter:CSide".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
     }
 
     /// The German error of a date no Date filter reads, `bad` the failing value (corpus:"LT P143 DePlain"/P143_DePlain,
@@ -77,18 +124,39 @@ impl Session {
         }))
     }
 
-    /// The error of a Text filter text `Record.SetFilter` and `FieldRef.SetFilter` reject in an English session
-    /// (`al_builtins::filter::set_filter_text_error`, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid).
+    /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
+    /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
+    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), a text with `(` on an Enum or Option field
+    /// (`filter_member_text::member_text_error`; Record.SetFilter without placeholder arguments only), and a lone range
+    /// (`lone_range_filter.rs`; `args` there) on `rec`. `from`: the call is Record.SetFilter, it is FieldRef.SetFilter.
+    /// A login's SetFilter is noted here: the text can name an enum value (`login_routines.rs`).
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
         pos: usize,
+        rec: &Rec,
         text: &str,
-        ty: &RtType,
+        from: (bool, bool),
+        args: &[Value],
     ) -> Result<(), Signal> {
-        match al_builtins::filter::set_filter_text_error(text, ty) {
-            Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
-            _ => Ok(()),
+        use al_builtins::filter::{FILTER_SYNTAX, set_filter_text_error};
+        self.note_login_field(t, pos);
+        let (record, fieldref) = from;
+        let ty = &t.fields[pos].ty;
+        let english = self.global_language() == 1033;
+        if let Some(reason) = set_filter_text_error(text, ty).filter(|_| english) {
+            return Err(self.filter_error(t, pos, text, reason));
         }
+        let is_caption = |term: &str| matches!(self.members_of_field(t, pos), Ok(Some((_, m))) if m.iter().any(|(_, _, c)| c == term));
+        if record
+            && english
+            && args.len() == 2
+            && let Some(error) = al_builtins::filter_member_text::member_text_error(text, ty, is_caption)
+        {
+            assume(Assumption::FilterTextMemberCaption);
+            return Err(self.filter_error(t, pos, text, error.trim_start_matches(FILTER_SYNTAX)));
+        }
+        self.lone_range_error(record || fieldref, rec.borrow().filter_group, t, pos, args)
+            .map_or(Ok(()), Err)
     }
 }

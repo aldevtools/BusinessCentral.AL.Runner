@@ -42,6 +42,18 @@ enum LockPlace {
 const MEASURED_PLATFORM_TABLES: [u32; 3] = [2_000_000_026, 2_000_000_007, 2_000_000_006];
 
 impl Session {
+    /// What `LockTable` of a database table notes. It starts the write transaction, on a temporary table not
+    /// (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_),
+    /// and it closes the set of rows of a loop as a write does (`records/flowfield_place.rs`).
+    pub(crate) fn lock_database_table(&mut self, rec: &crate::records::Rec, t: &TableDef) {
+        self.tx.open.locks.lock_tx = true;
+        let table = rec.borrow().table;
+        self.tx.open.note_locked_table(&rec.borrow());
+        self.note_table_locked(rec, table);
+        self.note_row_lock_table(table);
+        self.note_write_asked(rec, t);
+    }
+
     /// Raises the error a LockTable of these arguments raises, before it changes anything (the record, its filters and
     /// its ReadIsolation stay as they were). `temporary` is the record's own temporary flag. Every other shape returns
     /// Ok and runs the caller's LockTable.
@@ -90,6 +102,7 @@ impl Session {
                     "Record.LockTable(true, true) on a table corpus PR 1858 does not measure (a TableType other than Temporary, or a platform table other than Integer, Date and Company)",
                 ),
             },
+            [] if !temp => self.request_handler_lock_check(),
             _ => Ok(()),
         }
     }

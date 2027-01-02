@@ -392,12 +392,7 @@ impl Session {
         let key = self.table(&host_rec)?.keys[0].clone();
         let same_table = {
             let (h, p) = (host_rec.borrow(), part_rec.borrow());
-            h.table == p.table
-                && !p.temporary
-                && !p.marked_only
-                && p.filters
-                    .iter()
-                    .all(|f| f.group == super::parts::LINK_GROUP && key.contains(&f.field))
+            h.table == p.table && !p.temporary && !p.marked_only && self.filtered_by_link_on(part, &key)
         };
         let engine = self.engine();
         let part_object = part.borrow().object as usize;
@@ -719,7 +714,8 @@ impl Session {
         let start = Some(begun);
         let outer = std::mem::replace(&mut st.borrow_mut().control_onvalidate, start);
         self.pages.onvalidate_pages.push(st.clone());
-        let result = self.control_routine(st, idx, r);
+        let result =
+            self.validate_beside_other_pages(st, |s| s.noting_validation(st, |s| s.control_routine(st, idx, r)));
         self.pages.onvalidate_pages.pop();
         let mut s = st.borrow_mut();
         let inner = std::mem::replace(&mut s.control_onvalidate, outer);
@@ -901,7 +897,7 @@ impl Session {
             _ => None,
         };
         let view = Box::new(SavedView {
-            rec: self.page_rec(st).borrow().clone(),
+            rec: std::rc::Rc::new(self.page_rec(st).borrow().working_copy()),
             writes: self.write_mark(),
             rows,
             extra,
@@ -999,7 +995,7 @@ impl Session {
         // Update(true) after the save is measured on the page without triggers (ListNewLineExtraCode.al:476) and on the later
         // SetValue of the page-with-code shape (ListNewLineExtraCodeCodedSecondSetValue.al:804). On the page with triggers and a
         // FactBox it stays refused: BC's answer there is measured 3 of 3 on BC 29.1 only by the neighbor app's
-        // tests/neighbors/8734-new-line-extra-code-factbox/src/Neighbors.al:478, which no corpus cell pins; at the landing of
+        // crates/al-test-cli/tests/fixtures/8734-new-line-extra-code-factbox/Neighbors.al:478, which no corpus cell pins; at the landing of
         // the page with code no cell measures it.
         let typed_extra = st.borrow().coded_typed_extra();
         // The later SetValue's cells keep Rec as the save left it up to the Update (another table written, :746, or the row

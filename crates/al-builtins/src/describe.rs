@@ -36,7 +36,7 @@ impl Describe for Value {
             Value::Null => "an unassigned Variant".into(),
             Value::Unknown(why) => format!("an unknown value ({why})"),
             Value::SqlCount(_) => "a SQL counter value".into(),
-            Value::PlaceholderSize(m, _) => format!("the byte size of {}", crate::rendered_text::shown(m)),
+            Value::PlaceholderSize(n) => format!("the byte size of {}", crate::rendered_text::shown(&n.mark)),
             Value::Boolean(b) => format!("Boolean {b}"),
             Value::Integer(i) => format!("Integer {i}"),
             Value::BigInteger(i) => format!("BigInteger {i}"),
@@ -150,12 +150,15 @@ impl Describe for LibraryValue {
     fn describe(&self) -> String {
         match self {
             LibraryValue::ClearedStream => "a cleared stream".into(),
-            LibraryValue::ClosedRecordRef => "a closed RecordRef".into(),
+            LibraryValue::ClosedRecordRef(_) => "a closed RecordRef".into(),
             LibraryValue::EmptiedRef(e) => match e {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
-                crate::value::EmptiedRef::ZeroOpenedRecordRef => "a RecordRef after Open(0)".into(),
+                crate::value::EmptiedRef::FieldRef => "a FieldRef emptied by Clear or an assignment".into(),
+                crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
+                    "a RecordRef after Open(0)".into()
+                }
                 crate::value::EmptiedRef::ClearedOpenRecordRef => "a cleared RecordRef".into(),
                 crate::value::EmptiedRef::OtherRecordRef => {
                     "a RecordRef emptied by Clear or Open(0) and not opened again".into()
@@ -177,7 +180,7 @@ impl Describe for LibraryValue {
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),
             LibraryValue::Notification(_) => "Notification".into(),
-            LibraryValue::ModuleInfo(_) => "ModuleInfo".into(),
+            LibraryValue::ModuleInfo(_) | LibraryValue::ModuleInfoNotFound => "ModuleInfo".into(),
             LibraryValue::DataTransfer(_) | LibraryValue::DataTransferPlan(_) => "DataTransfer".into(),
             LibraryValue::Cookie(_) => "Cookie".into(),
             LibraryValue::HttpRequest(_) => "HttpRequestMessage".into(),
@@ -189,11 +192,11 @@ impl Describe for LibraryValue {
             LibraryValue::TestHttpResponse(_) => "TestHttpResponseMessage".into(),
             LibraryValue::Version(_) => "Version".into(),
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
-            LibraryValue::Json(_) => "a JSON node".into(),
+            LibraryValue::Json(_) | LibraryValue::JsonVar(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
             LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
-            LibraryValue::XmlNameTable => "XmlNameTable".into(),
+            LibraryValue::XmlNameTable(_) => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),
             LibraryValue::XmlWriteOptions { .. } => "XmlWriteOptions".into(),
             LibraryValue::File(_) => "File".into(),
@@ -212,6 +215,7 @@ impl Describe for Scalar {
             Scalar::Raw(t) => format!("the JSON number {t}"),
             Scalar::Infinite { .. } => "an infinite JSON number".into(),
             Scalar::Val(v) => v.describe(),
+            Scalar::Double(d) => Value::Decimal(*d).describe(),
         }
     }
 }
@@ -234,7 +238,7 @@ impl Describe for Arith {
 impl Describe for Signal {
     fn describe(&self) -> String {
         match self {
-            Signal::Error(e) => e.message.clone(),
+            Signal::Error(e) | Signal::Uncatchable(e) => e.message.clone(),
             Signal::Exit(_) => "an Exit".into(),
             Signal::Break => "a Break".into(),
             Signal::Continue => "a Continue".into(),
@@ -298,14 +302,17 @@ pub(crate) mod tests {
             temp_id: None,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: false,
+            crm_opened: Default::default(),
             fields: Default::default(),
-            filters: Vec::new(),
+            filters: Default::default(),
             decimal_cut_filters: Vec::new(),
+            filter_generation: Default::default(),
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             security_filtering: 0,
             declared_security_filtering: 0,
             declared_security_filtering_unpinned: false,
@@ -321,9 +328,12 @@ pub(crate) mod tests {
             touched: false,
             assigned: false,
             inserted: false,
+            holds_own_insert: false,
+            row_id: None,
+            free_read: None,
             fields_from_other: false,
-            whole_write_unmeasured: false,
             copied_in: false,
+            array_element: false,
             dirty_base: None,
             is_dirty_base: Default::default(),
             last_modify: None,
@@ -334,15 +344,23 @@ pub(crate) mod tests {
             rolled_read: Default::default(),
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: Default::default(),
+            request_page_source: false,
+            value_marks: Default::default(),
             methods: Default::default(),
             probed_source: Default::default(),
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
-            view_assumption: None,
+            get_table_lookup_key: false,
+            key_walk: Default::default(),
+            uncreated_import: Default::default(),
+            view_assumptions: Default::default(),
             buffer_assumption: None,
+            innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
         })))
     }
@@ -465,7 +483,7 @@ pub(crate) mod tests {
     /// A RecordRef an `Open` or a `Get` left not open after `Clear` or `Open(0)` (`EmptiedRef::OtherRecordRef`) is not described
     /// as one `Clear` emptied while it was open.
     #[test]
-    fn emptied_recordrefs_are_told_apart() {
+    fn emptied_refs_are_told_apart() {
         use crate::value::EmptiedRef;
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::ClearedOpenRecordRef).describe(),
@@ -474,6 +492,10 @@ pub(crate) mod tests {
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::OtherRecordRef).describe(),
             "a RecordRef emptied by Clear or Open(0) and not opened again"
+        );
+        assert_eq!(
+            LibraryValue::EmptiedRef(EmptiedRef::FieldRef).describe(),
+            "a FieldRef emptied by Clear or an assignment"
         );
     }
 }

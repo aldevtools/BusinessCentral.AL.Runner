@@ -152,7 +152,9 @@ impl Session {
                     ids::FILTERPAGEBUILDER_ADDRECORD_1 => match args.get(1) {
                         Some(Value::Record(r)) => {
                             self.by_value_view_handed(r, || "FilterPageBuilder.AddRecord of a record".into())?;
-                            (r.borrow().table, Rc::new(RefCell::new(r.borrow().clone())))
+                            let view = Rc::new(RefCell::new(r.borrow().working_copy()));
+                            view.borrow_mut().crm_opened.into_new_record();
+                            (r.borrow().table, view)
                         }
                         other => return unsupported(format!("FilterPageBuilder.AddRecord with {}", other.describe())),
                     },
@@ -278,7 +280,7 @@ impl Session {
                         // Without names the view takes the numeric form of a record's: `Field1=1(1..3)`, `ORDER(1)`
                         // (corpus:"LT PlT FilterPageBuilder"/GetSetView_RoundTrip, corpus:"LT PlT FilterPageBuilder"/AddRecord_WithFilters
                         // AddRecord_WithFilters; corpus:"LT AZ Handler Tests"/FilterPageBuilder_NoHandler).
-                        self.get_view_with(&c.record, &t, use_names, !use_names, true)
+                        self.get_view_with(&c.record, &t, use_names, !use_names, true, false)
                             .map(|v| Value::Text(format!("VERSION(1) {v}").into()))
                     }
                 }
@@ -340,7 +342,7 @@ impl Session {
         let group = r.filter_group;
         r.filters.retain(|f| !(f.field == pos && f.group == group));
         r.filters.push(FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr,

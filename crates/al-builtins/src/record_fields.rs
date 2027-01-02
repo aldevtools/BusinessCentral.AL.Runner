@@ -8,18 +8,63 @@
 //! interior state (a Blob buffer, a RecordId, a List, ...). Al-vm `Session::initial_fields` is the only maker. So a Blob's
 //! holder count (`RecordState::blob_copies_of`, the `Arc::strong_count` rules) sees the same holders as with a copy.
 //!
-//! `Fields`, a record's field buffer (`RecordState::fields`): the values in the table's field order,
-//! read and written as a fixed-length slice. Copy-on-write (issue 8570): `Shared` (an `Rc<[Value]>`
-//! of plain values only, made only by al-vm `Session::initial_fields` for a table without fresh
-//! slots) is copied into `Owned` on the first `&mut`; every other buffer is `Owned`.
+//! Values of the buffer may carry a mark ([`ValueMark`]): the assumption they rest on. Its one owner is al-vm
+//! `platform/assumed_value.rs` (the Field table's RelationFieldNo of a relation that names no field, issue 10396,
+//! AllObjWithCaption's Object Subtype of a CDS table, and the values of a Key row, `platform/fields.rs` `key_row_mark`), which
+//! sets it, clears it on a write of such a value and reads it. The mark goes with the values: a clone copies
+//! it, and a buffer made from values (`Default`, `From<Vec<Value>>`, [`Fields::shared`]) has none. It is no part of
+//! the values: `Debug`, `into_vec` and the iterators give the values alone.
 
+use crate::assumptions::Assumption;
+use crate::key_walk::ReadId;
 use crate::value::Value;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 
+/// The values of the buffer that rest on an assumption: their positions (a bit each), and the assumption a read of one of
+/// them marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValueMark {
+    cols: u32,
+    pub assumption: Assumption,
+}
+
+impl ValueMark {
+    /// The mark of the values at `cols`, or none when there is no such value.
+    pub fn on(cols: impl IntoIterator<Item = usize>, assumption: Assumption) -> Option<ValueMark> {
+        let bit = |at: usize| {
+            1u32.checked_shl(at as u32)
+                .expect("a marked column is one of the first 32")
+        };
+        let cols = cols.into_iter().fold(0, |all, at| all | bit(at));
+        (cols != 0).then_some(ValueMark { cols, assumption })
+    }
+
+    /// Whether the value at `at` rests on the assumption.
+    #[inline]
+    pub fn covers(self, at: usize) -> bool {
+        at < 32 && self.cols >> at & 1 == 1
+    }
+
+    /// The mark without the value at `at`.
+    pub fn without(self, at: usize) -> Option<ValueMark> {
+        ValueMark::on((0..32).filter(|&c| c != at && self.covers(c)), self.assumption)
+    }
+}
+
 /// The field values of a record, in the table's field order.
 #[derive(Clone)]
-pub enum Fields {
+pub struct Fields {
+    values: Values,
+    /// The values that rest on an assumption, if any (see the module text).
+    mark: Option<ValueMark>,
+    /// The read that filled the buffer, when a walk under a lookup sort key rests on it ([`crate::key_walk`]). It goes with
+    /// the values as the mark does.
+    read: ReadId,
+}
+
+#[derive(Clone)]
+enum Values {
     /// A buffer of the record's own. Its clone is a deep copy.
     Owned(Vec<Value>),
     /// Values shared with other buffers, read only; the first mutable access copies them into `Owned`. Its clone shares.
@@ -29,32 +74,63 @@ pub enum Fields {
 impl Fields {
     /// A buffer that shares `values` (a table's initial values, plain values only) until its first write.
     pub fn shared(values: Rc<[Value]>) -> Fields {
-        Fields::Shared(values)
+        Fields {
+            values: Values::Shared(values),
+            mark: None,
+            read: ReadId::default(),
+        }
+    }
+
+    /// The read a walk under a lookup sort key rests on; the default when none does.
+    #[inline]
+    pub fn read_id(&self) -> ReadId {
+        self.read
+    }
+
+    /// Names the read that filled the buffer (`RecordState::settle_key_walk`, and the login image's thaw).
+    pub fn set_read_id(&mut self, read: ReadId) {
+        self.read = read;
     }
 
     /// Whether the buffer still shares its values with another (copied on the first write).
     pub fn is_shared(&self) -> bool {
-        matches!(self, Fields::Shared(_))
+        matches!(self.values, Values::Shared(_))
     }
 
     /// The values as a vector of their own.
     pub fn into_vec(self) -> Vec<Value> {
-        match self {
-            Fields::Owned(v) => v,
-            Fields::Shared(rc) => rc.to_vec(),
+        match self.values {
+            Values::Owned(v) => v,
+            Values::Shared(rc) => rc.to_vec(),
         }
+    }
+
+    /// The values of the buffer that rest on an assumption, if any.
+    #[inline]
+    pub fn value_mark(&self) -> Option<ValueMark> {
+        self.mark
+    }
+
+    /// Sets or drops the mark (al-vm `platform/assumed_value.rs` only).
+    #[inline]
+    pub fn set_value_mark(&mut self, mark: Option<ValueMark>) {
+        self.mark = mark;
     }
 }
 
 impl Default for Fields {
     fn default() -> Fields {
-        Fields::Owned(Vec::new())
+        Fields::from(Vec::new())
     }
 }
 
 impl From<Vec<Value>> for Fields {
     fn from(v: Vec<Value>) -> Fields {
-        Fields::Owned(v)
+        Fields {
+            values: Values::Owned(v),
+            mark: None,
+            read: ReadId::default(),
+        }
     }
 }
 
@@ -68,29 +144,30 @@ impl Deref for Fields {
     type Target = [Value];
     #[inline]
     fn deref(&self) -> &[Value] {
-        match self {
-            Fields::Owned(v) => v,
-            Fields::Shared(rc) => rc,
+        match &self.values {
+            Values::Owned(v) => v,
+            Values::Shared(rc) => rc,
         }
     }
 }
 
 /// Every `&mut` to the values (indexing, `get_mut`, `iter_mut`, `swap`, `mem::replace` of an element) comes through here, so
-/// a shared buffer is copied before the first write and the other holders keep their values.
+/// a shared buffer is copied before the first write and the other holders keep their values. It leaves the mark as it is: it
+/// cannot see which value is written, so the writers of a marked value drop the mark themselves.
 impl DerefMut for Fields {
     #[inline]
     fn deref_mut(&mut self) -> &mut [Value] {
-        if let Fields::Shared(rc) = self {
-            *self = Fields::Owned(rc.to_vec());
+        if let Values::Shared(rc) = &self.values {
+            self.values = Values::Owned(rc.to_vec());
         }
-        match self {
-            Fields::Owned(v) => v,
-            Fields::Shared(_) => unreachable!("copied above"),
+        match &mut self.values {
+            Values::Owned(v) => v,
+            Values::Shared(_) => unreachable!("copied above"),
         }
     }
 }
 
-/// Prints the values alone, as the `Vec<Value>` this type replaced did.
+/// Prints the values alone, as the `Vec<Value>` this type replaced did (not the mark).
 impl std::fmt::Debug for Fields {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         <[Value] as std::fmt::Debug>::fmt(self, f)

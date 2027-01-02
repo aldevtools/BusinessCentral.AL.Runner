@@ -6,6 +6,8 @@
 //! - [`measured_field`] of a column over a field of its own item, and [`parent_fields`] for a field of the direct parent
 //!   (`ir::MeasuredField`).
 //!
+//! [`unknown_field_members`] is no such gate: it gives the columns that do not compile (AL0132), for `alcodes.rs`.
+//!
 //! Every gate cites corpus PR 1652 (tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al at cf6884b9, merged,
 //! not yet pinned) or the pinned corpus.
 
@@ -17,6 +19,8 @@ use crate::members::FieldInfo;
 /// `Owner::columns`, `caption_sources` and the gates of this module (issue 9449 moves the others here).
 pub(super) struct ColumnSource {
     pub parts: Vec<String>,
+    /// The parts as written: quotes, letter case and blanks kept.
+    pub written: Vec<String>,
     /// Every part is a name: an identifier or a quoted identifier (the tokens `ast::Section::arg_name_parts` reads).
     names: bool,
 }
@@ -28,6 +32,7 @@ impl ColumnSource {
         ColumnSource {
             names: raw_parts.iter().all(|p| is_name(p.trim())),
             parts: raw_parts.iter().map(|p| ast::unquote_ident(p.trim())).collect(),
+            written: raw_parts.iter().map(|p| p.to_string()).collect(),
         }
     }
 
@@ -64,20 +69,18 @@ fn undotted(name: &str) -> bool {
 pub(super) enum Written {
     /// `Field`.
     Bare,
-    /// `Item.Field` with the item's name as declared; `dotted`: the name holds a dot.
-    Qualified { dotted: bool },
+    /// `Item.Field` with the item's name as declared (the name may hold a dot: the dotted report's columns are on).
+    Qualified,
 }
 
 /// The rule of column `column` of the report itself over field `f` of its own data item's table `t`, written `written`.
 pub(super) fn measured_field(f: &FieldInfo, t: usize, column: &ast::Section, written: Written) -> ir::MeasuredField {
     use ir::MeasuredField as M;
     match written {
-        Written::Bare if amount_places_pinned(f, t, column) => M::AmountOverPlaces { assumed: false },
-        Written::Qualified { .. } if field_unit_amount_measured(f, t, column) => M::UnitAmount,
-        Written::Qualified { dotted: false } if amount_places_measured(f, t, column) => {
-            M::AmountOverPlaces { assumed: true }
-        }
-        Written::Qualified { dotted: false } if option_caption_measured(f, t, column) => M::OptionCaption,
+        Written::Bare if amount_places_pinned(f, t, column) => M::AmountOverPlaces,
+        Written::Qualified if field_unit_amount_measured(f, t, column) => M::UnitAmount,
+        Written::Qualified if amount_places_measured(f, t, column) => M::AmountOverPlaces,
+        Written::Qualified if option_caption_measured(f, t, column) => M::OptionCaption,
         _ => M::None,
     }
 }
@@ -132,7 +135,7 @@ fn field_prop(f: &FieldInfo, name: &str) -> Option<String> {
 fn plain_own_field(f: &FieldInfo, t: usize) -> bool {
     f.class == crate::members::FieldClass::Normal
         && f.declared_in == Some(t)
-        && !f.caption_modified
+        && f.caption_set_by.is_empty()
         && field_prop(f, "CaptionML").is_none()
 }
 
@@ -152,8 +155,8 @@ fn amount_places_field(f: &FieldInfo, t: usize, captioned: bool) -> bool {
 }
 
 /// The pinned bare column over an AutoFormatType 1 field with DecimalPlaces 0:3 (reports/dataset/
-/// ReportColumnFormatsHeaderRest.al: field :25 without Caption, column :46 without property; `#,##0.00` from BC 28 at :123,
-/// `#,##0.###` on BC 27 at :125).
+/// corpus:"LT RCF Tests": field corpus:table:"LT RCF Row" without Caption, column corpus:report:"LT RCF Rpt" without property; `#,##0.00` from BC 28 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions,
+/// `#,##0.###` on BC 27 at corpus:"LT RCF Tests"/RCF_AutoFormatColumns_AndOptionCaptions).
 fn amount_places_pinned(f: &FieldInfo, t: usize, column: &ast::Section) -> bool {
     amount_places_field(f, t, false) && column_shape(column) == Some(ColumnShape::NoProperty)
 }
@@ -180,7 +183,7 @@ fn option_caption_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> bo
     plain_own_field(f, t)
         && field_prop(f, "Caption").is_some()
         && field_prop(f, "OptionCaptionML").is_none()
-        && !f.option_caption_modified
+        && f.option_caption_modified_by.is_empty()
         && field_formats(f) == (None, None, None)
         && members.len() == captions.len()
         && captions.iter().all(|c| c.chars().count() > 0)
@@ -235,11 +238,13 @@ fn dotted_qualifier_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> 
         Ty::Text(_) => return dotted_text_measured(f, t, column, IncludeCaption),
         Ty::Date | Ty::Enum(_) => captioned && no_format && matches!(shape, IncludeCaption | NoProperty),
         Ty::Code(_) | Ty::Integer => no_format && shape == IncludeCaption,
+        Ty::Option(_) => option_caption_measured(f, t, column),
         Ty::Decimal => match (formats.0.as_deref(), formats.1.as_deref(), formats.2.as_deref()) {
             (None, None, _) => matches!(shape, IncludeCaption | DecimalPlaces),
             // Only where the field formatter answers AutoFormatType 2 as BC does.
             (Some("2"), _, _) => field_unit_amount_measured(f, t, column),
             (Some("1" | "0"), None, None) => shape == IncludeCaption,
+            (Some("1"), None, Some("0:3")) => amount_places_measured(f, t, column),
             (Some("0"), None, Some("0:5")) | (Some("1"), Some("''"), None) => {
                 matches!(shape, IncludeCaption | NoProperty)
             }
@@ -258,6 +263,163 @@ fn dotted_text_measured(f: &FieldInfo, t: usize, column: &ast::Section, shape: C
         && field_prop(f, "Caption").is_some()
         && field_formats(f) == (None, None, None)
         && column_shape(column) == Some(shape)
+}
+
+/// A column whose source is a member its field's type does not have: AL0132.
+pub(crate) struct UnknownMember {
+    pub column: ast::Section,
+    pub type_name: &'static str,
+    pub member: String,
+}
+
+/// The columns of report or reportextension `obj` (object `oi`) whose source is a member a Decimal or Integer field does not
+/// have, `"Dq. Row".Qty.Foo` (corpus must-not-compile 3840-report-column-dotted-qualifier-three-part.al:1; the other shapes
+/// assumption `report-column-field-member`). The source is `<item>.<field>.<member>`, or `<member>()` in a column without
+/// property, where the item is the column's own data item or one it is nested in (in a reportextension: the data item whose
+/// `add` holds the column), the field is one the item's table declares, and the column states no property but Caption or
+/// IncludeCaption. Every other shape keeps compiling.
+pub(super) fn unknown_field_members(ws: &Workspace, oi: usize, obj: &ast::Object) -> Vec<UnknownMember> {
+    let mut out = Vec::new();
+    let file = ws.objects[oi].file;
+    let dataset: Vec<ast::Section> = obj.sections().collect();
+    if ws.objects[oi].kind == ObjKind::Report {
+        let mut open: Vec<(ast::Section, Vec<ast::Section>)> = dataset.into_iter().map(|s| (s, Vec::new())).collect();
+        while let Some((section, mut items)) = open.pop() {
+            if section.name().eq_ignore_ascii_case("dataitem") {
+                items.push(section.clone());
+                for column in section.sections() {
+                    judge_column(ws, file, &column, &items, &mut out);
+                }
+            }
+            open.extend(section.sections().map(|s| (s, items.clone())));
+        }
+        return out;
+    }
+    let Some(base) = ws.extension_target(oi).filter(|&b| !ws.is_dependency(b)) else {
+        return out;
+    };
+    let base_file = ws.objects[base].file;
+    let mut open = dataset;
+    while let Some(section) = open.pop() {
+        if section.name().eq_ignore_ascii_case("add") {
+            let Some(anchor) = section.args().first().map(|a| ast::unquote_ident(a)) else {
+                continue;
+            };
+            let Some(item) = data_item_named(&ws.object_ast(base), &anchor) else {
+                continue;
+            };
+            for column in section.sections() {
+                judge_column(ws, base_file, &column, std::slice::from_ref(&item), &mut out);
+            }
+        }
+        open.extend(section.sections());
+    }
+    out
+}
+
+/// The data item `name` of report `obj`.
+fn data_item_named(obj: &ast::Object, name: &str) -> Option<ast::Section> {
+    let mut open: Vec<ast::Section> = obj.sections().collect();
+    while let Some(section) = open.pop() {
+        if section.name().eq_ignore_ascii_case("dataitem")
+            && section
+                .args()
+                .first()
+                .is_some_and(|a| ast::unquote_ident(a).eq_ignore_ascii_case(name))
+        {
+            return Some(section);
+        }
+        open.extend(section.sections());
+    }
+    None
+}
+
+/// Adds `column` to `out` when its source is an unknown member of a field of one of `items` (the data items the column may
+/// name, whose tables resolve from `file`).
+fn judge_column(
+    ws: &Workspace,
+    file: usize,
+    column: &ast::Section,
+    items: &[ast::Section],
+    out: &mut Vec<UnknownMember>,
+) {
+    if !column.name().eq_ignore_ascii_case("column") || column.args_raw().len() != 2 {
+        return;
+    }
+    let properties: Vec<String> = column.properties().map(|p| p.name().to_ascii_lowercase()).collect();
+    if !properties.iter().all(|p| p == "caption" || p == "includecaption") {
+        return;
+    }
+    let source = ColumnSource::of(column);
+    let [qualifier, field, member] = source.written.as_slice() else {
+        return;
+    };
+    let mut member = member.trim();
+    if let Some(callee) = member.strip_suffix("()") {
+        if !properties.is_empty() {
+            return;
+        }
+        member = callee.trim_end();
+    }
+    if !is_name(qualifier.trim()) || !is_name(field.trim()) || !is_name(member) {
+        return;
+    }
+    let qualifier = ast::unquote_ident(qualifier.trim());
+    let Some(item) = items.iter().rev().find(|i| {
+        i.args()
+            .first()
+            .is_some_and(|a| ast::unquote_ident(a).eq_ignore_ascii_case(&qualifier))
+    }) else {
+        return;
+    };
+    let Some(table) = crate::types::section_object_name(item, 1) else {
+        return;
+    };
+    let Some(t) = table_object(ws, file, &table).filter(|&t| !ws.is_dependency(t)) else {
+        return;
+    };
+    let member = ast::unquote_ident(member);
+    let Some(type_name) = number_field(&ws.object_ast(t), &ast::unquote_ident(field.trim())) else {
+        return;
+    };
+    if !has_method(type_name, &member) {
+        out.push(UnknownMember {
+            column: column.clone(),
+            type_name,
+            member,
+        });
+    }
+}
+
+/// `Decimal` or `Integer` when table `table` declares the field `name` with that type and without ObsoleteState, Access or
+/// Enabled. Read from the syntax: `alcodes.rs` has no member table, so `FieldInfo` is not at hand.
+fn number_field(table: &ast::Object, name: &str) -> Option<&'static str> {
+    let field = table
+        .sections()
+        .filter(|s| s.name().eq_ignore_ascii_case("fields"))
+        .flat_map(|s| s.sections().collect::<Vec<_>>())
+        .find(|f| {
+            f.name().eq_ignore_ascii_case("field")
+                && f.args_raw()
+                    .get(1)
+                    .is_some_and(|a| ast::unquote_ident(a.trim()).eq_ignore_ascii_case(name))
+        })?;
+    let other_code = |p: &str| {
+        ["obsoletestate", "access", "enabled"]
+            .iter()
+            .any(|o| p.eq_ignore_ascii_case(o))
+    };
+    if field.properties().any(|p| other_code(&p.name())) {
+        return None;
+    }
+    let ty = field.args_raw().get(2)?.trim().to_string();
+    ["Decimal", "Integer"].into_iter().find(|t| ty.eq_ignore_ascii_case(t))
+}
+
+/// Whether the catalog has a method `name` of type `ty`, in any version.
+fn has_method(ty: &str, name: &str) -> bool {
+    let catalog = al_builtins::catalog::Catalog::shared();
+    !catalog.overloads(ty, name).is_empty() || !catalog.hidden(ty, name).is_empty()
 }
 
 /// The columns declared directly in data item `item`.
@@ -349,10 +511,14 @@ fn dotted_column_measured(
     let measured = match call {
         None if j == i => dotted_qualifier_measured(f, t, column),
         None => {
-            items[i].parent == Some(j)
+            let text = items[i].parent == Some(j)
                 && items[i].name.contains('.')
                 && linked_child(&items[i])
-                && dotted_text_measured(f, t, column, ColumnShape::IncludeCaption)
+                && dotted_text_measured(f, t, column, ColumnShape::IncludeCaption);
+            // `Parent.Field` over a Decimal of the dotted parent (:91-92, line :250): the rule of `parent_fields`.
+            let decimal = items[i].parent == Some(j)
+                && tables[i].is_some_and(|ct| parent_column_measured(members, items, true, (i, j), (t, ct), f, column));
+            text || decimal
         }
         Some("ToUpper()") => j == i && dotted_text_measured(f, t, column, ColumnShape::NoProperty),
         Some(_) => false,
@@ -413,8 +579,8 @@ fn own_column_over(item: &RawItem, name: &str) -> bool {
     })
 }
 
-/// Whether child item `child` over table `ct` has the facts of the probe's child (table :46-55, item :122-130 at cf6884b9):
-/// a name without a dot, a [`linked_child`] (:124), and exactly one Decimal field, the [`cell_price`], with its own column
+/// Whether child item `child` over table `ct` has the facts of the probe's child (table :46-55, item :86-92 and :122-130 at
+/// cf6884b9): a [`linked_child`] (:88, :124), and exactly one Decimal field, the [`cell_price`], with its own column
 /// ([`own_column_over`], `CPrice` :130).
 fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &RawItem) -> bool {
     let decimals: Vec<&FieldInfo> = members[ct]
@@ -427,19 +593,41 @@ fn probe_child_table(members: &crate::members::MemberTable, ct: usize, child: &R
     };
     // Price is no. 4 (:55): a parent field's number meets it only in the cell's numbering (corpus cell P6, another number,
     // would measure the rest).
-    price.id == 4
-        && undotted(&child.name)
-        && linked_child(child)
-        && cell_price(price, ct)
-        && own_column_over(child, &price.name)
+    price.id == 4 && linked_child(child) && cell_price(price, ct) && own_column_over(child, &price.name)
+}
+
+/// Whether column `column` of item `i`, over field `f` of its parent `p`'s table `t`, is the probe's `Parent.Field` shape
+/// (DataItemNamesDottedQualifier.al at cf6884b9): the parent a top-level item whose own column reads the same field
+/// ([`own_column_over`], :111-113, :75-77), the parent's and the child's names both without a dot (:111, :122) or both with
+/// one (:69, :86; `dotted_on`: [`dotted_columns_on`] holds for the report), the child a [`probe_child_table`] and
+/// [`parent_field_measured`]. Every other shape keeps main's rule.
+fn parent_column_measured(
+    members: &crate::members::MemberTable,
+    raw: &[RawItem],
+    dotted_on: bool,
+    (i, p): (usize, usize),
+    (t, ct): (usize, usize),
+    f: &FieldInfo,
+    column: &ast::Section,
+) -> bool {
+    let same_number = members[ct].fields.iter().find(|cf| cf.id == f.id);
+    raw[p].parent.is_none()
+        && undotted(&raw[p].name) == undotted(&raw[i].name)
+        && (undotted(&raw[p].name) || dotted_on)
+        && probe_child_table(members, ct, &raw[i])
+        && own_column_over(&raw[p], &f.name)
+        && parent_field_measured(f, t, same_number, ct, column)
 }
 
 /// Marks each column of report `raw` whose source is `Parent.Field` of its direct parent, a top-level item, the parent's name
-/// without a dot and both names as declared, in a [`probe_child_table`] child, where the parent has its own column over the
-/// field ([`own_column_over`]) and [`parent_field_measured`] holds: the parent field decides its `decimalformatter`
-/// (`ir::MeasuredField::ParentField`). Every other column keeps main's rule. A dotted parent name stays with
-/// [`dotted_columns_on`], which turns the report's dotted columns off for this shape.
-pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawItem], items: &mut [ir::ReportItem]) {
+/// and both names as declared, where [`parent_column_measured`] holds: the parent field decides its `decimalformatter`
+/// (`ir::MeasuredField::ParentField`). Every other column keeps main's rule.
+pub(super) fn parent_fields(
+    members: &crate::members::MemberTable,
+    raw: &[RawItem],
+    dotted_on: bool,
+    items: &mut [ir::ReportItem],
+) {
     for i in 0..items.len() {
         let Some(p) = raw[i].parent else {
             continue;
@@ -447,10 +635,6 @@ pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawIte
         let (Some(t), Some(ct)) = (items[p].table, items[i].table) else {
             continue;
         };
-        // The probe's parent is a top-level item (:111).
-        if raw[p].parent.is_some() || !undotted(&raw[p].name) || !probe_child_table(members, ct, &raw[i]) {
-            continue;
-        }
         for (k, c) in column_sections(&raw[i]).enumerate().take(items[i].columns.len()) {
             let source = ColumnSource::of(&c);
             let Some((qualifier, member)) = source.qualified() else {
@@ -462,9 +646,7 @@ pub(super) fn parent_fields(members: &crate::members::MemberTable, raw: &[RawIte
             let Some(pos) = members[t].fields.iter().position(|f| f.name == member) else {
                 continue;
             };
-            let f = &members[t].fields[pos];
-            let same_number = members[ct].fields.iter().find(|cf| cf.id == f.id);
-            if own_column_over(&raw[p], member) && parent_field_measured(f, t, same_number, ct, &c) {
+            if parent_column_measured(members, raw, dotted_on, (i, p), (t, ct), &members[t].fields[pos], &c) {
                 let column = &mut items[i].columns[k];
                 column.places_table = Some(t);
                 column.places_field = Some(pos);

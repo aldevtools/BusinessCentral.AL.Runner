@@ -9,10 +9,11 @@
 //! table without one hands out the cached values as a shared `Fields`), with the InitValue of a table
 //! extension field of an app not installed yet cleared (corpus:"LT Y8 Install Order Tests"/Y8_LaterAppTableExtension_DuringEarlierInstall). Also
 //! `state_with_fields`, a copy of a record's state around given field values. Entry points:
-//! `Session::initial_fields`, `state_with_fields`.
+//! `Session::initial_fields`, `state_with_fields`, `unevaluable_init_value` (the two InitValue forms BC cannot evaluate).
 
 use super::Rec;
 use crate::Session;
+use al_builtins::marks::Transfer;
 use al_builtins::ops;
 use al_builtins::record_fields::Fields;
 use al_builtins::value::{RecordState, Value};
@@ -126,6 +127,8 @@ impl Session {
     /// The state of a fresh record variable of `table`; `temporary` as the variable's type has it, with the table's own
     /// `TableType = Temporary` already applied (`Session::default_value`).
     pub(crate) fn fresh_record(&mut self, table: u32, temporary: bool) -> RecordState {
+        // The state is made without the table's definition, and a field of it can be set and read without it too.
+        self.mark_record_of(table);
         let temp_id = temporary.then(|| self.new_temp_id());
         RecordState {
             table,
@@ -133,14 +136,17 @@ impl Session {
             temp_id,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: self.engine.object_facts[table as usize].crm(),
+            crm_opened: Default::default(),
             fields: self.initial_fields(table as usize),
-            filters: Vec::new(),
+            filters: Default::default(),
             decimal_cut_filters: Vec::new(),
+            filter_generation: Default::default(),
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             // A record in a test run is Validated (corpus record/TestSecurityFilteringContracts.al:161-175).
             security_filtering: 0,
             declared_security_filtering: 0,
@@ -157,9 +163,12 @@ impl Session {
             touched: false,
             assigned: false,
             inserted: false,
+            holds_own_insert: false,
+            row_id: None,
+            free_read: None,
             fields_from_other: false,
-            whole_write_unmeasured: false,
             copied_in: false,
+            array_element: false,
             dirty_base: None,
             is_dirty_base: al_builtins::value::DirtyBase::Fresh,
             last_modify: None,
@@ -172,13 +181,21 @@ impl Session {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
-            view_assumption: None,
+            get_table_lookup_key: false,
+            key_walk: Default::default(),
+            uncreated_import: Default::default(),
+            view_assumptions: Default::default(),
             buffer_assumption: None,
+            innermost_xrec_assumed: false,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
+            row_source: Default::default(),
+            request_page_source: false,
+            value_marks: Default::default(),
             methods: Default::default(),
         }
     }
@@ -201,16 +218,16 @@ pub(crate) struct InitialFields {
 }
 
 /// A copy of `rec`'s state with `fields` as its field values. Rec's own fields are left out of the copy instead of being
-/// copied only to be replaced (issue 6133: NP Retail's tables are wide).
-pub(crate) fn state_with_fields(rec: &Rec, fields: Fields) -> RecordState {
+/// copied only to be replaced (issue 6133: NP Retail's tables are wide). The caller names the `transfer` (ADR-088).
+pub(crate) fn state_with_fields(rec: &Rec, fields: Fields, transfer: Transfer) -> RecordState {
     let mut st = match rec.try_borrow_mut() {
         Ok(mut r) => {
             let own = std::mem::take(&mut r.fields);
-            let st = r.clone();
+            let st = r.transfer(transfer);
             r.fields = own;
             st
         }
-        Err(_) => rec.borrow().clone(),
+        Err(_) => rec.borrow().transfer(transfer),
     };
     st.fields = fields;
     st
@@ -230,7 +247,7 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.company.is_none()
         && rec.unpinned_buffer.is_none()
         && rec.run_page_link.is_none()
-        && rec.read_isolation == 0
+        && rec.read_isolation.assigned() == 0
         && rec.load.list.request().is_none()
         && !rec.load.partial
         && rec.auto_calc.is_empty()
@@ -238,4 +255,26 @@ pub(crate) fn declared_view(rec: &RecordState) -> bool {
         && rec.declared_security_filtering == 0
         && !rec.security_filtering_unpinned
         && !rec.declared_security_filtering_unpinned
+}
+
+/// The error BC raises when it evaluates the `InitValue` of `f`, for the two forms the corpus pins as
+/// unevaluable (corpus:"Test DateTime InitValue"): `0DT` on a DateTime, and a closing-date
+/// literal (`C20260101D`) on a Date. Every other form is `None`.
+pub(crate) fn unevaluable_init_value(f: &al_ir::Field) -> Option<String> {
+    use al_builtins::value::RtType;
+    let text = f.init_text.as_deref()?.trim();
+    if f.init.is_some() {
+        return None;
+    }
+    match &f.ty {
+        RtType::DateTime if text.eq_ignore_ascii_case("0DT") => {
+            Some("The value \"01/01/0001 00:00:00\" can't be evaluated into type DateTime.".into())
+        }
+        RtType::Date => {
+            let inner = text.strip_prefix(['C', 'c'])?.strip_suffix(['D', 'd'])?;
+            (inner.len() == 8 && inner.chars().all(|c| c.is_ascii_digit()))
+                .then(|| format!("The format of the Date '{text}' does not match your device's date settings."))
+        }
+        _ => None,
+    }
 }

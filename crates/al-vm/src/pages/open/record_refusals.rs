@@ -35,12 +35,25 @@ impl Session {
             );
         }
         let page_temp = self.page_rec(st).borrow().temporary;
-        if !page_temp || r.borrow().temporary || self.is_list(st) {
+        if !page_temp || r.borrow().temporary {
+            return Ok(());
+        }
+        if self.is_list(st) {
+            if self.temp_list_shows_stored_row(st, r)? {
+                let rec = self.page_rec(st);
+                let mut rec = rec.borrow_mut();
+                rec.temporary = false;
+                rec.temp_id = None;
+            }
             return Ok(());
         }
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let by_set_record = st.borrow().set_record.as_ref().is_some_and(|s| Rc::ptr_eq(s, r));
-        match (page_type, by_set_record) {
+        // A Card a TestPage's Trap() took from a Page variable keeps its temporary source as well (cells ST_{T,LT}_* of corpus
+        // PR 2701).
+        let trapped = self.is_card(st)
+            && (st.borrow().trapped_set_record.as_ref()).is_some_and(|(given, _)| Rc::ptr_eq(given, r));
+        match (page_type, by_set_record || trapped) {
             (Some(al_ir::PageType::Card), false) => {
                 let rec = self.page_rec(st);
                 let mut rec = rec.borrow_mut();

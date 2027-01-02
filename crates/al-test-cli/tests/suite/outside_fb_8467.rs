@@ -1,15 +1,15 @@
 //! The corpus probe of al-runner issue 8467 (corpus pull request 1457, merged, not pinned yet: tests/al-language/pages/background-tasks/
 //! BgTaskQueryCache.al, measured on BC 29.1, 34 of 34 green; and the cells of open corpus pull request 1495 after it), the
 //! reporter's repro and the neighbors, run here until a bump pins the probe: the query cache page background tasks and the test
-//! session read through (`al-vm` query_cache.rs). The AL is the neighbor app's (tests/neighbors/8467-bg-query-cache), one copy.
+//! session read through (`al-vm` query_cache.rs). The AL is the neighbor app's (8467-bg-query-cache of runner PR 8490), one copy.
 //! Delete this file when the pin is in the corpus.
 
 use al_builtins::assumptions::Assumption::{self, BackgroundTaskQueryCache};
 use al_test_cli::report::Outcome;
 
-const PROBE: &str = include_str!("../../../../tests/neighbors/8467-bg-query-cache/src/Probe.al");
-const NEIGHBORS: &str = include_str!("../../../../tests/neighbors/8467-bg-query-cache/src/Neighbors.al");
-const REPRO: &str = include_str!("../../../../tests/neighbors/8467-bg-query-cache/src/Repro.al");
+const PROBE: &str = include_str!("../fixtures/8467-bg-query-cache/Probe.al");
+const NEIGHBORS: &str = include_str!("../fixtures/8467-bg-query-cache/Neighbors.al");
+const REPRO: &str = include_str!("../fixtures/8467-bg-query-cache/Repro.al");
 
 type Outcomes = Vec<(String, Outcome, Vec<Assumption>)>;
 

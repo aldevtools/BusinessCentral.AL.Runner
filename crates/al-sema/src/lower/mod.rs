@@ -183,6 +183,11 @@ impl Lowerer<'_> {
     pub(crate) fn field_ref(&self, table: usize, id: u32) -> usize {
         self.field_refs.borrow_mut().intern(table, id)
     }
+
+    /// `slot` is a variable of the routine's `var` section: a slot past the parameters that is not the named return value.
+    pub(crate) fn is_var_section_slot(&self, slot: usize) -> bool {
+        slot >= self.var_params.len() && Some(slot) != self.named_ret
+    }
 }
 
 impl Lowered {
@@ -289,10 +294,6 @@ pub(crate) struct Lowerer<'a> {
     /// The Label variables declared `Locked = true`, by lowercase name: no translation changes them (ADR-053 step 1).
     global_locked_labels: std::collections::HashSet<String>,
     local_locked_labels: std::collections::HashSet<String>,
-    /// The Label and TextConst variables declared with a multiline text literal `@'...'`, by lowercase name: a read marks
-    /// assumption `verbatim-literal-positions` ([`shared::verbatim_text_decl`]).
-    global_verbatim_texts: std::collections::HashSet<String>,
-    local_verbatim_texts: std::collections::HashSet<String>,
     /// The Label variables declared with `MaxLength`, by lowercase name (a conditional expression pairs them only where pinned),
     /// with their MaxLength.
     global_maxlength_labels: std::collections::HashMap<String, u32>,
@@ -308,6 +309,8 @@ pub(crate) struct Lowerer<'a> {
     run_failures: HashMap<String, (String, String)>,
     /// The record of each `with` statement being lowered, by the start offset of the statement.
     with_places: HashMap<usize, ir::Place>,
+    /// The written-out `with` statement being lowered (`lower/with_region.rs`).
+    region: Option<&'a crate::check::with_region::WithRegion>,
     reasons: Vec<String>,
     /// Where the statement is that gave the routine's first reason, when one did (`--explain`, al-runner issue 6061).
     refusal_at: Option<ir::SrcPos>,
@@ -339,8 +342,6 @@ pub(crate) struct Lowerer<'a> {
     memo: &'a Memo,
     /// Return type of the routine being lowered (a DotNet result in `exit` is coerced to it).
     ret_ty: Option<RtType>,
-    /// While an OnQueryClosePage with a named Boolean return is lowered: its return local and the local that notes an assignment to it.
-    qcp_ret: Option<(usize, usize)>,
     /// Locals the lowering adds to the routine being lowered (after its declared ones, from `hidden_base`).
     hidden_locals: Vec<ir::Slot>,
     hidden_base: usize,
@@ -355,11 +356,15 @@ pub(crate) struct Lowerer<'a> {
     loops: Vec<bool>,
     /// `by_var` of the parameters of the routine being lowered.
     var_params: Vec<bool>,
+    /// Parallel to `var_params`: the parameter is a `MockGraphQuery` written by value (`is_mock_graph_query`).
+    mock_value_params: Vec<bool>,
     /// The slot of the named return value of the routine being lowered.
     named_ret: Option<usize>,
     /// The routine being lowered reads MaxStrLen of a `var` parameter, or hands one on to a `var` parameter
     /// (`ir::Routine::reads_var_max_len`).
     reads_var_max_len: bool,
+    /// The routine being lowered has a `with` (`ir::Routine::has_with`).
+    has_with: bool,
     /// The declared return type of the routine being lowered (an interface result converts in `exit`).
     ret_decl: Option<Ty>,
     /// The routine nodes of every object, numbered as `routine_at` numbers them.
@@ -497,7 +502,7 @@ pub(crate) fn is_stmt(k: SyntaxKind) -> bool {
 /// - `ErrorInfo.Message`, `.DetailedMessage`, `.Title`, `.ControlName`, `.FieldNo`, `.PageNo`,
 ///   `.TableId`, `.Verbosity`, `.DataClassification`, `.Collectible`, `.ErrorType`,
 ///   `.CustomDimensions`: the call form pins getter and storage (corpus:"Test ErrorInfo Type":
-///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; TestErrorInfoErrorType.al:25-45). Nothing sets `RecordId` in
+///   249-271, corpus:"Test ErrorInfo Type"/EnumAccessors_RoundTrip_AndAreMutuallyIndependent, corpus:"Test ErrorInfo Type"/Verbosity_EachMemberRoundTrips, corpus:"Test ErrorInfo Type"/Collectible_RoundTripsInBothDirections, corpus:"Test ErrorInfo Type"/Create_CollectibleArgument_DecidesCollectibility; corpus:"Test ErrorInfo ErrorType"). Nothing sets `RecordId` in
 ///   the corpus (only `Create(.., Record)` does, :360-377): its native raises `Unsupported` when
 ///   run, so the assignment is refused when it is reached, not before. `SystemId` assigns and reads
 ///   back (corpus:"LT EnT ErrorInfo Props"/Create_FullOverload, corpus:"LT EnT ErrorInfo Props"/Properties_RecordId_SystemId).
@@ -547,7 +552,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             )
             | ("Record" | "RecordRef", "ReadIsolation" | "SecurityFiltering")
             | ("Record", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
-            // record/ProbePropertyAssignmentForms.al:709-842 (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
+            // corpus:"Probe Property Assign Forms"/Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly (Y36_RecordRef_Mark_AssignInLoop_ThenMarkedOnly, _AssignThenReadBothForms,
             // _Ascending_MarkedOnly_Assign, _Mark_AfterDuplicate): on a RecordRef the assignment is the call form, as on a Record.
             | ("RecordRef", "FilterGroup" | "Ascending" | "Mark" | "MarkedOnly")
             | (
@@ -577,7 +582,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
             // `NsMgr.NameTable := Doc.NameTable` (al-runner issue 6526; assumption `nametable-assign-is-call` until corpus
             // writer Y29's pin lands, corpus:"LT XmT XPath Namespaces" Y29_NameTable_AssignForm_SelectsLikeCallForm).
             | ("XmlNamespaceManager", "NameTable")
-            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues Properties_EdgeValues,
+            // `S.Company := ''` (corpus:"LT PlT SessionSettings"/Properties_EdgeValues,
             // SettingsAreCopies).
             | (
                 "SessionSettings",
@@ -593,7 +598,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
 /// XmlElement.Add, HttpClient.SetBaseAddress, HttpRequestMessage.SetRequestUri, RecordRef.CurrentKeyIndex and
 /// Dialog.HideSubsequentDialogs (tests Y29_TextBuilder_AssignForms, Y29_Collections_Text_Sleep_AssignForms,
 /// Y29_XmlNodes_AssignForms, Y29_HttpClient_AssignForms, Y29_HttpRequestMessage_AssignForms,
-/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members stay refused ("is not assignable").
+/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members are not added here: `check/assign_call.rs` decides them.
 pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
     matches!(
         (receiver, name),
@@ -605,16 +610,16 @@ pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
             | ("HttpClient", "SetBaseAddress")
             | ("HttpRequestMessage", "SetRequestUri")
             | ("RecordRef", "CurrentKeyIndex")
-            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (record/ProbePropertyAssignmentForms.al:845-878
+            // `RR.ChangeCompany := CompanyName()` and `FR.Validate := 'v'` (corpus:"Probe Property Assign Forms"/Y36_RecordRef_Other_AssignForms
             // Y36_RecordRef_Other_AssignForms). `RR.LockTable :=`, `RR.ReadConsistency :=`, `FR.SetRange :=` and
             // `FR.SetFilter :=` do not compile (must-not-compile 2501-2504).
             | ("RecordRef", "ChangeCompany")
             | ("FieldRef", "Validate")
             | ("Dialog", "HideSubsequentDialogs")
-            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms Y29_Collections_Text_Sleep_AssignForms).
+            // `Sleep := 1` is `Sleep(1)` (corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms).
             | ("System", "Sleep")
             // `currXMLport.Filename := 'probe.txt'` in OnPreXmlPort and `Xp.Filename := 'var.txt'` on an XmlPort variable are
-            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
+            // `Filename(v)` (corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_ExportToStream, corpus:"CU AssignCall Rule"/AssignCall_XmlPortFilename_Variable
             // AssignCall_XmlPortFilename_Variable; corpus:xmlport:"XP RTV Filename"/OnPreXmlPort RTV_Filename_OnPre_*;
             // al-runner issue 7714).
             | ("Xmlport", "Filename")
@@ -636,10 +641,13 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 }
 
 mod assemble;
+mod assign_call;
+mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
 mod call;
 mod compile;
+mod control_add_in;
 mod conv_matrix;
 mod convert;
 mod copy_array;
@@ -647,17 +655,21 @@ mod coverage_ids;
 mod dotnet;
 mod dotnet_arg;
 mod enum_lists_both;
+mod error_global_text;
 mod evaluate_id;
 mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-mod ext_request_triggers;
+mod ext_request_trace;
 mod extend;
+mod interface_read;
 mod isolation_level;
+mod mixed_relation;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
+mod returned_element;
 mod setrange_written;
 
 #[cfg(test)]
@@ -667,6 +679,8 @@ mod localize;
 mod object_hash_tests;
 mod page_client_expr;
 mod pages;
+mod query_close_answer;
+mod report_properties;
 mod request_procs;
 mod routine_lists;
 #[cfg(test)]
@@ -682,6 +696,7 @@ mod tests;
 mod tys;
 mod var_option_arg;
 mod with_events;
+mod with_region;
 
 /// What the lowering does with a `CreateInStream` call that creates a handed-back InStream on a local of the routine.
 #[derive(Clone)]

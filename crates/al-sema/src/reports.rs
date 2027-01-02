@@ -8,13 +8,18 @@
 //! Report objects: dataset walk, columns, and the IR it lowers to. Entry points: `layout`,
 //! `request_layout`, `build`, `build_ext`.
 
-use crate::check::posmap::FxMap as HashMap;
+use crate::check::posmap::{FxMap as HashMap, FxSet as HashSet};
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
 
 mod column_source;
 use column_source::ColumnSource;
+
+/// AL0132 of report or reportextension `obj` (`column_source::unknown_field_members`), for `alcodes.rs`.
+pub(crate) fn column_source_members(ws: &Workspace, oi: usize, obj: &ast::Object) -> Vec<column_source::UnknownMember> {
+    column_source::unknown_field_members(ws, oi, obj)
+}
 
 /// Report properties that change nothing a processing run can observe.
 const INERT_OBJECT_PROPERTIES: &[&str] = &[
@@ -51,6 +56,12 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
+    // `EnableExternalImages`: served as inert, assumption report-enable-external-images-inert. Measured the same with it true
+    // and unset on Run, RunModal, Execute and SaveAs (cell "LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
+    // corpus pull requests 2510 and 2674). On an RDLC layout with an external image item BC fails without the property; the
+    // runner renders no layout (al-runner issue 11517). Report
+    // Metadata shows the declared value (al-vm platform/reports.rs).
+    "enableexternalimages",
 ];
 
 /// Data item properties that change nothing a processing run can observe: they steer the request
@@ -135,8 +146,10 @@ pub struct Layout {
     pub caption_attributes: bool,
     /// The `FormatRegion` property (a text literal).
     pub format_region: Option<String>,
-    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says which runs of it run).
+    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says what it changes).
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit.
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable.
     pub declares_globals: bool,
     /// The request page's `AboutTitle` and `AboutText` when they are text literals.
@@ -151,6 +164,8 @@ pub struct Layout {
     pub dataset_reasons: Vec<String>,
     /// The `labels` section: (name, text).
     pub labels: Vec<(String, String)>,
+    /// `ir::Report::unserved_label`.
+    pub unserved_label: Option<String>,
     /// The layouts of the `rendering` section: (name, type lower-case, LayoutFile as written, MimeType).
     pub rendering: Vec<(String, String, String, String)>,
     /// `DefaultRenderingLayout`.
@@ -159,9 +174,23 @@ pub struct Layout {
     pub layout_properties: Vec<String>,
     /// `ir::Report::extension_layouts`.
     pub extension_layouts: Vec<String>,
+    /// `ir::Report::preview_visible`.
+    pub preview_visible: Option<al_ir::report_layouts::PreviewVisible>,
+    /// `ir::Report::preview_hidden`.
+    pub preview_hidden: bool,
 }
 
-/// The entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
+/// `ir::Report::unserved_label` of one `labels` section: which text each language gets is not served, and no case
+/// measures what the Word data set part writes for such an entry.
+fn label_entry_refusal(section: &ast::Section) -> Option<String> {
+    let entry = section.sections().next()?;
+    Some(format!(
+        "label(Name; ..) entry {} in a labels section (what the dataset or the Word data set part has for it is not supported yet)",
+        entry.args().first().cloned().unwrap_or_default()
+    ))
+}
+
+/// The property entries of a `labels` section: `Name = 'text'` with optional `Comment`, `MaxLength` and `Locked` after a comma,
 /// none of which reaches the dataset; an empty text reads as the name (corpus:"PZ Report Labels":
 /// Labels_AreWrittenIntoTheDataset). `Err` names an entry whose text is not one plain literal.
 fn label_entries(section: &ast::Section) -> Result<Vec<(String, String)>, String> {
@@ -310,7 +339,7 @@ fn layout_file_missing(obj: &ast::Object) -> bool {
 }
 
 /// The `layout(Name) { Type; LayoutFile; MimeType }` blocks of the `rendering` section.
-fn rendering_layouts(obj: &ast::Object) -> Vec<(String, String, String, String)> {
+pub(crate) fn rendering_layouts(obj: &ast::Object) -> Vec<(String, String, String, String)> {
     let literal = |v: String| {
         let v = v.trim();
         v.strip_prefix('\'')
@@ -361,6 +390,18 @@ fn only_section(node: &al_syntax::SyntaxNode, name: &str) -> Option<ast::Section
 /// with an empty body. Any other member anywhere (a property, a trigger, a procedure, a `var` section, a column, a nested data
 /// item, `labels`, `actions`, `rendering`) makes it another report.
 pub(crate) fn bare_processing_report(obj: &ast::Object) -> bool {
+    bare_report(obj, true)
+}
+
+/// Whether report `obj` is, member for member, `ProcessingOnly = true` and the empty `requestpage` of
+/// [`bare_processing_report`], with no `dataset`: the report of the cells RunModalStateCleared and RR_N_O_nowrite (al-vm
+/// `pages/modify_code_reports.rs`).
+pub(crate) fn empty_request_page_report(obj: &ast::Object) -> bool {
+    bare_report(obj, false)
+}
+
+/// The members of [`bare_processing_report`], the `dataset` there when `dataset` says so.
+fn bare_report(obj: &ast::Object, dataset: bool) -> bool {
     let members = body_members(obj.syntax());
     let mut seen = (false, false, false);
     for m in &members {
@@ -392,7 +433,7 @@ pub(crate) fn bare_processing_report(obj: &ast::Object) -> bool {
             return false;
         }
     }
-    seen == (true, true, true)
+    seen == (true, dataset, true)
 }
 
 fn bool_prop(value: &str) -> Option<bool> {
@@ -418,6 +459,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         caption_attributes: false,
         format_region: None,
         excel_multiple_data_sheets: false,
+        dataset_limit: None,
         declares_globals: obj.var_decls().next().is_some(),
         about_title: None,
         about_text: None,
@@ -426,6 +468,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         layout_file_missing: layout_file_missing(obj),
         dataset_reasons: Vec::new(),
         labels: Vec::new(),
+        unserved_label: None,
         rendering: rendering_layouts(obj),
         layout_properties: [("RDLCLayout", "rdlc"), ("WordLayout", "word"), ("ExcelLayout", "excel")]
             .iter()
@@ -437,6 +480,8 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             .find(|p| p.name().eq_ignore_ascii_case("DefaultRenderingLayout"))
             .map(|p| p.value_text().trim().trim_matches('"').to_string()),
         extension_layouts: Vec::new(),
+        preview_visible: None,
+        preview_hidden: false,
     };
     for p in obj.properties() {
         let (name, value) = (p.name().to_ascii_lowercase(), p.value_text());
@@ -474,6 +519,10 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     .push(format!("FormatRegion = {} is not a text literal", value.trim())),
             },
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
+            "maximumdatasetsize" => match value.trim().parse::<u32>() {
+                Ok(n) => out.dataset_limit = Some(n),
+                Err(_) => out.reasons.push(unsupported_property("maximumdatasetsize")),
+            },
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}
             // Rendering-only: how the report prints. `PreviewMode` belongs to the Base Application's
             // G/L Register (corpus:"Test Report Dataset HelpLink" runs its SaveAs).
@@ -491,6 +540,11 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // The Schedule button of the request page: a run through `Report.Run` ignores it, true or false
             // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
+            // They only add permissions, as on queries and XmlPorts (issue 8080). The corpus runs a report that
+            // declares both under the permissions mock
+            // (corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions, report "LT U Report",
+            // UReportObjects.al:11-12).
+            "inherentpermissions" | "inherententitlements" => {}
             // The data item a Word layout is merged per record of: rendering only, by the
             // documentation (docs/probes-needed.md). Base Application's "Reference No Label" is named
             // by an action of the page Item Reference List that tests open without invoking it.
@@ -530,10 +584,13 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             }
             // Labels feed the layouts and the dataset a SaveAs writes (corpus:"PZ Report Labels"); a run renders
             // nothing from them.
-            "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
-                Err(why) => out.dataset_reasons.push(why),
-            },
+            "labels" => {
+                out.unserved_label = label_entry_refusal(&top).or(out.unserved_label.take());
+                match label_entries(&top) {
+                    Ok(l) => out.labels.extend(l),
+                    Err(why) => out.dataset_reasons.push(why),
+                }
+            }
             n if LAYOUT_SECTIONS.contains(&n) => out
                 .output
                 .push(format!("report section {n} (a layout) is not supported yet")),
@@ -552,14 +609,9 @@ fn unsupported_property(other: &str) -> String {
     format!("report property {other} is not supported yet")
 }
 
-/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`), else the reason of a
-/// report property the runtime does not take for `ExcelLayoutMultipleDataSheets = true`: only the instances that measured
-/// static calls make run such a report (al-vm `reports/excel_sheets.rs`).
+/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`).
 pub fn variable_refusal(r: &ir::Report) -> Option<String> {
-    (r.unsupported.first().cloned()).or_else(|| {
-        r.excel_multiple_data_sheets
-            .then(|| unsupported_property("excellayoutmultipledatasheets"))
-    })
+    r.unsupported.first().cloned()
 }
 
 /// Request page properties that change nothing a test client can observe.
@@ -744,6 +796,7 @@ pub fn request_layout(
             section: i.section.clone(),
             owner: None,
             modifies: Vec::new(),
+            moved: false,
             factbox: false,
         });
     }
@@ -784,7 +837,7 @@ fn visit(
                 // Read by `item_ir` (corpus:"Probe DataItemLinkReference").
             } else if pn == "maxiteration" {
                 // Read by `item_ir`; a positive number is pinned for an Integer item (misc/lt-probes-needed-8/
-                // PnH3Link.al:MaxIteration_*) and a record item (reports/dataset/SgMaxIterationTable.al with
+                // corpus:"LT PnH Link Tests":MaxIteration_*) and a record item (corpus:report:"LT SG MaxIter Table Two", corpus:report:"LT SG MaxIter Table Skip", corpus:report:"LT SG MaxIter Table Few Desc", corpus:report:"LT SG MaxIter Table Child" with
                 // corpus:"LT MaxIter Zero", al-runner #6412).
                 let positive = p.value_text().trim().parse::<u32>().is_ok_and(|n| n > 0);
                 if !positive {
@@ -840,12 +893,26 @@ pub struct ExtLayout {
     pub reasons: Vec<String>,
     /// The `labels` section of the extension.
     pub labels: Vec<(String, String)>,
+    /// Why a SaveAs of the base report is refused (`Layout::dataset_reasons`); a run that writes no dataset runs.
+    pub dataset_reasons: Vec<String>,
+    /// `ir::Report::unserved_label`.
+    pub unserved_label: Option<String>,
     /// Why a run that renders output cannot run: the layouts of a `rendering` section. They change no dataset, so a
     /// Report.SaveAs as Xml runs (corpus:"LT SC ReportExt SaveAs"/BaseWithOwnLayout_Xml_Pdf, corpus:"LT SC ReportExt SaveAs"/BaseWithoutRendering_ExtensionOnlyLayout).
     pub output: Vec<String>,
     /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
     /// kind (`ir::Report::extension_layouts`).
     pub layouts: Vec<String>,
+    /// The kinds (`rdlc`, `word`, `excel`) of its `RDLCLayout`, `WordLayout` and `ExcelLayout` properties
+    /// (`al_ir::report_layouts::layout_property_files`); al-sema `lower/report_properties.rs` applies them to the report.
+    pub layout_properties: Vec<&'static str>,
+}
+
+/// The value as written of property `name` of `obj`.
+pub(crate) fn object_property(obj: &ast::Object, name: &str) -> Option<String> {
+    obj.properties()
+        .find(|p| p.name().eq_ignore_ascii_case(name))
+        .map(|p| p.value_text().trim().to_string())
 }
 
 /// Whether a reportextension changes the run: a routine or trigger of its own, or a section other than `requestpage`. The
@@ -856,8 +923,15 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
         || ext.sections().any(|s| !s.name().eq_ignore_ascii_case("requestpage"))
 }
 
+/// Whether `OnPreRendering` triggers are all that reportextension `ext` changes a run with (procedures run only when called).
+pub(crate) fn changes_only_pre_rendering(ext: &ast::Object) -> bool {
+    ext.sections().next().is_none()
+        && ext.triggers().next().is_some()
+        && ext.triggers().all(|t| t.name().eq_ignore_ascii_case("OnPreRendering"))
+}
+
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (reportextension/TestReportExtensionTriggers.al): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`, `OnPreRendering`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -867,19 +941,28 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         adds: Vec::new(),
         reasons: Vec::new(),
         labels: Vec::new(),
+        dataset_reasons: Vec::new(),
+        unserved_label: None,
         output: Vec::new(),
         layouts: Vec::new(),
+        layout_properties: al_ir::report_layouts::layout_property_files(|n| object_property(obj, n))
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect(),
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
-        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) {
+        // The layout properties are the report's to take or refuse (`lower/report_properties.rs`).
+        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str())
+            && !["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str())
+        {
             out.reasons
                 .push(format!("reportextension property {name} is not supported yet"));
         }
     }
     for t in obj.triggers() {
         let n = t.name().to_ascii_lowercase();
-        if !["onprereport", "onpostreport"].contains(&n.as_str()) {
+        if !["onprereport", "onpostreport", "onprerendering"].contains(&n.as_str()) {
             out.reasons
                 .push(format!("reportextension trigger {n} is not supported yet"));
         }
@@ -957,10 +1040,13 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
             }
             "requestpage" => {}
             // Written after the base report's labels (corpus:"PZ Report Labels": Labels_AreWrittenIntoTheDataset).
-            "labels" => match label_entries(&top) {
-                Ok(l) => out.labels.extend(l),
-                Err(why) => out.reasons.push(format!("reportextension {why}")),
-            },
+            "labels" => {
+                out.unserved_label = label_entry_refusal(&top).or(out.unserved_label.take());
+                match label_entries(&top) {
+                    Ok(l) => out.labels.extend(l),
+                    Err(why) => out.reasons.push(format!("reportextension {why}")),
+                }
+            }
             n if LAYOUT_SECTIONS.contains(&n) => {
                 out.output
                     .push(format!("reportextension section {n} (a layout) is not supported yet"));
@@ -994,16 +1080,21 @@ pub struct Context<'a> {
     /// Why the order of the reportextensions that change what a run does is not pinned (`lower/ext_order.rs`). It becomes
     /// `ir::Report::extension_order`, which refuses a run of the report but not a variable of it.
     pub extension_reasons: Vec<String>,
+    /// [`Context::extensions`] are of independent apps, ordered by app id (`ir::Report::independent_extension_apps`).
+    pub extensions_independent: bool,
     /// The unprobed assumptions the order of [`Context::extensions`] rests on.
     pub extension_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The reportextensions (object indices) that change what a run does, in object id order.
     pub extensions: Vec<usize>,
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
-    /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
-    pub request_page_ext_triggers: bool,
-    /// The unprobed assumptions the triggers of that request page rest on (`ir::Report::request_page_assumes`).
-    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// `Some` when a run-changing extension declares triggers on its request page (`ir::Report::request_page_ext_triggers`): the
+    /// unprobed assumptions those triggers rest on (`ir::Report::request_page_assumes`).
+    pub(crate) request_page_ext: Option<Vec<al_builtins::assumptions::Assumption>>,
+    /// `ir::Report::request_page_ext_silent`.
+    pub(crate) request_page_ext_silent: bool,
+    /// `ir::Report::request_page_trace_tables` (`lower/ext_request_trace.rs`).
+    pub(crate) request_page_trace_tables: Vec<u32>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1025,8 +1116,12 @@ struct Owner<'a> {
     column_starts: Vec<usize>,
     /// (ordinal, routine index) of the synthetic routine of each column that has one.
     column_routines: HashMap<usize, usize>,
+    /// The routine of a column's format expression that calls a procedure, by column ordinal (`pages::column_format_name`).
+    format_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
+    /// The ordinals of the columns whose source is a call of a procedure (`source_calls_procedure`).
+    column_calls: HashSet<usize>,
     /// The table of each global `Record` variable the object declares, by lower-case name.
     record_globals: HashMap<String, usize>,
     /// The object is a report, not a reportextension: only a report's own columns take a dotted item qualifier.
@@ -1055,26 +1150,64 @@ impl<'a> Owner<'a> {
             .map(|(i, _)| (crate::pages::column_name(i), i))
             .collect();
         let mut column_routines = HashMap::default();
+        let mut column_routine_nodes = HashMap::default();
+        let format_names: HashMap<String, usize> = (0..column_starts.len())
+            .map(|i| (crate::pages::column_format_name(i), i))
+            .collect();
+        let mut format_routines = HashMap::default();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
+            if let Some(&ordinal) = format_names.get(&r.name()) {
+                if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
+                    format_routines.insert(ordinal, idx);
+                }
+            }
             if let Some(&ordinal) = names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
                     column_routines.insert(ordinal, idx);
                 }
                 column_syntax.insert(ordinal, source_syntax(&r));
+                column_routine_nodes.insert(ordinal, r);
             }
         }
+        // The global Record and Codeunit variables, by lower-case name: the object whose procedures a call of the variable names.
+        let mut procedure_globals = HashMap::default();
         let mut record_globals = HashMap::default();
         for d in obj.var_decls() {
-            let Some(t) = d.type_ref().filter(|t| t.type_name().eq_ignore_ascii_case("record")) else {
+            let Some(t) = d.type_ref() else {
                 continue;
             };
-            if let Resolution::Found(table) = ws.resolve_ref(file, ObjKind::Table, &t.object_name_parts()) {
+            let kind = match t.type_name().to_ascii_lowercase().as_str() {
+                "record" => ObjKind::Table,
+                "codeunit" => ObjKind::Codeunit,
+                _ => continue,
+            };
+            if let Resolution::Found(target) = ws.resolve_ref(file, kind, &t.object_name_parts()) {
                 for name in d.names() {
-                    record_globals.insert(name.to_lowercase(), table);
+                    procedure_globals.insert(name.to_lowercase(), target);
+                    if kind == ObjKind::Table {
+                        record_globals.insert(name.to_lowercase(), target);
+                    }
                 }
             }
         }
+        let has_procedure = |object: usize, name: &str| {
+            members[object]
+                .procedures
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(name))
+        };
+        let column_calls = column_routine_nodes
+            .iter()
+            .filter(|(_, r)| {
+                source_calls_procedure(r, &|name| has_procedure(oi, name), &|var, name| {
+                    procedure_globals
+                        .get(&var.to_lowercase())
+                        .is_some_and(|&t| has_procedure(t, name))
+                })
+            })
+            .map(|(&ordinal, _)| ordinal)
+            .collect();
         Owner {
             ws,
             members,
@@ -1083,7 +1216,9 @@ impl<'a> Owner<'a> {
             routine_at,
             column_starts,
             column_routines,
+            format_routines,
             column_syntax,
+            column_calls,
             record_globals,
             report_itself: obj.kind().eq_ignore_ascii_case("report"),
             dotted_on: false,
@@ -1159,7 +1294,7 @@ impl<'a> Owner<'a> {
                         .iter()
                         .position(|f| f.name.eq_ignore_ascii_case(&source))
                 });
-                // `Item.Field` on the item's own table (reports/layouts-saveas/BcXmlBlobObjects.al: `Row.Data`). The split
+                // `Item.Field` on the item's own table (corpus:table:"BC Blob Row", corpus:report:"BC Xml Blob Columns", corpus:report:"BC Xml Blob CalcFields", corpus:report:"BC Xml Company Picture": `Row.Data`). The split
                 // skips a dot inside a quoted name; a qualifier that holds one names its own item's field only when `build`
                 // admits the report's dotted columns (`dotted_columns_on`), else it names no field. Another item's dotted
                 // name takes main's rule, as an undotted one does (`caption_sources`).
@@ -1187,10 +1322,7 @@ impl<'a> Owner<'a> {
                     (Some(pos), _) if table.is_some_and(|t| self.members[t].fields[pos].name == source.parts[0]) => {
                         Some((pos, column_source::Written::Bare))
                     }
-                    (None, Some((pos, true))) => {
-                        let dotted = source.dotted();
-                        Some((pos, column_source::Written::Qualified { dotted }))
-                    }
+                    (None, Some((pos, true))) => Some((pos, column_source::Written::Qualified)),
                     _ => None,
                 };
                 let measured_field = match (table, written) {
@@ -1210,9 +1342,25 @@ impl<'a> Owner<'a> {
                 ir::ReportColumn {
                     name,
                     routine,
+                    format_routine: ordinal.and_then(|o| self.format_routines.get(&o).copied()),
                     unsupported,
                     field,
                     item_field,
+                    // By the source as written: `(Field)`, a variable, a literal, a procedure (also one of the own item's
+                    // table written `Item.Proc`), `Global.Field` and another item's field are no field of the own item.
+                    // A field of a dotted item name stays one where `item_field` leaves it (`dotted_on`).
+                    writes_member_name: field.is_none()
+                        && !source.qualified().is_some_and(|(q, member)| {
+                            let args = sec.args();
+                            let item = crate::scan::unquote_double(args.first().map_or("", String::as_str));
+                            q.eq_ignore_ascii_case(&item)
+                                && table.is_some_and(|t| {
+                                    self.members[t]
+                                        .fields
+                                        .iter()
+                                        .any(|f| f.name.eq_ignore_ascii_case(member))
+                                })
+                        }),
                     include_caption,
                     stated_properties: c.properties().map(|p| p.name().to_ascii_lowercase()).collect(),
                     // A bare field or one written with the own data item's name (also one named like its table,
@@ -1227,6 +1375,7 @@ impl<'a> Owner<'a> {
                     source_syntax: ordinal
                         .and_then(|o| self.column_syntax.get(&o).copied())
                         .unwrap_or_default(),
+                    source_calls_procedure: ordinal.is_some_and(|o| self.column_calls.contains(&o)),
                     places_table: places.map(|p| p.0),
                     places_field: places.map(|p| p.1),
                     measured_field,
@@ -1258,6 +1407,46 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
             }
         }
         _ => ir::SourceSyntax::Other,
+    }
+}
+
+/// Whether the source expression of a column routine is a call of a procedure of the report (`own_procedure`) or of a global Record or
+/// Codeunit variable's object (`global_procedure`: variable name, procedure name), with an argument list or without
+/// (`Fail(Row.Id)`, `Fail()`, `Fail`, `Meth.Fail`): the error of such a source is wrapped by the platform.
+fn source_calls_procedure(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    global_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    let source = r
+        .body()
+        .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
+        .and_then(|e| e.children().next());
+    source.is_some_and(|s| {
+        let callee = if s.kind() == SyntaxKind::CallExpr {
+            s.first_child()
+        } else {
+            Some(s)
+        };
+        callee.is_some_and(|n| names_procedure(&n, own_procedure, global_procedure))
+    })
+}
+
+/// Whether `n` is the name of a procedure: a bare name, or `Receiver.Name`.
+fn names_procedure(
+    n: &al_syntax::SyntaxNode,
+    own_procedure: &dyn Fn(&str) -> bool,
+    member_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
+    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().trim_matches('"').to_string();
+    match n.kind() {
+        SyntaxKind::NameRef => own_procedure(&text(n)),
+        SyntaxKind::MemberExpr => match n.children().collect::<Vec<_>>().as_slice() {
+            [var, name] if is_name(var) && is_name(name) => member_procedure(&text(var), &text(name)),
+            _ => false,
+        },
+        _ => false,
     }
 }
 
@@ -1508,7 +1697,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         items.push(item);
     }
     caption_sources(cx.members, &layout.items, &mut items);
-    column_source::parent_fields(cx.members, &layout.items, &mut items);
+    column_source::parent_fields(cx.members, &layout.items, o.dotted_on, &mut items);
     reasons.extend(layout.reasons.iter().cloned());
     ir::Report {
         processing_only: layout.processing_only,
@@ -1521,22 +1710,18 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         on_post: object_trigger(&o, obj, "OnPostReport"),
         on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
         extensions: cx.extensions.clone(),
-        assumes: cx
-            .extension_assumes
-            .iter()
-            .copied()
-            .chain(
-                o.dotted_on
-                    .then_some(al_builtins::assumptions::Assumption::ReportColumnDottedItemQualifier),
-            )
-            .collect(),
+        assumes: cx.extension_assumes.clone(),
+        independent_extension_apps: cx.extensions_independent,
         dependency_items: false,
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
-        request_page_ext_triggers: cx.request_page_ext_triggers,
-        request_page_assumes: cx.request_page_assumes.clone(),
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_ext_silent: cx.request_page_ext_silent,
+        request_page_trace_tables: cx.request_page_trace_tables.clone(),
+        request_page_assumes: cx.request_page_ext.clone().unwrap_or_default(),
         bare_processing_only: bare_processing_report(obj),
+        empty_request_page_only: empty_request_page_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
         extension_order: cx.extension_reasons.first().cloned(),
@@ -1544,12 +1729,14 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         caption_attributes: layout.caption_attributes,
         format_region: layout.format_region.clone(),
         excel_multiple_data_sheets: layout.excel_multiple_data_sheets,
+        dataset_limit: layout.dataset_limit,
         declares_globals: layout.declares_globals,
         about_title: layout.about_title.clone(),
         about_text: layout.about_text.clone(),
         layout: layout.default_layout,
         labels: layout.labels.clone(),
         dataset_unsupported: layout.dataset_reasons.clone(),
+        unserved_label: layout.unserved_label.clone(),
         layout_file_missing: layout.layout_file_missing,
         rendering_layouts: layout
             .rendering
@@ -1566,6 +1753,8 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         default_layout_kind: layout.default_layout_kind.clone(),
         layout_properties: layout.layout_properties.clone(),
         extension_layouts: layout.extension_layouts.clone(),
+        preview_visible: layout.preview_visible,
+        preview_hidden: layout.preview_hidden,
     }
 }
 
@@ -1592,13 +1781,108 @@ pub(crate) fn direct_report_dependency(ws: &Workspace, consumer: usize, owner: u
     consumer != owner && ws.declares_dependency(consumer, &ws.apps[owner].id)
 }
 
+/// The data items of other report extensions a consumer extension may name (ADR-075): the pinned addlast shape of one owner
+/// (`addlast_dependency_items`), else every measured item of every owner (`sibling_dependency_items`).
+pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+    let addlast = addlast_dependency_items(ws, extension, base);
+    if addlast.is_empty() {
+        sibling_dependency_items(ws, extension, base)
+    } else {
+        addlast
+    }
+}
+
+/// The items extensions of directly depended-on apps add with addbefore or addafter of a nested base item, each judged alone,
+/// whatever the number of extensions. Measured by corpus pull request 2717, RMIModifyAddedDataItems.Codeunit.al: reports 302 and 35
+/// (assumption `report-dependency-sibling-items`). An item with a name another item or a variable of the consumer has, a temporary
+/// item, and an item nested in an added item are not measured: the consumer's reference to one refuses.
+fn sibling_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+    let obj = ws.object_ast(extension);
+    let own = ext_layout(&obj).items;
+    let base_items = layout(&ws.object_ast(base), None).items;
+    let owners: Vec<(usize, Vec<RawItem>)> = ws
+        .extensions_of(base)
+        .iter()
+        .copied()
+        .filter(|&e| e != extension && ws.usable(e))
+        .map(|e| (e, ext_layout(&ws.object_ast(e)).items))
+        .collect();
+    let taken: Vec<String> = obj
+        .var_decls()
+        .chain(obj.request_page_var_decls())
+        .flat_map(|v| v.names())
+        .map(|name| name.to_lowercase())
+        .chain(
+            base_items
+                .iter()
+                .chain(&own)
+                .chain(owners.iter().flat_map(|(_, items)| items))
+                .map(|item| item.name.to_lowercase()),
+        )
+        .collect();
+    let unique = |item: &RawItem| taken.iter().filter(|name| **name == item.name.to_lowercase()).count() == 1;
+    let mut found = Vec::new();
+    for (owner, items) in owners {
+        if direct_report_dependency(ws, extension, owner) {
+            let measured = |item: &RawItem| {
+                is_nested_base_sibling(item, &base_items) && !uses_temporary(&item.section) && unique(item)
+            };
+            found.extend(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, item)| measured(item))
+                    .map(|(index, item)| (owner, index, item)),
+            );
+        }
+    }
+    found
+}
+
+/// Whether an extension adds `item` with addbefore or addafter of a base item that is nested in another base item.
+fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
+    item.parent.is_none()
+        && matches!(item.place, Place::Before | Place::After)
+        && item.target.as_ref().is_some_and(|target| {
+            base_items
+                .iter()
+                .any(|base| base.name.eq_ignore_ascii_case(target) && base.parent.is_some())
+        })
+}
+
+/// Whether the order of two extensions of one report can be seen: both modify, extend or anchor at one data item, or both have
+/// a report trigger, a request page section (its triggers run and RunRequestPage lists its fields in an order) or a label.
+pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
+    let facts = |e: usize| {
+        let obj = ws.object_ast(e);
+        let layout = ext_layout(&obj);
+        let touched: Vec<String> = layout
+            .modifies
+            .iter()
+            .chain(&layout.adds)
+            .map(|(name, _)| name.to_lowercase())
+            .chain(
+                layout
+                    .items
+                    .iter()
+                    .filter_map(|item| item.target.as_ref().map(|t| t.to_lowercase())),
+            )
+            .collect();
+        let request_page = obj.sections().any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+        let shared = [obj.triggers().next().is_some(), request_page, !layout.labels.is_empty()];
+        (touched, shared)
+    };
+    let ((items_a, shared_a), (items_b, shared_b)) = (facts(a), facts(b));
+    items_a.iter().any(|name| items_b.contains(name)) || shared_a.iter().zip(shared_b).any(|(&x, y)| x && y)
+}
+
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
 /// (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset): exactly two extensions change the run and the
 /// consumer's app depends directly on the owner's; the owner adds its items with addlast of a top-level base item
 /// (corpus:reportextension:"RPT Dependency Adds Rows"); no owner item is temporary or shares its name with another
 /// item or a variable the consumer sees; the consumer modifies an owner top item as `measured_dependency_modify` says.
-/// Any other shape gives none, and the consumer's references to the owner's items refuse.
-pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+/// Any other shape gives none here.
+pub(crate) fn addlast_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
     let mut changing = ws
         .extensions_of(base)
         .iter()
@@ -1679,6 +1963,21 @@ pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
         && triggers.next().is_none()
 }
 
+/// A consumer's `modify` of an item of `sibling_dependency_items`: no property, and one or more of the six triggers
+/// (corpus pull request 2717, reportextension 68753 "RMI Modify Zeta" has all six on ServiceOrderLine and AssemblyLine).
+fn measured_sibling_modify(sec: &ast::Section) -> bool {
+    sec.properties().next().is_none() && sec.triggers().next().is_some()
+}
+
+/// Whether a consumer's `modify` of another extension's item at `place` is measured.
+fn measured_foreign_modify(place: ir::AddedPlace, sec: &ast::Section) -> bool {
+    if place.is_beside_base_item() {
+        measured_sibling_modify(sec)
+    } else {
+        measured_dependency_modify(sec)
+    }
+}
+
 /// Everything `build_ext` needs to know about the reportextension being lowered.
 pub struct ExtContext<'a> {
     pub ws: &'a Workspace,
@@ -1744,6 +2043,38 @@ fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> b
         })
 }
 
+/// The IR of the `modify` section `sec` of data item `item`.
+fn modify_ir(cx: &ExtContext, item: ir::ItemAnchor, sec: &ast::Section) -> ir::ReportExtModify {
+    let trigger = |t: &str| {
+        sec.triggers().find(|x| x.name().eq_ignore_ascii_case(t)).and_then(|x| {
+            cx.routine_at
+                .get(&(cx.oi, usize::from(x.syntax().text_range().start())))
+        })
+    };
+    ir::ReportExtModify {
+        item,
+        request_filter_fields: sec
+            .properties()
+            .find(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
+            .map(|p| p.value_text().trim().to_string()),
+        before: trigger("OnBeforeAfterGetRecord"),
+        after: trigger("OnAfterAfterGetRecord"),
+        before_pre: trigger("OnBeforePreDataItem"),
+        after_pre: trigger("OnAfterPreDataItem"),
+        before_post: trigger("OnBeforePostDataItem"),
+        after_post: trigger("OnAfterPostDataItem"),
+    }
+}
+
+/// The table of the data item an extension's `add(Item)` names.
+fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<usize> {
+    match item {
+        ir::ItemAnchor::Base(i) => base_items[i].table,
+        ir::ItemAnchor::Foreign(item) => item.table,
+        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
+    }
+}
+
 /// The IR of the reportextension `cx.oi`, and why it cannot run if it cannot.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>) {
     let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
@@ -1799,28 +2130,11 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
     };
     let mut modifies = Vec::new();
     for (name, sec) in &cx.layout.modifies {
-        let trigger = |t: &str| {
-            sec.triggers().find(|x| x.name().eq_ignore_ascii_case(t)).and_then(|x| {
-                cx.routine_at
-                    .get(&(cx.oi, usize::from(x.syntax().text_range().start())))
-            })
-        };
-        match target_index(name)
-            .filter(|item| !matches!(item, ir::ItemAnchor::Foreign(_)) || measured_dependency_modify(sec))
-        {
-            Some(item) => modifies.push(ir::ReportExtModify {
-                item,
-                request_filter_fields: sec
-                    .properties()
-                    .find(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
-                    .map(|p| p.value_text().trim().to_string()),
-                before: trigger("OnBeforeAfterGetRecord"),
-                after: trigger("OnAfterAfterGetRecord"),
-                before_pre: trigger("OnBeforePreDataItem"),
-                after_pre: trigger("OnAfterPreDataItem"),
-                before_post: trigger("OnBeforePostDataItem"),
-                after_post: trigger("OnAfterPostDataItem"),
-            }),
+        match target_index(name).filter(|item| match item {
+            ir::ItemAnchor::Foreign(p) => measured_foreign_modify(foreign_item(*p).place, sec),
+            _ => true,
+        }) {
+            Some(item) => modifies.push(modify_ir(cx, item, sec)),
             None => reasons.push(format!("modify({name}): the report has no such data item")),
         }
     }
@@ -1971,14 +2285,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         match target_index(name) {
             Some(item) => adds.push(ir::ReportExtAdd {
                 item,
-                columns: o.columns(
-                    sec,
-                    match item {
-                        ir::ItemAnchor::Base(i) => cx.base_items[i].table,
-                        ir::ItemAnchor::Foreign(item) => item.table,
-                        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
-                    },
-                ),
+                columns: o.columns(sec, target_table(cx.base_items, item)),
             }),
             None => reasons.push(format!("add({name}): the report has no such data item")),
         }
@@ -1988,6 +2295,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             base: cx.base,
             on_pre: object_trigger(&o, obj, "OnPreReport"),
             on_post: object_trigger(&o, obj, "OnPostReport"),
+            on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
             aliases,
             modifies,
             added,
@@ -2045,6 +2353,22 @@ mod tests {
         );
         assert_eq!(l.default_rendering.as_deref(), Some("Two"));
         assert_eq!(resolve_layout_path("./src/../src/b.x"), "src/b.x");
+    }
+
+    #[test]
+    fn the_layout_properties_of_an_extension_are_listed_in_the_order_rdlc_word_excel() {
+        let parse = al_syntax::parse(
+            "reportextension 2 X extends R { ExcelLayout = 'a.xlsx'; RDLCLayout = 'a.rdlc'; }",
+            &Default::default(),
+        );
+        let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+        let ext = root.objects().next().unwrap();
+        let files = al_ir::report_layouts::layout_property_files(|n| object_property(&ext, n));
+        assert_eq!(
+            files,
+            vec![("rdlc", "'a.rdlc'".to_string()), ("excel", "'a.xlsx'".to_string())]
+        );
+        assert!(ext_layout(&ext).reasons.is_empty());
     }
 
     #[test]
@@ -2191,6 +2515,39 @@ mod tests {
         let obj = root.objects().next().unwrap();
         let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
         source_syntax(&r)
+    }
+
+    /// Whether a column source is a call of a procedure of the report (`GetV`) or of a global variable's object (`Helper.GetV`), with an
+    /// argument list or without; an operator around the call, parentheses, a field and another name are not (al-runner issue 6924).
+    #[test]
+    fn a_column_source_that_calls_a_procedure_is_told_from_a_field() {
+        for (source, want) in [
+            ("GetV(1, 2)", true),
+            ("GetV()", true),
+            ("GetV", true),
+            ("Helper.GetV(1)", true),
+            ("Helper.GetV()", true),
+            ("Helper.GetV", true),
+            ("Other()", false),
+            ("Helper.Other()", false),
+            ("Foo.GetV()", false),
+            ("Helper.D05", false),
+            ("D05", false),
+            ("Row.D05", false),
+            ("GetV() + 1", false),
+            ("(GetV())", false),
+            ("1.5", false),
+        ] {
+            let src = format!("codeunit 50100 C {{ procedure __column_0(): Variant begin exit({source}); end; }}");
+            let parse = al_syntax::parse(&src, &Default::default());
+            let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+            let obj = root.objects().next().unwrap();
+            let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
+            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
+                v == "Helper" && n == "GetV"
+            });
+            assert_eq!(got, want, "{source}");
+        }
     }
 
     /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"
