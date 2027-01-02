@@ -1,0 +1,21 @@
+# key	entry
+XRN Served::Element_Statement	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Element_BetweenLetters_Used	PINNED corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces
+XRN Served::Element_BetweenLetters	PINNED corpus:"Xml Invalid Chars Read"/ReadFrom_RawChar1_OtherPlaces
+XRN Served::Element_UFFFE	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::Attribute_Statement	PINNED corpus:"LT Xml ReadFrom Errors"/Text_Names
+XRN Served::LongName_Element2	ASSUMED xml-read-name-chars
+XRN Served::LongName_Element8	ASSUMED xml-read-name-chars
+XRN Served::LongName_Element20	ASSUMED xml-read-name-chars
+XRN Served::LongName_Element8_UFFFE	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter1_20	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter1_20_Used	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter8_4	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter8_4_Used	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter20_20	ASSUMED xml-read-name-chars
+XRN Served::LongName_LettersAfter20_20_Used	ASSUMED xml-read-name-chars
+XRN Served::LongName_Attribute1_2	ASSUMED xml-read-name-chars
+XRN Served::LongName_Attribute2_1	ASSUMED xml-read-name-chars
+XRN Served::LongName_Attribute8_2	ASSUMED xml-read-name-chars
+XRN Served::LongName_Attribute1_20	ASSUMED xml-read-name-chars
+XRN Served::LongName_Attribute8_20	ASSUMED xml-read-name-chars
