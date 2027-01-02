@@ -513,11 +513,30 @@ codeunit 79807 "NB Comma Report Region Tests"
         H.Same(',789', Under('time', 'de-de', '<Second dec.>'));
     end;
 
-    // Main's answer stays here, though BC writes ';' (corpus PR 2963, SecondDec_LengthLowerCaseSemicolon_Region).
     [Test]
     procedure German_SecondDecLengthLowerCase()
     begin
-        H.Same('        .789', Under('timelength', 'de-DE', '<second dec.><Comma,;>'));
+        H.Same('        ;789', Under('timelength', 'de-DE', '<second dec.><Comma,;>'));
+    end;
+
+    [Test]
+    procedure German_SecondDecCanonicalBehind()
+    begin
+        H.Same(';789:56', Under('time', 'de-DE', '<Second dec.><Comma,;>:<Seconds,2>'));
+    end;
+
+    [Test]
+    procedure German_SecondDecWidthElement()
+    begin
+        H.Same(';7890', Under('time', 'de-DE', '<Second dec,5><Comma,;>'));
+    end;
+
+    // Without a report region: the element at a Length shorter than the text, and a value the code writes no point for.
+    [Test]
+    procedure SecondDec_ShortLengthAndNoPoint()
+    begin
+        H.Same(';7', Format(123456.789T, 2, '<second dec.><Comma,;>'));
+        H.Same('0000', Format(120500T, 0, '<Second dec,4><Comma,;>'));
     end;
 }
 
