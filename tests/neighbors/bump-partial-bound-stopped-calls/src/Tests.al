@@ -222,3 +222,16 @@ codeunit 50218 "PBC Direct Later"
             Error('the row is there');
     end;
 }
+
+// A test that reads nothing passes on both sides, so the two runs are compared.
+codeunit 50249 "PBC Control"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReadsNothing()
+    begin
+    end;
+}

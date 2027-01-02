@@ -148,3 +148,16 @@ codeunit 50172 "UF Second Key Reader"
             Error('the key is there');
     end;
 }
+
+// A test that reads nothing passes on both sides, so the two runs are compared.
+codeunit 50199 "UF Control"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Function;
+
+    [Test]
+    procedure ReadsNothing()
+    begin
+    end;
+}
