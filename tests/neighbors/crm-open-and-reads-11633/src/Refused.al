@@ -14,15 +14,6 @@ codeunit 50927 "NCO Refused Tests"
         if Row.Find('<>') then;
     end;
 
-    [Test] procedure CalcFields_Blob()
-    var
-        Row: Record "NCO Row";
-    begin
-        Lib.Seed();
-        Row.FindFirst();
-        Row.CalcFields(Picture);
-    end;
-
     [Test] procedure CalcFields_FlowFieldOverCrm()
     var
         Row: Record "NCO Row";
@@ -39,14 +30,6 @@ codeunit 50927 "NCO Refused Tests"
         Lib.Seed();
         Side.FindFirst();
         Side.CalcFields("Crm Rows");
-    end;
-
-    [Test] procedure SetAutoCalcFields_Blob()
-    var
-        Row: Record "NCO Row";
-    begin
-        Lib.Seed();
-        Row.SetAutoCalcFields(Picture);
     end;
 
     [Test] procedure SetAutoCalcFields_NormalField_Used()
@@ -79,16 +62,6 @@ codeunit 50927 "NCO Refused Tests"
     begin
         Lib.Seed();
         Ref.Open(Database::"NCO Row", false, 'No Such Company');
-    end;
-
-    [Test] procedure GetBySystemId_Own()
-    var
-        Row: Record "NCO Row";
-        Other: Record "NCO Row";
-    begin
-        Lib.Seed();
-        Row.FindLast();
-        Lib.Same(Format(Other.GetBySystemId(Row.SystemId)) + Format(IsNullGuid(Row.SystemId)), 'YesYes');
     end;
 
     [Test] procedure Open_InsertTrue_OwnTrigger()
@@ -155,5 +128,101 @@ codeunit 50927 "NCO Refused Tests"
         Row.Insert(true);
         Row.SetRange(SystemId, Empty);
         Lib.Same(Format(Row.Count()), '1');
+    end;
+
+    [Test] procedure ChangeCompany_RefGetBySystemId()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Row.ChangeCompany(OtherCompany());
+        Ref.GetTable(Row);
+        if Ref.GetBySystemId(Lib.IdOf(9)) then;
+    end;
+
+    [Test] procedure ChangeCompany_RefCalcField()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Row.ChangeCompany(OtherCompany());
+        Ref.GetTable(Row);
+        Ref.Field(4).CalcField();
+    end;
+
+    [Test] procedure RefCalcField_FlowFilterField()
+    var
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Ref.Open(Database::"NCO Row");
+        Ref.FindFirst();
+        Ref.Field(5).CalcField();
+    end;
+
+    [Test] procedure RefCalcField_FlowFieldOverCrm()
+    var
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Ref.Open(Database::"NCO Row");
+        Ref.FindFirst();
+        Ref.Field(7).CalcField();
+    end;
+
+    [Test] procedure Rename_WithLink()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.AddLink('https://example.com');
+        Row.Rename(Lib.IdOf(8));
+    end;
+
+    [Test] procedure ChangeCompany_AddLink()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.ChangeCompany(OtherCompany());
+        Row.AddLink('https://example.com');
+    end;
+
+    [Test] procedure ChangeCompany_RefHasLinks()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.ChangeCompany(OtherCompany());
+        Ref.GetTable(Row);
+        if Ref.HasLinks() then;
+    end;
+
+    [Test] procedure ChangeCompany_CopyLinksFrom()
+    var
+        Row: Record "NCO Row";
+        Other: Record "NCO Row";
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Row.AddLink('https://example.com');
+        Row.ChangeCompany(OtherCompany());
+        Other.FindLast();
+        Other.CopyLinks(Row);
+    end;
+
+    local procedure OtherCompany(): Text[30]
+    var
+        Company: Record Company;
+    begin
+        Company.Name := 'NCO Other';
+        if Company.Insert() then;
+        exit(Company.Name);
     end;
 }

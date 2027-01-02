@@ -2038,7 +2038,7 @@ impl Session {
         let null_field_rows = self.engine.program.objects[t.object as usize].id == Some(2_000_000_041)
             && !self.has(al_version::Gate::FieldRowSystemIdFrom28);
         let crm = self.crm_rows_without_system_id(rec);
-        if crm {
+        if crm && self.crm_system_id_not_kept(rec, g) {
             assume(Assumption::CrmOpenAndRecordReads);
         }
         let found = if *g == [0; 16] && !null_field_rows && !crm {

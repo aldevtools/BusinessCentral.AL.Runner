@@ -160,4 +160,49 @@ codeunit 50925 "NCO Same Tests"
         Row.SetRange(SystemId, Lib.IdOf(9));
         Lib.Same(Format(Row.Count()), '1');
     end;
+
+    // InsertWithSystemId keeps the id in every table, so the answer of main stays a clean pass.
+    [Test] procedure GetBySystemId_Bound_Kept()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+    begin
+        InsertKept(Row);
+        Ref.GetTable(Row);
+        Lib.Same(Format(Ref.GetBySystemId(Lib.IdOf(9))), 'Yes');
+    end;
+
+    [Test] procedure Insert_KeptEmpty_Once_Clean()
+    var
+        Row: Record "NCO Row";
+    begin
+        Lib.Connect('A');
+        Row.K := Lib.IdOf(5);
+        Row.Insert(false, true);
+        Lib.Same(Format(Row.Count()), '1');
+    end;
+
+    [Test] procedure Links_Bound_None_Clean()
+    var
+        Row: Record "NCO Row";
+        Ref: RecordRef;
+    begin
+        Lib.Seed();
+        Row.FindFirst();
+        Ref.GetTable(Row);
+        Lib.Same(Format(Ref.HasLinks()), 'No');
+    end;
+
+    // A table with its links per company, beside the change.
+    [Test] procedure Links_Plain_DeleteLink_Clean()
+    var
+        Plain: Record "NCO Plain";
+    begin
+        Plain.DeleteAll();
+        Plain.K := 1;
+        Plain.Insert();
+        Plain.DeleteLinks();
+        Plain.DeleteLink(Plain.AddLink('https://example.com'));
+        Lib.Same(Format(Plain.HasLinks()), 'No');
+    end;
 }

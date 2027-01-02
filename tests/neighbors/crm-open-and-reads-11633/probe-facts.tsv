@@ -47,13 +47,14 @@ argument of LockTable	none	corpus-pr2912:"REC CrmOpen Tests"/Record_LockTable_Co
 argument of LockTable	true	NOT MEASURED no cell
 field of CalcFields	FlowField	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFields_Conn
 field of CalcFields	normal field	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsNormalField_Conn
-field of CalcFields	Blob	NOT MEASURED the header of the probe names it
+field of CalcFields	Blob	corpus-prNNNN:"REC CrmLinks Tests"/Record_CalcBlob
 field of CalcFields	FlowFilter	NOT MEASURED no cell
 field of SetAutoCalcFields as a statement	FlowField	corpus-pr2912:"REC CrmOpen Tests"/Record_SetAutoCalcFieldsTotal_Conn
 field of SetAutoCalcFields as a statement	normal field	corpus-pr2912:"REC CrmOpen Tests"/Record_SetAutoCalcFieldsNormalFieldStatement_Conn
-field of SetAutoCalcFields as a statement	Blob	NOT MEASURED the header of the probe names it
+field of SetAutoCalcFields as a statement	Blob	corpus-prNNNN:"REC CrmLinks Tests"/Record_AutoCalcBlob
 field of SetAutoCalcFields as a statement	FlowFilter	NOT MEASURED no cell
 field of SetAutoCalcFields, result used	FlowField	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_SetAutoCalcFieldsResult_Conn
+field of SetAutoCalcFields, result used	Blob	corpus-prNNNN:"REC CrmLinks Tests"/Record_AutoCalcBlobUsed
 field of SetAutoCalcFields, result used	normal field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_SetAutoCalcFieldsNormalField_Conn
 formula of the FlowField	count	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFields_Conn
 formula of the FlowField	sum	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFieldsTotal_Conn
@@ -77,5 +78,35 @@ sorting at RecordRef.GetBySystemId	descending	corpus-pr2912:"REC CrmOpen Tests"/
 sorting at RecordRef.GetBySystemId	another field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNullOtherOrder_Conn
 filter at RecordRef.GetBySystemId	none	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNull_Conn
 filter at RecordRef.GetBySystemId	on another field	corpus-pr2912:"REC CrmOpen Tests"/RefOpened_GetBySystemIdNullFiltered_Conn
+route to CalcFields	Record.CalcFields	corpus-pr2912:"REC CrmOpen Tests"/Record_CalcFields_Conn
+route to CalcFields	FieldRef.CalcField, RecordRef from Open	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CalcFlowField
+route to CalcFields	FieldRef.CalcField, RecordRef from GetTable	corpus-prNNNN:"REC CrmLinks Tests"/Bound_CalcFlowField
+route to CalcFields	FieldRef.CalcField of a Blob	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CalcBlob
+route to CalcSums	Record.CalcSums	corpus-prNNNN:"REC CrmLinks Tests"/Record_CalcSums
+route to CalcSums	FieldRef.CalcSum, RecordRef from Open	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CalcSum
+route to CalcSums	FieldRef.CalcSum, RecordRef from GetTable	corpus-prNNNN:"REC CrmLinks Tests"/Bound_CalcSum
+route to GetBySystemId	Record	corpus-prNNNN:"REC CrmLinks Tests"/Record_GetBySystemIdKept
+route to GetBySystemId	RecordRef from Open	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdKept
+route to GetBySystemId	RecordRef from GetTable	corpus-prNNNN:"REC CrmLinks Tests"/Bound_GetBySystemIdKept
+rows at GetBySystemId	just inserted	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdKept
+rows at GetBySystemId	after a caught error	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdAfterError
+rows at GetBySystemId	without a connection	corpus-prNNNN:"REC CrmLinks Tests"/Opened_GetBySystemIdNoConn
+record link method	AddLink	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
+record link method	DeleteLink	corpus-prNNNN:"REC CrmLinks Tests"/Opened_DeleteLink
+record link method	DeleteLinks	corpus-prNNNN:"REC CrmLinks Tests"/Opened_DeleteLinks
+record link method	HasLinks	corpus-prNNNN:"REC CrmLinks Tests"/Opened_HasLinksOtherRow
+record link method	CopyLinks from an ordinary table	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CopyLinksFromPlain
+record link method	CopyLinks to an ordinary table	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CopyLinksToPlain
+record link method	CopyLinks in the table	corpus-prNNNN:"REC CrmLinks Tests"/Opened_CopyLinksSameTable
+route to the record links	Record	corpus-prNNNN:"REC CrmLinks Tests"/Record_AddLink
+route to the record links	RecordRef from Open	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
+route to the record links	RecordRef from GetTable	corpus-prNNNN:"REC CrmLinks Tests"/Bound_AddLink
+connection at a record link method	the default	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
+connection at a record link method	none	corpus-prNNNN:"REC CrmLinks Tests"/Opened_LinksNoConn
+change of the row with a link	none	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
+change of the row with a link	Delete	corpus-prNNNN:"REC CrmLinks Tests"/Opened_DeleteKeepsLink
+change of the row with a link	Rename	NOT MEASURED the header of the probe names it
+company of the record	its own	corpus-prNNNN:"REC CrmLinks Tests"/Opened_AddLink
+company of the record	another	NOT MEASURED refused, the runner has no rows there
 triggers and events of the table	none	corpus-pr2912:"REC CrmOpen Tests"/Record_Insert_BoundNoConn
 triggers and events of the table	some	NOT MEASURED the header of the probe names them

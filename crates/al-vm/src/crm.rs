@@ -342,7 +342,12 @@ impl Session {
             | RecordOp::LockTable
             | RecordOp::AreFieldsLoaded
             | RecordOp::SetAutoCalcFields
-            | RecordOp::CalcFields => self.buffer_connection_check(rec),
+            | RecordOp::CalcFields
+            | RecordOp::AddLink
+            | RecordOp::DeleteLink
+            | RecordOp::DeleteLinks
+            | RecordOp::HasLinks
+            | RecordOp::CopyLinks => self.buffer_connection_check(rec),
             RecordOp::IsEmpty
             | RecordOp::Count
             | RecordOp::CountApprox
@@ -352,6 +357,8 @@ impl Session {
             | RecordOp::FindSet
             | RecordOp::Next
             | RecordOp::Get
+            | RecordOp::GetBySystemId
+            | RecordOp::CalcSums
             | RecordOp::Insert
             | RecordOp::Delete
             | RecordOp::DeleteAll => {
@@ -495,6 +502,8 @@ impl Session {
         let rows = matches!(
             method,
             RecordOp::Get
+                | RecordOp::GetBySystemId
+                | RecordOp::CalcSums
                 | RecordOp::Find
                 | RecordOp::FindFirst
                 | RecordOp::FindLast
@@ -512,7 +521,8 @@ impl Session {
         if rows && self.crm_stores.trigger_runs {
             return refuse("the rows while a trigger of such a table runs are not pinned");
         }
-        if rows {
+        // GetBySystemId reads neither the filters nor the sorting.
+        if rows && method != RecordOp::GetBySystemId {
             self.note_crm_system_id_scan(t, rec);
         }
         match method {
@@ -539,8 +549,15 @@ impl Session {
             | RecordOp::CountApprox
             | RecordOp::AreFieldsLoaded
             | RecordOp::SetAutoCalcFields
-            | RecordOp::CalcFields => {
-                return self.crm_record_read_check(t, method, args);
+            | RecordOp::CalcFields
+            | RecordOp::CalcSums
+            | RecordOp::GetBySystemId
+            | RecordOp::AddLink
+            | RecordOp::DeleteLink
+            | RecordOp::DeleteLinks
+            | RecordOp::HasLinks
+            | RecordOp::CopyLinks => {
+                return self.crm_record_read_check(t, rec, method, args);
             }
             // A stored or a temporary source (the Copy_*_Conn_* cells of corpus PR 2581).
             RecordOp::Copy => {

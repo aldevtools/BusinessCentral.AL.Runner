@@ -12,6 +12,7 @@
 use crate::Session;
 use crate::platform::{column, set};
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
@@ -29,6 +30,13 @@ struct Links {
     new_rid: Value,
 }
 
+/// Whether the links of `rec`, of table `t`, belong to a company. Those of a row of a TableType = CRM table are stored without one, as
+/// those of a table that is not per company (AddLinkRow and DeleteLink of CrmRecordLinks.al; assumption `crm-open-and-record-reads`).
+fn links_per_company(t: &TableDef, rec: &Rec) -> bool {
+    let r = rec.borrow();
+    t.per_company && (!r.crm || r.temporary)
+}
+
 impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
     /// per-company table, every row of another table (corpus:"Test Record Link Columns"
@@ -42,7 +50,7 @@ impl Session {
         // Marked before the link move and what follows it. The before-rename triggers, `OnRename` and the store rename
         // run earlier and fail unmarked, with main's error.
         if other.is_some() && self.compiled_table(RECORD_LINK).is_some() {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameOtherCompanyMovesLinks);
+            assume(Assumption::RenameOtherCompanyMovesLinks);
         }
         self.with_system_rights(|s| {
             let Some(links) = s.links_of(t, &old, rec)? else {
@@ -51,9 +59,8 @@ impl Session {
             if other.is_some() && rec.borrow().temporary && !s.no_link(&links)? {
                 return unsupported("Rename of a temporary record in another company with record links (not pinned)");
             }
-            let company = t
-                .per_company
-                .then(|| other.map_or_else(|| s.cx.company.to_string(), |c| c.to_string()));
+            let company =
+                links_per_company(t, rec).then(|| other.map_or_else(|| s.cx.company.to_string(), |c| c.to_string()));
             if s.only_links_of(&links, company)? {
                 if rec.borrow().crm && !rec.borrow().temporary {
                     return unsupported(
@@ -95,7 +102,7 @@ impl Session {
                 return Ok(());
             };
             if s.only_links_of(&links, company)? {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RenameFollowedRowMovesLinks);
+                assume(Assumption::RenameFollowedRowMovesLinks);
                 s.point_links(links)?;
             }
             Ok(())
@@ -221,10 +228,22 @@ impl Session {
             }
             Ok(link)
         };
+        let has_link = |s: &mut Session, of: &Value| -> Result<bool, Signal> {
+            let link = linked(s, of, None)?;
+            Ok(!al_builtins::ops::truthy(&s.record_op(
+                RecordOp::IsEmpty,
+                &link,
+                &mut [],
+            )?)?)
+        };
         // HasLinks and DeleteLinks look at the current company's rows of a per-company table and at
         // every row of another table (corpus:"Test Record Link Columns", `HasLinks_*`, `DeleteLinks_*`).
         let own_company = self.cx.company.clone();
-        let scoped = t.per_company.then_some(&*own_company);
+        let per_company = links_per_company(t, rec);
+        let scoped = per_company.then_some(&*own_company);
+        if t.per_company && !per_company && (method == RecordOp::AddLink || has_link(self, &rid)?) {
+            assume(Assumption::CrmOpenAndRecordReads);
+        }
         match method {
             RecordOp::HasLinks => {
                 let link = linked(self, &rid, scoped)?;
@@ -271,7 +290,7 @@ impl Session {
                         l.fields,
                         &link_def,
                         12,
-                        Value::Text(if t.per_company {
+                        Value::Text(if per_company {
                             own_company.clone().into()
                         } else {
                             String::new().into()
@@ -296,9 +315,15 @@ impl Session {
                     },
                     other => return unsupported(format!("CopyLinks from {}", other.describe())),
                 };
+                self.crm_company_check(&from)?;
                 let from_t = self.table(&from)?;
-                let from_scope = from_t.per_company.then_some(&*own_company);
+                let from_per_company = links_per_company(&from_t, &from);
+                let from_scope = from_per_company.then_some(&*own_company);
                 let from_rid = self.record_op(RecordOp::RecordId, &from, &mut [])?;
+                if (t.per_company, from_t.per_company) != (per_company, from_per_company) && has_link(self, &from_rid)?
+                {
+                    assume(Assumption::CrmOpenAndRecordReads);
+                }
                 // Copying a record's links onto itself changes nothing
                 // (corpus:"Test Record Link Table" `CopyLinks_SourceOntoItself_DoesNotDuplicateTheRows`).
                 if al_builtins::ops::compare(&from_rid, &rid).is_ok_and(|o| o.is_eq()) {
@@ -335,7 +360,7 @@ impl Session {
                             l.fields,
                             &link_def,
                             12,
-                            Value::Text(if t.per_company {
+                            Value::Text(if per_company {
                                 own_company.clone().into()
                             } else {
                                 String::new().into()

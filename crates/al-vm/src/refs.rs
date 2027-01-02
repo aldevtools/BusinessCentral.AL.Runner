@@ -1441,9 +1441,11 @@ impl Session {
             // exist" naming the Guid (corpus:"PX Enum Probe"/RecordRef_GetBySystemId_FoundAndNotFound, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_ResultUnused, corpus:"PX Enum Probe"/RecordRef_GetBySystemId_WithFilters_AndClosedRef).
             "GetBySystemId" => {
                 // The same read as Record.GetBySystemId (corpus:"LT AE Dependency Reads" `Customer_getbysystemid_*`).
+                self.crm_ref_method_check(&t, &rec, RecordOp::GetBySystemId, args)?;
                 self.recordref_get_by_system_id(&rec, &t, args)
             }
             "AddLink" | "DeleteLink" | "DeleteLinks" | "HasLinks" | "CopyLinks" => {
+                self.crm_ref_method_check(&t, &rec, record_method(method), args)?;
                 self.record_links(record_method(method), &rec, &t, args)
             }
             "Duplicate" => self.rr_duplicate(&rec),
@@ -2078,6 +2080,7 @@ impl Session {
             // error for a field that is not a FlowField (corpus:"CalcFields Field Class Tests");
             // whether FieldRef.CalcField says the same is not pinned, so it is refused.
             "CalcField" => {
+                self.crm_ref_method_check(&t, &rec, RecordOp::CalcFields, &[Value::Integer(pos as i32)])?;
                 // FieldRef.CalcField of a Blob of a row read without CalcFields loads the blob, as Record.CalcFields
                 // does (corpus:"LT AS FieldRef CalcField"/Blob_ReadWithoutCalcFields_ThenCalcField).
                 let blob = self.engine.program.objects[t.object as usize]
@@ -2160,6 +2163,7 @@ impl Session {
                 {
                     return unsupported("FieldRef.CalcSum on a field of another type (not pinned)");
                 }
+                self.crm_ref_method_check(&t, &rec, RecordOp::CalcSums, &[])?;
                 self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
