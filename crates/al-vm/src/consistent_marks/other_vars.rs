@@ -159,18 +159,23 @@ fn measured_method(method: RecordOp, args: &[Value]) -> bool {
     }
 }
 
-/// Whether a record method is one the cells of corpus PR 2125 (errors/ConsistentGuardedRunWriteDb.al, codeunit "GWM Tests")
-/// run on a variable that never marks: the methods of `measured_method`, and the database write kinds that file adds,
-/// `ModifyAll(Field, Value)` and `DeleteAll()` without a trigger argument. `Rename` is not named: its key write reaches the
-/// buffer as a write-back (`BufferWrite::Other`), a use no cell of the Post arm is served for.
+/// Whether a record method is one the cells of corpus PR 2125 (errors/ConsistentGuardedRunWriteDb.al, codeunit "GWM Tests",
+/// `WM_Post_<kind>_<holder><table>_HeldErr`, the steps of "GWM Ops L") run on a variable that never marks, with the argument
+/// shape they run it: the kinds `None`, `mall`, `mallt`, `mallu`, `dall`, `dallt`, `dallu`, `imd` and `tmp`. `Rename` (`ren`,
+/// `tmp`) is not named: its key write reaches the buffer as a write-back (`BufferWrite::Other`), a use no cell of the Post
+/// arm is served for. A method only `measured_method` names is pinned on another run end, so the Post arm refuses it.
 fn probed_method(method: RecordOp, args: &[Value]) -> bool {
     use RecordOp as R;
-    measured_method(method, args)
-        || match method {
-            R::ModifyAll => args.len() == 2,
-            R::DeleteAll => args.is_empty(),
-            _ => false,
-        }
+    let trigger = matches!(args, [Value::Boolean(true)]);
+    match method {
+        R::Reset | R::Count | R::FindFirst | R::FindSet | R::Next | R::Init => args.is_empty(),
+        R::Get => args.len() == 1,
+        R::SetRange => args.len() == 2,
+        R::Insert | R::Modify | R::Delete => trigger,
+        R::DeleteAll => args.is_empty() || trigger,
+        R::ModifyAll => args.len() == 2 || matches!(args, [_, _, Value::Boolean(true)]),
+        _ => false,
+    }
 }
 
 /// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
@@ -219,15 +224,13 @@ impl Session {
         }
     }
 
-    /// An IsolatedStorage write (`Set`, `SetEncrypted`, `Delete`) runs inside a guarded run: a database write that no cell of
-    /// corpus PR 2125 runs. It only marks `unprobed` in the runs whose window is open, so the Post entry of
-    /// `guarded-run-consistent-write-db` refuses it; every other entry keeps main's answer.
-    pub(crate) fn note_storage_write(&mut self) {
-        let marked = !self.tx.open.inconsistent.is_empty();
+    /// A use no cell of corpus PR 2125 runs on a variable: an IsolatedStorage write (`Set`, `SetEncrypted`, `Delete`), a
+    /// NumberSequence write (`Insert`, `Next`, `Range`, `Restart`, `Delete`) or a RecordRef's record method. It marks every
+    /// running guarded run `unprobed`, also before its first mark, so the Post entry of `guarded-run-consistent-write-db`
+    /// refuses it; every other entry keeps main's answer.
+    pub(crate) fn note_unprobed_use(&mut self) {
         for body in &mut self.tx.guarded_bodies {
-            if marked || !body.lifted.is_empty() {
-                body.other_uses.unprobed = true;
-            }
+            body.other_uses.unprobed = true;
         }
     }
 
@@ -255,8 +258,15 @@ impl Session {
         let at = rec.map(|r| std::rc::Rc::as_ptr(r) as usize);
         let mut noted = false;
         for body in &mut self.tx.guarded_bodies {
+            let argument = at.is_some() && at == body.arg_address();
+            if !argument {
+                // `unprobed` reads the whole run, before its first mark too (the cells write there, step `p`); a variable of
+                // the argument's own table is in no cell.
+                let own_table = rec.is_some_and(|r| body.arg_table() == Some(r.borrow().table));
+                body.other_uses.unprobed |= !probed || own_table;
+            }
             if marked || !body.lifted.is_empty() {
-                if at.is_none() || at != body.arg_address() {
+                if !argument {
                     body.other_uses.note(rec, use_, init, probed);
                 } else if use_ == OtherUse::Unnamed {
                     body.other_uses.argument_unnamed = true;
@@ -353,5 +363,21 @@ mod tests {
         assert!(!probed_method(RecordOp::Rename, &[Value::Integer(1)]));
         assert!(!probed_method(RecordOp::CalcFields, &[Value::Integer(1)]));
         assert!(!probed_method(RecordOp::ModifyAll, &[Value::Integer(1)]));
+        assert!(probed_method(RecordOp::Insert, &[Value::Boolean(true)]));
+        assert!(!probed_method(RecordOp::Insert, &[]));
+        assert!(!probed_method(RecordOp::Modify, &[Value::Boolean(false)]));
+        // Measured on another run end (corpus PR 1709), by no cell of corpus PR 2125.
+        assert!(!probed_method(RecordOp::Validate, &[Value::Integer(1), t("x")]));
+        assert!(!probed_method(RecordOp::TransferFields, &[Value::Null]));
+        assert!(!probed_method(RecordOp::SetFilter, &[Value::Integer(1), t("x")]));
+    }
+
+    #[test]
+    fn a_use_the_cells_do_not_run_marks_the_run_unprobed() {
+        let mut uses = OtherUses::default();
+        uses.note(None, OtherUse::Measured, false, true);
+        assert!(!uses.unprobed());
+        uses.note(None, OtherUse::Measured, false, false);
+        assert!(uses.unprobed());
     }
 }

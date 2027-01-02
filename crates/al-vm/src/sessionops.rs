@@ -367,6 +367,9 @@ impl Session {
         self.note_sequence_call(method, &key);
         self.hub_log_call(method, &key);
         self.runner_log_call(Kind::Sequence, method, &key);
+        if !matches!(method, "Current" | "Exists") {
+            self.note_unprobed_use();
+        }
         let name = key.1.clone();
         // corpus:"Probe Number Sequence"/NumberSequence_MissingSequence_Texts: the name is
         // quoted and the code is `AL`.
@@ -630,7 +633,7 @@ impl Session {
         self.runner_log_call(Kind::Storage, logged, &slot);
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
-            self.note_storage_write();
+            self.note_unprobed_use();
         }
         let found = self.ret_used;
         match method {

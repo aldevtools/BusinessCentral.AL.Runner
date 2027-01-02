@@ -35,6 +35,8 @@ enum Step {
 pub(crate) struct GuardedBody {
     /// The record a static `Codeunit.Run(Id, Rec)` passed (its address); `None` for the instance form or without a record.
     rec: Option<usize>,
+    /// The table of `rec`.
+    rec_table: Option<u32>,
     step: Step,
     /// A guarded run nested in this one failed and dropped its Consistent(false) marks (`consistent_marks.rs`).
     pub(crate) marks_dropped_inside: bool,
@@ -63,6 +65,11 @@ impl GuardedBody {
     pub(crate) fn arg_address(&self) -> Option<usize> {
         self.rec
     }
+
+    /// The table of that record.
+    pub(crate) fn arg_table(&self) -> Option<u32> {
+        self.rec_table
+    }
 }
 
 impl Session {
@@ -75,11 +82,14 @@ impl Session {
                 b.runs_inside = true;
             }
             let rec = match rec {
-                Some(Value::Record(rc)) if static_form && !rc.borrow().temporary => Some(Rc::as_ptr(rc) as usize),
+                Some(Value::Record(rc)) if static_form && !rc.borrow().temporary => {
+                    Some((Rc::as_ptr(rc) as usize, rc.borrow().table))
+                }
                 _ => None,
             };
             self.tx.guarded_bodies.push(GuardedBody {
-                rec,
+                rec: rec.map(|r| r.0),
+                rec_table: rec.map(|r| r.1),
                 step: Step::Start,
                 marks_dropped_inside: false,
                 commit_behavior_at_start: self.tx.commit_behavior,
