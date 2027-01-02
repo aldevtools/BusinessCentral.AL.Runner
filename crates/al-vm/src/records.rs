@@ -113,6 +113,7 @@ mod guarded_run_body;
 pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
+mod get_miss_language;
 mod locking_reads;
 mod lone_range_filter;
 pub(crate) use locking_reads::{ForUpdateRead, LockingReadNote, StaleWrite};
@@ -617,18 +618,24 @@ impl Session {
     }
 
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
-    /// pinned refuses.
+    /// pinned refuses. For an English sentence ([`Session::note_english_record_error`]).
     pub(crate) fn identification(&self, t: &TableDef, fields: &[Value]) -> Result<String, Signal> {
         self.identification_of(t, fields, &t.keys[0])
     }
 
     /// [`Self::identification`] over the fields `named`.
     pub(crate) fn identification_of(&self, t: &TableDef, fields: &[Value], named: &[usize]) -> Result<String, Signal> {
-        // The sentence around it is English here and in the session language in BC
-        // (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772).
-        if self.global_language() != 1033 {
-            self.known_wrong_read("a record error was built in English under another language")?;
-        }
+        self.note_english_record_error()?;
+        self.identification_text(t, fields, named)
+    }
+
+    /// [`Self::identification_of`] for a sentence whose language the caller answers for.
+    pub(crate) fn identification_text(
+        &self,
+        t: &TableDef,
+        fields: &[Value],
+        named: &[usize],
+    ) -> Result<String, Signal> {
         let mut parts = Vec::new();
         for &i in named {
             let v = al_builtins::format::try_format(&fields[i], 0, 0, self).map_err(Signal::unsupported)?;
@@ -780,6 +787,15 @@ impl Session {
     /// Message texts: docs/probes-needed.md (the corpus pins 'already exists'
     /// and 'does not exist' fragments only).
     fn fail(&mut self, t: &TableDef, fields: &[Value], exists: bool) -> Result<Value, Signal> {
+        let failed = self.fail_in_english(t, fields, exists);
+        if matches!(failed, Err(Signal::Error(_))) {
+            self.note_english_record_error()?;
+        }
+        failed
+    }
+
+    /// [`Self::fail`] for a caller that answers for the language of the sentence (`records/get_miss_language.rs`).
+    fn fail_in_english(&mut self, t: &TableDef, fields: &[Value], exists: bool) -> Result<Value, Signal> {
         // Code reads rows (setup records, mostly) that installing a dependency app and
         // initialising a company create. Where the install baseline could not create them
         // (ADR-013 decision 5), a missing row there is not BC's answer, whoever asks (a dependency
@@ -799,7 +815,7 @@ impl Session {
         if self.ret_used {
             return Ok(Value::Boolean(false));
         }
-        let identification = self.identification(t, fields)?;
+        let identification = self.identification_text(t, fields, &t.keys[0])?;
         let (message, code) = if exists {
             (
                 format!(

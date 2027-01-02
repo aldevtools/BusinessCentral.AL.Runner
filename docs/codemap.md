@@ -258,6 +258,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `var_option.rs`: Option passed to a `var` parameter. Entry: `var_binding`.
 - `var_option/carried.rs`: `var` Option passed on. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
+- `records/get_miss_language.rs`: Language of the `Get` without a row error. Entry: `Session::word_get_miss`.
+- `login_areas.rs`: The login's `ApplicationArea()` under Disabled isolation. Entry: `Session::start_test_areas`.
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page helpers; `pages/key_spelling.rs`.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.

@@ -31,6 +31,7 @@ mod decimal_column;
 mod get_key_value;
 mod json_vars;
 mod lock_table_wait;
+mod login_areas;
 mod module_dependencies;
 mod package_data;
 mod partial_gone;
@@ -1357,9 +1358,9 @@ pub struct Session {
     /// The host session behind `DotNet` values; ends with the session (ADR-014 section 6).
     pub(crate) dotnet: dotnet::DotNetState,
     /// The session's application areas as `ApplicationArea()` reads them: `#Basic,#Suite`, or the
-    /// empty text, which enables every area. The test runner empties it before each test method
-    /// (corpus session-system/TestSessionApplicationAreaTestBoundary.al:67552).
+    /// empty text, which enables every area. What a test starts with: [`Session::start_test_areas`].
     pub application_areas: String,
+    pub(crate) login_areas: Option<login_areas::LoginAreas>,
     /// The clock and the identity (ADR-006).
     pub(crate) host: al_host::Host,
     /// The companies the run declared, the session company first (ADR-046 decision 2, `--companies`); empty for the
@@ -1765,6 +1766,7 @@ impl Session {
             part_sync_keeps_same_link: None,
             dotnet: Default::default(),
             application_areas: String::new(),
+            login_areas: None,
             tx: TxState {
                 committed_row_version: restored_row_version,
                 ..TxState::fresh()
@@ -1808,7 +1810,6 @@ impl Session {
         self.runner_permission_sets = runner;
         self.shadow_roles = shadow_roles;
         self.shadow_begin();
-        self.application_areas.clear();
         self.global_language.update_requested = false;
         self.forget_started_elsewhere();
         self.isolated_set_in_test.clear();

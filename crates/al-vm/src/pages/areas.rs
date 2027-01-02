@@ -75,10 +75,15 @@ impl Session {
         ) {
             return false;
         }
-        match self.control_area(st, idx) {
+        let removed = match self.control_area(st, idx) {
             Some(v) => !states_enabled(&v, &areas),
             None => true,
+        };
+        // A control that stays is what a page shows without the login's list too.
+        if let (true, Some(marks)) = (removed, st.borrow().areas_served) {
+            crate::login_areas::mark_served(marks);
         }
+        removed
     }
 
     /// Refuses what the corpus does not pin: a group around the control that states an area of its own that is not enabled.

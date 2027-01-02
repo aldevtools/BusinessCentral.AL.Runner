@@ -694,6 +694,34 @@ fn a_test_with_a_known_wrong_read_starts_no_session_in_another_company() {
     }
 }
 
+// The error of a Get by one Code value is German where BC's is (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST), so
+// it closes no start. The same Get under a language without a cell does, and so does one in another company.
+#[test]
+fn a_get_error_in_the_language_of_the_session_is_no_wrong_read() {
+    al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
+    let elsewhere = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    for (first, language, passes) in [
+        ("", 1031, true),
+        ("", 1036, false),
+        ("K.ChangeCompany('My Company');", 1031, false),
+    ] {
+        let read = format!(
+            "{first} Id := GlobalLanguage(); GlobalLanguage({language}); asserterror K.Get('NONE'); GlobalLanguage(Id);"
+        );
+        for body in [format!("{read} {elsewhere}"), format!("{elsewhere} {read}")] {
+            let src = format!(
+                "{COMPANY_TABLE}
+                table 60123 Coded {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+                codeunit 60131 Worker {{ trigger OnRun() begin end; }}
+                codeunit 60132 T {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                    [Test] procedure Start() var K: Record Coded; Id: Integer; begin {body} end; }}"
+            );
+            let o = run_on_the_hub(src, false).results()[0].outcome.clone();
+            assert_eq!(o == Outcome::Pass, passes, "{body}: {o:?}");
+        }
+    }
+}
+
 // A later test method of the same session can use a value an earlier one kept, so the wrong read lasts as long as the session.
 #[test]
 fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_another_company() {
@@ -712,6 +740,30 @@ fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_anoth
             o[1]
         );
     }
+}
+
+/// The app `src` on BC's TestRunnerHub: each codeunit under its RequiredTestIsolation.
+fn run_on_the_hub(src: String, strict_order: bool) -> al_testrun::runtime::CorpusRuntime {
+    let app = AppSource {
+        id: "a".into(),
+        name: "a".into(),
+        dependencies: vec![],
+        files: vec![("main.al".into(), src)],
+    };
+    al_testrun::runtime::CorpusRuntime::run_suites_with(
+        vec![app],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[al_testrun::runtime::SuiteRun::everything()],
+        &al_testrun::runtime::RunOptions {
+            required_isolation: true,
+            strict_order,
+            ..Default::default()
+        },
+    )
 }
 
 // A later codeunit reads the rows an earlier Disabled one committed, which can hold the wrong value, so the fact goes
@@ -733,26 +785,7 @@ fn a_known_wrong_read_of_an_earlier_codeunit_lets_no_later_one_start_in_another_
                 [Test] procedure Starts() var K: Record Kept; Id: Integer;
                 begin K.Get(1); K.Get(2); Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); end; }}"
         );
-        let app = AppSource {
-            id: "a".into(),
-            name: "a".into(),
-            dependencies: vec![],
-            files: vec![("main.al".into(), src)],
-        };
-        let rt = al_testrun::runtime::CorpusRuntime::run_suites_with(
-            vec![app],
-            vec![al_sema::AppKind::Workspace],
-            &[],
-            &Default::default(),
-            None,
-            Default::default(),
-            &[al_testrun::runtime::SuiteRun::everything()],
-            &al_testrun::runtime::RunOptions {
-                required_isolation: true,
-                strict_order,
-                ..Default::default()
-            },
-        );
+        let rt = run_on_the_hub(src, strict_order);
         let outcome = |test: &str| rt.results().iter().find(|r| r.test == test).unwrap().outcome.clone();
         assert_eq!(
             (outcome("Reads"), outcome("Writes")),

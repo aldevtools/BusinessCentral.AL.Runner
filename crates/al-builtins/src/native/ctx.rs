@@ -541,6 +541,10 @@ pub trait Ctx: FormatCtx {
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         None
     }
+    /// `GetLastErrorText(true)` reads the error `_e`.
+    fn redacted_text_read(&self, _e: &AlError) -> Result<(), Signal> {
+        Ok(())
+    }
     /// The same three values as `SessionSettings.Init` reads them: from the session user's User Personalization row
     /// where that is measured, else the running session's.
     fn session_settings_locale(&self) -> Option<(i32, i32, String)> {

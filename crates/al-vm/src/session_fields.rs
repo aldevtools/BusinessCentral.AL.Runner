@@ -166,6 +166,7 @@ macro_rules! session_fields {
                 blob_sources: crate::blob_transfer::Sources,
                 marks: crate::tables::SessionMarks,
                 application_areas: String,
+                login_areas: Option<crate::login_areas::LoginAreas>,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
                 // Kept until the session's data is replaced (`crate::state::RestampedRows`).

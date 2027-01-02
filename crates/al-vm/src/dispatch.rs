@@ -835,7 +835,7 @@ impl Session {
     }
 
     /// Whether an instance of codeunit `object` is bound right now.
-    pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+    pub fn is_bound_object(&self, object: usize) -> bool {
         self.binding_read();
         self.events
             .bindings
