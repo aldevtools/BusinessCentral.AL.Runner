@@ -216,6 +216,19 @@ codeunit 78423 "NB GL"
     end;
 }
 
+codeunit 78427 "NB Single"
+{
+    SingleInstance = true;
+
+    var
+        V: Record "GWM V";
+
+    procedure DeleteAllV()
+    begin
+        V.DeleteAll();
+    end;
+}
+
 codeunit 78424 "NB Inner"
 {
     TableNo = "NB D";
@@ -225,6 +238,7 @@ codeunit 78424 "NB Inner"
         Mode: Codeunit "GWM Mode";
         GL: Codeunit "NB GL";
         OpsL: Codeunit "GWM Ops L";
+        Single: Codeunit "NB Single";
         ParamV: Record "GWM V";
         Step: Text;
         Parts: List of [Text];
@@ -283,6 +297,10 @@ codeunit 78424 "NB Inner"
                     DeleteAllRaises();
                 'mkbefore':
                     GL.ModifyAllV();
+                'nonkey':
+                    NonKeyFilter();
+                'single':
+                    Single.DeleteAllV();
                 else begin
                     // w-<kind>-<holder><table>-<pos>, holder L (a local of the codeunit "GWM Ops L") only; table x: isolated storage
                     Parts := Step.Split('-');
@@ -296,6 +314,14 @@ codeunit 78424 "NB Inner"
                     end;
                 end;
             end;
+    end;
+
+    local procedure NonKeyFilter()
+    var
+        V: Record "GWM V";
+    begin
+        V.SetRange(Amount, 10);
+        V.ModifyAll(Amount, 5);
     end;
 
     local procedure RecordAssign()
@@ -881,6 +907,19 @@ codeunit 78425 "NB Tests"
     procedure Before_MarkingVariable()
     begin
         Run('invoice', 'Post', false, 'commit,mkbefore,mf,mf,err');
+    end;
+
+    // A filter on another field than the key, and the global of a SingleInstance codeunit: no cell.
+    [Test]
+    procedure Before_SetRangeNonKey()
+    begin
+        Run('invoice', 'Post', false, 'commit,nonkey,mf,mf,err');
+    end;
+
+    [Test]
+    procedure Before_SingleInstanceGlobal()
+    begin
+        Run('invoice', 'Post', false, 'commit,single,mf,mf,err');
     end;
 
     // Number sequences (MED 1).

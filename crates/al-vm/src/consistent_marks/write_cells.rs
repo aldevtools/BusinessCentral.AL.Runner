@@ -41,13 +41,14 @@ impl WriteCells {
 }
 
 /// Whether the cells of the kinds `mall`, `mallt`, `mallu`, `dall`, `dallt` and `dallu` run `method` with these argument
-/// shapes, or `Get` with a key value (the kinds `ren` and `imd`, whose other steps the entry does not serve).
-fn cell_method(method: RecordOp, args: &[Value]) -> bool {
+/// shapes, or `Get` with a key value (the kinds `ren` and `imd`, whose other steps the entry does not serve). The cells
+/// filter on the primary key, `key` (the position of its one field).
+fn cell_method(method: RecordOp, args: &[Value], key: Option<usize>) -> bool {
     use RecordOp as R;
     match method {
         R::Reset | R::FindFirst => args.is_empty(),
         R::Get => args.len() == 1,
-        R::SetRange => args.len() == 2,
+        R::SetRange => matches!(args, [Value::Integer(f), _] if usize::try_from(*f).ok() == key && key.is_some()),
         R::DeleteAll => matches!(args, [] | [Value::Boolean(true)]),
         R::ModifyAll => matches!(args, [_, _] | [_, _, Value::Boolean(true)]),
         _ => false,
@@ -75,7 +76,14 @@ impl Session {
         if method == RecordOp::Count && args.is_empty() && !temporary {
             return;
         }
-        let in_cells = cell_method(method, args) && !temporary && self.cell_holder(table);
+        let key = match self.table(rec) {
+            Ok(t) => match t.keys.first().map(Vec::as_slice) {
+                Some(&[field]) => Some(field),
+                _ => None,
+            },
+            Err(_) => None,
+        };
+        let in_cells = cell_method(method, args, key) && !temporary && self.cell_holder(table);
         self.note_write_cell_use(rec, in_cells);
     }
 
@@ -106,7 +114,7 @@ impl Session {
 
     /// Whether the innermost frame is a codeunit procedure that reaches a variable of the table with object index `table` as
     /// the cells' holders do: its own local ("GWM Ops L") or a global of its codeunit ("GWM Deep"), not a parameter and not
-    /// an array element.
+    /// an array element. Not a `SingleInstance` codeunit, whose globals may hold filters set before the run.
     fn cell_holder(&self, table: u32) -> bool {
         let (Some(&object_at), Some(call)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
@@ -115,6 +123,7 @@ impl Session {
         let routine = &object.routines[call.routine];
         let slots = table_slots(object, routine, table);
         object.kind == al_ir::ObjKind::Codeunit
+            && !self.engine.object_facts[object_at].single_instance
             && !routine.is_trigger
             && !call.event
             && slots.params == 0
@@ -130,18 +139,23 @@ mod tests {
     #[test]
     fn only_the_method_shapes_of_the_write_cells_are_served() {
         let (field, yes, no) = (Value::Integer(2), Value::Boolean(true), Value::Boolean(false));
-        assert!(cell_method(RecordOp::ModifyAll, &[field.clone(), field.clone()]));
-        assert!(cell_method(
+        let served = |method, args: &[Value]| cell_method(method, args, Some(2));
+        assert!(served(RecordOp::ModifyAll, &[field.clone(), field.clone()]));
+        assert!(served(
             RecordOp::ModifyAll,
             &[field.clone(), field.clone(), yes.clone()]
         ));
-        assert!(!cell_method(
+        assert!(!served(
             RecordOp::ModifyAll,
             &[field.clone(), field.clone(), no.clone()]
         ));
-        assert!(cell_method(RecordOp::DeleteAll, &[]));
-        assert!(cell_method(RecordOp::DeleteAll, &[yes.clone()]));
-        assert!(!cell_method(RecordOp::DeleteAll, &[no]));
+        assert!(served(RecordOp::DeleteAll, &[]));
+        assert!(served(RecordOp::DeleteAll, &[yes.clone()]));
+        assert!(!served(RecordOp::DeleteAll, &[no.clone()]));
+        // SetRange: on the one primary key field only.
+        assert!(served(RecordOp::SetRange, &[field.clone(), no.clone()]));
+        assert!(!served(RecordOp::SetRange, &[Value::Integer(3), no.clone()]));
+        assert!(!cell_method(RecordOp::SetRange, &[field.clone(), no], None));
         // Kinds whose cells also assign fields or rename, and methods only corpus PR 1709 runs (another run end).
         for (method, args) in [
             (RecordOp::Rename, vec![field.clone()]),
@@ -151,7 +165,7 @@ mod tests {
             (RecordOp::Validate, vec![field.clone(), field.clone()]),
             (RecordOp::SetFilter, vec![field.clone(), field]),
         ] {
-            assert!(!cell_method(method, &args), "{method:?}");
+            assert!(!served(method, &args), "{method:?}");
         }
     }
 
