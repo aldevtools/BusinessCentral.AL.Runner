@@ -292,8 +292,8 @@ pub(crate) fn subscribers(
 /// but isolated storage, in whichever login. It does not only where all of its reach is known
 /// (`written::login_reach_with_every_event`: its calls, the objects it runs, the table triggers and every subscriber of the
 /// events it raises) and that writes no table, number sequence, binding, group 1 filter or other session state, and runs no
-/// procedure of a SingleInstance codeunit that has a global variable: what such a global holds can change behind a
-/// reference (a list, another codeunit) that no write of the global shows. The session language does not count where only
+/// procedure of a SingleInstance codeunit whose globals hold state ([`holds_state`]): what such a global holds can change
+/// behind a reference (a list, another codeunit) that no write of the global shows. The session language does not count where only
 /// Microsoft's code sets it (`Feature Telemetry` sets it and sets it back).
 fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool {
     use crate::runtime::written::{self, state};
@@ -308,9 +308,9 @@ fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool 
         let roots = walked_subscribers(lowered, engine);
         let reach =
             |skip: &[usize]| written::login_reach_with_every_event(&engine.events, lowered, &index, &roots, skip);
-        // No code assigns a label.
-        let keeps_state =
-            |o: usize| crate::login::single_instance(lowered, o) && !objs[o].globals.iter().all(|g| g.label);
+        let mut held = BTreeMap::new();
+        let mut keeps_state =
+            |o: usize| crate::login::single_instance(lowered, o) && holds_state(lowered, o, &mut held);
         let (all, visited) = reach(&[]);
         let more = all.unknown.is_some()
             || all.writes_any
@@ -325,6 +325,30 @@ fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool 
         )
     });
     made.0
+}
+
+/// Whether an instance of object `o` holds anything that code can change. It does not only where `o` is a compiled codeunit
+/// and each global is a label, which no code assigns, or a codeunit that holds nothing either. Codeunits that hold each
+/// other in a circle hold state. `known` keeps the answers.
+fn holds_state(lowered: &Lowered, o: usize, known: &mut BTreeMap<usize, bool>) -> bool {
+    if let Some(&holds) = known.get(&o) {
+        return holds;
+    }
+    // Met again below itself: a circle.
+    known.insert(o, true);
+    let object = &lowered.program.objects[o];
+    // A global the compile gave no slot is a reason of every routine of its object, so one routine without a reason shows
+    // that `globals` has them all.
+    let complete = lowered.unsupported[o].iter().any(|reasons| reasons.is_empty());
+    let holds = !complete
+        || !object.is_kind(al_ir::ObjKind::Codeunit)
+        || (object.globals.iter()).any(|global| match &global.ty {
+            _ if global.label => false,
+            al_builtins::value::RtType::Codeunit(c) => holds_state(lowered, *c as usize, known),
+            _ => true,
+        });
+    known.insert(o, holds);
+    holds
 }
 
 /// The `OnAfterLogin` subscribers whose code [`changes_more_than_storage`] walks: every partner app's, the apps under test too.

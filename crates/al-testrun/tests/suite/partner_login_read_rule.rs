@@ -321,6 +321,51 @@ fn a_login_whose_code_reaches_nothing_that_lasts() {
     assert_eq!(ran, steps.map(|s| format!("{s}: Pass")));
 }
 
+/// As [`served`], for login code that calls a SingleInstance codeunit whose one global H has the type `held` and whose
+/// procedure runs `body`.
+fn served_with_held(held: &str, body: &str) -> Vec<String> {
+    let more = format!(
+        "interface IDo {{ procedure Go(); }}
+        codeunit 60920 Empty implements IDo {{ procedure Go() begin end; }}
+        codeunit 60921 Words {{ var Lbl: Label 'a'; procedure Go(): Text begin exit(Lbl); end; }}
+        codeunit 60922 Outer {{ var W: Codeunit Words; E: Codeunit Empty; procedure Go() begin W.Go(); E.Go(); end; }}
+        codeunit 60923 Number {{ var N: Integer; procedure Go() begin N += 1; end; }}
+        codeunit 60924 Deep {{ var W: Codeunit Words; N: Codeunit Number; procedure Go() begin N.Go(); end; }}
+        codeunit 60926 Left {{ var R: Codeunit Right; procedure Go() begin end; }}
+        codeunit 60927 Right {{ var L: Codeunit Left; procedure Go() begin end; }}
+        codeunit 60928 Rows {{ var R: Record Row; procedure Go() begin end; }}
+        codeunit 60929 Memo {{ SingleInstance = true; var H: {held}; procedure Go() begin {body} end; }}"
+    );
+    served("", &more, "M: Codeunit Memo;", ["M.Go();"])
+}
+
+/// A codeunit that a SingleInstance codeunit holds keeps what its own globals hold, and nothing where those are labels and
+/// codeunits of that kind only.
+#[test]
+fn a_login_that_reaches_a_single_instance_codeunit_that_holds_a_codeunit() {
+    for held in ["Codeunit Empty", "Codeunit Words", "Codeunit Outer"] {
+        assert_eq!(served_with_held(held, "H.Go();"), ["M.Go();: Pass"], "{held}");
+    }
+    let state = [
+        ("Codeunit Number", "H.Go();"),
+        ("Codeunit Deep", "H.Go();"),
+        ("Codeunit Left", "H.Go();"),
+        ("Codeunit Rows", "H.Go();"),
+        ("Codeunit Memo", ""),
+        ("array[2] of Codeunit Empty", "H[1].Go();"),
+        ("List of [Codeunit Empty]", ""),
+        ("Interface IDo", ""),
+        ("Variant", ""),
+        ("Option a,b", ""),
+        ("Record Row", ""),
+        // Nothing calls it, so the compile does not say which globals it has.
+        ("Codeunit Deep", ""),
+    ];
+    for (held, body) in state {
+        assert_eq!(served_with_held(held, body), Vec::<String>::new(), "{held} {body}");
+    }
+}
+
 /// What the login code changes only for itself: a filter in another group, a list.
 #[test]
 fn a_login_whose_code_changes_only_storage_and_its_own_variables() {
