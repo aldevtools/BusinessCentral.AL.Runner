@@ -122,6 +122,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Blob field streams. Entry: `BlobBuf`.
+- `blob_copies.rs`: Which Blob buffer fields a copy keeps. Entry: `copy_blob`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: .NET Blob position. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
@@ -181,6 +182,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `clear_shared_codeunit/`: by what the variable holds. `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`, `shared_instance.rs` (`ClearAll()` in place)
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: A record's company, ChangeCompany. Entry: `find_company`.
+- `companies/company_rows.rs`: Delete, Rename of a Company row. Entry: `after_company_row_delete`.
+- `companies/corpus_other_company.rs`: Tables empty in "My Company". Entry: `empty_in_corpus_other_company`.
 - `dataset.rs`: `Report.SaveAs` dataset XML. Entry: `dataset_name`.
 - `dispatch.rs`: Event dispatch to subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
@@ -195,6 +198,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/filter_new_line/client_list.rs`: List moves after SaveRecord only. Entry: `list_move`.
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
+- `pages/open/first_row_hosts.rs`: Further hosts whose part is asked `=>` first. Entry: `first_row_route`.
 - `pages/request_source_table.rs`: Request page with a source table. Entry: `source_page_left_open_measured`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.
@@ -256,6 +260,8 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `var_option.rs`: Option passed to a `var` parameter. Entry: `var_binding`.
 - `var_option/carried.rs`: `var` Option passed on. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
+- `records/get_miss_language.rs`: Language of the `Get` without a row error. Entry: `Session::word_get_miss`.
+- `login_areas.rs`: The login's `ApplicationArea()` under Disabled isolation. Entry: `Session::start_test_areas`.
 - `state.rs`: Sub-states of `Session`: `TxState` (what ends…
 - `pages.rs`: Page helpers; `pages/key_spelling.rs`.
 - `permissions.rs`: Session's permission sets. Entry: `SetModel::compose`.
@@ -290,6 +296,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `fieldref_option_text.rs`: FieldRef.Validate member text of an Option/Enum field.
 - `recordid_key_values.rs`: Key text of `Evaluate(RecordId, ...)`. Entry: `split_key_text`.
 - `recordid_table_name.rs`: A RecordId text's table. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
+- `relation_literal.rs`: A relation's `const(X)` in Validate and Rename is one value. Entry: `where_literal`, `rename_arm_takes`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename of related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: Rename with a blank key field.
@@ -328,6 +335,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `login_touched.rs`: Allowlist of what a settled login may touch. Entry: `login_touched_other`.
 - `resource_reads.rs`: Read resource files, changes. Entry: `resource_reads`, `TextsRead`.
 - `test_object.rs`: Session's test codeunit; one noting accessor.
+- `started_elsewhere.rs`: `StartSession` into another company. Entry: `start_session`.
 - `started_open.rs`: Runs the company open of a `StartSession` session. Entry: `run_started_open`.
 - `sqlcount.rs`: Model behind `SqlStatementsExecuted` /… Entry: `SqlCounters::read`.
 - `tasks.rs`: `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`. Entry: `task_scheduler_op`.

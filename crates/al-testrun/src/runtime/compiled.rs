@@ -98,6 +98,8 @@ pub struct RunOptions {
     /// The emit version of the run's build, which the missing-object error names (`crate::emit_version`). Default: none
     /// known, and that error's text is not read.
     pub emit_version: al_vm::emit_version::EmitVersion,
+    /// The Microsoft apps of the run are known to be those of W1 (`Dependencies::w1_database`). Default `false`.
+    pub w1_database: bool,
     /// Use the compile cache of the dependency apps (ADR-022). `None`: the demand-driven compile
     /// of every run, which is the reference path.
     pub compile_cache: Option<crate::compile_cache::CompileCache>,
@@ -119,7 +121,8 @@ pub struct RunOptions {
     /// (corpus codeunits/run-onrun/QuCommitIsolation.al:10-16 and 36-39).
     pub required_isolation: bool,
     /// With `required_isolation`, the corpus CI script chooses the hub, not the property alone: a test codeunit goes there
-    /// only with TestPermissions = Disabled (`al-test-cli`; ADR-074; the file header of corpus:"LT RQ Codeunit A"). Off,
+    /// only with TestPermissions = Disabled and where the script's text rules leave it there (runtime/hub_leg.rs
+    /// `takes_hub`; `al-test-cli`; ADR-074; the file header of corpus:"LT RQ Codeunit A"). Off,
     /// every codeunit without handlers that sets `RequiredTestIsolation = Function` or `Disabled` goes there
     /// (`al-runner --isolation required`; which route it should copy is al-runner issue 12152).
     pub hub_by_ci_script: bool,

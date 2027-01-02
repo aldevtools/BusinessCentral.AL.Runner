@@ -1,0 +1,13 @@
+# key	entry
+NB Route Temp Events::EventTemp_got_l	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Temp Events::EventTemp_got_w	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventTemp_given_l	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventTemp_given_w	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventVar_given_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoVariantParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventVar_given_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoVariantParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_LookupOK_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_LookupOK_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_OK_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_OK_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::Run_page_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::Run_page_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app

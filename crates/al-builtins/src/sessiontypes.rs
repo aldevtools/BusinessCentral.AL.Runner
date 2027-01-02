@@ -131,7 +131,7 @@ fn profile_system_scope(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
 /// leaves it (the same test, "MEASURED"). The profile properties are not pinned: they go back to
 /// "nobody set", which a read refuses.
 fn init(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    let Some((language, locale, zone)) = c.session_locale() else {
+    let Some((language, locale, zone)) = c.session_settings_locale() else {
         return unsupported(
             "SessionSettings.Init reads the language, locale and time zone of the running session, which this context does not have (host value, ADR-013)",
         );

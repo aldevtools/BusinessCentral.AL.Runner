@@ -531,9 +531,10 @@ fn transferfields_with_a_flag_and_a_global_variant_copy() {
 }
 
 #[test]
-fn call_forms_that_are_not_measured_keep_mains_result() {
-    // GetTable copied; the two SetTable(Rec, false) calls share the RecordRef's buffer as before.
-    assert_eq!(run("SetTableTwoArguments"), "hv:zzpha");
+fn settable_without_sharing_copies() {
+    // Each SetTable(Rec, false) gives the record its own content (`blob-compare-record-states`;
+    // corpus-pr2574:"LT Y49 Blob Copy Neighbors"/SetTableTwoArguments).
+    assert_eq!(run("SetTableTwoArguments"), "hv:alpha");
 }
 
 #[test]
