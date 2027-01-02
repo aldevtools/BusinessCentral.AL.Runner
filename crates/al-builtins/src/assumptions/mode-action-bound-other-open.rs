@@ -5,7 +5,7 @@ ModeActionBoundOtherOpen => {
     probe: "Corpus PR 2890, tests/al-language/testpage/lifecycle/ReopenAfterListModeSwitch.al: View_ReadModes_Close_OpenView_Modes, ViewEdit_Close_OpenView_InvokeView, ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth. Not in it: Enabled on no stored row, and both calls with a typed value, off the new line of OpenNew, after a switch by the other action, and after an earlier page that closed on another row.",
     awaiting: Awaiting {
         issues: &[8501],
-        cases: &[r#"corpus-pr2890:"RLS Reopen After Switch"/View_ReadModes_Close_OpenView_Modes"#, r#"corpus-pr2890:"RLS Reopen After Switch"/ViewEdit_Close_OpenView_InvokeView"#, r#"corpus-pr2890:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth"#],
+        cases: &[r#"corpus-pr2890:"RLS Reopen After Switch"/View_ReadModes_Close_OpenView_Modes"#, r#"corpus-pr2890:"RLS Reopen After Switch"/ViewEdit_Close_OpenView_InvokeView"#, r#"corpus-pr2890:"RLS Reopen After Switch"/ViewEdit_Close_OpenEdit_SecondRow_InvokeBoth"#, r#"no-open-probe:ReopenAfterListModeSwitch"#],
         since: "2026-12-26",
     },
 }
