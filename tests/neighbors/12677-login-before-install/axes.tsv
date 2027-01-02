@@ -1,4 +1,0 @@
-# axis	kind	values
-# gate: al-vm/src/login_left_storage.rs, note_login_storage_read
-entry read	cells	not changed by the login|set by the test after the login
-call on a left entry	cells	Set|SetEncrypted

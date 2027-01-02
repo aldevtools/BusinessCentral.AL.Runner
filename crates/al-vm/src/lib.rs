@@ -2334,7 +2334,10 @@ impl Session {
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
         self.effect_log.run_begin(role, object, routine);
+        let handler = usize::from(self.is_bound_handler(object, routine));
+        self.ui_state.handler_depth += handler;
         let r = self.call_from_outside(object, routine, instance, args);
+        self.ui_state.handler_depth -= handler;
         self.effect_log.run_end(role, || effect_log::ended(&r));
         r
     }

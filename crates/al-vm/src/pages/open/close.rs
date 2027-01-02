@@ -221,6 +221,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
+        let handler_end = std::mem::take(&mut self.pages.closing_after_handler);
         self.require_open(st)?;
         if !handler_walk {
             self.refuse_no_source_close_outside_walk(st)?;
@@ -230,6 +231,7 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filled_parts_read_at_close(st, action, test_close, via_action, handler_end)?;
         self.filter_line_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         let after_refused_ok = st.borrow_mut().close.close_started();

@@ -1238,6 +1238,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         unsupported: _,
         field,
         item_field,
+        writes_member_name: _,
         include_caption: _,
         stated_properties: _,
         caption_table,
