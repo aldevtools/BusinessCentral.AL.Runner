@@ -3235,6 +3235,8 @@ impl Session {
 /// a page extension's OnAction, OnBeforeAction and OnAfterAction (MissingCaller_SourcePageExtension_OnBeforeAction), a subscriber of
 /// the action's events, with and without an OnAction (MissingCaller_SourcePageEvent_OnBeforeActionEvent_ActPlain,
 /// MissingCaller_SourcePageEvent_OnAfterActionEvent_ActNoTrigger), and a RunObject (MissingCaller_PageAction_RunObject).
+/// An action of a request page never gets here: BC does not find it and runs no trigger of it
+/// (corpus:"Test Report ReqPage Action"/RequestPageAction_EveryDeclaredAction_IsRefusedWithItsOwnId).
 ///
 /// A code that is already wrapped, or already unpinned, stays. Every other code has no pinned wrapped form: it becomes the
 /// unpinned mark, so a read of it refuses the test (docs/probes-needed.md, "TestPage action error codes").

@@ -246,6 +246,7 @@ MN Kept Callers::PageAction_RunObject	ASSUMED missing-object-caller,test-codeuni
 MN Kept Callers::PageField_OnValidate_FromHelper	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::PageInsert_OnInsert	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::RecallHandler_RecordRefGetOpen	ASSUMED evaluate-record-id-unknown-table-number,missing-object-caller,recordref-get-record-id-no-table-error,test-codeunit-onrun-rows
+MN Kept Callers::TryFunctionOfATable_Nested	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN Kept Callers::XmlPortImport_OnInsert	ASSUMED missing-object-caller,test-codeunit-onrun-rows
 MN N10::HandlerHelper_Codeunit	ASSUMED missing-object-caller
 MN N11::ConfirmHandlerLocal_Codeunit	ASSUMED missing-object-caller

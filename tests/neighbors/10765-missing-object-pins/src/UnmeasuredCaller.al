@@ -96,6 +96,16 @@ codeunit 50841 "MN Kept Callers"
     end;
 
     [Test]
+    procedure TryFunctionOfATable_Nested()
+    var
+        Caller: Codeunit "MN Attribute Caller";
+    begin
+        Caller.RunTry();
+        if StrPos(GetLastErrorText(), 'from the object MN Kept Callers.') = 0 then
+            Error('another text: %1', GetLastErrorText());
+    end;
+
+    [Test]
     [HandlerFunctions('SendNote,RecallGet')]
     procedure RecallHandler_RecordRefGetOpen()
     var
@@ -136,5 +146,30 @@ codeunit 50842 "MN Unmeasured Attribute"
     procedure RunMissing()
     begin
         Codeunit.Run(99999999);
+    end;
+}
+
+// A TryFunction of a table: no cell has an attribute on a procedure of another object than a codeunit.
+table 50844 "MN Attribute Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    [TryFunction]
+    procedure TryMissing()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+codeunit 50846 "MN Attribute Caller"
+{
+    procedure RunTry()
+    var
+        Row: Record "MN Attribute Row";
+    begin
+        if Row.TryMissing() then;
     end;
 }

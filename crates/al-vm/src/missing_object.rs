@@ -73,7 +73,7 @@ const MEASURED_HANDLERS: [&str; 7] = [
     "HyperlinkHandler",
 ];
 
-/// The other attributes of a codeunit's procedures the cells run a missing object under (MissingCaller_NestedTry_Codeunit,
+/// The other attributes of a codeunit's procedures (no cell has one on a procedure of another object) the cells run a missing object under (MissingCaller_NestedTry_Codeunit,
 /// MissingCaller_Nested_NonDebuggable_Codeunit and the ones next to them, corpus:"MOC Missing Caller Tests"/Subscriber_Codeunit,
 /// corpus-pr2875:"MOC Missing Caller Tests"/Deep_CodeunitObsolete, MissingScope_Nested_Codeunit).
 const MEASURED_ATTRIBUTES: [&str; 7] = [
@@ -269,6 +269,8 @@ impl Session {
                 // The cells raise a codeunit's own events.
                 (!subscriber || objects[self.frames[calling - 1]].kind == ObjKind::Codeunit).then_some(below)
             }
+            // The cells have attributes on a codeunit's procedures only.
+            _ if !routine.attributes.is_empty() => None,
             ObjKind::Table => Some(below),
             ObjKind::TableExtension if !routine.is_trigger || routine.name.eq_ignore_ascii_case("OnBeforeInsert") => {
                 Some(below)
