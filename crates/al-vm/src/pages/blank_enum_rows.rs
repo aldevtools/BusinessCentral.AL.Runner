@@ -39,6 +39,7 @@ const PART_PAGES: PinnedPart = PinnedPart {
     unlinked: false,
     card_part: false,
     view_filter: false,
+    source_view_filter: false,
     sibling_parts: false,
     user_filter: false,
     host_temporary: false,

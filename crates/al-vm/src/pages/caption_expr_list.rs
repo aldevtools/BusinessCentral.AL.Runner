@@ -67,7 +67,7 @@ impl Session {
         else {
             return unsupported("the caption of a page with DataCaptionExpression (the expression was not compiled)");
         };
-        match self.owner_routine(st, None, r)? {
+        match self.run_walked_code(|s| s.owner_routine(st, None, r))? {
             Value::Text(t) | Value::Code(t) => Ok(t.to_string()),
             _ => unsupported("the caption of a page with DataCaptionExpression (the expression is no text)"),
         }

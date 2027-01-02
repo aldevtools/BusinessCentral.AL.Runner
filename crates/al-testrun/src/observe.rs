@@ -634,6 +634,10 @@ impl Walk<'_> {
                 if self.login && id.name().starts_with("System.WorkDate#") {
                     return Err("reads WorkDate, which the login code takes from the G/L entries".into());
                 }
+                // Base Application's login code sets them from the setup rows (`login_areas.rs`).
+                if self.login && args.is_empty() && id.name().starts_with("Session.ApplicationArea#") {
+                    return Err("reads ApplicationArea, which the login code takes from the setup rows".into());
+                }
                 if id.name().starts_with("System.Evaluate") {
                     self.evaluates = true;
                 }

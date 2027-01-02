@@ -1,0 +1,18 @@
+# axis	value	cell
+declaration	Label	corpus-pr3238:"Label In Variant Paren Tests"/ReturnValue_KeepsTextConstant
+declaration	TextConstEnuDan	corpus-pr3238:"Label In Variant Paren Tests"/EventParameter_TextConstAndLiteral
+declaration	TextConstEnu	corpus:"LT VaT TextConst"/TextConst_In_Variant
+parentheses	yes	corpus-pr3238:"Label In Variant Paren Tests"/Parentheses_Assignment_KeepsTextConstant
+parentheses	no	corpus-pr3238:"Label In Variant Paren Tests"/ArrayElementAndVariantCopy_KeepTextConstant
+site	AssignToLocalVariant	corpus-pr3238:"Label In Variant Paren Tests"/Parentheses_Assignment_KeepsTextConstant
+site	AssignToNamedReturn	corpus-pr3238:"Label In Variant Paren Tests"/ReturnValue_KeepsTextConstant
+site	AssignToLocalVariantElement	corpus-pr3238:"Label In Variant Paren Tests"/ArrayElementAndVariantCopy_KeepTextConstant
+site	ArgumentOfSameObjectProcedure	corpus-pr3238:"Label In Variant Paren Tests"/Parentheses_Argument_KeepsTextConstant
+site	ArgumentOfIntegrationEvent	corpus-pr3238:"Label In Variant Paren Tests"/EventParameter_KeepsTextConstant
+site	ExitOfProcedure	corpus-pr3238:"Label In Variant Paren Tests"/ReturnValue_KeepsTextConstant
+read language	changed after the assignment	corpus-pr3238:"TextConst Variant Lang Tests"/Variant_FollowsTheLanguageOfTheRead
+read language	argument of a builtin	corpus-pr3238:"TextConst Variant Lang Tests"/Argument_FollowsTheLanguageOfTheRead
+routine attribute	none	corpus-pr3302:"Label In Variant Paren Tests"/NoAttributeProcedure_Assignment_KeepsTextConstant
+routine attribute	Test	corpus-pr3238:"Label In Variant Paren Tests"/Parentheses_Assignment_KeepsTextConstant
+codeunit	Subtype = Test	corpus-pr3302:"Label In Variant Paren Tests"/NoAttributeProcedure_OtherPlaces_KeepTextConstant
+codeunit	no Subtype	corpus-pr3302:"Label In Variant Paren Tests"/OtherCodeunit_NoAttributeProcedure_KeepsTextConstant

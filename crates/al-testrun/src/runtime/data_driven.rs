@@ -384,13 +384,10 @@ pub(crate) fn run_plain(
     routine: usize,
     test_instance: Rc<RefCell<Instance>>,
 ) -> Result<(Value, Vec<Value>), Signal> {
-    session.call_as(
-        al_vm::EffectRole::RunnerStep,
-        object,
-        routine,
-        test_instance,
-        Vec::new(),
-    )
+    session.calling_test_method(|s| {
+        let role = al_vm::EffectRole::RunnerStep;
+        s.call_as(role, object, routine, test_instance, Vec::new())
+    })
 }
 
 /// One case: `GetTestCase` (BiDataDriven.al:13-18: called right before the case runs, with the 1-based index and the
@@ -429,5 +426,5 @@ pub(crate) fn run_case(
             al_builtins::describe::Describe::describe(&got)
         )));
     }
-    session.call(object, routine, test_instance, vec![got])
+    session.calling_test_method(|s| s.call(object, routine, test_instance, vec![got]))
 }

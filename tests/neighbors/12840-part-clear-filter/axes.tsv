@@ -1,0 +1,17 @@
+# gate: al-vm/src/pages/part_filter_find.rs, card_part_filter_lands_at_start, card_find_part, card_find_page
+page	cells	part of Card|part of Document|Card part page itself
+host source table	cells	none
+open mode	cells	OpenEdit
+part link	cells	none
+parts on the host	cells	1
+part control properties	cells	ApplicationArea
+find triggers	cells	find+next|find|next
+row triggers	cells	none|AGR+AGCR
+part SourceTableView	cells	where|none
+table storage	cells	temporary|stored
+key order	cells	primary ascending
+row before the first filter	cells	first|middle|last
+calls before the clear	cells	filter+First
+new view	cells	holds a row
+find part: calls before the clear	cells	filter|filter+First+SetValue
+find part: filter set again	cells	keeps the row|drops the row|same text|keeps the row as first

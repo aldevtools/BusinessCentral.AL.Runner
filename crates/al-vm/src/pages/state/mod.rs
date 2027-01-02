@@ -629,6 +629,18 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// The client has read this page's rows since it opened (`populate_window_in_view`).
+    pub window_was_read: bool,
+    /// The open read served this part as filled before its first read (`part_filled_before_read.rs`).
+    pub filled_part_read: bool,
+    /// A part served as filled was read again: its close is not measured.
+    pub filled_part_reread: bool,
+    /// The client's cursor row of such a part: its key at the open read and after each test call on the part.
+    pub filled_cursor_key: Vec<Value>,
+    /// Rec stood on a row when this part's OnOpenPage ended (`part_filled_before_read.rs`).
+    pub positioned_at_part_open: bool,
+    /// Whether Rec stood on a row when this part's first OnFindRecord was asked (`part_filled_before_read.rs`).
+    pub stood_before_first_find: Option<bool>,
     /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
     pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
@@ -637,6 +649,9 @@ pub struct PageState {
     /// The window the page holds starts at the first row of the view: such a landing read, or the open read of the same part
     /// whose OnNextRecord(-1) answered 0 (`part_filter_find.rs`); cleared by the next window read.
     pub find_window_at_view_start: bool,
+    /// The last filter change of the part read it from the start of its view under `card_part_filter_lands_at_start`: a
+    /// `First()` as the next call runs nothing (`end_move_no_read.rs`). Every other call reads as without that landing.
+    pub card_filter_landing: bool,
     /// The page opens on the row its OnOpenPage left Rec on, not the first of the view: a list's open read also reads the
     /// rows above it (see `read_rows_above_the_moved_rec`).
     pub open_reads_above: bool,
@@ -790,6 +805,14 @@ pub struct PageState {
     /// The view held rows when the test's last field or action call on the page showing its blank record ended (`blank_record.rs`
     /// `page_code_ran`). Private: read it with `blank_view_filled()`; every `set_no_row` clears it.
     blank_view_filled: bool,
+    /// The blank record came from a measured landing of a list-like page opened for edit, where GoToKey of the test answers No
+    /// (`blank_record_filters.rs` `test_go_to_key`); false for a blank record of another origin (the row is gone). Private: read
+    /// it with `blank_go_to_key_no()`; every `set_no_row` clears it.
+    blank_go_to_key_no: bool,
+    /// The values `land_filtered_record` gave a Rec that was blank before. `page_get_record` hands them back after the result
+    /// OK and reads a Rec that still holds them as main read the blank one after another close.
+    /// `set_no_row(Off)` clears it (every open, and a move to a row).
+    pub(in crate::pages) blank_filled_rec: Option<super::blank_record_filters::LandedValues>,
     /// The Rec values a measured open over an empty view left on a page that shows no row (`empty_view_open.rs`); set anew by
     /// every open. `cancelled_lookup_key_fields` reads a Rec that still holds them as main read the blank Rec.
     pub empty_open_fields: Option<Vec<Value>>,
@@ -1237,6 +1260,8 @@ pub struct PageState {
     /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
     /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
     pub link_validate_failed: bool,
+    /// A `field()` entry of the part's link passed no filter, the host having none on its FlowFilter (`Session::link_filters`).
+    pub link_flow_unfiltered: bool,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,
@@ -1492,6 +1517,10 @@ pub struct PageState {
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
+    /// Which record the last SetRecord before the first run handed Rec, and what `CurrPage.Update` saved there.
+    pub(in crate::pages) unopened: super::open::unopened_row::Unopened,
+    /// What the Rec of a Page variable that never ran held beside the records it took on the assumption (`own_values`).
+    pub(in crate::pages) unopened_own: Option<Vec<Value>>,
     /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
     pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
@@ -1522,6 +1551,8 @@ pub struct PageState {
     /// The session's application areas when the page opened: controls whose area they do not
     /// enable are not on the page.
     pub areas: String,
+    /// The marks of `areas` when the session had not set them itself ([`crate::Session::served_areas`]).
+    pub areas_served: Option<al_builtins::assumptions::HitBits>,
     /// The permission sets the session held when the page opened (AccessByPermission is decided against them, ADR-062 stage 3).
     pub permission_roles: Vec<String>,
     /// The positions of the FlowFields whose page controls the session's permission sets leave off the page (ADR-062 stage 2).
@@ -1646,6 +1677,9 @@ pub struct PageState {
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
     /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
     pub open_writes: Option<(i64, u64)>,
+    /// An OK or Cancel of a request page could not rename the row to the typed key, and OnQueryClosePage may have refused
+    /// that close (`request_source_table.rs`).
+    pub taken_key: Option<crate::pages::request_source_table::TakenKey>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.
@@ -1697,10 +1731,23 @@ impl PageState {
         self.blank_view_filled = filled;
     }
 
+    /// GoToKey of the test answers No on the blank record the page shows, also for a row stored since; not once the view held
+    /// rows when a field or action call of the test ended.
+    pub(in crate::pages) fn blank_go_to_key_no(&self) -> bool {
+        self.blank_go_to_key_no && self.no_row() == NoRow::Blank && !self.blank_view_filled
+    }
+
+    pub(in crate::pages) fn set_blank_go_to_key_no(&mut self, no: bool) {
+        self.blank_go_to_key_no = no;
+    }
+
     /// Sets the state; a blank or held record is the page showing no row, with no draft.
     pub(in crate::pages) fn set_no_row(&mut self, v: NoRow) {
         self.blank_view_filled = false;
-        if v != NoRow::Off {
+        self.blank_go_to_key_no = false;
+        if v == NoRow::Off {
+            self.blank_filled_rec = None;
+        } else {
             self.cursor = Cursor::None;
             self.draft = false;
         }

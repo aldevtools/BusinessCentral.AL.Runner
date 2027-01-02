@@ -217,6 +217,7 @@ pub fn cut(out: &BlobRef, stream: &Value, end: End) {
         return;
     }
     buf.bytes.truncate(end);
+    buf.content_written();
     buf.live_view.shortened();
     if buf.render_pending.is_some() {
         // The rest of the row's content the record never loaded is gone: what the Blob holds is all known.

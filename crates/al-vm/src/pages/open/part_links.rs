@@ -313,15 +313,32 @@ impl Session {
         self.stamp_from_filters_in(st, validate, StampOrder::FieldNo)
     }
 
+    /// What a Validate of field `pos` runs: an OnValidate of the table itself, a table relation of it, and (third) a validate
+    /// trigger of a table extension or a subscriber to a validate event.
+    pub(in crate::pages) fn validation_code(
+        &mut self,
+        table: &al_data::TableDef,
+        pos: usize,
+    ) -> Result<(bool, bool, bool), Signal> {
+        let engine = self.engine();
+        let schema = engine.program.objects[table.object as usize].table.as_ref();
+        let f = &schema.expect("table").fields[pos];
+        let extra = !f.ext_before_validate.is_empty()
+            || !f.ext_after_validate.is_empty()
+            || self.listened(table, "onbeforevalidateevent", Some(&f.name))?
+            || self.listened(table, "onaftervalidateevent", Some(&f.name))?;
+        Ok((f.on_validate.is_some(), f.relation, extra))
+    }
+
     /// `stamp_from_filters`, the values validated in `order`.
     fn stamp_from_filters_in(&mut self, st: &St, validate: bool, order: StampOrder) -> Result<(), Signal> {
         if !self.has_source(st) {
             return Ok(());
         }
-        let engine = self.engine();
         let (populate_all, mut stamped) = match order {
             StampOrder::PrimaryKey => self.filter_stamps_with_handed_or_group(st)?,
             StampOrder::FieldNo => self.filter_stamps(st)?,
+            StampOrder::BlankRecord => self.blank_record_stamps(st)?,
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
@@ -340,7 +357,7 @@ impl Session {
         // 87150). A key field from SourceTableView next to one from the link is pinned too (corpus:"LT New Line Stamps Filters" SF_TwoKeyValues_HeaderTypeB_BlankLine,
         // SF_TwoKeyValues_Relation_HeaderTypeB_NewLine). More values, PopulateAllFields, a key order that differs from the field
         // order, a table extension's validate trigger or a validate event subscriber keep the mark.
-        if validate && stamped.len() > 1 {
+        if validate && stamped.len() > 1 && order != StampOrder::BlankRecord {
             let mut seen = false;
             let mut beyond_pin = stamped.len() > 2 || populate_all;
             if let [(a, _), (b, _)] = stamped.as_slice() {
@@ -348,18 +365,10 @@ impl Session {
                 let (ia, ib) = (key.iter().position(|k| k == a), key.iter().position(|k| k == b));
                 beyond_pin |= !matches!((ia, ib), (Some(x), Some(y)) if x < y);
             }
-            let schema = engine.program.objects[table.object as usize]
-                .table
-                .as_ref()
-                .expect("table");
             for (pos, _) in &stamped {
-                let f = &schema.fields[*pos];
-                let extra = !f.ext_before_validate.is_empty()
-                    || !f.ext_after_validate.is_empty()
-                    || self.listened(&table, "onbeforevalidateevent", Some(&f.name))?
-                    || self.listened(&table, "onaftervalidateevent", Some(&f.name))?;
+                let (on_validate, relation, extra) = self.validation_code(&table, *pos)?;
                 beyond_pin |= extra;
-                seen |= f.on_validate.is_some() || f.relation || extra;
+                seen |= on_validate || relation || extra;
             }
             if seen && beyond_pin {
                 al_builtins::assumptions::assume(
@@ -367,7 +376,7 @@ impl Session {
                 );
             }
         }
-        if order == StampOrder::PrimaryKey {
+        if order != StampOrder::FieldNo {
             let key = &table.keys[0];
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
         }
@@ -382,6 +391,7 @@ impl Session {
                 // corpus:"LT Y72 Caption Relation Where" Caption_WhereField_BatchNotInTemplate, `line` blank); whether the relation is checked
                 // without its where() or not at all is not pinned.
                 if top_level
+                    && order != StampOrder::BlankRecord
                     && matches!(
                         self.validate_relation(&rec, &table, pos, v.clone(), false, None),
                         Err(Signal::Error(_))
@@ -496,13 +506,7 @@ impl Session {
     /// corpus:"ASK Range Tests"). Only the shapes the corpus pins are numbered; any
     /// other raises Signal::Unsupported.
     pub(in crate::pages) fn auto_split_key(&mut self, st: &St) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let on = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("AutoSplitKey") && is_true(v));
-        if !on {
+        if !self.declares_auto_split_key(st) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -668,6 +672,10 @@ pub(in crate::pages) enum StampOrder {
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
     /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
     PrimaryKey,
+    /// Primary key order, the values of `blank_record_stamps`; a value its table relation does not find raises as Validate
+    /// does (`blank_record_filters.rs`; corpus PR 3217 KeyOrderDiffersFromFieldOrderRunModal,
+    /// SecondRelationAfterTheFirstOnValidate).
+    BlankRecord,
 }
 
 /// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):

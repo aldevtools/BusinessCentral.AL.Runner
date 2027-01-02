@@ -46,7 +46,7 @@
 //!   the open, `Start::open`, and read only by the carry walk after the run: `After::read_storage` and `unpinned_reach`
 //!   compare the sequences and isolated storage slots the calls named with what the carry changed; `per_test` is what
 //!   each test read of the carry, noted during the run and read only by `After::refused` after it).
-//! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`).
+//! - `crates/al-vm/src/lib.rs` (`Engine`, "Set by a run"): `field emit_version`: key (`Key::emit_version`). `field w1_database`: key (`Key::w1_database`).
 //!   `field unseeded`, `field demo_tables`: key (`Key::refused_reads`). `field resource_overrides`: key (the SHA-256
 //!   digests of the texts of the files the login read, `StartKey`). `field test_data`: key (`Key::backing`) and engine.
 //!   `field license`: key (`Key::license`) and engine; `field license_caps`: engine (worked out from the license on

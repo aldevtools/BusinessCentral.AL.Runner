@@ -93,12 +93,17 @@ impl Session {
         self.engine.program.objects[t.object as usize].id
     }
 
-    /// The compiled table `id`, if the program holds it (a table nothing reaches is not compiled).
-    /// Profile id, profile app id and company of the User Personalization row of the session user, if the row is there.
-    pub(crate) fn personalization_of_session_user(&self) -> Option<(String, [u8; 16], String)> {
+    /// The User Personalization table and the session user's row of it, as the running session reads it now.
+    fn session_user_personalization(&self) -> Option<(Arc<TableDef>, Vec<Value>)> {
         let t = self.table_def(2_000_000_073)?;
         let sid = self.host.identity.user_security_id();
         let row = self.store.get(&self.cx, &t, &[Value::Guid(sid)]).ok()??;
+        Some((t, row.to_vec()))
+    }
+
+    /// Profile id, profile app id and company of the User Personalization row of the session user, if the row is there.
+    pub(crate) fn personalization_of_session_user(&self) -> Option<(String, [u8; 16], String)> {
+        let (t, row) = self.session_user_personalization()?;
         let text = |p: usize| match &row[p] {
             Value::Text(s) | Value::Code(s) => s.to_string(),
             _ => String::new(),
@@ -114,6 +119,45 @@ impl Session {
         Some((profile, app, company))
     }
 
+    /// The language id, locale id and time zone `SessionSettings.Init` reads: those of the session user's User
+    /// Personalization row, not of the running session. `GlobalLanguage(1031)` with a row of 1033 reads 1033
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_TEST), a row changed to 1031 and Tokyo time reads that
+    /// (corpus-pr2924:"LT SHV Tests"/StartedSession_PERS_RUN). It is the row as this session reads it now: its own change counts
+    /// before the Commit and no longer after a rollback, another session's only once committed, and a blank value is read as
+    /// it is; without a row, the running session's. Measured in a test session with a client under Disabled or Codeunit
+    /// isolation and in the sessions it starts; anywhere else (Function isolation and the worker of a page background
+    /// task too), and after a RequestSessionUpdate of the same test, the running session's.
+    pub(crate) fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        let running = Ctx::session_locale(self)?;
+        let in_measured_test = self.in_test_codeunit && (self.hub_disabled || self.isolation_codeunit());
+        let measured = !self.without_client() && (self.background_session || in_measured_test);
+        if !measured || self.global_language.update_requested {
+            return Some(running);
+        }
+        match self.personalization_locale() {
+            Some(row) if row != running => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);
+                Some(row)
+            }
+            _ => Some(running),
+        }
+    }
+
+    /// Language id, locale id and time zone of the session user's row; `None` without a row.
+    fn personalization_locale(&self) -> Option<(i32, i32, String)> {
+        let (t, row) = self.session_user_personalization()?;
+        let id_of = |id: u32| match &row[t.fields.iter().position(|f| f.id == id)?] {
+            Value::Integer(n) => Some(*n),
+            _ => None,
+        };
+        let zone_at = t.fields.iter().position(|f| f.name.eq_ignore_ascii_case("Time Zone"))?;
+        match &row[zone_at] {
+            Value::Text(z) | Value::Code(z) => Some((id_of(12)?, id_of(27)?, z.to_string())),
+            _ => None,
+        }
+    }
+
+    /// The compiled table `id`, if the program holds it (a table nothing reaches is not compiled).
     pub(crate) fn table_def(&self, id: u32) -> Option<Arc<TableDef>> {
         self.compiled_table(id).and_then(|i| self.engine.tables[i].clone())
     }

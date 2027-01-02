@@ -144,38 +144,6 @@ impl Session {
         Ok(inst)
     }
 
-    /// The Rec of a Page variable that never ran holds what SetRecord and SetTableView handed it: its own procedures read the
-    /// row SetRecord gave (corpus:"LT BL Unopened CurrPage"/SetRecord_Then_Update_List `[2] []`) and the
-    /// filters SetTableView gave, on the blank row (corpus:"LT BL Unopened CurrPage"/SetTableView_Then_Update_Card `[0] [Id: 2]`).
-    pub(in crate::pages) fn seed_unopened_rec(&mut self, st: &St) {
-        if !self.never_ran_page_var(st) {
-            return;
-        }
-        let (Some(inst), Some(given), view) = ({
-            let s = st.borrow();
-            (s.instance.clone(), s.set_record.clone(), s.set_view)
-        }) else {
-            return;
-        };
-        let object = st.borrow().object as usize;
-        let Some(slot) = self.engine.program.objects[object].rec_slot else {
-            return;
-        };
-        let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
-            return;
-        };
-        if rec.borrow().table != given.borrow().table {
-            return;
-        }
-        let given = given.borrow();
-        let mut rec = rec.borrow_mut();
-        if view {
-            rec.filters = given.filters.clone();
-        } else {
-            rec.take_buffer(&given, al_builtins::marks::Transfer::PageRun);
-        }
-    }
-
     /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
     /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`). Not after a handed
     /// record, whose filters stand whatever it wrote (`page_oninit`).
@@ -488,6 +456,7 @@ impl Session {
         engine.tables.mark(st.borrow().object as usize);
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
+        self.end_assumed_rec(st);
         self.mark_released_row(st, false);
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
@@ -557,6 +526,7 @@ impl Session {
             s.parts = Vec::new();
             s.closed_parts = Vec::new();
             s.areas = self.application_areas.clone();
+            s.areas_served = self.served_areas();
         }
         if let Err(e) = self.create_parts(st) {
             self.mark_closed(st);
