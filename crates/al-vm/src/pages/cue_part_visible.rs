@@ -1,5 +1,5 @@
 //! The Visible a TestPage reads for a field control directly in a cuegroup of a CardPart opened as a TestPage of its own,
-//! when its own Visible is an expression (al-runner issue 8650, assumption `keyword-property-members`). On BC 29 the
+//! when its own Visible is an expression (al-runner issue 8650). On BC 29 the
 //! control evaluates the expression for the row the page stands on, not once at open:
 //! `Visible = Rec."Exit" > 0` reads Yes after `OpenEdit` and `GoToRecord` of a row whose `Exit` is 1
 //! (corpus:"PGC Keyword Member Tests"/KeywordMemberExpressions_TestPage_ReadsVisibleStatesOfQuotedKeywordMembers,
