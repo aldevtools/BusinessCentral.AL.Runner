@@ -1,3 +1,0 @@
-# gate: al-vm/src/rename.rs, rows_that_follow
-ValidateTableRelation	rule
-referencing row that holds the old key	no-shape	With no such row a Rename writes no related row, so no filter form can change what is stored

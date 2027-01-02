@@ -31,14 +31,100 @@ fn a_bad_name_raises_the_xml_exception_and_a_second_type_or_one_after_the_root_i
 }
 
 #[test]
-fn a_type_made_with_a_name_only_has_members_that_are_not_initialized() {
+fn a_getter_of_an_absent_property_raises_as_a_statement() {
     // corpus:"LT P83 DocType Create"/Create_NameOnly (af103), corpus:"LT P83 DocType Errors"/Uninitialised_Getters.
+    // GetName of a name-only type answers, and the GetPublicId statement raises: corpus PR 3237, "XDTP Parts",
+    // Create1_NothingPresent, WithStatementCallsGetName, AbsentGetterAsStatementRaises.
     assert_eq!(
         run(
-            "Dt := XmlDocumentType.Create('html'); asserterror Dt.GetName(S); S := GetLastErrorText(); Clear(Dt); asserterror Dt.GetName(T); exit(S + '|' + GetLastErrorText());"
+            "Dt := XmlDocumentType.Create('html'); Dt.GetName(T); asserterror Dt.GetPublicId(S); S := GetLastErrorText(); Clear(Dt); asserterror Dt.GetName(T); exit(S + '|' + GetLastErrorText());"
         ),
         "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLMemberNotInitializedException' was thrown.|Microsoft.Dynamics.Nav.Runtime.NavXmlDocumentType variable not initialized."
     );
+}
+
+/// Name, then public identifier, system identifier and subset as `value` or `-` (the getter answered false and left the
+/// variable), then the markup (assumption `xml-document-type-optional-parts`).
+fn members(make: &str) -> String {
+    run(&format!(
+        "{make}; Dt.GetName(S); T := 'K'; if Dt.GetPublicId(T) then S += '|' + T else S += '|-' + T;
+         T := 'K'; if Dt.GetSystemId(T) then S += '|' + T else S += '|-' + T;
+         T := 'K'; if Dt.GetInternalSubset(T) then S += '|' + T else S += '|-' + T;
+         Dt.WriteTo(T); exit(S + '|' + T);"
+    ))
+}
+
+#[test]
+fn each_identifier_and_the_subset_are_absent_or_present() {
+    for (make, want) in [
+        ("Dt := XmlDocumentType.Create('r')", "r|-K|-K|-K|<!DOCTYPE r >"),
+        (
+            "Dt := XmlDocumentType.Create('r', 'p')",
+            "r|p|-K|-K|<!DOCTYPE r PUBLIC \"p\" \"\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r', 'p', 's')",
+            "r|p|s|-K|<!DOCTYPE r PUBLIC \"p\" \"s\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r', '')",
+            "r||-K|-K|<!DOCTYPE r PUBLIC \"\" \"\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r', '', '')",
+            "r|||-K|<!DOCTYPE r PUBLIC \"\" \"\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetName('n')",
+            "n|-K|-K|-K|<!DOCTYPE n >",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetPublicId('p')",
+            "r|p|-K|-K|<!DOCTYPE r PUBLIC \"p\" \"\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetPublicId('')",
+            "r||-K|-K|<!DOCTYPE r PUBLIC \"\" \"\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetSystemId('s')",
+            "r|-K|s|-K|<!DOCTYPE r SYSTEM \"s\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetInternalSubset('i')",
+            "r|-K|-K|i|<!DOCTYPE r [i]>",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r'); Dt.SetInternalSubset('')",
+            "r|-K|-K||<!DOCTYPE r []>",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r', 'p'); Dt.SetSystemId('s')",
+            "r|p|s|-K|<!DOCTYPE r PUBLIC \"p\" \"s\">",
+        ),
+        (
+            "Dt := XmlDocumentType.Create('r', 'p', 's'); Dt.SetInternalSubset('i')",
+            "r|p|s|i|<!DOCTYPE r PUBLIC \"p\" \"s\"[i]>",
+        ),
+    ] {
+        assert_eq!(members(make), want, "{make}");
+    }
+}
+
+#[test]
+fn a_write_after_a_setter_emptied_the_system_identifier_of_three_arguments_is_flagged() {
+    // Assumption `xml-document-type-optional-parts` (corpus PR 3237): `SetSystemId('')` is flagged on a write and on Format,
+    // `Create` with an empty system identifier is not.
+    let hit = |body: &str| {
+        al_builtins::assumptions::clear_hits();
+        run(&format!("{body} exit(T);"));
+        al_builtins::assumptions::hit_bits().has(al_builtins::assumptions::Assumption::XmlDocumentTypeOptionalParts)
+    };
+    let emptied = "Dt := XmlDocumentType.Create('r', 'p', 's'); Dt.SetSystemId('');";
+    assert!(hit(&format!("{emptied} Dt.WriteTo(T);")));
+    assert!(hit(&format!("{emptied} T := Format(Dt);")));
+    assert!(!hit("Dt := XmlDocumentType.Create('r', 'p', ''); Dt.WriteTo(T);"));
+    assert!(!hit(&format!("{emptied} Dt.SetSystemId('s'); Dt.WriteTo(T);")));
 }
 
 #[test]
