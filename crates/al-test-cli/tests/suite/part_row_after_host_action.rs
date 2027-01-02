@@ -5,8 +5,9 @@
 use crate::user_reports::{all_pass, run_with_deps};
 use al_test_cli::report::Outcome;
 
+/// The control set again below the first row, with and without an action before it, for each kind of Update.
 #[test]
-fn unmeasured_shapes_keep_the_previous_answer() {
+fn the_part_reads_from_its_row_when_the_control_is_set_again() {
     all_pass(run_with_deps(
         &[],
         include_str!("../fixtures/12572-part-row/Narrowings.al"),

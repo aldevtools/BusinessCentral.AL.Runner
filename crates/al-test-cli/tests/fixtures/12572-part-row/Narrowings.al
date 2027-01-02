@@ -171,31 +171,34 @@ codeunit 50102 T
     var
         Log: Codeunit "NRW Log";
 
-    // The one shape a cell measured: after a host action, below the first row, one CurrPage.Update(false).
+    // Business Central's reads (corpus PR 3317, codeunit "PAG HA Grid Tests", Action and LaterSet with Rec on row two), but for
+    // the two tests that say otherwise.
     [Test]
     procedure UpdateFalseAfterAction()
     begin
         Check(true, true, 1, false, 'B;b;R2;R3;R2;R1;|R2;');
     end;
 
+    // Issue 13038: Business Central reads row two once before row three, not twice; the runner does not know where the code left Rec.
     [Test]
     procedure NoUpdateAfterAction()
     begin
-        Check(true, true, 0, false, 'B;b;|');
+        Check(true, true, 0, false, 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure UpdateTrueAfterAction()
     begin
-        Check(true, true, 1, true, 'B;b;|');
+        Check(true, true, 1, true, 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure TwoUpdatesAfterAction()
     begin
-        Check(true, true, 2, false, 'B;b;|');
+        Check(true, true, 2, false, 'B;b;R2;R3;R2;R1;|R2;');
     end;
 
+    // The answer given before, for an action while the client is on row one (issue 13038).
     [Test]
     procedure FirstRowAfterAction()
     begin
@@ -205,7 +208,7 @@ codeunit 50102 T
     [Test]
     procedure UpdateFalseWithoutAction()
     begin
-        Check(true, false, 1, false, 'B;b;R2;R2;R3;R2;R1;|R2;');
+        Check(true, false, 1, false, 'B;b;R2;R3;R2;R1;|R2;');
     end;
 
     local procedure Check(Below: Boolean; Act: Boolean; Updates: Integer; Saves: Boolean; Expected: Text)

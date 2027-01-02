@@ -170,7 +170,7 @@ impl Session {
         // modelled. As many as before, or few again, are read as ever (`OnRowThreeOfTwentyFive_..`,
         // `TwentyFiveRowsFilledAgain`, `TwentyFiveRowsBecomeThree`).
         let second_go = exceeds_a_load(keys.len()) && keys.len() != kept.rows;
-        if !row_in_place|| !holds(&stands) || second_go {
+        if !row_in_place || !holds(&stands) || second_go {
             return Ok(AfterAction::NotMeasured);
         }
         let moved = !Self::same_key(&stands, &kept.row);
