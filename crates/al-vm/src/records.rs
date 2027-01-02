@@ -2468,7 +2468,7 @@ impl Session {
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
-        if !reads_table_metadata(method) && !handed_back::op_leaves_unread(method, rec, args) {
+        if !reads_table_metadata(method) && !self.op_leaves_unread(method, rec, args) {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {

@@ -418,6 +418,8 @@ closed_check! {
     given_record: given_record.is_none(),
     unmeasured_before_run: !*unmeasured_before_run,
     set_view: !*set_view,
+    unopened: untouched(unopened),
+    unopened_own: unopened_own.is_none(),
     row_handed: !*row_handed,
     new_by_call: !*new_by_call,
     new_line_entry: untouched(new_line_entry),

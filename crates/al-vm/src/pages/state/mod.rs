@@ -1514,6 +1514,10 @@ pub struct PageState {
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
+    /// Which record the last SetRecord before the first run handed Rec, and what `CurrPage.Update` saved there.
+    pub(in crate::pages) unopened: super::open::unopened_row::Unopened,
+    /// What the Rec of a Page variable that never ran held beside the records it took on the assumption (`own_values`).
+    pub(in crate::pages) unopened_own: Option<Vec<Value>>,
     /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
     pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
