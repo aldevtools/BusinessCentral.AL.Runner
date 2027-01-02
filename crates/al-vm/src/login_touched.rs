@@ -4,7 +4,8 @@
 //! The state of the session and of the server is open ended (row version counter, scheduled tasks, encryption key, media
 //! store, files, application areas, ...), so this is an allowlist: every AL builtin and DotNet member
 //! (`Session::note_builtin_call`) and every read of a computed platform table (`platform::Providers::kind`) that is not
-//! listed here is noted, also one that is added later. A method is listed when its answer and its effect are:
+//! listed here is noted, also one that is added later; a noted login leaves what the earlier logins left unsure
+//! (`login_settled.rs`). A method is listed when its answer and its effect are:
 //! - values it is given, the variable it is called on, or what the program itself declares;
 //! - rows, number sequences, isolated storage or manual bindings, which are compared;
 //! - the language or WorkDate, which are compared;

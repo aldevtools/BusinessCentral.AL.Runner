@@ -38,9 +38,10 @@
 //! reads a table they wrote or filtered refuses it (`watch_after`, `after_open`; a read of the holder itself is served
 //! only in the pinned shape of `binding_holder`), number sequences and Random (al-vm `LeftChange`) refuse a test codeunit
 //! whose reach can see them (`seen_by_test` through `login::ask_test_reach`), and isolated storage is kept as they left it:
-//! a test that reads an entry they changed is flagged, or refused where the value depends on how many logins ran (al-vm
-//! `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points: `subscribers`, `steps`, `raise`,
-//! `PartnerLogin`.
+//! a test that reads an entry they changed is flagged. Where what the earlier logins left is unsure, every read of a key
+//! the test codeunit has not written is refused, and so are the tables they may have written
+//! ([`PartnerLogin::made_from_unsure_storage`]; al-vm `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points:
+//! `subscribers`, `steps`, `raise`, `PartnerLogin`.
 
 use crate::login::OwnEvent;
 use al_builtins::assumptions::Assumption;

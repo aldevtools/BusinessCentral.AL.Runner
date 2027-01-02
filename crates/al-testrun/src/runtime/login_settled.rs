@@ -13,7 +13,14 @@
 //! Compared is the whole data ([`Data`]), whoever wrote it: every row of every table with its system fields, the
 //! AutoIncrement counters, the number sequences and isolated storage. The two logins compared are of the same session, so
 //! what one stores of its own id, clock or Guids is alike. A login that counts logins anywhere, or moves a row version at
-//! each login, is not settled: the codeunit is not run (main's answer).
+//! each login, is not settled.
+//!
+//! Then the codeunit runs and what the earlier logins left is unsure (al-runner issue 10624): a read of an isolated storage
+//! key the codeunit has not written itself is refused (al-vm `login_left_storage.rs`), the tables that differ and the tables
+//! the partner login code names in a write refuse their readers (`partner_login::PartnerLogin::made_from_unsure_storage`),
+//! and every test takes the assumption. Where more than that may be made from the storage (session-open code read it, a
+//! login that read it left a binding or a group 1 filter), or other data than tables and storage differs, or a login did
+//! not end, the codeunit is not run.
 //!
 //! One difference is none: an isolated storage key only the further logins left whose name holds the session id of one of
 //! them ([`holds_number`]). BC keeps one such key per login
@@ -27,8 +34,8 @@
 //! `partner_login::raise`: the codeunit is not run.
 //!
 //! Any of these logins that reads or changes other state of the session or the server (the row version counter, scheduled
-//! tasks, the encryption key, the media store, a DotNet member, ...) is not settled either: that state is neither compared
-//! nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
+//! tasks, the encryption key, the media store, a DotNet member, ...) is not settled either, but unsure as above: that state
+//! is neither compared nor handed on to the next login. What may be touched is an allowlist (al-vm `login_touched.rs`).
 //!
 //! Nor is a login that met an object or a declaration of an app installed after its own, which an earlier login did not
 //! find (`login_later_apps.rs`).
