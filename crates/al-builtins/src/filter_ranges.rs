@@ -113,17 +113,16 @@ pub fn list_text(parts: &[String]) -> String {
 
 /// Whether `e` is a list with at least one wildcard or `@` pattern, also a negated one (`<>A*`), beside other patterns, values,
 /// ranges and comparisons: BC finds no range in it, whatever the other parts are. Measured on Code and Text fields, for the
-/// values of `known_beside_pattern`. A nested list and `&` are not.
+/// texts of `known_pattern` and the values of `known_beside_pattern`. A nested list and `&` are not.
 pub fn list_with_pattern(e: &FilterExpr) -> bool {
     use FilterExpr as F;
-    let pattern = |p: &F| matches!(p, F::Like(..) | F::NotLike(..));
     let plain = |p: &F| match p {
         F::Eq(v) | F::RangeSame(v) | F::Lt(v) | F::Le(v) | F::Gt(v) | F::Ge(v) | F::Ne(v) => known_beside_pattern(v),
         F::Range(a, b) => a.iter().chain(b).all(known_beside_pattern),
         _ => false,
     };
     let F::Or(parts) = e else { return false };
-    parts.iter().any(pattern) && parts.iter().all(|p| pattern(p) || plain(p))
+    parts.iter().any(known_pattern) && parts.iter().all(|p| known_pattern(p) || plain(p))
 }
 
 fn push_spans(part: &FilterExpr, out: &mut Vec<Span>) -> Option<()> {
@@ -262,6 +261,28 @@ fn known_text(t: &str) -> bool {
         && !t.ends_with(inner)
         && t.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, 'ä' | 'Ä') || inner(c))
+}
+
+/// Whether the error text of the pattern is measured (GetRange_CodePatternsInAList_*, GetRange_CodePatternSigns_*, the same for
+/// Text): letters `A` to `Z`, digits and wildcards in every pattern; an apostrophe, or the other letters and signs below, only in
+/// one that is not negated, and a sign only behind a letter or digit. A blank at the start or the end keeps the old answer: BC
+/// writes such a pattern in quotes, the runner does not.
+fn known_pattern(e: &FilterExpr) -> bool {
+    let (t, signs, letters) = match e {
+        FilterExpr::NotLike(t, _) => (t, "", ""),
+        FilterExpr::Like(t, at_sign) if *at_sign || t.contains('\'') => (t, "'", ""),
+        FilterExpr::Like(t, _) => (t, " _.-%&()|=<", "éÉäÄß"),
+        _ => return false,
+    };
+    let mut behind_letter = false;
+    !t.is_empty()
+        && !t.ends_with(' ')
+        && t.chars().all(|c| {
+            let letter = c.is_ascii_alphanumeric() || letters.contains(c);
+            let known = letter || matches!(c, '*' | '?') || (behind_letter && signs.contains(c));
+            behind_letter = letter;
+            known
+        })
 }
 
 /// Whether the value is measured beside a pattern, where its place does not count, only how the error writes it: as `known_text`,

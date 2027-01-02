@@ -494,6 +494,120 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
+    procedure Integer_SameLowerEnd()
+    var
+        Row: Record "NB List Row";
+    begin
+        // of two lower ends at the same place the one without its value stays
+        Row.SetFilter("Int", '>=4|>3');
+        Check(Bounds(Row, Row.FieldNo("Int")), '3/-');
+    end;
+
+    [Test]
+    procedure Integer_SameLowerEndOtherOrder()
+    var
+        Row: Record "NB List Row";
+    begin
+        // of two lower ends at the same place the one without its value stays
+        Row.SetFilter("Int", '>3|>=4');
+        Check(Bounds(Row, Row.FieldNo("Int")), '3/-');
+    end;
+
+    [Test]
+    procedure Integer_SameLowerEndAndAThird()
+    var
+        Row: Record "NB List Row";
+    begin
+        // of two lower ends at the same place the one without its value stays
+        Row.SetFilter("Int", '>=4|1|>3');
+        Check(Bounds(Row, Row.FieldNo("Int")), '[1|>3]');
+    end;
+
+    [Test]
+    procedure Option_SameLowerEnd()
+    var
+        Row: Record "NB List Row";
+    begin
+        // of two lower ends at the same place the one without its value stays
+        Row.SetFilter("Pick", '>=4|>3');
+        Check(Bounds(Row, Row.FieldNo("Pick")), '3/-');
+    end;
+
+    [Test]
+    procedure Enum_SameLowerEnd()
+    var
+        Row: Record "NB List Row";
+    begin
+        // of two lower ends at the same place the one without its value stays
+        Row.SetFilter("Kind", '>=2|>1');
+        Check(Bounds(Row, Row.FieldNo("Kind")), '1/-');
+    end;
+
+    [Test]
+    procedure Code_PatternWithSign()
+    begin
+        CheckNoBound(17, '''B&*''|A3', '''B&*''|A3');
+    end;
+
+    [Test]
+    procedure Code_PatternWithUnderscore()
+    begin
+        CheckNoBound(17, 'B_*|A3', 'B_*|A3');
+    end;
+
+    [Test]
+    procedure Text_PatternWithOtherLetter()
+    begin
+        CheckNoBound(18, 'é*|a3', 'é*|a3');
+    end;
+
+    [Test]
+    procedure Text_PatternWithParenthesis()
+    begin
+        CheckNoBound(18, '''b)*''|a3', '''b)*''|a3');
+    end;
+
+    [Test]
+    procedure Text_PatternWithBlankAtTheEnd()
+    var
+        Row: Record "NB List Row";
+    begin
+        // main's answer, known to be wrong: BC finds no bound and writes 'a* ' in quotes
+        Row.SetFilter("Words", '''a* ''|b3');
+        Check(Bounds(Row, Row.FieldNo("Words")), '[a* |b3]');
+    end;
+
+    [Test]
+    procedure Text_PatternWithBlankThroughArgument()
+    var
+        Row: Record "NB List Row";
+    begin
+        // main's answer, known to be wrong: BC finds no bound and writes ' a*' in quotes
+        Row.SetFilter("Words", '%1|b3', ' a*');
+        Check(Bounds(Row, Row.FieldNo("Words")), '[ a*|b3]');
+    end;
+
+    [Test]
+    procedure Code_NegatedPatternWithSign()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Letters", '<>B_*|A3');
+        Check(Bounds(Row, Row.FieldNo("Letters")), '[<>B_*|A3]');
+    end;
+
+    [Test]
+    procedure Code_PatternStartingWithSign()
+    var
+        Row: Record "NB List Row";
+    begin
+        // nobody measured it: main's answer
+        Row.SetFilter("Letters", '_*|A3');
+        Check(Bounds(Row, Row.FieldNo("Letters")), '[_*|A3]');
+    end;
+
+    [Test]
     procedure Code_WildcardBesideNestedList()
     var
         Row: Record "NB List Row";
