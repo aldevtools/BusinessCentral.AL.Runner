@@ -1009,7 +1009,8 @@ impl Session {
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
         let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
-        let cue_text = self.cue_assert_text(st, idx, &actual)?;
+        let expected = args.first().cloned().unwrap_or(Value::Null);
+        let cue_text = self.cue_assert_text(st, idx, &actual, &expected)?;
         let actual_text = if let Some(shown) = &cue_text {
             shown.clone()
         } else if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
@@ -1017,7 +1018,6 @@ impl Session {
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
-        let expected = args.first().cloned().unwrap_or(Value::Null);
         let refused_option = match &expected {
             Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
             _ => None,

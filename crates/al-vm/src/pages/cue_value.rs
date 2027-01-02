@@ -123,7 +123,7 @@ pub(super) struct CuePlace {
     /// A page kind, or a part of one, where every source, format and type was measured.
     pub(super) measured: bool,
     /// `measured`, and the page shows a row or is a Card without a source table: the type and the value alone decide.
-    by_value: bool,
+    pub(super) by_value: bool,
     /// A label was measured there (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesWorksheet_ValueByNameAndById and its neighbors).
     label: bool,
     role_center: bool,

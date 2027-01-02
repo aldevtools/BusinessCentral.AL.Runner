@@ -121,6 +121,32 @@ page 60102 "LT CUT Worksheet"
     }
 }
 
+page 60103 "LT CUT Navigate"
+{
+    PageType = NavigatePage;
+    SourceTable = "LT CUT Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(Name; Rec.Name) { }
+                field(Done; Done) { }
+            }
+            group(Other)
+            {
+                field(Plain; Rec.Plain) { }
+            }
+        }
+    }
+
+    var
+        Done: Boolean;
+}
+
 codeunit 60100 "LT CUT Tests"
 {
     Subtype = Test;
@@ -139,6 +165,39 @@ codeunit 60100 "LT CUT Tests"
         Row.Plain := 1000;
         Row.Name := 'Alpha';
         Row.Insert();
+    end;
+
+    // A new row of a dialog after another call than OpenNew runs on no cell: as on main.
+    [Test]
+    procedure Navigate_OpenNew_SetValue_AssertEquals()
+    var
+        Pg: TestPage "LT CUT Navigate";
+    begin
+        Initialize(false);
+        Pg.OpenNew();
+        Pg.Plain.SetValue(5);
+        Pg.Name.AssertEquals('');
+    end;
+
+    // A Boolean against a Boolean cue off a Card runs on no cell: as on main.
+    [Test]
+    procedure Navigate_AssertEquals_Boolean()
+    var
+        Pg: TestPage "LT CUT Navigate";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        Pg.Done.AssertEquals(false);
+    end;
+
+    [Test]
+    procedure WideCard_AssertEquals_ShortVariable()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        Pg.WideVariable.AssertEquals(7);
     end;
 
     [Test]

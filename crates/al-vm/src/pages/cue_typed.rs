@@ -87,7 +87,8 @@ impl Session {
     /// Whether the typed reads and `AssertEquals` of control `idx` with the value `v` were measured: a control in a plain or a wide
     /// cuegroup that is no label, whatever it shows and whatever format or HideValue it states, on every page kind and in every part of
     /// `cue_place` (corpus-pr3315:"TP Cue Place Tests", corpus-pr3315:"TP Cue Place Part Tests"). A page without a source table was
-    /// measured on a Card only (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_AsInteger), a DateFormula nowhere.
+    /// measured on a Card only (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_AsInteger), a DateFormula nowhere, and the new row of a
+    /// dialog right after OpenNew only.
     fn cue_typed_measured(&self, st: &St, idx: usize, v: &Value) -> bool {
         self.cue_reads_measured(st, idx) && (matches!(v, Value::Decimal(_)) || shows_zero_or_number(v))
     }
@@ -97,8 +98,9 @@ impl Session {
     pub(super) fn cue_reads_measured(&self, st: &St, idx: usize) -> bool {
         self.in_cue_group(st, idx) && {
             let place = self.cue_place(st);
-            place.measured
+            (place.by_value || place.measured && self.cue_without_row(st, idx))
                 && (place.card || self.has_source(st))
+                && !matches!(self.control_type(st, idx, &Value::Null), Some(RtType::DateFormula))
                 && !matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption)
         }
     }
@@ -241,8 +243,30 @@ impl Session {
             .inspect(|_| assume(Assumption::CuegroupTypedReads)))
     }
 
-    /// The text `AssertEquals` compares with for control `idx` with the value `v`, where it is not the control's own.
-    pub(super) fn cue_assert_text(&mut self, st: &St, idx: usize, v: &Value) -> Result<Option<String>, Signal> {
+    /// Whether `AssertEquals` of `expected` was measured against a cue that holds `v`. Where BC ends the test (`cue_expected_text`) a Card
+    /// has the only cells (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_AssertEquals_ConvertedValue).
+    fn cue_assert_measured(&self, st: &St, idx: usize, v: &Value, expected: &Value) -> bool {
+        let number = matches!(
+            v,
+            Value::Integer(_) | Value::Decimal(_) | Value::Option(..) | Value::Enum(..)
+        );
+        matches!(expected, Value::Text(_) | Value::Code(_))
+            || matches!(v, Value::Text(_) | Value::Code(_))
+            || number && !self.cue_without_row(st, idx)
+            || self.cue_place(st).card
+    }
+
+    /// The text `AssertEquals` of `expected` compares with for control `idx` with the value `v`, where it is not the control's own.
+    pub(super) fn cue_assert_text(
+        &mut self,
+        st: &St,
+        idx: usize,
+        v: &Value,
+        expected: &Value,
+    ) -> Result<Option<String>, Signal> {
+        if !self.in_cue_group(st, idx) || !self.cue_assert_measured(st, idx, v, expected) {
+            return Ok(None);
+        }
         if let Some(held) = self.cue_held_without_row(st, idx, Some(v))? {
             let shown = held_text(&held);
             // The text of a field's control without a row is empty anyway.
@@ -257,7 +281,14 @@ impl Session {
         if !self.cue_typed_measured(st, idx, v) {
             return Ok(None);
         }
-        let shown = match self.cue_value_shown(st, idx, v)? {
+        let shown = match v {
+            // Marked only where the control's own text is another one.
+            Value::Integer(n) if !is_longer_than_a_cue_shows(*n) => {
+                self.cue_integer_in_full(st, idx, *n, ControlRead::AssertEquals)?
+            }
+            _ => self.cue_value_shown(st, idx, v)?,
+        };
+        let shown = match shown {
             Some(Value::Text(shown)) => Some(shown.to_string()),
             _ => None,
         };
@@ -265,7 +296,6 @@ impl Session {
             Value::Decimal(_) if shown.is_none() => {
                 return self.control_text_for(st, idx, v, ControlRead::AssertEquals).map(Some);
             }
-            // `cue_value_shown` marks a short number whose text is not the control's own.
             Value::Decimal(_) => {}
             Value::Integer(n) if !is_longer_than_a_cue_shows(*n) => {}
             _ if shown.is_some() => assume(Assumption::CuegroupTypedReads),
