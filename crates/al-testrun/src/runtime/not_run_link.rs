@@ -220,7 +220,11 @@ pub(super) fn full_reach(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usi
 }
 
 /// [`full_reach`] of the routines `roots` only.
-pub(super) fn related_rows_reach(engine: &Arc<al_vm::Engine>, lowered: &Lowered, roots: &[(usize, usize)]) -> ReachFacts {
+pub(super) fn related_rows_reach(
+    engine: &Arc<al_vm::Engine>,
+    lowered: &Lowered,
+    roots: &[(usize, usize)],
+) -> ReachFacts {
     let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
     reach_with_related_rows(&engine.events, lowered, &index, roots)
 }

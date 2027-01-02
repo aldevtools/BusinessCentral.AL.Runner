@@ -1871,9 +1871,8 @@ fn carry_disabled(
     let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);
-    let onrun_end = super::onrun::served_end(session, scratch).filter(|end| {
-        twice && !runner_disabled && !open_may_have_set_keys && end.rollbacks == rollbacks_at_start
-    });
+    let onrun_end = super::onrun::served_end(session, scratch)
+        .filter(|end| twice && !runner_disabled && !open_may_have_set_keys && end.rollbacks == rollbacks_at_start);
     let keys_followed = onrun_end.is_some() || followed && !twice && !open_may_have_set_keys;
     // A test runner codeunit (`runner_disabled`) can change either store in its own triggers. What the company open of a
     // started session changed is in `changed` by name, and widens nothing (issue 12163).
@@ -1881,7 +1880,9 @@ fn carry_disabled(
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
         Some(rest) => {
-            let related = rows.as_ref().map(|rows| super::not_run_link::storage_changeable(engine, lowered, rows));
+            let related = rows
+                .as_ref()
+                .map(|rows| super::not_run_link::storage_changeable(engine, lowered, rows));
             rest.changeable | related.unwrap_or(al_vm::StorageKinds::NONE)
         }
     };
