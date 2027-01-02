@@ -66,6 +66,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` on the host file system. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
+- `filter_member_text.rs`: Texts with `(` SetFilter rejects on an Enum or Option field. Entry: `member_text_error`.
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone against read rows. Entry: `AtSignRows`.
 - `filter_date.rs`: Word filters on Date and DateFormula. Entry: `date_filter_value`.
@@ -196,6 +197,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `pages/filter_new_line/` `opened_row.rs`, `opened_fill.rs`, `read_rule.rs`: Header filter on the opening row. Entry: `opened_row_refresh`.
 - `pages/new_row_links.rs`: What parts link from a Create page's unsaved row. Entry: `started_value`.
 - `pages/request_binding.rs`: Request control variable. Entry: `request_bound_type`.
+- `pages/request_source_table.rs`: Request page with a source table. Entry: `source_page_left_open_measured`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `partner_bindings.rs`: Partner login bindings. Entry: `keep_partner_bindings`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
@@ -281,7 +283,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (68 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `bulk_written_stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
+- `records/` (69 files): `blob_in_hand.rs`: CalcFields and an unsaved Blob. `changed_system_id.rs`. `non_member_filter.rs`. `member_filter_text.rs`: an Enum or Option caption in a filter text. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`. `followed_target.rs`. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `bulk_written_stale.rs`. `system_id_unique.rs`. `no_company.rs`. `handed_back.rs`: record from a closed page. `read_only_writes.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: keys with Enabled = false. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.

@@ -1,0 +1,38 @@
+# key	entry
+NFR Tests::CopyFilter_EnumNoFilter	ASSUMED filter-text-member-captions,ran-after-refused-step main not run; head raises the type error BC raises, with and without a source filter (LOW 1 cells of 12212)
+NFR Tests::CopyFilter_OptionNoFilter	ASSUMED filter-text-member-captions,ran-after-refused-step main not run; head raises the type error BC raises, with and without a source filter (LOW 1 cells of 12212)
+NFR Tests::CopyFilter_OtherGroup	ASSUMED filter-text-member-captions,ran-after-refused-step main not run; head raises the type error BC raises, with and without a source filter (LOW 1 cells of 12212)
+NFR Tests::Error_AtFirstInList	ASSUMED filter-text-member-captions,ran-after-refused-step the missing-quote and ( errors of the HIGH 4 cells of 12212
+NFR Tests::Error_AtInListOfOption	ASSUMED filter-text-member-captions,ran-after-refused-step the missing-quote and ( errors of the HIGH 4 cells of 12212
+NFR Tests::Error_AtLastInList	ASSUMED filter-text-member-captions,ran-after-refused-step the missing-quote and ( errors of the HIGH 4 cells of 12212
+NFR Tests::Error_AtWithStar	ASSUMED filter-text-member-captions,ran-after-refused-step head raises the error of ( (cell E_24 of 12212)
+NFR Tests::Lead_EnumView	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_EnumViewFieldNumbers	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OnlyOptionQuoted	ASSUMED filter-text-member-captions,ran-after-refused-step blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OnlyOptionTypedWithoutBlank	ASSUMED filter-text-member-captions,ran-after-refused-step blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OnlyOptionUnusedArgument	ASSUMED filter-text-member-captions,ran-after-refused-step blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionFieldRef	ASSUMED filter-text-member-captions,ran-after-refused-step blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionQuoted	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionSetFilter	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionUnusedArgument	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionView	ASSUMED filter-text-member-captions blanks before a caption do not count and read unquoted (HIGH 3 cells of 12212)
+NFR Tests::Lead_OptionViewOperators	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Lead_ParenOptionViewOperators	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Number_Caption	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Number_CaptionFieldRef	ASSUMED option-caption-filter,ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Number_CaptionInList	ASSUMED filter-text-member-captions,ran-after-refused-step a number caption comes before the ordinal, or the view writes captions (HIGH 2 and HIGH 5 cells of 12212)
+NFR Tests::Number_CaptionQuoted	ASSUMED filter-text-member-captions,ran-after-refused-step a number caption comes before the ordinal, or the view writes captions (HIGH 2 and HIGH 5 cells of 12212)
+NFR Tests::Number_MemberNameWithoutCaption	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Number_NoSuchCaption	ASSUMED filter-text-member-captions,ran-after-refused-step a number caption comes before the ordinal, or the view writes captions (HIGH 2 and HIGH 5 cells of 12212)
+NFR Tests::View_EnumOperators	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_Greater	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_GreaterOrEqual	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_Less	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_LessOrEqual	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_ListWithOperator	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_NotOneAndNotOther	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_NumberCaptionWithOperator	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::View_OpenEnd	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_OpenStart	ASSUMED filter-text-member-captions,ran-after-refused-step GetView writes the quoted OptionCaption with every operator (HIGH 5 cells of 12212)
+NFR Tests::View_WithoutCaptionWithOperator	ASSUMED ran-after-refused-step same answer as main; only the name of the earlier refused test in the suffix differs
+NFR Tests::Wildcard_CaptionQuoted	ASSUMED filter-text-member-captions,ran-after-refused-step an exact caption comes before the wildcard (HIGH 2 cells of 12212)
