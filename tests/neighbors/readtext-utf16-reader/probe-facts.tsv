@@ -37,6 +37,7 @@ character at the end	cut off	NOT MEASURED a character cut off at the end of the 
 variable history	stream after stream	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 variable history	Clear	corpus-pr3271:"LT ISR Tests"/ClearOfTheVariable
 variable history	assignment	corpus-pr3271:"LT ISR Tests"/AssignmentToAnotherVariable
+variable history	ClearAll	NOT MEASURED in a corpus case: a standalone probe on a 28 series tier shows the decoder is kept (issue 12981); the runner keeps main's answer
 stream moved by a call	no	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 stream moved by a call	ResetPosition or Position	NOT MEASURED InStream.Position or ResetPosition before the read
 variable scope	local	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
