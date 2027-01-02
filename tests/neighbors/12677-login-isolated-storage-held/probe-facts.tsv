@@ -1,3 +1,0 @@
-# axis	value	cell
-session of the later codeunit	the one of the codeunit before it	corpus-pr3147:"LUT Iso Read Codeunit"/Isolated_NextCodeunit_ReadsTheLoginValues
-session of the later codeunit	another one	corpus-pr3147:"LUT Iso Other Route"/Isolated_LoginKeys_NonRestrictiveCodeunit
