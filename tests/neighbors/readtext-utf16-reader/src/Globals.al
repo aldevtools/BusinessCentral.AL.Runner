@@ -4,13 +4,13 @@ tableextension 78624 "KD Blob Ext" extends "KD Blob"
 {
     procedure Utf16ThenUtf8() Res: Text
     var
-        In: InStream;
+        InS: InStream;
     begin
-        Data.CreateInStream(In, TextEncoding::UTF16);
-        In.ReadText(Res);
+        Data.CreateInStream(InS, TextEncoding::UTF16);
+        InS.ReadText(Res);
         CalcFields(Data);
-        Data.CreateInStream(In, TextEncoding::UTF8);
-        In.ReadText(Res);
+        Data.CreateInStream(InS, TextEncoding::UTF8);
+        InS.ReadText(Res);
     end;
 }
 
@@ -19,20 +19,20 @@ codeunit 78622 "KD Store"
     trigger OnRun()
     var
         Blob: Record "KD Blob";
-        Local: InStream;
+        LocalIn: InStream;
     begin
         Blob.Get(1);
         Blob.CalcFields(Data);
-        Blob.Data.CreateInStream(Local, TextEncoding::UTF16);
-        Local.ReadText(LastText);
+        Blob.Data.CreateInStream(LocalIn, TextEncoding::UTF16);
+        LocalIn.ReadText(LastText);
         Blob.Get(1);
         Blob.CalcFields(Data);
-        Blob.Data.CreateInStream(Local, TextEncoding::UTF8);
-        Local.ReadText(LastText);
+        Blob.Data.CreateInStream(LocalIn, TextEncoding::UTF8);
+        LocalIn.ReadText(LastText);
     end;
 
     var
-        In: InStream;
+        InS: InStream;
         LastText: Text;
 
     procedure Last(): Text
@@ -48,10 +48,10 @@ codeunit 78622 "KD Store"
         Blob.Get(1);
         Blob.CalcFields(Data);
         if Utf16 then
-            Blob.Data.CreateInStream(In, TextEncoding::UTF16)
+            Blob.Data.CreateInStream(InS, TextEncoding::UTF16)
         else
-            Blob.Data.CreateInStream(In, TextEncoding::UTF8);
-        In.ReadText(Res);
+            Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
+        InS.ReadText(Res);
         exit(Res);
     end;
 }
@@ -65,6 +65,7 @@ codeunit 78623 "KD Global Tests"
         A: InStream;
         B: InStream;
         Several: array[2] of InStream;
+        Blob: Record "KD Blob";
 
     [Test]
     procedure Main_AfterClearAll()
@@ -166,18 +167,17 @@ codeunit 78623 "KD Global Tests"
         Blob.Insert();
     end;
 
-    local procedure Read(var In: InStream; Utf16: Boolean): Text
+    local procedure Read(var InS: InStream; Utf16: Boolean): Text
     var
-        Blob: Record "KD Blob";
         Res: Text;
     begin
         Blob.Get(1);
         Blob.CalcFields(Data);
         if Utf16 then
-            Blob.Data.CreateInStream(In, TextEncoding::UTF16)
+            Blob.Data.CreateInStream(InS, TextEncoding::UTF16)
         else
-            Blob.Data.CreateInStream(In, TextEncoding::UTF8);
-        In.ReadText(Res);
+            Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
+        InS.ReadText(Res);
         exit(Codes(Res));
     end;
 
