@@ -214,6 +214,13 @@ fn install_code_that_reads_storage_after_a_login() {
         matches!(&copied, Outcome::NotRun(why) if why.contains(NOT_RUN)),
         "{copied:?}"
     );
+    // The note of reads is cleared before the test session's login, so the replay is what finds this one, also of a key
+    // that no login writes.
+    let asked = run("if IsolatedStorage.Contains('Never') then C.V := 'there';");
+    assert!(
+        matches!(&asked, Outcome::NotRun(why) if why.contains(NOT_RUN)),
+        "{asked:?}"
+    );
     assert_eq!(run(""), Outcome::Pass, "install code that reads no key");
 }
 

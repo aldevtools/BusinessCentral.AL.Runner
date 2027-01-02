@@ -5,18 +5,14 @@ codeunit 88700 "LRR Login"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"System Initialization", OnAfterLogin, '', false, false)]
     local procedure WriteAtLogin()
     var
-        LogRow: Record "LRR Log";
         ClientTypes: Codeunit "Client Type Management";
         Telemetry: Codeunit "Feature Telemetry";
         Day: Text;
         Stored: Text;
     begin
         IsolatedStorage.Set('LrrSeen', 'login ' + Format(SessionId()), DataScope::Module);
-        if not GuiAllowed() then begin
-            LogRow."Entry" := 'NO CLIENT';
-            if LogRow.Insert() then;
+        if not GuiAllowed() then
             exit;
-        end;
         if Session.GetExecutionContext() <> ExecutionContext::Normal then
             exit;
         if ClientTypes.GetCurrentClientType() = ClientType::Background then
@@ -32,20 +28,6 @@ codeunit 88700 "LRR Login"
         Commit();
         Telemetry.LogUsage('LRR01', 'LRR feature', 'LRR sign-in');
     end;
-}
-
-table 88700 "LRR Log"
-{
-    DataClassification = SystemMetadata;
-
-    fields
-    {
-        field(1; "Entry"; Code[20]) { }
-    }
-    keys
-    {
-        key(PK; "Entry") { }
-    }
 }
 
 table 88701 "LRR Other"

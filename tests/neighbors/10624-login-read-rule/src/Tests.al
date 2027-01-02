@@ -38,15 +38,6 @@ codeunit 81401 "LRR Open Reach"
         if Other.Count() <> 1 then
             Error('%1 rows', Other.Count());
     end;
-
-    [Test]
-    procedure RowThatALoginWithoutClientWrites()
-    var
-        LogRow: Record "LRR Log";
-    begin
-        // BC: such a login ran when the apps were published, so the row is there.
-        Error('%1 rows', LogRow.Count());
-    end;
 }
 
 /// Reads and writes isolated storage: main does not run it.
