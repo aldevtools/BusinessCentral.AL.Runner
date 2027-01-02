@@ -16,8 +16,8 @@ pub struct AlError {
     /// it. `message` is then one whose text is not pinned ([`unpinned_text_error`]), so every other reader refuses.
     pub exact_text: Option<crate::text::Txt>,
     /// The text main gave for the error where `message` is a measured text that a reader the probes did not measure must
-    /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`; assumption
-    /// `errorinfo-internal-text`). `None`: it is `message`.
+    /// not see: the failure text a TestRunner's OnAfterTestRun reads (`read_after_test_run`).
+    /// `None`: it is `message`.
     pub main_text: Option<String>,
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.

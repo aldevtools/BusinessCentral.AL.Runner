@@ -1,0 +1,20 @@
+# key	entry
+# A flagged pass on main that is a clean pass here: the corpus test of the same shape, which goes through this path.
+EIN Tests::Fresh_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_Fresh_LastErrorObject
+EIN Tests::Fresh_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Fresh_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Tests::Held_C_Raise	PINNED corpus:"LT EIS Internal Scopes"/NotCollectible_AfterCollected_Text
+EIN Tests::MessageAndDetail_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_DetailedMessage_LastErrorObject
+EIN Tests::MessageAndDetail_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::MessageAndDetail_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_DetailedMessage_EveryPath
+EIN Tests::NoMessage_Object	PINNED corpus:"LT EIP Last Error Object"/NoProperty_NoMessage_LastErrorObject
+EIN Tests::NoMessage_Raise	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::NoMessage_Try	PINNED corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath
+EIN Tests::SystemMetadata_Object	PINNED corpus:"LT EIP Last Error Object"/DataClassification_SystemMetadata_LastErrorObject
+EIN Tests::SystemMetadata_Raise	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::SystemMetadata_Try	PINNED corpus:"LT EIP Internal Props"/DataClassification_SystemMetadata_EveryPath
+EIN Tests::VerbosityWarning_Object	PINNED corpus:"LT EIP Last Error Object"/Verbosity_Warning_LastErrorObject
+EIN Tests::VerbosityWarning_Raise	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Tests::VerbosityWarning_Try	PINNED corpus:"LT EIP Internal Props"/Verbosity_Warning_EveryPath
+EIN Kept::Raised_Message_1_Keep	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath
+EIN Kept::Raised_Title_1_Keep	PINNED corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath

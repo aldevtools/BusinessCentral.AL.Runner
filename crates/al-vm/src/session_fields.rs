@@ -50,6 +50,8 @@
 //! Thread-local and process tables:
 //! - `crates/al-builtins/src/errorinfo.rs` `static CALLSTACKS`: session, an ErrorInfo's call stack; checked,
 //!   state_render.rs ErrorInfo line.
+//!   `static PINNED_RAISE`: follows, `Session::start_test_method` clears it; it decides only whether a read is marked as an
+//!   assumption, never a value.
 //! - `crates/al-builtins/src/assumptions.rs` `static HITS`: checked, the check keeps the login's marks next to its state
 //!   (`LoginState::of`); a login that is not run again must raise them again.
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:

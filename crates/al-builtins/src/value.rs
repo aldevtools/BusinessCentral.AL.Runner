@@ -1980,6 +1980,11 @@ pub struct ErrorInfoState {
     /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
+    /// The properties written and the pinned uses so far, one bit each (al-builtins `errorinfo::Prop`).
+    pub history: u16,
+    /// Whether something was done with it that no pinned test of an Internal ErrorInfo does; else what follows runs through
+    /// assumption `errorinfo-internal-text`. Every copy keeps it.
+    pub unpinned: bool,
 }
 
 /// What a measured collection of an Internal ErrorInfo collected: the collected Message (bare id), and the Message main

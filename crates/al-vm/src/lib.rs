@@ -1797,6 +1797,7 @@ impl Session {
     /// runtime with the install-code row (record/captions/QdCaptionClassAreas.al:798 QF_GLSetup_CorpusRow).
     pub fn start_test_method(&mut self) {
         self.restart_trapped_errors();
+        al_builtins::errorinfo::start_test();
         // A full Get of an earlier test or of OnRun does not serve this test's partial Gets (partial.rs `FullGetRows`).
         self.full_get_rows.clear();
         self.report.init_language_set = false;

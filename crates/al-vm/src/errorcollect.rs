@@ -95,6 +95,14 @@ impl Session {
         (self.error_scopes.starts.len(), held.len(), internal)
     }
 
+    /// Whether a held error is an Internal one a measured collection gave.
+    pub(crate) fn error_scopes_hold_measured_internal(&self) -> bool {
+        self.error_scopes
+            .held
+            .iter()
+            .any(al_builtins::errorinfo::collected_measured)
+    }
+
     /// `Error(ErrorInfo)` of a collectible error: kept when a scope is open.
     pub(crate) fn collect_error(&mut self, info: &Value) -> bool {
         self.bg_note_worker_collection();

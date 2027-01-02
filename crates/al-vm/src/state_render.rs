@@ -1155,6 +1155,8 @@ mod tests {
             built: al_builtins::value::ErrorInfoBuilt::Other,
             collected_field_error: None,
             collected_internal: None,
+            history: 0,
+            unpinned: false,
         };
         let kind = LibraryKind::from("ErrorInfo");
         let (with, without) = (
