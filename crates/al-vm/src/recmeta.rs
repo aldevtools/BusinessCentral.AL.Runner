@@ -1635,6 +1635,14 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // A Decimal past the range into another table raises, within one table it moves (assumption `stored-decimal-range`, cells
+                // `transferfields *`).
+                if let Value::Decimal(d) = &v
+                    && src_table != t.object as usize
+                    && let Some(e) = ops::stored_range_error(d, self.global_language())
+                {
+                    return Err(Signal::Error(Box::new(e)));
+                }
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
                 // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {

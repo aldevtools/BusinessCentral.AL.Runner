@@ -1126,6 +1126,11 @@ fn kept_to_18(d: &rust_decimal::Decimal) -> rust_decimal::Decimal {
         .normalize()
 }
 
+/// Whether `d` is past the range of a Decimal when kept to 18 digits.
+pub(crate) fn past_range_kept_to_18(d: &rust_decimal::Decimal) -> bool {
+    crate::ops::past_field_range(d) && crate::ops::past_field_range(&kept_to_18(d))
+}
+
 /// Whether `d`, kept to 18 digits as the error text shows it, is past the range of a Decimal ([`decimal_range_error`]) but below 1,000,000,000,000,000, where the pinned
 /// corpus shows few cells.
 pub(crate) fn below_first_pinned(d: &rust_decimal::Decimal) -> bool {

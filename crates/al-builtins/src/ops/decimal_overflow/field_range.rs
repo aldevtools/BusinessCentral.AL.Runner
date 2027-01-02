@@ -10,7 +10,7 @@
 
 use super::super::Arith;
 use crate::assumptions::{Assumption, assume};
-use crate::native::Signal;
+use crate::native::{AlError, Signal};
 use rust_decimal::Decimal;
 
 /// The writer of a record field value.
@@ -106,6 +106,39 @@ pub fn field_write_range(
 pub fn past_field_range(d: &Decimal) -> bool {
     // A mantissa below 10^15 is below FIELD_MAX at every scale: the comparison, which rescales, is not needed.
     d.mantissa().unsigned_abs() >= 1_000_000_000_000_000 && d.abs() > FIELD_MAX
+}
+
+/// The range error of a stored Decimal field that holds `d` when its record is written to the database (al-vm
+/// `records/stored_decimal_range.rs`, assumption `stored-decimal-range`). A value in range when kept to 18 digits has none:
+/// corpus PR 2896 follow-up, DecimalStoredRangeShapes.al `value 00001`.
+pub fn stored_range_error(d: &Decimal, language: i32) -> Option<AlError> {
+    if !past_field_range(d) {
+        return None;
+    }
+    let Some(crate::format::FormatFail::Error { message, code }) = crate::format::decimal_range_error(d, language)
+    else {
+        return None;
+    };
+    assume(Assumption::StoredDecimalRange);
+    Some(AlError {
+        message,
+        code,
+        ..Default::default()
+    })
+}
+
+/// `OutStream.Write(d)`: the range error names a Numeric parameter (assumption `stored-decimal-range`). Its text is measured in
+/// English only.
+pub(crate) fn stream_write_range(d: &Decimal, language: i32) -> Result<(), Signal> {
+    let Some(e) = stored_range_error(d, language) else {
+        return Ok(());
+    };
+    if crate::format::decimal_range::translated(language) {
+        return Err(Signal::unsupported(
+            "OutStream.Write of a Decimal past its range under a global language other than English: the text of the error is not measured",
+        ));
+    }
+    crate::native::raise(e.message.replacen("Decimal parameter", "Numeric parameter", 1), &e.code)
 }
 
 #[cold]

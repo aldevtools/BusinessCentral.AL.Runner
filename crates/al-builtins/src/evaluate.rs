@@ -549,15 +549,16 @@ fn decimal(text: &str, number: i64) -> Result<Parsed, Signal> {
 }
 
 /// `read`, what [`decimal`] made of `text`, rejected when it is past the range of a Decimal: a text of 15 digits before the
-/// point above 999,999,999,999,999.99, written with a minus sign, digits and a point only and at most 18 digits (assumption
-/// `decimal-field-write-range`). Any other text keeps `read`.
+/// point above 999,999,999,999,999.99 when kept to 18 digits, written with a sign, digits, a point, digit groups and blanks around
+/// it (assumption `decimal-field-write-range`; corpus PR 2896 `Text_Evaluate_PastRange_Fails`, `Text_EvaluateOtherForms_PastRange`).
+/// Any other text keeps `read`.
 fn inside_range(read: Parsed, text: &str) -> Parsed {
-    let digits = text.strip_prefix('-').unwrap_or(text);
+    let text = text.trim_matches(' ');
+    let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
     match read {
         Parsed::Value(Value::Decimal(d))
-            if crate::ops::past_field_range(&d)
-                && digits.len() <= 19
-                && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
+            if crate::format::past_range_kept_to_18(&d)
+                && digits.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b',')) =>
         {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);
             Parsed::Rejected

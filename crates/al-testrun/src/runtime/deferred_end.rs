@@ -39,6 +39,9 @@ pub(super) fn deferred_insert_at_end<T>(
                 assume(Assumption::AutorollbackEndDropsDeferredDuplicate);
                 result
             }
+            // The Insert marked the assumption `stored-decimal-range` (corpus DecimalStoredRangeShapes.al
+            // Insert_LastStatementOfAnAutoRollbackTest_PastRange).
+            Some(_) if range_error_dropped(session, model, isolation) => result,
             Some(t) => Err(Signal::unsupported(format!(
                 "the test ends while the error of an Insert into table {t} is deferred: what the test runner does with it is measured for the default TransactionModel, and for a duplicate key under AutoRollback"
             ))),
@@ -46,6 +49,13 @@ pub(super) fn deferred_insert_at_end<T>(
         },
         r => r,
     }
+}
+
+/// An AutoRollback test that ends while the range error of a Decimal is deferred passes as well.
+fn range_error_dropped(session: &Session, model: TxModel, isolation: TestIsolation) -> bool {
+    model == TxModel::AutoRollback
+        && session.deferred_insert_is_decimal_range()
+        && matches!(isolation, TestIsolation::Codeunit | TestIsolation::Function)
 }
 
 /// An AutoRollback test that ends while a duplicate key's error is deferred passes; the runner's rollback of the test drops

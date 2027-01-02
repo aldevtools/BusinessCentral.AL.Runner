@@ -406,6 +406,8 @@ pub(crate) enum DeferredKind {
     DuplicateKey,
     /// A Date or DateTime of this kind that its SQL column cannot hold (`sql_range.rs` `insert_sql_range`).
     SqlRange(crate::sqltime::BadKind),
+    /// A Decimal past the range of its field (`stored_decimal_range.rs`).
+    DecimalRange,
 }
 
 /// The error of an Insert that comes out later: at the next access to the table, at a Commit or at the end of the test.
@@ -486,6 +488,12 @@ impl Session {
         kind == Some(DeferredKind::DuplicateKey)
     }
 
+    /// Whether the Insert error still deferred is the range error of a Decimal, for the test runner at the end of a test.
+    pub fn deferred_insert_is_decimal_range(&self) -> bool {
+        let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
+        kind == Some(DeferredKind::DecimalRange)
+    }
+
     /// [`Session::record_op`] for a method AL code calls on a Record or a RecordRef: its Insert may go into the insert queue
     /// (`TxState::insert_from_al`).
     pub(crate) fn record_op_of_al(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
@@ -543,6 +551,33 @@ impl Session {
         self.cap_write_deferred();
     }
 
+    /// A guarded Insert of `row` answered `r`. Of the key whose statement-form Insert is pending, it drops that pending error: a
+    /// Commit or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
+    /// DK_AfterEvent_Statement_ThenGuardedInsert, DK_AfterEvent_Statement_GuardedInsert_ThenCount). Another key's guarded Insert
+    /// is not pinned.
+    pub(super) fn guarded_insert_drops_pending(
+        &mut self,
+        t: &TableDef,
+        row: &[Value],
+        r: &Result<Value, Signal>,
+    ) -> Result<(), Signal> {
+        let pending = |d: &&DeferredInsert| d.table == t.object as usize;
+        let answered_false = self.ret_used && matches!(r, Ok(Value::Boolean(false)));
+        if !answered_false || self.tx.open.deferred_insert.as_ref().filter(pending).is_none() {
+            return Ok(());
+        }
+        let same_key = format!(
+            "The record in table {} already exists. Identification fields and values: {}",
+            self.caption(t),
+            self.identification(t, row)?
+        );
+        // GetLastErrorText then gives the duplicate's text (`guarded`).
+        if let Some(deferred) = (self.tx.open.deferred_insert).take_if(|d| d.error.message == same_key) {
+            self.replace_last_error(deferred.error);
+        }
+        Ok(())
+    }
+
     /// The end of an `asserterror` body without an error (`op_assert`) while an Insert error is deferred (a duplicate key, or a
     /// value its SQL column cannot hold). The body's leave sends nothing: after `asserterror U.Insert(true);` whose row has a
     /// taken primary key, BC raises `An error was expected inside an ASSERTERROR statement.` (assumption
@@ -558,6 +593,10 @@ impl Session {
         let measured = (true, false, DeferredKind::DuplicateKey, self.call_stack.len());
         if (lone_insert, pending_before, d.kind, d.frames) == measured {
             assume(Assumption::AssertErrorEndQueuedInsertError);
+            return Ok(());
+        }
+        // The end of a body sends no range error of a Decimal (assumption `stored-decimal-range`, cells `end asserterror*`).
+        if d.kind == DeferredKind::DecimalRange {
             return Ok(());
         }
         unsupported(format!(
@@ -640,7 +679,17 @@ impl Session {
         }
     }
 
-    pub(crate) fn refuse_read_while_deferred(&self, table: usize, read: &str) -> Result<(), Signal> {
+    /// A read of `table` while the error of an Insert into it is deferred: the range error of a Decimal comes out (assumption
+    /// `stored-decimal-range`, cells `next getbysystemid`, `next countapprox`, `next query`, `next flowfield`); another error is
+    /// refused, and so is the read of a page background task's worker.
+    pub(crate) fn refuse_read_while_deferred(&mut self, table: usize, read: &str) -> Result<(), Signal> {
+        let range = |d: &mut DeferredInsert| d.table == table && d.kind == DeferredKind::DecimalRange;
+        if self.pages.bg_worker.is_none()
+            && let Some(d) = self.tx.open.deferred_insert.take_if(range)
+        {
+            self.tx.deferred_raised += 1;
+            return Err(Signal::Error(Box::new(d.error)));
+        }
         match &self.tx.open.deferred_insert {
             Some(d) if d.table == table => unsupported(format!(
                 "{read} of {} while the error of an Insert into it is deferred (a duplicate key, or a value its SQL column cannot hold): whether the read raises it is not pinned (docs/probes-needed.md)",
@@ -939,22 +988,24 @@ impl Session {
         if duplicate && self.tx.open.insert_buffer[i].batch_ended_unsent {
             assume(Assumption::FailedInsertTargetBatched);
         }
-        let pending = self
-            .tx
-            .open
-            .deferred_insert
-            .as_ref()
-            .is_some_and(|d| d.table == table as usize);
+        let pending = (self.tx.open.deferred_insert.as_ref())
+            .filter(|d| d.table == table as usize)
+            .map(|d| d.kind);
         if self.tx.open.insert_buffer[i].keys.len() < SEND_AT {
             // A duplicate that stays pending after the queue was sent once in this transaction is the other half of the rule
             // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3).
             return r;
         }
         self.tx.open.insert_buffer[i].restart();
-        if !pending {
+        let Some(pending) = pending else {
             return r;
-        }
+        };
         let t = self.table(rec)?;
+        // A range error comes out with the 5th row, also when that row is valid, and the After event of its Insert ran (cells
+        // `queue fifth`, `queue then four`).
+        if pending == DeferredKind::DecimalRange {
+            return self.raise_deferred_insert_of(&t, rec).and(r);
+        }
         // In every measured cell the Insert that sends the queue is itself a duplicate (Dup_5thInsert_OfFirstRow,
         // Report_FourRowsTwice_NoRead, Report_FiveRowsTwice_NoRead). A valid row that sends it is written by now: whether BC
         // keeps it when the pending error comes out is not measured.

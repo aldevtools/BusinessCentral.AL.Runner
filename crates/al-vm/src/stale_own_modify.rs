@@ -446,7 +446,7 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
         stored: Option<&[Value]>,
-        (run, ret_used): (bool, bool),
+        (run, ret_used, of_al): (bool, bool, bool),
         entry: (&[Value], Option<&Value>, u64),
     ) -> Result<Option<i64>, Signal> {
         let before_callback =
@@ -456,6 +456,9 @@ impl Session {
         let modify_hook = self.observe_failed_insert_hook(t, rec, before_callback, |session| {
             session.global_trigger(t, GlobalOp::Modify, rec, xrec)
         })?;
+        if of_al {
+            self.modify_decimal_range(t, rec)?;
+        }
         self.before_row_write(t, rec, Some(entry))?;
         if self.is_user_row(t, rec.borrow().temporary) {
             self.user_before_modify(t, rec)?;

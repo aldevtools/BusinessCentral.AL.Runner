@@ -843,6 +843,24 @@ fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Valu
     }
 }
 
+/// The Decimal that a List holds at the 1-based index `at`, or a Dictionary under the key `at`: the old value
+/// `List.Set(I, New, Old)` and `Dictionary.Set(K, New, Old)` are about to hand out. `None`: nothing there, or no Decimal; the call
+/// itself answers that, and so it does for a read-only list.
+pub fn held_decimal(r: &Value, at: &Value) -> Option<rust_decimal::Decimal> {
+    let held = match r {
+        Value::List(l) if !l.borrow().read_only => l.borrow().get(index(at).ok()?).cloned(),
+        Value::Dictionary(d) => {
+            let d = d.borrow();
+            find_key(&d, at, "Set").ok()?.map(|i| d[i].1.clone())
+        }
+        _ => None,
+    };
+    match held {
+        Some(Value::Decimal(d)) => Some(d),
+        _ => None,
+    }
+}
+
 /// The error code of a call that raised.
 fn error_code_of<T>(done: &Result<T, Signal>) -> Option<&str> {
     match done {

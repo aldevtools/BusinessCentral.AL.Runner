@@ -110,6 +110,9 @@ impl Session {
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
+        if let Some(answer) = self.old_value_into_field(id, args, recv.as_ref(), &values, ret_used, f) {
+            return answer;
+        }
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         if ref_call {
             self.ref_receiver_local = false;

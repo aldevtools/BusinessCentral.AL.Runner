@@ -545,17 +545,11 @@ impl Session {
         if !ops::past_field_range(d) || matches!(ret, Value::Boolean(false)) {
             return Ok(ret);
         }
-        let checked = match place {
-            ir::Place::Field(base, pos) => match self.read(base, f)? {
-                Value::Record(rc) => self.decimal_field_range(&rc, *pos, *d, FieldWrite::Other, || false),
-                _ => return Ok(ret),
-            },
-            ir::Place::Local(i) => {
-                // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
-                let pinned = id == ids::LIST_GET_2 && !ret_used && matches!(values.first(), Some(Value::Integer(1)));
-                self.param_range(f, *i, *d, if pinned { VarStore::ListGet } else { VarStore::Other })
-            }
-            _ => return Ok(ret),
+        // The site's value arguments are blanked (`BuiltinSite::args`): the index is the value the call read.
+        let pinned = id == ids::LIST_GET_2 && !ret_used && matches!(values.first(), Some(Value::Integer(1)));
+        let store = if pinned { VarStore::ListGet } else { VarStore::Other };
+        let Some(checked) = self.field_write_of_builtin(place, *d, store, f).transpose() else {
+            return Ok(ret);
         };
         match checked {
             Err(Signal::Error(e)) if ret_used => {
@@ -563,6 +557,62 @@ impl Session {
                 Ok(Value::Boolean(false))
             }
             checked => checked.map(|()| ret),
+        }
+    }
+
+    /// `List.Set(I, New, Old)` and `Dictionary.Set(K, New, Old)` with a record field, or a `var` parameter bound to one, as `Old`
+    /// write the old value to the field: one past the range raises before anything is set. `List.Set` with the result used
+    /// answers false instead, as `List.Get` does, and `Dictionary.Set` raises in both forms (assumption
+    /// `decimal-field-write-range`; corpus PR 2896 `Direct_ListSetOldValue_PastRange`, `Direct_DictionarySetOldValue_PastRange`,
+    /// `Var_ListAndDictionarySetOldValue_PastRange`). `None`: the call goes on.
+    pub(crate) fn old_value_into_field(
+        &mut self,
+        id: BuiltinId,
+        args: &[ir::Arg],
+        recv: Option<&Value>,
+        values: &[Value],
+        ret_used: bool,
+        f: &mut Frame,
+    ) -> Option<Result<Value, Signal>> {
+        use al_builtins::builtin_id::ids;
+        if !matches!(id, ids::LIST_SET_2 | ids::DICTIONARY_SET_2) {
+            return None;
+        }
+        let Some(ir::Arg::Ref(place)) = args.get(2) else {
+            return None;
+        };
+        let old = al_builtins::collections::held_decimal(recv?, values.first()?).filter(ops::past_field_range)?;
+        match self
+            .field_write_of_builtin(place, old, VarStore::Other, f)
+            .transpose()?
+        {
+            Err(Signal::Error(e)) if ret_used && id == ids::LIST_SET_2 => {
+                self.set_last_error_of_builtin(*e);
+                Some(Ok(Value::Boolean(false)))
+            }
+            Err(e) => Some(Err(e)),
+            Ok(()) => None,
+        }
+    }
+
+    /// The range check of a builtin that writes `d` to `place`: a record field or a bound `var` parameter (`store`). `None`: any
+    /// other place, which has no range.
+    fn field_write_of_builtin(
+        &mut self,
+        place: &ir::Place,
+        d: rust_decimal::Decimal,
+        store: VarStore,
+        f: &mut Frame,
+    ) -> Result<Option<()>, Signal> {
+        match place {
+            ir::Place::Field(base, pos) => match self.read(base, f)? {
+                Value::Record(rc) => self
+                    .decimal_field_range(&rc, *pos, d, FieldWrite::Other, || false)
+                    .map(Some),
+                _ => Ok(None),
+            },
+            ir::Place::Local(i) => self.param_range(f, *i, d, store).map(Some),
+            _ => Ok(None),
         }
     }
 
