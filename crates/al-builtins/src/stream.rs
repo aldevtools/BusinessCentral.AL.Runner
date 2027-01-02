@@ -2148,12 +2148,15 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     };
     let (text, own) = with_in_of(r, false, |s| {
         // The Blob records the stream's own encoding whoever decodes it, so a later variable is judged as without a kept
-        // decoder. A read that a kept decoder serves does not take the refusal. `ReadText` into a Code is not measured.
+        // decoder. A read that a kept decoder serves does not take the refusal.
         let mut switch = Some(s.refuse_unicode_switch());
-        let measured = !matches!(a[0], Value::Code(_));
-        s.read_text_as(measured, |s, kept| {
+        // `ReadText` into a Code is not measured: the variable is not followed any more.
+        if matches!(a[0], Value::Code(_)) {
+            s.reader = crate::stream_text_reader::TextReader::Unknown;
+        }
+        s.read_text_as(true, |s, kept| {
             if !kept && let Some(Err(refusal)) = switch.take() {
-                s.lift_switch_refusal(refusal, measured)?;
+                s.lift_switch_refusal(refusal)?;
             }
             read(s)
         })
