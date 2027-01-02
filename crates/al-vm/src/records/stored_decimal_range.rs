@@ -18,6 +18,7 @@ use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_buffer::DeferredKind;
 use super::insert_delete_xrec::CallXRec;
+use super::sql_range::{ModifyCaller, Write};
 use crate::Session;
 use crate::state::ImmediateErrors;
 
@@ -54,17 +55,17 @@ impl Session {
         if waits && self.ret_used {
             self.raise_deferred_insert_of(t, rec)?;
         }
-        let Some(e) = self.stored_decimal_error(t, rec) else {
-            return Ok(None);
-        };
         let of_al = (self.operation_on(rec)).is_some_and(|(facts, _)| facts.of_al || facts.of_recordref);
         if !of_al {
             return Ok(None);
         }
+        let Some(e) = self.stored_decimal_error(t, rec) else {
+            return Ok(None);
+        };
         if self.ret_used || !self.insert_is_queued(rec) {
             return Err(Signal::Error(Box::new(e)));
         }
-        self.defer_insert(rec, t.object, e, DeferredKind::DecimalRange);
+        self.defer_insert(rec, t.object, e, DeferredKind::DecimalRange)?;
         if run {
             self.run_insert_delete_ext_trigger(t, "OnAfterInsert", rec, call)?;
         }
@@ -79,6 +80,46 @@ impl Session {
             Some(e) => Err(Signal::Error(Box::new(e))),
             None => Ok(()),
         }
+    }
+
+    /// The checks of a Modify against the stored row (`modify_version_checks`), for a Modify of `caller`: the range error comes before
+    /// the one of a changed row.
+    pub(super) fn modify_checks_of_caller(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        cx: &al_data::AccessContext,
+        (pk, stored): (&[Value], Option<&[Value]>),
+        run: bool,
+        caller: ModifyCaller,
+    ) -> Result<Option<Value>, Signal> {
+        let checked = self.modify_version_checks(t, rec, cx, pk, run, stored);
+        self.range_before_changed_row(t, rec, checked, (Write::Modify, run, caller.is_al_statement()))
+    }
+
+    /// The error `checked` of a changed row, for a write of AL code (`of_al`) whose record holds a value past the range: BC raises the
+    /// range error (cells `stale committed *`, in a table without code). Code around the write is not measured there: it could change the
+    /// value, and BC may or may not run it.
+    pub(super) fn range_before_changed_row<T>(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        checked: Result<T, Signal>,
+        (write, run, of_al): (Write, bool, bool),
+    ) -> Result<T, Signal> {
+        if !of_al || !matches!(checked, Err(Signal::Error(_))) {
+            return checked;
+        }
+        let Some(e) = self.stored_decimal_error(t, rec) else {
+            return checked;
+        };
+        if self.write_runs_code(t, write, run)? {
+            return unsupported(format!(
+                "a write of a changed {} row through a record that holds a Decimal past its range, with trigger code or subscribers (not measured)",
+                t.name
+            ));
+        }
+        Err(Signal::Error(Box::new(e)))
     }
 
     /// The Rename of `rec`, which held `old`: it writes every field of the row, also with its result used (cells `rename`,
@@ -112,7 +153,7 @@ impl Session {
         self.raise_deferred_insert_of(t, rec)
     }
 
-    /// Whether `method` reads by the whole primary key a row the table has. A Get by a RecordId counts as one.
+    /// Whether `method` reads by the whole primary key, or by its RecordId, a row the table has.
     fn reads_one_stored_row(
         &mut self,
         method: RecordOp,
@@ -121,7 +162,11 @@ impl Session {
         args: &[Value],
     ) -> Result<bool, Signal> {
         let key = match method {
-            RecordOp::Get if matches!(args, [Value::Library(..)]) => return Ok(true),
+            RecordOp::Get if matches!(args, [Value::Library(..)]) => match self.get_record_id_key(t, args) {
+                std::ops::ControlFlow::Continue(Some(key)) => key,
+                // A RecordId of another table or an empty one: not measured, refused as well.
+                _ => return Ok(true),
+            },
             RecordOp::Get if args.len() <= t.keys[0].len() => self.get_key(rec, t, args, false)?.pk,
             RecordOp::Count
             | RecordOp::IsEmpty

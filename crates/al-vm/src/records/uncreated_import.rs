@@ -10,6 +10,7 @@
 //! ends at any record method on the variable (the measured write too), any write of one of its fields, any whole record
 //! written into it and any builtin given the variable, and a copy never holds it; the mark stays.
 
+use super::sql_range::Write;
 use super::*;
 use crate::Frame;
 use crate::exec::BuiltinSite;
@@ -118,7 +119,7 @@ impl Session {
         // The answer is that of the import: a manual subscriber unbound since the Insert is not seen. A field or a store it
         // wrote is, below.
         let own_row = !rec.borrow().temporary && rec.borrow().own_read.0.is_some();
-        let insert_ran_code = own_row && self.write_runs_code(&t, RecordOp::Insert)?;
+        let insert_ran_code = own_row && self.silent_write_runs_code(&t, RecordOp::Insert)?;
         let now = self.call_moment();
         let r = rec.borrow();
         if !crate::assigned_audit::default_variable(&r)
@@ -226,13 +227,12 @@ impl Session {
 
     /// Whether an `Insert()` or `Modify()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
     /// global trigger. Any other method: true.
-    fn write_runs_code(&mut self, t: &TableDef, method: RecordOp) -> Result<bool, Signal> {
-        let (global, before, after) = match method {
-            RecordOp::Insert => (GlobalOp::Insert, "onbeforeinsertevent", "onafterinsertevent"),
-            RecordOp::Modify => (GlobalOp::Modify, "onbeforemodifyevent", "onaftermodifyevent"),
-            _ => return Ok(true),
-        };
-        Ok(self.listened(t, before, None)? || self.listened(t, after, None)? || self.global_enabled(t, global)?)
+    fn silent_write_runs_code(&mut self, t: &TableDef, method: RecordOp) -> Result<bool, Signal> {
+        match method {
+            RecordOp::Insert => self.write_runs_code(t, Write::Insert, false),
+            RecordOp::Modify => self.write_runs_code(t, Write::Modify, false),
+            _ => Ok(true),
+        }
     }
 
     /// The Media or MediaSet value at `place`, the receiver of builtin `id` ([`reads_imported_media`]): the field an import
@@ -295,7 +295,7 @@ impl Session {
             return Ok(None);
         }
         let t = self.table(rec)?;
-        if self.write_runs_code(&t, method)? {
+        if self.silent_write_runs_code(&t, method)? {
             return Ok(None);
         }
         let mark = rec.borrow_mut().unpinned_buffer.take();

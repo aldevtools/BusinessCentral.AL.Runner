@@ -535,8 +535,24 @@ impl Session {
     }
 
     /// Leaves the error `e` of an Insert of `rec` into table `object` pending, of kind `kind`, unless one is pending already, and
-    /// notes which record's Insert it was (`TxState::deferred_by`).
-    pub(super) fn defer_insert(&mut self, rec: &Rec, object: u32, e: AlError, kind: DeferredKind) {
+    /// notes which record's Insert it was (`TxState::deferred_by`). BC keeps one pending error per table and raises each at the next
+    /// access of its table (assumption `stored-decimal-range`, cells `two tables *`); the transaction holds one, so a second table's is
+    /// refused when either is the range error of a Decimal. Two duplicate keys keep the first, as before.
+    pub(super) fn defer_insert(
+        &mut self,
+        rec: &Rec,
+        object: u32,
+        e: AlError,
+        kind: DeferredKind,
+    ) -> Result<(), Signal> {
+        if let Some(d) = &self.tx.open.deferred_insert
+            && d.table != object as usize
+            && (d.kind == DeferredKind::DecimalRange || kind == DeferredKind::DecimalRange)
+        {
+            return unsupported(
+                "the error of an Insert is deferred while that of an Insert into another table is, one of them for a Decimal past its range: BC raises each at the next access of its table, the runner keeps one",
+            );
+        }
         if self.tx.open.deferred_insert.is_none() {
             self.tx.open.deferred_insert = Some(DeferredInsert {
                 table: object as usize,
@@ -549,6 +565,7 @@ impl Session {
         }
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
         self.cap_write_deferred();
+        Ok(())
     }
 
     /// A guarded Insert of `row` answered `r`. Of the key whose statement-form Insert is pending, it drops that pending error: a

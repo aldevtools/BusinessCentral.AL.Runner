@@ -1,0 +1,45 @@
+# axis	value	cell
+statement	Insert	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+statement	Modify	corpus-pr3342:"DEC StoredShape Tests"/Modify_Forms_PastRange
+statement	Rename	corpus-pr3342:"DEC StoredShape Tests"/Carried_OtherWrites_PastRange
+statement	TransferFields to another table	corpus-pr3342:"DEC StoredShape Tests"/Carried_OtherWrites_PastRange
+statement	OutStream.Write	corpus-pr3342:"DEC StoredShape Tests"/OutStream_Write_PastRange
+caller	Record	corpus-pr3342:"DEC StoredShape Tests"/Modify_Forms_PastRange
+caller	RecordRef	corpus-pr3342:"DEC StoredShape Tests"/Modify_Forms_PastRange
+caller	page save or XMLport import	NOT MEASURED no cell writes through a page or an XMLport
+result of the call	unused	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+result of the call	used	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+RunTrigger	true	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+RunTrigger	false	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+table of the Insert	plain	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+table of the Insert	Blob field	corpus-pr3342:"DEC StoredShape Tests"/Insert_OtherTables_PastRange
+table of the Insert	AutoIncrement field	corpus-pr3342:"DEC StoredShape Tests"/Insert_OtherTables_PastRange
+field past the range	the table's own	corpus-pr3342:"DEC StoredShape Tests"/Insert_OtherTables_PastRange
+field past the range	a table extension's	corpus-pr3342:"DEC StoredShape Tests"/Insert_OtherTables_PastRange
+field past the range	two at once	corpus-pr3342:"DEC StoredShape Tests"/Insert_OtherTables_PastRange
+sign	positive	corpus-pr3342:"DEC StoredShape Tests"/Value_InsertAndModify_PastRange
+sign	negative	corpus-pr3342:"DEC StoredShape Tests"/Value_InsertAndModify_PastRange
+record	database	corpus-pr3342:"DEC StoredShape Tests"/Modify_Forms_PastRange
+record	temporary	corpus-pr3342:"DEC StoredShape Tests"/Carried_OtherWrites_PastRange
+target of TransferFields	database	corpus-pr3342:"DEC StoredShape Tests"/Carried_OtherWrites_PastRange
+target of TransferFields	temporary	corpus-pr3342:"DEC StoredShape Tests"/Carried_OtherWrites_PastRange
+who changes the value during the write	no one	corpus-pr3342:"DEC StoredShape Tests"/Insert_Forms_PastRange
+who changes the value during the write	table trigger	corpus-pr3342:"DEC StoredShape Tests"/Code_ChangesTheValue_PastRange
+who changes the value during the write	Before event	corpus-pr3342:"DEC StoredShape Tests"/Code_ChangesTheValue_PastRange
+who changes the value during the write	After event	corpus-pr3342:"DEC StoredShape Tests"/Code_ChangesTheValue_PastRange
+next step after a queued Insert	read of the table	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
+next step after a queued Insert	write of the table	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
+next step after a queued Insert	Commit	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
+next step after a queued Insert	fifth Insert	corpus-pr3342:"DEC StoredShape Tests"/Insert_Queue_PastRange
+next step after a queued Insert	end of the test	corpus-pr3342:"DEC Isol Pending Range"/A_EndsWithPendingRangeError_FailsOnPurpose
+next step after a queued Insert	read of one stored row by its key	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextReadOfOneRow_PastRange
+another error of the write	none	corpus-pr3342:"DEC StoredShape Tests"/Modify_Forms_PastRange
+another error of the write	missing row	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
+another error of the write	taken key	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
+another error of the write	taken unique key	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
+another error of the write	changed row, no code	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
+another error of the write	changed row, code around the write	NOT MEASURED no cell has a trigger or a subscriber there
+pending error in another table	no	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
+pending error in another table	yes	corpus-pr3342:"DEC StoredShape Tests"/Insert_TwoTables_PastRange
+language of the OutStream.Write error	English	corpus-pr3342:"DEC StoredShape Tests"/OutStream_Write_PastRange
+language of the OutStream.Write error	translated	NOT MEASURED the cells run in English

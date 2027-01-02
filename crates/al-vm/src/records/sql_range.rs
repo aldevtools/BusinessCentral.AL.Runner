@@ -112,7 +112,7 @@ enum Subscribers {
 
 /// Which write a table's code is read for.
 #[derive(Clone, Copy)]
-enum Write {
+pub(super) enum Write {
     Insert,
     Modify,
     Rename,
@@ -155,6 +155,18 @@ impl Session {
         } else {
             ModifyCaller::Other
         }
+    }
+
+    /// Whether code runs around `write` of a row of `t`, with its RunTrigger `run`: a trigger of the table or of an extension, an
+    /// event subscriber or a global trigger.
+    pub(super) fn write_runs_code(&mut self, t: &TableDef, write: Write, run: bool) -> Result<bool, Signal> {
+        let (own, ext, [before, after], global) = write.names();
+        let triggers =
+            run && (self.table_trigger(t, own).is_some() || ext.iter().any(|n| !self.ext_triggers(t, n).is_empty()));
+        Ok(triggers
+            || self.listened(t, before, None)?
+            || self.listened(t, after, None)?
+            || self.global_enabled(t, global)?)
     }
 
     /// The code a write of `rec` into `t` runs, as one of the measured tables (`TableCode`).
@@ -285,7 +297,7 @@ impl Session {
             t.object,
             bad.error,
             super::insert_buffer::DeferredKind::SqlRange(bad.kind),
-        );
+        )?;
         if after_event {
             self.table_event(t, "onafterinsertevent", rec, None, true, None)?;
         }

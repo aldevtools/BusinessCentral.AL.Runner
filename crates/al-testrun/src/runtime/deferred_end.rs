@@ -15,6 +15,8 @@ use al_vm::{Session, TxModel};
 ///   corpus:"Isol Probe Fixture"/T10_EndsWithDeferredDuplicateInsertAfterCommit, corpus:"Isol Probe Fixture"/T11_CommittedRowOfT10IsGone,
 ///   under TestIsolation = Codeunit and Function, oracle of BC 28.5). A row committed before stays under Codeunit; under
 ///   Function the checkpoint restore removes it (T11).
+///   The range error of a Decimal ends the test the same way (assumption `stored-decimal-range`; corpus PR 3342,
+///   corpus-pr3342:"DEC Isol Pending Range"/A_EndsWithPendingRangeError_FailsOnPurpose).
 /// - AutoRollback, a duplicate key, TestIsolation Codeunit or Function (`dropped_with_rollback`): the test passes and its
 ///   rollback drops the error (assumption `autorollback-end-drops-deferred-duplicate`).
 /// - Every other end (AutoRollback with a value its SQL column cannot hold deferred, TestIsolation Disabled): not run.
