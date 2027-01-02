@@ -157,7 +157,7 @@ impl Session {
     /// temporary with OnFindRecord, both triggers): none to six rows
     /// (UpdateFalse_PartWithRowTriggersNoRows_FactBoxGroupIsHidden, UpdateFalse_PartWithRowTriggersSixRows_FactBoxStays),
     /// `Update(true)` up to two (UpdateTrue_PartWithRowTriggersTwoRows_FactBoxStays). A Document host, one trigger only, or
-    /// another source, one of them at a time: one or two rows, `Update(false)`, on a part that had a row
+    /// another source, one of them at a time: one or two rows, `Update(false)`, or no row left on a part standing on one
     /// (UpdateFalse_DocumentHostPartWithRowTriggersTwoRows_FactBoxStays,
     /// UpdateFalse_PartWithOnAfterGetRecordOnlyTwoRows_FactBoxStays,
     /// UpdateFalse_StoredPartRowTriggersTwoRows_FactBoxStays).
@@ -168,10 +168,10 @@ impl Session {
             !self.temporary_with_find(part),
         ];
         match off_base.iter().filter(|off| **off).count() {
-            0 => rows <= MOST_ROWS_TRIGGERS_BASE && !(save && rows > MOST_ROWS_TRIGGERS_ONE_OFF),
+            0 => rows <= MOST_ROWS_TRIGGERS_BASE && !(save && (rows == 0 || rows > MOST_ROWS_TRIGGERS_ONE_OFF)),
             1 => {
-                let had_row = part.borrow().cursor == Cursor::Row || part.borrow().update_reread_no_row;
-                !save && rows <= MOST_ROWS_TRIGGERS_ONE_OFF && (rows > 0 || had_row)
+                // Asked again while it stands on no row is measured on the base part only; a row coming back is measured.
+                !save && rows <= MOST_ROWS_TRIGGERS_ONE_OFF && (rows > 0 || part.borrow().cursor == Cursor::Row)
             }
             _ => false,
         }
