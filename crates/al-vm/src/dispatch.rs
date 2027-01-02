@@ -142,17 +142,17 @@ impl Session {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let variant = matches!(
+                    let into_variant = matches!(
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
                     );
-                    let copy = if variant {
+                    let copy = if into_variant {
                         self.record_handed_on(&rc)
                     } else {
                         self.record_by_value_unmeasured(&rc, al_builtins::marks::Transfer::EventArgument)
                     };
-                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
-                    if variant {
+                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), into_variant, &rc, &copy);
+                    if into_variant {
                         crate::consistent_marks::page_view_into_variant(&rc, &copy);
                     }
                     copy
@@ -835,7 +835,7 @@ impl Session {
     }
 
     /// Whether an instance of codeunit `object` is bound right now.
-    pub(crate) fn is_bound_object(&self, object: usize) -> bool {
+    pub fn is_bound_object(&self, object: usize) -> bool {
         self.binding_read();
         self.events
             .bindings

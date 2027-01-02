@@ -11,6 +11,7 @@ mod awaited;
 mod choose;
 mod gates;
 mod inherit;
+mod other_company;
 mod symbols;
 pub use awaited::{
     BulkWrite, analysisviews_is_a_section, api_obsolete_pending_measured, app_logo_jpeg_sizes_measured,
@@ -33,6 +34,7 @@ pub use gates::{
     report_column_operator_error_wrapped, system_id_filter_after_stored_fields, test_runner_root_scope,
 };
 pub use inherit::{Key, Resolved, Source, Span, resolve, resolve_for};
+pub use other_company::{OtherCompanyTables, other_company_tables};
 pub use symbols::{ReleasedMinors, corpus_symbols, corpus_symbols_major};
 
 use std::fmt;

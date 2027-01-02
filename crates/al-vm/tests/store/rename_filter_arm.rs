@@ -66,3 +66,53 @@ fn a_row_that_holds_the_old_key_marks_the_filter_assumption() {
     assert_eq!(marks("A", "OLD"), ("NEW|".into(), true));
     assert_eq!(marks("B", "OLD"), ("OLD|".into(), true));
 }
+
+/// A shared row renamed from another company: only the row before the rename passes the key condition, and the new key
+/// does not fit the referencing field. Not measured, so the Rename completes and the referencing row stays.
+const SHARED_SRC: &str = r#"
+table 69963 "RFA Shared"
+{
+    DataPerCompany = false;
+    fields { field(1; Typ; Code[10]) { } field(2; Code; Code[20]) { } }
+    keys { key(PK; Typ, Code) { } }
+}
+table 69964 "RFA Short"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Ref; Code[10]) { TableRelation = "RFA Shared".Code where(Typ = const('A')); }
+    }
+    keys { key(PK; Id) { } }
+}
+table 2000000006 Company
+{
+    DataPerCompany = false;
+    fields { field(1; Name; Text[30]) { } }
+    keys { key(PK; Name) { } }
+}
+table 2000000068 "Record Link"
+{
+    fields { field(1; "Link ID"; Integer) { } field(2; "Record ID"; RecordID) { } field(12; Company; Text[30]) { } }
+    keys { key(PK; "Link ID") { } }
+}
+codeunit 69965 C
+{
+    procedure F(): Text
+    var Co: Record Company; S: Record "RFA Shared"; R: Record "RFA Short";
+    begin
+        Co.Name := 'OTHER'; Co.Insert(); Commit();
+        R.Id := 1; R.Ref := 'OLD'; R.Insert();
+        S.ChangeCompany('OTHER');
+        S.Typ := 'A'; S.Code := 'OLD'; S.Insert();
+        S.Rename('D', 'LONGERTHANTEN');
+        R.Get(1);
+        exit(R.Ref);
+    end;
+}
+"#;
+
+#[test]
+fn a_key_only_the_old_row_takes_and_that_does_not_convert_leaves_the_rename_to_complete() {
+    assert_eq!(text(al_testkit::run_in(SHARED_SRC, "C", "F")), "OLD");
+}

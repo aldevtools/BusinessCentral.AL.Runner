@@ -4,6 +4,7 @@
 //! Crate root of the AL standard library: values, builtins, catalog.
 
 pub mod array_builtins;
+mod blob_copies;
 mod blob_form;
 mod blob_replaced;
 mod buffer_assumption;
