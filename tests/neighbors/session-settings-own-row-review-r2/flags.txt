@@ -1,0 +1,3 @@
+# Runner codeunit isolation Disabled: the one way a codeunit with handlers starts a session.
+--isolation
+disabled

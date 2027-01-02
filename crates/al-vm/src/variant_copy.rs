@@ -19,7 +19,7 @@
 //! | "assigned" Variant | the same transfers | a new empty one; the target is "assigned" | A10, E01-E07, E13, E14, F03-F05, F08-F10 |
 //! | any Variant | `var` parameter and its hand-back ([`Session::handed_back`]) | the same content | E03, H04, M02 |
 //!
-//! [`Session::out_of_variant`] is a Variant taken by value, [`from_record_variable`] keeps a `var` Record parameter bound to an
+//! [`Session::out_of_variant`] is a Variant taken by value, [`Session::taken_from_record_variable`] keeps a `var` Record parameter bound to an
 //! "assigned" Variant a record variable, `Interp::write_as` stores an assigned record ([`mark_assigned`]). "Assigned" is a mark
 //! at the record's handle of its table (`TempId::set_variant_content`), so it lives and moves with the Variant's content.
 //! Anything that is not a temporary record keeps the plain store.
@@ -305,7 +305,7 @@ impl Session {
                 });
                 copy
             }
-            VariantContent::Shared | VariantContent::Unmeasured => moved(&rc.borrow(), flag),
+            VariantContent::Shared | VariantContent::Unmeasured => self.moved_record(&rc.borrow(), flag),
         }
     }
 
@@ -315,18 +315,14 @@ impl Session {
         let mut table = self.new_by_value_temp_id(rc);
         table.set_variant_content(content);
         self.flag_difference(rc, &mut table);
-        let mut taken = rc
-            .borrow()
-            .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
+        let mut taken = self.unmeasured_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::VariantBox);
         taken.temp_id = Some(table);
         Value::Record(Rc::new(RefCell::new(taken)))
     }
 
     /// `V := Rec` of the object's own record `rc`: V shares its table.
     pub(crate) fn own_into_variant(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut taken = rc
-            .borrow()
-            .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
+        let mut taken = self.unmeasured_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::VariantBox);
         if let Some(t) = &mut taken.temp_id {
             t.set_variant_content(VariantContent::Shared);
             t.share_own(self.store_changes(rc) > 0);
@@ -544,31 +540,31 @@ pub(crate) fn mark_assigned(how: Store, from: &RecordState, copy: &Value) {
     });
 }
 
-/// A record of its own over the table of `from`, a copy as a Variant parameter's is (`call_inner`). A write through either
-/// holder shows through the other (corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). `flag`: its rows rest on the assumption.
-pub(crate) fn moved(from: &RecordState, flag: bool) -> Value {
-    let mut taken = from.copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
-    if let (true, Some(t)) = (flag, &mut taken.temp_id) {
-        t.flag_rows();
-    }
-    Value::Record(Rc::new(RefCell::new(taken)))
-}
-
-/// The value of a record variable that goes into a Variant parameter or a Variant result: the Variant shares the variable's
-/// table and is not "assigned", also when the variable is a `var` parameter bound to an "assigned" Variant (cell F06). Every
-/// other value stays as it is.
-pub(crate) fn from_record_variable(v: Value) -> Value {
-    match &v {
-        Value::Record(rc) if content(&rc.borrow()) == VariantContent::Assigned => {
-            let taken = moved(&rc.borrow(), false);
-            note_at(&taken, |t| t.set_variant_content(VariantContent::Shared));
-            taken
-        }
-        _ => v,
-    }
-}
-
 impl Session {
+    /// A record of its own over the table of `from`, a copy as a Variant parameter's is (`call_inner`). A write through either
+    /// holder shows through the other (corpus:"LT VFV Tests"/C6_WriteThroughEitherSide). `flag`: its rows rest on the assumption.
+    pub(crate) fn moved_record(&self, from: &RecordState, flag: bool) -> Value {
+        let mut taken = self.unmeasured_variable_copy(from, al_builtins::marks::Transfer::VariantBox);
+        if let (true, Some(t)) = (flag, &mut taken.temp_id) {
+            t.flag_rows();
+        }
+        Value::Record(Rc::new(RefCell::new(taken)))
+    }
+
+    /// The value of a record variable that goes into a Variant parameter or a Variant result: the Variant shares the variable's
+    /// table and is not "assigned", also when the variable is a `var` parameter bound to an "assigned" Variant (cell F06). Every
+    /// other value stays as it is.
+    pub(crate) fn taken_from_record_variable(&self, v: Value) -> Value {
+        match &v {
+            Value::Record(rc) if content(&rc.borrow()) == VariantContent::Assigned => {
+                let taken = self.moved_record(&rc.borrow(), false);
+                note_at(&taken, |t| t.set_variant_content(VariantContent::Shared));
+                taken
+            }
+            _ => v,
+        }
+    }
+
     /// The row of `rec`'s table with primary key `pk`, for `Get` and `Find('=')`: a read of one row shows who holds the table
     /// only when it finds one.
     pub(crate) fn one_row(
@@ -590,7 +586,7 @@ impl Session {
 
     /// The result `v` of routine `r`, which `locals` ran with, when it is an "assigned" Variant: a caller that uses it directly
     /// gets an empty table, as an assignment does. `exit(Rec)` of a `var` Record parameter hands on a record variable
-    /// ([`from_record_variable`]). A named return value keeps its table (cells NamedVar_*).
+    /// ([`taken_from_record_variable`]). A named return value keeps its table (cells NamedVar_*).
     pub(crate) fn returned(&mut self, v: Value, locals: &[Value], r: &ir::Routine) -> Value {
         let Value::Record(rc) = &v else { return v };
         if !matches!(r.ret, Some(RtType::Variant)) || content(&rc.borrow()) != VariantContent::Assigned {
@@ -600,7 +596,7 @@ impl Session {
         let of_parameter = (0..r.params)
             .any(|i| is_var_record_parameter(i, r.params, &r.by_var, r.locals.get(i).map(|l| &l.ty)) && is_local(i));
         if of_parameter {
-            from_record_variable(v)
+            self.taken_from_record_variable(v)
         } else if r.ret_local.is_some_and(is_local) {
             v
         } else {
@@ -609,7 +605,7 @@ impl Session {
     }
 
     /// What the by-value arguments [`record_params`] names are for `callee`, where its parameter is a Variant: a `var` Record
-    /// parameter goes in as a record variable ([`from_record_variable`]); a record result ([`is_record_result`]) gives the
+    /// parameter goes in as a record variable ([`taken_from_record_variable`]); a record result ([`is_record_result`]) gives the
     /// parameter an empty table of its own, not "assigned": a move from the parameter keeps that table (probe app cells
     /// Proc_/Iface_/Tern_Assign, _Return and _CopyArray). No cell calls an event or `through_interface` with one: both keep
     /// main's answer.
@@ -633,7 +629,7 @@ impl Session {
             }
             let v = std::mem::replace(&mut values[i], Value::Null);
             values[i] = match (&v, arg) {
-                (_, RecordArg::Parameter) => from_record_variable(v),
+                (_, RecordArg::Parameter) => self.taken_from_record_variable(v),
                 (Value::Record(rc), RecordArg::Result) if measured_callee && rc.borrow().temporary => {
                     self.over_empty_table(rc, VariantContent::Shared)
                 }

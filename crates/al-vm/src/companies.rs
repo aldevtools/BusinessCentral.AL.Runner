@@ -18,8 +18,11 @@ use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::Value;
 use al_data::{AccessContext, Store, TableDef};
-use al_ir::BASE_APPLICATION_APP_ID;
+use corpus_other_company::CORPUS_OTHER_COMPANY;
 use std::rc::Rc;
+
+mod company_rows;
+mod corpus_other_company;
 
 /// The Company row `Database.CopyCompany` inserts, while it does (`Session::copy_company`): the insert gives the row its Id and
 /// copies the rows of the source company between the Before and the After event (`Session::company_insert_after_before_event`).
@@ -40,29 +43,8 @@ pub(crate) struct CopyCompanyInsert {
 /// The object id of the platform's Company table.
 pub(crate) const COMPANY_TABLE: u32 = 2_000_000_006;
 
-/// The company of the corpus CI database other than the session company (corpus:"LT BF Install Tests"/Companies_OfTheDatabase_NamesInKeyOrder).
-const CORPUS_OTHER_COMPANY: &str = "My Company";
-
 /// Base Application's Company Information table.
 const COMPANY_INFORMATION: u32 = 79;
-
-/// The id of the app System Application, which holds the table User Login.
-const SYSTEM_APPLICATION_APP_ID: &str = "63ca2fa4-4f03-4f2b-a480-172fef340d3f";
-
-/// The (app id, table id) of the tables that hold no row in [`CORPUS_OTHER_COMPANY`] (see [`Session::starts_empty_in`]):
-/// of Base Application Company Information, General Ledger Setup, Source Code Setup, Sales & Receivables Setup, CDS Connection
-/// Setup and CRM Connection Setup, and of System Application User Login (9008): install-upgrade/UlInstallUserLoginTests.al
-/// (`CompanyOpen_ChangeCompany_UserLoginRows`, `InstallPerCompany_ChangeCompany_UserLoginRows`, `InstallPerDatabase_UserLoginRows`,
-/// `TestSession_Control_UserLoginRows`: IsEmpty Yes, Count 0, FindFirst and Get find no row in "My Company", on BC 27.5, 28.5 and 29.0).
-const EMPTY_IN_CORPUS_OTHER_COMPANY: [(&str, u32); 7] = [
-    (BASE_APPLICATION_APP_ID, 79),
-    (BASE_APPLICATION_APP_ID, 98),
-    (BASE_APPLICATION_APP_ID, 242),
-    (BASE_APPLICATION_APP_ID, 311),
-    (BASE_APPLICATION_APP_ID, 5330),
-    (BASE_APPLICATION_APP_ID, 7200),
-    (SYSTEM_APPLICATION_APP_ID, 9008),
-];
 
 impl Session {
     /// The Company table, if the program compiled it.
@@ -105,39 +87,6 @@ impl Session {
     /// Whether the table of object index `object` is the Company table.
     pub(crate) fn is_company_object(&self, object: u32) -> bool {
         self.engine.program.objects[object as usize].id == Some(COMPANY_TABLE)
-    }
-
-    /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the
-    /// session company's row in install code.
-    pub(crate) fn refuse_selected_company_rename(
-        &self,
-        temporary: bool,
-        t: &TableDef,
-        old: &[Value],
-        new: &[Value],
-    ) -> Result<(), Signal> {
-        if !temporary
-            && self.is_company_table(t)
-            && let (Some(from), Some(to)) = (
-                old.first().and_then(al_builtins::native::text_of),
-                new.first().and_then(al_builtins::native::text_of),
-            )
-            && from != to
-        {
-            if self.companies.iter().any(|company| company == &from) {
-                return unsupported(format!(
-                    "renaming selected company {from} under --companies is not supported (ADR-046)"
-                ));
-            }
-            // No corpus test pins a rename of the current company; in install code it would leave the copies of the
-            // install baseline reading different rows (issue 9244).
-            if self.install_scope && from == self.host.identity.company_name() {
-                return unsupported(format!(
-                    "renaming the session company {from} in install code is not supported (ADR-046)"
-                ));
-            }
-        }
-        Ok(())
     }
 
     /// The name of the company `name` refers to, as the Company table spells it. The session
@@ -189,6 +138,8 @@ impl Session {
 
     /// [`Self::cx_for`] of a record whose own company is `switched` (none: the session's).
     pub(crate) fn cx_in(&self, switched: Option<&str>, temporary: bool, t: &TableDef) -> Result<AccessContext, Signal> {
+        // A session in another company knows of its rows what a record switched to that company does (`started_elsewhere.rs`).
+        let switched = switched.or_else(|| self.works_elsewhere().then_some(&*self.cx.company));
         let company = switched.unwrap_or(&self.cx.company);
         let backed_company = self.backed_companies.iter().any(|known| known == company);
         // ADR-046 decision 5, under the `--companies` opt-in: in a declared company other than the session company only
@@ -276,37 +227,20 @@ impl Session {
     /// what install code and tests write.
     ///
     /// - With test data, the restored database says (`TableProvider::holds_rows_in`): BC has what that database holds.
-    /// - Without test data the run models the corpus CI database, whose "My Company" holds no row of these Base
-    ///   Application tables, the same on the three supported majors: CDS Connection Setup
-    ///   (record/BfInstallTests.al `SecondCompany_CdsConnectionSetup_ComparedWithSessionCompany`,
-    ///   corpus PR 804), CRM Connection Setup (the same file, `SecondCompany_CrmConnectionSetup_ComparedWithSessionCompany` at :317-318,
-    ///   corpus issue 811), General Ledger Setup, Sales & Receivables Setup and Company Information (the same file,
-    ///   `SecondCompany_SetupTablesReadByCompanyInitialize_ComparedWithSessionCompany`), Source Code Setup
-    ///   (`corpus:"LT BF Install Tests"/Companies_BaseTableRows_ReadFromATest`). Every other table there holds rows no test pins (Report Selections, No. Series, Job
-    ///   Queue Entry) or is not pinned, and stays refused (decision 5).
+    /// - Without test data the run models the corpus CI database (`corpus_other_company.rs`).
     fn starts_empty_in(&self, company: &str, t: &TableDef) -> bool {
+        let Some(td) = &self.engine.test_data else {
+            return self.empty_in_corpus_other_company(company, t);
+        };
         let program = &self.engine.program;
         let obj = &program.objects[t.object as usize];
-        let app_id = program.apps.get(obj.app as usize).map(|a| a.id.as_str());
-        match &self.engine.test_data {
-            Some(td) => {
-                let request = al_host::testdata::TableRequest {
-                    name: obj.name.clone(),
-                    app_id: app_id.map(str::to_string),
-                    per_company: t.per_company,
-                    ..Default::default()
-                };
-                td.holds_rows_in(company, &request) == Some(false)
-            }
-            None => {
-                company == CORPUS_OTHER_COMPANY
-                    && app_id.zip(obj.id).is_some_and(|(a, id)| {
-                        EMPTY_IN_CORPUS_OTHER_COMPANY
-                            .iter()
-                            .any(|(app, table)| a.eq_ignore_ascii_case(app) && *table == id)
-                    })
-            }
-        }
+        let request = al_host::testdata::TableRequest {
+            name: obj.name.clone(),
+            app_id: program.apps.get(obj.app as usize).map(|a| a.id.clone()),
+            per_company: t.per_company,
+            ..Default::default()
+        };
+        td.holds_rows_in(company, &request) == Some(false)
     }
 
     /// Whether `company` is one AL code made in this run (a Company row the run did not declare, or a copy of one; ADR-046:
@@ -669,22 +603,5 @@ impl Session {
         if self.store.modify(&self.cx, &t, row).is_ok() {
             self.commit_transaction();
         }
-    }
-
-    /// Before a Company row goes: the session company's row stays (not pinned). A company deleted
-    /// with or without triggers takes its data with it and a new company of the name starts empty
-    /// (record/TestChangeCompanyFiltersCopyDeleteContracts.al:170-212 with triggers, :425-461
-    /// DeleteWithoutTriggers_OfACompanyWithRows_RemovesTheCompany_AndANewOneStartsEmpty without).
-    pub(crate) fn before_company_row_delete(&mut self, name: &str, _run_trigger: bool) -> Result<(), Signal> {
-        if !self.cx.company.is_empty() && name == &*self.cx.company {
-            return unsupported("Delete of the session company's row in the Company table (not pinned)");
-        }
-        Ok(())
-    }
-
-    /// After a Company row went: the company's rows are gone.
-    pub(crate) fn after_company_row_delete(&mut self, name: &str) {
-        self.store.drop_company(name);
-        self.full_copies.remove(name);
     }
 }
