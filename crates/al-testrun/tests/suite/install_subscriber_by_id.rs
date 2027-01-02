@@ -510,7 +510,7 @@ codeunit 50276 "BI Own Row Tests"
 "#;
 
 /// Only the call of a `[Test]` method serves the shape. The login code that sets WorkDate, the test runner's triggers around a
-/// method and the test codeunit's own OnRun have no cell: the raise refuses there (al-runner issue 12978).
+/// method and the test codeunit's own OnRun have no cell: the raise refuses there (al-runner issue 12997).
 #[test]
 fn a_base_application_event_raised_around_a_test_method_does_not_reach_a_bare_id_subscriber() {
     const RAISE: &str = r#"var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;

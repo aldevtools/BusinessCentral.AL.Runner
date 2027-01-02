@@ -15,6 +15,11 @@ subscriber app	app under test	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeR
 subscriber instance	static	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
 missing permission	refused execute	NOT MEASURED not in corpus PR 3273
 missing license	no license	NOT MEASURED not in corpus PR 3273
-raised from	a test	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+raised from	a test method	corpus-pr3273:"LT SBR Release Tests"/Sales_BeforeReopen_AllSubscribersOnce
+raised from	test codeunit OnRun	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	WorkDate code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	test runner trigger	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	test data source	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	started session	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	install code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	company-open code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997

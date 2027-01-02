@@ -75,7 +75,7 @@ pub(super) fn measured<'a>(
 }
 
 /// The subscribers of the shape of `entry` run only while a `[Test]` method does (`during_test.rs`): the Base Application
-/// codeunits. No cell raises their events anywhere else (al-runner issue 12978).
+/// codeunits. No cell raises their events anywhere else (al-runner issue 12997).
 pub(super) fn served_during_a_test_only(entry: Assumption) -> bool {
     entry == Assumption::ByIdBaseApplicationCodeunit
 }
