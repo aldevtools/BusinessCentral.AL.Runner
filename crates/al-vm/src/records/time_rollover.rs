@@ -107,15 +107,7 @@ impl Session {
         if !old.iter().any(crate::sqltime::is_rolled) {
             return Ok(());
         }
-        let mut code = run && self.table_trigger(t, "OnModify").is_some();
-        for n in ["OnBeforeModify", "OnModify", "OnAfterModify"] {
-            code |= run && !self.ext_triggers(t, n).is_empty();
-        }
-        if code
-            || self.listened(t, "onbeforemodifyevent", None)?
-            || self.listened(t, "onaftermodifyevent", None)?
-            || self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?
-        {
+        if self.write_runs_code(t, super::sql_range::Write::Modify, run)? {
             return unsupported(format!(
                 "a Modify with trigger code or subscribers of a {} row that holds a Time stored as 23:59:59.999 (not measured)",
                 t.name

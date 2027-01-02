@@ -18,6 +18,7 @@
 
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
+use crate::records::DeferredKind;
 use al_builtins::native::AlError;
 use al_builtins::page_op::PageMethod;
 
@@ -183,7 +184,7 @@ impl Session {
     /// page stays open (a refusal, or an error of query-close code).
     pub(super) fn handler_error_walk(&mut self, st: &St, parts: &[St], action: &str) -> Result<bool, Signal> {
         let pages: Vec<&St> = parts.iter().rev().chain(std::iter::once(st)).collect();
-        let pending_before = self.deferred_insert_is_duplicate_key();
+        let pending_before = self.tx.open.deferred_insert.has_other_than_range();
         for (i, page) in pages.iter().enumerate() {
             let is_host = i == parts.len();
             let action = crate::pages::platform_close::action_value(if is_host { action } else { "None" });
@@ -222,7 +223,9 @@ impl Session {
             }
         }
         if first.is_none() && !pending_before && self.deferred_insert_is_duplicate_key() {
-            first = self.take_deferred_insert_error().map(Box::new);
+            first = (self.tx.open.deferred_insert)
+                .take_if(|d| d.kind == DeferredKind::DuplicateKey)
+                .map(|d| Box::new(d.error));
         }
         if let Some(e) = first {
             al_builtins::native::refuse_unpinned_text(&e, "The error of close code after a ModalPageHandler's error")?;

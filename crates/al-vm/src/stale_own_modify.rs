@@ -4,7 +4,8 @@
 //! Deletes, DeleteAll and LockTable of another table, after a Get, a FindSet, a rollback and a guarded run (record/crud/
 //! corpus:"REC StaleMx Probe": `buf=` one more than before in all 47 refused Modify(true) cells; corpus:"LT Y27 Stale Other Var"/Y27_2C_Nothing, corpus:"LT Y27 Stale Other Var"/Y27_3C_Nothing,
 //! al-runner issue 6522; Y27StaleOwnInsertMore.al:650). A table extension's modify triggers, modify event subscribers and the
-//! OnDatabaseModify global trigger are not pinned there: with any of them the error comes before the trigger, as before.
+//! OnDatabaseModify global trigger are not pinned there: with any of them the error comes before the trigger, as before,
+//! except in the shape of `records/stored_decimal_range.rs` `changed_row_after_hooks`.
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
@@ -219,7 +220,7 @@ impl Session {
     /// OnBeforeModify subscriber or the database trigger. An OnAfterModify subscriber does not matter: the refused write never
     /// reaches it (Y27StaleOwnInsertMore.al:754 Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused, `log` 1 from the helper's own
     /// Modify only).
-    fn modify_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    pub(crate) fn modify_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let ext = (["OnBeforeModify", "OnModify", "OnAfterModify"].iter()).any(|n| !self.ext_triggers(t, n).is_empty());
         Ok(ext || self.listened(t, "onbeforemodifyevent", None)? || self.global_enabled(t, GlobalOp::Modify)?)
     }
@@ -446,7 +447,7 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
         stored: Option<&[Value]>,
-        (run, ret_used): (bool, bool),
+        (run, ret_used, of_al): (bool, bool, bool),
         entry: (&[Value], Option<&Value>, u64),
     ) -> Result<Option<i64>, Signal> {
         let before_callback =
@@ -456,6 +457,9 @@ impl Session {
         let modify_hook = self.observe_failed_insert_hook(t, rec, before_callback, |session| {
             session.global_trigger(t, GlobalOp::Modify, rec, xrec)
         })?;
+        if of_al {
+            self.modify_decimal_range(t, rec)?;
+        }
         self.before_row_write(t, rec, Some(entry))?;
         if self.is_user_row(t, rec.borrow().temporary) {
             self.user_before_modify(t, rec)?;

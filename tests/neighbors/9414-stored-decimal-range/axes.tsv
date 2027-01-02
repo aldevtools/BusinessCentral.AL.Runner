@@ -1,0 +1,16 @@
+# gate: al-vm/src/records/stored_decimal_range.rs (insert_decimal_range, modify_decimal_range, rename_decimal_range, raise_deferred_at), recmeta.rs transfer_fields, al-builtins ops/decimal_overflow/field_range.rs stream_write_range
+statement	rule
+caller	cells	Record|RecordRef
+result of the call	rule
+RunTrigger	rule
+table of the Insert	rule
+field past the range	rule
+sign	rule
+record	cells	database
+target of TransferFields	rule
+who changes the value during the write	rule
+next step after a queued Insert	cells	read of the table|write of the table|Commit|fifth Insert|end of the test
+another error of the write	cells	none|missing row|taken key|taken unique key|changed row, no code|changed row, code around the write
+pending error in another table	cells	no|yes
+pending error in the same table	cells	no|first a taken key|then a taken key|then a valid row
+language of the OutStream.Write error	cells	English

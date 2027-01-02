@@ -1620,6 +1620,8 @@ impl Session {
         let mut updates = Vec::new();
         let engine = self.engine.clone();
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
+        let range_checked = src_table != t.object as usize && !rec.borrow().crm && self.stored_decimals_checked();
+        let mut past_range = None;
         for (dp, df) in t.fields.iter().enumerate() {
             // Within one table a FlowField's value moves too, assigned or calculated; from or into another table it does not
             // (corpus:"LT DI FW Write Tests"/DI_TransferFieldsAndAssign, `assigned to normal`, `normal to flow`).
@@ -1637,6 +1639,16 @@ impl Session {
                 continue;
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
+                // A Decimal past the range into another table raises, also into a temporary record, and the fields before it have
+                // moved; within one table it moves (assumption `stored-decimal-range`, cells `transferfields *`).
+                if let Value::Decimal(d) = &v
+                    && range_checked
+                {
+                    past_range = ops::stored_range_error(d, self.global_language());
+                    if past_range.is_some() {
+                        break;
+                    }
+                }
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
                 // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
@@ -1660,7 +1672,7 @@ impl Session {
         // SystemModifiedBy): a source built in memory, or a temporary row after Insert, holds blank At and null By fields and the
         // buffer gets those (:543 QH_TF_Other_SourceInMemory_AuditFields, :612 _SourceTemporary_, :717
         // _TargetInMemory_SourceInMemory_); a temporary row filled from a database row keeps that row's stamps (:670).
-        if src_table != t.object as usize {
+        if src_table != t.object as usize && past_range.is_none() {
             for id in 2_000_000_001..=2_000_000_004 {
                 let Some(i) = t.fields.iter().position(|f| f.id == id) else {
                     continue;
@@ -1732,7 +1744,10 @@ impl Session {
                 r.row_origin = Some(origin(v > self.tx.committed_row_version, true));
             }
         }
-        Ok(Value::Null)
+        match past_range {
+            Some(e) => Err(Signal::Error(Box::new(e))),
+            None => Ok(Value::Null),
+        }
     }
 
     /// The value TransferFields moves into field `dp` of the target from field `sp` of the source, or `None` when the field

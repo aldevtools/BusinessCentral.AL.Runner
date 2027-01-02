@@ -118,3 +118,81 @@ fn a_write_past_the_range_after_a_dotnet_by_reference_write_raises() {
     let got = s.call(oi, ri, inst, vec![]).map(|(v, _)| v);
     assert!(matches!(got, Ok(al_builtins::value::Value::Boolean(true))), "{got:?}");
 }
+
+/// The shapes around a stored Decimal past its range that are refused (assumption `stored-decimal-range`, corpus PR 3342):
+/// - a Get or a Count of one stored row by its primary key while the error of an Insert is pending: BC's answer depends on the
+///   rows it holds from earlier reads (`Insert_NextReadOfOneRow_PastRange`);
+/// - OutStream.Write under a language with its own text: not measured.
+#[test]
+fn the_refused_shapes_around_a_stored_decimal_past_the_range() {
+    const SRC: &str = r#"
+table 50100 "SD Row" { fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } field(3; Other; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 50102 "SD Blob" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
+
+codeunit 50102 "SD Subs"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Table, Database::"SD Row", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure BeforeModify(var Rec: Record "SD Row") begin end;
+}
+
+codeunit 50103 "SD Tests"
+{
+    Subtype = Test;
+
+    local procedure Past(var Row: Record "SD Row")
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Amount := 999999999999999.99;
+        Row.Insert();
+        Row.Id := 2;
+        Row.Insert();
+        Row.CalcSums(Amount);
+        Row.Id := 3;
+    end;
+
+    local procedure Stale(var Row: Record "SD Row")
+    var
+        Other: Record "SD Row";
+    begin
+        Past(Row);
+        Commit();
+        Row.Get(1);
+        Other.Get(1);
+        Other.Other := 1;
+        Other.Modify();
+        Commit();
+        Row.CalcSums(Amount);
+    end;
+
+    local procedure CheckRange()
+    begin
+        if GetLastErrorCode() <> 'OutsidePermittedRange' then
+            Error('code %1', GetLastErrorCode());
+    end;
+
+    [Test] procedure GetOne() var Row: Record "SD Row"; begin Past(Row); Row.Insert(); if Row.Get(1) then; end;
+    [Test] procedure CountOne() var Row: Record "SD Row"; begin Past(Row); Row.Insert(); Row.SetRange(Id, 1); if Row.Count() > 0 then; end;
+    [Test] procedure CountAll() var Row: Record "SD Row"; begin Past(Row); Row.Insert(); asserterror if Row.Count() > 0 then; CheckRange(); end;
+    [Test] procedure StalePlain() var Row: Record "SD Row"; begin Stale(Row); asserterror Row.Modify(); CheckRange(); end;
+    [Test] procedure StaleSubscribed() var Row: Record "SD Row"; Subs: Codeunit "SD Subs"; begin Stale(Row); BindSubscription(Subs); asserterror Row.Modify(); CheckRange(); end;
+    [Test] procedure StreamEnglish() var Row: Record "SD Row"; Blob: Record "SD Blob"; O: OutStream; begin Past(Row); Blob.Data.CreateOutStream(O); asserterror O.Write(Row.Amount); CheckRange(); end;
+    [Test] procedure StreamGerman() var Row: Record "SD Row"; Blob: Record "SD Blob"; O: OutStream; begin Past(Row); Blob.Data.CreateOutStream(O); GlobalLanguage(1031); asserterror O.Write(Row.Amount); end;
+}
+"#;
+    let all = al_testkit::outcomes_and_marks_in(SRC, "SD Tests");
+    let of = |test: &str| &all.iter().find(|(n, ..)| n == test).expect(test).1;
+    for (test, text) in [
+        ("GetOne", "while the range error of an Insert into it is deferred"),
+        ("CountOne", "while the range error of an Insert into it is deferred"),
+        ("StreamGerman", "under a global language other than English"),
+    ] {
+        let outcome = format!("{:?}", of(test));
+        assert!(outcome.contains(text), "{test}: {outcome}");
+    }
+    for test in ["CountAll", "StalePlain", "StaleSubscribed", "StreamEnglish"] {
+        assert_eq!(*of(test), Outcome::Pass, "{test}");
+    }
+}

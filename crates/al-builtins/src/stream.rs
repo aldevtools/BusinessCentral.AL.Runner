@@ -2851,7 +2851,12 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             .to_le_bytes()
             .to_vec(),
         Value::Date(d, closing) => date_bytes(*d, *closing)?,
-        Value::Decimal(d) => decimal_bytes(d)?,
+        Value::Decimal(d) => {
+            if c.stored_decimals_checked() {
+                crate::ops::stream_write_range(d, c.language())?;
+            }
+            decimal_bytes(d)?
+        }
         // Non-ASCII characters are pinned only for a Windows stream, as one cp1252 byte each
         // (corpus:"Probe Json Stream Bytes"/InStreamRead_Text_AfterWriteTextAndAfterWriteText_NonAscii:
         // 'wörld' is 77 F6 72 6C 64 00).

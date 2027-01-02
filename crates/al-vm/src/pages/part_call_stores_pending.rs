@@ -33,6 +33,7 @@ use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_tabl
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::state::{SavedAtPartCall, SavesAtPartCall};
 use super::*;
+use crate::records::DeferredKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -379,16 +380,18 @@ impl Session {
         st: &St,
         waited: bool,
     ) -> Option<al_builtins::native::AlError> {
-        let left_by_page = self.tx.open.deferred_insert.as_ref()?.left_by_page;
         use al_ir::PageType::*;
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         let measured = matches!(page_type, Some(Card | Document | ListPlus | List | Worksheet));
-        let of_page = left_by_page == Some(Rc::as_ptr(st) as usize) || (!waited && measured);
-        if !of_page || st.borrow().host.is_some() || !self.deferred_insert_is_duplicate_key() {
+        if st.borrow().host.is_some() {
             return None;
         }
+        let host = Rc::as_ptr(st) as usize;
+        let d = self.tx.open.deferred_insert.take_if(|d| {
+            d.kind == DeferredKind::DuplicateKey && (d.left_by_page == Some(host) || (!waited && measured))
+        })?;
         assume(Assumption::PageCloseRaisesWaitingInsert);
-        self.take_deferred_insert_error()
+        Some(d.error)
     }
 
     /// Runs `f`, in which the parts of `st` read their rows. The reads the page itself makes leave the error of a duplicate Insert
@@ -399,8 +402,8 @@ impl Session {
         st: &St,
         f: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
-        let left = (self.tx.open.deferred_insert.as_ref()).and_then(|d| d.left_by_page);
-        let past = st.borrow().part_call_saving == Some(SavesAtPartCall::Host) || left == Some(Rc::as_ptr(st) as usize);
+        let past = st.borrow().part_call_saving == Some(SavesAtPartCall::Host)
+            || self.insert_error_left_by(Rc::as_ptr(st) as usize);
         let frames = past.then_some(self.call_stack.len());
         let before = std::mem::replace(&mut self.pages.parts_read_past_insert, frames);
         let r = f(self);
@@ -414,11 +417,15 @@ impl Session {
         self.pages.parts_read_past_insert == Some(self.call_stack.len())
     }
 
+    /// Whether an Insert error waits that a save at a part call of the page `host` (its address) left.
+    fn insert_error_left_by(&self, host: usize) -> bool {
+        (self.tx.open.deferred_insert.iter()).any(|d| d.left_by_page == Some(host))
+    }
+
     /// An action of the page while such an error waits: BC ends the page with a CLR exception (E_Card_DUP_LinesValue_Action).
     pub(super) fn refuse_action_while_insert_waits(&self, st: &St, m: PageMethod) -> Result<(), Signal> {
         let host = Rc::as_ptr(&Self::tree_root(st).0) as usize;
-        let waits = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.left_by_page == Some(host));
-        if waits && m == PageMethod::Invoke {
+        if self.insert_error_left_by(host) && m == PageMethod::Invoke {
             return unsupported(
                 "an action while the duplicate Insert of a save at a part call waits (BC ends the page)",
             );
@@ -447,7 +454,8 @@ impl Session {
     pub(super) fn save_at_part_call(&mut self, host: &St, st: &St) -> Result<(), Signal> {
         let before = self.page_rec(st).borrow().fields.clone();
         let used = self.ret_used;
-        let pending = self.tx.open.deferred_insert.is_some();
+        let waited = self.tx.open.deferred_insert.has_other_than_range();
+        let pending = self.tx.open.deferred_insert.len();
         let inserted = st.borrow().draft;
         st.borrow_mut().part_call_saving = Some(if Rc::ptr_eq(host, st) {
             SavesAtPartCall::Host
@@ -457,17 +465,15 @@ impl Session {
         let r = self.save_row(st);
         st.borrow_mut().part_call_saving = None;
         self.ret_used = used;
-        if !pending && self.tx.open.deferred_insert.is_some() {
+        if !waited && self.tx.open.deferred_insert.len() > pending {
             // A duplicate Insert of the triggers, whose error waits (`records.rs`): the save counts as done, later calls answer
             // and save as after any other (D_Card_DUP_*), and Close raises the error (`take_insert_error_left_by_page`).
-            if !self.deferred_insert_is_duplicate_key() {
+            if (self.tx.open.deferred_insert.iter().skip(pending)).any(|d| d.kind != DeferredKind::DuplicateKey) {
                 return unsupported(
                     "an Insert whose value its SQL column cannot hold, in the save at the first call on a part (not pinned)",
                 );
             }
-            if let Some(d) = self.tx.open.deferred_insert.as_mut() {
-                d.left_by_page = Some(Rc::as_ptr(host) as usize);
-            }
+            (self.tx.open.deferred_insert).left_by_page_after(pending, Rc::as_ptr(host) as usize);
         }
         match r {
             Err(Signal::Error(e)) => {

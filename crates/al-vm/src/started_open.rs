@@ -207,7 +207,7 @@ impl Session {
         let inserts_only = (open.writes.iter()).all(|w| w.kind == crate::state::TxWriteKind::Insert)
             && self.store.tables_rolled_back_since(0) == tables
             && !self.store.virtual_write_pending()
-            && open.deferred_insert.is_none();
+            && open.deferred_insert.is_empty();
         tables.extend(open.locked_tables.iter().map(|l| l.table));
         tables.extend(open.locks.isolation_lock_tables.iter().map(|t| t.0));
         (inserts_only && !tables.is_empty()).then_some(tables)

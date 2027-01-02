@@ -294,7 +294,7 @@ impl Session {
         // `R2.Insert(true)` succeeds and the next Modify raises it). A Get of a page background task's worker in the measured
         // shapes raises nothing (`worker_get_past_deferred`); its other reads are refused before (`hide_queued_from_worker`).
         if insert_buffer::sends_queue(method) && !self.worker_get_past_deferred(method, t.object) {
-            self.raise_deferred_insert_of(&t, rec)?;
+            self.raise_deferred_at(method, &t, rec, args)?;
         }
         if let Some(schema) = self.engine.program.objects[t.object as usize]
             .table
@@ -487,6 +487,9 @@ impl Session {
                     self.check_system_id_unique(rec, &t)?;
                 }
                 self.check_code_storage(&t, rec, false)?;
+                if let Some(answer) = self.insert_decimal_range(&t, rec, run, call.0.as_ref())? {
+                    return Ok(answer);
+                }
                 self.sql_timestamp_before(&t, rec, None)?;
                 let (old_version, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 self.sql_timestamp_after(&t, rec);
@@ -623,7 +626,7 @@ impl Session {
                         {
                             match self.fail(&t, &row, true) {
                                 Err(Signal::Error(e)) => {
-                                    self.defer_insert(rec, t.object, *e, insert_buffer::DeferredKind::DuplicateKey);
+                                    self.defer_insert(rec, t.object, *e, DeferredKind::DuplicateKey);
                                 }
                                 // A key whose format is not pinned stays a refusal.
                                 Err(other) => return Err(other),
@@ -645,36 +648,7 @@ impl Session {
                         }
                         let r = self.fail(&t, &row, true);
                         self.note_failed_insert(&t, rec, &r, insert_hook);
-                        // A guarded Insert of the key whose statement-form Insert is pending drops that pending error: a Commit
-                        // or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
-                        // DK_AfterEvent_Statement_ThenGuardedInsert,
-                        // DK_AfterEvent_Statement_GuardedInsert_ThenCount). Another key's guarded Insert is not pinned.
-                        if self.ret_used
-                            && matches!(r, Ok(Value::Boolean(false)))
-                            && self
-                                .tx
-                                .open
-                                .deferred_insert
-                                .as_ref()
-                                .is_some_and(|d| d.table == t.object as usize)
-                        {
-                            let same_key = format!(
-                                "The record in table {} already exists. Identification fields and values: {}",
-                                self.caption(&t),
-                                self.identification(&t, &row)?
-                            );
-                            if self
-                                .tx
-                                .open
-                                .deferred_insert
-                                .as_ref()
-                                .is_some_and(|d| d.error.message == same_key)
-                            {
-                                // GetLastErrorText then gives the duplicate's text (`guarded`).
-                                let deferred = self.tx.open.deferred_insert.take().expect("checked");
-                                self.replace_last_error(deferred.error);
-                            }
-                        }
+                        self.guarded_insert_drops_pending(&t, &row, &r)?;
                         // The flag hides the key of a duplicate Insert into a table with a Blob field (error-handling/
                         // corpus:"LT DUP Insert Flag"/InsertDuplicate_SingleKey_ExcludeFlag, corpus:"LT DUP Insert Flag"/InsertDuplicate_SingleKeyRunTrigger_ExcludeFlag, corpus:"LT DUP Insert Flag"/InsertDuplicate_CompositeKey_ExcludeFlag). Other tables are not pinned.
                         if has_blob && auto.is_none() && !rec.borrow().temporary {
@@ -710,10 +684,16 @@ impl Session {
                 }
                 // The SystemId error comes after the triggers and before the stale-row one (`changed_system_id.rs`).
                 let other_id = caller.is_al_statement() && Self::holds_other_system_id(&t, rec);
-                if !other_id
-                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())?
-                {
-                    return Ok(answer);
+                let mut checked_late = other_id;
+                if !other_id {
+                    match self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored.as_deref()), run, caller) {
+                        Err(Signal::Error(_)) if self.changed_row_after_hooks(&t, rec, caller)? => checked_late = true,
+                        checked => {
+                            if let Some(answer) = checked? {
+                                return Ok(answer);
+                            }
+                        }
+                    }
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
                 // (corpus record/TestRecordSystemId.al:176-215, :285-330).
@@ -769,10 +749,17 @@ impl Session {
                 self.changed_system_id(&t, rec, caller.is_al_statement())?;
                 // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
                 // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
-                if other_id
-                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored_row.as_deref())?
+                if checked_late
+                    && let Some(answer) =
+                        self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored_row.as_deref()), run, caller)?
                 {
                     return Ok(answer);
+                }
+                if checked_late && !other_id {
+                    return unsupported(format!(
+                        "a Modify of a changed {} row whose trigger or subscriber made the record current (not measured)",
+                        t.name
+                    ));
                 }
                 // Also when the row is missing; an error of a trigger comes before it (`load-fields-written`).
                 crate::partial::note_buffer_write(&mut rec.borrow_mut());
@@ -781,7 +768,7 @@ impl Session {
                     rec,
                     xrec.as_ref(),
                     stored_row.as_deref(),
-                    (run, ret_used),
+                    (run, ret_used, caller.is_al_statement()),
                     (&pk, entry_version.as_ref(), entry_counter),
                 )?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
@@ -1834,7 +1821,8 @@ impl Session {
                 // (corpus:"Test All Profile Table"/AllProfile_RenameTenantProfileOntoAnInstalledAppId_IsRefused).
                 // A stale record gets DB:RecordChanged before the blank-key error (stale_rename.rs).
                 // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
-                let mut stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
+                let stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
+                let mut stale = self.range_before_changed_row_of_rename(&t, rec, stale, from_al);
                 if !from_al || !Self::holds_other_system_id(&t, rec) {
                     std::mem::replace(&mut stale, Ok(()))?;
                 }
@@ -1884,6 +1872,9 @@ impl Session {
                     return Err(e);
                 }
                 self.before_row_write(&t, rec, None)?;
+                if from_al {
+                    self.rename_decimal_range(&t, rec, &old)?;
+                }
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));

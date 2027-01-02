@@ -64,7 +64,7 @@ impl Session {
         self.pages.test_close = true;
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
-        let waited = self.tx.open.deferred_insert.is_some();
+        let waited = self.tx.open.deferred_insert.has_other_than_range();
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;

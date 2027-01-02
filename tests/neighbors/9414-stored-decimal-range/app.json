@@ -1,0 +1,11 @@
+{
+  "id": "5c1d2e7a-9414-4b0a-9c3f-000000009414",
+  "name": "Stored Decimal Range Neighbor Probe",
+  "publisher": "Probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "dependencies": [],
+  "idRanges": [ {"from": 50100, "to": 50119} ],
+  "runtime": "16.0",
+  "target": "Cloud"
+}
