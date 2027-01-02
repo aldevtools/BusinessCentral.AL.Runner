@@ -1531,8 +1531,10 @@ impl Session {
     /// one of those.
     pub(super) fn move_in_client_rows(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         let partial = st.borrow().moved_rec_open_partial;
-        if let Some(edges) = partial {
-            return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
+        match partial {
+            Some(edges) if edges.unmeasured => self.refuse_unmeasured_row_one_move(st, how, edges)?,
+            Some(edges) => return self.move_after_long_moved_rec_open(st, how, edges).map(Some),
+            None => {}
         }
         let find_page = self.declares(st, "onfindrecord");
         if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))

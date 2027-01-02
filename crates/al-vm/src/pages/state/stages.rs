@@ -72,6 +72,9 @@ pub struct UnreadEdges {
     pub stood_first: bool,
     /// A temporary list without OnFindRecord that opened on row 1 with rows left below (`row_one_list_before_action`).
     pub row_one: bool,
+    /// A test call no probe cell measures came to a `row_one` list (`note_row_one_call`): the list runs as one without unread
+    /// rows, and a move past the rows it holds is refused.
+    pub unmeasured: bool,
     /// A block of the rows above was read since the open (`moved_rec_walk.rs`, `read_a_block`).
     pub above_read: bool,
 }

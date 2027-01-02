@@ -1038,13 +1038,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
-        // Before that read comes the row a temporary list opened on row 1 stands on, when another row was read last.
-        let row_one = match page_of(&engine, st).controls[idx] {
-            ref c if c.run_object.is_none() && c.trigger("onaction").is_some() => {
-                self.row_one_list_before_action(st)?
-            }
-            _ => false,
-        };
+        let row_one = self.row_one_list_before_action(st, idx)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
         // action without one, with no subscriber to the action's events (see `run_ext_after_action`). Where it runs against
@@ -1417,9 +1411,7 @@ impl Session {
             if !find_pinned {
                 self.run_refresh(st)?;
             }
-            if row_one {
-                self.row_one_list_after_action(st)?;
-            }
+            self.row_one_list_after_action(st, row_one)?;
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in
             // another way is refused.
             if st.borrow_mut().refresh.take_save_after_first_read() {
@@ -2266,17 +2258,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut pk)?;
         }
-        // A temporary list that opened on row 1 reads one block above at most, as its open does (the probe's
-        // `Forget_*_ActionGet_*` cells: Rec.Get of row 30 reads rows 29 to 10).
-        // An action that changed the view (a filter, MarkedOnly, the key or its direction) is not measured: the list answers
-        // as one without unread rows.
-        let row_one = st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) && {
-            let open_view = Self::in_open_view(&rec.borrow());
-            if !open_view {
-                st.borrow_mut().moved_rec_open_partial = None;
-            }
-            open_view
-        };
+        let row_one = Self::row_one_list_reads_again(st, &rec.borrow());
         let one_load_above = row_one || !moved && self.get_record_only_one_load_above(st)?;
         // Is there a row before it? Asked of the table: the page's own OnNextRecord is asked when the client steps.
         self.ret_used = true;
