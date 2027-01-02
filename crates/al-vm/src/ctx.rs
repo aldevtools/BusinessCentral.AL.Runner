@@ -218,6 +218,12 @@ impl Session {
         declared_name(self.read_enum(id), value)
     }
 
+    /// Whether the member of enum `id` with ordinal `value` is declared with `Caption = ''`.
+    pub(crate) fn enum_caption_declared_empty(&self, id: u32, value: i32) -> bool {
+        let captions = &self.read_enum(id).enum_captions;
+        captions.iter().any(|(v, c)| *v == value && c.is_empty())
+    }
+
     /// Enum `id`, for a read of its values: the one place this file notes such a read for the impact index.
     fn read_enum(&self, id: u32) -> &al_ir::Object {
         self.note_enum(id);
