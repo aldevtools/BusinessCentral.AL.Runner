@@ -705,6 +705,7 @@ impl Session {
     }
 
     fn page_trigger_run(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        self.page_code_sees_saved_row(st, name);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -1146,6 +1147,7 @@ impl Session {
     /// the platform's last word. `allow` is the `var Allow...` parameter some of them carry; the
     /// returned flag is what the subscribers left in it.
     fn page_event(&mut self, st: &St, event: &str, allow: Option<bool>, below: Option<bool>) -> Result<bool, Signal> {
+        self.page_code_sees_saved_row(st, event);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         self.note_event(object, event, None);

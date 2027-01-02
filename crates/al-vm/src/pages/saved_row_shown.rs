@@ -68,25 +68,41 @@ impl Session {
         }
     }
 
-    /// The cursor stands on a row that shows other values than it did before this rule. On a page whose close reads nothing
+    /// The cursor stands on a row that shows other values than it did before this rule. On a page of the test without parts
     /// the assumption waits for the first call that can see the row (`saved_row_read_by`): a test that comes back to the row
     /// and closes the page does not rest on it.
     fn assume_saved_row(&self, st: &St) {
         let waits = {
             let s = st.borrow();
-            s.opened_by_test && s.host.is_none() && s.parts.is_empty() && self.no_active_subscriber(s.object as usize)
+            s.opened_by_test && s.host.is_none() && s.parts.is_empty()
         };
-        if waits && !self.declares(st, "onqueryclosepage") && !self.declares(st, "onclosepage") {
+        if waits {
             st.borrow_mut().window.saved_row_unread = true;
         } else {
             assume(Assumption::ListRowSavedOnLeaveShown);
         }
     }
 
-    /// The test calls `method` on the page or on one of its controls: every call but Close can see the row the page stands on.
+    /// The test calls `method` on the page or on one of its controls: every call on the open page can see the row it stands on.
+    /// Of Close only the code that runs at the close can (`page_code_sees_saved_row`).
     pub(super) fn saved_row_read_by(st: &St, method: PageMethod) {
-        let unread = std::mem::take(&mut st.borrow_mut().window.saved_row_unread);
-        if unread && method != PageMethod::Close {
+        let open = st.borrow().open;
+        if open && method == PageMethod::Close {
+            return;
+        }
+        if std::mem::take(&mut st.borrow_mut().window.saved_row_unread) && open {
+            assume(Assumption::ListRowSavedOnLeaveShown);
+        }
+    }
+
+    /// A page trigger or page event `name` runs: its code, of the page, an extension or a subscriber, can see the row.
+    pub(in crate::pages) fn page_code_sees_saved_row(&self, st: &St, name: &str) {
+        if !st.borrow().window.saved_row_unread {
+            return;
+        }
+        let object = st.borrow().object as usize;
+        if self.declares_or_ext_declares(st, name) || !self.no_active_subscriber(object) {
+            st.borrow_mut().window.saved_row_unread = false;
             assume(Assumption::ListRowSavedOnLeaveShown);
         }
     }
