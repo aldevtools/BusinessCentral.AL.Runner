@@ -7,8 +7,8 @@
 //! 28.5 and 29.0), assumption `provider-update-rereads-part`: the part asks OnFindRecord `=>`, and `=><` when that finds
 //! nothing (`=><` alone when it stood on no row), reads its rows, and each linked part follows. `First()` on a part the
 //! read left without a row answers No and runs nothing.
-//! A part with row triggers (corpus PRs 3129, 3264, 3275, and 3318 "FPE Row Trigger Tests") reads again at any row count,
-//! and runs OnAfterGetCurrRecord twice on a blank record when it finds none.
+//! A part with row triggers (corpus PRs 3129, 3264, 3275, and 3318 "FPE Row Trigger Tests") reads again in the cells of
+//! `row_trigger_cell`, and runs OnAfterGetCurrRecord twice on a blank record when it finds none.
 
 use super::*;
 
@@ -26,6 +26,10 @@ pub(super) struct PartWithoutRow {
 const MEASURED_INSERTED_ROWS: i32 = 2;
 /// The part is measured holding none to four rows.
 const MEASURED_ROWS: i32 = 4;
+/// With row triggers: the most rows on the base part (Card host, temporary with OnFindRecord, both triggers), and the most
+/// on a part that differs from it in one of those.
+const MOST_ROWS_TRIGGERS_BASE: i32 = 6;
+const MOST_ROWS_TRIGGERS_ONE_OFF: i32 = 2;
 
 impl Session {
     pub(super) fn reread_provider_after_update(
@@ -62,10 +66,10 @@ impl Session {
             return Ok(());
         }
         let rows = self.view_row_count(&part)?;
-        // A part with row triggers reads again at any count, also on none
-        // (corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersNoRows_FactBoxGroupIsHidden,
-        // corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersSixRows_FactBoxStays).
         let triggers = self.has_row_triggers(&part);
+        if triggers && !self.row_trigger_cell(host, &part, save, rows) {
+            return Ok(());
+        }
         if (rows > MEASURED_ROWS && !triggers)
             || (rows == 0 && part.borrow().cursor == Cursor::None && !triggers)
             // `Update(true)` is measured on the Card host over the temporary part with OnFindRecord only
@@ -116,8 +120,9 @@ impl Session {
         if stands {
             let key = self.row_key(&rec)?;
             let table = self.table(&rec)?;
-            let places = if rows == 3 { 3 } else { 1 };
             let triggers = self.has_row_triggers(part);
+            // With row triggers the part is measured standing on its first row.
+            let places = if rows == 3 && !triggers { 3 } else { 1 };
             let view = self.view_rows(&rec, places)?;
             if !view
                 .iter()
@@ -125,9 +130,7 @@ impl Session {
             {
                 return Ok(false);
             }
-            // With row triggers the part reads again on its first row at any count, on Card and Document and on every
-            // source (corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_DocumentHostPartWithRowTriggersTwoRows_FactBoxStays),
-            // `Update(true)` as admitted above.
+            // With row triggers the shape and the count are admitted by `row_trigger_cell`.
             if rows == 1 || triggers {
                 return Ok(true);
             }
@@ -150,6 +153,30 @@ impl Session {
         Ok(!save && self.card_host(host) && self.temporary_with_find(part))
     }
 
+    /// The measured cells of a part with row triggers (corpus-pr3318:"FPE Row Trigger Tests"). The base part (Card host,
+    /// temporary with OnFindRecord, both triggers): none to six rows
+    /// (UpdateFalse_PartWithRowTriggersNoRows_FactBoxGroupIsHidden, UpdateFalse_PartWithRowTriggersSixRows_FactBoxStays),
+    /// `Update(true)` up to two (UpdateTrue_PartWithRowTriggersTwoRows_FactBoxStays). A Document host, one trigger only, or
+    /// another source, one of them at a time: one or two rows, `Update(false)`, on a part that had a row
+    /// (UpdateFalse_DocumentHostPartWithRowTriggersTwoRows_FactBoxStays,
+    /// UpdateFalse_PartWithOnAfterGetRecordOnlyTwoRows_FactBoxStays,
+    /// UpdateFalse_StoredPartRowTriggersTwoRows_FactBoxStays).
+    fn row_trigger_cell(&mut self, host: &St, part: &St, save: bool, rows: i32) -> bool {
+        let off_base = [
+            !self.card_host(host),
+            !(self.declares(part, "onaftergetrecord") && self.declares(part, "onaftergetcurrrecord")),
+            !self.temporary_with_find(part),
+        ];
+        match off_base.iter().filter(|off| **off).count() {
+            0 => rows <= MOST_ROWS_TRIGGERS_BASE && !(save && rows > MOST_ROWS_TRIGGERS_ONE_OFF),
+            1 => {
+                let had_row = part.borrow().cursor == Cursor::Row || part.borrow().update_reread_no_row;
+                !save && rows <= MOST_ROWS_TRIGGERS_ONE_OFF && (rows > 0 || had_row)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether the reread here takes a part with row triggers that holds no row, which the read of a stored part that
     /// asked its `Update` (`part_reads_again.rs`) would otherwise make with one OnAfterGetCurrRecord
     /// (corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_StoredPartRowTriggersOneRow_Deleted_FactBoxGroupIsHidden).
@@ -164,10 +191,13 @@ impl Session {
     ) -> Result<bool, Signal> {
         Ok(!host_refreshed
             && part_updates == [(part_control, false)]
+            && Self::shown_part(host, part_control).is_some()
+            && part.borrow().cursor == Cursor::Row
             && self.has_row_triggers(part)
             && self.host_of_measured_reread(host, control)
             && self.measured_reread_provider(host, part_control, part)
-            && self.view_row_count(part)? == 0)
+            && self.view_row_count(part)? == 0
+            && self.row_trigger_cell(host, part, false, 0))
     }
 
     fn has_row_triggers(&self, part: &St) -> bool {
@@ -442,7 +472,7 @@ impl Session {
     }
 
     /// An unlinked ListPart that says `InsertAllowed = false` and not `Editable = false`, with OnFindRecord and
-    /// OnNextRecord both or neither, with or without OnAfterGetRecord and OnAfterGetCurrRecord,, no extension and no subscriber, without an edit, that is the
+    /// OnNextRecord both or neither, with or without OnAfterGetRecord and OnAfterGetCurrRecord, no extension and no subscriber, without an edit, that is the
     /// Provider of one CardPart in the FactBoxes area, linked by `field()` entries.
     fn measured_reread_provider(&self, host: &St, control: usize, part: &St) -> bool {
         let engine = self.engine();
@@ -499,7 +529,7 @@ impl Session {
             // Row triggers, either or both: on Card and Document, over a temporary part with or without OnFindRecord and a
             // stored one without (corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_StoredPartRowTriggersOneRow_FactBoxStays,
             // corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithOnAfterGetRecordOnlyOneRow_FactBoxStays).
-            // A stored Provider is measured without them only.
+            // A stored Provider is measured without OnFindRecord only.
             && (self.page_rec(part).borrow().temporary || !self.declares(part, "onfindrecord"))
     }
 
