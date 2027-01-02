@@ -302,8 +302,7 @@ fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool 
     let index = engine.derived(|| written::ReachIndex::new(&engine.events, lowered));
     let bodies = engine.derived(crate::write_reach::Bodies::default);
     let made = engine.derived(|| {
-        let subscribers = crate::login::after_login_subscribers(lowered, &engine.events);
-        let roots: Vec<_> = (subscribers.iter().copied()).filter(|&(o, _)| partner(o)).collect();
+        let roots = walked_subscribers(lowered, engine);
         let reach =
             |skip: &[usize]| written::partner_login_reach_without(&engine.events, lowered, &index, &roots, skip);
         let (all, visited) = reach(&[]);
@@ -321,6 +320,16 @@ fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool 
         )
     });
     made.0
+}
+
+/// The `OnAfterLogin` subscribers whose code [`changes_more_than_storage`] walks: every partner app's, the apps under test too.
+pub(crate) fn walked_subscribers(lowered: &Lowered, engine: &al_vm::Engine) -> Vec<(usize, usize)> {
+    let objs = &lowered.program.objects;
+    (crate::login::after_login_subscribers(lowered, &engine.events)
+        .iter()
+        .copied())
+    .filter(|&(o, _)| crate::install_orders::is_partner(lowered, objs.heads()[o].app))
+    .collect()
 }
 
 /// One raise of a login event to some of its subscribers (`install::own_login`).

@@ -282,6 +282,7 @@ impl Before {
         } else if session.starts_from_what_a_codeunit_left() || session.login_held().is_some() {
             Before::AfterACodeunit
         } else {
+            session.forget_install_storage_reads();
             Before::Installed(Box::new((session.time_stands_at(), key(session))))
         }
     }

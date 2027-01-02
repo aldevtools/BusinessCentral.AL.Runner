@@ -358,13 +358,16 @@ fn what_else_of_the_session_an_unsure_codeunit_meets() {
         };
         result.outcome.clone()
     };
-    let read = run(global, "", &global_login, "Codeunit.Run(Codeunit::Use);");
-    assert!(
-        matches!(&read, Outcome::NotRun(why) if why.contains("SingleInstance")),
-        "{read:?}"
-    );
-    let unread = run(global, "", &global_login, "if N = 1 then Codeunit.Run(Codeunit::Use);");
-    assert_eq!(unread, Outcome::Pass);
+    for body in [
+        "Codeunit.Run(Codeunit::Use);",
+        "if N = 1 then Codeunit.Run(Codeunit::Use);",
+    ] {
+        let got = run(global, "", &global_login, body);
+        assert!(
+            matches!(&got, Outcome::NotRun(why) if why.contains(NOT_RUN)),
+            "{body}: {got:?}"
+        );
+    }
     // Base Application's login calls Record.SecurityFiltering, which is listed: the logins compare and settle.
     let own = "T := Pub.Stage(); if T <> 'login' then Error(T);";
     assert_eq!(run("", "", filtering, own), Outcome::Pass);

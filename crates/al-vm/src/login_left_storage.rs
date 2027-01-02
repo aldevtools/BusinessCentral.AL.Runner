@@ -101,6 +101,8 @@ pub(crate) struct LoginStorage {
     read_in_login: bool,
     /// Code that is neither the login's nor the test's read a key, changed or not.
     read_outside: bool,
+    /// The login subscribers of an install session, whose reads are the login's own.
+    install_login: Vec<(usize, usize)>,
     /// Asked where the codeunit's reach is not known or uses isolated storage.
     earlier: Earlier,
     /// The first test method began.
@@ -196,9 +198,16 @@ impl Session {
         self.login_storage.read_in_login
     }
 
-    /// Whether session-open code after or between the partner login subscribers read isolated storage.
+    /// Whether session-open code read isolated storage, other than the partner login subscribers; in a session that installs,
+    /// whether its install code did.
     pub fn storage_read_outside_login(&self) -> bool {
         self.login_storage.read_outside
+    }
+
+    /// The test session is about to open in the session that ran the install code: what that code read is no read of
+    /// session-open code.
+    pub fn forget_install_storage_reads(&mut self) {
+        self.login_storage.read_outside = false;
     }
 
     /// The storage went back to an earlier state, maybe to what the logins left.
@@ -266,6 +275,20 @@ impl Session {
         on_stack || (self.login_storage.test_began && self.runner_steps == 0)
     }
 
+    /// An install session goes on after other logins: the login subscribers `subscribers` run in it too, and what they read
+    /// is no read of its install code ([`Session::storage_read_outside_login`]).
+    pub fn install_goes_on_after_logins(&mut self, subscribers: Vec<(usize, usize)>) {
+        self.login_storage.install_login = subscribers;
+    }
+
+    /// Whether the login of an install session runs: one of its subscribers is on the call stack.
+    fn install_login_runs(&self) -> bool {
+        let subscribers = &self.login_storage.install_login;
+        !subscribers.is_empty()
+            && (self.frames.iter().zip(&self.call_stack))
+                .any(|(&object, frame)| frame.subscriber && subscribers.contains(&(object, frame.routine)))
+    }
+
     /// Notes that the IsolatedStorage call `method` reads `slot`: of an entry the login changed, a read of a test takes the
     /// assumption, and one of other code is noted. A Set reads nothing of it. `Err`: the key is unsure (module header).
     pub(crate) fn note_login_storage_read(&mut self, slot: &Slot, method: &str) -> Result<(), Signal> {
@@ -282,7 +305,7 @@ impl Session {
         let in_login = self.login_storage.writing.is_some();
         let outside = !in_login && !self.in_login_storage_test();
         self.login_storage.read_in_login |= in_login;
-        self.login_storage.read_outside |= outside;
+        self.login_storage.read_outside |= outside && !self.install_login_runs();
         if !(self.login_storage.left.get(&read)).is_some_and(|left| left.changed) {
             return Ok(());
         }

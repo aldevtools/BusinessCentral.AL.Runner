@@ -41,7 +41,10 @@ struct Logins<'r, L> {
     tables: BTreeSet<u32>,
     /// The logins of a point ran: what install code reads from isolated storage from then on may be theirs.
     began: bool,
-    /// Install code read isolated storage after one.
+    /// Install code read isolated storage after one. Asked at run time, not of the code: where the partner login code can
+    /// change nothing that lasts but isolated storage (`partner_login::changes_more_than_storage`), the install run does the
+    /// same with any number of logins before it up to its first read of isolated storage, so that read runs here too. What
+    /// the install session's own login reads is no such read: that login changes only isolated storage as well.
     installs_read: bool,
 }
 
@@ -109,6 +112,8 @@ pub(super) fn run_others(
         match logins.others(&session.capture_baseline(), hidden) {
             Some(left) => {
                 session.restore_baseline(&left);
+                session
+                    .install_goes_on_after_logins(crate::partner_login::walked_subscribers(lowered, &session.engine));
                 // The logins ran at the time of the test session; the install run goes on at its own.
                 session.set_time(stands, 0);
             }
