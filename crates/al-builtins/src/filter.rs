@@ -1127,8 +1127,8 @@ fn tokenize(
         }
         raw.clear();
     };
-    let two_digits = crate::filter_placeholders::names_tenth_value(text, args.len());
-    if two_digits {
+    let all_digits = crate::filter_placeholders::names_tenth_value(text, args.len());
+    if all_digits {
         crate::assumptions::assume(crate::assumptions::Assumption::FieldRefOtherTypeValue);
     }
     let mut i = 0;
@@ -1209,8 +1209,8 @@ fn tokenize(
             out.push(Tok::Quoted(lit));
         } else if c[i] == '%' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
             let mut n = c[i + 1].to_digit(10).expect("digit") as usize;
-            if two_digits && let Some(second) = c.get(i + 2).and_then(|d| d.to_digit(10)) {
-                n = 10 * n + second as usize;
+            while all_digits && let Some(next) = c.get(i + 2).and_then(|d| d.to_digit(10)) {
+                n = 10 * n + next as usize;
                 i += 1;
             }
             // A placeholder right next to a wildcard is not put in: the filter keeps `%1` as written. Pinned: `<>%1*` with `A` reads
