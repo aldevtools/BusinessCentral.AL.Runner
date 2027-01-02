@@ -1571,7 +1571,7 @@ pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
 pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     let mut g = in_state(Some(v))?;
     match &mut *g {
-        LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
+        LibraryValue::Empty | LibraryValue::ClearAllStream => Err(crate::xml::uninitialized("InStream")),
         LibraryValue::InStream(s) => {
             if s.not_initialized {
                 return Err(crate::xml::uninitialized("InStream"));

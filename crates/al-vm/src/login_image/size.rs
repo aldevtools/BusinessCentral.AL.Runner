@@ -171,6 +171,7 @@ fn library_heap(l: &LibraryNode) -> usize {
         LibraryNode::Empty(_)
         | LibraryNode::JsonVar(_)
         | LibraryNode::ClearedStream
+        | LibraryNode::ClearAllStream
         | LibraryNode::XmlNodeOfUnassignedElement
         | LibraryNode::ClosedRecordRef(_)
         | LibraryNode::HandedContext

@@ -113,6 +113,7 @@ impl Session {
                     }
                 }
             }
+            al_builtins::stream_cleared::keep_through_clear_all(&inst.globals[i], &v);
             inst.globals[i] = v;
         }
         Ok(())
