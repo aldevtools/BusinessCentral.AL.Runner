@@ -731,14 +731,15 @@ impl Session {
         let engine = self.engine.clone();
         let obj = &engine.program.objects[object];
         let has_property = |name: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
+        let has_subtype = |name: &str| {
+            let mut subtypes = obj.properties.iter().filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"));
+            subtypes.any(|(_, v)| v.trim().eq_ignore_ascii_case(name))
+        };
 
         // The nested-run refusal comes from the platform before the run begins, so the guarded
         // form does not trap it (codeunits/TestCodeunitRunNestedTestCodeunit.al:
         // CodeunitRun_TestCodeunitFromTest_Guarded_StillThrows, ...VariableFromTest_Throws).
-        let is_test = obj
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"));
+        let is_test = has_subtype("Test");
         if is_test && self.in_test_codeunit {
             return Err(nested_test_codeunit(crate::object_ids::declared_id(obj.id)?, &obj.name));
         }
@@ -751,11 +752,7 @@ impl Session {
         }
         // Codeunit.Run of a codeunit with Subtype = Upgrade fails before it runs, with or without upgrade triggers
         // (corpus:"LT P Upgrade Triggers"/PUpgrade_RunWithTriggers line 121, PUpgrade_RunWithoutTriggers line 134; both by id).
-        if obj
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Upgrade"))
-        {
+        if has_subtype("Upgrade") {
             return Err(al_error_code(
                 &format!(
                     "Upgrade codeunit '{}' cannot be invoked outside the schema synchronization process.",
@@ -892,11 +889,7 @@ impl Session {
         }
         self.guarded_body_begin(guarded, id == ids::CODEUNIT_RUN_3, body_rec.as_ref());
         // A test runner codeunit's OnRun under an installed host: its test codeunit runs go to the host (ADR-066).
-        let runner = self.has_test_codeunit_host()
-            && obj
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
+        let runner = self.has_test_codeunit_host() && has_subtype("TestRunner");
         if runner {
             self.runner_log_other_step(NotKept::TestRunnerRun);
             self.enter_test_runner(object, inst.clone());
