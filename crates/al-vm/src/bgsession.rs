@@ -559,8 +559,7 @@ impl Session {
         plain_record: bool,
         no_record: bool,
     ) -> bool {
-        // An error of a session in another company is not measured (`started_elsewhere.rs`).
-        if self.works_elsewhere() {
+        if !self.bg_failed_end_company_measured() {
             return false;
         }
         use al_builtins::native::ExceptionKind as K;
@@ -611,6 +610,11 @@ impl Session {
         served
     }
 
+    /// An error of a session in another company is not measured (`started_elsewhere.rs`).
+    fn bg_failed_end_company_measured(&self) -> bool {
+        !self.works_elsewhere()
+    }
+
     /// Whether the end BC gives the running code is served when `AddNamespace` meets the prefix `xmlns` here. The error goes
     /// straight to the end of the session, so what [`Self::failed_session_served`] asks there is known here. Main let the
     /// code go on, so where the end is not served it still does: nothing is refused that ran before.
@@ -625,6 +629,7 @@ impl Session {
         let notes = &self.background_notes;
         let target = self.engine.target.as_ref();
         notes.call_measured
+            && self.bg_failed_end_company_measured()
             && !notes.unmeasured
             && self.bg_numbers_stay()
             && self.bg_media_rollback_measured()

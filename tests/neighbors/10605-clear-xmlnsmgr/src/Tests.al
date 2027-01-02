@@ -492,7 +492,7 @@ codeunit 61200 "CXM Tests"
         Check(Ns(A[1], 'xmlns') + Ns(A[2], 'xmlns'), '1[http://www.w3.org/2000/xmlns/]1[http://www.w3.org/2000/xmlns/]');
     end;
 
-    // A global manager one test clears and the next one only reads: the reader carries the assumption of the Clear.
+    // A global manager one test clears and the next one only reads.
     [Test]
     procedure GlobalClearedByOneTest()
     begin

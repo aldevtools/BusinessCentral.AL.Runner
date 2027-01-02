@@ -538,7 +538,14 @@ fn read_installed(
 /// A test with the statements `body` (`C`: the Company table) under Disabled isolation. Worker writes a row that names its
 /// company, Failing ends with an error, Nested starts a session of its own, Deleting deletes the row of the test's company.
 fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
-    let (engine, l, oi) = sessions_module(&start_test(body));
+    start_sessions_on(body, None)
+}
+
+/// [`start_sessions`] with the BC version `bc` as the target.
+fn start_sessions_on(body: &str, bc: Option<&str>) -> (Outcome, Vec<&'static str>) {
+    let (mut engine, l, oi) = sessions_module(&start_test(body));
+    Arc::get_mut(&mut engine).expect("a new engine").target =
+        bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
     let mut hits = Vec::new();
     let isolation = al_testrun::isolation::TestIsolation::Disabled;
     let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
@@ -564,6 +571,7 @@ fn sessions_module(tests: &str) -> (Arc<Engine>, al_sema::lower::Lowered, usize)
         codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
         codeunit 60121 German {{ trigger OnRun() var S: Record Seen; begin GlobalLanguage(1031); asserterror S.Get('none'); end; }}
         codeunit 60122 Copying {{ trigger OnRun() begin Database.CopyCompany('{SESSION}', 'My Company'); end; }}
+        codeunit 60123 Reserved {{ trigger OnRun() var N: XmlNamespaceManager; S: Record Seen; begin N.AddNamespace('xmlns', 'urn:own'); S.Name := 'after'; S.Insert(); end; }}
         table 60116 Local {{ fields {{ field(1; K; Integer) {{ }} }} }}
         codeunit 60117 Counting {{ trigger OnRun() var L: Record Local; S: Record Seen; begin S.Name := Format(L.Count()); S.Insert(); end; }}
         codeunit 60118 DeletingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Delete(); end; }}
@@ -663,6 +671,17 @@ fn an_unmeasured_start_around_a_session_in_another_company_is_refused() {
         let (o, _) = start_sessions(&body);
         assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
     }
+}
+
+// The failed end of a session in another company is not measured, so the session goes on over `AddNamespace('xmlns', ...)`
+// as if the prefix could be declared: the test is not refused.
+#[test]
+fn a_session_in_another_company_goes_on_over_the_reserved_prefix() {
+    // A major where a failed session's rollback is measured.
+    let body = "Commit(); StartSession(Id, Codeunit::Reserved, 'My Company'); S.Get('after');";
+    let (o, marks) = start_sessions_on(body, Some("28.5"));
+    assert_eq!(o, Outcome::Pass, "{marks:?}");
+    assert!(!marks.contains(&"failed-session-rolls-back"), "{marks:?}");
 }
 
 // Two reads of which a cell shows that BC answers another value (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST,
