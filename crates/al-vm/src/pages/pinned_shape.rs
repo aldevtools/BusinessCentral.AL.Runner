@@ -499,9 +499,10 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
+        let empty_action = m == PageMethod::Invoke && on.is_some_and(|i| self.action_does_nothing(st, i));
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
-        cue_typed::note_no_row_call(&mut s, call);
+        cue_typed::note_no_row_call(&mut s, call, empty_action);
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {

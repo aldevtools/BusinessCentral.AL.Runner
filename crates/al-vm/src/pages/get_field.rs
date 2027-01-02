@@ -17,6 +17,8 @@
 //! (al-runner issue 8887, :1631-:2702). The ids of page extension controls and of actionrefs on a Worksheet, a Card's CardPart
 //! and a RoleCenter, a RoleCenter's cue field and the Caption and Visible of a part's id: `get_field_cells.rs`, the pinned
 //! shapes only (al-runner issue 10807); next to them they refuse (`get_field_id_owner`).
+//! A field in a cuegroup is found on every page kind and in every part of `cue_reads_measured`, and its typed reads and AssertEquals answer
+//! as by its name, under the assumption `cuegroup-typed-reads`.
 //! `get_field_kind`, `get_field_missing`.
 //!
 //! `TestPage.GetField(Id)` / `TestPart.GetField(Id)` by the compiler's control id

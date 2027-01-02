@@ -1,5 +1,6 @@
-// Cues no probe test has: a page without a source table, a Worksheet, and on a page without a row calls between the open and the read
-// and a page variable in a wide cuegroup.
+// Cues of a Card without a source table, of a Worksheet, in a wide cuegroup with a format, and on a page without a row after other calls:
+// corpus PR 3315 measures each (TestCuePageKinds.al, TestCuePlaces.al, TestCueWithoutRow.al). NoRow_ActionWithCode has main's answer, which
+// no test measures.
 table 60100 "LT CUT Row"
 {
     fields
@@ -73,6 +74,26 @@ page 60101 "LT CUT Card"
         }
     }
 
+    actions
+    {
+        area(Processing)
+        {
+            action(DoNothing)
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+            action(Count)
+            {
+                trigger OnAction()
+                begin
+                    Number += 1;
+                end;
+            }
+        }
+    }
+
     trigger OnOpenPage()
     begin
         Number := 7;
@@ -120,7 +141,6 @@ codeunit 60100 "LT CUT Tests"
         Row.Insert();
     end;
 
-    // The answers of a control outside a cuegroup stay from here to Worksheet_AssertEquals_LongInteger; no test says what BC gives.
     [Test]
     procedure NoSourceTable_AsInteger()
     var
@@ -138,8 +158,8 @@ codeunit 60100 "LT CUT Tests"
         Seen: Integer;
     begin
         Pg.OpenView();
-        asserterror Seen := Pg.VarText.AsInteger();
-        Assert.AreEqual('Invalid Conversion. Source: String, Destination: NavInteger.', GetLastErrorText(), 'text');
+        Seen := Pg.VarText.AsInteger();
+        Assert.AreEqual('0', Format(Seen), 'text');
     end;
 
     [Test]
@@ -148,9 +168,9 @@ codeunit 60100 "LT CUT Tests"
         Pg: TestPage "LT CUT No Source";
     begin
         Pg.OpenView();
-        Pg.VarText.AssertEquals('Alpha');
+        Pg.VarText.AssertEquals('0');
         Pg.VarInteger.AssertEquals(7);
-        Pg.VarLong.AssertEquals(1000);
+        Pg.VarLong.AssertEquals('999+');
     end;
 
     [Test]
@@ -162,10 +182,10 @@ codeunit 60100 "LT CUT Tests"
         Pg.OpenView();
         Pg.Filter.SetFilter("No.", 'X');
         Pg.Filter.SetFilter("No.", 'Y');
-        Assert.AreEqual('', Pg.Plain.Value(), 'integer');
-        Assert.AreEqual('', Pg.Name.Value(), 'text');
-        Assert.AreEqual('7', Format(Pg.Variable.AsInteger(), 0, 9), 'variable');
-        Pg.Variable.AssertEquals('7');
+        Assert.AreEqual('0', Pg.Plain.Value(), 'integer');
+        Assert.AreEqual('0', Pg.Name.Value(), 'text');
+        Assert.AreEqual('0', Format(Pg.Variable.AsInteger(), 0, 9), 'variable');
+        Pg.Variable.AssertEquals('0');
     end;
 
     [Test]
@@ -175,8 +195,30 @@ codeunit 60100 "LT CUT Tests"
     begin
         Initialize(false);
         Pg.OpenView();
-        Assert.AreEqual('7', Format(Pg.WideVariable.AsInteger(), 0, 9), 'variable');
-        Pg.WideVariable.AssertEquals('7');
+        Assert.AreEqual('0', Format(Pg.WideVariable.AsInteger(), 0, 9), 'variable');
+        Pg.WideVariable.AssertEquals('0');
+    end;
+
+    [Test]
+    procedure NoRow_ActionWithoutCode()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(false);
+        Pg.OpenView();
+        Pg.DoNothing.Invoke();
+        Assert.AreEqual('0', Pg.Plain.Value(), 'integer');
+    end;
+
+    [Test]
+    procedure NoRow_ActionWithCode()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(false);
+        Pg.OpenView();
+        Pg.Count.Invoke();
+        Assert.AreEqual('', Pg.Plain.Value(), 'integer');
     end;
 
     [Test]
@@ -186,7 +228,7 @@ codeunit 60100 "LT CUT Tests"
     begin
         Initialize(false);
         Pg.OpenEdit();
-        Assert.AreEqual('', Pg.Plain.Value(), 'integer');
+        Assert.AreEqual('0', Pg.Plain.Value(), 'integer');
     end;
 
     [Test]
@@ -196,31 +238,31 @@ codeunit 60100 "LT CUT Tests"
     begin
         Initialize(true);
         Pg.OpenView();
-        Pg.Plain.AssertEquals(1000);
+        asserterror Pg.Plain.AssertEquals(1000);
+        Assert.AreEqual('AssertEquals for Field: Plain Expected = ''1000'', Actual = ''999+''', GetLastErrorText(), 'compared');
     end;
 
-    // In a plain cuegroup corpus PR 3315 measures these reads (TestCueTypedReadSources.al), in a wide one not: main's answers stay.
     [Test]
-    procedure HiddenWideCue_ReadsAndComparesAsMain()
+    procedure HiddenWideCue_ReadsAndCompares()
     var
         Pg: TestPage "LT CUT Card";
     begin
         Initialize(true);
         Pg.OpenView();
         Assert.AreEqual('1000', Format(Pg.HiddenPlain.AsInteger(), 0, 9), 'typed read');
-        Pg.HiddenPlain.AssertEquals('');
-        Pg.HiddenName.AssertEquals('');
+        Pg.HiddenPlain.AssertEquals('999+');
+        Pg.HiddenName.AssertEquals('0');
     end;
 
     [Test]
-    procedure FormattedAndExpressionWideCue_CompareAsMain()
+    procedure FormattedAndExpressionWideCue_Compare()
     var
         Pg: TestPage "LT CUT Card";
     begin
         Initialize(true);
         Pg.OpenView();
-        Pg.WideBlankZero.AssertEquals(1000);
-        Pg.WideExpression.AssertEquals(1000);
+        Pg.WideBlankZero.AssertEquals('999+');
+        Pg.WideExpression.AssertEquals('999+');
     end;
 
     // A call that only reads does not change what the page without a row shows.

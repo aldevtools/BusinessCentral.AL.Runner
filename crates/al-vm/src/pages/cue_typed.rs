@@ -3,15 +3,12 @@
 //! Decimal stays a Decimal and a label its caption. So `AsInteger` of a Text is 0 whatever the row holds, `AsBoolean` of a Boolean
 //! raises "Source: Int32", and `AssertEquals` compares with the shown text (`0`, `999+`).
 //!
-//! Measured by corpus-pr2898:"LT CTR Cue Typed Reads" for a stored row, a row of blank values and no row, on a Card, a CardPart, a
-//! ListPart, a List and a Document opened as a TestPage of their own and on a CardPart a Card shows, for each type in a wide cuegroup
-//! on a Card, and on a Card and a List for a filter no row matches and a new row. In a plain cuegroup of a Card the same for a page variable, an
-//! expression, a FlowField, a control of a page extension and one with a number format or HideValue (corpus-pr3315:"TP Cue Read Tests"),
-//! with a stored row, a new one and none (corpus-pr3315:"TP Cue Read Tests"/OpenVariable_NoRow_Reads and the tests beside it).
-//! A page without a row answers alike after a call that only reads (corpus-pr3315:"TP Cue No Row Calls") and after any call on its part
-//! (corpus-pr3315:"TP Cue Host Card Tests", corpus-pr3315:"TP Cue Host List Tests", corpus-pr3315:"TP Cue Host Document Tests"). All of
-//! it runs under the assumption `cuegroup-typed-reads`.
-//! In any other place the control keeps its own value.
+//! Measured on every page kind of `is_measured_page` and in every part of `has_measured_cue_parts`, in a plain and a wide cuegroup, for a
+//! field, a variable, an expression, a FlowField, a control of a page extension and one with a number format or HideValue, with a stored
+//! row, a new one and none, by the control's name and its id (corpus-pr3315:"TP Cue Place Tests", corpus-pr3315:"TP Cue Place Part Tests",
+//! corpus-pr2898:"LT CTR Cue Typed Reads"). Which calls leave a page without a row as it is: `note_no_row_call`
+//! (corpus-pr3315:"TP Cue No Row Calls"), and any call on its part (corpus-pr3315:"TP Cue Host Card Tests"). All of it runs under the
+//! assumption `cuegroup-typed-reads`. In any other place the control keeps its own value.
 
 use super::auto_format_writer_cell::ControlRead;
 use super::cue_value::{is_longer_than_a_cue_shows, shows_zero_or_number};
@@ -26,7 +23,7 @@ pub struct NoRowBy {
     why: Why,
     /// The test set a filter.
     filtered: bool,
-    /// The test moved or set a second filter since, which changes nothing on a Card and a List
+    /// The test moved, set a second filter or invoked an action without code since, which changes nothing on a Card and a List
     /// (corpus-pr3315:"TP Cue No Row Calls"/Card_NoRow_First_Reads and the tests around it).
     steps: bool,
 }
@@ -42,8 +39,8 @@ enum Why {
     Unmeasured,
 }
 
-/// The test makes `call` on the page of `s`.
-pub(super) fn note_no_row_call(s: &mut PageState, call: TestCall) {
+/// The test makes `call` on the page of `s`; `empty_action`: it invokes an action whose code does nothing.
+pub(super) fn note_no_row_call(s: &mut PageState, call: TestCall, empty_action: bool) {
     if Session::call_only_reads(call) {
         return;
     }
@@ -57,6 +54,8 @@ pub(super) fn note_no_row_call(s: &mut PageState, call: TestCall) {
             }
         }
         TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::GoToKey) => by.steps = true,
+        // corpus-pr3315:"TP Cue No Row Calls"/Card_NoRow_Action_Reads.
+        _ if empty_action => by.steps = true,
         _ => by.why = Why::Unmeasured,
     }
 }
@@ -149,13 +148,12 @@ impl Session {
         Some(answer)
     }
 
-    /// What control `idx` of a page that shows no row holds, where BC was measured: `0` for every type, a Decimal too, when an
-    /// OpenView found no row (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_NoRow_Value and the `_NoRow_` tests after it); on a Card
-    /// and a List, when the test's one filter took the row the page showed, the same for a type a cue shows as 0 and an empty text
-    /// for an Integer, a Decimal, an Option and an Enum (corpus-pr2898:"LT CTR Cue Typed Reads"/Card_FilterWithoutMatch_Value and the
-    /// tests after it). In a plain cuegroup of a Card the same for each other source, number format and HideValue: a page variable holds
-    /// 0 there whatever its value `v` is (corpus-pr3315:"TP Cue Read Tests"/OpenVariable_NoRow_Reads). `None` after any other step and
-    /// on any other open. The caller marks the assumption where its answer is not the one of a control outside a cuegroup.
+    /// What control `idx` of a page that shows no row holds: `0` for every type, a Decimal too, when the open found no row
+    /// (corpus-pr3315:"TP Cue Place Tests"/Card_Plain_NoRow and the `_NoRow` tests after it), and after a filter of the test took the row the
+    /// page showed the same for a type a cue shows as 0 and an empty text for an Integer, a Decimal, an Option and an Enum
+    /// (corpus-pr3315:"TP Cue Place Tests"/Card_Plain_FilterWithoutMatch). A page variable holds 0 there whatever its value `v` is
+    /// (corpus-pr3315:"TP Cue Read Tests"/OpenVariable_NoRow_Reads). `None` after any call `cue_no_row_by` does not know. The caller marks
+    /// the assumption where its answer is not the one of a control outside a cuegroup.
     pub(super) fn cue_held_without_row(&self, st: &St, idx: usize, v: Option<&Value>) -> Result<Option<Value>, Signal> {
         if !self.cue_without_row(st, idx)
             || !self.in_cue_group(st, idx)
