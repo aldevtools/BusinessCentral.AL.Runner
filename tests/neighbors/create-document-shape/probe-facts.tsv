@@ -175,17 +175,7 @@ part move: test filter on the part	none	corpus-pr3214:"RPM Create Part Typed Lat
 part move: test filter on the part	set by the test	NOT MEASURED no cell filters a part
 FactBox line edit: part page type	ListPart	corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM
 FactBox line edit: part page type	CardPart	corpus-pr3246:"RPM Create Part Card Write"/WriteClose
-CardPart write: call before	none	corpus-pr3246:"RPM Create Part Card Write"/WriteClose
-CardPart write: call before	field read	corpus-pr3246:"RPM Create Part Card Write"/ReadWriteClose
-CardPart write: call before	SetValue on the host	corpus-pr3246:"RPM Create Part Card Write"/HostFirstThenWrite
-CardPart write: then	field read or SetValue of the part	corpus-pr3246:"RPM Create Part Card Write"/WriteReadBack
-CardPart write: then	any other call	NOT MEASURED the cells read, write and close
-CardPart write: row of the linked value	present	corpus-pr3246:"RPM Create Part Card Write"/WriteClose
-CardPart write: row of the linked value	none	NOT MEASURED every cell has the row
 host axes: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView
 host axes: target PageType	List	NOT MEASURED no cell opens a List link from such a host
 retype: page type	Document	corpus-pr3246:"RPM Create Retype"/TypedTwice_NoBlankRow
 retype: same value typed again	yes	corpus-pr3246:"RPM Create Retype"/TypedAgainAfterPartRead
-CardPart write: call before	host key typed	corpus-pr3246:"RPM Create Part Card Write"/HostKeyThenWrite
-CardPart write: row of the blank key	present	corpus-pr3246:"RPM Create Part Card Write"/HostKeyThenWrite
-CardPart write: row of the blank key	none	corpus-pr3246:"RPM Create Part Card Write"/HostKeyAndFieldNoBlankRow
