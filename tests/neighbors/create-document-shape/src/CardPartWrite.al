@@ -155,6 +155,18 @@ codeunit 54782 "N12785 Card Part Write"
     end;
 
     [Test]
+    procedure HostKeyThenWrite()
+    var
+        P: TestPage "N12785 CPDocument";
+    begin
+        Open(P, true, true);
+        P."No.".SetValue('A1');
+        P.Info.Plain.SetValue('N1');
+        P.Close();
+        Check(State(), '[,B][H2,H] hosts [A1,H2]');
+    end;
+
+    [Test]
     procedure WriteThenPartAction()
     var
         P: TestPage "N12785 CPDocument";
