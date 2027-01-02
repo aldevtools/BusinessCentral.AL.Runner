@@ -43,7 +43,12 @@ impl Session {
         let (Some(view), Some(first)) = (view, rows.first()) else {
             return;
         };
-        if !view.ascending || st.borrow().host.is_none() || !self.filled_part_is_measured(st) {
+        // The cells' view ends inside the first window; a longer one reads nothing at the close, as before.
+        if !view.ascending
+            || fills_a_load(rows.len())
+            || st.borrow().host.is_none()
+            || !self.filled_part_is_measured(st)
+        {
             return;
         }
         let rec = self.page_rec(st);

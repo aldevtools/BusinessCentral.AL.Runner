@@ -1091,7 +1091,7 @@ impl Session {
             let start = self.table(&rec)?.primary_key(&view.fields);
             if !Self::same_key(&start, &forward[0].key) {
                 return unsupported(
-                    "the open read of a part with OnFindRecord and OnNextRecord whose Rec is outside its view (not pinned)",
+                    "the open read of a part with OnFindRecord and OnNextRecord whose Rec is outside its view or moved by the first OnFindRecord (not pinned)",
                 );
             }
             if !Self::same_view(&rec.borrow(), &view) {
