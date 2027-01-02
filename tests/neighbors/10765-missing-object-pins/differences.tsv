@@ -174,8 +174,15 @@ MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_
 MCF Missing Caller Facts::MissingCaller_PlainPageExtension_OnAfterGetCurrRecord_OpenView_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_PlainPage_OnAfterGetCurrRecord_OpenView	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_PlainPage_OnAfterGetCurrRecord_OpenView_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_FromTest	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_RecordRefInsert_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_RecordRefInsert_Nested	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_OnAfterInsertEvent_FromTest	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_OnAfterInsertEvent_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_OnBeforeInsertEvent_FromTest	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_OnBeforeInsertEvent_Helper	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_TableExtension_OnBeforeInsert_FromTest	ASSUMED missing-object-caller
+MCF Missing Caller Facts::MissingCaller_RecordRefInsert_TableExtension_OnBeforeInsert_Helper	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExecute_OnAfterGetRecord	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExecute_OnPreReport	ASSUMED missing-object-caller
 MCF Missing Caller Facts::MissingCaller_ReportExtension_OnPreReport	ASSUMED missing-object-caller

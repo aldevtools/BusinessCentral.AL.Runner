@@ -314,7 +314,9 @@ impl Session {
         }
     }
 
-    /// Whether a write statement of [`Session::of_al_statement`] that began at depth `i` runs.
+    /// Whether a write statement of [`Session::of_al_statement`] that began at depth `i` runs. `RecordRef.Insert` is measured for the
+    /// table's OnInsert, a table extension's OnBeforeInsert and the subscribers of OnBeforeInsertEvent and OnAfterInsertEvent
+    /// (MissingCaller_RecordRefInsert_Helper and the ones next to it).
     fn in_write_statement(&self, i: usize) -> bool {
         let of_ref = |op: &RunningOp| op.facts.of_recordref && op.facts.method == RecordOp::Insert;
         self.in_record_statement(i) || self.running_ops.borrow().iter().any(|op| op.depth == i && of_ref(op))
