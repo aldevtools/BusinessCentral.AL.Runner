@@ -271,9 +271,13 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         (Held::Boolean(_), RtType::Date) => Err(invalid("Boolean", to)),
         (Held::Whole(source, _), RtType::Boolean) => Err(invalid(source, to)),
         (Held::Whole(_, n), RtType::Time) => time_of(n),
-        // An enum is measured at the ordinals 0 and 5 (corpus-pr2502:"LT ASC Field Tests"), an option as an Integer
-        // (corpus-pr3315:"TP Cue Number Formats"/AsDate_2 and the tests around it).
-        (Held::Whole(_, n), RtType::Date) if matches!(v, Value::Enum(..)) && !matches!(n, 0 | 5) => ops::convert(v, to),
+        // An option is measured at the ordinals 0 and 1, an enum at 0 and 5 (corpus-pr2502:"LT ASC Field Tests").
+        (Held::Whole(_, n), RtType::Date)
+            if matches!(v, Value::Option(..)) && !matches!(n, 0 | 1)
+                || matches!(v, Value::Enum(..)) && !matches!(n, 0 | 5) =>
+        {
+            ops::convert(v, to)
+        }
         (Held::Whole(_, n), RtType::Date) => date_of(n),
         // A decimal is rounded to a whole number first, a half to the even neighbor (Dec25, Dec27, Dec35, DecNegative,
         // DecThousand).

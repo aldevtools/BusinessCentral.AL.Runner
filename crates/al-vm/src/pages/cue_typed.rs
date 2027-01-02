@@ -122,7 +122,7 @@ impl Session {
             }
         }
         let number = match v {
-            Value::Enum(_, n @ 1..) if *to == RtType::Date => *n,
+            Value::Enum(_, n @ 1..) | Value::Option(n @ 2.., _) if *to == RtType::Date => *n,
             Value::Integer(_) | Value::Option(..) | Value::Enum(..) | Value::Decimal(_) => return None,
             _ => 0,
         };
@@ -197,13 +197,11 @@ impl Session {
     /// kinds (corpus-pr3315:"TP Cue Place Tests"/NavigatePage_Plain_OpenNew, corpus-pr3315:"TP Cue Place Tests"/StandardDialog_Plain_OpenNew,
     /// corpus-pr3315:"TP Cue Place Tests"/ConfirmationDialog_Plain_OpenNew).
     fn open_new_gives_no_row(&self, st: &St) -> bool {
+        use al_ir::PageType as T;
         let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
-        let of_these = ["navigatepage", "standarddialog", "confirmationdialog"];
         st.borrow().host.is_none()
             && self.has_source(st)
-            && of_these
-                .iter()
-                .any(|k| matches!(kind, Some(al_ir::PageType::Other(o)) if o == k))
+            && matches!(kind, Some(T::NavigatePage | T::StandardDialog | T::ConfirmationDialog))
     }
 
     /// What control `idx` that shows a page variable or an expression, now `v`, holds on a page without a row, where a read of `v` in a
