@@ -128,6 +128,64 @@ fn what_else_a_later_login_leaves_is_refused_by_itself() {
     assert_eq!(ran, Vec::<String>::new());
 }
 
+/// `body` in a codeunit that reads no key, beside the test app objects `objects`, is refused by another rule than the one
+/// of the read.
+fn assert_refused_without_a_read(objects: &str, login: &str, body: &str) {
+    let rt = run_body("", objects, login, &format!("{NO_READ} {body}"), &RunOptions::default());
+    let [result] = rt.results() else {
+        panic!("one test: {}", rt.results().len());
+    };
+    assert!(
+        matches!(&result.outcome, Outcome::NotRun(why) if !why.contains(UNSURE)),
+        "{login}\n{body}\n{:?}",
+        result.outcome
+    );
+}
+
+#[test]
+fn a_modified_row_work_date_or_language_of_a_later_login_is_refused_by_itself() {
+    let later = |later: &str| {
+        format!(
+            "if IsolatedStorage.Contains('Init') then begin {later} end else IsolatedStorage.Set('Init', '1');"
+        )
+    };
+    let row = "codeunit 60950 Inst { Subtype = Install;
+        trigger OnInstallAppPerCompany() var R: Record Row; begin R.K := 'OLD'; R.Insert(); end; }";
+    assert_refused_without_a_read(
+        row,
+        &format!("if R.Get('OLD') then begin {} end;", later("R.V := 1; R.Modify();")),
+        "R.Get('OLD'); if R.V <> 1 then Error('V %1', R.V);",
+    );
+    assert_refused_without_a_read("", &later("WorkDate(20200101D);"), "if WorkDate() = 0D then;");
+    assert_refused_without_a_read("", &later("GlobalLanguage(1030);"), "if GlobalLanguage() = 0 then;");
+}
+
+/// The app under test counts the logins in a table, by its rows or by its AutoIncrement key.
+#[test]
+fn a_count_of_the_app_under_test_refuses_its_table() {
+    for (fields, count, used) in [
+        (
+            "field(1; No; Integer) { } field(2; V; Integer) { }",
+            "if not C.Get(1) then begin C.No := 1; C.Insert(); end; C.V += 1; C.Modify();",
+            "if C.Get(1) then;",
+        ),
+        (
+            "field(1; No; Integer) { AutoIncrement = true; }",
+            "C.Insert(); C.Delete();",
+            "C.Insert();",
+        ),
+    ] {
+        let objects = format!(
+            "table 60960 Cnt {{ fields {{ {fields} }} }}
+            codeunit 60950 Own {{
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", 'OnCompanyOpenCompleted', '', false, false)]
+                local procedure L() var C: Record Cnt; begin {count} end; }}
+            codeunit 60961 Uses {{ trigger OnRun() var C: Record Cnt; begin {used} end; }}"
+        );
+        assert_refused_without_a_read(&objects, "IsolatedStorage.Set('Fixed', '1');", "Codeunit.Run(60961);");
+    }
+}
+
 #[test]
 fn a_table_whose_row_a_later_login_deletes() {
     let login = "if IsolatedStorage.Contains('Init') then R.DeleteAll()
