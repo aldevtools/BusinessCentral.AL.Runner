@@ -553,14 +553,14 @@ impl Session {
             let (old_value, new_value) = match converted {
                 (Ok(o), Ok(n)) => (o, n),
                 (old_value, new_value) => {
+                    // Only the reading of the row before takes the arm: what a key that does not convert does there is
+                    // not measured, and the rows stay, in every company.
+                    if by_filter == Some(false) {
+                        continue;
+                    }
                     // What the other companies' rows do with a key that does not convert is not measured.
                     if !others.is_empty() {
                         return unsupported(holds_other_companies(t, &child));
-                    }
-                    // Only the literal reading takes the arm: what a key that does not convert does there is not
-                    // measured, and the rows stay.
-                    if by_filter == Some(false) {
-                        continue;
                     }
                     // Owned by `rename_short_field.rs`: a measured skip, the measured error, or a refusal.
                     let call = RenameCall {
