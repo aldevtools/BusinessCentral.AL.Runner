@@ -158,6 +158,15 @@ fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
     }
 }
 
+/// Which tests of a codeunit run, all in declaration order, for [`Session::begin_runner_log`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoggedTests {
+    /// From the codeunit's first test, none left out between them: test a is the codeunit's first test.
+    FromTheFirst,
+    /// One or more are left out before or between them.
+    SomeLeftOut,
+}
+
 /// Those of [`measured_report_call`] whose report may have steps of its own (`runner_rollback::Log::note_inside_report`): not as Pdf.
 fn steps_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
     let pdf =
@@ -180,16 +189,14 @@ impl Session {
     }
 
     /// A test codeunit begins (before its OnRun). Under a test runner codeunit or BC's TestRunnerHub with TestIsolation =
-    /// Function (`on`) the NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the
+    /// Function (`tests`) the NumberSequence and IsolatedStorage calls of its OnRun and of each test are logged until the
     /// codeunit ends, for [`Session::restore_storage_checkpoint`] or [`Session::restore_hub_keys`]; otherwise no log is
-    /// kept, also none an earlier codeunit left. The caller
-    /// passes `on` only when the tests that run are the codeunit's `[Test]` methods in declaration order from its first one,
-    /// none left out between them (al-testrun `run.rs` `runs_from_the_first_test`), so test a is the codeunit's first test.
-    pub fn begin_runner_log(&mut self, on: bool) {
-        self.unmeasured.runner_log = on.then(runner_rollback::Log::default);
+    /// kept, also none an earlier codeunit left. `tests`: which tests of the codeunit run (al-testrun `run.rs` `logged_tests`).
+    pub fn begin_runner_log(&mut self, tests: Option<LoggedTests>) {
+        self.unmeasured.runner_log = tests.map(runner_rollback::Log::of);
     }
 
-    /// As [`Session::begin_runner_log`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
+    /// As [`Session::begin_runner_log`] with [`LoggedTests::FromTheFirst`] for a test codeunit under BC's TestRunnerHub with Function isolation: only the
     /// IsolatedStorage calls are logged (the hub's NumberSequence calls have their own log, `hub_sequences.rs`).
     pub fn begin_storage_log(&mut self, on: bool) {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
@@ -441,10 +448,13 @@ impl Session {
             | Assumption::RunnerFunctionReportRun => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };
+        // In a run that leaves a test out, only the rule serves (`runner_rollback::statements_kept`): the other cells are of whole
+        // codeunits.
+        let whole = !(self.unmeasured.runner_log.as_ref()).is_some_and(runner_rollback::Log::leaves_tests_out);
         let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
-            measured(Assumption::RunnerFunctionStorage).is_some(),
-            measured(Assumption::RunnerFunctionNoCommit).is_some(),
-            measured(Assumption::RunnerFunctionNextKept).is_some(),
+            whole && measured(Assumption::RunnerFunctionStorage).is_some(),
+            whole && measured(Assumption::RunnerFunctionNoCommit).is_some(),
+            whole && measured(Assumption::RunnerFunctionNextKept).is_some(),
             measured(Assumption::RunnerFunctionRangeCommit).is_some(),
         );
         let company = self.cx.company.to_string();
@@ -589,7 +599,8 @@ impl Session {
 
     /// A test of the running codeunit ended: what the test before it served for the next test only
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
-    /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
+    /// runner is served (al-testrun `isolation::runner_function_measured`), and each test it runs ends here. A run that leaves a
+    /// test out serves nothing for the next test only.
     /// `served_again`: the sequences the test that ended served for the tests after it, whose marks last on.
     /// `other`: the test that ended failed or did something else, so a sequence it read keeps no second assumption.
     fn end_next_test_marks(

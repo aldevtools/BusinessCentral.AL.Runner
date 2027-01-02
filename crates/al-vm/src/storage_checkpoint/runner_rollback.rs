@@ -25,6 +25,7 @@
 //! Every other test of draws (Next, Range) and AL Commit() statements keeps them too: [`statements_kept`], assumption
 //! `runner-function-range-commit`. Entry points: `Log`, `left`, `TestEnd`.
 
+use super::LoggedTests;
 use crate::sessionops::Sequence;
 use al_builtins::assumptions::Assumption;
 use std::collections::{BTreeSet, HashMap};
@@ -170,9 +171,11 @@ pub(crate) enum NotKept {
     NotMeasured,
     /// The test runner is none the cells ran (al-testrun `after_test` passes no end).
     OtherRunner,
-    /// No log: the tests that run do not start with the codeunit's first one, or leave one out
+    /// No log: the tests run in another order, or a data-driven case runs
     /// ([`Session::begin_runner_log`](crate::Session::begin_runner_log)).
-    NotFromFirstTest,
+    OtherOrder,
+    /// A step of [`Beyond`], or a test under AutoRollback, in a run that leaves a test out.
+    BesideLeftOut,
     /// A test after the next one, which the cells of a served sequence do not read.
     LaterTest,
     /// The test after the one that drew failed or did a step no cell has, before a read: the cells of the second assumption of
@@ -186,7 +189,7 @@ impl NotKept {
     pub(crate) fn outside(end_known: bool, logged: bool, target: bool) -> NotKept {
         match (end_known, logged, target) {
             (false, _, _) => NotKept::OtherRunner,
-            (true, false, _) => NotKept::NotFromFirstTest,
+            (true, false, _) => NotKept::OtherOrder,
             (true, true, false) => NotKept::NoTarget,
             (true, true, true) => NotKept::Unseen,
         }
@@ -234,7 +237,10 @@ impl std::fmt::Display for NotKept {
             NotKept::NoTarget => "a run without a BC version",
             NotKept::NotMeasured => "a BC version without a measurement",
             NotKept::OtherRunner => "this test runner",
-            NotKept::NotFromFirstTest => "a run that does not start with the codeunit's first test, or leaves one out",
+            NotKept::OtherOrder => "a run with the tests in another order, or with a data-driven test",
+            NotKept::BesideLeftOut => {
+                "a run that leaves a test out and has a Codeunit.Run, a trapped error, a report or an AutoRollback test"
+            }
             NotKept::LaterTest => "a test after the next one",
             NotKept::OtherBetween => "a test that did not pass or did another step between the draws and a read",
         };
@@ -427,9 +433,35 @@ pub(crate) struct Log {
     /// Only IsolatedStorage calls are kept: the log of the hub's Function isolation (`hub_rollback.rs`), which keeps its own
     /// log of NumberSequence calls (`hub_sequences.rs`).
     storage_only: bool,
+    /// The run leaves out a test before or between those that run ([`LoggedTests::SomeLeftOut`]).
+    leaves_tests_out: bool,
 }
 
 impl Log {
+    /// The log of a run of `tests`. One that leaves a test out has the form `runner-function-left-out-test` from its start: a test
+    /// that is left out changes nothing, and the numbers drawn before it stay drawn (corpus PR 3270, SqLeftOutFunction.al, "LT SQLO
+    /// L1 C" to "L8 C").
+    pub(crate) fn of(tests: LoggedTests) -> Log {
+        let leaves_tests_out = tests == LoggedTests::SomeLeftOut;
+        let form = leaves_tests_out.then_some(Assumption::RunnerFunctionLeftOutTest);
+        Log {
+            leaves_tests_out,
+            forms_before: form.into_iter().collect(),
+            ..Log::default()
+        }
+    }
+
+    pub(crate) fn leaves_tests_out(&self) -> bool {
+        self.leaves_tests_out
+    }
+
+    /// In a run that leaves a test out, a step those cells do not have begins.
+    fn note_beside_left_out(&mut self) {
+        if self.leaves_tests_out {
+            self.other_step(NotKept::BesideLeftOut);
+        }
+    }
+
     /// A log of IsolatedStorage calls only.
     pub(crate) fn storage_only() -> Log {
         Log {
@@ -470,6 +502,7 @@ impl Log {
 
     /// The test took `step`.
     pub(crate) fn went_beyond(&mut self, step: Beyond) {
+        self.note_beside_left_out();
         self.note_inside_report();
         let stretch = self.running();
         stretch.beyond = stretch.beyond.max(step);
@@ -568,6 +601,7 @@ impl Log {
     /// SQSF E1 F" and "E2 C") and one that wrote rows before the draws (corpus PR 3105, "LT SQRP M1 F"; corpus PR 3133, "LT SQRL M2 C"
     /// and "M3 F"), and one that read and wrote rows between the draws and a read ("M5 F"); none that draws, commits or does a step.
     pub(crate) fn begins_auto_rollback(&mut self) {
+        self.note_beside_left_out();
         self.test.auto_rollback = true;
     }
 
@@ -669,9 +703,8 @@ impl Log {
         &self.on_run
     }
 
-    /// The test that ends now is the codeunit's first: no test ended before it ([`Log::note_ended`]), and the log is kept
-    /// only when the tests that run start with the codeunit's first `[Test]` method, none left out between them
-    /// ([`Session::begin_runner_log`](crate::Session::begin_runner_log)).
+    /// The test that ends now is the first that runs: no test ended before it ([`Log::note_ended`]). It is the codeunit's first
+    /// one too where a cell reads this: those cells serve no run that leaves a test out (`Session::serve_measured`).
     pub(crate) fn first_test(&self) -> bool {
         self.tests_ended == 0
     }
@@ -827,7 +860,7 @@ pub(crate) fn left(f: &Facts, on_run: &Stretch, test: &Stretch) -> Left {
 ///   and in a guarded run that ends well (R2) or fails after it (R3).
 ///
 /// - A test that failed, a report with steps of its own, and a test under AutoRollback that only read and wrote rows, each with an assumption
-///   of its own ([`Stretch::forms`]).
+///   of its own ([`Stretch::forms`]). A run that leaves tests out has one too ([`Log::of`]).
 ///
 /// Refused by name ([`Log::other_step`]): isolated events, XMLports and pages, a report that shows a request page, fails, or
 /// is saved as Pdf and has a Commit(), a run, a trapped error or a report inside it; another TransactionModel of the

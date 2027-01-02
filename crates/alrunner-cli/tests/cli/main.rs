@@ -22,6 +22,7 @@ mod run;
 mod seed;
 mod sequence_after_failed_test;
 mod sequence_beside_steps;
+mod sequence_left_out_tests;
 mod timings;
 mod unhandled_page;
 

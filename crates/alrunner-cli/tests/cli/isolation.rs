@@ -292,10 +292,10 @@ fn run_selected_only_leaves_the_other_tests_of_the_codeunit_out() {
 }
 
 /// Issue 8002 (review round 3 of PR 9572): assumption `runner-function-storage` serves the E1 cell of corpus PR 1624 only
-/// when test a is the codeunit's first `[Test]` method. A selection that leaves an earlier test out keeps main's
-/// refusal (BC's runner skipping it is a shape no cell measures); one that leaves out only later tests is still served.
+/// when test a is the codeunit's first `[Test]` method, and still when a selection leaves out only later tests. One that leaves an
+/// earlier test out passes through `runner-function-left-out-test` instead (corpus PR 3270, "LT SQLO L2 F" and "L8 C").
 #[test]
-fn run_selected_only_serves_a_runner_function_sequence_only_from_the_codeunit_s_first_test() {
+fn run_selected_only_marks_a_runner_function_sequence_by_the_tests_it_leaves_out() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("seq");
     write(
@@ -334,22 +334,31 @@ fn run_selected_only_serves_a_runner_function_sequence_only_from_the_codeunit_s_
         "Codeunit50692.T2_Reads",
     ]);
     let doc = json_of(&o);
-    // T1_Reads is declared before test a and left out: main's refusal of the read after the unmeasured change.
-    assert_eq!(row(&doc, "Codeunit50691.T3_Reads")["status"], "error", "{doc}");
-    // Only T3_Other, after test b, is left out: the E1 cell, served through the assumption.
-    let served = row(&doc, "Codeunit50692.T2_Reads");
-    assert_eq!(
-        (&served["status"], &served["flagged"]),
-        (&"pass".into(), &true.into()),
-        "{doc}"
-    );
+    // T1_Reads is declared before test a and left out. Of the second codeunit only T3_Other, after test b, is: the E1 cell.
+    for (test, id, other) in [
+        (
+            "Codeunit50691.T3_Reads",
+            "runner-function-left-out-test",
+            "runner-function-storage",
+        ),
+        (
+            "Codeunit50692.T2_Reads",
+            "runner-function-storage",
+            "runner-function-left-out-test",
+        ),
+    ] {
+        let read = row(&doc, test);
+        let ids = read["assumptions"].to_string();
+        assert_eq!(read["status"], "pass", "{doc}");
+        assert!(ids.contains(id) && !ids.contains(other), "{test}: {ids}");
+    }
 }
 
 /// Issue 9744 (review round 1): under --parity a disabled first `[Test]` method does not run, so test a of the E1 cell
-/// of corpus PR 1624 (assumption `runner-function-storage`) is no longer the codeunit's first test. That is a shape no
-/// cell measures: the read after the change is refused, as with a selection that leaves an earlier test out.
+/// of corpus PR 1624 (assumption `runner-function-storage`) is no longer the codeunit's first test. The read after the change
+/// passes through `runner-function-left-out-test` (corpus PR 3270, "LT SQLO L2 F"), as with a selection that leaves an earlier test out.
 #[test]
-fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
+fn parity_without_the_first_test_marks_a_runner_function_sequence_read() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("seq");
     write(
@@ -385,18 +394,9 @@ fn parity_without_the_first_test_refuses_a_runner_function_sequence_read() {
     let doc = json_of(&o);
     assert!(!doc.to_string().contains("T0_Disabled"), "{doc}");
     let reads = row(&doc, "Codeunit50731.T2_Reads");
-    assert_eq!(
-        (&reads["status"], &reads["notRun"]),
-        (&"error".into(), &true.into()),
-        "{doc}"
-    );
-    assert!(
-        reads["message"]
-            .as_str()
-            .unwrap()
-            .contains("changed number sequence 'CLS1' that existed before it"),
-        "{doc}"
-    );
+    assert_eq!(reads["status"], "pass", "{doc}");
+    let ids = reads["assumptions"].to_string();
+    assert!(ids.contains("runner-function-left-out-test"), "{doc}");
 }
 
 /// No count and no order of the draws beside a trapped error changes what the later tests read: corpus PR 2379
@@ -596,14 +596,10 @@ codeunit 50714 "TR Trap In Run"
 }
 
 /// Issue 9941 (review round 1): an excluded test does not run. Under `--isolation test` (a runner with TestIsolation =
-/// Function) the NumberSequence and IsolatedStorage log of a codeunit is kept only when the tests that run are its
-/// `[Test]` methods in declaration order from the first one, none left out between them (al-testrun `run.rs`
-/// `runs_from_the_first_test`), as with `--run-selected-only` and `--parity`. So an excluded test that is not the last one
-/// turns the log off for the whole codeunit, and the read in test b of the E1 cell of corpus PR 1624 (assumption
-/// `runner-function-storage`) is not run. Main ran the excluded test and served the read (flagged), from a run of a
-/// program BC does not run; no cell measures a codeunit with a test left out. Without the exclusion it is still served.
+/// Function) a run that leaves a test out passes through the assumption `runner-function-left-out-test` (corpus PR 3270, "LT SQLO
+/// L5 F"), and a run of the whole codeunit does not (E1 cell of corpus PR 1624, assumption `runner-function-storage`).
 #[test]
-fn an_excluded_later_test_refuses_a_runner_function_sequence_read() {
+fn an_excluded_later_test_marks_a_runner_function_sequence_read() {
     let d = tempfile::tempdir().unwrap();
     let dir = d.path().join("seq");
     write(
@@ -642,17 +638,11 @@ fn an_excluded_later_test_refuses_a_runner_function_sequence_read() {
     assert!(!doc.to_string().contains("T3_Excluded"), "{doc}");
     let reads = row(&doc, "Codeunit50741.T2_Reads");
     assert_eq!(
-        (&reads["status"], &reads["notRun"]),
-        (&"error".into(), &true.into()),
+        (&reads["status"], &reads["flagged"]),
+        (&"pass".into(), &true.into()),
         "{doc}"
     );
-    assert!(
-        reads["message"]
-            .as_str()
-            .unwrap()
-            .contains("changed number sequence 'CLS1' that existed before it"),
-        "{doc}"
-    );
+    assert!(doc.to_string().contains("runner-function-left-out-test"), "{doc}");
 }
 
 /// Issue 6133 (finding 3): `AL_PROFILE` writes its file when the run ends, also for a run shorter than the profiler's

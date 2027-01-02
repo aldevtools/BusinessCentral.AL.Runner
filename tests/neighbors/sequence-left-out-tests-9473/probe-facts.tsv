@@ -1,0 +1,24 @@
+# axis	value	cell
+count of left-out tests	0	corpus-pr3270:"LT SQLO L9 F"/Z_Report
+count of left-out tests	1	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+count of left-out tests	2	corpus-pr3270:"LT SQLO L3 F"/D_ReadAndNext
+place of the left-out test	before the draw	corpus-pr3270:"LT SQLO L2 F"/B_ReadAndNext
+place of the left-out test	after the draw	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+place of the left-out test	before and after it	corpus-pr3270:"LT SQLO L8 C"/Z_Report
+sequence	of the company	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+sequence	of every company	corpus-pr3270:"LT SQLO L2 F"/B_ReadAndNext
+draws	Range	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+draws	Next around a Commit()	corpus-pr3270:"LT SQLO L5 F"/C_ReadAndNext
+end of the drawing test	passed	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+end of the drawing test	failed	corpus-pr3270:"LT SQLO L6 C"/C_ReadAndNext
+step beside the draws	none	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+step beside the draws	Codeunit.Run	NOT MEASURED no cell has one
+step beside the draws	trapped error	NOT MEASURED no cell has one
+step beside the draws	report	NOT MEASURED no cell has one
+step beside the draws	AutoRollback test	NOT MEASURED no cell has one
+change of the sequence	draws only	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+change of the sequence	Restart	NOT MEASURED no cell has one
+change of the sequence	Delete	NOT MEASURED no cell has one
+kind of key	number sequence	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext
+kind of key	IsolatedStorage	NOT MEASURED no cell has one
+order of the tests that run	as declared	corpus-pr3270:"LT SQLO L1 C"/C_ReadAndNext

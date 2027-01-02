@@ -1,0 +1,10 @@
+# gate: al-vm/src/storage_checkpoint/runner_rollback.rs, statements_kept, in a run that leaves a test out (Log::of)
+count of left-out tests	rule	0|1|2
+place of the left-out test	rule
+sequence	rule
+draws	rule
+end of the drawing test	rule
+step beside the draws	cells	none
+change of the sequence	cells	draws only
+kind of key	cells	number sequence
+order of the tests that run	cells	as declared
