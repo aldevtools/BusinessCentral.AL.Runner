@@ -602,3 +602,15 @@ page 60006 "NB RFW Card Host"
         Again: Boolean;
 }
 
+
+table 60002 "NB RFW Other"
+{
+    fields
+    {
+        field(1; Code; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Code) { }
+    }
+}

@@ -1057,7 +1057,8 @@ impl Session {
         use TestCall::{Other, Page};
         let host = part.is_none() && control.is_none();
         let on_host = |m: PageMethod| host && matches!(call, Page(c) | Other(c) if c == m);
-        // A bare `OK()` is no cell: only its `Invoke` is (corpus PR 3228 `CallsRunModal`), and `Close` (`CallsOpenEdit`).
+        // The cells end `Page.RunModal` by `OK().Invoke()` (corpus PR 3228 `CallsRunModal`) and `OpenEdit` by `Close`
+        // (`CallsOpenEdit`); a bare `OK()` and the other command of each route are no cell.
         let (ok, invoke, close) = (
             on_host(PageMethod::OK),
             on_host(PageMethod::Invoke),
@@ -1070,7 +1071,8 @@ impl Session {
             _ => false,
         };
         root.close_calls.unmeasured |= !measured || written_unmeasured;
-        root.close_calls.ok |= close || (invoke && root.close_calls.ok_called);
+        root.close_calls.ok |= (close && root.test_open_edit())
+            || (invoke && root.close_calls.ok_called && root.static_run_modal_with_record());
         root.close_calls.ok_called |= ok;
     }
 

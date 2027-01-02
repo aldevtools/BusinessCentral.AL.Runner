@@ -12,3 +12,4 @@ NB RFW Walk Tests::Close_TwoHostRowsUnfiltered	ASSUMED openedit-part-second-read
 NB RFW Walk Tests::Close_AfterHostPrevious	ASSUMED openedit-part-second-read corpus PR 3228
 NB RFW Walk Tests::Close_AfterNext	ASSUMED openedit-part-second-read corpus PR 3228
 NB RFW Walk Tests::Close_AssertEquals	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_DeleteOtherTable	ASSUMED openedit-part-second-read corpus PR 3228

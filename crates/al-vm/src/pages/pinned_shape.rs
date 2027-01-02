@@ -569,7 +569,7 @@ impl Session {
             r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
-        let written_unmeasured = nested || (written && r.tree_gap != super::tree_gap::TreeGap::DeletedOtherTable);
+        let written_unmeasured = nested || written;
         Self::note_close_call(&mut r, part, call, control, written_unmeasured);
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;

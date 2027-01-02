@@ -26,6 +26,7 @@ codeunit 60010 "NB RFW Walk Tests"
 
     local procedure DrivePlain(var P: TestPage "NB RFW Host")
     var
+        Other: Record "NB RFW Other";
         Op: Text;
         Count: Integer;
         i: Integer;
@@ -56,6 +57,8 @@ codeunit 60010 "NB RFW Walk Tests"
                     Note('V=' + Format(P.Previous()) + ':' + P.Lines."Day No.".Value());
                 'Q':
                     P.Lines."Day No.".AssertEquals(98);
+                'X':
+                    Other.DeleteAll();
                 'F':
                     Note('F=' + Format(P.Lines.First()) + ':' + P.Lines."Day No.".Value());
                 'E':
@@ -92,6 +95,14 @@ codeunit 60010 "NB RFW Walk Tests"
         Note('open:' + P.Lines."Day No.".Value());
         DrivePlain(P);
         if P.OK().Visible() then;
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerClose(var P: TestPage "NB RFW Host")
+    begin
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        P.Close();
     end;
 
     local procedure DriveQuiet(var P: TestPage "NB RFW Quiet Host")
@@ -539,6 +550,31 @@ codeunit 60010 "NB RFW Walk Tests"
         HostRow: Record "NB RFW Host Row";
     begin
         Initialize('P2,Q', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerClose')]
+    procedure Close_ModalClose()
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        Initialize('P2', 200, 100, 1);
+        HostRow.Get('A');
+        Page.RunModal(Page::"NB RFW Host", HostRow);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerPlain')]
+    procedure Close_DeleteOtherTable()
+    var
+        HostRow: Record "NB RFW Host Row";
+    begin
+        Initialize('P2,X', 200, 100, 1);
         RunPlain(true);
         Note('closed');
         Error(Out);
