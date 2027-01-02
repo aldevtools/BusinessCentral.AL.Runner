@@ -279,7 +279,7 @@ impl Session {
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
-                self.reread_rebuilt_part(part, stood_below, true, calls)?;
+                self.reread_rebuilt_part(part, stood_below, 1, calls)?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }
@@ -297,7 +297,7 @@ impl Session {
                 // The OnValidate left it on that row.
                 && Self::same_key(&self.row_key(&self.page_rec(other_part))?, &other.standing)
             {
-                self.reread_rebuilt_part(other_part, false, true, 0)?;
+                self.reread_rebuilt_part(other_part, false, 1, 0)?;
                 // No cell moves in a further part before the close.
                 let mut p = other_part.borrow_mut();
                 p.host_refill = HostRefill::None;
@@ -550,13 +550,13 @@ impl Session {
     /// The part reads from the row it stands on as its open read does: below the view's first row it reads that row once
     /// more first and steps back over the rows above it after the window (`OpenCard_OnSecondRow_StaysOnIt`
     /// `R2=202;R2=202;R3=203;R2=202;R1=201;`). A view with no row reads nothing
-    /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`). `row_first`: the row below the first is read once more first, which it is
-    /// not when it was the row read last (`OpenCard_OnSecondRowThenAction_ReadsRowTwoAtClose` `R2=202;A;R2=202;R3=203;...`).
+    /// (`OpenCard_OneRowBecomesNone_ShowsNoRow`). `reads_first`: how often the row below the first is read before that, once
+    /// after an OnValidate; after an action `part_row_at_host_action.rs` counts it.
     pub(super) fn reread_rebuilt_part(
         &mut self,
         part: &St,
         stood_below: bool,
-        row_first: bool,
+        reads_first: usize,
         calls: usize,
     ) -> Result<(), Signal> {
         part.borrow_mut().refresh.cancel();
@@ -602,7 +602,7 @@ impl Session {
             p.landing_first = true;
             p.host_refill = HostRefill::Reading;
         }
-        let r = self.read_window_from_row(part, below_first, row_first);
+        let r = self.read_window_from_row(part, below_first, reads_first);
         let mut p = part.borrow_mut();
         p.landing_first = false;
         p.window.from_start = true;
@@ -619,9 +619,11 @@ impl Session {
         r
     }
 
-    fn read_window_from_row(&mut self, part: &St, below_first: bool, row_first: bool) -> Result<(), Signal> {
-        if below_first && row_first {
-            self.page_trigger(part, "onaftergetrecord", vec![])?;
+    fn read_window_from_row(&mut self, part: &St, below_first: bool, reads_first: usize) -> Result<(), Signal> {
+        if below_first {
+            for _ in 0..reads_first {
+                self.page_trigger(part, "onaftergetrecord", vec![])?;
+            }
         }
         self.populate_window(part)?;
         if below_first && self.nav_next(part, -1)? {

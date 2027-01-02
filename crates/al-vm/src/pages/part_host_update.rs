@@ -263,7 +263,11 @@ impl Session {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
-            if self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some() {
+            if self.declares_only_after_get_record(child)
+                // Read before this action ran (`UpdatesHost_StaysOnRowTwo`, `UpdatesHostSave_StaysOnRowTwo`).
+                && !Self::part_row_read_before_action(child)
+                && self.part_on_later_row(child)?.is_some()
+            {
                 return unsupported(
                     "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
                 );
