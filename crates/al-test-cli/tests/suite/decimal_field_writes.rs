@@ -145,6 +145,7 @@ codeunit 50103 "SD Tests"
 
     local procedure Past(var Row: Record "SD Row")
     begin
+        Row.DeleteAll();
         Row.Id := 1;
         Row.Amount := 999999999999999.99;
         Row.Insert();
