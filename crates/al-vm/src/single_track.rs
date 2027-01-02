@@ -577,6 +577,8 @@ pub struct MovedSingles {
     group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
+    /// The Global Triggers setups the next codeunit takes (`moved_setups.rs`).
+    setups: crate::moved_setups::MovedSetups,
 }
 
 impl MovedSingles {
@@ -626,6 +628,7 @@ impl Session {
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
             group1: self.global_group1.move_on(),
+            setups: self.global_setups_to_move(),
         }
     }
 
@@ -661,6 +664,7 @@ impl Session {
         self.global_group1.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
         self.events.bindings.splice(0..0, moved.bindings);
+        self.adopt_setups(moved.setups);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
         // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
         // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).

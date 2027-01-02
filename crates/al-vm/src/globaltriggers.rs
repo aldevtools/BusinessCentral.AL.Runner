@@ -18,9 +18,11 @@
 //!   `OnGlobalDelete` (corpus:"DRO Probe"/AllRowCode_PrimaryKey_Order, corpus:"DRO Probe"/AllRowCode_SingleDelete_Control).
 //!   Only the writes that probe makes run there ([`GlobalSetup::delete_mask`]).
 //!
+//! - The setup is asked once per table and session, also across tests (corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable);
+//!   which answers the next test codeunit takes: `moved_setups.rs`.
+//!
 //! What it does not pin, and so is an assumption (docs/probes-needed.md): that a mask bit of 8
-//! is the one for Rename (the corpus answers 15, every bit; the bits 16 to 128 alone raise nothing); that the setup is asked once per table
-//! and session (AL Runner reads that in BC's `GetTriggersOnTable`); that `Insert(false)` and the
+//! is the one for Rename (the corpus answers 15, every bit; the bits 16 to 128 alone raise nothing); that `Insert(false)` and the
 //! other `RunTrigger = false` writes raise the database events too.
 //!
 //! Entry points: `global_setup`, `global_enabled`, `global_answered_off`, `global_trigger`, `end_install_session_setups`,
@@ -104,6 +106,8 @@ const MASK_DELETE: i32 = 4;
 const MASK_ALL: i32 = 15;
 /// The trigger setup ask of "Global Triggers", by its lowercase event name.
 pub(crate) const SETUP_ASK: &str = "getdatabasetabletriggersetup";
+/// The table trigger mask, which the setup asks for first.
+pub(crate) const SETUP_MASK: &str = "getglobaltabletriggermask";
 
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| n.to_string()).collect()
@@ -158,14 +162,18 @@ impl Session {
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table).cloned() {
-            self.reads_again(&s.uses, &s.held);
+            self.setup_taken(table, &s);
             return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let (((asked, mut uses), held), marks) = al_builtins::assumptions::with_marks_apart(|| {
+            self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)))
+        });
+        al_builtins::assumptions::add_hit_bits(marks);
         match asked {
             Ok(setup) => {
+                self.note_setup_asked(table, marks);
                 self.carry_ask_marks(&held);
                 // The instances of a started session end with it, and `held` has their marks: a later take reads none of them.
                 if self.background_session {
@@ -207,12 +215,12 @@ impl Session {
         // trigger setup, and raises no database event (corpus:"LT Y79 Install Unrelated"/Y79_PerDatabase_NoTriggerSubscriberAsked
         // Y79_PerDatabase_NoTriggerSubscriberAsked; corpus:"LT UG Install Tests"/TriggerSetup_AskedPerCompanyInInstall_NeverInPerDatabasePart).
         let no_company = self.cx.company.is_empty();
-        if !no_company && self.engine.events.is_subscribed(key, "getglobaltabletriggermask") {
+        if !no_company && self.engine.events.is_subscribed(key, SETUP_MASK) {
             let mut args = [Value::Integer(id), Value::Integer(0)];
             let n = names(&["TableID", "TableTriggerMask"]);
             let call = EventCall {
                 object: key,
-                event: "getglobaltabletriggermask",
+                event: SETUP_MASK,
                 element: None,
                 isolated: false,
                 names: &n,

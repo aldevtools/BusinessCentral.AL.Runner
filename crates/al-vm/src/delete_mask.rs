@@ -41,6 +41,14 @@ pub(crate) struct DatabaseWrite {
     in_try: bool,
 }
 
+impl DatabaseWrite {
+    /// The record is in the session's company, and ChangeCompany was never called on it.
+    fn in_own_company(&self) -> bool {
+        let r = self.rec.borrow();
+        r.company.is_none() && !r.change_company_called
+    }
+}
+
 impl Session {
     pub(crate) fn unmeasured_delete_mask(t: &TableDef) -> Signal {
         Signal::unsupported(format!(
@@ -111,6 +119,11 @@ impl Session {
             .is_some_and(|w| w.table == t.object as usize && w.depth == self.frames.len())
     }
 
+    /// Whether the innermost running record write is one of table object `table`, in the session's company.
+    pub(crate) fn write_in_own_company_runs(&self, table: usize) -> bool {
+        (self.events.database_writes.last()).is_some_and(|w| w.table == table && w.in_own_company())
+    }
+
     /// Whether the running write of `t` is one of the module header. No row code there writes its own table.
     fn delete_mask_write_measured(&mut self, t: &TableDef) -> Result<bool, Signal> {
         if !self.in_measured_delete_mask_write(t) {
@@ -120,11 +133,7 @@ impl Session {
             return Ok(false);
         };
         let nested = outer.iter().any(|w| w.table == write.table);
-        let own_company = {
-            let r = write.rec.borrow();
-            r.company.is_none() && !r.change_company_called
-        };
-        if nested || !own_company || write.in_try {
+        if nested || !write.in_own_company() || write.in_try {
             return Ok(false);
         }
         let write = write.clone();

@@ -307,7 +307,7 @@ fn open_company(
                 against = held_login::AgainstFresh::OwnLogin;
             }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
-                let image = session.login_image(&base).map_err(|not| not.reason());
+                let image = session.held_login_image(&base);
                 let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
                 match runner {
                     true => session.hold_runner_login(image, opened, &base),
@@ -2156,6 +2156,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
     if let Some(m) = moved {
         session.adopt_single_instances(m);
     }
+    session.begin_setup_moves();
     if watch {
         session.track_single_instances();
     }

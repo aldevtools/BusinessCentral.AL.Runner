@@ -1010,6 +1010,7 @@ impl Session {
                     new_declared_local,
                 }),
             });
+            self.binding_ends_setup_moves(object);
             self.note_page_binding(&inst);
             self.sync_active_instances();
             Ok(Value::Boolean(true))
@@ -1017,6 +1018,7 @@ impl Session {
             // True even when it was never bound (corpus:"Test Event Contracts" Contract 6).
             if let Some(i) = at {
                 self.events.bindings.remove(i);
+                self.binding_ends_setup_moves(object);
                 self.events.caption_context_revision += 1;
                 self.events.binding_revision += 1;
             }

@@ -263,6 +263,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        // `Session::begin_setup_moves`: after the login of a test codeunit's session, never in install code's. A bind before
+        // it is among `bindings`.
+        setup_moves: _,
         database_writes,
         failed_asks,
     } = e;

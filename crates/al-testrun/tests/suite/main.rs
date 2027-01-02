@@ -141,6 +141,7 @@ mod single_instance_test_codeunit;
 mod skip_after_timeout;
 mod stale_write_route;
 mod start_session_record;
+mod started_session_setups;
 mod stop_after_first_failure;
 mod stop_after_timeout;
 mod strict_sequential;

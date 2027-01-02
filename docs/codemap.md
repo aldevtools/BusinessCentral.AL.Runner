@@ -228,6 +228,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `geturl/published.rs`: SOAP, OData, Api with web service row. Entry: `Session::published_service_form`.
 - `delete_mask.rs`: Writes under global trigger mask 4. Entry: `as_database_write`.
 - `globaltriggers.rs`: `Global Triggers` events. Entry: `global_setup`.
+- `moved_setups.rs`: Setups the next codeunit takes. Entry: `Session::adopt_setups`.
 - `setup_ask_cells.rs`: Setup ask, partner table first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Host-answered builtins. Entry: `datetime_of_unix_millis`.
 - `assigned_audit.rs`: Assigned audit fields. Entry: `audit_write`.

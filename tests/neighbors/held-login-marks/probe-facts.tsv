@@ -1,0 +1,28 @@
+# axis	value	cell
+asked before by an earlier test of the session	yes	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable
+asked before by an earlier test of the session	no	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+write after the ask	Insert	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable
+write after the ask	Modify	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+write after the ask	Delete	corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite
+isolation of the later codeunit	Disabled	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+isolation of the later codeunit	Codeunit	corpus-pr2755:"LGH Read Codeunit"/LGH_Codeunit_InsertUnasked
+isolation of the later codeunit	Function	corpus-pr2755:"LGH Read Function"/LGH_Function_InsertUnasked
+first answer for the write	off	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertAsked
+first answer for the write	on	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+earlier ask	answered	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+earlier ask	raised	NOT MEASURED no cell reads it from a later codeunit
+isolation of the asking codeunit	Disabled	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+isolation of the asking codeunit	Codeunit	NOT MEASURED no cell asks first in such a codeunit
+isolation of the asking codeunit	Function	NOT MEASURED no cell asks first in such a codeunit
+work of the asking codeunit	committed	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+work of the asking codeunit	rolled back	NOT MEASURED no cell rolls the ask back
+setup subscriber bound or unbound since	no	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+setup subscriber bound or unbound since	bound	NOT MEASURED no cell binds or unbinds between
+setup subscriber bound or unbound since	unbound	NOT MEASURED no cell binds or unbinds between
+company of the asking write	own	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+company of the asking write	other	NOT MEASURED no cell asks first through ChangeCompany
+company of the later write	own	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+company of the later write	other	corpus:"LT AZ Event Tests"/GlobalTriggerSetup_SecondCompany
+session of the later write	test session	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+session of the later write	started session	NOT MEASURED no cell starts a session after an earlier ask
+session of the later write	started session in another company	NOT MEASURED no cell starts a session after an earlier ask
