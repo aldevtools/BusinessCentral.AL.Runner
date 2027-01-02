@@ -15,7 +15,7 @@ pub(super) fn comma_region(ctx: &dyn FormatCtx) -> bool {
 
 /// What `<Second dec>` writes: [`without_region`], and under a [`comma_region`] a `,` for its period, on every value, width
 /// and Length. An element directly behind the code names the point instead: `comma_point` writes it from the text
-/// without a region.
+/// without a region. Pin: corpus PR 2963, FormatCommaElementSecondDecRegion.al.
 pub(super) fn part(v: &Value, code: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
     let out = without_region(v, code)?;
     Some(out.map(|text| {
