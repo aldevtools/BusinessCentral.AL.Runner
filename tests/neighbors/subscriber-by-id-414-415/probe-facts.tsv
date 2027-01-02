@@ -23,7 +23,7 @@ raised from	test data source	NOT MEASURED not in corpus PR 3273, al-runner issue
 raised from	started session	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	install code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	company-open code	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
-raised from	CaptionClass	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
+raised from	CaptionClass	NOT MEASURED (table field or page control) not in corpus PR 3273, al-runner issue 12997
 raised from	DataCaptionExpression	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	refresh of an empty new-row line	NOT MEASURED not in corpus PR 3273, al-runner issue 12997
 raised from	OnDelete of a DeleteAll with the media rule	NOT MEASURED not in corpus PR 3273, al-runner issue 12997

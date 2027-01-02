@@ -5,8 +5,9 @@
 //!
 //! They stand apart. `Registry::subscribers` and every index made of it leave them out, and `Registry::missing` lists them as
 //! not measured, so code that does not ask this module sees an event that refuses. A static walk never asks: the event may not
-//! be raised. Code that runs because a walk let it through (a CaptionClass, a DataCaptionExpression, the refresh of an empty
-//! new-row line, the OnDelete of a DeleteAll with the media rule) refuses at the raise (`Session::run_walked_code`). Who asks: the
+//! be raised. Code that runs because a walk let it through (a CaptionClass of a table field, a DataCaptionExpression, the
+//! refresh of an empty new-row line, the OnDelete of a DeleteAll with the media rule) refuses at the raise
+//! (`Session::run_walked_code`), and so does a page control's CaptionClass (`pages.rs` `expression_prop_value`). Who asks: the
 //! raise (`Session::event_targets`), the checks of the code a raise runs (`Registry::subscribers_now`,
 //! `Session::frame_subscriptions`), al-testrun's checks after a test that made such a raise (`Session::take_raised_in_test_method`,
 //! `Registry::served_in_a_test`) and test selection (`Registry::every_subscriber`).

@@ -1096,7 +1096,7 @@ impl Session {
         // (corpus:"AFT Expression Timing Tests", WorkingCaptionClass_OpensAndReadsItsCaption).
         let class = match ctl.prop("captionclass") {
             Some(ir::PropVal::Lit(c)) => Some(unquote(c)),
-            Some(routine) => match self.prop_routine_value(st, idx, routine)? {
+            Some(routine) => match self.expression_prop_value(st, idx, "captionclass", routine)? {
                 Some(v) => {
                     Self::refuse_rendered_caption_class(&v)?;
                     match v {
@@ -1259,7 +1259,7 @@ impl Session {
             let Some(routine @ (ir::PropVal::Routine(_) | ir::PropVal::Ext(..))) = c.prop("captionclass") else {
                 continue;
             };
-            let v = self.prop_routine_value(st, idx, routine)?;
+            let v = self.expression_prop_value(st, idx, "captionclass", routine)?;
             if let Some(v) = &v {
                 Self::refuse_rendered_caption_class(v)?;
             }

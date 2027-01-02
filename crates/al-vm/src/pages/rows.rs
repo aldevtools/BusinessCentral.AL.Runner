@@ -22,7 +22,7 @@ impl Session {
                 match c.prop(name) {
                     Some(routine @ (ir::PropVal::Routine(_) | ir::PropVal::Ext(..))) => {
                         let v = self
-                            .prop_routine_value(st, idx, routine)?
+                            .expression_prop_value(st, idx, name, routine)?
                             .expect("a routine-valued property");
                         if name == "captionclass" {
                             Self::refuse_rendered_caption_class(&v)?;

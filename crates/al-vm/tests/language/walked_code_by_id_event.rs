@@ -101,6 +101,22 @@ codeunit 50277 T
     procedure DeleteAll(): Text
     var R: Record "BI Media Row";
     begin R.Id := 1; R.Insert(); R.Id := 2; R.Insert(); R.DeleteAll(true); exit(Format(R.Count())); end;
+    procedure ControlCaptionClass(): Text
+    var P: TestPage "BI Control Card";
+    begin P.OpenEdit(); P.Close(); exit('opened'); end;
+    procedure LaterControlCaptionClass(): Text
+    var P: TestPage "BI Control Card";
+    begin P.OpenNew(); P."Code".SetValue('L'); exit(P.Shown.Caption()); end;
+}
+// The CaptionClass of a page control, not of a table field.
+page 50282 "BI Control Card"
+{
+    PageType = Card;
+    SourceTable = "BI Plain Row";
+    layout { area(Content) { field("Code"; Rec."Code") { } field(Shown; Rec."Code") { CaptionClass = Cap(); } } }
+    local procedure Cap(): Text
+    var P: Codeunit "BI Base Pub";
+    begin P.Ask(Rec."Code" = '<on>'); exit('3,Ctl'); end;
 }
 "#;
 
@@ -135,8 +151,10 @@ fn result(proc: &str, on: &str, subscriber: &str) -> (Result<Value, String>, Vec
 }
 
 /// Each walk's code, and the key for which its run raises the event.
-const SHAPES: [(&str, &str); 4] = [
+const SHAPES: [(&str, &str); 6] = [
     ("CaptionClass", ""),
+    ("ControlCaptionClass", ""),
+    ("LaterControlCaptionClass", "L"),
     ("DataCaption", ""),
     ("DeleteAll", "1"),
     ("NewLineRefresh", "C"),
