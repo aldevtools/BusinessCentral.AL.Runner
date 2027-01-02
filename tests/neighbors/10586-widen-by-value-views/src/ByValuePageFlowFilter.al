@@ -209,6 +209,11 @@ page 50106 "FFP Card"
                 end;
             111:
                 Stored.Show(LocalItem);
+            113:
+                begin
+                    LocalItem.SetRange("Group Code", '');
+                    CurrPage.Lines.Page.Show(LocalItem);
+                end;
             112:
                 CurrPage.Lines.Page.ShowTwo(LocalItem, 1);
             101:
@@ -1094,6 +1099,50 @@ codeunit 50128 "FFP N Test Global"
         Init(0);
         GlobalItem.SetFilter("Location Filter", 'L1'); GlobalItem.Get('I1');
         Part.Show(GlobalItem);
+    end;
+
+    local procedure Init(Mode: Integer)
+    var
+        Item: Record "FFP Item";
+    begin
+        Item.DeleteAll();
+        Item."No." := 'I1'; Item.Insert();
+        Item."No." := 'I2'; Item.Insert();
+        Item."No." := 'I3'; Item.Insert();
+        Item."No." := 'I4'; Item.Insert();
+        Item."No." := 'I5'; Item.Insert();
+        Log.Arm(Mode);
+    end;
+
+    local procedure Open(Mode: Integer; OnNo: Boolean; var Card: TestPage "FFP Card")
+    var
+        Item: Record "FFP Item";
+    begin
+        Init(Mode);
+        Item.Get('I1');
+        Item.SetFilter("Location Filter", 'L1');
+        if OnNo then
+            Item.SetRange("No.", 'I1');
+        Card.Trap();
+        Page.Run(Page::"FFP Card", Item);
+    end;
+}
+
+
+codeunit 50129 "FFP N Other Filter"
+{
+    Subtype = Test;
+
+    var
+        Log: Codeunit "FFP Log";
+
+    [Test]
+    procedure FilterOffThePrimaryKey_Refused()
+    var
+        Card: TestPage "FFP Card";
+    begin
+        Open(113, false, Card);
+
     end;
 
     local procedure Init(Mode: Integer)

@@ -40,6 +40,7 @@ fn the_flowfiltered_hand_offs_no_cell_measures_keep_the_refusal() {
         ("FFP N Stored Part", "PartNotTemporary_Refused"),
         ("FFP N Two Params", "TwoParameters_Refused"),
         ("FFP N Test Global", "GlobalFromATestMethod_Refused"),
+        ("FFP N Other Filter", "FilterOffThePrimaryKey_Refused"),
     ];
     for (codeunit, test) in neighbors {
         check(&run(SRC, codeunit), &[(test, VIEW_REFUSED, false)]);

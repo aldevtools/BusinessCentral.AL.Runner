@@ -1,0 +1,26 @@
+# axis	value	cell
+callee page type	ListPart	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+callee source table temporary	true	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+callee parameters	1	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+callee attributes	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+caller	Card procedure	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+caller	Card field OnValidate	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilter_HostRecToPartProc_FromFieldOnValidate_CopyIsFresh
+caller	Test method	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_LocalToPageVariableProc_FromTestMethod_CopyIsFresh
+handed record	page Rec	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+handed record	plain local	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_LocalToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+FlowFilters held	1	corpus-pr3333:"REC BVPP Tests"/ByValue_OneFlowFilter_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+FlowFilters held	2	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+other filters	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+other filters	one on the primary key	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFiltersAndNo_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+filter group of the filters	0	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+key	primary	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+direction	ascending	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+marks	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+SetLoadFields	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+SetAutoCalcFields	none	corpus-pr3333:"REC BVPP Tests"/ByValue_FlowFilters_HostRecToPartProc_FromProcedureOfOnAfterGetRecord_CopyIsFresh
+filter group of the filters	other	NOT MEASURED listed in the probe header
+key	secondary	NOT MEASURED listed in the probe header
+direction	descending	NOT MEASURED listed in the probe header
+marks	present	NOT MEASURED listed in the probe header
+SetLoadFields	set	NOT MEASURED listed in the probe header
+SetAutoCalcFields	set	NOT MEASURED listed in the probe header

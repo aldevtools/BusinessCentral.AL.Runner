@@ -68,8 +68,8 @@ impl Session {
     ///   `SourceTableTemporary`.
     /// - The caller is a procedure or a field's OnValidate trigger of a Card page, with no attribute, or a method of a
     ///   test codeunit with `[Test]` alone.
-    /// - The record is of an application table (a plain local of the calling routine, or a page's own `Rec`); its filters are on Normal fields and FlowFilters, at least
-    ///   one a FlowFilter, in the view [`group0_declared_view`] names on the primary key, with no SetLoadFields or
+    /// - The record is of an application table (a plain local of the calling routine, or a page's own `Rec`); its filters are on one or two FlowFilters and at most one
+    ///   other, on the field that is the whole primary key, in the view [`group0_declared_view`] names on the primary key, with no SetLoadFields or
     ///   SetAutoCalcFields.
     pub(super) fn flow_filtered_page_call(&self, call: &ByValueCall, s: &RecordState, index: usize) -> bool {
         let objects = &self.engine.program.objects;
@@ -89,6 +89,9 @@ impl Session {
             }
             _ => false,
         });
+        let (flow, other): (Vec<_>, Vec<_>) =
+            s.filters.iter().partition(|f| field(f.field).is_some_and(|d| d.flow_filter));
+        let flow = flow.len();
         matches!(call.dispatch, Dispatch::Direct)
             && callee.kind == ObjKind::Page
             && facts[call.callee].page_type_lower() == "listpart"
@@ -103,10 +106,9 @@ impl Session {
             && s.key == 0
             && s.load.list.request().is_none()
             && s.auto_calc.is_empty()
-            && s.filters.iter().any(|f| field(f.field).is_some_and(|d| d.flow_filter))
-            && s.filters
-                .iter()
-                .all(|f| field(f.field).is_some_and(|d| d.stored || d.flow_filter))
+            && matches!(flow, 1 | 2)
+            && other.len() <= 1
+            && other.iter().all(|f| table.and_then(|t| t.keys.first()).is_some_and(|key| *key == [f.field]))
             && group0_declared_view(s)
     }
 }

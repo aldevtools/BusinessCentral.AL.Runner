@@ -1,0 +1,15 @@
+# gate: al-vm/src/records/by_value_view/fresh_call.rs, flow_filtered_page_call
+callee page type	cells	ListPart
+callee source table temporary	cells	true
+callee parameters	cells	1
+callee attributes	cells	none
+caller	cells	Card procedure|Card field OnValidate|Test method
+handed record	cells	page Rec|plain local
+FlowFilters held	cells	1|2
+other filters	cells	none|one on the primary key
+filter group of the filters	cells	0
+key	cells	primary
+direction	cells	ascending
+marks	cells	none
+SetLoadFields	cells	none
+SetAutoCalcFields	cells	none
