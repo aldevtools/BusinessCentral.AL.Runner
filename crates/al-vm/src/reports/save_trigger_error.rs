@@ -150,7 +150,7 @@ fn cells_insert(t: &TxWrite) -> bool {
 
 /// An `Error('literal')`: code Dialog, of the Dialog kind (the error the cells raise in their triggers, handlers and
 /// SetupPrinters subscriber).
-fn literal_error(e: &AlError) -> bool {
+pub(super) fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
 }
 
@@ -688,8 +688,8 @@ impl Session {
     /// last error and nothing is written, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
     /// `Error('literal')`, to a stream, whatever the format and the layout (assumption `saveas-init-and-post-report-error`).
     /// The statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
-    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
-    /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
+    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef raise it; a RecordRef
+    /// of a table the report does not read is answered before this (`save_record_argument.rs`). What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
     /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
     pub(super) fn static_save_init(
         &mut self,

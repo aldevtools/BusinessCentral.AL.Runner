@@ -26,7 +26,7 @@ pub use variant::{
     variant_into,
 };
 pub use variant_raises::argument_conversion_error;
-pub use variant_records::record_slot_code;
+pub use variant_records::{record_ref_conversion_text, record_slot_code, variant_into_record_ref};
 
 /// A type of the matrix. Text[N] and Text are one kind, as are the Code lengths and an Enum with or without an interface.
 /// `Variant` stays the last kind: it sizes the table of [`verdict`].

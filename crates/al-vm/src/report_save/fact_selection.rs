@@ -251,7 +251,7 @@ impl Session {
     }
 
     /// The object of Base Application's ReportManagement ([`Session::report_management_exempt`]).
-    pub(super) fn report_management_object(&self) -> Option<usize> {
+    pub(crate) fn report_management_object(&self) -> Option<usize> {
         self.report_management_subscriber("selectreportlayoutcode")
             .map(|(o, _)| o)
     }

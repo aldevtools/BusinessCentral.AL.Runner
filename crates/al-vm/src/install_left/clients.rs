@@ -477,6 +477,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         rests_on_stored,
         ext_closes,
         rp_init_done,
+        kept_ends,
+        save_rule_left,
         rp_init_by_handler,
         report_preview_pinned,
         target_formats,
@@ -525,6 +527,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(rests_on_stored, reads::lives)
         && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
+        && kept_ends.is_empty()
+        && weaks.none(save_rule_left, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()
         && target_formats.is_empty()

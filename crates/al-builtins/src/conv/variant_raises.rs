@@ -51,7 +51,7 @@ fn held(v: &Value) -> bool {
 fn answered_without_entry(language: i32, v: &Value, code: bool, place: i32) -> bool {
     let has = |flag: i32| place & flag != 0;
     let source_language = language == 1033;
-    if own_text(language, code).is_some() || (held(v) && !source_language) {
+    if own_text(language, target(code)).is_some() || (held(v) && !source_language) {
         return false;
     }
     let number = v.is("integer") || v.is("biginteger") || v.is("decimal");
@@ -88,14 +88,17 @@ pub(super) fn try_argument_is_assumed(v: &Value) -> bool {
 /// gives the English one. German and French of a by-value argument are pinned ([`argument_conversion_error`]); the other languages
 /// and places are assumption `variant-no-text-into-text`, Danish also corpus PR 2594 (a held Option field).
 pub(super) fn text_conversion_text(language: i32, code: bool) -> String {
-    let target = target(code);
-    own_text(language, code)
+    conversion_text_to(language, target(code))
+}
+
+/// [`text_conversion_text`] with the .NET type `target`.
+pub(super) fn conversion_text_to(language: i32, target: &str) -> String {
+    own_text(language, target)
         .unwrap_or_else(|| format!("The expression {SOURCE} cannot be type-converted to a {target} value."))
 }
 
 /// The text of a language that has its own.
-fn own_text(language: i32, code: bool) -> Option<String> {
-    let target = target(code);
+fn own_text(language: i32, target: &str) -> Option<String> {
     Some(match language {
         1026 => format!("Типът на израза {SOURCE} не може да се преобразува в стойност {target}."),
         1028 | 3076 => format!("運算式 {SOURCE} 無法進行型別轉換成為 {target} 值。"),

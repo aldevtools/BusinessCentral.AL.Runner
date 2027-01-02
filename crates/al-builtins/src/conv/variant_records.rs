@@ -112,6 +112,36 @@ pub(super) fn into_record_slot(v: Value, code: i32) -> Result<Value, Signal> {
     }
 }
 
+/// The TypeConversion of a Variant into a RecordRef in `language`; German is measured (corpus-pr2894:"SXT SaveAs Other Table Tests"/SaveAs_GlobalLanguage1031).
+pub fn record_ref_conversion_text(language: i32) -> String {
+    super::variant_raises::conversion_text_to(language, "Microsoft.Dynamics.Nav.Runtime.NavRecordRef")
+}
+
+/// A Variant handed on as the RecordRef argument of a platform method: the TypeConversion of `RecRef := V` for a record and for the
+/// simple types `Report.SaveAs` was measured with, `None` for a RecordRef and for everything not measured there.
+pub fn variant_into_record_ref(v: &Value) -> Option<Signal> {
+    let measured = matches!(
+        v,
+        Value::Record(_)
+            | Value::Boolean(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Duration(_)
+            | Value::Guid(_)
+            | Value::Text(_)
+            | Value::Code(_)
+            | Value::Char(_)
+            | Value::Byte(_)
+            | Value::Option(..)
+            | Value::Enum(..)
+    ) || Src::of(v) == Some(Src::RecordId);
+    measured.then(|| type_conversion("NavRecordRef").err()).flatten()
+}
+
 /// A Variant holding a RecordId, Record or RecordRef `v`, into a Code, Text, Integer or Guid slot `t`: the measured error
 /// (`recordid_to_code`, `_to_text`, `_to_integer`, `_to_guid`, and the same for `record_` and `recordref_`), else `None`.
 pub(super) fn record_into_scalar(v: &Value, t: &RtType) -> Option<Result<Value, Signal>> {

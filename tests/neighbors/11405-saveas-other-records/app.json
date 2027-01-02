@@ -1,0 +1,19 @@
+{
+  "id": "7d1b6c1e-0f0c-4a5b-9d33-114050000001",
+  "name": "SaveAs Other Records Neighbors",
+  "publisher": "al-runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 50300,
+      "to": 50399
+    }
+  ],
+  "runtime": "15.0",
+  "target": "Cloud",
+  "features": [
+    "NoImplicitWith"
+  ]
+}

@@ -887,6 +887,9 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
+        if let Some(end) = self.take_init_end(inst) {
+            return end;
+        }
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -1450,6 +1453,38 @@ impl Session {
             call_stack: String::new(),
             ..Default::default()
         }))
+    }
+
+    /// A SaveAs of a report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a
+    /// used result turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its Word, Excel and Html
+    /// siblings, the call in a TryFunction). `None`: the save goes on.
+    fn save_without_layout(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        call: &save_trigger_error::FailedSave<'_>,
+    ) -> Result<Option<Value>, Signal> {
+        if !matches!(call.format, "Pdf" | "Html" | "Word" | "Excel") {
+            return Ok(None);
+        }
+        let Some(e) = self.no_valid_layout(schema)? else {
+            return Ok(None);
+        };
+        let quit = match self.static_save_init(inst, call)? {
+            Ok(quit) => quit,
+            Err(answer) => return Ok(Some(answer)),
+        };
+        if quit {
+            return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
+        }
+        if call.by_variable {
+            self.report_mark_started(inst, Started::SaveAs);
+        }
+        if call.result_used {
+            self.replace_last_error(e);
+            return Ok(Some(Value::Boolean(false)));
+        }
+        Err(Signal::Error(Box::new(e)))
     }
 
     /// `OnPreReport`, every top-level data item, `OnPostReport`; a reportextension's triggers
@@ -2106,11 +2141,7 @@ impl Session {
             .any(|e| e.id == obj.id.unwrap_or(0) && e.name == obj.name && e.app.eq_ignore_ascii_case(&app.id))
     }
 
-    /// `Report.SaveAs(Parameters, Format, OutStream[, RecordRef])` and the static form with the
-    /// report number first. Only `ReportFormat::Xml` is implemented: it runs the report with no
-    /// request page and writes the dataset the run produces. `Html` of a report with an RDLC layout
-    /// is the one refusal BC answers with `false` that a test pins; Pdf, Word and Excel render a
-    /// layout, which this runtime does not do (docs/probes-needed.md).
+    /// `Report.SaveAs(Parameters, Format, OutStream[, RecordRef])` and the static form with the report number first.
     fn report_save_as(
         &mut self,
         id: al_ir::BuiltinId,
@@ -2139,17 +2170,19 @@ impl Session {
         let record_ref = args.get(at + 3);
         let call = self.save_call(at == 1, !parameters.is_empty(), record_ref.is_some(), &blob, encoding);
         let target = SaveTarget::Stream(blob);
-        self.report_save_core(
-            id,
-            receiver,
-            args,
-            at,
-            parameters,
-            &format,
-            target,
-            record_ref,
-            Some(call),
-        )
+        self.with_kept_ends(|s| {
+            s.report_save_core(
+                id,
+                receiver,
+                args,
+                at,
+                parameters,
+                &format,
+                target,
+                record_ref,
+                Some(call),
+            )
+        })
     }
 
     /// `SaveAsPdf`, `SaveAsExcel`, `SaveAsWord` and `SaveAsHtml` with a file name, on a report variable (`FileName`) or by
@@ -2190,6 +2223,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let result_used = self.ret_used;
         let format = format.to_string();
+        let save = RecordSave::of(at, &parameters, &format, record_ref, result_used);
         // ADR-040: a rendering save of a listed report runs it and writes nothing; a Pdf save may write a placeholder.
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
@@ -2199,9 +2233,9 @@ impl Session {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
             self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
-            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
-            // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
-            // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
+            self.save_variant_on_variable(&inst, &schema, quit, save)?;
+            // A SaveAs on a variable that already ran answers false (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout,
+            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable); with the answer dropped it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
@@ -2210,13 +2244,12 @@ impl Session {
             document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
+            self.save_variant_argument(self.save_report_of(args.first()), save)?;
             let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
             self.admit_start(schema.object, Start::SaveById { plain_xml })?;
-            // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
-            // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
-            // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
-            // in=-1);B-init;` and `Report 91651 is a processing-only report.`, corpus master); without parameters too
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `procOnly saveas xml` `SubstituteReport(86147,SaveAs,in=-1);`).
+            // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the parameters as
+            // RequestPageXml), and a report a subscriber sets is the one that runs and fails (corpus:"LT Y14 Rep Tests"/Execute_SaveAs_Swap;
+            // without parameters corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms).
             if format == "Xml"
                 && record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
@@ -2227,10 +2260,9 @@ impl Session {
                     self.admit_start(schema.object, Start::SaveById { plain_xml })?;
                 }
             }
-            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
-            // fails for the layout, and nothing after (reports/layouts-saveas/AMRdlcOutput.al:TextRdlc_SaveAsHtml_IsRefused,
-            // `SubstituteReport(79256,SaveAs,req=Yes);`; :460-484 the text is the parameters as given, empty for none). A
-            // subscriber that substitutes another report is not pinned.
+            // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml, empty for
+            // none, before it fails for the layout, and nothing after (corpus:"LT AM Rdlc Output Tests"/TextRdlc_SaveAsHtml_IsRefused). A subscriber that
+            // substitutes another report is not pinned.
             if record_ref.is_none()
                 && matches!(target, SaveTarget::Stream(_))
                 && self.format_unsupported_by_layout(&schema, &format)
@@ -2279,29 +2311,18 @@ impl Session {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
         };
-        // A report with columns and no layout at all: the rendering formats stop after OnInitReport with the error, which a used result
-        // turns into false (corpus:"LT RptPreRender Pdf": P195_SaveAsPdf_PreRenderingOrder and its
-        // Word, Excel and Html siblings, the call in a TryFunction).
-        if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
-            if let Some(e) = self.no_valid_layout(&schema)? {
-                let failed =
-                    save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                let quit = match self.static_save_init(&inst, &failed)? {
-                    Ok(quit) => quit,
-                    Err(answer) => return Ok(answer),
-                };
-                if quit {
-                    return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
-                }
-                if at == 0 {
-                    self.report_mark_started(&inst, Started::SaveAs);
-                }
-                if result_used {
-                    self.replace_last_error(e);
-                    return Ok(Value::Boolean(false));
-                }
-                return Err(Signal::Error(Box::new(e)));
+        let mut not_read = self.save_table_not_read(&inst, &schema, save, (&target, custom.is_some()))?;
+        if let Some(table) = not_read
+            && !self.ends_in_no_data_item(&inst, &schema, save)?
+        {
+            if let Some(answer) = self.answer_table_not_read(&inst, &schema, quit, save, table)? {
+                return Ok(answer);
             }
+            not_read = None;
+        }
+        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        if let Some(answer) = self.save_without_layout(&inst, &schema, &failed)? {
+            return Ok(answer);
         }
         // A limit is measured for SaveAs to a stream only (`dataset_limit.rs`).
         if matches!(target, SaveTarget::File(_)) {
@@ -2309,7 +2330,15 @@ impl Session {
         }
         // ADR-040 and its amendments: the save table (`report_save`).
         if format != "Xml" {
-            match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
+            let planned =
+                self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some());
+            if let Some(table) = not_read
+                && !matches!(planned, Ok(Ok(_)))
+                && let Some(answer) = self.answer_table_not_read(&inst, &schema, quit, save, table)?
+            {
+                return Ok(answer);
+            }
+            match planned? {
                 Ok(o) => output = o,
                 Err(e) => {
                     self.replace_last_error(e);
@@ -2323,8 +2352,7 @@ impl Session {
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
-            let call = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-            return self.save_of_processing_only(&inst, &schema, xml, quit, &call);
+            return self.save_of_processing_only(&inst, &schema, xml, quit, &failed);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
         // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
@@ -2335,7 +2363,6 @@ impl Session {
         let session = self.global_language();
         let language = variable_language.unwrap_or(session);
         // The OnInitReport of a variable ran before; that of a static SaveAs runs here, so that one gate decides after both.
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let init = match at {
             0 => Ok(Ok(quit)),
             _ => self.static_save_init(&inst, &failed),
@@ -2354,6 +2381,12 @@ impl Session {
             Ok(quit) => quit,
             Err(answer) => return Ok(answer),
         };
+        if quit
+            && not_read.is_some()
+            && let Some(answer) = self.quit_over_table_not_read(&inst, &schema)?
+        {
+            return Ok(answer);
+        }
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
@@ -3495,6 +3528,7 @@ mod quit_in_init;
 pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod item_restart;
+pub(crate) mod kept_end;
 mod parameters_after_run;
 mod request_caption;
 mod request_flag;
@@ -3507,6 +3541,8 @@ mod request_unshown;
 pub(crate) mod running;
 use running::Started;
 mod save_processing_only;
+mod save_record_argument;
+use save_record_argument::RecordSave;
 mod save_trigger_error;
 pub(crate) mod transaction_world;
 use transaction_world::ReportCall;

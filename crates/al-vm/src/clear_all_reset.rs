@@ -54,6 +54,7 @@ impl Session {
         self.report
             .report_started
             .retain(|(w, h)| *h != crate::reports::running::Started::Raised || w.as_ptr() != Rc::as_ptr(inst));
+        self.report.save_rule_left.retain(|w| w.as_ptr() != Rc::as_ptr(inst));
         // A new instance has no Language and no FormatRegion.
         self.report
             .variable_culture
