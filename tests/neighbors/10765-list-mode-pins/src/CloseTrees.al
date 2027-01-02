@@ -4,7 +4,8 @@
 // BC versions: 27.5+
 //
 // Area: the Close read after Previous on the top row held, in the page trees and after the opens PnF06FindListMoves.al leaves out: a list
-// opened for edit and switched with View, a list with a FactBox, and a host with a second part. Each by Close and by OK.
+// opened for edit and switched with View, a list with a FactBox, and a host with a second part
+// or with Editable = false. Each by Close and by OK.
 // local object: the parts of the two pages and their triggers are what is under test
 page 70190 "TP Close Tree Fact"
 {
@@ -152,6 +153,44 @@ page 70192 "TP Close Tree Host"
             field(Code; Rec.Code) { ApplicationArea = All; }
             part(Lines; "TP FL Wide Day Part") { ApplicationArea = All; }
             part(Fact; "TP Close Tree Fact") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Refill(Rec.Code);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('HQ');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('HC');
+    end;
+
+    var
+        Log: Codeunit "LT PnF FL Log";
+}
+
+page 70194 "TP Close Tree Locked Host"
+{
+    PageType = ListPlus;
+    SourceTable = "LT SF Day Host";
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "TP FL Wide Day Part") { ApplicationArea = All; }
         }
     }
 
@@ -328,6 +367,39 @@ codeunit 70190 "TP Close Tree Tests"
         WalkTwoPartHost(P, UpFromTheTopRowHeld(), false);
     end;
 
+    [Test]
+    procedure LockedHost_Trap_StepUp_Close()
+    var
+        P: TestPage "TP Close Tree Locked Host";
+    begin
+        Initialize();
+        P.Trap();
+        Page.Run(Page::"TP Close Tree Locked Host", HostA());
+        WalkLockedHost(P, UpFromTheTopRowHeld(), true);
+        Observer.Observe('close', Log.Take());
+        Observer.Expect('day', '10');
+        Observer.Expect('close', 'R10;HQ;HC;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('LockedHostHandler')]
+    procedure LockedHost_RunModal_StepUp_Ok()
+    begin
+        Initialize();
+        Page.RunModal(Page::"TP Close Tree Locked Host", HostA());
+        Observer.Observe('close', Log.Take());
+        Observer.Expect('day', '10');
+        Observer.Expect('close', 'R10;HQ;HC;');
+        Observer.Verify();
+    end;
+
+    [ModalPageHandler]
+    procedure LockedHostHandler(var P: TestPage "TP Close Tree Locked Host")
+    begin
+        WalkLockedHost(P, UpFromTheTopRowHeld(), false);
+    end;
+
     local procedure HostA() HostRow: Record "LT SF Day Host"
     begin
         HostRow.SetRange(Code, 'A');
@@ -372,6 +444,25 @@ codeunit 70190 "TP Close Tree Tests"
     end;
 
     local procedure WalkTwoPartHost(var P: TestPage "TP Close Tree Host"; Moves: Text; ByClose: Boolean)
+    var
+        I: Integer;
+    begin
+        for I := 1 to StrLen(Moves) do
+            case Moves[I] of
+                'N':
+                    P.Lines.Next();
+                'P':
+                    P.Lines.Previous();
+            end;
+        Observer.Observe('day', P.Lines."Day No.".Value());
+        Log.Take();
+        if ByClose then
+            P.Close()
+        else
+            P.OK().Invoke();
+    end;
+
+    local procedure WalkLockedHost(var P: TestPage "TP Close Tree Locked Host"; Moves: Text; ByClose: Boolean)
     var
         I: Integer;
     begin

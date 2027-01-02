@@ -110,3 +110,5 @@ TP Close Tree Tests::ListWithFactBox_OpenView_StepUp_Close	ASSUMED close-read-ot
 TP Close Tree Tests::ListWithFactBox_OpenView_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 TP Close Tree Tests::HostWithTwoParts_Trap_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 TP Close Tree Tests::HostWithTwoParts_RunModal_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::LockedHost_Trap_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::LockedHost_RunModal_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)

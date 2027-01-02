@@ -84,7 +84,7 @@ impl Session {
     /// the place of that code together with the way the page closes (`by_close`: `TestPage.Close()`, else an invoked OK) and the
     /// state Previous left (`reads_after_step_up`: the step-up ran with no read-on before it and the cursor stands below the first row,
     /// so Close reads). No pinned test has close code on a page whose rows its own OnFindRecord and OnNextRecord do not serve, whose
-    /// source is not temporary, that is not Editable = false, whose mode the test switched after the open (a list opened with OpenEdit, then View), or in a tree
+    /// source is not temporary, that is not Editable = false, on a host that is, whose mode the test switched after the open (a list opened with OpenEdit, then View), or in a tree
     /// with a part besides the one Previous moved on.
     /// Pinned in corpus:"LT PnF Find List Moves":
     /// - the list: both triggers by Close in every state (`WD_DayCloseList_..._Close`), both by OK (`..._OkInvoke`) and one by
@@ -116,12 +116,15 @@ impl Session {
             && self.page_property_is(page, "Editable", "false");
         let pinned_type =
             host.is_some() || self.engine.object_facts[page.borrow().object as usize].page_type_lower() == "list";
-        // Every pinned list was opened with OpenView and has no part; every pinned host has the one part Previous moved on.
         let root = host.as_ref().unwrap_or(page);
+        let pinned_host = host
+            .as_ref()
+            .is_none_or(|h| !self.page_property_is(h, "Editable", "false"));
+        // Every pinned list was opened with OpenView and has no part; every pinned host has the one part Previous moved on.
         let pinned_pages = Self::page_and_parts(root).len() == if host.is_some() { 2 } else { 1 };
         let pinned_open =
             !root.borrow().mode_switched_since_open && (host.is_some() || page.borrow().opened_in() == PageMode::View);
-        if !(pinned && pinned_rows && pinned_type && pinned_pages && pinned_open) {
+        if !(pinned && pinned_rows && pinned_type && pinned_host && pinned_pages && pinned_open) {
             assume(Assumption::CloseReadOtherRoutes);
         }
     }
