@@ -1,6 +1,0 @@
-# gate: al-vm/src/reports.rs, dataset_column (al-sema/src/reports.rs writes_member_name)
-save	cells	SaveAs Xml
-column source	rule
-column owner	cells	report|report extension|report extension data item
-value type	cells	Enum
-member kind	rule

@@ -1,0 +1,75 @@
+# axis	value	cell
+source table	temporary	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+source table	stored	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_DbRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+row count	one	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+row count	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempNoRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+row count	several	corpus-pr3247:"RQS Matrix Tests"/TempRows3_Run_Marked_OK
+row count	stored table without a row	corpus-pr3247:"RQS Matrix Tests"/StoredRows0_Run_OK
+OnAfterGetCurrRecord	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+OnAfterGetCurrRecord	on a temporary row	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRowTriggers_QueryCloseTrue_NoChange_Run_ReportNotRun
+OnAfterGetCurrRecord	on a stored row	corpus-pr3247:"RQS Matrix Tests"/StoredCurrRecRows1_Run_LeftOpen
+OnAfterGetCurrRecord	on a page without a row	corpus-pr3247:"RQS Matrix Tests"/TempCurrRecRows0_Run_Cancel
+handler step	read Value	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+handler step	read AsBoolean	corpus-pr2930:"LT Y42 Rx Request Page"/RXR_EmptyLayout_AddfirstContent_HandlerSetsExtensionField
+handler step	set field	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_Field_Run_ReportNotRun
+handler step	set primary key	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_Key_Run_ReportNotRun
+handler step	set variable	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempVariable_QueryCloseTrue_Variable_Run_ReportNotRun
+handler step	OK or Cancel refused	corpus-pr3186:"QCXTests"/Src_ExitFalse
+handler step	field set before a refused OK or Cancel	corpus-pr3247:"RQS Matrix Tests"/TempRows1_Run_SetDescr_OK
+answer of the platform Cancel	true	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+answer of the platform Cancel	false	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
+answer of the platform Cancel	no trigger	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempNoQueryClose_NoChange_Run_ReportNotRun
+answer of the platform Cancel	trigger raises	corpus-pr3247:"RQS Matrix Tests"/TempRows1_Run_SetDescr_OK
+answer of the platform Cancel	true after it refused the handler OK	corpus-pr3247:"RQS Matrix Tests"/TempRows1_Run_SetDescr_OK
+start of the report	Report.Run(Id)	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
+start of the report	Report.RunModal(Id)	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_RunModal_CloseNotAllowedReportRuns
+start of the report	variable RunModal	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_VarRunModal_CloseNotAllowedReportRuns
+start of the report	RunRequestPage	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_RunRequestPage_CloseNotAllowedReportRuns
+start of the report	variable Run	corpus-pr3247:"RQS Matrix Tests"/TempRows1_VarRun_SetVar_OK
+veto control	Rec Code	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_Field_Run_CloseNotAllowedReportRuns
+veto control	Rec Text	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_Key_Run_CloseNotAllowedReportRuns
+veto control	Rec Integer	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_DbTableCode_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
+veto control	variable Text	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempVariable_QueryCloseFalse_Variable_Run_CloseNotAllowedReportRuns
+veto control	data item	corpus-pr3247:"RQS Matrix Tests"/DataitemRows1_Run_OK
+veto control	variable Code, Integer, Boolean, Date, Decimal, Time	corpus-pr3247:"RQS Matrix Tests"/VarTypesRows1_Run_SetVar_OK
+veto control	other type	NOT MEASURED
+row write between handler start and answer	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_Field_Run_CloseNotAllowedReportRuns
+row write between handler start and answer	table trigger writes at SetValue	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_DbTableCode_QueryCloseFalse_Field_Run_CloseNotAllowedReportRuns
+row write between handler start and answer	write in OnQueryClosePage	NOT MEASURED
+section variable type	Text	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Integer	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Boolean	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Date	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Decimal	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Time	corpus-pr2680:"LT RQM Row Tests"/RowTypedRead
+section variable type	Code	NOT MEASURED
+page at open	temporary row	corpus-pr2680:"LT RQM Row Tests"/RowRead
+page at open	stored row	corpus-pr2680:"LT RQM Row Tests"/StoredRowRead
+page at open	no row	corpus-pr3247:"RQS Typed Tests"/TempRows0_ControlValues
+row after open	kept	corpus-pr2680:"LT RQM Row Tests"/RowRead
+row after open	deleted	corpus-pr2680:"LT RQM Row Tests"/EmptiedDel
+report	processing only	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+report	with a dataset	NOT MEASURED
+page extension	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+page extension	reportextension	NOT MEASURED
+SaveValues	false	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+SaveValues	true	NOT MEASURED
+report event subscriber	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
+report event subscriber	subscriber	NOT MEASURED
+session language	1033	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseFalse_NoChange_Run_CloseNotAllowedReportRuns
+session language	other	NOT MEASURED
+filter or mark on Rec	none	corpus-pr2892:"RPT RLO Tests"/RequestPageLeftOpen_TempRow_QueryCloseTrue_NoChange_Run_ReportNotRun
+filter or mark on Rec	set	corpus-pr3247:"RQS Matrix Tests"/TempRows3_Run_Marked_OK
+typed key	free	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+typed key	taken	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	none	corpus-pr3263:"LT RpKey Tests"/TakenKey_Temp_OK
+OnModifyRecord with a typed key	answers true	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	answers false	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_ModifyTriggerNotRun
+OnModifyRecord with a typed key	raises	corpus-pr3263:"LT RpKey Tests"/FreeKey_OK_RaisingModifyTriggerNotRun
+TestRowNotFound raised by	SetValue	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
+TestRowNotFound raised by	GoToKey	corpus-pr3263:"LT RpKey Tests"/NoRow_GoToKey_ClosesWithCancel
+TestRowNotFound raised by	another page	corpus-pr3263:"LT RpKey Tests"/NoRow_OtherPageGoToKey_ClosesWithCancel
+TestRowNotFound raised by	after a caught one	corpus-pr3263:"LT RpKey Tests"/NoRow_CaughtOtherPage_ThenSetValue_ClosesWithCancel
+close after a refused OK with a taken key	second OK	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenOK
+close after a refused OK with a taken key	platform Cancel	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenPlatformCancel
+row trigger at a second close with a taken key	none	corpus-pr3263:"LT RpKey Tests"/TakenKey_OKRefused_ThenOK
