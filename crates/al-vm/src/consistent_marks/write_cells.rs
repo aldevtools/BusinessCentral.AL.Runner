@@ -151,8 +151,8 @@ mod tests {
             &[field.clone(), field.clone(), no.clone()]
         ));
         assert!(served(RecordOp::DeleteAll, &[]));
-        assert!(served(RecordOp::DeleteAll, &[yes.clone()]));
-        assert!(!served(RecordOp::DeleteAll, &[no.clone()]));
+        assert!(served(RecordOp::DeleteAll, std::slice::from_ref(&yes)));
+        assert!(!served(RecordOp::DeleteAll, std::slice::from_ref(&no)));
         // SetRange: on the one primary key field only.
         assert!(served(RecordOp::SetRange, &[field.clone(), no.clone()]));
         assert!(!served(RecordOp::SetRange, &[Value::Integer(3), no.clone()]));
