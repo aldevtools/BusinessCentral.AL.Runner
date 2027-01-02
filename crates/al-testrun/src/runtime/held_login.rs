@@ -7,6 +7,7 @@
 //! Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by run.rs `open_company` and
 //! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened::of`, `held_reads`.
 
+use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 
 /// A codeunit with RequiredTestIsolation = Disabled on the TestRunnerHub (`hub`, BC 28 and later), whose session's login a
