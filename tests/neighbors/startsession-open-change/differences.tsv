@@ -82,3 +82,9 @@ NB SOC Tests::Writes_ModifyDelete_Commit	ASSUMED ran-after-refused-step,started-
 NB SOC Tests::Writes_ModifyDelete_Rollback	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
 NB SOC Tests::Writes_ModifyModifyModify	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
 NB SOC Tests::Writes_ModifyModify_Rollback	ASSUMED ran-after-refused-step,started-session-company-open,started-session-host-values,startsession-open-change (corpus PR 3267)
+NB SOC Tests::FlowField_AutoCalc_FindFirst_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_RecordRefAutoCalc_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_RecordRefSortedByIt_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_ReportSortedByIt_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_SortByIt_FindSet_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
+NB SOC Tests::FlowField_XmlPortExport_AfterTheModify	REFUSED StartSession under Disabled test isolation: a start while the starting session holds an uncommitted write or a lock
