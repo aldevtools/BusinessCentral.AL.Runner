@@ -5,9 +5,10 @@
 //!
 //! They stand apart. `Registry::subscribers` and every index made of it leave them out, and `Registry::missing` lists them as
 //! not measured, so code that does not ask this module sees an event that refuses. A static walk never asks: the event may not
-//! be raised. Code that runs because a walk let it through refuses at the raise (`Session::run_walked_code`). Who asks: the
+//! be raised. Code that runs because a walk let it through (a CaptionClass, a DataCaptionExpression, the refresh of an empty
+//! new-row line, the OnDelete of a DeleteAll with the media rule) refuses at the raise (`Session::run_walked_code`). Who asks: the
 //! raise (`Session::event_targets`), the checks of the code a raise runs (`Registry::subscribers_now`,
-//! `Session::frame_subscriptions`), al-testrun's checks after a test that made such a raise (`Session::raised_in_test_method`,
+//! `Session::frame_subscriptions`), al-testrun's checks after a test that made such a raise (`Session::take_raised_in_test_method`,
 //! `Registry::served_in_a_test`) and test selection (`Registry::every_subscriber`).
 
 use super::{Missing, Registry, Subscriber};
@@ -57,11 +58,18 @@ impl Registry {
         (self.during_a_test.get(&(object, event.to_string()))).map_or(&[], Vec::as_slice)
     }
 
-    /// Every subscriber any raise of `event` of `object` can call, for test selection. One served during a test method only
-    /// may come twice with the event's other subscribers.
+    /// Every subscriber any raise of `event` of `object` can call, for test selection.
     pub fn every_subscriber(&self, object: usize, event: &str) -> impl Iterator<Item = &Subscriber> {
-        let always = self.subscribers.get(&(object, event.to_string()));
-        always.into_iter().flatten().chain(self.called_in_a_test(object, event))
+        self.subscribers_now(true, object, event).into_iter().flatten()
+    }
+
+    /// Every event (publisher, lowercase name) that has a subscriber, with [`Registry::every_subscriber`] of it, in no order.
+    pub fn every_event(&self) -> impl Iterator<Item = (&(usize, String), &Vec<Subscriber>)> {
+        let others = self
+            .subscribers
+            .iter()
+            .filter(|(key, _)| !self.during_a_test.contains_key(key));
+        self.during_a_test.iter().chain(others)
     }
 
     /// [`Registry::called_in_a_test`] of the event that routine `publisher` (object, routine) publishes.
@@ -76,8 +84,13 @@ impl Registry {
 impl Session {
     /// Runs `call`, the call of a `[Test]` method (al-testrun `data_driven.rs`). Nothing else sets the state.
     pub fn calling_test_method<T>(&mut self, call: impl FnOnce(&mut Self) -> T) -> T {
-        self.raised_in_test_method = false;
         self.with_in_test_method(true, call)
+    }
+
+    /// Whether the test that ended raised, from its `[Test]` method, an event with a subscriber served there only. Asked once
+    /// after each test: the next one starts without it.
+    pub fn take_raised_in_test_method(&mut self) -> bool {
+        std::mem::take(&mut self.raised_in_test_method)
     }
 
     /// Runs `call`, code that only a static walk checked (`effects.rs`). The walk does not know the subscribers served during

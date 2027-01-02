@@ -1187,8 +1187,9 @@ pub struct Session {
     pub in_test_codeunit: bool,
     /// The call of a `[Test]` method runs (`events/during_test.rs`).
     pub(crate) in_test_method: bool,
-    /// The last `[Test]` method called raised an event with a subscriber served there only (`events/during_test.rs`).
-    pub raised_in_test_method: bool,
+    /// The `[Test]` method of this test raised an event with a subscriber served there only (`events/during_test.rs`,
+    /// [`Session::take_raised_in_test_method`]).
+    pub(crate) raised_in_test_method: bool,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,

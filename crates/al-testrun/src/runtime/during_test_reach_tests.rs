@@ -5,6 +5,8 @@ use al_sema::AppSource;
 use al_vm::Engine;
 
 use super::subscribers_reached_from;
+use crate::install::{CompanyOpenWrites, HeldReads};
+use crate::runtime::held_login::raised_to_reader;
 use crate::runtime::written::{ReachIndex, reach_facts, test_reach_facts};
 
 #[test]
@@ -27,11 +29,23 @@ codeunit 50273 "BI Ping Sub"
 {
     [EventSubscriber(ObjectType::Codeunit, 50270, 'OnPing', '', false, false)]
     local procedure OnPing()
-    var R: Record "BI Ping Row";
+    var R: Record "BI Ping Row"; Memo: Codeunit "BI Memo";
     begin
-        R.Id := 9;
+        R.Id := Memo.Get();
         R.Insert();
     end;
+}
+codeunit 50274 "BI Memo"
+{
+    SingleInstance = true;
+    var Kept: Integer;
+    procedure Get(): Integer begin exit(Kept); end;
+}
+codeunit 50275 "BI Other Memo"
+{
+    SingleInstance = true;
+    var Kept: Integer;
+    procedure Get(): Integer begin exit(Kept); end;
 }
 "#;
     let lib = r#"
@@ -64,6 +78,22 @@ codeunit 50270 "BI Base Pub"
     let reached = subscribers_reached_from(&engine, &lowered, &[(install, 0)]);
     assert!(!reached.contains(&(subscriber, 0)), "{reached:?}");
 
-    let in_a_test = test_reach_facts(&engine.events, &lowered, &index, install, 0);
-    assert!(in_a_test.writes.contains(&table), "{:?}", in_a_test.writes);
+    let reach = |raised| test_reach_facts(&engine.events, &lowered, &index, (install, 0), raised);
+    assert!(!reach(false).writes.contains(&table), "a test that did not raise it");
+    assert!(reach(true).writes.contains(&table), "{:?}", reach(true).writes);
+
+    // A SingleInstance codeunit the held login set: refused for the test that raised the event to its reader, and only then.
+    let held = |single: &str| CompanyOpenWrites {
+        held: Some(HeldReads {
+            singles: [object(single)].into(),
+            singles_why: "could not be kept",
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let (read, other) = (held("BI Memo"), held("BI Other Memo"));
+    assert_eq!(read.refuses(&reach(false), &lowered), None);
+    let why = raised_to_reader(&engine, &lowered, &read, (install, 0));
+    assert!(why.as_ref().is_some_and(|w| w.contains("BI Memo")), "{why:?}");
+    assert_eq!(raised_to_reader(&engine, &lowered, &other, (install, 0)), None);
 }

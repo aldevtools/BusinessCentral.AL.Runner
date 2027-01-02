@@ -236,6 +236,20 @@ pub(super) fn held_reads(
     (!reads.tables.is_empty() || !reads.singles.is_empty()).then_some(reads)
 }
 
+/// Why test `test` (object, routine), which ran and raised an event with a subscriber served during a test method only, is
+/// not run: its reach through that subscriber can read a global of a SingleInstance codeunit of [`held_reads`]. The check
+/// before the test does not know the subscriber (al-vm `events/during_test.rs`); the tables are watched while it runs.
+pub(super) fn raised_to_reader(
+    engine: &al_vm::Engine,
+    lowered: &Lowered,
+    wrote: &crate::install::CompanyOpenWrites,
+    test: (usize, usize),
+) -> Option<String> {
+    let held = wrote.held.as_ref().filter(|held| !held.singles.is_empty())?;
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    held.refuses_single(&test_reach_facts(&engine.events, lowered, &index, test, true), lowered)
+}
+
 /// The marks of the run's one login that a later codeunit takes (`HubDisabledLoginOnce`, from [`HeldOpened::taken`] or a
 /// login run again; `HubLoginLaterRunners`, [`later_runner_marks`]), moved from the session, whose every test carried
 /// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that sees what the logins did while it runs carries

@@ -1664,21 +1664,26 @@ pub(crate) struct HeldReads {
 }
 
 impl HeldReads {
-    fn refuses(&self, facts: &crate::runtime::written::ReachFacts, lowered: &Lowered) -> Option<String> {
-        let single = match &facts.unknown {
+    /// Why a test whose static reach is `facts` is not run for a global of one of `singles`.
+    pub(crate) fn refuses_single(
+        &self,
+        facts: &crate::runtime::written::ReachFacts,
+        lowered: &Lowered,
+    ) -> Option<String> {
+        let o = match &facts.unknown {
             Some(_) => self.singles.first(),
-            None => facts
-                .globals_read
-                .iter()
-                .map(|(o, _)| o)
-                .find(|o| self.singles.contains(o)),
-        };
-        if let Some(o) = single {
-            let name = CompanyOpenWrites::table_name(lowered, *o as u32);
-            return Some(format!(
-                "{}: this test can read the SingleInstance codeunit {name}",
-                self.singles_why
-            ));
+            None => (facts.globals_read.iter().map(|(o, _)| o)).find(|o| self.singles.contains(o)),
+        }?;
+        let name = CompanyOpenWrites::table_name(lowered, *o as u32);
+        Some(format!(
+            "{}: this test can read the SingleInstance codeunit {name}",
+            self.singles_why
+        ))
+    }
+
+    fn refuses(&self, facts: &crate::runtime::written::ReachFacts, lowered: &Lowered) -> Option<String> {
+        if let Some(why) = self.refuses_single(facts, lowered) {
+            return Some(why);
         }
         if facts.unknown.is_some() {
             return None;
