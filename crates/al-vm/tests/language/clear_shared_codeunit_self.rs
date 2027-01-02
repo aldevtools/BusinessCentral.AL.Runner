@@ -1,8 +1,8 @@
 //! `ClearAll()` of a store codeunit that holds itself (`Session::self_tree_as_measured`, assumption
-//! clear-all-self-holding-tree, open corpus PR 1672): the refusals of references the probe does not measure. Each
-//! refused routine has a twin the probe measures, which runs, so the refusal comes from the one fact that differs.
+//! clear-all-self-holding-tree, open corpus PR 1672), and of the same store with references that probe does not measure.
+//! Assumption clear-all-shared-instance serves those.
 
-use crate::clear_shared_codeunit::{assert_refused, run_cell};
+use crate::clear_shared_codeunit::run_cell;
 
 // "CSH Self Store", "CSH Self Sess A" and the Subtype Normal owner of ClearSharedCodeunitSelfHold.al (:33-72, :74-116,
 // "CSH Self Owner"), cut down.
@@ -31,20 +31,18 @@ codeunit 50953 T {
     procedure NoInitWritten(): Text var O: Codeunit SfOwner; begin exit(O.NoInitWritten()); end;
 }";
 
-const WHY: &str = "a variable or a pair of owner and holder the corpus does not measure holds the instance";
-
-// PlainOwner_NoHolder_ClearAll (ClearSharedCodeunitSelfHold.al:718) runs; a Variant local as the one other holder is
-// measured by no cell.
+// PlainOwner_NoHolder_ClearAll (ClearSharedCodeunitSelfHold.al:718), and a Variant local as the one other holder (cell V02,
+// assumption clear-all-shared-instance).
 #[test]
-fn a_variant_local_holding_the_store_refuses() {
+fn a_store_a_variant_local_holds_is_reset() {
     assert_eq!(run_cell(SOURCE, "SelfOnly", vec![]).0, "0");
-    assert_refused("VariantLocal", &run_cell(SOURCE, "VariantLocal", vec![]).0, WHY);
+    assert_eq!(run_cell(SOURCE, "VariantLocal", vec![]).0, "0");
 }
 
-// The second instance a read through the unassigned self link made, at 0 (SelfSess_NoInit_ClearAll :259), runs; written
-// before the ClearAll, no cell measures it.
+// The second instance a read through the unassigned self link made, at 0 (SelfSess_NoInit_ClearAll :259); written before the
+// ClearAll it is reset like every inner codeunit (cell C10, assumption clear-all-shared-instance).
 #[test]
-fn a_written_second_instance_of_the_store_refuses() {
+fn a_second_instance_of_the_store_is_reset() {
     assert_eq!(run_cell(SOURCE, "NoInitRead", vec![]).0, "0");
-    assert_refused("NoInitWritten", &run_cell(SOURCE, "NoInitWritten", vec![]).0, WHY);
+    assert_eq!(run_cell(SOURCE, "NoInitWritten", vec![]).0, "0");
 }

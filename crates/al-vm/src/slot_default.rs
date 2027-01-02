@@ -30,7 +30,7 @@ impl Session {
                 } else {
                     (0..n).map(|_| self.default_value(el)).collect()
                 };
-                al_builtins::xml::share_array_elements(&mut cells);
+                al_builtins::shared_elements::share(&mut cells);
                 for c in &cells {
                     if let Value::Record(rc) = c {
                         rc.borrow_mut().array_element = true;

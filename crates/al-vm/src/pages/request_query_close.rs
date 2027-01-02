@@ -3,7 +3,8 @@
 //! that returns (after an OK or Cancel it invoked, or with the page left open). Both run only on the page
 //! `request_veto_measured` names and only for the handler calls `handler_calls_measured` lists (a kind of call, never a
 //! count or an order: the platform's veto does not read them); every other page and call keeps the refusals of `request.rs`
-//! (`close_after_handler_error`, `close_left_open_request_page`). Entry points: `handler_error_veto`, `left_open_veto`.
+//! (`close_after_handler_error`, `close_left_open_request_page`). Entry points: `handler_error_veto`, `left_open_veto`,
+//! `ext_query_close_served`.
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -12,11 +13,14 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// The facts the measured cells have (corpus PR 2319 `handler-error-query-close/LTQCPReports.Report.al` and the neighbor
-    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality): a processing-only report started by the
-    /// static `Report.Run(Id)`, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
-    /// data items (a dataset of one Integer data item), at least one field, no extension and no SaveValues, on a report no event subscriber listens to; the page is not
-    /// the one of a RunRequestPage; the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
+    /// cells of `8194-reqpage-queryclose` of runner PR 10885, each read by equality): a processing-only report, whose request page has controls that are fields (one or two, bound to a Date or a Text) and
+    /// data items (a dataset of one Integer data item), at least one field, no extension of it but the ones
+    /// `request_ext_triggers` marks or `ext_query_close_only` names, and no SaveValues, on a report no event subscriber listens to;
+    /// the session language is 1033 (the veto text is measured in 1033 and 1031 only); and
     /// the handler wrote nothing to the store (its own table write raises `DB:BWTMissing`, `reports/request_handler.rs`).
+    /// How the report was started is no fact: Run and RunModal, static and on a variable, with the window flag or a record,
+    /// and RunRequestPage close the page alike (corpus-pr3194:"QCL Ext Tests"/VariableRun_OK, corpus-pr3194:"QCL Ext Tests"/RecordRun_Leave,
+    /// corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Ext Tests"/Error_Variable, corpus-pr3194:"QCL Ext Tests"/Error_Params).
     fn request_veto_measured(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -25,17 +29,50 @@ impl Session {
             return false;
         };
         report.processing_only
-            && self.report.run_bare
-            && !self.report.run_modal
-            && !self.report.run_by_variable
-            && !st.borrow().parameters_wanted
             && !self.save_values(st)
-            && page.extensions.is_empty()
+            && (page.extensions.is_empty() || self.request_ext_triggers(object) || self.ext_query_close_only(st))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
             && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
-            && !engine.events.any_subscriber_of(object)
+            && self.veto_surroundings_measured(st)
+    }
+
+    /// No event subscriber listens to the report, the session language is 1033, and no row was written since the page's
+    /// write mark (`open_writes`) was taken.
+    pub(super) fn veto_surroundings_measured(&self, st: &St) -> bool {
+        !self.engine().events.any_subscriber_of(st.borrow().object as usize)
             && self.global_language() == 1033
             && st.borrow().open_writes == Some(self.write_mark())
+    }
+
+    /// The triggers the reportextensions declare on the request page are OnQueryClosePage alone, one or more, on a page
+    /// `request_ext_triggers` does not mark. Every trigger answers as the report's own does, and the page closes as one
+    /// without extensions (corpus-pr3194:"QCL Ext Tests"/Two_OK, corpus-pr3194:"QCL Ext Tests"/Base_Leave,
+    /// corpus-pr3194:"QCL Ext Tests"/Field_OK).
+    fn ext_query_close_only(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let triggers = &page_of(&engine, st).ext_triggers;
+        !self.request_ext_triggers(object)
+            && !triggers.is_empty()
+            && triggers.iter().all(|(name, _, _)| name == "onqueryclosepage")
+    }
+
+    /// Whether the platform's close of a page the handler left open, closed with an OK or Cancel that was vetoed, or left by an
+    /// error (corpus-pr3194:"QCL Ext Tests"/ErrorExt_Run), may run the triggers `ext_query_close_only` names: every other fact
+    /// as on a page without extensions. Also where all of them answer Yes: the page left open closes and the report does not
+    /// run (corpus-pr3194:"QCL Ext Tests"/YesModal_Leave, corpus-pr3194:"QCL Ext Tests"/Plain_Leave). An earlier close of the
+    /// page at which a trigger raised is not measured on these pages.
+    pub(super) fn ext_query_close_served(&self, st: &St) -> bool {
+        let close = st.borrow().close.clone();
+        let served = !close.query_message_delivered()
+            && close.failed_query_code().is_none()
+            && self.ext_query_close_only(st)
+            && self.handler_calls_measured(st)
+            && self.request_veto_measured(st);
+        if served {
+            assume(Assumption::RequestPageQueryCloseFalseHandler);
+        }
+        served
     }
 
     /// A field control is measured when it is bound to a variable of a Date, Text, Code, Decimal, Integer, DateTime, Boolean or Option type
@@ -47,6 +84,8 @@ impl Session {
         let control = &page_of(&engine, st).controls[idx];
         match control.kind {
             ir::ControlKind::DataItem => true,
+            // A group and an action hold no value (corpus PR 2391 N1_Query_Ext1False_Cancel_HandlerCancel, N1_Query_BaseFalse_Cancel).
+            ir::ControlKind::Group | ir::ControlKind::Action => self.request_ext_triggers(st.borrow().object as usize),
             ir::ControlKind::Field => {
                 matches!(control.binding, ir::Binding::Var(_))
                     && matches!(
@@ -71,7 +110,12 @@ impl Session {
     /// SetValue may have raised and been caught), the accessor of the built-in OK or Cancel and its `Invoke`, none on a part,
     /// none that answered No, and the journal kept them all (a store write between two calls, or an overflow, makes it
     /// unknown).
-    fn handler_calls_measured(&self, st: &St) -> bool {
+    pub(super) fn handler_calls_measured(&self, st: &St) -> bool {
+        self.handler_calls_measured_or(st, TestCall::Read)
+    }
+
+    /// [`Session::handler_calls_measured`], where the calls may also be `read`, a read that answered, on a control of the page.
+    pub(super) fn handler_calls_measured_or(&self, st: &St, read: TestCall) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, st).controls;
         let s = st.borrow();
@@ -81,6 +125,7 @@ impl Session {
                 c.part.is_none()
                     && !c.no
                     && match c.call {
+                        call if call == read => !c.failed,
                         TestCall::Write(i) => controls[i].kind == ir::ControlKind::Field,
                         TestCall::Read => !c.failed,
                         TestCall::Page(m) => !c.failed && (m == ok || m == cancel),
@@ -110,17 +155,27 @@ impl Session {
     /// the platform's own close with Cancel is vetoed again: the page closes without OnClosePage, the report runs as after
     /// OK, and the last error is the veto's (neighbor cells `Served_Ok`, `Served_Cancel`, `Served_CaughtThenOk`,
     /// `OkWithoutSetValue`, `OkTwice`, `OkThenSetValue`, `LeaveOpen`: `... > OnQueryClosePage:Cancel > OnPreReport >
-    /// OnPostReport`, code FormCloseNotAllowed). `false`: not measured.
+    /// OnPostReport`, code FormCloseNotAllowed). Under RunRequestPage that close is `RequestClosed::Vetoed`. `false`: not measured.
     pub(super) fn left_open_veto(&mut self, st: &St) -> bool {
         let vetoed_again = {
             let s = st.borrow();
             s.open && s.close.vetoed() && !s.close.error()
         };
-        if !(vetoed_again && self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+        if !vetoed_again {
             return false;
         }
-        assume(Assumption::RequestPageQueryCloseFalseHandler);
-        self.last_error = state::veto_error();
+        if self.has_source(st) {
+            if !self.source_page_veto_measured(st) {
+                return false;
+            }
+            assume(Assumption::RequestPageSourceTable);
+        } else {
+            if !(self.handler_calls_measured(st) && self.request_veto_measured(st)) {
+                return false;
+            }
+            assume(Assumption::RequestPageQueryCloseFalseHandler);
+        }
+        self.replace_last_error(state::veto_error());
         self.mark_closed_as(st, ClosedBy::Platform);
         st.borrow_mut().result = Some("OK".into());
         true

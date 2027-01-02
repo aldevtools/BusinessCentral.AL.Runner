@@ -346,6 +346,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        st.borrow_mut().close.row_read();
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -442,9 +443,10 @@ impl Session {
 
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
+        let filled_before = self.first_read_of_a_filled_part(st);
         st.borrow_mut().tree_hidden.clear();
         st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
+        st.borrow_mut().window.forget_eof();
         st.borrow_mut().window.whole = false;
         st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;
@@ -492,14 +494,19 @@ impl Session {
                 shown: rec.borrow().fields.to_vec(),
             });
             if i + 1 == load_size() {
-                self.note_end_at_full_open(st)?;
+                self.note_end_at_full_open(st, &keys[i].stored)?;
                 break;
             }
             if !self.nav_next(st, 1)? {
                 end_reached = true;
+                st.borrow_mut().window.note_short_fill();
                 break;
             }
             walked += 1;
+        }
+        if opening && self.temp_list_open_read(st, &start) {
+            st.borrow_mut().open_reads_above = false;
+            return self.fill_temp_list_from_rec(st, keys, end_reached);
         }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
@@ -587,7 +594,7 @@ impl Session {
                 // row again (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos:
                 // `...;R:R1029;R:R1010;N:-1=-1;R:R1009;...;R:R1001;N:-1=0`).
                 let full = fills_a_load(keys.len());
-                return self.read_rows_before_the_first(st, keys, full);
+                return self.read_rows_before_the_first(st, keys, full, filled_before);
             }
             if reread && self.declares(st, "onfindrecord") {
                 self.nav_find(st, "=")?;
@@ -802,7 +809,7 @@ impl Session {
         if rec.borrow().ascending {
             return Ok(false);
         }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0))
     }
@@ -1001,7 +1008,7 @@ impl Session {
     /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
     /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
     pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
@@ -1015,7 +1022,9 @@ impl Session {
     /// rows the client holds now start at the first row of the view (corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage
     /// OpenOnRow_SetPositionInOnOpenPage `...;R:R1006;N:1=0;R:R1004;N:-1=-1;R:R1003;N:-1=-1;R:R1002;N:-1=-1;R:R1001;N:-1=0`,
     /// `current` R1004, `first_log` empty). `forward` holds the rows read from the cursor on. Pinned for a page of its own with 6
-    /// rows; a part, and more rows than a window in all, are refused.
+    /// rows; more rows than a window in all are refused for it. A ListPart's first read (`first_of_part`) with OnFindRecord and
+    /// OnNextRecord that holds no more rows than a window in all steps back the same way, to the first row (assumption
+    /// `part-open-rows-before-first`, corpus PR 3127); every other part read with a short first window is refused.
     ///
     /// `full`: the first window was full. A page of its own and a part step back the same way over the rows above it
     /// (corpus:"LT AI List Paging Order"/PageRun_RecordOnTenthOfForty_Nav, corpus:"LT AI List Paging Order"/OpenOnRow_TenthOfForty_Pos: 20 rows from R1010, 9 rows
@@ -1023,11 +1032,12 @@ impl Session {
     /// above stops there and asks no more: pinned for a page of its own (corpus:"LT AI List Paging Order"/PageRun_RecordOnThirtiethOfSixty_Nav,
     /// `open` ends `N:-1=-1;R:R1010`), and for a ListPart (corpus:"LT PnF Find List Moves"/WD_DayHost_RunModal_PartOpensOnDayThirty_StepsBackTwentyRows,
     /// testpage/PnF06FindListMoves.al:2217). Moves on the rows it then holds: `held_above.rs`.
-    fn read_rows_before_the_first(
+    pub(super) fn read_rows_before_the_first(
         &mut self,
         st: &St,
         forward: Vec<crate::pages::WindowRow>,
         full: bool,
+        first_of_part: Option<al_builtins::value::RecordState>,
     ) -> Result<(), Signal> {
         // A ListPart with a full first window reads as a page of its own (corpus:"LT PnF Find List Moves"/SF_DayHost_RunWithFilter_OpensPart
         // SF_DayHost_RunWithFilter_OpensPart; al-runner issue 5887); so does the read of a part's refill from its host's control,
@@ -1040,7 +1050,11 @@ impl Session {
         // (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow), or the second ask's
         // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
         // (`onopenpage-first-row-other-answers`).
-        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first {
+        let short_part = st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first;
+        // corpus PR 3127 PartHostFilledOpenTests.al Card_PartFilledOnRowThree_ReadsBackToRowOneAndStaysOnThree and the cells beside it.
+        let filled_part =
+            short_part && first_of_part.as_ref().is_some_and(|v| v.ascending) && self.filled_part_is_measured(st);
+        if short_part && !filled_part {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
@@ -1071,6 +1085,23 @@ impl Session {
             if !self.nav_next(st, -1)? {
                 break;
             }
+        }
+        if let Some(view) = first_of_part.filter(|_| filled_part) {
+            // A Rec outside the part's view is moved by the first find: no cell measures that.
+            let start = self.table(&rec)?.primary_key(&view.fields);
+            if !Self::same_key(&start, &forward[0].key) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose Rec is outside its view (not pinned)",
+                );
+            }
+            if !Self::same_view(&rec.borrow(), &view) {
+                return unsupported(
+                    "the open read of a part with OnFindRecord and OnNextRecord whose triggers change the view (not pinned)",
+                );
+            }
+            assume(Assumption::PartOpenRowsBeforeFirst);
+            st.borrow_mut().filled_part_read = true;
+            st.borrow_mut().filled_cursor_key = forward[0].key.clone();
         }
         before.reverse();
         let first = forward[0].clone();
@@ -1150,6 +1181,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
+        st.borrow_mut().window.note_later_load(is_a_load(new_rows));
         Ok((is_a_load(new_rows), last_key))
     }
 
@@ -1157,7 +1189,6 @@ impl Session {
     /// does (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt).
     /// The cursor is on the last row of the view and stays there.
     pub(super) fn reread_last_rows(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
         let n = st.borrow().window.len();
         if n >= 2 {
             if !self.nav_next(st, -1)? {
@@ -1167,7 +1198,6 @@ impl Session {
             self.nav_next(st, 1)?;
         }
         self.populate_current(st)?;
-        let _ = rec;
         st.borrow_mut().window.eof = true;
         Ok(())
     }
@@ -1329,7 +1359,7 @@ impl Session {
             (Err(Signal::Error(e)), Some("onmodifyrecord")) if how == PageMethod::Next => {
                 self.swallowed_trigger_error(st, "OnModifyRecord", "Next()", &e, writes)?;
                 // What GetLastErrorText reads after the swallowed error is not pinned.
-                self.last_error = al_builtins::native::unpinned_error();
+                self.replace_last_error(al_builtins::native::unpinned_error());
                 if answer_used {
                     return unsupported("the answer of Next() after an error in OnModifyRecord (not pinned)");
                 }
@@ -1542,6 +1572,9 @@ impl Session {
         }
         if how == PageMethod::First && st.borrow().window.above_unread {
             return self.first_above_the_window(st);
+        }
+        if how == PageMethod::Previous && self.previous_above_filled_part(st)? {
+            return Ok(Some(false));
         }
         if let Some(moved) = self.get_record_only_move(st, how)? {
             return Ok(Some(moved));
@@ -1947,6 +1980,9 @@ impl Session {
                 return Ok(true);
             }
         }
+        if let Some(answer) = self.filter_line_move(st, how)? {
+            return Ok(answer);
+        }
         if let Some(r) = self.move_in_client_rows(st, how)? {
             return Ok(r);
         }
@@ -2031,6 +2067,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {
@@ -2042,7 +2081,7 @@ impl Session {
     }
 
     /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
-    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+    pub(super) fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let wanted = self.table(&rec)?.keys[0].len();
         if given != wanted && (st.borrow().host.is_some() || given > wanted) {
@@ -2055,7 +2094,7 @@ impl Session {
     }
 
     /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
-    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+    pub(super) fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
         if !found && !result_used {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
         }
@@ -2172,6 +2211,8 @@ impl Session {
                 "GoToKey on a descending find list whose open read stopped a full window above its last row (not pinned)",
             );
         }
+        st.borrow_mut().walk_synced_parts = false;
+        st.borrow_mut().sheet_walk = false;
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
             return Self::go_to_key_answer(found, result_used);
         }
@@ -2243,7 +2284,6 @@ impl Session {
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
         let mut passed = RowsPassed::new(walk, stood_on);
-        st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
             if self.is_list(st) && st.borrow().window.from_start && !st.borrow().window.is_empty() {
@@ -2465,7 +2505,7 @@ impl Session {
 
     /// Whether the view of `rec` has a row (a probe on a copy, which keeps its filters); `true` when the read raised.
     pub(super) fn view_has_rows(&mut self, rec: &Rec) -> bool {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         self.ret_used = true;
         !matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut []),
@@ -2506,7 +2546,7 @@ impl Session {
             st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
-                super::page_run_close::PageRun::catch_by_trap(&trap, &st);
+                self.catch_by_trap(&trap, &st);
                 // A variable that still holds an open page closes it first, as Close() does: OnQueryClosePage(OK), then OnClosePage
                 // with the old record (ui-handlers/F3TrappedAndModal.al:Trap_02_SameVariableTrappedAgain line 36).
                 if trap.borrow().open {
@@ -2788,8 +2828,10 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
+        self.pages.pages_in_handler.push(Rc::downgrade(&st));
         let handled =
             self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
+        self.pages.pages_in_handler.pop();
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;
@@ -2804,7 +2846,10 @@ impl Session {
         }
         let vetoed_in_handler = st.borrow_mut().close.take_test_vetoed_in_handler();
         let closed_in_handler = st.borrow_mut().close.take_test_closed_in_handler();
-        if modal && (vetoed_in_handler || closed_in_handler && !self.relation_closed_in_handler(&st)) {
+        if modal
+            && (vetoed_in_handler
+                || closed_in_handler && !self.relation_closed_in_handler(&st) && !self.relation_closes_kept_page(&st))
+        {
             return self.closed_in_modal_handler(&st, vetoed_in_handler);
         }
         self.close_page_left_open(&st, modal)?;

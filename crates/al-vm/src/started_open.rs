@@ -87,7 +87,7 @@ struct Before {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
-    autoinc: std::collections::HashMap<(String, u32), i64>,
+    autoinc: crate::autoinc::Counters,
     media: std::collections::HashSet<[u8; 16]>,
     media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
     waited_ms: i64,
@@ -310,7 +310,7 @@ impl Session {
         let singles = std::mem::take(&mut change.singles).into_keys().collect();
         let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
         self.global_group1.filters.mark(marks);
-        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+        !change.is_empty() || unmarked != HitBits::EMPTY || *self.last_error != Default::default()
     }
 
     /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for
@@ -393,9 +393,32 @@ impl Session {
 
     /// The codeunit of the started session starts with a new transaction.
     fn fresh_started_tx(&mut self) {
-        self.tx = crate::TxState {
-            committed_row_version: self.tx.committed_row_version,
+        self.tx = self.tx.of_next_session();
+    }
+}
+
+impl crate::TxState {
+    /// The transaction state a session started from `self` begins with: nothing open, the database's row version, and a
+    /// transaction count of its own. `ended` never starts at 0 again, so that a record variable that was given an isolation
+    /// level before (`ReadIsolation::assigned_in`) does not count as assigned in the new transaction.
+    pub(crate) fn of_next_session(&self) -> crate::TxState {
+        crate::TxState {
+            committed_row_version: self.committed_row_version,
+            ended: self.ended + 1,
             ..crate::TxState::fresh()
-        };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_session_started_from_a_transaction_counts_on_from_it() {
+        let mut tx = crate::TxState::fresh();
+        tx.ended = 3;
+        tx.committed_row_version = 7;
+        let next = tx.of_next_session();
+        assert_eq!((next.ended, next.committed_row_version), (4, 7));
+        assert_eq!(next.of_next_session().ended, 5);
     }
 }

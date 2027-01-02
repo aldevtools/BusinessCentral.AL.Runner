@@ -121,7 +121,7 @@ impl Session {
         // The view's filters as a record holds them, read from a group of their own and taken off again.
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
-        let kept = rec.borrow().clone();
+        let kept = rec.borrow().working_copy();
         let view = crate::views::property_view(view);
         self.set_view_in(&rec, &t, &view, Some(XP_VIEW_GROUP), false, false, false)?;
         let filters: Vec<_> = rec
@@ -244,6 +244,7 @@ fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
         Expr::Load(p) => root_global(p) == Some(slot),
         Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => args.iter().any(arg),
         Expr::Builtin { receiver, args, .. } => receiver.as_deref().is_some_and(arg) || args.iter().any(arg),
+        Expr::ControlAddInCall { args, .. } => args.iter().any(|a| expr_names_global(a, slot)),
         Expr::Const(_)
         | Expr::Unary(..)
         | Expr::Binary(..)
@@ -254,7 +255,6 @@ fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
         | Expr::ThisInstance
         | Expr::Refused(_)
         | Expr::Fail { .. }
-        | Expr::ControlAddInCall { .. }
         | Expr::InterfaceTest { .. }
         | Expr::EnumImpl { .. }
         | Expr::Control { .. }

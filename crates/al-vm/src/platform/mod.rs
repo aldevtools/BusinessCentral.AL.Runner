@@ -16,6 +16,7 @@
 //!
 //! Entry points: `Ident`, `Providers`, `pos`, `blank`.
 
+mod api_web_service;
 mod application_row;
 mod apps;
 pub(crate) mod assumed_value;
@@ -48,11 +49,12 @@ mod links;
 pub use links::RECORD_LINK;
 pub(crate) mod mat;
 mod metadata;
+pub(crate) mod object_names;
 pub(crate) mod objects;
 mod page_action_promoted;
 mod page_temporary;
 mod pages;
-mod permission_set_rel;
+pub(crate) mod permission_set_rel;
 mod permissions;
 pub(crate) mod profile_settings;
 pub(crate) mod profiles;
@@ -116,6 +118,11 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// Whether install code runs (`Session::set_install_scope`, its one writer).
+    pub install_scope: std::cell::Cell<bool>,
+    /// The session id of the dependency install that runs (`Session::set_dependency_install_session`, its one writer).
+    pub dependency_install: std::cell::Cell<Option<i32>>,
+    pub login_touched: crate::login_touched::LoginTouched,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -527,7 +534,9 @@ impl Providers {
     }
 
     fn kind(&self, t: &TableDef) -> Virtual {
-        self.served[t.object as usize].expect("serves() was true")
+        let kind = self.served[t.object as usize].expect("serves() was true");
+        self.events.login_touched.note_table(kind);
+        api_web_service::as_served(kind, self.events.install_scope.get())
     }
 
     /// One `Tenant Media` row per imported media object, in id order: ID, Description, Content, Mime
@@ -608,9 +617,9 @@ impl Providers {
                 {
                     row[p] = Value::Text(self.ident.company.clone().into());
                 }
-                // The icon of a logo of open corpus PR 1594: its Content, Mime Type, Height and Width (`media::measured_jpeg_logo`).
+                // The icon of a logo: its Content, Mime Type, Height and Width (`MediaObject::logo_icon`).
                 match o.logo_icon {
-                    Some(_) => mat::Entry::ok(row).assuming(al_builtins::assumptions::Assumption::AppLogoJpegSizes),
+                    Some(assumed) => mat::Entry::ok(row).assuming(assumed),
                     None => mat::Entry::ok(row),
                 }
             })
@@ -768,9 +777,18 @@ impl Providers {
         self.of_installed_apps(t, kind, all)
     }
 
+    /// The id the session's own Session and Active Session rows show (`install_session.rs`).
+    fn session_id(&self) -> i32 {
+        self.events.dependency_install.get().unwrap_or(self.ident.session_id)
+    }
+
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         self.session_table_read(kind)?;
+        // Also a read that finds no row rests on it.
+        if kind == Virtual::ApiWebService {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ApiWebServiceRows);
+        }
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
             return Ok(Listed::Own(Rc::new(self.mat(t, reports::layout_list_rows(self, t)))));
@@ -788,8 +806,11 @@ impl Providers {
         // Published Application follows that setting too, but the setting does not change while a session lives (it is
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
+        // The session's own row carries the id of the dependency install that runs: listed per read too.
+        let own_id = matches!(kind, Virtual::Session | Virtual::ActiveSession);
         if kind == Virtual::NavAppInstalledApp
             && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
+            || own_id && self.events.dependency_install.get().is_some()
         {
             return Ok(Listed::Own(Rc::new(self.mat(t, self.list_rows(t, kind)))));
         }
@@ -897,6 +918,7 @@ impl Providers {
             Virtual::TableRelations => metadata::table_relations_rows(self, t),
             Virtual::ApplicationObjectMetadata => objects::application_object_metadata_rows(self, t),
             Virtual::QueryMetadata => metadata::query_metadata_rows(self, t),
+            Virtual::ApiWebService => api_web_service::rows(self, t),
             Virtual::ReportLayoutList => reports::layout_list_rows(self, t),
             Virtual::ReportMetadata => reports::report_metadata_rows(self, t),
             Virtual::ReportDataItems => reports::report_data_item_rows(self, t),
@@ -913,8 +935,14 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident, self.session_id()))],
+            Virtual::ActiveSession => {
+                vec![mat::Entry::ok(identity::active_session_row(
+                    t,
+                    &self.ident,
+                    self.session_id(),
+                ))]
+            }
             Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),
@@ -1131,7 +1159,7 @@ impl VirtualTables for Providers {
     }
 
     fn write_refusal(&self, t: &TableDef) -> Option<String> {
-        (self.served.get(t.object as usize) == Some(&Some(Virtual::Unprovided))).then(|| {
+        (self.serves(t) && self.kind(t) == Virtual::Unprovided).then(|| {
             format!(
                 "platform table '{}' ({}) has no provider",
                 t.name,

@@ -175,7 +175,7 @@ impl Session {
             }
             return Ok(Value::default_for(to));
         }
-        if let Some(answer) = self.failed_step_as(st, idx, to) {
+        if let Some(answer) = self.failed_step_as(st, idx, to).or_else(|| self.no_row_as(st, idx, to)) {
             return answer;
         }
         let read = match to {
@@ -275,8 +275,16 @@ impl Session {
                 }
             }
         }
-        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads. None
+        // where the table field's properties do not act (`table_field_properties_act`), asked only of a field that declares one.
+        let format_field = field.clone().or_else(|| var_field.clone()).filter(|f| {
+            let declares = |(k, _): &(String, String)| {
+                ["decimalplaces", "autoformattype", "autoformatexpression"]
+                    .iter()
+                    .any(|n| k.eq_ignore_ascii_case(n))
+            };
+            !f.properties.iter().any(declares) || self.table_field_properties_act(st, idx)
+        });
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -672,7 +680,7 @@ impl Session {
         let on = if procedure && kind != "10" {
             rec.clone()
         } else {
-            Rc::new(RefCell::new(rec.borrow().clone()))
+            Rc::new(RefCell::new(rec.borrow().working_copy()))
         };
         let expr = match self.call_on_record(object, routine, on, None, Vec::new())?.0 {
             Value::Text(t) | Value::Code(t) => t.into_string(),
@@ -994,12 +1002,17 @@ impl Session {
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
         let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
-        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
+        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
+        let refused_option = match &expected {
+            Value::Text(_) | Value::Code(_) => self.request_refused_option_text(st, idx, &actual),
+            _ => None,
+        };
+        let actual_text = refused_option.unwrap_or(actual_text);
         // A text is compared as written; any other value is converted to the field's type and
         // spelled through the control (corpus:"TPF Tests").
         let expected_text = match &expected {
@@ -1049,10 +1062,10 @@ impl Session {
         // text as written ('Wrong' against an empty Code control, corpus:"RPN Request Page Control Name"/PrecompiledReportExtension_TextControl_AssertEquals_Mismatch_NamesTheControl, corpus:"RPN Request Page Control Name"/Ext5803Handler).
         let on_code = matches!(&expected, Value::Text(_) | Value::Code(_))
             && matches!(self.control_type(st, idx, &actual), Some(RtType::Code(_)));
-        if on_code && expected_text.to_uppercase() == actual_text {
-            return Ok(Value::Null);
-        }
-        if expected_text != actual_text {
+        // On a request page control over a variable the letter case counts (`request_code_keeps_case`).
+        if expected_text != actual_text
+            && !(on_code && expected_text.to_uppercase() == actual_text && !self.request_code_keeps_case(st, idx))
+        {
             let engine = self.engine();
             let name = page_of(&engine, st).controls[idx].name.clone();
             // corpus:"LT PnG Temp Control"/AssertEqualsThroughTheControls and corpus:"LT P82 TestField":

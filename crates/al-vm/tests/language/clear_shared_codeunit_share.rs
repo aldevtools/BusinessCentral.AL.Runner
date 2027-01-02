@@ -244,7 +244,8 @@ fn clear_all_of_a_register_with_a_text_keeps_its_rows_and_empties_the_text() {
 
 // The Label store written once, shared through an interface (L:451) or a by-value parameter of the clearing routine
 // (L:503) or of its caller (L:519): reset in place, rows kept, the Label keeps its text, a write through the sharer shows
-// through X. Never written, the holder kind is not measured (L:451 to L:783 all write X first): refused.
+// through X. Never written, the instance stays shared (assumption clear-all-shared-instance; issue 12493 first set
+// C18, sharer the caller's Interface variable, third set U02).
 #[test]
 fn clear_all_of_a_label_store_shared_by_interface_or_value_resets_it_in_place() {
     let reset = "rows=1 int1=0 label=kept label text";
@@ -259,7 +260,7 @@ fn clear_all_of_a_label_store_shared_by_interface_or_value_resets_it_in_place() 
             "{name}"
         );
     }
-    assert_refused("LabelIfaceUnwritten", "whose instance another variable shares");
+    assert_eq!(cell("LabelIfaceUnwritten").0, "done");
 }
 
 // An array of temporary records whose element 1 a record of the test shares through Copy(A[1], true), never written or

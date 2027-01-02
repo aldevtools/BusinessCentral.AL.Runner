@@ -216,14 +216,7 @@ impl Session {
                     Some(&ir::PropVal::Ext(e, r)) => (e, r),
                     _ => return false,
                 };
-                let mut calls = false;
-                al_ir::types::for_each_expr_post(
-                    engine.program.objects[owner].routines[routine].body.stmts(),
-                    &mut |e| {
-                        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
-                    },
-                );
-                calls
+                calls_a_procedure(engine.program.objects[owner].routines[routine].body.stmts())
             })
         })
     }
@@ -266,6 +259,7 @@ impl Session {
         if Self::same_key(&cur, want) && !on_first {
             return Ok(None);
         }
+        let walk = self.stepped_walk_reads_parts(st, &cur, want)?;
         let origin_fields = rec.borrow().fields.clone();
         let mut found = false;
         let mut at = true;
@@ -276,6 +270,9 @@ impl Session {
                 let r = self.arrive(st);
                 self.torn_down_on_error(st, r)?;
                 found = Self::same_key(&self.row_key(&rec)?, want);
+                if !found {
+                    self.sync_parts_passed(st, walk)?;
+                }
             }
         }
         while at && !found {
@@ -287,7 +284,7 @@ impl Session {
             self.torn_down_on_error(st, r)?;
             found = Self::same_key(&self.row_key(&rec)?, want);
             if !found {
-                self.sync_parts_stepped(st)?;
+                self.sync_parts_passed(st, walk)?;
             }
         }
         if !found {
@@ -465,7 +462,16 @@ impl Session {
     }
 }
 
-/// The two triggers the measured pages declare: `Some(false)` none, `Some(true)` both, `None` anything else.
+/// Whether `stmts`, the routine of a control property, call a procedure.
+pub(super) fn calls_a_procedure(stmts: &[ir::Stmt]) -> bool {
+    let mut calls = false;
+    al_ir::types::for_each_expr_post(stmts, &mut |e| {
+        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
+    });
+    calls
+}
+
+/// The two triggers the measured pages declare:`Some(false)` none, `Some(true)` both, `None` anything else.
 fn both_row_triggers(mut names: Vec<&str>) -> Option<bool> {
     names.sort_unstable();
     match names.as_slice() {

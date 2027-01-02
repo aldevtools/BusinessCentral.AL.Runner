@@ -104,7 +104,7 @@ pub struct LeftStamp {
     state: StateStamp,
     singles: BTreeMap<usize, Single>,
     /// The live manual bindings ([`Session::bound_subscriptions`]).
-    bindings: Vec<usize>,
+    pub(crate) bindings: Vec<usize>,
     /// `randomized_with_seed`, `unseeded_randomizes`, `random_draws` and the sequence itself (`rng`): a `Randomize(n)`
     /// restarts it without a draw and moves no counter after an earlier one (review of PR 9620, round 4).
     random: RandomState,
@@ -214,6 +214,14 @@ impl LeftStamp {
             .filter(|t| self.group1.get(t) != later.group1.get(t))
             .copied()
             .collect()
+    }
+
+    /// The names of the isolated storage keys only `later` holds; `None` when a key of `self` is gone or holds another value.
+    pub fn isolated_storage_added<'a>(&self, later: &'a LeftStamp) -> Option<Vec<&'a str>> {
+        let (before, after) = (&self.state.isolated_storage, &later.state.isolated_storage);
+        let kept = before.iter().all(|(slot, value)| after.get(slot) == Some(value));
+        let added = after.keys().filter(|slot| !before.contains_key(*slot));
+        kept.then(|| added.map(|(_, key)| key.as_str()).collect())
     }
 }
 
@@ -545,13 +553,7 @@ impl Session {
             c.probed_source = Default::default();
             content(&c)
         };
-        never_written
-            && alone
-            && !t.is_by_value_copy()
-            && !t.rows_unmeasured()
-            && own(a)
-            && own(b)
-            && rest(a) == rest(b)
+        never_written && alone && !t.is_by_value_copy() && !t.rows_flagged() && own(a) && own(b) && rest(a) == rest(b)
     }
 }
 
@@ -577,7 +579,7 @@ impl Session {
         };
         let (a, b) = (rc.try_borrow().ok()?, f.try_borrow().ok()?);
         // The fresh state with the held filters: the comparison of the rest then reads every part but the filters.
-        let mut with_filters = b.clone();
+        let mut with_filters = b.working_copy();
         with_filters.filters = a.filters.clone();
         with_filters.decimal_cut_filters = a.decimal_cut_filters.clone();
         let held = a.temporary && b.temporary && same_view_but_filters(&a, &b);
@@ -796,7 +798,7 @@ impl Session {
             self.next_row_version,
             self.tx.committed_row_version
         ));
-        let autoinc: BTreeMap<&(String, u32), &i64> = self.autoinc.iter().collect();
+        let autoinc: BTreeMap<_, _> = self.autoinc.iter().collect();
         out.lines.push(format!("autoincrement {}", content(&autoinc)));
         out.lines.push(format!("last error {}", content(&self.last_error)));
         self.fact_lines(&mut out.lines, &mut out.opaque);

@@ -533,7 +533,7 @@ impl Session {
             let keeps = mark.is_some_and(ExtXrecMiss::operation_measured);
             let mut of_op = op.xrec.borrow_mut();
             let kept = of_op.as_ref().filter(|_| keeps).map(|at_call| {
-                let mut kept = at_call.borrow().clone();
+                let mut kept = at_call.borrow().transfer(al_builtins::marks::Transfer::XRecSnapshot);
                 kept.innermost_xrec_assumed = true;
                 Rc::new(RefCell::new(kept))
             });
