@@ -295,16 +295,20 @@ impl Session {
         }
     }
 
-    /// Whether the client stands on the row it kept at the part's last read `read`: no `First` or `Next` of the part since.
+    /// Whether the client stands on the row it kept at the part's last read `read`: only values read and host controls set since.
     pub(super) fn client_still_on_kept_row(host: &St, read: Option<RowsRead>) -> bool {
         read.is_some_and(|read| {
             read.client == ClientRow::Kept
-                && !host
+                && host
                     .borrow()
                     .tree_calls
                     .iter()
                     .skip(read.calls)
-                    .any(|c| c.part.is_some() && matches!(c.call, TestCall::Page(_)))
+                    .all(|c| match (c.part, c.call) {
+                        (_, TestCall::Read) | (None, TestCall::Write(_)) => true,
+                        (_, TestCall::Other(m)) => m == PageMethod::AssertEquals || Self::field_read(m),
+                        _ => false,
+                    })
         })
     }
 

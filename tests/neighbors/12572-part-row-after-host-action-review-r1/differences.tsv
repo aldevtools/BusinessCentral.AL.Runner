@@ -15,6 +15,7 @@ T::NextAfterActionThenOneRowLeft	ASSUMED part-reread-after-host-variable-rebuild
 T::NextAfterActionThenSet	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::NextAfterActionThenSetWithTwoUpdates	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::NextAfterActionThenSetWithUpdateFalse	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
+T::NextAfterActionWithoutUpdateOnTheClientsRow	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::NoRowLeftThenHostUpdate	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::OneRowLeftThenHostUpdate	ASSUMED part-reread-after-host-variable-rebuild (corpus PR 3317)
 T::PartUpdateThenHostUpdate	ASSUMED part-reread-after-host-variable-rebuild,ran-after-refused-step (corpus PR 3317)

@@ -321,7 +321,6 @@ impl Session {
         // (al-runner issue 13038; corpus PR 3317, `Action` and `LaterSet_Set` with `Rec` on row two and no Update).
         let on_kept_row = kept
             && !code_row_known
-            && measured_calls
             && !on_first(&b.standing)
             && Self::client_still_on_kept_row(host, last_read.or(b.quiet));
         if on_kept_row || (moved_off && client_row_reads.is_none()) {
@@ -394,7 +393,7 @@ impl Session {
             }
             // A call into the part, whatever it did.
             if part.borrow().code_reaches != b.reaches {
-                part.borrow_mut().quiet_call = b.armed.as_ref().map(|a| a.read_at);
+                part.borrow_mut().quiet_call = b.armed.as_ref().map(|a| a.read_at).or(b.quiet);
                 return Ok(());
             }
             if let Some(a) = &b.armed {
