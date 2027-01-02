@@ -188,18 +188,8 @@ impl Session {
                 || s.mode == PageMode::New
                     && s.opened_by_test
                     && s.no_row_by == NoRowBy::default()
-                    && self.open_new_gives_no_row(st))
-    }
-
-    /// Whether an OpenNew of the page of `st` gives a cue no row, where the runner keeps a new one: a page with a source table of these
-    /// kinds (corpus-pr3315:"TP Cue Place Tests"/NavigatePage_Plain_OpenNew, corpus-pr3315:"TP Cue Place Tests"/StandardDialog_Plain_OpenNew,
-    /// corpus-pr3315:"TP Cue Place Tests"/ConfirmationDialog_Plain_OpenNew).
-    fn open_new_gives_no_row(&self, st: &St) -> bool {
-        use al_ir::PageType as T;
-        let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
-        st.borrow().host.is_none()
-            && self.has_source(st)
-            && matches!(kind, Some(T::NavigatePage | T::StandardDialog | T::ConfirmationDialog))
+                    && self.has_source(st)
+                    && self.cue_has_no_new_row(st))
     }
 
     /// What control `idx` that shows a page variable or an expression, now `v`, holds on a page without a row, where a read of `v` in a

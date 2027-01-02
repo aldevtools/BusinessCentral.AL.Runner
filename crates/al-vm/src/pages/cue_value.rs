@@ -171,7 +171,7 @@ impl Session {
     /// Whether the page of `st` stands on a new row that a cue does not read: BC shows none after OpenNew of a NavigatePage, a
     /// StandardDialog and a ConfirmationDialog (corpus-pr3315:"TP Cue Place Tests"/NavigatePage_Plain_OpenNew and the tests of the other
     /// two), and no test has New there.
-    fn cue_has_no_new_row(&self, st: &St) -> bool {
+    pub(super) fn cue_has_no_new_row(&self, st: &St) -> bool {
         use al_ir::PageType as T;
         let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
         let s = st.borrow();
