@@ -1837,6 +1837,7 @@ impl Session {
             None if measured.and_then(Evidence::cells) == Some(Cells::OtherTable)
                 && (plain_view || descending_view)
                 && no_filter
+                && !pinned_key
                 && second_key_state_measured(&s) =>
             {
                 primary_view(&mut c);

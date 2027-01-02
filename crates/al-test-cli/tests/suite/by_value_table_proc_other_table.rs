@@ -300,6 +300,19 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), 'id=0 f={} n=4 key=Entry No. asc=Yes grp=0');
     end;
 
+    // No cell has a level on a descending primary key: refused as before.
+    [Test]
+    procedure ReadIsolation_PrimaryKeyDescending_Refused()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.Ascending(false);
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Expect(Buffer.Describe(Entry), '');
+    end;
+
     // Served: cells `TableRecCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
     procedure FromParameterTableCode_Flagged()
@@ -457,6 +470,7 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("NoFilter_KeepsMain", PASS, false),
         ("FlowFieldFilter_Fresh", PASS, false),
         ("ReadIsolation_SecondaryKey_NoFilter_Flagged", PASS, true),
+        ("ReadIsolation_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
