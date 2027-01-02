@@ -1,0 +1,3 @@
+# key	entry
+# Main passes on the old value, which nobody knows: BC runs the Rename behind the stop, and it rewrites this row (HIGH 3 of the stack review).
+SK D Reader::ChildOfARenamedParent	REFUSED an earlier test codeunit, SK D Renames In OnRun, whose OnRun trigger or tests can leave state this test reads

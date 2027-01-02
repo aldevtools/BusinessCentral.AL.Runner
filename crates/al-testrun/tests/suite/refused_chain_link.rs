@@ -487,6 +487,49 @@ fn a_codeunit_run_after_a_refused_one_leaves_known_rows_unless_it_read_what_the_
     }
 }
 
+// The Rename behind the stop rewrites the related rows itself, so a reader of the related table counts too. This codeunit
+// ran to its stop: what it leaves comes from `note_stopped`, not from the reach of a codeunit refused before it started.
+const RENAMES_AFTER_THE_STOP: &str = r#"
+table 51240 "Renamed Parent" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+table 51241 "Related Row"
+{
+    fields { field(1; K; Code[20]) { } field(2; P; Code[20]) { TableRelation = "Renamed Parent"; } }
+    keys { key(PK; K) { Clustered = true; } }
+}
+table 51242 "Unrelated Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 51240 "Renames In OnRun"
+{
+    Subtype = Test;
+    trigger OnRun()
+    var P: Record "Renamed Parent";
+    begin
+        if Confirm('go on?') then;
+        if P.Get('A') then P.Rename('N');
+    end;
+    [Test] procedure RunsAfterItsOnRun() begin end;
+}
+codeunit 51241 "Reads Related"
+{
+    Subtype = Test;
+    [Test] procedure ReadsTheRelatedTable() var R: Record "Related Row"; begin if R.IsEmpty() then; end;
+}
+codeunit 51242 "Reads Unrelated"
+{
+    Subtype = Test;
+    [Test] procedure ReadsTheUnrelatedTable() var R: Record "Unrelated Row"; begin if R.IsEmpty() then; end;
+}
+"#;
+
+#[test]
+fn a_codeunit_stopped_in_its_on_run_leaves_the_related_rows_of_its_rename() {
+    let o = outcomes_over(RENAMES_AFTER_THE_STOP, NO_DEP);
+    assert!(
+        matches!(outcome(&o, "ReadsTheRelatedTable"), Outcome::NotRun(m) if m.contains("Renames In OnRun")),
+        "{o:?}"
+    );
+    assert_eq!(outcome(&o, "ReadsTheUnrelatedTable"), &Outcome::Pass, "{o:?}");
+}
+
 // A Global Triggers OnDatabaseInsert subscriber writes "Event Log" on every insert it is raised for; BC raises it only
 // for a table GetDatabaseTableTriggerSetup enabled (record/TestTriggerDispatchOrder.al:125-165, events/W4GlobalTriggers.al:322-349).
 const DATABASE_EVENTS: &str = r#"

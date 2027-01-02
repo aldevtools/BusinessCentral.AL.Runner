@@ -1,0 +1,3 @@
+# key	entry
+# Main passes on an empty log, which nobody knows: on BC "Stops" can pass, and then the runner's trigger writes the row (HIGH 2 of the stack review).
+SR Log Reader::TheLogOfTheRunnerTrigger	REFUSED an earlier codeunit under a test runner's TestIsolation = Disabled, SR Stops Early, wrote a table this test reads

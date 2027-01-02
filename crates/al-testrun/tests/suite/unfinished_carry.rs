@@ -211,6 +211,48 @@ codeunit 50963 "UC Quiet Reader"
     }
 }
 
+// The same after a refused step: the OnRun trigger of "Writes Before" was refused, so "First" read a table that a refused
+// run filled. It ran flagged, and "Stops Early" has what it can change left unknown.
+#[test]
+fn a_test_before_the_stop_that_read_what_a_refused_step_left_counts() {
+    let src = r#"
+table 50965 "UC Given" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50966 "UC Written" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+table 50967 "UC Quiet" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+codeunit 50965 "Writes Before"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() begin GlobalLanguage(-5); end;
+    [Test] procedure Gives() var T: Record "UC Given"; begin T.K := 'A'; T.Insert(); end;
+}
+codeunit 50966 "Stops Early"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure First()
+    var T: Record "UC Given"; W: Record "UC Written";
+    begin
+        if T.IsEmpty() then begin W.K := 'A'; W.Insert(); end;
+    end;
+    [Test] procedure Second() begin GlobalLanguage(-5); end;
+}
+codeunit 50967 "UC Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsWritten() var W: Record "UC Written"; begin if not W.IsEmpty() then Error('rows'); end;
+}
+codeunit 50968 "UC Quiet Reader"
+{
+    Subtype = Test;
+    [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}"#;
+    let o = run(src, None, &hub());
+    assert_eq!(outcome(&o, "First"), &Outcome::Pass, "{o:?}");
+    assert!(held_back(&o, "ReadsWritten"), "{o:?}");
+    assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
+}
+
 // A Rename rewrites the related rows itself. That counts as well for a codeunit that stopped in its OnRun trigger, before its
 // tests, with a known reach and with one that is not known.
 #[test]
