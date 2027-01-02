@@ -5,6 +5,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use std::cell::Cell;
 
 impl Session {
     /// The open read of a plain list (no OnFindRecord or OnNextRecord) that opens on the row its OnOpenPage left Rec on, after the
@@ -205,12 +206,16 @@ impl Session {
     /// Last, Next, Previous, value reads, the Visible, Enabled, Editable and Caption of a control, GoToKey, GoToRecord and an
     /// action of the page (the probe's `*_RecOnRow1_*`, `Call_*`, `Forget_*`, `Edge_*` and `LT TE Temp List Call Tests` cells).
     /// After any other test call the list runs as one without unread rows.
-    pub(super) fn note_row_one_call(&self, st: &St, call: TestCall, control: Option<usize>) {
+    pub(super) fn note_row_one_call(&mut self, st: &St, call: TestCall, control: Option<usize>) {
         use PageMethod as M;
         if !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
             return;
         }
-        let action = call == TestCall::Other(M::Invoke) && control.is_some_and(|i| self.row_one_action_measured(st, i));
+        let action = match control.filter(|_| call == TestCall::Other(M::Invoke)) {
+            // A read that fails leaves the action unmeasured; the action reads the same rows and raises it.
+            Some(i) => self.row_one_action_measured(st, i).unwrap_or(false),
+            None => false,
+        };
         let mut s = st.borrow_mut();
         if let Some(e) = s.moved_rec_open_partial.as_mut() {
             e.go_to_record = call == TestCall::Page(M::GoToRecord);
@@ -241,8 +246,20 @@ impl Session {
 
     /// Whether action `idx` (an actionref is read as its target) is one the cells ran: of the page, with no RunObject and no
     /// extension trigger, whose OnAction only assigns variables, adds to a field of Rec, calls a codeunit with constants,
-    /// and does `Rec.Get` of constants or `Rec.Modify()` (the probe's `A_*`, `B_*` and `D_*` cells).
-    fn row_one_action_measured(&self, st: &St, idx: usize) -> bool {
+    /// and does `Rec.Get` of constants or `Rec.Modify()` (the probe's `A_*`, `B_*`, `D_*` and `Forget_*` cells), run where
+    /// the cells ran it: with no more rows above than one load holds (after the open, and after 20 `Next()`).
+    fn row_one_action_measured(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        if !self.row_one_action_body(st, idx) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let from = self.row_key(&rec)?;
+        let most = load_size() as i32;
+        Ok(self.steps_taken(&rec, from, -(most + 1))? <= most)
+    }
+
+    /// Whether the OnAction of action `idx` is one of those bodies.
+    fn row_one_action_body(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let idx = match page.controls[idx].action_ref {
@@ -253,23 +270,25 @@ impl Session {
         let object = &engine.program.objects[st.borrow().object as usize];
         let on_rec = |r: &Option<Box<ir::Arg>>| matches!(r.as_deref(), Some(ir::Arg::Ref(ir::Place::Global(g))) if Some(*g) == object.rec_slot);
         let constant = |a: &ir::Arg| matches!(a, ir::Arg::Value(e) if matches!(e.unconverted(), ir::Expr::Const(_)));
+        let (adds, modifies) = (Cell::new(false), Cell::new(false));
         let measured = |s: &ir::Stmt| match s {
             ir::Stmt::Pos(_) => true,
-            ir::Stmt::Assign(ir::Place::Local(_) | ir::Place::Global(_), v) => {
+            ir::Stmt::Assign(ir::Place::Local(_), v) => {
                 matches!(v.unconverted(), ir::Expr::Const(_))
             }
             // `Rec.Amount += 1`.
             ir::Stmt::Assign(target @ ir::Place::Field(base, _), v) if matches!(**base, ir::Place::Global(g) if Some(g) == object.rec_slot) =>
             {
+                adds.set(true);
                 matches!(v.unconverted(), ir::Expr::Binary(ir::BinOp::Add, l, r)
                     if matches!(l.unconverted(), ir::Expr::Load(p) if p == target)
                         && matches!(r.unconverted(), ir::Expr::Const(_)))
             }
             ir::Stmt::Expr(ir::Expr::Builtin { id, receiver, args, .. }) => {
                 let name = id.name();
-                (name.starts_with("Record.Get#") || name.starts_with("Record.Modify#"))
-                    && on_rec(receiver)
-                    && args.iter().all(constant)
+                let (get, modify) = (name.starts_with("Record.Get#"), name.starts_with("Record.Modify#"));
+                modifies.set(modifies.get() || modify);
+                (get || modify) && on_rec(receiver) && args.iter().all(constant)
             }
             ir::Stmt::Expr(ir::Expr::Call {
                 object: o,
@@ -285,6 +304,7 @@ impl Session {
             && c.trigger("onaction")
                 .and_then(|r| object.routines.get(r))
                 .is_some_and(|r| r.body.stmts().iter().all(measured))
+            && (!adds.get() || modifies.get())
     }
 
     /// A GoToKey or GoToRecord on such a list with rows unread above the ones it holds (an action left it further down) reads
@@ -347,8 +367,6 @@ impl Session {
         };
         let above = self.rows_past(&rec, first, -1)?;
         let below = self.rows_past(&rec, last, 1)?;
-        // The client holds the row Rec stands on now, so the next move steps from it (the probe's `B_*` cells).
-        st.borrow_mut().action_landed_on_new_row = false;
         st.borrow_mut().moved_rec_open_partial = (above || below).then_some(UnreadEdges {
             above,
             below,
@@ -417,13 +435,18 @@ impl Session {
 
     /// Whether the view of `rec` has a row `step` from the stored row `from`.
     pub(super) fn rows_past(&mut self, rec: &Rec, from: Vec<Value>, step: i32) -> Result<bool, Signal> {
+        Ok(self.steps_taken(rec, from, step)? != 0)
+    }
+
+    /// How many rows of the view of `rec` a `Next(step)` from the stored row `from` goes.
+    fn steps_taken(&mut self, rec: &Rec, from: Vec<Value>, step: i32) -> Result<i32, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().working_copy()));
         probe.borrow_mut().fields = from.into();
         self.ret_used = true;
         let mut steps = [Value::Integer(step)];
-        Ok(!matches!(
-            self.record_op(RecordOp::Next, &probe, &mut steps)?,
-            Value::Integer(0)
-        ))
+        Ok(match self.record_op(RecordOp::Next, &probe, &mut steps)? {
+            Value::Integer(n) => n.abs(),
+            _ => 0,
+        })
     }
 }
