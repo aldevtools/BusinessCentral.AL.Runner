@@ -1,0 +1,8 @@
+# Issue 7854: under ReadUncommitted a read that matches no row answers as under Default.
+NB78 Tests::Count_ReadUncommitted	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::FindLast_ReadUncommitted	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::FindSet_ReadUncommitted	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::FindSet_ReadUncommitted_TestCodeReads	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::IsEmpty_ReadUncommitted	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::IsEmpty_ReadUncommitted_TestCodeReads	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)
+NB78 Tests::IsEmpty_ReadUncommitted_ThreeRows	ASSUMED inherent-permissions-lower-case-letters,read-no-match-without-grant (corpus PR 2294)

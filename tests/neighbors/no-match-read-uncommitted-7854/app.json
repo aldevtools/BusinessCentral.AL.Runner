@@ -1,0 +1,24 @@
+{
+  "id": "78540000-0000-4000-8000-000000000001",
+  "name": "Neighbors 7854 No-match read under ReadUncommitted",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 54520, "to": 54539 }],
+  "dependencies": [
+    {
+      "id": "78540000-0000-4000-8000-0000000000c1",
+      "name": "NB78 Owner App",
+      "publisher": "al-runner neighbors",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "40860557-a18d-42ad-aecb-22b7dd80dc80",
+      "name": "Permissions Mock",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    }
+  ]
+}
