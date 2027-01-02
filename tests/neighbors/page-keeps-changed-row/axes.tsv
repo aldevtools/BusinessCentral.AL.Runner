@@ -29,4 +29,21 @@ route to the row	cells	open|GoToKey|Next|Last|First after GoToKey|Previous|Last 
 read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
 row count	no-shape	the gate asks whether a row is there, never how many
 unstored drill-down, OnAfterGetRecord of a List that records at Close	cells	with code
-part served as filled by its host	cells	no
+# gate: al-vm/src/pages/held_row_part.rs, held_row_keeps_part, held_row_kept_part
+held row, part: calls since the open	cells	drill-down then First|Next until the last row, drill-down then Last
+held row, part: how the trigger left the row	cells	Modify of Rec
+held row, part: rows of the Card	cells	temporary
+held row, part: triggers of the Card	cells	none but OnOpenPage and OnClosePage
+held row, part: properties of the Card	cells	none but ModifyAllowed and InsertAllowed
+held row, part: extension of the Card	cells	none
+held row, part: ModifyAllowed and InsertAllowed of the Card	cells	true|false
+held row, part: properties of the part control	cells	none
+held row, part: rows of the part	cells	temporary
+held row, part: properties of the part	cells	none
+held row, part: triggers of the part	cells	OnOpenPage, OnAfterGetRecord, OnAfterGetCurrRecord
+held row, part: code of the get-record triggers	cells	logs a field of Rec
+held row, part: controls of the part	cells	fields of Rec
+held row, part: FlowField in the table of the part	cells	none
+held row, part: the host calls into the part	cells	no
+held row, part: rows of the part since its read	cells	unchanged
+held row, part: row the part stands on	cells	the first

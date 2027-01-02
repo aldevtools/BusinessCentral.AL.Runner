@@ -123,19 +123,16 @@ impl Session {
         }
         let view = Rc::new(RefCell::new(rec.borrow().working_copy()));
         for (at, row) in shown.iter().enumerate() {
-            if at > 0 && !self.has_row_after(&view)? {
+            if !(self.stored_row(&view)?).is_some_and(|now| Self::same_values(&now, row)) {
                 return Ok(false);
             }
-            if at > 0 {
-                self.ret_used = true;
-                self.record_op(RecordOp::Next, &view, &mut [Value::Integer(1)])?;
-            }
-            match self.stored_row(&view)? {
-                Some(now) if Self::same_values(&now, row) => {}
-                _ => return Ok(false),
+            self.ret_used = true;
+            let steps = self.record_op(RecordOp::Next, &view, &mut [Value::Integer(1)])?;
+            if matches!(steps, Value::Integer(n) if n != 0) != (at + 1 < shown.len()) {
+                return Ok(false);
             }
         }
-        Ok(!shown.is_empty() && !self.has_row_after(&view)?)
+        Ok(!shown.is_empty())
     }
 }
 
