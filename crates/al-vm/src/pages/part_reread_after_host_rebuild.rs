@@ -288,7 +288,7 @@ impl Session {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
                 // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row,
-                // below the first (`Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`).
+                // below the first (corpus PR TODO-HA, `Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`).
                 let code_left_on_it = stood_below
                     && kept
                     && part
