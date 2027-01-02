@@ -157,7 +157,7 @@ impl Session {
         (
             self.in_own_used_try(),
             self.tx.used_tries.len(),
-            self.tx.set_aside_tries,
+            self.tx.set_aside_tries.len(),
             self.try_functions_on_stack(),
             self.tx.guarded_runs.len(),
         ) == (true, 1, 0, 1, 0)

@@ -337,6 +337,12 @@ impl Session {
         (self.tx.used_tries.iter()).any(|t| t.frame == d && t.routine == routine)
     }
 
+    /// [`Session::is_used_try_frame`], also for a call `outside_used_tries` set aside (a `Page.Run` the TryFunction makes).
+    pub(crate) fn is_used_try_frame_or_set_aside(&self, d: usize, routine: (usize, usize)) -> bool {
+        self.is_used_try_frame(d, routine)
+            || (self.tx.set_aside_tries.iter()).any(|t| t.frame == d && t.routine == routine)
+    }
+
     /// Whether routine `r` of object `o` is a `[Test]` method of a test codeunit.
     pub(crate) fn is_test_method(&self, o: usize, r: usize) -> bool {
         self.declared_subtype(o).is_some_and(|s| s.eq_ignore_ascii_case("Test"))
@@ -579,11 +585,10 @@ impl Session {
         if self.tx.used_tries.is_empty() {
             return body(self);
         }
-        let saved = std::mem::take(&mut self.tx.used_tries);
-        self.tx.set_aside_tries += saved.len();
+        let before = self.tx.set_aside_tries.len();
+        self.tx.set_aside_tries.append(&mut self.tx.used_tries);
         let r = body(self);
-        self.tx.set_aside_tries -= saved.len();
-        self.tx.used_tries = saved;
+        self.tx.used_tries = self.tx.set_aside_tries.split_off(before);
         r
     }
 
@@ -596,7 +601,7 @@ impl Session {
     /// Whether a TryFunction whose result is used is running, also one `outside_used_tries` set aside: it still traps
     /// an error raised inside (a TestPage action or a report merger subscriber called from it).
     pub(crate) fn used_try_running(&self) -> bool {
-        !self.tx.used_tries.is_empty() || self.tx.set_aside_tries > 0
+        !self.tx.used_tries.is_empty() || !self.tx.set_aside_tries.is_empty()
     }
 
     /// `Codeunit.Run(id)` in its statement form, as the test runner's own AL code calls it (an error is not trapped).

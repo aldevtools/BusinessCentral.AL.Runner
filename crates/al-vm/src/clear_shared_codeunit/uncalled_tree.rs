@@ -23,7 +23,7 @@ pub(crate) struct RunCaller {
     /// then runs the new instance.
     run: Option<Weak<RefCell<Instance>>>,
     /// The Run's result is used (`if X.Run(...) then`).
-    guarded: bool,
+    pub(crate) guarded: bool,
     /// The one variable of the calling routine that holds the instance run, declared as its codeunit ([`Held`]); `None`
     /// for the form by id.
     held: Option<Held>,

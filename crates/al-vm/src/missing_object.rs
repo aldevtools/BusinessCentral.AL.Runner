@@ -235,6 +235,8 @@ impl Session {
     ///   object one frame below (corpus:"MOC Missing Caller Tests"/Nested_All, Subscriber_Codeunit, TableTrigger_Codeunit).
     ///   Only what a cell measures: the attributes [`MEASURED_ATTRIBUTES`], a codeunit's own events and [`MEASURED_PLATFORM_EVENTS`],
     ///   a table extension's OnBeforeInsert, and the triggers of [`Session::of_al_statement`].
+    /// - A codeunit's TryFunction whose result its caller uses: its own codeunit (MissingCaller_UsedTry_Codeunit and the ones next
+    ///   to it). Called as a statement it is as any procedure (MissingCaller_NestedTry_Codeunit).
     /// - Everything else: `None`, and main's answer stays.
     fn named_caller(&self) -> Option<&str> {
         let base = self.test_frame_base();
@@ -265,6 +267,11 @@ impl Session {
                 let subscriber = Self::has_attribute(routine, "EventSubscriber");
                 if subscriber && !self.call_stack[calling - 1].event {
                     return self.platform_publisher(calling);
+                }
+                if self
+                    .is_used_try_frame_or_set_aside(calling, (self.frames[calling], self.call_stack[calling].routine))
+                {
+                    return Some(object.name.as_str());
                 }
                 // The cells raise a codeunit's own events.
                 (!subscriber || objects[self.frames[calling - 1]].kind == ObjKind::Codeunit).then_some(below)
@@ -433,8 +440,8 @@ impl Session {
 
     /// Whether frame `i` is a step, other than a procedure call, that corpus:"MOC Missing Caller Tests" runs a `Codeunit.Run` behind: the
     /// event frame of a codeunit's `[IntegrationEvent(false, false)]` and the subscriber above it (Subscriber_Codeunit), a
-    /// table's OnInsert that a statement on a record variable runs (TableTrigger_Codeunit), a method an interface call enters (Interface_Codeunit) and a codeunit's OnRun
-    /// (OnRun_Codeunit).
+    /// table's OnInsert that a statement on a record variable runs (TableTrigger_Codeunit), a method an interface call enters (Interface_Codeunit) and the OnRun of a
+    /// `Codeunit.Run` as a statement (OnRun_Codeunit; with its result used: MissingCaller_UsedRun_OnRun).
     fn pinned_codeunit_step(&self, i: usize) -> bool {
         if !self.of_al_statement(i) {
             return false;
@@ -451,7 +458,8 @@ impl Session {
             && self.in_record_statement(i);
         let interface = self.iface_frames.contains(&i) && routine.attributes.is_empty();
         let subscribed = of_event(i - 1) && !self.call_stack[i].event && subscriber;
-        of_event(i) || subscribed || on_insert || interface || self.codeunit_on_run(i)
+        let on_run = self.codeunit_on_run(i) && self.run_callers.iter().any(|r| r.at == i && !r.guarded);
+        of_event(i) || subscribed || on_insert || interface || on_run
     }
 
     /// Whether the corpus pins the caller of any call that asks for a missing object of `kind` here:
