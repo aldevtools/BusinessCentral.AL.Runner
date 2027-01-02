@@ -140,7 +140,7 @@ codeunit 50110 "NB Tests"
     end;
 
     [Test]
-    procedure Served_LookupThenSet()
+    procedure Kept_LookupThenSet()
     var
         Card: TestPage "NB Bare Card";
     begin
@@ -158,6 +158,18 @@ codeunit 50110 "NB Tests"
     begin
         Initialize();
         Card.OpenView();
+        Card.RowCount.SetValue(2);
+        Error(RowsRead(Card));
+    end;
+
+    [Test]
+    procedure Kept_ReadBeforeSet()
+    var
+        Card: TestPage "NB Read Card";
+    begin
+        Initialize();
+        Card.OpenEdit();
+        RowsRead(Card);
         Card.RowCount.SetValue(2);
         Error(RowsRead(Card));
     end;

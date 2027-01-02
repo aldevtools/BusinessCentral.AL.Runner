@@ -12,3 +12,7 @@ standing row	cells	first or none
 rows changed	cells	yes
 open mode	cells	OpenEdit
 host page type	cells	Card
+calls before the fill	cells	none|SetValue of the control
+part store	cells	temporary
+fill caller	cells	OnValidate
+close after the fill	cells	none

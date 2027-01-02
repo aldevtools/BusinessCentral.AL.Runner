@@ -29,6 +29,8 @@ pub(super) struct PartBefore {
     keys: Option<Vec<Vec<Value>>>,
     /// The rows `keys` are of.
     rows: Vec<Vec<Value>>,
+    /// The filters on the part's `Rec`.
+    filters: Vec<al_builtins::filter::FieldFilter>,
     /// The key of the row the part stands on.
     standing: Vec<Value>,
     /// The change counter of the database's store: a write to a stored table was not measured.
@@ -64,13 +66,13 @@ struct Rebuild<'a> {
     host_get: bool,
     /// The part's SubPageLink is `field()` entries only, without the bundle of `linked`.
     field_linked: bool,
-    /// The test called Lookup() on the host: this OnValidate's or an earlier one's.
+    /// The OnValidate is a Lookup()'s.
     lookup: bool,
 }
 
 impl Rebuild<'_> {
     /// The shapes of "PAG RF Tests" that `measured` does not hold: a host OnAfterGetRecord, a `field()` SubPageLink or a
-    /// Lookup(), one unextended part written, no `Update` asked (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
+    /// Lookup(), one unextended part written, no `Update` asked; the calls before are `refill_calls_measured` (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
     /// `Bare_Lookup_PartRows`). The host's OnAfterGetRecord and the link make no difference there (the four hosts of each
     /// change give the same rows). Nor does the number of rows (corpus PR 3355, "PAG RN Tests": none, 2, 3, 25 and 30,
     /// `*_NoRows_*`, `*_NoneThenTwo_*`, `*_Many*`).
@@ -163,6 +165,7 @@ impl Session {
                 changes: self.store_changes(&rec),
                 keys,
                 rows,
+                filters: rec.borrow().filters.to_vec(),
                 standing: self.row_key(&rec)?,
                 database: self.store.change_counter(),
             });
@@ -271,21 +274,13 @@ impl Session {
             written: *written,
             asks,
             open_edit: host.borrow().test_open_edit(),
-            linked: page_of(&engine, host).controls[b.index]
-                .part_link
-                .as_ref()
-                .is_some_and(|l| !l.entries.is_empty())
-                && !Self::field_linked(&engine, host, b.index),
+            linked: Self::bundle_linked(&engine, host, b.index),
             extended: !page_of(&engine, part).extensions.is_empty(),
             variable_run,
             host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
             field_linked: Self::field_linked(&engine, host, b.index),
-            lookup: host
-                .borrow()
-                .tree_calls
-                .iter()
-                .any(|c| c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup)),
+            lookup: host.borrow().lookup_setting_value,
         };
         // More rows than one read of the client holds, from none: which further rows it reads was not settled.
         if keys_before.is_empty() && keys_after.len() > CLIENT_ROWS {
@@ -294,6 +289,8 @@ impl Session {
         // The part may have left the shape during the OnValidate (an edit of its own).
         // The cells of "PAG RF Tests" have one part standing on its first row, whose rows the OnValidate changed.
         let refilled = shape.refilled()
+            && Self::refill_calls_measured(host, idx)
+            && crate::records::same_filters(&b.filters, &rec.borrow().filters)
             && before.len() == 1
             && host.borrow().parts.len() == 1
             && host.borrow().hidden_parts.is_empty()
@@ -446,17 +443,25 @@ impl Session {
         let stored = self.has_source(host) && !self.page_rec(host).borrow().temporary;
         let variable = matches!(page_of(&engine, host).controls[idx].binding, ir::Binding::Var(_));
         let h = host.borrow();
+        // A Lookup() is admitted only as the call that runs (`Rebuild::refilled`).
+        let running = usize::from(
+            h.lookup_setting_value
+                && h.tree_calls
+                    .last()
+                    .is_some_and(|c| c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup)),
+        );
         let calls = super::pinned_shape::tree_calls_all_kept(&h)
-            && h.tree_calls.iter().all(|c| match (c.part, c.call) {
-                (None, TestCall::Write(_) | TestCall::Read) => true,
-                (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
-                // A Lookup() is served by `Rebuild::refilled` alone, as the running call or an earlier step.
-                (None, TestCall::Other(PageMethod::Invoke | PageMethod::Lookup)) => true,
-                // An assertion on a value reads it (the issue's repro reads the part this way before the change).
-                (_, TestCall::Other(PageMethod::AssertEquals)) => true,
-                (_, TestCall::Other(m)) => Self::field_read(m),
-                _ => false,
-            });
+            && h.tree_calls[..h.tree_calls.len() - running]
+                .iter()
+                .all(|c| match (c.part, c.call) {
+                    (None, TestCall::Write(_) | TestCall::Read) => true,
+                    (Some(_), TestCall::Read | TestCall::Page(PageMethod::First | PageMethod::Next)) => true,
+                    (None, TestCall::Other(PageMethod::Invoke)) => true,
+                    // An assertion on a value reads it (the issue's repro reads the part this way before the change).
+                    (_, TestCall::Other(PageMethod::AssertEquals)) => true,
+                    (_, TestCall::Other(m)) => Self::field_read(m),
+                    _ => false,
+                });
         // A host page extension's triggers and subscribers to the host were not measured (`host_curr` reads the page's own).
         card && stored
             && page_of(&engine, host).ext_triggers.is_empty()
@@ -472,6 +477,19 @@ impl Session {
             && !h.dirty
     }
 
+    /// The calls before a `Rebuild::refilled` fill: only SetValue of this control, the running one among them (`*_AllRowsAgain_*`,
+    /// `*_TwentyFiveThenTwo_*`), or the one Lookup() that runs (`*_Lookup*`).
+    fn refill_calls_measured(host: &St, idx: usize) -> bool {
+        let h = host.borrow();
+        if h.lookup_setting_value {
+            matches!(&h.tree_calls[..], [c] if c.part.is_none() && c.call == TestCall::Other(PageMethod::Lookup))
+        } else {
+            h.tree_calls
+                .iter()
+                .all(|c| c.part.is_none() && c.call == TestCall::Write(idx))
+        }
+    }
+
     /// A part without a `SubPageLink` or page extensions.
     fn plain_part(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
@@ -481,7 +499,7 @@ impl Session {
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and
     /// OnAfterGetCurrRecord and no subscriber, holding no edit; its control has no Provider and no
-    /// SubPageView, a `SubPageLink` with both `field()` and `const()` or none, and the properties of that bundle
+    /// SubPageView, a `SubPageLink` with both `field()` and `const()`, with `field()` entries only, or none, and the properties of that bundle
     /// (`part_properties_measured`). Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
@@ -505,8 +523,7 @@ impl Session {
                             ir::LinkEntry::FieldFilter(..) => false,
                         }))
         });
-        let linked = control.part_link.as_ref().is_some_and(|l| !l.entries.is_empty())
-            && !Self::field_linked(&engine, host, part_idx);
+        let linked = Self::bundle_linked(&engine, host, part_idx);
         let object = part.borrow().object as usize;
         let page = page_of(&engine, part);
         let list_part = engine.object_facts[object]
@@ -545,6 +562,12 @@ impl Session {
         let parts = host.borrow().parts.clone();
         let extended = parts.iter().any(|(_, p)| !page_of(engine, p).extensions.is_empty());
         properties_within(engine, object, if extended { &FULL } else { &[] })
+    }
+
+    /// The part has a `SubPageLink` that is not `field_linked`: the one of page 68601's bundle.
+    fn bundle_linked(engine: &crate::Engine, host: &St, part_idx: usize) -> bool {
+        let link = &page_of(engine, host).controls[part_idx].part_link;
+        link.as_ref().is_some_and(|l| !l.entries.is_empty()) && !Self::field_linked(engine, host, part_idx)
     }
 
     /// The part's SubPageLink has entries, each `PartField = field(HostField)`, and no Provider or SubPageView
