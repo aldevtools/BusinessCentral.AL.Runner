@@ -483,7 +483,7 @@ codeunit 77335 "Nb Rc Rules"
         C.Want(C.Take(), '3:04 PM;3:04 PM;');
     end;
 
-    // OnInitReport has the session's culture on BC; main's U+202F stays.
+    // OnInitReport has the session's culture, as on BC.
     [Test]
     procedure Property_Init_Time()
     begin
