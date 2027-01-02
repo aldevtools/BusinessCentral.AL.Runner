@@ -251,6 +251,30 @@ fn whole_quoted_filter(text: &str) -> Option<String> {
     (inner.contains('\'') && !inner.contains('"')).then_some(inner)
 }
 
+/// The one literal a where() condition of a `TableRelation` holds for `Validate`, from the text between its parentheses
+/// (`raw`) and the type of the related field: `const(member)` or `const("member")` on an Option or Enum, `const('text')`
+/// on a Code or Text, `filter("member")` on an Option. `None` for every other form and for a blank literal. The assumption
+/// `relation-where-const-is-one-literal` names the measured forms.
+pub(crate) fn one_literal(raw: &str, filter: bool, ty: &crate::types::Ty) -> Option<String> {
+    use crate::types::Ty;
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_');
+    let literal = match (filter, ty) {
+        (false, Ty::Option(_) | Ty::Enum(_)) => {
+            whole_identifier(raw).or_else(|| word(raw.trim()).then(|| raw.trim().to_string()))
+        }
+        (true, Ty::Option(_)) => whole_identifier(raw),
+        (false, Ty::Code(_) | Ty::Text(_)) => crate::queries::whole_literal(raw),
+        _ => None,
+    }?;
+    (!literal.trim().is_empty()).then_some(literal)
+}
+
+/// The name one quoted identifier (`"a ""b"""`) holds; `None` when `raw` is anything else.
+fn whole_identifier(raw: &str) -> Option<String> {
+    let inner = raw.trim().strip_prefix('"')?.strip_suffix('"')?;
+    (!inner.replace("\"\"", "").contains('"')).then(|| inner.replace("\"\"", "\""))
+}
+
 /// The arms of a `TableRelation` value, or `None` when its shape is not understood.
 pub fn parse(src: &str) -> Option<Vec<ParsedArm>> {
     parse_with(src, false)
@@ -377,5 +401,21 @@ mod tests {
         assert_eq!(arms[0].conditions.len(), 2);
         assert_eq!(arms[0].filter_conditions, vec![false, true]);
         assert_eq!(arms[0].path, vec!["Item".to_string()]);
+    }
+
+    #[test]
+    fn a_const_is_one_literal_only_in_the_written_forms_the_assumption_names() {
+        use crate::types::Ty;
+        let (option, code) = (Ty::Option(Vec::new()), Ty::Code(Some(10)));
+        assert_eq!(one_literal("\"(A)\"", false, &option).as_deref(), Some("(A)"));
+        assert_eq!(one_literal("A", false, &option).as_deref(), Some("A"));
+        assert_eq!(one_literal("\"A|B\"", true, &option).as_deref(), Some("A|B"));
+        assert_eq!(one_literal("'A''B'", false, &code).as_deref(), Some("A'B"));
+        assert_eq!(one_literal("'A|B'", true, &option), None);
+        assert_eq!(one_literal("'A|B'", true, &code), None);
+        assert_eq!(one_literal("\"A\" | \"B\"", true, &option), None);
+        assert_eq!(one_literal("\"E\"::A", false, &option), None);
+        assert_eq!(one_literal("' '", false, &code), None);
+        assert_eq!(one_literal("'1'", false, &Ty::Integer), None);
     }
 }

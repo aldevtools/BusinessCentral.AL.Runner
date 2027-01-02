@@ -156,7 +156,7 @@ pub fn handed_to_dotnet(v: &Value) {
 
 /// .NET read `blob` through a `Stream` variable and stands at byte `at` (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net
 /// stream byte`).
-pub fn read_by_dotnet(blob: &BlobRef, at: usize) {
+pub fn read_by_dotnet(blob: &BlobCell, at: usize) {
     put_at(&mut blob.borrow_mut(), at);
 }
 
@@ -210,13 +210,13 @@ fn in_state_of<T>(v: &Value, f: impl FnOnce(&mut InState) -> T) -> Option<T> {
     }
 }
 
-fn edits(blob: &BlobRef) -> u32 {
+fn edits(blob: &BlobCell) -> u32 {
     let buf = blob.borrow();
     buf.line_breaks.edits_but_opens(buf.content_edits)
 }
 
 /// A .NET call on `blob` ends at byte `at`.
-fn dotnet_at(blob: &BlobRef, at: usize) {
+fn dotnet_at(blob: &BlobCell, at: usize) {
     blob.borrow_mut().live_view.dotnet = Some(Stand {
         at,
         reader: None,
@@ -251,7 +251,7 @@ impl Lent {
     }
 
     /// The Blob, when the variable holds another stream now. `None` for one that is gone or that another buffer replaced.
-    fn blob_alone(&self) -> Option<BlobRef> {
+    fn blob_alone(&self) -> Option<Arc<BlobCell>> {
         self.blob.upgrade().filter(|b| !b.borrow().live_view.has_replacement())
     }
 
@@ -259,7 +259,7 @@ impl Lent {
     pub fn untouched(&self, v: &Value) -> bool {
         let blob = self.on_own(v, |s| {
             crate::stream_live_view::settle(s);
-            s.live_blob().cloned()
+            s.live_blob().map(|b| Arc::clone(b))
         });
         let blob = blob.unwrap_or_else(|| self.blob_alone());
         blob.is_some_and(|b| {
@@ -312,7 +312,7 @@ impl Lent {
             if let Some(b) = &mut s.borrowed {
                 b.read = true;
             }
-            s.live_blob().cloned()
+            s.live_blob().map(|b| Arc::clone(b))
         });
         if let Some(blob) = own.unwrap_or_else(|| self.blob.upgrade()) {
             dotnet_at(&blob, to);
@@ -545,6 +545,7 @@ pub fn cut_after_copy(out: &BlobRef) {
     if end < buf.bytes.len() {
         assume(Assumption::GZipReadContent);
         buf.bytes.truncate(end);
+        buf.content_written();
         buf.dotnet_ahead = false;
     }
 }

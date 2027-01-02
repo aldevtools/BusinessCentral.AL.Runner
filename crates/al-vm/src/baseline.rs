@@ -70,6 +70,9 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
+    /// The application areas the login of an earlier codeunit under Disabled isolation set (`login_areas.rs`): the later
+    /// such codeunits keep them. Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
+    login_areas: Option<crate::login_areas::LoginAreas>,
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
@@ -426,6 +429,7 @@ impl Baseline {
             wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            login_areas: None,
             company_unknown,
             full_copies,
             restamped_rows,
@@ -549,6 +553,7 @@ impl Session {
             wrong_read: self.started_open.wrong_read.get(),
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),
+            login_areas: self.login_areas.clone(),
             company_unknown: {
                 let mut v: Vec<(String, u32, String)> = self
                     .company_unknown
@@ -852,6 +857,7 @@ impl Session {
         self.access_notes.from_tests = (b.sequences_from_tests.iter())
             .map(|k| crate::storage_checkpoint::loose(&k.0, &k.1))
             .collect();
+        self.login_areas = b.login_areas.clone();
         self.company_unknown = b
             .company_unknown
             .iter()
@@ -942,6 +948,7 @@ mod tests {
             wrong_read: None,
             later_codeunit_sequences: Default::default(),
             sequences_from_tests: Default::default(),
+            login_areas: None,
             company_unknown: vec![("My Company".into(), 311, "why".into())],
             full_copies: vec!["Copy".into()],
             restamped_rows: vec![crate::state::RestampedRows {

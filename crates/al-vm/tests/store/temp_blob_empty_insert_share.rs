@@ -451,7 +451,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured (the cells move the key with := or Validate): RecordRef.SetTable moves it.
+    // RecordRef.SetTable moves the key.
     procedure SetTableKeyMove(): Text
     var R: Record "Tbs Row" temporary; RR: RecordRef;
     begin
@@ -576,8 +576,7 @@ codeunit 50994 C
         exit(Lib.Content(R));
     end;
 
-    // Not measured: a by-value copy that shares its buffer with the caller's row under another key writes (main: the caller's
-    // row 1 read the write).
+    // A by-value copy of a record whose Blob the caller's row under another key holds writes.
     procedure ByValueSharedSourceRowElsewhere(): Text
     var R: Record "Tbs Row" temporary; X: Record "Tbs Row";
     begin
@@ -587,7 +586,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: the same under the caller's own key (main: the caller's row 1 read the write).
+    // The same under the caller's own key.
     procedure ByValueSharedSourceRowSameKey(): Text
     var R: Record "Tbs Row" temporary; X: Record "Tbs Row";
     begin
@@ -596,7 +595,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Main's result kept: a by-value copy that shares its buffer with the caller's variable only, no row (main: Yes).
+    // A by-value copy writes; no row, the caller's variable only.
     procedure ByValueSharedNoRow(): Text
     var R: Record "Tbs Row" temporary; X: Record "Tbs Row";
     begin
@@ -871,11 +870,14 @@ fn a_stream_that_outlives_its_record_refuses_while_a_row_holds_the_buffer() {
     );
 }
 
+/// `blob-compare-record-states`; corpus-pr2574:"LT Y49 Blob Copy Neighbors"/ByValueWriteSourceRowElsewhere,
+/// ByValueWriteSourceRowSameKey and ByValueWriteNoRow.
 #[test]
-fn a_by_value_copy_that_writes_refuses() {
-    // Main read 'hv:X' in the caller's row 1.
-    assert!(refused("ByValueSharedSourceRowElsewhere").starts_with(REFUSED));
-    assert!(refused("ByValueSharedSourceRowSameKey").starts_with(REFUSED));
+fn a_by_value_copy_that_writes_leaves_the_caller_alone() {
+    assert_eq!(run("ByValueSharedSourceRowElsewhere"), "nohv");
+    assert_eq!(run("ByValueSharedSourceRowSameKey"), "nohv");
+    // No row, the caller's variable only.
+    assert_eq!(run("ByValueSharedNoRow"), "No");
 }
 
 #[test]
@@ -883,7 +885,6 @@ fn a_by_value_copy_whose_holders_the_caller_accounts_for_keeps_mains_result() {
     // No row holds the buffer; the caller's variable does, and the copy's source accounts for it.
     assert_eq!(run("ByValueCopyNoRow"), "nohv");
     assert_eq!(run("ByValueCopyWrites"), "nohv");
-    assert_eq!(run("ByValueSharedNoRow"), "Yes");
 }
 
 #[test]
@@ -901,18 +902,20 @@ fn unmeasured_holders_and_places_refuse() {
 }
 
 #[test]
-fn a_key_moved_by_set_table_or_an_unmeasured_write_refuses() {
-    let ran: Vec<String> = [
-        "SetTableKeyMove",
-        "KeyChangeWriteEmptyText",
-        "KeyChangeWriteTextWithLength",
-    ]
-    .iter()
-    .filter_map(|p| match al_testkit::run_in(SRC, "C", p) {
-        Err(al_builtins::native::Signal::Unsupported(why)) if why.starts_with(REFUSED) => None,
-        other => Some(format!("{p}: {other:?}")),
-    })
-    .collect();
+fn a_key_moved_by_set_table_leaves_the_earlier_row_empty() {
+    // `blob-compare-record-states`; corpus-pr2574:"LT Y49 Blob Copy Neighbors"/SetTableMovesKeyThenWrite.
+    assert_eq!(run("SetTableKeyMove"), "nohv");
+}
+
+#[test]
+fn an_unmeasured_write_after_a_key_change_refuses() {
+    let ran: Vec<String> = ["KeyChangeWriteEmptyText", "KeyChangeWriteTextWithLength"]
+        .iter()
+        .filter_map(|p| match al_testkit::run_in(SRC, "C", p) {
+            Err(al_builtins::native::Signal::Unsupported(why)) if why.starts_with(REFUSED) => None,
+            other => Some(format!("{p}: {other:?}")),
+        })
+        .collect();
     assert!(ran.is_empty(), "{}", ran.join("\n"));
 }
 

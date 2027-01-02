@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 /// The first bytes of a file: what it is and which layout it has. Layout 8: a Text or Code with half of a surrogate
 /// pair has a form of its own (al-builtins `value_codec`, issue 9202). Layout 9: a login record's assumption marks
 /// take one word per 64 registry entries (`HitBits`), so a file from a binary with another registry size is not read.
-const MAGIC: &[u8; 8] = b"ALBRUN\0\x0a";
+/// Layout 11: a Blob buffer keeps `BlobBuf::replaced_longer` (al-builtins `blob_form`).
+const MAGIC: &[u8; 8] = b"ALBRUN\0\x0b";
 
 /// The extension of the entry files (the layers have `alcc`, the source index `alci`).
 pub const EXTENSION: &str = "albr";

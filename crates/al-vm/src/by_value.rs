@@ -9,10 +9,25 @@ use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
 impl Session {
+    /// [`RecordState::copy_as_new_variable`] of a record of this session.
+    pub(crate) fn new_variable_copy(&self, rec: &RecordState, transfer: Transfer) -> RecordState {
+        rec.copy_as_new_variable(transfer, self.blob_positions(rec.table as usize))
+    }
+
+    /// [`RecordState::copy_as_unmeasured_variable`] of a record of this session.
+    pub(crate) fn unmeasured_variable_copy(&self, rec: &RecordState, transfer: Transfer) -> RecordState {
+        rec.copy_as_unmeasured_variable(transfer, self.blob_positions(rec.table as usize))
+    }
+
+    /// The positions of the Blob fields of table object `table`.
+    fn blob_positions(&self, table: usize) -> impl Iterator<Item = usize> + '_ {
+        self.engine.table_facts[table].blob_fields.iter().map(|(pos, _)| *pos)
+    }
+
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
     /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable(Transfer::ByValueParam);
+        let mut st = self.new_variable_copy(&rc.borrow(), Transfer::ByValueParam);
         records::primary_view(&mut st);
         records::default_read_isolation(&mut st);
         st.temporary = true;
@@ -25,7 +40,7 @@ impl Session {
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>, transfer: Transfer) -> Value {
         self.pull_xrec_view(rc);
-        let mut st = rc.borrow().copy_as_new_variable(transfer);
+        let mut st = self.new_variable_copy(&rc.borrow(), transfer);
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
         // The callee's getter does not answer UpdLock after the caller's FindSet(true) (`A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`,
@@ -215,9 +230,9 @@ impl Session {
             .fields
             .iter()
             .map(|f| match f {
-                Value::Blob(b) => {
-                    let b = b.borrow();
-                    Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
+                Value::Blob(slot) => {
+                    let b = slot.borrow();
+                    let mut copy = al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(
                         al_builtins::stream::BlobBuf {
                             bytes: b.bytes.clone(),
                             write_pos: 0,
@@ -240,15 +255,19 @@ impl Session {
                             written_base: b.written_base.clone(),
                             replaced: b.replaced.clone(),
                             render_pending: b.render_pending.clone(),
+                            replaced_longer: b.replaced_longer,
                             call_stack_text: b.call_stack_text,
                             inserted: b.inserted,
-                            // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
+                            // The first write into a copy of an unloaded Blob takes its content's place (`UNLOADED_WRITE`).
                             db_row: false,
                             utf16_binary: b.utf16_binary,
                             // Every other field starts as a new buffer's (not persisted, no stream).
                             ..Default::default()
                         },
-                    )))
+                    ));
+                    // corpus-pr2467:"LT Y49 Blob Saves"/Blob_CopiedOrTemporaryAndSaved_EqualsUnreadAndLoadedRow.
+                    copy.set_saved(slot.saved());
+                    Value::Blob(copy)
                 }
                 other => other.clone(),
             })
@@ -280,6 +299,7 @@ impl Session {
         d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
+        Self::carry_past_end(&mut d, src.borrow().buffer_assumption.clone());
         d.innermost_xrec_assumed = false;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.

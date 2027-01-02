@@ -35,7 +35,7 @@ pub struct AlError {
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
     /// and for the last error a used result of false leaves after a pinned filter text into a number
-    /// (`evaluate/filter_text.rs`).
+    /// (`evaluate/filter_text.rs`) or after a short US date (`evaluate/short_us_date.rs` `read`).
     pub read_hits: crate::assumptions::HitBits,
     /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`

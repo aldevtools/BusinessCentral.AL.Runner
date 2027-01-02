@@ -117,6 +117,8 @@ pub struct StartedOpen {
     /// The test session, or a session it started, got a value of which BC is known to answer another one
     /// (`Session::known_wrong_read`). Kept to the end of the test session and handed on by `Baseline::wrong_read`.
     pub(crate) wrong_read: std::cell::Cell<Option<&'static str>>,
+    /// The subscribers of a login event run (OnAfterLogin or OnCompanyOpenCompleted), not those of an event before it.
+    pub(crate) at_login_event: bool,
     /// The last session started did not open its company: an OnAfterInitialization or OnCompanyOpen subscriber raised an error,
     /// or the chain of sessions was too deep for it.
     pub(crate) failed: bool,
@@ -422,6 +424,20 @@ impl Session {
     }
 
     fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
+        let at_login_event = match step {
+            OpenStep::Completed(..) => true,
+            OpenStep::Login { publisher: (o, r), .. } => {
+                (self.engine.program.objects[*o].routines[*r].name).eq_ignore_ascii_case("OnAfterLogin")
+            }
+            _ => false,
+        };
+        let before = std::mem::replace(&mut self.started_open.at_login_event, at_login_event);
+        let ran = self.run_started_open_step(step);
+        self.started_open.at_login_event = before;
+        ran
+    }
+
+    fn run_started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
         match step {
             &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
             &OpenStep::Completed(o, r) => {

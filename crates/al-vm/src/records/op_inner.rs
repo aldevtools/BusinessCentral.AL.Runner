@@ -966,10 +966,11 @@ impl Session {
                         let held = rec.borrow().fields.to_vec();
                         let ident = self.get_not_found_ident(&t, args, &key, held)?;
                         // corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow: the exception of a Get without a row.
-                        self.fail(&t, &ident, false).map_err(|s| match s {
+                        self.fail_in_english(&t, &ident, false).map_err(|s| match s {
                             Signal::Error(mut e) if e.code == "DB:RecordNotFound" => {
                                 e.exception = al_builtins::native::ExceptionKind::RecordNotFound;
-                                Signal::Error(e)
+                                let by_key = from_id.is_none().then_some(args);
+                                self.word_get_miss(e, &t, by_key, &ident, &rec.borrow())
                             }
                             other => other,
                         })
@@ -1301,7 +1302,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
+                self.check_set_filter_text(&t, pos, rec, &text, (from_al, fieldref), args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {
@@ -1327,7 +1328,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
+                        None => self.set_member_or(shape.as_ref(), (from_al, fieldref), args, (&t, pos), &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1752,7 +1753,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    self.write_validated(rec, pos, v);
+                    self.write_validated_moved(rec, pos, v)?;
                 }
                 let (xrec, nest) =
                     self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);

@@ -154,7 +154,8 @@ pub(crate) struct Parked {
     /// ([`Session::started_host_value`]).
     work_date: Option<i32>,
     language: crate::session_language::ParkedLanguage,
-    application_areas: String,
+    /// `Session::application_areas` and `Session::login_areas`.
+    areas: (String, Option<crate::login_areas::LoginAreas>),
 }
 
 /// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
@@ -314,6 +315,7 @@ impl Session {
         };
         let opened = self.run_started_open(form);
         self.open_change_codeunit_begins();
+        self.started_codeunit_language();
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
         let unserved = opened == Opened::NotServed && (starter_in_background || self.works_elsewhere());
@@ -397,7 +399,7 @@ impl Session {
             al_builtins::assumptions::Assumption::StartedSessionHostValues,
         );
         if self.started_with_client() {
-            self.application_areas = parked.application_areas;
+            (self.application_areas, self.login_areas) = parked.areas;
         }
         if unserved {
             return refuse(match self.works_elsewhere() {
@@ -511,9 +513,9 @@ impl Session {
             opening_company: std::mem::replace(&mut self.opening_company, false),
             work_date: self.work_date,
             language: self.language_enter_worker(),
-            application_areas: match self.started_with_client() {
-                true => std::mem::take(&mut self.application_areas),
-                false => self.application_areas.clone(),
+            areas: match self.started_with_client() {
+                true => (std::mem::take(&mut self.application_areas), self.login_areas.take()),
+                false => Default::default(),
             },
         }
     }

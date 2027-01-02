@@ -1866,8 +1866,9 @@ fn run_version_inner(
         test_runner: args.test_runner.unwrap_or_default(),
         // The corpus CI script runs a test codeunit through BC's TestRunnerHub, which takes its isolation from the
         // codeunit's RequiredTestIsolation, on BC 28 and later, and only without handlers and with TestPermissions =
-        // Disabled; every other codeunit, and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation =
-        // Codeunit), where the property has no effect. A difference of the CI's harness, not of the platform (the file
+        // Disabled and no source-text rule of the script against it (al-testrun runtime/hub_leg.rs); every other codeunit,
+        // and on BC 27 every one, runs under Microsoft's runner 130450 (TestIsolation = Codeunit), where the property has
+        // no effect. A difference of the CI's harness, not of the platform (the file
         // headers of corpus:"LT QU Codeunit A" and corpus:"LT RQ Codeunit A").
         required_isolation: chosen
             .target
