@@ -71,6 +71,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `filter_at_sign.rs`: `@` alone and `<>@` alone against read rows. Entry: `AtSignRows`.
 - `filter_date.rs`: Word filters on Date and DateFormula. Entry: `date_filter_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
+- `filter_ranges.rs`: The ranges a list filter (`4|2|3`) is after BC's join. Entries: `join`, `list_text`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/date_names.rs`: Month, weekday names. Entries: `standard_month`, `code_name`.
 - `format/decimal_range.rs`: Localized Decimal range error. Entry: `range_error_message`.
@@ -311,6 +312,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `report_save/`: Save answers; `document_ready.rs` event.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.
 - `raise_to.rs`: `Session::raise_to`, an event raised to some…
+- `range_bounds.rs`: GetRangeMin and GetRangeMax, their errors. Entry: `Session::range_bound`.
 - `storage_checkpoint.rs`: Isolated storage and number sequences at a test…
 - `storage_checkpoint/` (2 files): what Function rollback leaves. `runner_rollback.rs`, `hub_rollback.rs`
 - `sequence_start.rs`: Number sequences as a test codeunit's tests…

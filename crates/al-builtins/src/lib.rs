@@ -88,6 +88,7 @@ mod filter_collation;
 mod filter_date;
 pub mod filter_member_text;
 pub mod filter_option_caption;
+pub mod filter_ranges;
 pub mod filter_set;
 pub mod flow_key_read;
 pub mod format;
