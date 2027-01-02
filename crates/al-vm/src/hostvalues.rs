@@ -76,6 +76,11 @@ impl Session {
         self.now_millis()
     }
 
+    /// The clock goes on at `at` (milliseconds since the Unix epoch), when that is later than now.
+    pub(crate) fn move_clock_to(&mut self, at: i64) {
+        self.waited_ms += (at - self.now_millis()).max(0);
+    }
+
     /// One reading of the clock by AL code (`Today`, `Time`, `CurrentDateTime`, the .NET clock
     /// members): the instant now, after which the clock moves on by the host's step (1 ms, the resolution of `DateTime`
     /// and `Time`; `Host::clock_step_ms`), so the next

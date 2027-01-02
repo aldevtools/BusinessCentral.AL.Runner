@@ -572,3 +572,60 @@ codeunit 60698 "Seq Disabled Refused"
         after
     );
 }
+
+/// A codeunit that holds `held` in a single instance after a Sleep, and one that reads the clock after it: with a use of the
+/// single instance (`HeldIsNotLater`) and without one (`ReadsNoHeldTime`).
+fn held_time(held: &str) -> String {
+    format!(
+        r#"
+codeunit 60710 "Held Time"
+{{
+    SingleInstance = true;
+    var T: DateTime;
+    procedure Hold(V: DateTime) begin T := V; end;
+    procedure Held(): DateTime begin exit(T); end;
+}}
+codeunit 60711 "Held A"
+{{
+    Subtype = Test;
+    [Test] procedure Holds() var H: Codeunit "Held Time"; begin Sleep(5000); H.Hold({held}); end;
+}}
+codeunit 60712 "Held B"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsNoHeldTime() begin if CurrentDateTime() > CreateDateTime(DMY2Date(1, 1, 9000), 0T) then Error('the clock jumped'); end;
+    [Test] procedure HeldIsNotLater()
+    var H: Codeunit "Held Time";
+    begin
+        if H.Held() = 0DT then Error('no time is held');
+        if H.Held() > CurrentDateTime() then Error('the held time is later than the clock');
+    end;
+}}
+"#
+    )
+}
+
+/// The clock of BC's one session does not go back between two test codeunits (al-runner issue 11097).
+#[test]
+fn a_time_held_in_a_single_instance_is_not_later_than_the_next_codeunits_clock() {
+    let rt = run(&held_time("CurrentDateTime()"), &strict());
+    for t in ["Holds", "ReadsNoHeldTime", "HeldIsNotLater"] {
+        assert_eq!(result(&rt, t).outcome, Outcome::Pass, "{t}");
+    }
+    let held = [Assumption::HeldTimeNotAfterNextClock];
+    assert_eq!(result(&rt, "HeldIsNotLater").assumptions, held);
+    assert!(result(&rt, "ReadsNoHeldTime").assumptions.is_empty());
+}
+
+/// A held time the earlier clock never reached does not move the clock.
+#[test]
+fn a_held_time_later_than_the_earlier_clock_leaves_the_next_clock() {
+    let rt = run(&held_time("CreateDateTime(DMY2Date(1, 1, 9500), 0T)"), &strict());
+    assert_eq!(result(&rt, "ReadsNoHeldTime").outcome, Outcome::Pass);
+    let read = result(&rt, "HeldIsNotLater");
+    assert!(
+        matches!(&read.outcome, Outcome::Fail(m) if m.contains("the held time is later")),
+        "{read:?}"
+    );
+    assert!(read.assumptions.is_empty(), "{read:?}");
+}

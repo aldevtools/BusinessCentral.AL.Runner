@@ -28,6 +28,7 @@
 //! next in the serial lane.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, HitBits};
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -577,6 +578,8 @@ pub struct MovedSingles {
     group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
+    /// The clock of the finished session at its end, in milliseconds since the Unix epoch ([`Session::start_after_held_times`]).
+    clock: i64,
 }
 
 impl MovedSingles {
@@ -626,6 +629,24 @@ impl Session {
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
             group1: self.global_group1.move_on(),
+            clock: self.clock_now_millis(),
+        }
+    }
+
+    /// The single instances of `moved` with a DateTime global that holds a time after this session's clock and not after
+    /// the clock they come from: this session goes on at that clock, as BC's one session does
+    /// (corpus-pr2655:"CCK Hub Cu B"/B1_Read: the held time is not after CurrentDateTime), and the first use of such a
+    /// single instance carries the mark. Any other held value leaves the clock.
+    fn start_after_held_times(&mut self, moved: &mut MovedSingles) {
+        let (now, end) = (self.clock_now_millis(), moved.clock);
+        let between = |t: i64| t > now && t <= end;
+        let ahead = |v: &Value| matches!(v, Value::DateTime(t) if *t != 0 && between(crate::hostvalues::unix_millis_of_datetime(*t)));
+        for (&object, inst) in &moved.singletons {
+            if inst.borrow().globals.iter().any(ahead) {
+                let marks = moved.marks.entry(object).or_insert(HitBits::EMPTY);
+                *marks = marks.with(Assumption::HeldTimeNotAfterNextClock);
+                self.move_clock_to(moved.clock);
+            }
         }
     }
 
@@ -641,7 +662,8 @@ impl Session {
     /// that starts without it: BC checks Execute on Format Address (SingleInstance) called through a local variable
     /// under a narrow set (corpus:"LT Y93 Wild Scope"/Y93_Cross_SetInXapp_C_1) although an earlier test codeunit
     /// of the same session made it. Assumed for the other shapes (docs/probes-needed.md).
-    pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
+    pub fn adopt_single_instances(&mut self, mut moved: MovedSingles) {
+        self.start_after_held_times(&mut moved);
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
         self.assumed_values_stored.adopt(moved.assumed_values_stored);
