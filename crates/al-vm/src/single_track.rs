@@ -633,16 +633,25 @@ impl Session {
         }
     }
 
-    /// The single instances of `moved` with a DateTime global that holds a time after this session's clock and not after
-    /// the clock they come from: this session goes on at that clock, as BC's one session does
+    /// The single instances of `moved` with a global declared DateTime that holds a time after this session's clock and not
+    /// after the clock they come from, on the same day: this session goes on at that clock, as BC's one session does
     /// (corpus-pr2655:"CCK Hub Cu B"/B1_Read: the held time is not after CurrentDateTime), and the first use of such a
     /// single instance carries the mark. Any other held value leaves the clock.
     fn start_after_held_times(&mut self, moved: &mut MovedSingles) {
+        use crate::hostvalues::{day_number_of_unix_millis as day, unix_millis_of_datetime};
         let (now, end) = (self.clock_now_millis(), moved.clock);
+        if day(now) != day(end) {
+            return;
+        }
         let between = |t: i64| t > now && t <= end;
-        let ahead = |v: &Value| matches!(v, Value::DateTime(t) if *t != 0 && between(crate::hostvalues::unix_millis_of_datetime(*t)));
+        let ahead = |(slot, v): (&al_ir::Slot, &Value)| {
+            slot.ty == al_builtins::value::RtType::DateTime
+                && matches!(v, Value::DateTime(t) if *t != 0 && between(unix_millis_of_datetime(*t)))
+        };
         for (&object, inst) in &moved.singletons {
-            if inst.borrow().globals.iter().any(ahead) {
+            let slots = &self.engine.program.objects[object].globals;
+            let holds = slots.iter().zip(&inst.borrow().globals).any(ahead);
+            if holds {
                 let marks = moved.marks.entry(object).or_insert(HitBits::EMPTY);
                 *marks = marks.with(Assumption::HeldTimeNotAfterNextClock);
                 self.move_clock_to(moved.clock);
