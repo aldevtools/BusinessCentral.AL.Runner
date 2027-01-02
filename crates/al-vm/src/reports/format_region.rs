@@ -112,7 +112,7 @@ impl Session {
     }
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
-    pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
+    pub(super) fn report_format_region(&mut self, args: &[Value], running: &Inst) -> Result<Value, Signal> {
         // `en-US` changes nothing in a SaveAs served over a refusal; another region keeps that refusal.
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && t.as_str() != "en-US"
@@ -135,6 +135,9 @@ impl Session {
             && self.report.curr_report_language.is_none()
         {
             return Err(error);
+        }
+        if let Some(region) = args.first() {
+            self.report_culture_set(running, region);
         }
         match args.first() {
             Some(Value::Text(t) | Value::Code(t))

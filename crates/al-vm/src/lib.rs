@@ -2480,6 +2480,9 @@ impl Session {
         };
         self.ret_used = ret_used;
         self.depth -= 1;
+        if let Some(run) = &mut self.report.dotnet_region_run {
+            run.left(self.depth);
+        }
         // ADR-040: a look at the output of a report that was never produced, made where the builtin could not refuse it
         // (a parser or a hash reading a stream, `Format` of a Blob), ends the run when the outermost call returns:
         // the result, or the error the empty bytes caused, is replaced by the refusal. One branch per outermost call.

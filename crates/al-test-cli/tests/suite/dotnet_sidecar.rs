@@ -769,9 +769,13 @@ fn no_process_starts_until_the_first_call() {
         ..Default::default()
     });
     h.availability().unwrap();
-    let sess = h.open_session(&DotNetSessionConfig::default());
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    sess.set_region_culture(Some("en-US")).unwrap();
     sess.close();
-    assert!(!marker.exists(), "an unused session starts nothing");
+    assert!(
+        !marker.exists(),
+        "an unused session starts nothing, a culture alone neither"
+    );
     let mut sess = h.open_session(&DotNetSessionConfig::default());
     let _ = sess.invoke(st("System.Convert"), "ToInt32", vec![s("1")]);
     assert!(marker.exists(), "the first call starts the process");
@@ -2283,7 +2287,8 @@ fn the_rgba_replace_keeps_every_mark_of_rendered_content() {
 
 // ---- The formatting state the sidecar started with (al-runner pull request 9427, review round 1) ----------------------
 
-const LONG_TIME: &str = "h:mm:ss\u{202F}tt";
+/// The start culture's pattern: BC's plain space (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture).
+const LONG_TIME: &str = "h:mm:ss tt";
 
 fn current_format(sess: &mut dyn DotNetSession) -> DotNetTarget {
     let culture = sess
@@ -2305,7 +2310,7 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     assert!(sess.formatting_at_start(), "a fresh process");
     let format = current_format(&mut *sess);
     let pattern = sess.get_property(format.clone(), "LongTimePattern").unwrap().value;
-    assert_eq!(pattern, DotNetValue::Str(LONG_TIME.into()), "ICU's en-US");
+    assert_eq!(pattern, DotNetValue::Str(LONG_TIME.into()), "BC's en-US");
     sess.set_property(format.clone(), "LongTimePattern", DotNetValue::Str("HH:mm:ss".into()))
         .unwrap();
     assert!(!sess.formatting_at_start(), "a format set in place");
@@ -2331,6 +2336,25 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     sess.close();
 }
 
+/// Only the current culture has BC's plain space: the UI culture is an object of its own and keeps ICU's U+202F, main's text. No
+/// corpus test measures it yet; a local BC 29.0 gave a plain space there too, so this expectation changes with that test.
+#[test]
+fn the_ui_culture_keeps_the_space_of_icu() {
+    let Some(h) = host() else { return };
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    let ui = sess
+        .get_property(st("System.Globalization.CultureInfo"), "CurrentUICulture")
+        .unwrap();
+    let format = sess
+        .get_property(DotNetTarget::Instance(handle_of(&ui)), "DateTimeFormat")
+        .unwrap();
+    let pattern = sess
+        .get_property(DotNetTarget::Instance(handle_of(&format)), "LongTimePattern")
+        .unwrap();
+    assert_eq!(pattern.value, DotNetValue::Str("h:mm:ss\u{202F}tt".into()));
+    sess.close();
+}
+
 #[test]
 fn a_process_whose_session_changed_a_date_format_in_place_is_recycled() {
     let Some(h) = reuse_host() else { return };
@@ -2350,4 +2374,213 @@ fn a_process_whose_session_changed_a_date_format_in_place_is_recycled() {
     b.close();
     let st = h.stats();
     assert_eq!((st.started, st.reused, st.reset_dirty), (2, 0, 1), "{st:?}");
+}
+
+/// The UI culture is an object of its own, and the guard compares its formats too.
+#[test]
+fn a_process_whose_session_changed_a_date_format_of_the_ui_culture_is_recycled() {
+    let Some(h) = reuse_host() else { return };
+    let ui_format = |sess: &mut dyn DotNetSession| {
+        let ui = sess
+            .get_property(st("System.Globalization.CultureInfo"), "CurrentUICulture")
+            .unwrap();
+        let format = sess
+            .get_property(DotNetTarget::Instance(handle_of(&ui)), "DateTimeFormat")
+            .unwrap();
+        DotNetTarget::Instance(handle_of(&format))
+    };
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let format = ui_format(&mut *a);
+    let start = a.get_property(format.clone(), "LongTimePattern").unwrap().value;
+    a.set_property(format, "LongTimePattern", DotNetValue::Str("HH:mm:ss".into()))
+        .unwrap();
+    a.close();
+    let mut b = h.open_session(&DotNetSessionConfig::default());
+    let format = ui_format(&mut *b);
+    let next = b.get_property(format, "LongTimePattern").unwrap().value;
+    assert_eq!(next, start, "the next session does not see the pattern");
+    b.close();
+    let st = h.stats();
+    assert_eq!((st.started, st.reused, st.reset_dirty), (2, 0, 1), "{st:?}");
+}
+
+/// The places of a report that no corpus test measures keep .NET's U+202F, and the session's culture comes back after them. A
+/// session that ends there leaves a clean process.
+#[test]
+fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
+    let Some(h) = reuse_host() else { return };
+    let pattern = |sess: &mut dyn DotNetSession| {
+        let format = current_format(sess);
+        sess.get_property(format, "LongTimePattern").unwrap().value
+    };
+    let narrow = DotNetValue::Str("h:mm:ss\u{202F}tt".into());
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    a.set_region_culture(Some("en-US")).unwrap();
+    assert_eq!(pattern(&mut *a), narrow);
+    a.set_region_culture(None).unwrap();
+    assert!(a.formatting_at_start(), "the start culture is back");
+    a.close();
+    let mut b = h.open_session(&DotNetSessionConfig::default());
+    assert!(b.formatting_at_start());
+    b.set_region_culture(Some("en-US")).unwrap();
+    assert_eq!(pattern(&mut *b), narrow);
+    b.close();
+    let mut c = h.open_session(&DotNetSessionConfig::default());
+    assert!(c.formatting_at_start());
+    c.close();
+    let st = h.stats();
+    assert_eq!((st.started, st.reused, st.reset_dirty), (1, 2, 0), "{st:?}");
+}
+
+/// A time pattern that AL code wrote stays in every place, also one equal to a pattern the switch would take for its own, and so does
+/// a written FullDateTimePattern, which .NET drops when the LongTimePattern is set (review of pull request 12027, round 3).
+#[test]
+fn a_time_pattern_written_by_al_stays_in_every_place() {
+    let Some(h) = reuse_host() else { return };
+    let text = |s: &str| DotNetValue::Str(s.into());
+    for (written_in, pattern, value) in [
+        (None, "ShortTimePattern", "h:mm\u{202F}tt"),
+        (None, "LongTimePattern", "h:mm:ss\u{202F}tt"),
+        (Some("en-US"), "ShortTimePattern", "h:mm tt"),
+        (Some("en-US"), "LongTimePattern", LONG_TIME),
+        (None, "FullDateTimePattern", "yyyy HH"),
+        (Some("en-US"), "FullDateTimePattern", "yyyy HH"),
+    ] {
+        let mut a = h.open_session(&DotNetSessionConfig::default());
+        a.set_region_culture(written_in).unwrap();
+        let format = current_format(&mut *a);
+        a.set_property(format.clone(), pattern, text(value)).unwrap();
+        for place in [Some("en-US"), None, Some("en-US"), None] {
+            a.set_region_culture(place).unwrap();
+            let read = a.get_property(format.clone(), pattern).unwrap().value;
+            assert_eq!(
+                read,
+                text(value),
+                "{pattern} written in {written_in:?}, read in {place:?}"
+            );
+        }
+        a.close();
+    }
+    // A later LongTimePattern of AL code ends the written FullDateTimePattern, as in .NET.
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let format = current_format(&mut *a);
+    for (pattern, value) in [("FullDateTimePattern", "yyyy HH"), ("LongTimePattern", "HH")] {
+        a.set_property(format.clone(), pattern, text(value)).unwrap();
+    }
+    a.set_region_culture(Some("en-US")).unwrap();
+    let full = a.get_property(format, "FullDateTimePattern").unwrap().value;
+    assert_eq!(full, text("dddd, MMMM d, yyyy HH"));
+    a.close();
+    // So does SetAllDateTimePatterns for the long date.
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let format = current_format(&mut *a);
+    a.set_property(format.clone(), "FullDateTimePattern", text("yyyy HH"))
+        .unwrap();
+    let char = |c: char| arg(DotNetValue::Char(c as u16));
+    let month = a
+        .invoke(format.clone(), "GetAllDateTimePatterns", vec![char('Y')])
+        .unwrap();
+    a.invoke(
+        format.clone(),
+        "SetAllDateTimePatterns",
+        vec![arg(month.value), char('D')],
+    )
+    .unwrap();
+    a.set_region_culture(Some("en-US")).unwrap();
+    let full = a.get_property(format, "FullDateTimePattern").unwrap().value;
+    assert_eq!(full, text("MMMM yyyy h:mm:ss\u{202F}tt"));
+    a.close();
+}
+
+/// A report without a region has the session's culture object in every place, so what AL code writes to its formats there stays
+/// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnOpenPage, _Number_OnOpenPage). The process is not used again.
+#[test]
+fn a_format_written_in_an_unmeasured_place_stays_after_it() {
+    let Some(h) = reuse_host() else { return };
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let numbers = |sess: &mut dyn DotNetSession| {
+        let culture = sess
+            .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+            .unwrap();
+        let format = sess
+            .get_property(DotNetTarget::Instance(handle_of(&culture)), "NumberFormat")
+            .unwrap();
+        DotNetTarget::Instance(handle_of(&format))
+    };
+    a.set_region_culture(Some("en-US")).unwrap();
+    let format = numbers(&mut *a);
+    a.set_property(format, "NumberDecimalSeparator", DotNetValue::Str("#".into()))
+        .unwrap();
+    a.set_region_culture(None).unwrap();
+    let format = numbers(&mut *a);
+    let point = a.get_property(format, "NumberDecimalSeparator").unwrap();
+    assert_eq!(text_of(&point), "#");
+    let format = current_format(&mut *a);
+    let time = a.get_property(format, "LongTimePattern").unwrap();
+    assert_eq!(text_of(&time), LONG_TIME, "only the time patterns go back");
+    a.close();
+    h.open_session(&DotNetSessionConfig::default()).close();
+    let st = h.stats();
+    assert_eq!((st.reused, st.reset_dirty), (0, 1), "{st:?}");
+}
+
+/// The culture of a region has read-only formats (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport), and the host says
+/// when an answer is the region's and not one the session's culture gives too.
+#[test]
+fn a_region_gives_its_own_answers_and_says_which_they_are() {
+    let Some(h) = host() else { return };
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    sess.set_region_culture(Some("de-DE")).unwrap();
+    let format = current_format(&mut *sess);
+    let name = sess.get_property(format.clone(), "ShortDatePattern").unwrap();
+    assert_eq!(text_of(&name), "dd.MM.yyyy");
+    let e = exception(sess.set_property(format, "ShortDatePattern", DotNetValue::Str("yyyy".into())));
+    assert_eq!(e.message, "Instance is read-only.");
+    sess.take_region_use();
+    let mut read = |region: Option<&str>, text: &str| {
+        sess.set_region_culture(region).unwrap();
+        let _ = sess.invoke(st("System.DateTime"), "Parse", vec![s(text)]);
+        sess.take_region_use().dates
+    };
+    assert!(read(Some("de-DE"), "03/04/2023"), "April 3, March 4 in the session");
+    assert!(!read(Some("de-DE"), "2023-04-03"), "the same day in every culture");
+    assert!(!read(Some("de-DE"), ""), "the same exception in every culture");
+    assert!(!read(None, "03/04/2023"), "the session's own culture");
+    sess.set_region_culture(Some("de-DE")).unwrap();
+    let out = DotNetArg {
+        by_ref: true,
+        ..arg(DotNetValue::DateTime(0))
+    };
+    let r = sess
+        .invoke(st("System.DateTime"), "TryParse", vec![s("03/04/2023"), out])
+        .unwrap();
+    let april_3 = DotNetValue::DateTime(638_160_768_000_000_000);
+    assert_eq!(r.by_ref, [(1, april_3)], "what the region's own call wrote");
+    assert!(sess.take_region_use().dates);
+    let culture = sess
+        .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+        .unwrap();
+    let region = DotNetTarget::Instance(handle_of(&culture));
+    let copy = handle_of(&sess.invoke(region.clone(), "Clone", vec![]).unwrap());
+    assert!(sess.take_region_use().dates, "a copy takes the region's formats");
+    let format = sess
+        .get_property(DotNetTarget::Instance(copy), "DateTimeFormat")
+        .unwrap();
+    let format = DotNetTarget::Instance(handle_of(&format));
+    sess.set_property(format.clone(), "ShortDatePattern", DotNetValue::Str("yyyy".into()))
+        .unwrap();
+    let pattern = sess.get_property(format, "ShortDatePattern").unwrap();
+    assert_eq!(text_of(&pattern), "yyyy", "a copy can be changed");
+    sess.set_region_culture(None).unwrap();
+    sess.get_property(region, "DateTimeFormat").unwrap();
+    assert!(
+        sess.take_region_use().dates,
+        "a region's culture that AL code kept, where no region counts"
+    );
+    let why = refused(
+        sess.set_region_culture(Some("fr-FR"))
+            .and_then(|()| sess.get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")),
+    );
+    assert!(why.contains("'fr-FR' is not measured"), "{why}");
+    sess.close();
 }

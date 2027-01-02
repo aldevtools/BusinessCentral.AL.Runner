@@ -187,6 +187,14 @@ impl DotNetReply {
     }
 }
 
+/// Which formats of a region's culture .NET code read (`DotNetSession::set_region_culture`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RegionUse {
+    pub dates: bool,
+    /// The number formats, or anything else of the culture but its name.
+    pub numbers: bool,
+}
+
 /// A .NET exception, with its inner exceptions (outermost first).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DotNetException {
@@ -333,6 +341,17 @@ pub trait DotNetSession {
     fn formatting_at_start(&mut self) -> bool {
         false
     }
+    /// Makes .NET's own culture of `region` the host's current culture, or with `None` puts the session's culture back
+    /// (al-vm `reports/dotnet_culture.rs`). The default refuses: a host that cannot do it would answer in another culture.
+    fn set_region_culture(&mut self, _region: Option<&str>) -> Result<(), DotNetFailure> {
+        Err(DotNetFailure::Refused(
+            "this host cannot switch the culture of a report".into(),
+        ))
+    }
+    /// The formats of a region's culture that code read since the last call of this. The default: a host without regions.
+    fn take_region_use(&mut self) -> RegionUse {
+        RegionUse::default()
+    }
     /// Drops host objects. Called before the next call and when the session closes.
     fn release(&mut self, handles: &[DotNetHandle]);
     /// Ends the host side for this session (the sidecar process).
@@ -386,6 +405,10 @@ impl DotNetSession for NoDotNetSession {
     fn set_property(&mut self, _: DotNetTarget, _: &str, _: DotNetValue) -> Result<DotNetReply, DotNetFailure> {
         Self::refuse()
     }
+    /// Every call is refused, so none can answer in the wrong culture; the in-process stand-ins above this host depend on none.
+    fn set_region_culture(&mut self, _: Option<&str>) -> Result<(), DotNetFailure> {
+        Ok(())
+    }
     fn release(&mut self, _: &[DotNetHandle]) {}
     fn close(self: Box<Self>) {}
 }
@@ -414,6 +437,7 @@ mod tests {
         );
         assert_eq!(s.construct(&ty, vec![]), want);
         assert_eq!(s.get_property(DotNetTarget::Instance(1), "Length"), want);
+        assert_eq!(s.set_region_culture(Some("en-US")), Ok(()));
         s.release(&[1, 2]);
         s.close();
     }

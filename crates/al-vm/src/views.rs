@@ -389,7 +389,7 @@ impl Session {
 
     /// A call of a report builtin runs (with all it raises: events, handlers, the request page), a report was started another
     /// way, or a procedure of a report is on the call stack.
-    fn report_code_runs(&self) -> bool {
+    pub(crate) fn report_code_runs(&self) -> bool {
         use al_ir::ObjKind::{Report, ReportExtension};
         let of_report = |&f: &usize| {
             let o = &self.engine.program.objects[f];

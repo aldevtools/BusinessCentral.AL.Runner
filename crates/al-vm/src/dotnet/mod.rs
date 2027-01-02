@@ -9,7 +9,6 @@
 mod blob_stream;
 mod blob_stream_position;
 pub mod compression;
-mod datetime_text;
 mod drawing;
 mod exception_frames;
 mod generic_dictionary;
@@ -29,6 +28,8 @@ mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
+mod region_text;
+mod time_text;
 use al_builtins::stream_borrowed::{Route, to_mains_place, write_routed};
 use pure::CONSTRUCT;
 mod business_chart_data;
@@ -239,6 +240,8 @@ pub struct DotNetState {
     /// value, such as `NavTenantSettingsHelper.GetPlatformVersion`), and `DateTimeOffset.Now|UtcNow` (a constructor
     /// from the host clock). A new host path is decided here.
     host_calls: u64,
+    /// The region whose culture the host was last told to use (`Session::dotnet_ready`).
+    host_region: Option<&'static str>,
 }
 
 impl DotNetState {
@@ -271,6 +274,7 @@ impl DotNetState {
             checked_store: _,
             password_rng,
             host_calls,
+            host_region,
         } = self;
         session.is_none()
             && release.borrow().is_empty()
@@ -292,6 +296,7 @@ impl DotNetState {
             && !null_string
             && password_rng.is_none()
             && *host_calls == 0
+            && host_region.is_none()
     }
 
     /// Its form for the stop of install code (`stop_left.rs`): what a later call can still reach. A call that reached
@@ -325,6 +330,8 @@ impl DotNetState {
             checked_store: _,
             password_rng,
             host_calls,
+            // Told again before the next call that needs another one.
+            host_region: _,
         } = self;
         let released = release.borrow();
         let kept = |handles: &mut dyn Iterator<Item = (DotNetHandle, Option<DotNetHandle>)>| {
@@ -792,14 +799,7 @@ impl Session {
         {
             return unsupported(format!("DotNet {shown}: {why}"));
         }
-        self.dotnet_ready(
-            &clr_type,
-            if kind == MemberKind::Construct {
-                CONSTRUCT
-            } else {
-                &member
-            },
-        )?;
+        self.dotnet_ready(&clr_type, stop_member.unwrap_or(CONSTRUCT))?;
         if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
@@ -836,7 +836,7 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
-                let v = self.datetime_reply_text(&target, kind, &member, &values, v);
+                self.assume_culture_text(&clr_type, &member, &values, &v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }
@@ -848,6 +848,7 @@ impl Session {
             }
             Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
             Err(DotNetFailure::Exception(e)) => {
+                self.region_exception(kind, &clr_type, &member, &values, &e)?;
                 one_accessor::gate(e.walked, walk, &shown)?;
                 pinned_exceptions::signal(
                     kind,
@@ -1507,7 +1508,10 @@ impl Session {
                     Ok(DotNetReply {
                         value: DotNetValue::Str(s),
                         ..
-                    }) => Ok(s),
+                    }) => {
+                        self.assume_culture_text(clr_type, "ToString", &[], &Value::Text(s.as_str().into()));
+                        Ok(s)
+                    }
                     Ok(_) => unsupported(format!("DotNet {shown} did not return a string")),
                     Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
                     Err(DotNetFailure::Exception(e)) => unsupported(format!(
@@ -1629,6 +1633,14 @@ impl Session {
             self.dotnet.session = Some(engine.dotnet.host.open_session(&DotNetSessionConfig::default()));
         }
         self.dotnet.flush();
+        let region = self.dotnet_region();
+        if region != self.dotnet.host_region {
+            let session = self.dotnet.session.as_mut().expect("opened above");
+            session
+                .set_region_culture(region)
+                .or_else(|why| unsupported(format!("DotNet {clr_type}: {why}")))?;
+            self.dotnet.host_region = region;
+        }
         Ok(())
     }
 

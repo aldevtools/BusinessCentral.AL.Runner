@@ -694,6 +694,7 @@ impl Session {
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
         self.note_builtin_call(Some(site.id));
+        self.culture_after_builtin(site.id, &[]);
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -1317,6 +1318,7 @@ impl Session {
             hook.note_call(site.id, base_caller);
         }
         self.note_builtin_call(Some(site.id));
+        self.culture_after_builtin(site.id, values);
         self.note_stream_write(recv, values);
         // The steps below look for a record, a reference to one or a TextConstant.
         if values.iter().all(is_scalar) && recv.is_none_or(|r| is_scalar(r) || holds_in_place_kind(r)) {

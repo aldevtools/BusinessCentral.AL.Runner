@@ -66,6 +66,9 @@ impl FakeSession {
 }
 
 impl DotNetSession for FakeSession {
+    fn set_region_culture(&mut self, _: Option<&str>) -> Result<(), DotNetFailure> {
+        Ok(())
+    }
     fn construct(&mut self, ty: &DotNetType, args: Vec<DotNetArg>) -> Result<DotNetReply, DotNetFailure> {
         self.go(Req::Construct(ty.name.clone(), args))
     }

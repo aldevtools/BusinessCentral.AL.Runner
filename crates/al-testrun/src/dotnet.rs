@@ -13,7 +13,7 @@
 
 use al_host::dotnet::{
     Accessor, DotNetArg, DotNetFailure, DotNetHandle, DotNetHost, DotNetReply, DotNetSession, DotNetSessionConfig,
-    DotNetTarget, DotNetType, DotNetUnavailable, DotNetValue, StreamEffects,
+    DotNetTarget, DotNetType, DotNetUnavailable, DotNetValue, RegionUse, StreamEffects,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -775,6 +775,10 @@ const EMBEDDED: &[(&str, &str)] = &[
     ("Dispatch.cs", include_str!("../../../tools/dotnet-sidecar/Dispatch.cs")),
     ("Marshal.cs", include_str!("../../../tools/dotnet-sidecar/Marshal.cs")),
     ("Program.cs", include_str!("../../../tools/dotnet-sidecar/Program.cs")),
+    (
+        "RegionCulture.cs",
+        include_str!("../../../tools/dotnet-sidecar/RegionCulture.cs"),
+    ),
     ("Render.cs", include_str!("../../../tools/dotnet-sidecar/Render.cs")),
     ("Resolver.cs", include_str!("../../../tools/dotnet-sidecar/Resolver.cs")),
     ("Reuse.cs", include_str!("../../../tools/dotnet-sidecar/Reuse.cs")),
@@ -1109,6 +1113,12 @@ struct SidecarSession {
     unacked: std::collections::VecDeque<u64>,
     /// The accessor the next request may walk (`DotNetSession::permit_walk`), sent as "walk" and cleared by that request.
     walk: Option<Accessor>,
+    /// The region of `DotNetSession::set_region_culture`, and the one the process was told. The next request sends a new one
+    /// first, so that no process starts for the culture alone.
+    region: Option<String>,
+    region_sent: Option<String>,
+    /// What the replies said .NET read of a region's formats (`regionUse`), until `take_region_use`.
+    region_use: RegionUse,
 }
 
 impl Proc {
@@ -1180,6 +1190,9 @@ impl SidecarSession {
             next_id: 1,
             unacked: std::collections::VecDeque::new(),
             walk: None,
+            region: None,
+            region_sent: None,
+            region_use: RegionUse::default(),
         }
     }
 
@@ -1300,6 +1313,10 @@ impl SidecarSession {
                         v["id"]
                     )));
                 }
+                if let Some(read) = v["regionUse"].as_str() {
+                    self.region_use.dates |= read.contains('d');
+                    self.region_use.numbers |= read.contains('n');
+                }
                 if v["ok"] == json!(true) {
                     return Ok(v);
                 }
@@ -1407,6 +1424,10 @@ impl SidecarSession {
         }
         if let Ok(r) = &self.resolved {
             r.need.mark();
+        }
+        if self.region != self.region_sent {
+            self.raw_request(json!({"op":"culture","name":self.region}))?;
+            self.region_sent = self.region.clone();
         }
         let began = std::time::Instant::now();
         let reply = self.raw_request(req);
@@ -1559,6 +1580,13 @@ impl DotNetSession for SidecarSession {
     fn formatting_at_start(&mut self) -> bool {
         self.request(json!({"op":"formatting"}))
             .is_ok_and(|v| v["value"] == json!(true))
+    }
+    fn set_region_culture(&mut self, region: Option<&str>) -> Result<(), DotNetFailure> {
+        self.region = region.map(str::to_string);
+        Ok(())
+    }
+    fn take_region_use(&mut self) -> RegionUse {
+        std::mem::take(&mut self.region_use)
     }
     fn release(&mut self, handles: &[DotNetHandle]) {
         if self.dead.is_some() {

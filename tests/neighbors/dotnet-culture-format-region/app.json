@@ -1,0 +1,15 @@
+{
+  "id": "5b8d2c74-1f0a-4c36-9e57-99043a10613f",
+  "name": "Neighbors dotnet culture region",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 77320,
+      "to": 77349
+    }
+  ]
+}

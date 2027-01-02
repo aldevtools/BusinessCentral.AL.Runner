@@ -949,6 +949,15 @@ impl DotNetSession for InprocSession {
         self.inner.formatting_at_start()
     }
 
+    /// The texts of the stand-ins depend on no culture: only the sidecar's has to change.
+    fn set_region_culture(&mut self, region: Option<&str>) -> Result<(), DotNetFailure> {
+        self.inner.set_region_culture(region)
+    }
+
+    fn take_region_use(&mut self) -> RegionUse {
+        self.inner.take_region_use()
+    }
+
     fn release(&mut self, handles: &[DotNetHandle]) {
         let mut remote = Vec::new();
         for &h in handles {
