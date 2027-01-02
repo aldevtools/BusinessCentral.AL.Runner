@@ -291,8 +291,8 @@ impl Session {
         }
         let (_, layout) = self.measured_kinds(t)?;
         if k.trim().is_empty() {
-            // Blanks alone read as an empty key text (RecordId_Blanks_Integer_More and the test of each other kind, corpus PR
-            // NEWPR, one-field keys).
+            // Blanks alone read as an empty key text (a Code key: corpus:"LT N582 RecordId Text"/N582_Evaluate_RecordId_BlanksAroundCodeKey;
+            // each other kind: RecordId_Blanks_Integer_More and its neighbors, corpus PR NEWPR, one-field keys).
             let spaces = k.chars().all(|c| c == ' ');
             return match (self.blank_first_option_key(t), spaces) {
                 (true, true) => Some(Evidence::Pinned),
