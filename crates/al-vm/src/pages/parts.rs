@@ -528,7 +528,10 @@ impl Session {
     fn read_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
-        if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
+        // A move that stays on the started row, as First() on it does, keeps the note (neighbor cell
+        // `BlankHost_SameValueAfterPartRead`).
+        let moved = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows);
+        if moved && !self.on_started_row(st, &st.borrow()) {
             st.borrow_mut().created_row_key = None;
         }
         Self::clear_write_marks(st);
