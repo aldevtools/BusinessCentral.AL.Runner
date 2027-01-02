@@ -237,6 +237,7 @@ codeunit 50100 "NTC Tests"
         RecRef: RecordRef;
     begin
         Initialize();
+        A.Id := 1;
         A.ChangeCompany(OtherTok);
         RecRef.GetTable(A);
         Expect('S 102000', StRef(RecRef));
