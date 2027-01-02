@@ -1,10 +1,40 @@
 # key	entry
+Nb AmPm Kept::RegionDe_OnInitReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Kept::ReportHandler_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::RequestPage_ReportRun_ToString	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::RequestPage_RunRequestPage_ToString	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::Unshown_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::Unshown_ExecuteParameters	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::Unshown_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::Unshown_SaveAsXml	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::Unshown_SaveAsXmlParameters	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Places Outside::PostReport_FormatOfOffset	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Places Outside::RegionDe_ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::RegionDe_ReportVariable_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::RegionDe_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Places Outside::ReportVariable_FormatOfOffset	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Places Outside::ReportVariable_Procedure_ToString	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::Unshown_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Starts::NoRegion_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_Extension	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_RunModal	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_Run_Language1031	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_SaveAsXml	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_Subscriber	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_VariableRun	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::NoRegion_VariableSaveAsXml	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_Procedure_Language1031	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_ReportVariable_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_Subscriber_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_Subscriber_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionGb_Subscriber_SaveAs	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionUs_ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionUs_ReportVariable_Procedure	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
+Nb AmPm Starts::RegionUs_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Tests Refused::ParseExact_CurrentCulture_Plain	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_shorttimepattern' .NET parses with the pinned pattern
 Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
 Nb AmPm Tests::CodeunitRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the same code in Codeunit.Run
@@ -15,7 +45,7 @@ Nb AmPm Tests::DefaultThreadCurrentCulture_ToString	PINNED corpus:"LT DotNet DtA
 Nb AmPm Tests::Language1031_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'globallanguage_1031'
 Nb AmPm Tests::Offset_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_OneDigitAmHour_EveryForm#'datetimeoffset-tostring'
 Nb AmPm Tests::Page_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the culture of the session, read in a page trigger
-Nb AmPm Tests::Report_NoRegion_OtherTriggers	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' the other triggers of the same run
+Nb AmPm Tests::Report_NoRegion_OtherTriggers	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Tests::Report_NoRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion'
 Nb AmPm Tests::Session_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default'
 Nb AmPm Tests::SetCulture_AndBack	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the start object set back

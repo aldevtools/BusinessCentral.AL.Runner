@@ -698,8 +698,9 @@ codeunit 77311 "Nb AmPm Tests Refused"
     end;
 }
 
-// No corpus test measures these places (al-runner pull request 12027), so main's text with U+202F stays. The tests expect what a
-// local BC 29.0 gave and fail on main and here alike.
+// The tests expect what a local BC 29.0 gave. With a region or a language no merged corpus test measures these places, so main's
+// text with U+202F stays and they fail on main and here alike. Those without one (RequestPage_, Unshown_, ReportHandler_) and an
+// OnInitReport (RegionDe_OnInitReport) pass on the assumption `dotnet-time-text-in-report-run`.
 codeunit 77312 "Nb AmPm Kept"
 {
     Subtype = Test;
@@ -955,6 +956,30 @@ codeunit 77319 "Nb AmPm Places Outside"
         Log.Take();
         R.Show();
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;show 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure ReportVariable_FormatOfOffset()
+    var
+        R: Report "Nb AmPm Own Format";
+    begin
+        F.Want(R.Show(), '1/15/2023 3:04:05 PM +00:00');
+    end;
+
+    [Test]
+    procedure PostReport_FormatOfOffset()
+    begin
+        Log.Start('');
+        Report.Run(Report::"Nb AmPm Own Format", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM +00:00;');
+    end;
+
+    [Test]
+    procedure PostReport_OwnPattern()
+    begin
+        Log.Start('own');
+        Report.Run(Report::"Nb AmPm Own Format", false);
+        F.Want(Log.Take(), '3:04 PM;');
     end;
 
     [ReportHandler]

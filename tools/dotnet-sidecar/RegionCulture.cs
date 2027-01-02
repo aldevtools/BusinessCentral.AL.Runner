@@ -9,7 +9,12 @@ public sealed class RegionCulture
 {
     /// The session's culture object, with BC's plain space (Program.cs).
     readonly CultureInfo start = CultureInfo.CurrentCulture;
+    readonly DateTimeFormatInfo formats = CultureInfo.CurrentCulture.DateTimeFormat;
     string? name;
+    /// AL code wrote this pattern of `formats`, so no switch changes it.
+    bool longWritten, shortWritten;
+    /// The FullDateTimePattern AL code wrote: .NET drops it when the LongTimePattern is set, so a switch sets it again.
+    string? full;
 
     /// `en-US`: .NET's time patterns. Null: BC's.
     public void Set(string? next)
@@ -21,17 +26,36 @@ public sealed class RegionCulture
     }
 
     /// Changes the one culture object of the session, as the session has one in every place, so what AL code writes to its formats
-    /// stays. A pattern that AL code changed is left alone.
+    /// stays: a pattern that AL code wrote is left alone, whatever its value.
     void NetTimePatterns(bool give)
     {
-        var (f, net) = (start.DateTimeFormat, new CultureInfo("en-US").DateTimeFormat);
-        var bc = (Long: Program.LongTime, Short: Program.ShortTime);
-        var own = (Long: net.LongTimePattern, Short: net.ShortTimePattern);
-        var (from, to) = give ? (bc, own) : (own, bc);
-        if (f.LongTimePattern == from.Long) f.LongTimePattern = to.Long;
-        if (f.ShortTimePattern == from.Short) f.ShortTimePattern = to.Short;
+        var net = new CultureInfo("en-US").DateTimeFormat;
+        if (!longWritten) formats.LongTimePattern = give ? net.LongTimePattern : Program.LongTime;
+        if (!shortWritten) formats.ShortTimePattern = give ? net.ShortTimePattern : Program.ShortTime;
+        if (full != null) formats.FullDateTimePattern = full;
+    }
+
+    /// AL code set the property `member` of `target` to `value`, or called its SetAllDateTimePatterns for the format `value`.
+    public void Written(object? target, string member, object? value)
+    {
+        if (!ReferenceEquals(target, formats)) return;
+        switch (member)
+        {
+            case nameof(DateTimeFormatInfo.FullDateTimePattern): full = (string?)value; break;
+            case nameof(DateTimeFormatInfo.LongDatePattern): full = null; break;
+            case nameof(DateTimeFormatInfo.LongTimePattern): (longWritten, full) = (true, null); break;
+            case nameof(DateTimeFormatInfo.ShortTimePattern): shortWritten = true; break;
+            case nameof(DateTimeFormatInfo.SetAllDateTimePatterns):
+                longWritten |= value is 'T';
+                shortWritten |= value is 't';
+                break;
+        }
     }
 
     /// The end of a session: the culture object is as it was.
-    public void Forget() => Set(null);
+    public void Forget()
+    {
+        Set(null);
+        (longWritten, shortWritten, full) = (false, false, null);
+    }
 }

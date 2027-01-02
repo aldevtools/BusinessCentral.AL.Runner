@@ -1512,7 +1512,10 @@ impl Session {
                     Ok(DotNetReply {
                         value: DotNetValue::Str(s),
                         ..
-                    }) => Ok(s),
+                    }) => {
+                        self.assume_time_text(clr_type, &[], &Value::Text(s.as_str().into()));
+                        Ok(s)
+                    }
                     Ok(_) => unsupported(format!("DotNet {shown} did not return a string")),
                     Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
                     Err(DotNetFailure::Exception(e)) => unsupported(format!(
