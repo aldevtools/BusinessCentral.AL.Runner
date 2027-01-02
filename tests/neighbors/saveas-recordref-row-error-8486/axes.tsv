@@ -1,0 +1,12 @@
+# gate: al-vm/src/reports/save_trigger_error.rs, trigger_error_cover, with a RecordRef
+call form	rule
+format	cells	Pdf
+layout	cells	Word
+trigger	cells	OnAfterGetRecord
+error	cells	Error with a literal
+rows written by the run	cells	none
+report extension	cells	none
+target	cells	stream
+request page parameters	cells	empty
+raising row	rule
+filters of the RecordRef	no-shape	they only pick the rows; the gate asks which trigger raised. The cells open the RecordRef without a filter

@@ -134,8 +134,48 @@ reportextension 51107 "TE No Layout No Col Word" extends "TE No Layout No Col"
     rendering { layout(X) { Type = Word; LayoutFile = 'TeNoLayoutNoColWord.docx'; } }
 }
 
+// Corpus pull request 2409: the error comes on the second row.
+report 51108 "TE Word Row"
+{
+    UsageCategory = None;
+    DefaultRenderingLayout = W;
+    dataset
+    {
+        dataitem(T; "TE Row")
+        {
+            column(Id; Id) { }
+            trigger OnAfterGetRecord() var F: Codeunit "TE Fire"; begin if Id = 2 then F.Fire(); end;
+        }
+    }
+    rendering { layout(W) { Type = Word; LayoutFile = 'TeWordRow.docx'; } }
+}
+
 codeunit 51093 "TE Tests"
 {
+    // Report.SaveAs with a RecordRef on two rows: the answer (or "raised"), the stream's length, the last error.
+    local procedure SavedWithRecordRef(ReportId: Integer; Format: ReportFormat; AsStatement: Boolean): Text
+    var R: Record "TE Row"; Tmp: Record "TE Row" temporary; Ref: RecordRef; Out: OutStream; Answer: Text;
+    begin
+        R.DeleteAll();
+        R.Id := 1; R.Insert();
+        R.Id := 2; R.Insert();
+        Commit();
+        ClearLastError();
+        Ref.Open(Database::"TE Row");
+        Tmp.Data.CreateOutStream(Out);
+        if AsStatement then begin
+            asserterror Report.SaveAs(ReportId, '', Format, Out, Ref);
+            Answer := 'raised';
+        end else
+            Answer := System.Format(Report.SaveAs(ReportId, '', Format, Out, Ref));
+        exit(Answer + '|' + System.Format(Tmp.Data.Length) + '|' + GetLastErrorCode() + '|' + GetLastErrorText());
+    end;
+
+    procedure RecordRefUsed(): Text begin exit(SavedWithRecordRef(Report::"TE Word Row", ReportFormat::Pdf, false)); end;
+    procedure RecordRefStatement(): Text begin exit(SavedWithRecordRef(Report::"TE Word Row", ReportFormat::Pdf, true)); end;
+    procedure RecordRefOnPreReport(): Text begin exit(SavedWithRecordRef(Report::"TE Word", ReportFormat::Pdf, false)); end;
+    procedure RecordRefXml(): Text begin exit(SavedWithRecordRef(Report::"TE Word Row", ReportFormat::Xml, false)); end;
+
     local procedure Saved(): Text
     var R: Record "TE Row"; Tmp: Record "TE Row" temporary; Out: OutStream;
     begin
@@ -210,6 +250,33 @@ fn a_trigger_error_in_the_measured_shape_answers_false_with_the_error() {
     assumptions::clear_hits();
     assert_eq!(al_testkit::text(run("NoSelectionRow")), "No|Dialog|TE stop");
     assert!(assumptions::take_hits().contains(&Assumption::SaveasTriggerErrorReachesCaller));
+}
+
+/// A RecordRef that limits the rows changes nothing for an error in OnAfterGetRecord (corpus pull request 2409, cells A and B).
+#[test]
+fn a_row_error_of_a_save_with_a_record_ref_reaches_the_caller() {
+    for (proc, answer) in [
+        ("RecordRefUsed", "No|0|Dialog|TE stop"),
+        ("RecordRefStatement", "raised|0|Dialog|TE stop"),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(al_testkit::text(run(proc)), answer, "{proc}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::SaveasTriggerErrorReachesCaller),
+            "{proc}"
+        );
+    }
+}
+
+/// With a RecordRef no cell has the error in OnPreReport, and none saves as Xml: main's refusal stays.
+#[test]
+fn another_trigger_or_format_with_a_record_ref_keeps_the_refusal() {
+    for proc in ["RecordRefOnPreReport", "RecordRefXml"] {
+        match run(proc) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains("an error in a SaveAs of report"), "{proc}: {why}"),
+            other => panic!("{proc}: expected the refusal, got {other:?}"),
+        }
+    }
 }
 
 /// The cells have no layout selection row: under the company's Word (built-in) row the save keeps main's refusal.
