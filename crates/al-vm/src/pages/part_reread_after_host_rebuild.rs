@@ -122,6 +122,7 @@ impl Session {
             };
             let armed = {
                 let mut p = part.borrow_mut();
+                p.row_at_update = None;
                 p.reread_at_changes.take().map(|read_at| ArmedClose {
                     refill: std::mem::take(&mut p.host_refill),
                     read_at,
@@ -286,7 +287,16 @@ impl Session {
         for (other, other_part, _, other_written) in &touched {
             if other.index == b.index {
                 let calls = host.borrow().tree_calls.len();
-                self.reread_rebuilt_part(part, stood_below, 1, calls)?;
+                // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row,
+                // below the first (`Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`).
+                let code_left_on_it = stood_below
+                    && kept
+                    && part
+                        .borrow_mut()
+                        .row_at_update
+                        .take()
+                        .is_some_and(|key| Self::same_key(&key, &b.standing));
+                self.reread_rebuilt_part(part, stood_below, usize::from(!code_left_on_it), calls)?;
                 if keys_before.is_empty() && !keys_after.is_empty() {
                     self.stand_on_new_line_again(part)?;
                 }

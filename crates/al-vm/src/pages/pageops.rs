@@ -753,6 +753,7 @@ impl Session {
         st.borrow_mut().saving_update_asked |= save;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
+        self.note_row_at_update(st)?;
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.drop_shown_vars(st, save);

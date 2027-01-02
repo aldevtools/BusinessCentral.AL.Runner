@@ -150,6 +150,26 @@ impl Session {
         part.borrow().row_at_host_action.is_some()
     }
 
+    /// A temporary part asked for `CurrPage.Update` inside a control's OnValidate of its top-level host: the row its `Rec`
+    /// holds there. The runner's `Rec` is on the client's row again when the OnValidate returned, so the code's row is read
+    /// here.
+    pub(super) fn note_row_at_update(&mut self, part: &St) -> Result<(), Signal> {
+        let host = part.borrow().host.clone().and_then(|(h, _)| h.upgrade());
+        let in_validate = host.is_some_and(|h| {
+            let h = h.borrow();
+            h.host.is_none() && h.control_onvalidate.is_some()
+        });
+        if !in_validate || !self.has_source(part) {
+            return Ok(());
+        }
+        let rec = self.page_rec(part);
+        if rec.borrow().temporary {
+            let key = self.row_key(&rec)?;
+            part.borrow_mut().row_at_update = Some(key);
+        }
+        Ok(())
+    }
+
     /// Whether the part's read that noted `mark` calls of the test was the one after a host action. A part left with one row,
     /// its own gone, then reads nothing at the close (corpus PR TODO-HA, `Set_OneRow`).
     pub(super) fn part_read_after_action(host: &St, mark: usize) -> bool {
