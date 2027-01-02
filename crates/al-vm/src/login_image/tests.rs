@@ -1836,6 +1836,7 @@ codeunit 50111 Holder
     procedure LookupIt() begin Pg.LookupMode(true); end;
     procedure SetRecordIt() begin Pg.SetRecord(R); end;
     procedure SetViewIt() begin Pg.SetTableView(R); end;
+    procedure SetViewLocal() var P: Page CardPg; begin P.SetTableView(R); end;
 }
 "#;
 
@@ -1871,6 +1872,17 @@ fn a_declared_test_page_a_login_single_holds_is_imaged_as_a_closed_page() {
     drop(pages);
     // The thawed page opens as a declared one does.
     answer(&mut twin, holder, "OpenIt");
+}
+
+// Without an OnInit nothing observes the page of `SetTableView`, so none is built, and a login that left no such variable
+// behind is imaged (al-runner issue 12825).
+#[test]
+fn a_view_given_to_a_local_page_variable_without_on_init_leaves_the_login_imaged() {
+    let (mut s, holder, _) = page_session();
+    answer(&mut s, holder, "SetViewLocal");
+    s.commit_transaction();
+    let why = s.login_image(&crate::LoginBase::before_everything()).map(|_| ());
+    assert_eq!(why.map_err(|w| w.reason()), Ok(()));
 }
 
 #[test]

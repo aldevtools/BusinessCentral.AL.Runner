@@ -57,7 +57,11 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
+        let served = Self::filled_part_moved(recv.as_deref(), method);
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
+        if let Some(st) = served.filter(|_| r.is_ok()) {
+            self.note_filled_part_cursor(&st)?;
+        }
         self.save_abort_swallowed(method, r)
     }
 
@@ -287,6 +291,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().static_run_by_id = by_id;
                 st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
@@ -744,6 +749,7 @@ impl Session {
     /// corpus:"ALT Page Update Test": ValidateBegin;ValidateEnd;HostAGCR).
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
+        self.refuse_update_after_row_trigger_ask(st, false)?;
         self.refuse_host_ask_beside_hidden_part(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
         st.borrow_mut().updates_asked += 1;
@@ -754,7 +760,7 @@ impl Session {
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
         self.drop_shown_vars(st, save);
-        self.keep_part_view(st)?;
+        self.keep_part_view(st, save)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
         self.note_part_update_left_view(st)?;
@@ -864,7 +870,7 @@ impl Session {
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.page_go_to_key_captions(st, args)
+                self.test_go_to_key(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
@@ -1319,7 +1325,11 @@ impl Session {
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
-                Ok(Value::Integer(st.borrow().errors.len() as i32))
+                let s = st.borrow();
+                // A typed key that OK could not save counts as one error (`request_source_table.rs`).
+                let unsaved = matches!(s.taken_key, Some(super::request_source_table::TakenKey::AtOk(_)));
+                let count = s.errors.len() + usize::from(unsaved);
+                Ok(Value::Integer(count as i32))
             }
             PageMethod::GetValidationError => {
                 self.require_open(st)?;
@@ -1388,6 +1398,7 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
+                    self.refuse_update_after_row_trigger_ask(st, true)?;
                 } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

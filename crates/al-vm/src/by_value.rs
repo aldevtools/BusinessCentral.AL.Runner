@@ -190,7 +190,11 @@ impl Session {
                 other => crate::returned_array::alive(other.clone()),
             })
             .collect::<Result<Vec<Value>, Signal>>()?;
-        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        let copy = Rc::new(RefCell::new(items));
+        if al_builtins::shared_elements::is_shared_array(ty) {
+            al_builtins::shared_elements::note_copy(a, &copy);
+        }
+        let copy = Value::Array(copy);
         al_builtins::xml::note_handed(&copy);
         Ok(copy)
     }
@@ -276,6 +280,7 @@ impl Session {
         d.flow_key_read = None;
         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
         d.buffer_assumption = None;
+        Self::carry_past_end(&mut d, src.borrow().buffer_assumption.clone());
         d.innermost_xrec_assumed = false;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.

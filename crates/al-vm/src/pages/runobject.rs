@@ -16,6 +16,16 @@ const RUN_LINK_GROUP: i32 = 0;
 /// corpus:"ARPV Tests"/RunPageView_Where_FiltersTheOpenedPage, `g3=KEEP`).
 const RUN_VIEW_GROUP: i32 = 3;
 
+/// The host's filter on a field that a link's `field()` names (`Session::host_flow_filter`).
+pub(super) enum HostFlowFilter {
+    NotFlowFilter,
+    Unfiltered,
+    /// The one filter, of a field whose type is the target's.
+    One(FilterExpr),
+    /// Several filters, or a target field of another type.
+    Unmeasured,
+}
+
 impl Session {
     /// Invokes the `RunObject` of action control `idx` of the open page `st`.
     pub(super) fn run_object_action(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
@@ -79,6 +89,7 @@ impl Session {
             .routines
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
+        let mut passed = None;
         let inst = match obj.rec_slot {
             Some(slot) => {
                 let wants = match &obj.globals[slot].ty {
@@ -92,6 +103,7 @@ impl Session {
                 if rec.borrow().table != wants {
                     return unsupported("RunObject of a codeunit whose TableNo is not the host's source table");
                 }
+                passed = Some(self.row_key(&rec)?);
                 self.enter_record(cu, rec, None)?.0
             }
             None => self.instance(cu),
@@ -100,7 +112,7 @@ impl Session {
             self.call(cu, on_run, inst, Vec::new())?;
         }
         // What the codeunit did to the host's row is shown like the effects of an OnAction.
-        self.settle_after_action(st)?;
+        self.settle_after_codeunit(st, passed)?;
         // A list whose edit was saved before the codeunit reads its rows again first, then its row as below
         // (pages/actions/Y45SaveBeforeAction.al:431 List_SetName_RunObjectCodeunit `cu H1 ...;R H1;R H2;R H1;R H1;C H1`).
         // A Document host saved that way reads its parts after its row (:670 Doc_SetName_RunObjectCodeunit `...;R H1;C H1;lC 10000`).
@@ -378,19 +390,34 @@ impl Session {
         hf: usize,
         target_ty: &RtType,
     ) -> Result<Option<Option<FilterExpr>>, Signal> {
-        let table = self.table(host_rec)?;
-        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
-            return Ok(None);
-        }
-        let r = host_rec.borrow();
-        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
-        match on_field.as_slice() {
-            [] => Ok(Some(None)),
-            [one] if table.fields[hf].ty == *target_ty => Ok(Some(Some(one.expr.clone()))),
-            _ => unsupported(
+        match self.host_flow_filter(host_rec, hf, target_ty)? {
+            HostFlowFilter::NotFlowFilter => Ok(None),
+            HostFlowFilter::Unfiltered => Ok(Some(None)),
+            HostFlowFilter::One(expr) => Ok(Some(Some(expr))),
+            HostFlowFilter::Unmeasured => unsupported(
                 "RunPageLink field() of a host FlowFilter with several filters on it, or to a field of another type (not pinned)",
             ),
         }
+    }
+
+    /// The host's filter on its field `hf` as a link that passes a FlowFilter on reads it (RunPageLink and SubPageLink).
+    pub(super) fn host_flow_filter(
+        &mut self,
+        host_rec: &Rec,
+        hf: usize,
+        target_ty: &RtType,
+    ) -> Result<HostFlowFilter, Signal> {
+        let table = self.table(host_rec)?;
+        if self.engine.field_facts[table.object as usize][hf].class != ir::FieldClass::FlowFilter {
+            return Ok(HostFlowFilter::NotFlowFilter);
+        }
+        let r = host_rec.borrow();
+        let on_field: Vec<&FieldFilter> = r.filters.iter().filter(|f| f.field == hf).collect();
+        Ok(match on_field.as_slice() {
+            [] => HostFlowFilter::Unfiltered,
+            [one] if table.fields[hf].ty == *target_ty => HostFlowFilter::One(one.expr.clone()),
+            _ => HostFlowFilter::Unmeasured,
+        })
     }
 
     /// The record the target opens on: the host's stored row for `RunPageOnRec`, narrowed by

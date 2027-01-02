@@ -161,6 +161,7 @@ impl Session {
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
+        t.trapped_lookup = from.borrow().lookup;
     }
 }
 
@@ -897,6 +898,7 @@ impl Session {
         modal: bool,
         caught_before: u64,
     ) -> Result<Option<AlError>, Signal> {
+        self.refuse_filled_part_after_handler_error(st)?;
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }

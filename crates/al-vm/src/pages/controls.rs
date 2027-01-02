@@ -276,6 +276,8 @@ impl Session {
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
             self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
             self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
+            let refreshed = update_asked || saved;
+            self.reread_provider_after_update(st, idx, &part_updates, refreshed, &start.parts_without_row)?;
         } else {
             // No trigger ran, so no part asked: the noted asks are an earlier set's.
             self.keep_rebuild_close_reads(st, &[], &start.temporary_parts, update_asked || saved)?;
@@ -1648,7 +1650,7 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
-                if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
+                if self.value_reads_blank(st, idx)? || self.control_reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;
@@ -1769,13 +1771,13 @@ impl Session {
                 };
                 Ok(Value::Text(self.control_text(st, idx, &v)?.into()))
             }
-            // The property as written; a computed one is not read (docs only).
+            // The property as written; a computed one is read on the measured shapes (`computed_hide_value.rs`).
             PageMethod::HideValue => {
                 let engine = self.engine();
                 match page_of(&engine, st).controls[idx].prop("hidevalue") {
                     None => Ok(Value::Boolean(false)),
                     Some(ir::PropVal::Lit(l)) => Ok(Value::Boolean(lit_bool("hidevalue", l)?)),
-                    Some(_) => self.client_xor_hide_value(st, idx),
+                    Some(_) => self.computed_hide_value(st, idx),
                 }
             }
             PageMethod::ShowMandatory => Ok(Value::Boolean(self.test_control_show_mandatory(st, idx)?)),

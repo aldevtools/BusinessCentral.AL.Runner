@@ -282,6 +282,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "FormatRecordId",
     "FormatVariant",
     "FormatXmlNode",
+    "FromFieldClass",
     "FromIsolationLevel",
     "GetCollectedErrors",
     "GetDocumentUrl",
@@ -533,6 +534,8 @@ pub(super) fn class(kind: &str, method: &str, has_args: bool, has_receiver: bool
                 imports: kind == al_ir::ObjKind::XmlPort,
             }
         }
+        // Only raises: the search of a codeunit in a List of codeunits (al-builtins `collections.rs`).
+        "Codeunit" if method == "Searched" => Neutral,
         "Codeunit" => CodeunitVar,
         "Report" | "Xmlport" => ReportOrXmlportVar {
             files: method.starts_with("SaveAs"),
