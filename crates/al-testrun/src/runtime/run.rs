@@ -258,6 +258,7 @@ fn open_company(
     if steps.execute {
         return Ok(Default::default());
     }
+    let earlier_areas = session.take_login_areas();
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
@@ -271,6 +272,7 @@ fn open_company(
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, _)) = &thawed {
+                session.drop_foreign_login_areas();
                 against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
             }
             let (mut wrote, hits) = match thawed {
@@ -336,6 +338,7 @@ fn open_company(
         let day = session.work_date();
         session.set_work_date(shift.apply_day(day));
     }
+    session.keep_login_areas(earlier_areas);
     Ok((wrote, hits))
 }
 
@@ -1246,9 +1249,9 @@ fn run_codeunit_inner(
                         if let (Err(why), false) = (&reset, skipped) {
                             runner_refused = Some(why.clone());
                         }
-                        // The AL test runner enables every application area before each test method
-                        // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
+                        // Once for each test, after the runner's steps: the first one keeps what OnRun set.
+                        session.start_test_areas();
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
                         // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
@@ -1331,23 +1334,15 @@ fn run_codeunit_inner(
                             }
                         };
                         let result = runner.rows_touched(session, result);
+                        let result = session.uncaught_not_opened(result);
                         session.set_runner_frames(String::new());
                         let timed_out = watchdog.and_then(Watchdog::finish);
                         let slept_out = session.sleep_budget_passed();
                         session.end_sleep_budget();
-                        // The reason names the limit; the VM only knows that it was stopped. Both reasons start with the
-                        // same words, which the outputs turn into the timeout row (`Test exceeded <N>s timeout.`).
-                        let result = match result {
-                            Err(Signal::Unsupported(_)) if slept_out => Err(Signal::unsupported(format!(
-                                "the test used more than the time limit of {} s and was stopped (--test-timeout-secs): its Sleep calls asked to wait {} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
-                                limit.map_or(0, |l| l.as_secs()),
-                                session.slept_in_test_ms()
-                            ))),
-                            Err(Signal::Unsupported(_)) if timed_out.is_some() => {
-                                Err(Signal::unsupported(time_limit_reason(timed_out, limit, "")))
-                            }
-                            r => r,
-                        };
+                        // The reasons start with the same words, which the outputs turn into the timeout row
+                        // (`Test exceeded <N>s timeout.`).
+                        let slept_ms = slept_out.then(|| session.slept_in_test_ms());
+                        let result = name_time_limit(result, slept_ms, limit, timed_out, "");
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
@@ -2171,6 +2166,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
 /// lane uses no notes: 0. Notes the numbers OnRun and the runner steps before this test took (ADR-070 decision 3).
 fn test_begins(scratch: &mut Scratch, session: &mut Session) -> u32 {
     let n = session.single_test_begins();
+    session.test_method_begins();
     super::order_hint::note_taken(scratch, session, "");
     if scratch.watch { n } else { 0 }
 }
@@ -2614,15 +2610,27 @@ fn on_run_time_limit<T>(
     let slept_out = session.sleep_budget_passed();
     let slept_ms = session.slept_in_test_ms();
     session.end_sleep_budget();
-    match ran {
-        Err(Signal::Unsupported(_)) if slept_out => Err(Signal::unsupported(format!(
-            "{TIME_LIMIT_REASON}{} s and was stopped (--test-timeout-secs){ON_RUN_PLACE}: its Sleep calls asked to wait {slept_ms} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
+    name_time_limit(ran, slept_out.then_some(slept_ms), limit, timed_out, ON_RUN_PLACE)
+}
+
+/// `ran` with a refusal that a stop by the time `limit` caused named as that: the VM only knows that it was stopped.
+/// `slept_ms` is the time the Sleep calls asked for, when they used up the limit; `timed_out` the clock that stopped it.
+fn name_time_limit<T>(
+    ran: Result<T, Signal>,
+    slept_ms: Option<i64>,
+    limit: Option<std::time::Duration>,
+    timed_out: Option<Stopped>,
+    place: &str,
+) -> Result<T, Signal> {
+    match (ran, slept_ms) {
+        (Err(Signal::Unsupported(_)), Some(slept_ms)) => Err(Signal::unsupported(format!(
+            "{TIME_LIMIT_REASON}{} s and was stopped (--test-timeout-secs){place}: its Sleep calls asked to wait {slept_ms} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
             limit.map_or(0, |l| l.as_secs())
         ))),
-        Err(Signal::Unsupported(_)) if timed_out.is_some() => {
-            Err(Signal::unsupported(time_limit_reason(timed_out, limit, ON_RUN_PLACE)))
+        (Err(Signal::Unsupported(_)), None) if timed_out.is_some() => {
+            Err(Signal::unsupported(time_limit_reason(timed_out, limit, place)))
         }
-        r => r,
+        (r, _) => r,
     }
 }
 

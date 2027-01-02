@@ -1,0 +1,39 @@
+# axis	value	cell
+event	OnCompanyOpen	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+event	OnAfterInitialization	corpus-pr2924:"LT SIE Tests"/OnAfterInitialization_Error_StatementInTry
+event	OnCompanyOpenCompleted	corpus-pr2924:"LT SIE Tests"/OnCompanyOpenCompleted_Error_Function
+event	OnAfterLogin	corpus-pr2924:"LT SIE Tests"/OnAfterLogin_Error_Function
+kind of error	Error	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+kind of error	division by zero	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenDivisionByZero_ReturnsWrappedError
+kind of error	failed Get	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenFailedGet_ReturnsWrappedError
+kind of error	TestField	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenTestField_ReturnsWrappedError
+kind of error	text with a backslash	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenBackslashText_ReturnsWrappedError
+kind of error	empty text	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenEmptyError_ReturnsWrappedDialogException
+kind of error	ErrorInfo	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenErrorInfo_ReturnsWrappedMessage
+write before the error	none	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+write before the error	Insert	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenErrorAfterInsert_LeavesNoRow
+write before the error	Insert and Commit	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_OnCompanyOpenErrorAfterCommit_KeepsTheRow
+call	plain	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+call	company name	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_WithCompanyName_ReturnsWrappedError
+call	record	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_WithRecord_ReturnsWrappedError
+call	Timeout	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_WithTimeout_ReturnsWrappedError
+catcher	TryFunction	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+catcher	asserterror on the statement	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_AssertError
+catcher	asserterror on a block	corpus-pr3215:"LT SOE Tests"/StartSession_AssertErrorOnBlockWithStatement_KeepsEarlierError
+catcher	asserterror on a procedure	corpus-pr3215:"LT SOE Tests"/StartSession_AssertErrorOnProcedureWithStatement_SetsWrappedError
+catcher	guarded Codeunit.Run	corpus-pr3215:"LT SOE Tests"/StartSession_StatementInCodeunitRun_SetsWrappedError
+catcher	none	NOT MEASURED in the corpus: the test fails; standalone app only, served under started-session-company-open
+procedures between statement and catcher	none	corpus-pr3215:"LT SOE Tests"/StartSession_AssertErrorOnStatement_DivisionByZero_KeepsEarlierError
+procedures between statement and catcher	one	corpus-pr3215:"LT SOE Tests"/StartSession_AssertErrorOnProcedureWithStatement_SetsWrappedError
+company	of the test	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+company	another	NOT MEASURED keeps main's answer
+caller	the test session	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+caller	the codeunit of a started session	NOT MEASURED keeps main's answer
+place of the statement	test method	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+place of the statement	OnRun of the test codeunit	NOT MEASURED keeps main's answer
+catcher	isolated event	NOT MEASURED leaves the last error as main does
+reader of the last error	GetLastErrorText	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+reader of the last error	GetLastErrorCode	corpus-pr2924:"LT SIE Tests"/OnCompanyOpen_Error_StatementInTry
+reader of the last error	GetLastErrorCallStack	NOT MEASURED answers the earlier error, as main
+reader of the last error	GetLastErrorText(true)	NOT MEASURED answers the earlier error, as main
+reader of the last error	GetLastErrorObject	NOT MEASURED answers the earlier error, as main

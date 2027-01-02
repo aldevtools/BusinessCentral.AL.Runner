@@ -139,6 +139,8 @@ pub(crate) struct Key {
     /// server sets it per request, one per build (`set_run_options`), also on a kept engine. By its reader
     /// ([`EmitKey`]).
     emit_version: EmitKey,
+    /// Whether the run models a W1 database (`Engine::w1_database`), set per request as the emit version is.
+    w1_database: bool,
     /// The tables a read of is refused on the engine: those the install baseline should have seeded, with why
     /// (`Engine::unseeded`), and those whose demo rows the runtime does not have (`Engine::demo_tables`). A run sets
     /// both after its install baseline, also on a kept engine; a login that reads one is refused there.
@@ -244,6 +246,7 @@ impl Key {
             isolation,
             run: RunSettings::now(),
             emit_version: EmitKey(engine.emit_version.clone()),
+            w1_database: engine.w1_database,
             refused_reads: refused_reads(&engine),
         })
     }
@@ -364,6 +367,7 @@ impl Key {
             isolation,
             run,
             emit_version,
+            w1_database,
             refused_reads,
         } = self;
         [
@@ -384,6 +388,7 @@ impl Key {
             (*isolation != other.isolation, "isolation"),
             (*run != other.run, "run"),
             (*emit_version != other.emit_version, "emit_version"),
+            (*w1_database != other.w1_database, "w1_database"),
             (*refused_reads != other.refused_reads, "refused_reads"),
         ]
         .into_iter()
@@ -1128,6 +1133,7 @@ mod tests {
                 company_name: None,
             },
             emit_version: EmitKey(Default::default()),
+            w1_database: false,
             refused_reads: digest(&[]),
         }
     }
@@ -1160,6 +1166,7 @@ mod tests {
             isolation,
             run,
             emit_version,
+            w1_database,
             refused_reads,
         } = &k;
         let digests: [&LinesDigest; 3] = [database, session, refused_reads];
@@ -1179,6 +1186,7 @@ mod tests {
         let _: &(crate::isolation::TestIsolation, bool) = isolation;
         // Who answers the emit version, as `backing` says who offers the rows: the reader itself, never a number of it.
         let _: &EmitKey = emit_version;
+        let _: &bool = w1_database;
         // The process settings a request sets, each by content.
         let RunSettings {
             server_url,
