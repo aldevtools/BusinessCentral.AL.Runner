@@ -13,6 +13,7 @@
 use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::storage_checkpoint::NotKept;
+use crate::transaction_type::TxSteps;
 use crate::used_try_name::TryScope;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
@@ -34,6 +35,16 @@ pub enum TxModel {
 
 /// The error code of a write inside a TryFunction whose result is used (corpus:"LT CU Try Tests").
 pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
+/// The error code of a Commit that TransactionModel AutoRollback refuses.
+pub(crate) const TEST_EXPLICIT_COMMIT_NOT_ALLOWED: &str = "TestExplicitCommitNotAllowed";
+
+/// Where a Commit of [`Session::auto_rollback_commit_pinned`] runs ([`Session::commit_place`]).
+enum CommitPlace {
+    TestMethod,
+    Procedure,
+    TryFunction,
+    GuardedRun,
+}
 
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
 pub(crate) struct UsedTry {
@@ -124,18 +135,15 @@ impl Session {
 const COMMIT_UNDER_AUTO_ROLLBACK: &str =
     "Tests cannot call the Commit function if TransactionModel property is set to AutoRollback.";
 
-/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit). The code
-/// `TestExplicitCommitNotAllowed` is measured by corpus pull request 1955 (open, Y7407DuplicateInsertBuffer.al:517-542 with
-/// a duplicate-key Insert still deferred; :545-682 with nothing written, after a plain Insert, from a callee, from a
-/// `[CommitBehavior(Error)]` callee, with a year-1700 Date deferred, in a TryFunction and in Codeunit.Run; on the three BC
-/// majors the corpus CI runs), so `GetLastErrorCode` marks assumption `autorollback-commit-error-code`
-/// (`AlError::code_read_hit`).
-fn commit_under_auto_rollback() -> Signal {
+/// The error of a Commit under AutoRollback. The text is pinned (corpus:"Test TxModel AutoRollback"/Test04_AutoRollbackRefusesAnExplicitCommit),
+/// and so is the code `TestExplicitCommitNotAllowed` of a Commit of the cells (`code_pinned`, [`Session::auto_rollback_commit_pinned`]);
+/// for any other `GetLastErrorCode` marks assumption `autorollback-commit-error-code` (`AlError::code_read_hit`).
+fn commit_under_auto_rollback(code_pinned: bool) -> Signal {
     use al_builtins::assumptions::Assumption;
     Signal::Error(Box::new(AlError {
         message: COMMIT_UNDER_AUTO_ROLLBACK.to_string(),
-        code: "TestExplicitCommitNotAllowed".to_string(),
-        code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
+        code: TEST_EXPLICIT_COMMIT_NOT_ALLOWED.to_string(),
+        code_read_hit: (!code_pinned).then_some(Assumption::AutorollbackCommitErrorCode),
         ..Default::default()
     }))
 }
@@ -260,22 +268,85 @@ impl Session {
             self.runner_log_other_step(NotKept::CommitRaised);
             return Err(e);
         }
+        let (type_pinned, way) = (self.commit_keeps_type_pinned(), self.way_after_commit());
         self.commit_as(crate::CommitBy::Statement);
         // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
         // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
         self.tx.lock_timeout = true;
         // The next transaction has not started (see `TxState::phase`).
         self.tx.phase = TxPhase::Fresh;
-        self.keep_type_at_commit();
+        self.keep_type_at_commit(type_pinned);
+        self.tx.type_origin.way = way;
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
+        self.tx.open.quiet_since = Some(al_data::memory::store_ops());
+        self.set_tx_steps(TxSteps::Nothing);
         Ok(())
+    }
+
+    /// Whether the cells read the error code of a Commit that AutoRollback refuses here, with no lock before it. In an asserterror
+    /// of the test method that is its first step: in the block with nothing written
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_NothingWrittenThenCommit, after an Insert
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommit, with the error of an Insert still deferred
+    /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit and corpus:"LT DB Duplicate Buffer"/TxAutoRollback_SqlRangeDateThenCommit;
+    /// after an Insert in a procedure it calls corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee, also one of
+    /// `[CommitBehavior(Error)]` corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitUnderErrorBehavior. Without an
+    /// asserterror and with nothing written in a TryFunction corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and the
+    /// OnRun of a guarded `Codeunit.Run(Codeunit::X)` corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
+    fn auto_rollback_commit_pinned(&self) -> bool {
+        let trapped = match self.tx.assert_frames.len() {
+            0 => false,
+            1 if self.tx.assert_entry_steps == TxSteps::Nothing => true,
+            _ => return false,
+        };
+        let (steps, deferred) = (self.tx_steps(), self.tx.open.deferred_insert.is_some());
+        let caller = self.commit_place();
+        !self.tx.open.locks.any()
+            && self.report.report_running.is_empty()
+            && match caller {
+                Some(CommitPlace::TestMethod) => {
+                    trapped
+                        && match steps {
+                            TxSteps::Nothing | TxSteps::Insert => true,
+                            TxSteps::TwoInserts => deferred,
+                            _ => false,
+                        }
+                }
+                Some(CommitPlace::Procedure) => trapped && steps == TxSteps::Insert && !deferred,
+                Some(CommitPlace::TryFunction | CommitPlace::GuardedRun) => !trapped && steps == TxSteps::Nothing,
+                None => false,
+            }
+    }
+
+    /// Where the code of a test that runs stands: the test method, or a codeunit routine it called itself (`None`: elsewhere).
+    fn commit_place(&self) -> Option<CommitPlace> {
+        let above = self.frames_after_test()?;
+        if above == 0 {
+            return Some(CommitPlace::TestMethod);
+        }
+        let (&object, frame) = (self.frames.last()?, self.call_stack.last()?);
+        let obj = &self.engine.program.objects[object];
+        let routine = obj.routines.get(frame.routine)?;
+        if above != 1 || frame.event || obj.kind != al_ir::ObjKind::Codeunit {
+            return None;
+        }
+        if routine.is_trigger {
+            let run =
+                routine.name.eq_ignore_ascii_case("OnRun") && !self.tx.guarded_runs.is_empty() && self.tx.static_run;
+            return run.then_some(CommitPlace::GuardedRun);
+        }
+        match routine.attributes.as_slice() {
+            [] => Some(CommitPlace::Procedure),
+            [a] if a.name.eq_ignore_ascii_case("TryFunction") => Some(CommitPlace::TryFunction),
+            [a] if a.name.eq_ignore_ascii_case("CommitBehavior") => Some(CommitPlace::Procedure),
+            _ => None,
+        }
     }
 
     /// The errors of a `Commit()` outside a `[CommitBehavior(Ignore)]` scope, in BC's order ([`Self::commit_builtin`]).
     fn commit_raises(&mut self) -> Result<(), Signal> {
         if self.tx_model == TxModel::AutoRollback {
-            return Err(commit_under_auto_rollback());
+            return Err(commit_under_auto_rollback(self.auto_rollback_commit_pinned()));
         }
         if self.tx.commit_behavior == CommitBehavior::Error {
             return Err(al_error_code(COMMIT_PROHIBITED, "DB:Ok"));
@@ -615,7 +686,7 @@ impl Session {
         args: &[Value],
         guarded: bool,
     ) -> Result<Value, Signal> {
-        self.runner_log_run();
+        self.note_run_form(id, args.len());
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_codeunit_run();
         }
@@ -660,14 +731,15 @@ impl Session {
         let engine = self.engine.clone();
         let obj = &engine.program.objects[object];
         let has_property = |name: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
+        let has_subtype = |name: &str| {
+            let mut subtypes = obj.properties.iter().filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"));
+            subtypes.any(|(_, v)| v.trim().eq_ignore_ascii_case(name))
+        };
 
         // The nested-run refusal comes from the platform before the run begins, so the guarded
         // form does not trap it (codeunits/TestCodeunitRunNestedTestCodeunit.al:
         // CodeunitRun_TestCodeunitFromTest_Guarded_StillThrows, ...VariableFromTest_Throws).
-        let is_test = obj
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Test"));
+        let is_test = has_subtype("Test");
         if is_test && self.in_test_codeunit {
             return Err(nested_test_codeunit(crate::object_ids::declared_id(obj.id)?, &obj.name));
         }
@@ -680,11 +752,7 @@ impl Session {
         }
         // Codeunit.Run of a codeunit with Subtype = Upgrade fails before it runs, with or without upgrade triggers
         // (corpus:"LT P Upgrade Triggers"/PUpgrade_RunWithTriggers line 121, PUpgrade_RunWithoutTriggers line 134; both by id).
-        if obj
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("Upgrade"))
-        {
+        if has_subtype("Upgrade") {
             return Err(al_error_code(
                 &format!(
                     "Upgrade codeunit '{}' cannot be invoked outside the schema synchronization process.",
@@ -797,8 +865,7 @@ impl Session {
         // corpus:"Test Codeunit Run Contracts"/Codeunit_Run_SetsErrorTextOnFailure).
         self.note_sequence_tx_run(true, on_run.is_none());
         let Some(on_run) = on_run else {
-            // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
-            self.runner_log_other_step(NotKept::RunWithoutOnRun);
+            self.note_run_without_on_run();
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -822,11 +889,7 @@ impl Session {
         }
         self.guarded_body_begin(guarded, id == ids::CODEUNIT_RUN_3, body_rec.as_ref());
         // A test runner codeunit's OnRun under an installed host: its test codeunit runs go to the host (ADR-066).
-        let runner = self.has_test_codeunit_host()
-            && obj
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Subtype") && v.trim().eq_ignore_ascii_case("TestRunner"));
+        let runner = self.has_test_codeunit_host() && has_subtype("TestRunner");
         if runner {
             self.runner_log_other_step(NotKept::TestRunnerRun);
             self.enter_test_runner(object, inst.clone());
@@ -847,6 +910,7 @@ impl Session {
             t.runs -= 1;
         }
         self.tx.tx_world -= 1;
+        self.tx.steps = TxSteps::Other;
         // What the run does with Consistent(false) marks as it ends (consistent_marks.rs); an inner refusal keeps its own reason.
         if let Some(end) = RunEnd::of(&result).filter(|_| guarded && self.pages.bg_worker.is_none()) {
             let start = RunStart {
@@ -1029,8 +1093,22 @@ impl Session {
         }
     }
 
+    /// A Codeunit.Run begins: `id` with `args` arguments.
+    fn note_run_form(&mut self, id: al_ir::BuiltinId, args: usize) {
+        self.runner_log_run();
+        self.tx.static_run = id == ids::CODEUNIT_RUN_3 && args == 1;
+    }
+
+    /// A codeunit without an OnRun ran: no cell of `runner_rollback::statements_kept` or of the transaction types has one.
+    fn note_run_without_on_run(&mut self) {
+        self.runner_log_other_step(NotKept::RunWithoutOnRun);
+        self.tx.steps = TxSteps::Other;
+    }
+
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
+        // The commit is no step of the test: a test's end asks what ran before it (`Session::note_type_left`).
+        let steps = self.tx_steps();
         self.note_commit_for_version_entries();
         self.note_row_locks_commit();
         self.note_commit_for_query_cache();
@@ -1060,6 +1138,7 @@ impl Session {
             writes: std::mem::take(&mut self.tx.open.writes),
         });
         self.end_open_transaction();
+        self.set_tx_steps(steps);
         self.tx.runner_tx_rolled_back = false;
         self.tx.rolled_back = false;
         self.tx.rollback_unpinned = None;

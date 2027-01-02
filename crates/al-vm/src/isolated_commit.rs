@@ -122,6 +122,8 @@ impl Session {
         }
         let frame = self.events.isolated_subscribers.pop()?;
         self.tx.tx_world -= usize::from(frame.own_world);
+        // No cell has a report after an isolated event: whether the transaction has started is not known.
+        self.tx.open.quiet_since = None;
         if (frame.began_tx_at).is_some_and(|writes| self.store.writes() != writes) {
             assume(Assumption::IsolatedSubscriberOwnTransaction);
         }

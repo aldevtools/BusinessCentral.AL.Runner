@@ -223,7 +223,7 @@ impl Session {
             reports: expected,
             ..self.save_write_mark()
         };
-        let ran = self.report_in_world(enters, body);
+        let ran = self.with_type_of_report(|s| s.report_in_world(enters, body));
         let run = self.report.save_run.take();
         let end = SaveRunEnd {
             changes,

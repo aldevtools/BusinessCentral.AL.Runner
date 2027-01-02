@@ -195,11 +195,18 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
-    /// A test method begins under the TransactionModel `model`. It is noted here, at the test's entry (pull request 10827, review
+    /// A test method begins under the TransactionModel `model` (`runs`: no OnBeforeTestRun skips it). It is noted here, at the test's entry (pull request 10827, review
     /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
     /// (`runner_rollback::Log::begins_auto_rollback`).
-    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
+    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel, runs: bool) {
+        // TransactionModel::None is handled before the method body: every active transaction is ended on the way in
+        // (corpus:"Test Write Tx Test Boundary"/WriteTxBoundary_Test08_NoneTestStartsWithNoTransaction). Nothing is pending here, because every earlier test ended its
+        // transaction at its own boundary, so which way it ends is not observable.
+        if model == crate::transactions::TxModel::None {
+            self.commit_transaction();
+        }
         self.tx_model = model;
+        self.carried_type_under(runs.then_some(model));
         let changes = self.store.change_counter();
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.begins_test(changes);

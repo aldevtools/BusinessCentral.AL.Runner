@@ -29,6 +29,14 @@ pub(crate) struct TxState {
     /// write call (also a DeleteAll that finds no row). `CurrentTransactionType` depends on it (`transactions.rs`). A Commit or
     /// a rollback ends a write phase (`Session::end_open_transaction`); a read phase stays.
     pub(crate) phase: transactions::TxPhase,
+    /// What ran since the last Commit statement or the test method's start (`transaction_type.rs`).
+    pub(crate) steps: crate::transaction_type::TxSteps,
+    /// `steps` where the outermost asserterror that runs, or ended last, began.
+    pub(crate) assert_entry_steps: crate::transaction_type::TxSteps,
+    /// A report of any kind ran in this test codeunit (`Session::note_type_at_report`).
+    pub(crate) report_ran: bool,
+    /// What the report that starts now does to the type.
+    pub(crate) after_report: crate::transaction_type::AfterReport,
     /// `Database.CurrentTransactionType`: a member index of the TransactionType option. A session starts at 0, UpdateNoLocks,
     /// and so does the first test method of a codeunit; a later test method starts with the type the one before it left
     /// (`start_test_method`), and a Commit keeps it.
@@ -37,10 +45,19 @@ pub(crate) struct TxState {
     /// went through (a Commit kept it, al-runner issue 8605; a test method before left it, 8606). A set that takes effect
     /// clears it.
     pub(crate) type_origin: crate::transaction_type::TypeOrigin,
+    /// The type the last test method under TransactionModel None left, and what it rests on: such tests have a type of their
+    /// own (`Session::carried_type_under`).
+    pub(crate) none_type: (i32, crate::transaction_type::TypeOrigin),
+    /// The type when all test methods shared one and no report changed it: where `transaction_type` is the same UpdateNoLocks,
+    /// it rests on no assumption (`Session::mark_carried_type`).
+    pub(crate) one_type: i32,
+    /// How the test method that ends now ended, until `Session::test_method_ended`.
+    pub(crate) left: crate::transaction_type::TypeLeft,
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
-    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
+    /// method (`OpenTx::runner_tx`) in another state than the cells (`Session::first_test_rollback_pinned`), and no Commit came
+    /// after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.
     pub(crate) runner_tx_rolled_back: bool,
     /// `Database.LockTimeout`: whether a lock wait ends in a timeout error.
@@ -126,6 +143,8 @@ pub(crate) struct TxState {
     pub(crate) set_aside_tries: usize,
     /// For each guarded `Codeunit.Run` running: the call stack depth of its OnRun frame.
     pub(crate) guarded_runs: Vec<usize>,
+    /// Whether the last Codeunit.Run was the static one with the id alone.
+    pub(crate) static_run: bool,
     /// For each guarded `Codeunit.Run` running: how far its body got along the pinned steps (`records/guarded_run_body.rs`).
     pub(crate) guarded_bodies: Vec<crate::records::GuardedBody>,
     /// The transaction world of an XmlPort export started inside a TryFunction whose result is used: its triggers' Insert and
@@ -190,6 +209,11 @@ pub(crate) struct OpenTx {
     pub(crate) runner_tx: bool,
     /// Which database calls ran in it, for a CurrentTransactionType set after them (`transaction_type.rs`).
     pub(crate) calls: crate::transaction_type::TxCalls,
+    /// Which record calls the test wrote itself (`transaction_type.rs`).
+    pub(crate) own_calls: crate::transaction_type::OwnCalls,
+    /// The count of store operations where it began, while nothing ran that may have started it beside a store operation
+    /// (`Session::later_report_sets_type`). `None`: something did, or its start was not seen.
+    pub(crate) quiet_since: Option<u64>,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -618,8 +642,15 @@ impl TxState {
             tx_world: 0,
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
+            steps: Default::default(),
+            assert_entry_steps: Default::default(),
+            report_ran: false,
+            after_report: Default::default(),
             transaction_type: 0,
             type_origin: Default::default(),
+            none_type: Default::default(),
+            one_type: 0,
+            left: Default::default(),
             test_ended: false,
             runner_tx_rolled_back: false,
             lock_timeout: true,
@@ -653,6 +684,7 @@ impl TxState {
             used_tries: Vec::new(),
             set_aside_tries: 0,
             guarded_runs: Vec::new(),
+            static_run: false,
             guarded_bodies: Vec::new(),
             xp_export_try_world: None,
         }
@@ -1541,6 +1573,8 @@ impl OpenTx {
             moment: _,
             runner_tx: _,
             calls: _,
+            own_calls: _,
+            quiet_since: _,
             read_started,
         } = self;
         !read_started

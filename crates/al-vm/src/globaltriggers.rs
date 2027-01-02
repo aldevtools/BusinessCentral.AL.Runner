@@ -163,7 +163,8 @@ impl Session {
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
-        let ((asked, mut uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
+        let ((asked, mut uses), held) =
+            self.beside_tx_steps(|s| s.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t))));
         match asked {
             Ok(setup) => {
                 self.carry_ask_marks(&held);
