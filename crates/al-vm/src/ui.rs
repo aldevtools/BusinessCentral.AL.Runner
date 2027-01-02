@@ -694,6 +694,7 @@ impl Session {
                     .into(),
             ));
         }
+        self.global_language.update_requested = true;
         let (answer, mut finals) = self.dispatch_ui_returning(UiKind::SessionSettings, "", vec![settings])?;
         match answer {
             // A handler that answers false is called once and nothing is raised (session/

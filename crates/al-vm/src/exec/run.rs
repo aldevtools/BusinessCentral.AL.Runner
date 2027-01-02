@@ -640,7 +640,7 @@ impl Session {
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
                 self.close_page_of_read_denial(&mut e);
-                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError { lone })?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;

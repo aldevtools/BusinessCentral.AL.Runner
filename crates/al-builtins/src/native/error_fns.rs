@@ -21,7 +21,11 @@ pub(super) fn get_last_error_text_without_customer_content(
     if matches!(a.first(), Some(Value::Boolean(false))) {
         return get_last_error_text(ctx, r, &mut []);
     }
-    let e = ctx.last_error();
+    let mut e = ctx.last_error().for_unmeasured_reader();
+    ctx.redacted_text_read(&e)?;
+    // The redacted text stays English, so it does not rely on the worded one.
+    let worded = crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::RecordGetMissLanguage);
+    e.text_hits = e.text_hits.without(worded);
     e.mark_read();
     refuse_unpinned_text(&e, "GetLastErrorText(true)")?;
     if e.stackless {
@@ -81,7 +85,7 @@ pub(super) fn get_last_error_object(
         NCL_DOTNET_INVOKE_EXCEPTION, NCL_EVALUATE_EXCEPTION, NCL_EVENT_BINDING_EXCEPTION, RECORD_NOT_FOUND_EXCEPTION,
         TEST_FIELD_EXCEPTION,
     };
-    let e = ctx.last_error();
+    let e = ctx.last_error().for_unmeasured_reader();
     e.mark_read();
     refuse_unpinned(&e, "GetLastErrorObject")?;
     if e.message.is_empty() && e.code.is_empty() {
@@ -178,7 +182,7 @@ pub(super) fn get_last_error_call_stack(
     _: Option<&mut Value>,
     _: &mut [Value],
 ) -> Result<Value, Signal> {
-    let e = ctx.last_error();
+    let e = ctx.last_error().for_unmeasured_reader();
     e.mark_read_beside_text();
     if e.stackless {
         crate::assumptions::assume(crate::assumptions::Assumption::RecordRefGetRecordIdNoTableError);
