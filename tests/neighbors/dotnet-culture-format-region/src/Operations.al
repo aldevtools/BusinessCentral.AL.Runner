@@ -38,6 +38,10 @@ report 77340 "Nb Rc Op None"
                         begin
                             S := Da.ToText();
                         end;
+                    'GetPosition_NoNames':
+                        begin
+                            S := Rec.GetPosition(false);
+                        end;
                     'CalcDate':
                         begin
                             Da := CalcDate('<1D>', 20230115D);
@@ -150,6 +154,10 @@ report 77341 "Nb Rc Op De"
                         begin
                             S := Da.ToText();
                         end;
+                    'GetPosition_NoNames':
+                        begin
+                            S := Rec.GetPosition(false);
+                        end;
                     'CalcDate':
                         begin
                             Da := CalcDate('<1D>', 20230115D);
@@ -232,11 +240,19 @@ report 77344 "Nb Rc Op Place"
     trigger OnPreReport()
     var
         Dn: DotNet NbRcDt;
+        SessionId: Integer;
     begin
         Dn := Dn.DateTime(2023, 1, 15);
         case L.Operation() of
             'language':
                 CurrReport.Language := 1031;
+            'globallanguage':
+                GlobalLanguage(1036);
+            'session':
+                begin
+                    StartSession(SessionId, Codeunit::"Nb Rc Op Session");
+                    exit;
+                end;
             'procedure':
                 begin
                     SetGb();
@@ -448,5 +464,68 @@ codeunit 77343 "Nb Rc Op Tests"
         S := L.Ask(Report::"Nb Rc Op Place", 'none');
         GlobalLanguage(1033);
         F.Want(S, '15.01.2023');
+    end;
+}
+
+table 77345 "Nb Rc Op Seen"
+{
+    fields
+    {
+        field(1; "Key"; Integer) { }
+        field(2; Seen; Text[50]) { }
+    }
+}
+
+codeunit 77346 "Nb Rc Op Session"
+{
+    trigger OnRun()
+    var
+        Row: Record "Nb Rc Op Seen";
+        Dn: DotNet NbRcDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        Row.Seen := CopyStr(Dn.ToString('d') + ' ' + Dn.ToString('t'), 1, 50);
+        Row.Insert();
+    end;
+}
+
+// Nobody measured these on BC. Each test expects main's text, .NET's own en-US one, which the runner keeps without a mark.
+codeunit 77347 "Nb Rc Op Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled; // it starts a session
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Op Log";
+
+    [Test]
+    procedure Kept_GetPosition_NoNames()
+    begin
+        F.Want(L.Ask(Report::"Nb Rc Op None", 'GetPosition_NoNames'), '1/15/2023');
+        F.Want(L.Ask(Report::"Nb Rc Op De", 'GetPosition_NoNames'), '1/15/2023');
+    end;
+
+    [Test]
+    procedure Kept_GlobalLanguageInATrigger()
+    var
+        S: Text;
+    begin
+        S := L.Ask(Report::"Nb Rc Op Place", 'globallanguage');
+        GlobalLanguage(1033);
+        F.Want(S, '1/15/2023');
+    end;
+
+    [Test]
+    procedure Kept_SessionFromATrigger()
+    var
+        Row: Record "Nb Rc Op Seen";
+        Nnbsp: Text[1];
+    begin
+        if L.Ask(Report::"Nb Rc Op Place", 'session') = '' then;
+        Row.Get(0);
+        Nnbsp[1] := 8239;
+        F.Want(Row.Seen, '1/15/2023 3:04' + Nnbsp + 'PM');
     end;
 }

@@ -49,6 +49,8 @@ pub(crate) struct RegionRun {
     frames: Vec<(usize, Culture)>,
     /// Started by the static `Report.Run` without its request page.
     static_run: bool,
+    /// `GlobalLanguage` when the run started. The probes change it only before a run.
+    language: i32,
     /// An operation ran that only the probe has in a trigger after the setter's ([`After::KeptInProbe`]).
     by_probe: bool,
 }
@@ -116,6 +118,7 @@ impl Session {
             setter: Setter::None,
             frames: Vec::new(),
             static_run,
+            language: self.global_language(),
             by_probe: false,
         })
     }
@@ -271,10 +274,15 @@ impl Session {
                 .is_some_and(|(_, _, region)| region.is_some())
     }
 
-    /// A trigger of a measured run with a region started the code.
+    /// A trigger of a measured run with a region started the code: another report, or a session.
     fn started_by_region_run(&self) -> bool {
         let run = self.report.dotnet_region_run.as_ref();
-        run.is_some_and(RegionRun::any_region) && self.report.report_preview_pinned.len() > 1
+        run.is_some_and(RegionRun::any_region)
+            && (self.report.report_preview_pinned.len() > 1 || self.in_started_session())
+    }
+
+    fn in_started_session(&self) -> bool {
+        self.background_session || self.pages.bg_worker.is_some()
     }
 
     /// The code running now belongs to the triggers of `dotnet_region_run`: not to OnInitReport or the
@@ -283,15 +291,20 @@ impl Session {
         self.report.dotnet_region_run.is_some()
             && self.report.report_preview_pinned.len() == 1
             && !self.report.dotnet_culture_unmeasured
-            && !self.background_session
-            && self.pages.bg_worker.is_none()
+            && !self.in_started_session()
     }
 
     /// The region whose .NET culture counts in place of the session's; `en-US` stands for .NET's own en-US texts.
     pub(crate) fn dotnet_region(&self) -> Option<&'static str> {
         match &self.report.dotnet_region_run {
-            Some(run) if self.in_region_run() => run.culture(),
-            _ => (self.report.dotnet_culture_unmeasured || self.started_by_region_run()).then_some("en-US"),
+            Some(run) if self.in_region_run() => {
+                if run.any_region() && run.language != self.global_language() {
+                    return UNMEASURED;
+                }
+                run.culture()
+            }
+            _ if self.report.dotnet_culture_unmeasured || self.started_by_region_run() => UNMEASURED,
+            _ => None,
         }
     }
 
@@ -369,12 +382,13 @@ fn after_builtin(id: BuiltinId, values: &[Value]) -> After {
         | ids::REPORT_FORMATREGION_1
         | ids::RECORD_NEXT_1
         | ids::RECORD_FINDSET_1 => when(values.is_empty(), After::KeptInProbe),
+        // Without the argument: an invariant text leaves the culture (measured for a Decimal).
         ids::INTEGER_TOTEXT_1
         | ids::DECIMAL_TOTEXT_1
         | ids::DATE_TOTEXT_1
         | ids::BOOLEAN_TOTEXT_1
         | ids::GUID_TOTEXT_1
-        | ids::RECORD_GETPOSITION_1 => After::OfTexts,
+        | ids::RECORD_GETPOSITION_1 => when(values.is_empty(), After::OfTexts),
         ids::TEXT_STRLEN_1
         | ids::TEXT_STRPOS_1
         | ids::TEXT_COPYSTR_1
@@ -421,6 +435,7 @@ mod tests {
             setter: Setter::Pinned,
             frames: Vec::new(),
             static_run: true,
+            language: 1033,
             by_probe: false,
         };
         run.change(5, Some("de-DE"));
@@ -458,6 +473,14 @@ mod tests {
             (ids::SYSTEM_WORKDATE_1, vec![], After::KeptInProbe),
             (ids::SYSTEM_WORKDATE_1, vec![nine], After::Unmeasured),
             (ids::RECORD_GETFILTER_1, vec![], After::Unmeasured),
+            (ids::DATE_TOTEXT_1, vec![], After::OfTexts),
+            (ids::DATE_TOTEXT_1, vec![Value::Boolean(true)], After::Unmeasured),
+            (ids::RECORD_GETPOSITION_1, vec![], After::OfTexts),
+            (
+                ids::RECORD_GETPOSITION_1,
+                vec![Value::Boolean(false)],
+                After::Unmeasured,
+            ),
         ] {
             assert_eq!(after_builtin(id, &values), after, "{id} {values:?}");
         }

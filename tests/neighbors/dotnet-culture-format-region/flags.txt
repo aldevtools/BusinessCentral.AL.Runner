@@ -1,0 +1,3 @@
+# Each codeunit its required isolation: only Disabled starts a session, from BC 28 on.
+--isolation
+required
