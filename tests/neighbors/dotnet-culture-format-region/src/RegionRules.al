@@ -21,6 +21,9 @@ codeunit 77332 "Nb Rc Case"
         At: Text;
         Act: Text;
         Regions: array[2] of Text;
+        LaterAt: Text;
+        LaterRegion: Text;
+        Kept: DotNet NbRrCi;
         Log: Text;
 
     // Reads `NewKind` in the places `NewPlaces`.
@@ -31,6 +34,7 @@ codeunit 77332 "Nb Rc Case"
         At := '';
         Act := '';
         Clear(Regions);
+        LaterAt := '';
         Log := '';
     end;
 
@@ -49,6 +53,18 @@ codeunit 77332 "Nb Rc Case"
     procedure Region(I: Integer): Text
     begin
         exit(Regions[I]);
+    end;
+
+    procedure SetsIn(Place: Text; NewRegion: Text)
+    begin
+        LaterAt := Place;
+        LaterRegion := NewRegion;
+    end;
+
+    procedure RegionAt(Place: Text): Text
+    begin
+        if Place = LaterAt then
+            exit(LaterRegion);
     end;
 
     procedure ActsAt(Place: Text): Boolean
@@ -91,6 +107,17 @@ codeunit 77332 "Nb Rc Case"
                 exit(Number.ToString('P0'));
             'whole':
                 exit(Number.ToString('0000'));
+            'short':
+                exit(Dn.ToString('d'));
+            'day':
+                exit(Dn.ToString('ddd'));
+            'copy':
+                exit(Copied());
+            'kept':
+                begin
+                    Kept := Ci.CurrentCulture;
+                    exit(Dn.ToString('d', Kept));
+                end;
             'negative':
                 begin
                     Number := Number.Parse('-7', Ci.InvariantCulture);
@@ -117,6 +144,30 @@ codeunit 77332 "Nb Rc Case"
                     exit(Dn.ToString('%M'));
                 end;
         end;
+    end;
+
+    // A changed copy of the current culture.
+    local procedure Copied(): Text
+    var
+        Ci: DotNet NbRrCi;
+        Copy: DotNet NbRrCi;
+        Numbers: DotNet NbRrNumbers;
+        Number: DotNet NbRrDouble;
+    begin
+        Number := Number.Parse('1234.5', Ci.InvariantCulture);
+        Copy := Ci.CurrentCulture.Clone();
+        Numbers := Copy.NumberFormat;
+        Numbers.NumberDecimalSeparator := '#';
+        exit(Copy.Name + ' ' + Number.ToString('N1', Copy) + ' ' + Number.ToString());
+    end;
+
+    // The short date in the culture object that the last read kept.
+    procedure InKept(): Text
+    var
+        Dn: DotNet NbRrDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        exit(Dn.ToString('d', Kept));
     end;
 
     procedure WriteNumber(Separator: Text)
@@ -154,8 +205,16 @@ report 77333 "Nb Rc Rule De"
         {
             DataItemTableView = where(Number = filter(1 .. 2));
 
+            trigger OnPreDataItem()
+            begin
+                if C.RegionAt('preitem') <> '' then
+                    CurrReport.FormatRegion := C.RegionAt('preitem');
+            end;
+
             trigger OnAfterGetRecord()
             begin
+                if (Number = 1) and (C.RegionAt('row') <> '') then
+                    CurrReport.FormatRegion := C.RegionAt('row');
                 Visit('row');
                 Visit('row again');
             end;
@@ -237,8 +296,16 @@ report 77334 "Nb Rc Rule None"
         {
             DataItemTableView = where(Number = filter(1 .. 2));
 
+            trigger OnPreDataItem()
+            begin
+                if C.RegionAt('preitem') <> '' then
+                    CurrReport.FormatRegion := C.RegionAt('preitem');
+            end;
+
             trigger OnAfterGetRecord()
             begin
+                if (Number = 1) and (C.RegionAt('row') <> '') then
+                    CurrReport.FormatRegion := C.RegionAt('row');
                 Visit('row');
                 Visit('row again');
             end;
@@ -652,6 +719,7 @@ codeunit 77335 "Nb Rc Rules"
         C.Start('number', 'pre');
         C.Does('write', 'pre');
         asserterror Report.Run(Report::"Nb Rc Rule De", false);
+        C.WriteNumber('.');
         C.Want(GetLastErrorText(), 'A call to System.Globalization.NumberFormatInfo.NumberDecimalSeparator failed with this message: Instance is read-only.');
         C.Want(GetLastErrorCode(), 'DotNetInvoke:InvalidOperation');
     end;
@@ -668,6 +736,85 @@ codeunit 77335 "Nb Rc Rules"
         Report.Run(Report::"Nb Rc Rule De", false);
         GlobalLanguage(Before);
         C.Want(C.Take(), 'de-DE;');
+    end;
+
+    // Only the short date: pinned with no setter or one in OnPreReport.
+    [Test]
+    procedure Property_Row_Short()
+    begin
+        C.Start('short', 'pre,row');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), '15.01.2023;15.01.2023;15.01.2023;');
+    end;
+
+    [Test]
+    procedure SetterEnGb_Property_Row_Short()
+    begin
+        C.Start('short', 'pre,row');
+        C.Sets('en-GB', '');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), '15/01/2023;15.01.2023;15.01.2023;');
+    end;
+
+    [Test]
+    procedure SetterInPreItem_Property_Row_Short()
+    begin
+        C.Start('short', 'row');
+        C.SetsIn('preitem', 'en-GB');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), '15.01.2023;15.01.2023;');
+    end;
+
+    [Test]
+    procedure SetterInRow_Property_Row_Short()
+    begin
+        C.Start('short', 'row');
+        C.SetsIn('row', 'en-GB');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), '15/01/2023;15.01.2023;');
+    end;
+
+    [Test]
+    procedure Property_Pre_Day()
+    begin
+        C.Start('day', 'pre');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), 'So;');
+    end;
+
+    [Test]
+    procedure Property_Pre_Copy()
+    begin
+        C.Start('copy', 'pre');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), 'de-DE 1.234#5 1234,5;');
+    end;
+
+    [Test]
+    procedure SetterEnGb_Pre_Copy()
+    begin
+        C.Start('copy', 'pre');
+        C.Sets('en-GB', '');
+        Report.Run(Report::"Nb Rc Rule None", false);
+        C.Want(C.Take(), 'en-GB 1,234#5 1234.5;');
+    end;
+
+    [Test]
+    procedure NoProperty_Pre_Copy()
+    begin
+        C.Start('copy', 'pre');
+        C.WriteNumber('.');
+        Report.Run(Report::"Nb Rc Rule None", false);
+        C.Want(C.Take(), 'en-US 1,234#5 1234.5;');
+    end;
+
+    [Test]
+    procedure Property_Kept()
+    begin
+        C.Start('kept', 'pre');
+        Report.Run(Report::"Nb Rc Rule De", false);
+        C.Want(C.Take(), '15.01.2023;');
+        C.Want(C.InKept(), '15.01.2023');
     end;
 
     [RequestPageHandler]

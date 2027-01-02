@@ -68,11 +68,16 @@ public sealed class RegionCulture
         catch (TargetInvocationException e) { failure = e.InnerException; throw; }
         finally
         {
-            if (region is { Used: true } && IsPlain(m.DeclaringType!) && args.Append(target).All(HoldsPlain)
+            if (Used() && IsPlain(m.DeclaringType!) && args.Append(target).All(HoldsPlain)
                 && SameInSession(m, target, args, result, failure))
-                region.TakeUse();
+                TakeUse();
         }
     }
+
+    // All regions: AL code can keep a region's culture object and use it where the region counts no more.
+    bool Used() => regions.Values.Any(r => r.Used);
+
+    string TakeUse() => string.Concat(regions.Values.Select(r => r.TakeUse()));
 
     bool SameInSession(MethodInfo m, object? target, object?[] args, object? result, Exception? failure)
     {
@@ -99,7 +104,7 @@ public sealed class RegionCulture
     /// Adds to the reply of a call which formats of a region it read: `d` the dates', `n` the numbers'.
     public void Note(JsonObject reply)
     {
-        if (region?.TakeUse() is { Length: > 0 } use) reply["regionUse"] = use;
+        if (TakeUse() is { Length: > 0 } use) reply["regionUse"] = use;
     }
 
     /// The end of a session: the session's culture object is as it was; `SessionGuard.Reset` makes it the current one.
@@ -137,6 +142,13 @@ public sealed class RegionCulture
         {
             get { numbersRead = true; return numbers; }
             set => throw new InvalidOperationException("Instance is read-only.");
+        }
+
+        /// A copy of its own, with formats that AL code can change, as on BC (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Copy_PropertyDe).
+        public override object Clone()
+        {
+            datesRead = numbersRead = true;
+            return new CultureInfo(Name) { DateTimeFormat = (DateTimeFormatInfo)dates.Clone(), NumberFormat = (NumberFormatInfo)numbers.Clone() };
         }
 
         public bool Used => datesRead || numbersRead;

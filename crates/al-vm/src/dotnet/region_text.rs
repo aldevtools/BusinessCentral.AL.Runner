@@ -3,7 +3,7 @@
 //!
 //! corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion pins the culture's name, the short date and the times in the two triggers of
 //! `Session::region_culture_pinned`. Everything else a region decides carries the mark: a long date, a name of a day or month, a
-//! number, a text read back, a changed format, and any of it in another trigger. An answer that the session's culture gives too carries
+//! number, a text with a letter, a text read back, a changed format, and any of it in another trigger. An answer that the session's culture gives too carries
 //! none (the .NET host compares, `RegionCulture.cs`).
 
 use super::registry::MemberKind;
@@ -13,11 +13,6 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 use al_host::dotnet::{DotNetException, RegionUse};
-
-/// Three letters in a row: a name of a day or a month, or the format that writes one.
-fn has_word(t: &str) -> bool {
-    t.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() >= 3)
-}
 
 fn texts(values: &[Value]) -> impl Iterator<Item = &str> {
     values.iter().filter_map(|v| match v {
@@ -32,7 +27,8 @@ fn rests_on_region(read: RegionUse, values: &[Value], result: Option<&Value>, pi
     match result {
         Some(Value::Text(answer)) if pinned && !read.numbers => {
             read.dates
-                && (has_word(answer.as_str()) || !answer.as_str().is_ascii() || texts(values).any(|t| t.contains('/')))
+                && (answer.as_str().chars().any(|c| c.is_alphabetic() || !c.is_ascii())
+                    || texts(values).any(|t| t.contains('/')))
         }
         _ => read.dates || read.numbers,
     }
@@ -47,24 +43,29 @@ impl Session {
         values: &[Value],
         result: Option<&Value>,
     ) {
-        let Some(pinned) = self.region_culture_pinned() else {
-            return;
-        };
         let read = self
             .dotnet
             .session
             .as_mut()
             .map(|s| s.take_region_use())
             .unwrap_or_default();
+        // A culture object that AL code kept from a region's trigger.
+        let kept = read.dates || read.numbers;
+        let Some(pinned) = self.region_culture_pinned() else {
+            if kept {
+                assume(Assumption::DotnetReportRegionCulture);
+            }
+            return;
+        };
         let marks = match self.dotnet_region() {
             // .NET's own texts, as before.
-            Some("en-US") => false,
+            Some("en-US") => kept,
             Some(_) => {
                 rests_on_region(read, values, result, pinned)
                     || (!pinned && member.eq_ignore_ascii_case("CurrentCulture"))
             }
             // The session's culture in a later trigger than the one that set the region.
-            None => !pinned && result.is_some_and(|r| holds_time_text(clr_type, values, r)),
+            None => kept || !pinned && result.is_some_and(|r| holds_time_text(clr_type, values, r)),
         };
         if marks {
             assume(Assumption::DotnetReportRegionCulture);
@@ -130,6 +131,7 @@ mod tests {
             (dates, Some("t"), "15:04", false),
             (dates, Some("D"), "Sonntag, 15. Januar 2023", true),
             (dates, Some("dd/MM/yyyy"), "15.01.2023", true),
+            (dates, Some("ddd"), "So", true),
             (numbers, None, "1234,5", true),
         ] {
             let values: Vec<Value> = arg.into_iter().map(text).collect();

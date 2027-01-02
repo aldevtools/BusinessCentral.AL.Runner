@@ -20,14 +20,23 @@ type Culture = Option<&'static str>;
 /// .NET's own en-US texts.
 const UNMEASURED: Culture = Some("en-US");
 
+/// What set a region in a run.
+#[derive(Clone, Copy, PartialEq)]
+enum Setter {
+    None,
+    /// One in OnPreReport, of a region that corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion sets there.
+    Pinned,
+    Other,
+}
+
 /// The cultures of a started run.
 pub(crate) struct RegionRun {
     /// The region of the property: every trigger starts in it.
     property: Culture,
     /// The region AL's own texts have now: the property's, or the one a trigger set last.
     texts: Culture,
-    /// How often code set a region.
-    setters: u32,
+    /// What set a region so far.
+    setter: Setter,
     /// The frames that changed the culture, by call depth. It counts in the frames they call, and ends with them
     /// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_ScopeOfFormat).
     frames: Vec<(usize, Culture)>,
@@ -99,7 +108,7 @@ impl Session {
         measured.then(|| RegionRun {
             property,
             texts: property,
-            setters: 0,
+            setter: Setter::None,
             frames: Vec::new(),
             static_run: matches!(r.report_preview_pinned[..], [ReportStart::Run])
                 && !(r.run_modal || r.run_by_variable)
@@ -142,9 +151,17 @@ impl Session {
         if let (Some(Value::Text(t) | Value::Code(t)), true) = (region, self.in_region_run()) {
             let set = self.measured_setter(t.as_str());
             let depth = self.depth;
+            let in_pre = matches!(self.report.report_trigger, Some((_, TrigKind::Pre)));
             if let Some(run) = &mut self.report.dotnet_region_run {
                 run.texts = set;
-                run.setters += 1;
+                let pinned = matches!(
+                    (run.property, set),
+                    (None, Some("de-DE")) | (Some("de-DE"), Some("en-GB"))
+                );
+                run.setter = match run.setter {
+                    Setter::None if in_pre && pinned => Setter::Pinned,
+                    _ => Setter::Other,
+                };
                 run.change(depth, set);
             }
             return;
@@ -223,16 +240,13 @@ impl Session {
             .dotnet_region_run
             .as_ref()
             .filter(|r| r.any_region() && self.in_region_run())?;
-        let setter = run.setters == 1
-            && matches!(
-                (run.property, run.texts),
-                (None, Some("de-DE")) | (Some("de-DE"), Some("en-GB"))
-            );
         Some(
             run.static_run
                 && match self.report.report_trigger.map(|(_, kind)| kind) {
-                    Some(TrigKind::Pre) => run.setters == 0 || (setter && !run.frames.is_empty()),
-                    Some(TrigKind::Row) => (run.setters == 0 || setter) && run.frames.is_empty(),
+                    Some(TrigKind::Pre) => {
+                        run.setter == Setter::None || (run.setter == Setter::Pinned && !run.frames.is_empty())
+                    }
+                    Some(TrigKind::Row) => run.setter != Setter::Other && run.frames.is_empty(),
                     _ => false,
                 },
         )
@@ -275,7 +289,7 @@ mod tests {
         let mut run = RegionRun {
             property: None,
             texts: Some("de-DE"),
-            setters: 1,
+            setter: Setter::Pinned,
             frames: Vec::new(),
             static_run: true,
         };

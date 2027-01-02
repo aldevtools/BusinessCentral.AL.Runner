@@ -2486,6 +2486,37 @@ fn a_region_gives_its_own_answers_and_says_which_they_are() {
     assert!(!read(Some("de-DE"), "2023-04-03"), "the same day in every culture");
     assert!(!read(Some("de-DE"), ""), "the same exception in every culture");
     assert!(!read(None, "03/04/2023"), "the session's own culture");
+    sess.set_region_culture(Some("de-DE")).unwrap();
+    let out = DotNetArg {
+        by_ref: true,
+        ..arg(DotNetValue::DateTime(0))
+    };
+    let r = sess
+        .invoke(st("System.DateTime"), "TryParse", vec![s("03/04/2023"), out])
+        .unwrap();
+    let april_3 = DotNetValue::DateTime(638_160_768_000_000_000);
+    assert_eq!(r.by_ref, [(1, april_3)], "what the region's own call wrote");
+    assert!(sess.take_region_use().dates);
+    let culture = sess
+        .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+        .unwrap();
+    let region = DotNetTarget::Instance(handle_of(&culture));
+    let copy = handle_of(&sess.invoke(region.clone(), "Clone", vec![]).unwrap());
+    assert!(sess.take_region_use().dates, "a copy takes the region's formats");
+    let format = sess
+        .get_property(DotNetTarget::Instance(copy), "DateTimeFormat")
+        .unwrap();
+    let format = DotNetTarget::Instance(handle_of(&format));
+    sess.set_property(format.clone(), "ShortDatePattern", DotNetValue::Str("yyyy".into()))
+        .unwrap();
+    let pattern = sess.get_property(format, "ShortDatePattern").unwrap();
+    assert_eq!(text_of(&pattern), "yyyy", "a copy can be changed");
+    sess.set_region_culture(None).unwrap();
+    sess.get_property(region, "DateTimeFormat").unwrap();
+    assert!(
+        sess.take_region_use().dates,
+        "a region's culture that AL code kept, where no region counts"
+    );
     let why = refused(
         sess.set_region_culture(Some("fr-FR"))
             .and_then(|()| sess.get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")),
