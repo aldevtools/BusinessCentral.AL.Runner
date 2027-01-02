@@ -131,6 +131,29 @@ pub(super) struct CuePlace {
     pub(super) card: bool,
 }
 
+/// The Value of a cue on a page without a source table other than a Card, or on a page that shows no row: no cell this rule serves, so
+/// it answers only for the page kinds of the pinned cells, and in a wide cuegroup only for the types pinned there. A number keeps
+/// the control's own text, any other type shows `0`.
+fn cue_value_outside_cells(v: &Value, place: &CuePlace, wide: bool) -> Result<Option<Value>, Signal> {
+    if matches!(v, Value::Decimal(_)) || matches!(v, Value::Integer(_)) && !wide {
+        return Ok(None);
+    }
+    let known_type = shows_zero_or_number(v) || place.card && matches!(v, Value::DateFormula(_));
+    if !(known_type && place.kind.is_some_and(|kind| !wide || wide_type_pinned(kind, v))) {
+        return unsupported(
+            "Value of a field control in a cuegroup on a page without a source table or without a row (not measured)",
+        );
+    }
+    if !(matches!(v, Value::Text(_)) && place.kind.is_some_and(|kind| text_was_served(kind, wide))) {
+        assume(Assumption::CuegroupValueOtherSource);
+    }
+    Ok(match v {
+        Value::Integer(_) => None,
+        Value::Option(n, _) | Value::Enum(_, n) => Some(Value::Text(n.to_string().into())),
+        _ => Some(Value::Text("0".into())),
+    })
+}
+
 impl Session {
     /// Where a control in a cuegroup of the page stands.
     pub(super) fn cue_place(&self, st: &St) -> CuePlace {
@@ -210,7 +233,7 @@ impl Session {
             };
         }
         if !place.by_value {
-            return self.cue_value_outside_cells(st, idx, v, &place, wide);
+            return cue_value_outside_cells(v, &place, wide);
         }
         let number = match v {
             Value::Decimal(_) => {
@@ -248,36 +271,6 @@ impl Session {
             Value::Text(_) if label_shows_caption => None,
             _ if is_longer_than_a_cue_shows(number) => Some(Value::Text("999+".into())),
             _ => Some(Value::Text(number.to_string().into())),
-        })
-    }
-
-    /// The Value of a cue on a page without a source table other than a Card, or on a page that shows no row: no cell this rule serves, so
-    /// it answers only for the page kinds of the pinned cells, and in a wide cuegroup only for the types pinned there. A number keeps
-    /// the control's own text, any other type shows `0`.
-    fn cue_value_outside_cells(
-        &self,
-        st: &St,
-        idx: usize,
-        v: &Value,
-        place: &CuePlace,
-        wide: bool,
-    ) -> Result<Option<Value>, Signal> {
-        if matches!(v, Value::Decimal(_)) || matches!(v, Value::Integer(_)) && !wide {
-            return Ok(None);
-        }
-        let known_type = shows_zero_or_number(v) || place.card && matches!(v, Value::DateFormula(_));
-        if !(known_type && place.kind.is_some_and(|kind| !wide || wide_type_pinned(kind, v))) {
-            return unsupported(
-                "Value of a field control in a cuegroup on a page without a source table or without a row (not measured)",
-            );
-        }
-        if !(matches!(v, Value::Text(_)) && place.kind.is_some_and(|kind| text_was_served(kind, wide))) {
-            assume(Assumption::CuegroupValueOtherSource);
-        }
-        Ok(match v {
-            Value::Integer(_) => None,
-            Value::Option(n, _) | Value::Enum(_, n) => Some(Value::Text(n.to_string().into())),
-            _ => Some(Value::Text("0".into())),
         })
     }
 
