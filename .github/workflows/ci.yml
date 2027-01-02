@@ -1006,7 +1006,7 @@ jobs:
           [ -n "$added" ] || { echo "no contradicted case added"; exit 0; }
           git worktree add -q --detach "$RUNNER_TEMP/base" "$base"
           (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --release -p al-test-cli)
-          ./target/release/al-test-cli --root . --no-deps --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || true
+          ./target/release/al-test-cli --root . --awaiting-assumptions > "$RUNNER_TEMP/main-awaiting.txt" || true
           python3 -I tools/contradicted_assumptions.py --added "$RUNNER_TEMP/base-pending.txt" metrics/awaiting-pending.txt "$RUNNER_TEMP/main-awaiting.txt"
 
   # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job

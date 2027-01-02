@@ -351,6 +351,27 @@ fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
     );
 }
 
+/// Without the Microsoft apps a corpus app does not compile (`System Initialization`), so the check runs no corpus test and
+/// sees no wrong value: both awaiting checks of CI load them.
+#[test]
+fn both_awaiting_checks_of_ci_run_with_the_microsoft_apps() {
+    let ci = include_str!("../../../../.github/workflows/ci.yml");
+    for (name, text) in [
+        ("awaiting_registry.rs", include_str!("../awaiting_registry.rs")),
+        ("ci.yml", ci),
+    ] {
+        let runs: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with(['#', '/']) && l.contains("--awaiting-assumptions"))
+            .collect();
+        assert_eq!(runs.len(), 1, "{name}: {runs:?}");
+        assert!(!runs[0].contains("--no-deps"), "{name}: {}", runs[0]);
+    }
+    let job = &ci[ci.find("\n  cli-end-to-end:").unwrap()..];
+    let apps = job.find("uses: ./.github/actions/bc-artifacts").unwrap();
+    assert!(apps < job.find("name: Run ${{ matrix.binary }}").unwrap());
+}
+
 /// An issue as `gh issue view --json state,labels,body,url` prints it.
 fn issue(state: &str, label: &str, body: &str, kind: &str) -> String {
     serde_json::json!({

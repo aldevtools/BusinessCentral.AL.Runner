@@ -1,5 +1,6 @@
 //! The check over the real registry: no assumption may outlive the corpus pin that replaces it. One run of
-//! `al-test-cli --awaiting-assumptions` over every configured BC version, against the pinned corpus and oracle. Its cost
+//! `al-test-cli --awaiting-assumptions` over every configured BC version, against the pinned corpus and oracle, with the
+//! Microsoft apps of each version (without them a corpus app does not compile and the check compares no test). Its cost
 //! is the landed entries' test codeunits per version (about 2.5 minutes per version in the release binary at a
 //! corpus bump, hours in the debug one), so this file is gated behind `cli-e2e` like `dev_tooling` and runs in the
 //! `cli-end-to-end` job of `ci.yml` with the release binary. The mechanics of the check (waiting, partly landed, pending, a
@@ -32,7 +33,7 @@ fn no_assumption_outlives_its_corpus_pin() {
     let run = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
         .arg("--root")
         .arg(root())
-        .args(["--no-deps", "--awaiting-assumptions"])
+        .arg("--awaiting-assumptions")
         .env_remove("AL_AWAITING_EXTRA")
         .env_remove("AL_AWAITING_PENDING_FILE")
         .output()
