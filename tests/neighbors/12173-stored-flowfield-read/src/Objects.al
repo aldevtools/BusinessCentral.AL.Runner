@@ -10,6 +10,16 @@ table 95600 "Neighbor SFF Parent"
             FieldClass = FlowField;
             CalcFormula = sum("Neighbor SFF Child".Amount where(ParentId = field(Id)));
         }
+        field(3; HasChild; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = exist("Neighbor SFF Child" where(ParentId = field(Id)));
+        }
+        field(4; LargeSum; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("Neighbor SFF Child".Amount where(ParentId = field(Id), Amount = filter(> 11)));
+        }
     }
     keys { key(PK; Id) { Clustered = true; } }
 

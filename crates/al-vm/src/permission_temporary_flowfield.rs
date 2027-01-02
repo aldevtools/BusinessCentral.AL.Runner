@@ -71,58 +71,105 @@ impl Session {
                 .is_some_and(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
     }
 
-    /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a
-    /// filter of a stored record: an Integer `sum` or an `exist` FlowField, not negated, of an app table over an app table of TableType Normal, the
-    /// read made by codeunit or table code (the page cells of corpus PR 2940 answered on BC 27.5 only). A FlowField in a
-    /// condition of the source rows is not measured.
-    pub(crate) fn stored_filter_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
+    /// Whether `rec`'s pending `Count` or `FindFirst` is a measured one: a stored record of an app table in a fresh view of
+    /// the session's company, with one filter, in filter group 0, on a FlowField with the single condition
+    /// `<stored source field> = field(<stored field>)`, not negated. An Integer `sum` is measured for both methods from
+    /// codeunit and table code (corpus-pr2940:"LT SFF Tests", corpus-pr2856:"LT TFF Route Tests"/TableAndPageCode), an
+    /// `exist` for `Count` from codeunit code.
+    fn stored_filter_measured(&self, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let fresh = !r.temporary
+            && r.company.is_none()
+            && !r.change_company_called
+            && !r.marked_only
+            && r.marks.is_empty()
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
+            && r.load.list.request().is_none()
+            && r.auto_calc.is_empty()
+            && r.security_filtering == 0
+            && r.read_isolation.assigned() == 0
+            && r.filter_group == 0;
+        let [filter] = r.filters.as_slice() else {
+            return false;
+        };
+        let table = r.table as usize;
+        if !fresh || filter.group != 0 || self.declared_table_id(table).is_none_or(|id| id >= SYSTEM_TABLES) {
+            return false;
+        }
+        let field_of = |t: usize, pos: usize| {
+            let fields = &self.engine.program.objects[t].table.as_ref()?.fields;
+            fields.get(pos)
+        };
+        let Some(field) = field_of(table, filter.field) else {
+            return false;
+        };
+        let Some(calc) = field.calc.as_ref().filter(|c| !c.negate) else {
+            return false;
+        };
+        let [cond] = calc.conds.as_slice() else {
+            return false;
+        };
+        let stored = |t: usize, pos: usize| field_of(t, pos).is_some_and(|f| f.stored);
+        let plain_condition =
+            matches!(cond.value, ir::CalcValue::Field(own) if stored(table, own)) && stored(calc.table, cond.field);
         let heads = self.engine.program.objects.heads();
-        let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table];
-        matches!(stack, [only] if only.asked == Asked::StoredFilter
-        && self.engine.program.objects[only.table]
-            .table
-            .as_ref()
-            .and_then(|t| t.fields.get(only.field))
-            .is_some_and(|f| f.calc.as_ref().is_some_and(|c| !c.negate && match c.method {
-                ir::CalcMethod::Exist => true,
-                ir::CalcMethod::Sum => f.ty == RtType::Integer,
+        let caller = |kind| self.frames.last().is_some_and(|&o| heads[o].is_kind(kind));
+        plain_condition
+            && match calc.method {
+                ir::CalcMethod::Sum => {
+                    field.ty == RtType::Integer && (caller(ir::ObjKind::Codeunit) || caller(ir::ObjKind::Table))
+                }
+                ir::CalcMethod::Exist => self.is_al_record_call(RecordOp::Count, rec) && caller(ir::ObjKind::Codeunit),
                 _ => false,
-            })))
+            }
+    }
+
+    /// Whether the read of source table `source` (object id; `table` its index) for the FlowField alone on `stack` is made for
+    /// a measured filter of a stored record (`Session::stored_filter_measured`): an app table of TableType Normal.
+    pub(crate) fn stored_filter_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
+        matches!(stack, [only] if only.asked == Asked::StoredFilter)
             && source < SYSTEM_TABLES
             && self.normal_table(table)
-            && self
-                .frames
-                .last()
-                .is_some_and(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
+    }
+
+    /// Whether `rec` is a stored `Access Control` record of the session's company holding the session user's "User Security
+    /// ID", and the session has blank Read on `Access Control` and on "User": the measured state.
+    fn own_access_control_without_read(&self, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let table = r.table as usize;
+        let sid = self.engine.program.objects[table].table.as_ref().and_then(|t| {
+            t.fields
+                .iter()
+                .position(|f| f.name.eq_ignore_ascii_case("User Security ID"))
+        });
+        let blank = |id| self.table_levels(id).is_some_and(|l| l[0] == 0);
+        !r.temporary
+            && r.company.is_none()
+            && self.declared_table_id(table) == Some(ACCESS_CONTROL)
+            && matches!(sid.and_then(|p| r.fields.get(p)),
+                Some(Value::Guid(g)) if *g == self.host.identity.user_security_id())
+            && blank(ACCESS_CONTROL)
+            && blank(USER)
     }
 
     /// Whether the session's `CalcFields` on the stored `Access Control` record `rec` reads "User" for the FlowField on
     /// `stack`: `Record.CalcFields` of one field, called by codeunit code only.
     pub(crate) fn stored_access_control_reads_user(&self, rec: &Rec, source: u32, stack: &[CalcFrame]) -> bool {
-        let heads = self.engine.program.objects.heads();
         source == USER
-            && {
-                let r = rec.borrow();
-                !r.temporary && r.company.is_none()
-            }
-            && matches!(stack, [only] if only.asked == Asked::CalcFields
-                && crate::object_ids::declared_id(heads[only.table].id).is_ok_and(|holder| holder == ACCESS_CONTROL)
-                && self.is_user_name(only.table, only.field))
+            && self.own_access_control_without_read(rec)
+            && matches!(stack, [only] if only.asked == Asked::CalcFields && self.is_user_name(only.table, only.field))
     }
 
     /// Whether the record call `method` on `rec` is the measured `Record.CalcFields` of one FlowField over "User" on a stored
     /// `Access Control` record of the session's company by codeunit code: BC asks no read on `Access Control` for it.
     pub(crate) fn access_control_calc_unchecked(&self, method: RecordOp, rec: &Rec, args: &[Value]) -> bool {
-        let table = {
-            let r = rec.borrow();
-            if r.company.is_some() {
-                return false;
-            }
-            r.table as usize
-        };
+        let table = rec.borrow().table as usize;
         let [Value::Integer(pos)] = args else { return false };
         method == RecordOp::CalcFields
-            && self.declared_table_id(table) == Some(ACCESS_CONTROL)
+            && self.own_access_control_without_read(rec)
             && self.is_user_name(table, *pos as usize)
             && self.is_al_record_call(method, rec)
             && self.called_by_codeunits_only()
@@ -177,19 +224,15 @@ impl Session {
     }
 
     /// Who asks for the FlowFields a filter of `rec` is checked against: [`Asked::TemporaryHolder`] for the AL call `Count`
-    /// or `FindFirst` on a temporary record, [`Asked::StoredFilter`] for the same call on a stored record of the session's
-    /// company, else [`Asked::RecordFilter`].
+    /// or `FindFirst` on a temporary record, [`Asked::StoredFilter`] for a measured such call on a stored record
+    /// (`Session::stored_filter_measured`), else [`Asked::RecordFilter`].
     pub(crate) fn temporary_filter_asked(&self, rec: &Rec) -> Asked {
         let measured = [RecordOp::Count, RecordOp::FindFirst];
-        let r = rec.borrow();
-        if r.company.is_some() || !measured.into_iter().any(|m| self.is_al_record_call(m, rec)) {
+        if !measured.into_iter().any(|m| self.is_al_record_call(m, rec)) {
             Asked::RecordFilter
-        } else if r.temporary {
+        } else if temporary_here(rec) {
             Asked::TemporaryHolder
-        } else if self
-            .declared_table_id(r.table as usize)
-            .is_some_and(|id| id < SYSTEM_TABLES)
-        {
+        } else if self.stored_filter_measured(rec) {
             Asked::StoredFilter
         } else {
             Asked::RecordFilter

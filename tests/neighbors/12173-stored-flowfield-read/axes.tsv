@@ -1,13 +1,17 @@
-# gate: al-vm/src/permission_temporary_flowfield.rs, stored_filter_reads, access_control_calc_unchecked, stored_access_control_reads_user
-filter method	cells	Count|FindFirst
-filter caller	cells	codeunit|table
-filter CalcFormula method	cells	sum|exist
-filter source state	rule
+# gate: al-vm/src/permission_temporary_flowfield.rs, stored_filter_measured, own_access_control_without_read
+sum filter method	cells	Count|FindFirst
+sum filter caller	cells	codeunit|table
+exist filter method	cells	Count
+exist filter caller	cells	codeunit
+filter condition	cells	stored field = field(stored)
+filter view	cells	fresh, one filter, group 0
+filter negated formula	cells	no
+filter sum value type	cells	Integer
 filter holder	cells	app
 filter source table	cells	app Normal
 calc method	cells	CalcFields
 calc holder	cells	Access Control
 calc caller	cells	codeunit
-filter negated formula	cells	no
-filter sum value type	cells	Integer
+calc user id	cells	session user
+calc read on Access Control and User	cells	blank
 declaring object of the FlowField	no-shape	a permission check does not read which object declared the field (CLAUDE.md rule 3)

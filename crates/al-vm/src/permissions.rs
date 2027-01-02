@@ -1415,8 +1415,7 @@ impl Session {
             Verdict::Deny { .. }
                 if (self.stored_filter_reads(id, table, stack)
                     || self.stored_access_control_reads_user(rec, id, stack))
-                    && (!self.engine.license_caps()
-                        || matches!(self.license_verdict(access, Some(table), true), Verdict::Allow)) =>
+                    && self.license_reads_directly(access) =>
             {
                 al_builtins::assumptions::assume(
                     al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked,
@@ -1627,12 +1626,7 @@ impl Session {
             Verdict::Allow => Ok(()),
             Verdict::Refuse(why) => Err(Signal::unsupported(why)),
             Verdict::Deny { by, .. } if let Some(close) = self.extension_page_denial(access, by) => Err(close),
-            Verdict::Deny { .. }
-                if from_al
-                    && self.access_control_calc_unchecked(method, rec, args)
-                    && (!self.engine.license_caps()
-                        || matches!(self.license_verdict(access, Some(object), true), Verdict::Allow)) =>
-            {
+            Verdict::Deny { .. } if from_al && self.access_control_calc_unchecked(method, rec, args) => {
                 al_builtins::assumptions::assume(
                     al_builtins::assumptions::Assumption::StoredRecordFlowfieldReadUnchecked,
                 );

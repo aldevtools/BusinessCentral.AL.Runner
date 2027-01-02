@@ -6,6 +6,7 @@ codeunit 95610 "Neighbor SFF Tests"
     var
         Assert: Codeunit "Library Assert";
         Mock: Codeunit "Permissions Mock";
+        MyName: Text;
 
     [Test]
     procedure StoredCount()
@@ -99,6 +100,76 @@ codeunit 95610 "Neighbor SFF Tests"
     end;
 
     [Test]
+    procedure StoredCountExist()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetRange(HasChild, true);
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredFindFirstExist()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetRange(HasChild, true);
+        Parent.FindFirst();
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountTwoConditions()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(LargeSum, '>11');
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountTwoFilters()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.SetFilter(SumAmount, '>11');
+        Parent.SetRange(Id, 2);
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountFilterGroup()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.FilterGroup(2);
+        Parent.SetFilter(SumAmount, '>11');
+        Parent.FilterGroup(0);
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure StoredCountDescending()
+    var
+        Parent: Record "Neighbor SFF Parent";
+    begin
+        Start();
+        Parent.Ascending(false);
+        Parent.SetFilter(SumAmount, '>11');
+        Assert.AreEqual(1, Parent.Count(), 'count');
+        Mock.Stop();
+    end;
+
+    [Test]
     procedure StoredAccessControlUserName()
     var
         Access: Record "Access Control";
@@ -106,6 +177,7 @@ codeunit 95610 "Neighbor SFF Tests"
         Start();
         Access."User Security ID" := UserSecurityId();
         Access.CalcFields("User Name");
+        Assert.AreEqual(MyName, Access."User Name", 'user name');
         Mock.Stop();
     end;
 
@@ -170,12 +242,26 @@ codeunit 95610 "Neighbor SFF Tests"
         Mock.Stop();
     end;
 
+    [Test]
+    procedure StoredAccessControlOtherUser()
+    var
+        Access: Record "Access Control";
+    begin
+        Start();
+        Access."User Security ID" := CreateGuid();
+        Access.CalcFields("User Name");
+        Mock.Stop();
+    end;
+
     local procedure Start()
     var
         Parent: Record "Neighbor SFF Parent";
         Child: Record "Neighbor SFF Child";
+        User: Record User;
         Id: Integer;
     begin
+        if User.Get(UserSecurityId()) then
+            MyName := User."User Name";
         Parent.DeleteAll();
         Child.DeleteAll();
         for Id := 1 to 2 do begin
