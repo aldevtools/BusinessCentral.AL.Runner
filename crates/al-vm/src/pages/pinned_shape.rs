@@ -569,7 +569,9 @@ impl Session {
             r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
-        let written_unmeasured = nested || written;
+        // Before the first call there is no call's mark to compare with: the open's is.
+        let written_since_open = r.tree_calls_mark.is_none() && r.close_calls.opened_at.is_some_and(|m| m != mark);
+        let written_unmeasured = nested || written || written_since_open;
         Self::note_close_call(&mut r, part, call, control, written_unmeasured);
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;

@@ -234,8 +234,10 @@ pub struct CloseCalls {
     pub ok: bool,
     /// The host's `OK()` was called: the `Invoke` after it makes `ok`.
     pub ok_called: bool,
-    /// A call no cell made, one that answered No or raised, or a write between calls: the close reads nothing, as on main.
+    /// A call no cell made, one that answered No or raised, or a write since the open: the close reads nothing, as on main.
     pub unmeasured: bool,
+    /// The store's write mark when the open armed the close read; a write before the first call differs from it.
+    pub opened_at: Option<(i64, u64)>,
 }
 
 impl CloseCalls {
@@ -1065,7 +1067,10 @@ impl Session {
             on_host(PageMethod::Close),
         );
         let measured = match (part, call) {
-            _ if ok || invoke || close || Self::call_reads_row(call) => true,
+            // `AssertEquals` has no cell yet, so it keeps main's result (corpus PR 3228 measures `Value()`).
+            _ if ok || invoke || close => true,
+            (_, Page(PageMethod::AssertEquals) | Other(PageMethod::AssertEquals)) => false,
+            _ if Self::call_reads_row(call) => true,
             (Some(_), Page(PageMethod::Previous | PageMethod::Next | PageMethod::First | PageMethod::Last)) => true,
             (None, Page(m) | Other(m)) => host && matches!(m, PageMethod::Next | PageMethod::First),
             _ => false,

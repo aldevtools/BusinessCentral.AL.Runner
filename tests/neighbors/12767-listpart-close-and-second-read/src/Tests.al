@@ -11,7 +11,11 @@ codeunit 60010 "NB RFW Walk Tests"
     local procedure Initialize(NewScript: Text; LastDayNo: Integer; StartDayNo: Integer; Rows: Integer)
     var
         HostRow: Record "NB RFW Host Row";
+        Other: Record "NB RFW Other";
     begin
+        Other.DeleteAll();
+        Other.Code := 'X';
+        Other.Insert();
         HostRow.DeleteAll();
         HostRow.Code := 'A';
         HostRow.Insert();
@@ -103,6 +107,17 @@ codeunit 60010 "NB RFW Walk Tests"
         Note('open:' + P.Lines."Day No.".Value());
         DrivePlain(P);
         P.Close();
+    end;
+
+    [ModalPageHandler]
+    procedure HandlerWriteFirst(var P: TestPage "NB RFW Host")
+    var
+        Other: Record "NB RFW Other";
+    begin
+        Other.DeleteAll();
+        Note('open:' + P.Lines."Day No.".Value());
+        DrivePlain(P);
+        P.OK().Invoke();
     end;
 
     local procedure DriveQuiet(var P: TestPage "NB RFW Quiet Host")
@@ -575,6 +590,16 @@ codeunit 60010 "NB RFW Walk Tests"
         HostRow: Record "NB RFW Host Row";
     begin
         Initialize('P2,X', 200, 100, 1);
+        RunPlain(true);
+        Note('closed');
+        Error(Out);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerWriteFirst')]
+    procedure Close_WriteBeforeFirstCall()
+    begin
+        Initialize('P2', 200, 100, 1);
         RunPlain(true);
         Note('closed');
         Error(Out);
