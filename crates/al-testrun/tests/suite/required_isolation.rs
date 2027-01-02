@@ -1137,3 +1137,68 @@ codeunit 50694 "D Starts"
         assert_eq!(outcome(&o, "S2"), &Outcome::Pass, "{reads}: {o:?}");
     }
 }
+
+// The corpus CI script's two source-text rules (a test method that names a test runner, a `TestPermissions` attribute
+// on a test method) choose the leg on its route only: `--isolation required` keeps such a codeunit on the hub. The leg
+// shows in the place in the run: the hub runs its codeunits first, so a codeunit on the hub does not see what the later
+// hub codeunit `Writer` commits, and one runner 130450 runs does (the file header of corpus:"LT RQ Codeunit A",
+// lines 10-16).
+#[test]
+fn the_ci_script_text_rules_leave_the_property_route_alone() {
+    // The script reads line by line: `head` is the text between the codeunit's variables and the procedure.
+    let reader = |id: u32, test: &str, head: &str, comment: &str| {
+        format!(
+            r#"
+codeunit {id} "Leg {test}"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    var Rows: Codeunit "Rows";
+    {head}
+    procedure {test}()
+    begin
+        {comment}
+        if Rows.Count() <> 0 then Error('rows %1', Rows.Count());
+    end;
+}}
+"#
+        )
+    };
+    let own = |value: &str| format!("[Test]\n    [TestPermissions({value})]");
+    let src = [
+        reader(50700, "Named", "[Test]", "// Test Runner - Mgt."),
+        reader(50701, "OwnLine", &own("TestPermissions::Disabled"), ""),
+        reader(
+            50702,
+            "NextToTest",
+            "[Test] [TestPermissions(TestPermissions::Disabled)]",
+            "// Test Runner - Mgt.",
+        ),
+        reader(50703, "Bare", &own("Disabled"), ""),
+        reader(50704, "Inherit", &own("InheritFromTestCodeunit"), ""),
+        r#"
+codeunit 50705 "Leg Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    var Rows: Codeunit "Rows";
+    [Test] procedure Writer() begin Rows.Put('W'); end;
+}
+"#
+        .to_string(),
+    ]
+    .concat();
+    let property = run(&src, true);
+    for test in ["Named", "OwnLine", "NextToTest", "Bare", "Inherit", "Writer"] {
+        assert_eq!(outcome(&property, test), &Outcome::Pass, "{property:?}");
+    }
+    let script = run_ci_script(&src);
+    for moved in ["Named", "OwnLine"] {
+        assert_ne!(outcome(&script, moved), &Outcome::Pass, "{script:?}");
+    }
+    // A `[Test]` that shares its line is no test to the script, so neither rule reads it.
+    for kept in ["NextToTest", "Bare", "Inherit"] {
+        assert_eq!(outcome(&script, kept), &Outcome::Pass, "{script:?}");
+    }
+}

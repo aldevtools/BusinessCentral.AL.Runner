@@ -772,7 +772,7 @@ pub(crate) struct Unit {
     run_only: compiled::RunOnly,
     /// See `Scratch::hub`.
     hub: bool,
-    /// BC runs it on the TestRunnerHub (`corpus.rs` `on_hub`), before the codeunits runner 130450 runs.
+    /// BC runs it on the TestRunnerHub (`hub_leg::Leg::on_hub`), before the codeunits runner 130450 runs.
     hub_leg: bool,
     /// Why runner 130450 carries what it leaves to the later codeunits (`chain::carry_why`); see `Scratch::onrun_carry`.
     carry: Option<chain::ChainWhy>,
@@ -1410,6 +1410,7 @@ mod handlers;
 mod held_login;
 #[cfg(test)]
 mod held_login_tests;
+mod hub_leg;
 #[cfg(test)]
 mod hub_sequence_tests;
 #[cfg(test)]
