@@ -1,1 +1,4 @@
 # key	entry
+NB B Scalar::DateTimeGlobal	ASSUMED held-time-not-after-next-clock (corpus PR 2655)
+NB B OnRun::DateTimeGlobalSetInOnRun	ASSUMED held-time-not-after-next-clock (corpus PR 2655)
+NB A OnRun::Runs	ASSUMED held-time-not-after-next-clock (corpus PR 2655)

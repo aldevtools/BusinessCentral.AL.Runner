@@ -1,0 +1,16 @@
+# axis	value	cell
+holder	SingleInstance codeunit global	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+declared type of the global	DateTime	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+declared type of the global	Date	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+held time	not after the earlier clock	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+held time	later than the earlier clock	NOT MEASURED no cell holds a time the earlier clock never reached
+day of the two clocks	same	corpus-pr2655:"CCK Hub Dis B"/B1_Read
+day of the two clocks	changed	NOT MEASURED a test cannot reach midnight (probe header)
+isolation	Disabled	corpus-pr2655:"CCK Hub Dis B"/B1_Read
+isolation	Codeunit	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+isolation	Function	corpus-pr2655:"CCK Hub Fn B"/B1_Read
+test route	test runner hub	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+test route	runner 130450	corpus-pr2655:"CCK Run Cu B"/B1_Read
+written from	test procedure	corpus-pr2655:"CCK Hub Cu B"/B1_Read
+written from	OnRun trigger	corpus-pr2655:"CCK Run Cu B"/B1_Read
+wait before the hold	Sleep of 2000 ms	corpus-pr2655:"CCK Hub Cu B"/B1_Read

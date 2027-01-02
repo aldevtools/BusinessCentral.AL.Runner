@@ -25,7 +25,8 @@
 //! `single_test_begins` (numbers the test methods; `SingleOut::read_in` gives the test each global
 //! was first read in, ADR-066 amendment 7), `take_single_instances`/`adopt_single_instances`, which
 //! move the single instances, temporary tables and manual bindings from one codeunit's session to the
-//! next in the serial lane.
+//! next in the serial lane. Adopting also starts the next session's clock at the earlier one's end when a single
+//! instance holds a DateTime between the two (`start_after_held_times`).
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, HitBits};

@@ -1,0 +1,9 @@
+# gate: al-vm/src/single_track.rs, Session::start_after_held_times
+holder	cells	SingleInstance codeunit global
+declared type of the global	cells	DateTime
+held time	cells	not after the earlier clock
+day of the two clocks	cells	same
+isolation	rule
+test route	rule
+written from	rule
+wait before the hold	no-shape	the gate compares clock instants, not a duration
