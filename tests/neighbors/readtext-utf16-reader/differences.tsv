@@ -29,3 +29,5 @@ KD Tests::Served_FirstReadFromTheMiddleOfACharacter	ASSUMED instream-unicode-rea
 KD Tests::Served_FromTheMiddleOfASurrogatePair	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
 KD Tests::Main_FreshVariableAfterAKeptRead	ASSUMED instream-unicode-reader-kept
 KD Code Target Tests::Served_TextField	ASSUMED instream-unicode-reader-kept
+KD Other Call Tests::Served_EndOfStreamIsAsked	ASSUMED instream-unicode-reader-kept
+KD Other Call Tests::Served_PositionIsRead	ASSUMED instream-unicode-reader-kept

@@ -1,10 +1,22 @@
-// A call that no cell makes between two text reads takes the stream: the variable is not followed any more. Every Main_ test
+// A call that no case makes between two text reads takes the stream: the variable is not followed any more. Every Main_ test
 // expects main's answer, the bytes as UTF-16; the Refused_ tests read a Blob that is not saved, which main refuses.
 dotnet
 {
     assembly(mscorlib)
     {
         type(System.IO.StreamReader; "KD StreamReader") { }
+    }
+}
+
+xmlport 78629 "KD Import"
+{
+    Direction = Import;
+    schema
+    {
+        textelement(a)
+        {
+            textelement(b) { MinOccurs = Zero; }
+        }
     }
 }
 
@@ -15,6 +27,7 @@ codeunit 78628 "KD Other Call Tests"
     var
         // <a>é1</a> and {"a":"é"} in UTF-8, read as UTF-16.
         XmlCodes: Label '24892 49982 12713 12092 15969 ', Locked = true;
+        Utf8Codes: Label '60 97 62 233 49 60 47 97 62 ', Locked = true;
         JsonCodes: Label '8827 8801 8762 43459 32034 ', Locked = true;
 
     [Test]
@@ -47,10 +60,29 @@ codeunit 78628 "KD Other Call Tests"
         Same(XmlCodes, SwitchedRead('LENGTH', true));
     end;
 
+    // The two calls that the corpus makes between two text reads: BC keeps the decoder, the bytes are read as UTF-8.
     [Test]
-    procedure Main_PositionIsRead()
+    procedure Served_PositionIsRead()
     begin
-        Same(XmlCodes, SwitchedRead('POSITION', true));
+        Same(Utf8Codes, SwitchedRead('POSITION', true));
+    end;
+
+    [Test]
+    procedure Served_EndOfStreamIsAsked()
+    begin
+        Same(Utf8Codes, SwitchedRead('EOS', true));
+    end;
+
+    [Test]
+    procedure Main_XmlPortImport()
+    begin
+        Same(XmlCodes, SwitchedRead('XMLPORT', true));
+    end;
+
+    [Test]
+    procedure Main_XmlPortSetSource()
+    begin
+        Same(XmlCodes, SwitchedRead('SETSOURCE', true));
     end;
 
     [Test]
@@ -63,6 +95,12 @@ codeunit 78628 "KD Other Call Tests"
     procedure Main_CopyStreamWithACount()
     begin
         Same(XmlCodes, SwitchedRead('COPY', true));
+    end;
+
+    [Test]
+    procedure Main_CopyStream()
+    begin
+        Same(XmlCodes, SwitchedRead('COPYALL', true));
     end;
 
     [Test]
@@ -125,6 +163,7 @@ codeunit 78628 "KD Other Call Tests"
         Json: JsonObject;
         Reader: DotNet "KD StreamReader";
         Content: HttpContent;
+        Import: XmlPort "KD Import";
         N: Integer;
         T: Text;
     begin
@@ -158,6 +197,18 @@ codeunit 78628 "KD Other Call Tests"
                     Copy.Data.CreateOutStream(OutS);
                     CopyStream(OutS, InS, 3);
                 end;
+            'COPYALL':
+                begin
+                    Copy.Data.CreateOutStream(OutS);
+                    CopyStream(OutS, InS);
+                end;
+            'XMLPORT':
+                Xmlport.Import(Xmlport::"KD Import", InS);
+            'SETSOURCE':
+                Import.SetSource(InS);
+            'EOS':
+                if InS.EOS() then
+                    Error('The stream is at its end.');
         end;
         exit(CreateAndRead(InS, Blob));
     end;

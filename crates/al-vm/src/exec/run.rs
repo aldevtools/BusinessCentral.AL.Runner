@@ -1206,7 +1206,9 @@ impl Session {
         let mut values = Vec::with_capacity(site.arg_regs.len());
         let mut places = Vec::with_capacity(site.arg_regs.len());
         for (&r, a) in site.arg_regs.iter().zip(&site.args) {
-            values.push(take(f, r, nl));
+            let v = take(f, r, nl);
+            self.stream_variables.handed_out(&v);
+            values.push(v);
             places.push(match a {
                 ir::Arg::Ref(p) => Some(p.clone()),
                 ir::Arg::Value(_) => None,

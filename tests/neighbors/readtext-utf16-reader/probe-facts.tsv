@@ -65,4 +65,21 @@ read method	ReadText into Code	NOT MEASURED InStream.ReadText into a Code variab
 read method	Read into Code with a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
 variable scope	return value	NOT MEASURED an InStream that a procedure returns, passed on or read directly
 variable scope	Variant parameter	NOT MEASURED an InStream handed to a parameter of type Variant
-read method	XML or DotNet reader between two text reads	NOT MEASURED XmlDocument.ReadFrom or a DotNet reader on the stream between two text reads
+call between two text reads	CreateInStream on a Blob	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+call between two text reads	ReadText into Text	corpus-pr3271:"LT ISR Tests"/ReadTextLengths
+call between two text reads	Read into Text	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+call between two text reads	Read into Code without a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+call between two text reads	Read into Byte	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+call between two text reads	BigText.Read	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+call between two text reads	ResetPosition or an assignment to Position	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
+call between two text reads	XML or DotNet reader	NOT MEASURED XmlDocument.ReadFrom or a DotNet reader on the stream between two text reads
+call between two text reads	JSON reader	NOT MEASURED JsonObject.ReadFrom on the stream between two text reads
+call between two text reads	HttpContent.WriteFrom	NOT MEASURED HttpContent.WriteFrom of the stream between two text reads
+call between two text reads	CopyStream	NOT MEASURED CopyStream from the stream, with or without a number of bytes, between two text reads
+call between two text reads	EOS	corpus:"LT PnA Stream ReadMisc"/WriteText_ReadText_Encodings
+call between two text reads	the value of Position	corpus:"LT StT Encodings"/PositionPerEncoding
+call between two text reads	Length	NOT MEASURED InStream.Length between two text reads
+call between two text reads	XMLport	NOT MEASURED an XMLport that reads the stream between two text reads
+call between two text reads	Read into another type	NOT MEASURED InStream.Read into an Integer or another type that is no Text, Code or Byte
+call between two text reads	read into a Variant	NOT MEASURED InStream.ReadText into a Variant, whatever it holds
+variable scope	conditional expression	NOT MEASURED an InStream variable that is the value of a conditional expression

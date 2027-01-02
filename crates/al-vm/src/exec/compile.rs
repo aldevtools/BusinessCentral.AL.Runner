@@ -943,7 +943,10 @@ impl<'a> Compiler<'a> {
         let end = self.here();
         self.patch(jend, end);
         use al_ir::types::ExprTy;
-        if [a, b].iter().any(|e| matches!(self.tys.lowered.of(e), ExprTy::Other | ExprTy::Unknown)) {
+        if [a, b]
+            .iter()
+            .any(|e| matches!(self.tys.lowered.of(e), ExprTy::Other | ExprTy::Unknown))
+        {
             self.aux(AuxSite::Chosen, d, d);
         }
         Ok(())

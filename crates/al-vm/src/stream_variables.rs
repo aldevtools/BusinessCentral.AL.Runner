@@ -61,16 +61,16 @@ impl StreamVariables {
 
 /// The builtin calls that the cells make on an InStream variable between two text reads, by id, the declared type of the
 /// first by-reference argument and the number of arguments. Any other call that gets the stream (a reader of XML, JSON or
-/// DotNet, `HttpContent.WriteFrom`, `EOS`, `Length`, the value of `Position`, `Clear`) is not measured there and gets main's answer
-/// for the variable from then on.
+/// an XMLport, `HttpContent.WriteFrom`, `CopyStream`, `Length`) is not measured there and gets main's answer for the variable
+/// from then on. A DotNet member with the stream as an argument is none of these either (`Session::run_dotnet`).
 fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
     match id {
         // corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
         ids::BLOB_CREATEINSTREAM_1 => true,
         // corpus-pr3271:"LT ISR Tests"/ReadTextLengths; into a Code not measured
         ids::INSTREAM_READTEXT_1 => matches!(target, Some(RtType::Text(_))),
-        // corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes, corpus-pr3271:"LT ISR Tests"/ReadIntoCode;
-        // with a length into a Code, BC was measured to answer otherwise
+        // corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead (Text), corpus-pr3271:"LT ISR Tests"/ReadIntoCode,
+        // corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter (Byte); with a length into a Code, BC was measured to answer otherwise
         ids::INSTREAM_READ_1
         | ids::INSTREAM_READ_2
         | ids::INSTREAM_READ_3
@@ -84,14 +84,14 @@ fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
             Some(RtType::Code(_) | RtType::Byte) => args == 1,
             _ => false,
         },
-        // corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+        // corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead, steps 8T6GTE
         ids::BIGTEXT_READ_1 => true,
-        // The same case; with a number of bytes not measured
-        ids::SYSTEM_COPYSTREAM_1 => args == 2,
         // corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
         ids::INSTREAM_RESETPOSITION_1 => true,
-        // `Position :=`, the same case
-        ids::INSTREAM_POSITION_1 => args == 1,
+        // `Position :=`, the same case; its value: corpus:"LT StT Encodings"/PositionPerEncoding
+        ids::INSTREAM_POSITION_1 => true,
+        // corpus:"LT PnA Stream ReadMisc"/WriteText_ReadText_Encodings, corpus:"LT P175 Stream Written"/P175_Written_None
+        ids::INSTREAM_EOS_1 => true,
         _ => false,
     }
 }
