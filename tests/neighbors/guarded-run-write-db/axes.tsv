@@ -1,0 +1,18 @@
+# gate: al-vm/src/consistent_marks/preview_args.rs, the Post arm; other variables in consistent_marks/write_cells.rs, cell_method and cell_holder
+path	cells	Post
+run end	cells	HeldErr
+commits before the mark	cells	1
+caller	cells	table procedure
+CommitBehavior	cells	Allow
+page open mode	cells	OpenEdit
+card	cells	Invoice
+write kind	cells	None|mall|mallt|mallu|dall|dallt|dallu
+holder variable	cells	local|codeunit global
+holder table	rule
+holder codeunit SingleInstance	cells	false
+holder temporary	cells	false
+write triggers	rule
+write filter	cells	primary key|none
+write position	rule	p|b|a
+holder depth	no-shape	depth is never a shape (CLAUDE.md rule 3)
+holder container	no-shape	a pass-through hop is no shape; the variable that writes is a codeunit variable in every case
