@@ -83,7 +83,8 @@ fn param_key(ws: &Workspace, file: usize, t: &ast::TypeRef) -> String {
     let args = t.type_args();
     if !args.is_empty() {
         let args: Vec<String> = args.iter().map(|a| param_key(ws, file, a)).collect();
-        return format!("{name}{:?} of {}", t.size_args(), args.join(", "));
+        let sizes: Vec<String> = t.size_args().iter().map(u32::to_string).collect();
+        return format!("{name}[{}] of {}", sizes.join(", "), args.join(", "));
     }
     let kind = match name.as_str() {
         "record" => Some(ObjKind::Table),

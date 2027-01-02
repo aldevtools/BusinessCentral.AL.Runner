@@ -27,6 +27,8 @@ fn the_list_shapes_run_and_every_pass_is_clean() {
 /// other app, and a root under a local one-base interface, in a local list. The others are not run: a List builtin, a default
 /// member of a local root, and an omitted default called through the list. The result is the same with the
 /// other app passed as a dependency (`--dep`) and as a second workspace app (both as APP).
+/// Five passes are flagged: each ran after a refused test (`ran-after-refused-step`), and the two of the open probe carry its
+/// assumption as well.
 #[test]
 fn a_list_family_that_spans_another_app_runs_only_the_measured_shapes() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/interface-multi-extends-deps");
