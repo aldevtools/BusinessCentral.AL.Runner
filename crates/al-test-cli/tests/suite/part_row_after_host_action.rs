@@ -5,5 +5,8 @@ use crate::user_reports::{all_pass, run_with_deps};
 
 #[test]
 fn unmeasured_shapes_keep_the_previous_answer() {
-    all_pass(run_with_deps(&[], include_str!("../fixtures/12572-part-row/Narrowings.al")));
+    all_pass(run_with_deps(
+        &[],
+        include_str!("../fixtures/12572-part-row/Narrowings.al"),
+    ));
 }
