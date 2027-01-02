@@ -1,5 +1,5 @@
 # gate: al-vm/src/pages/part_row_at_host_action.rs, read_part_rows_before_action and served_client_row
-client row at the action	cells	2	3	10	20
+client row at the action	cells	2|3|10|20
 host action before the set	rule
 Rec left on at the set	rule
-Update calls of the set	cells	one false	none	one true	two
+Update calls of the set	cells	one false|none|one true|two
