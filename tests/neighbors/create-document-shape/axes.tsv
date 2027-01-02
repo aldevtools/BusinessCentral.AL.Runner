@@ -72,5 +72,5 @@ started part Editable: read of	cells	field of the record|the part
 started part Editable: opening	cells	action alone|action with RunPageLink
 started content CardPart Editable: row	cells	a row
 CardPart read: place	cells	FactBox part|content part
-CardPart read: before	cells	nothing|list part read|host key typed|CardPart read, host unsaved
+CardPart read: before	cells	nothing|FactBox list part read|host key typed|CardPart read, host unsaved
 CardPart read: call	cells	Value|Caption|Visible|Enabled|Editable

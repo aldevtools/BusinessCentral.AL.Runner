@@ -700,11 +700,7 @@ impl Session {
             }
             self.pages.run_page_link_open_moved = false;
             self.drop_handed_or_group(st, has_source);
-            let create = st.borrow_mut().open_create.take().filter(|_| has_source);
-            if create.is_some() {
-                let filters = self.page_rec(st).borrow().filters.to_vec();
-                st.borrow_mut().create_action_filters = Some(filters);
-            }
+            let create = self.take_create_open(st, has_source);
             let filled = (has_source && rec_fill.is_some()).then(|| self.page_rec(st));
             let opened = self.on_open_page_by_action(st, filled, rec_unpinned.is_some());
             st.borrow_mut().opening = false;

@@ -279,7 +279,7 @@ codeunit 54784 "N12785 Other Part"
     [Test] procedure Axes_Read() begin Axes('RC'); end;
     [Test] procedure Axes_Caption() begin Axes('cC'); end;
     [Test] procedure Axes_Visible() begin Axes('vC'); end;
-    [Test] procedure Axes_ListRead_Read() begin Axes('qR'); end;
+    [Test] procedure Axes_Refused_ReadAfterContentListRead() begin Axes('qR'); end;
     [Test] procedure Axes_Key_Read() begin Axes('KRcv'); end;
     [Test] procedure Axes_Refused_Write() begin Axes('WC'); end;
     [Test] procedure Axes_Refused_New() begin Axes('NC'); end;

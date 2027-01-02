@@ -87,5 +87,8 @@ N12785 Part Editable::Cards_Key_Part	ASSUMED run-object-create-onto-view (corpus
 N12785 Part Editable::Cards_Content	ASSUMED run-object-create-onto-view (corpus PR 3246)
 N12785 Part Editable::Cards_Refused_ContentWithoutRow	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
 N12785 Part Editable::Cards_Refused_VariableField	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
-N12785 Other Part::Axes_ListRead_Read	ASSUMED run-object-create-onto-view (corpus PR 3246)
-N12785 Other Part::Axes_Key_Read	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Other Part::Axes_Refused_ReadAfterContentListRead	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_Key_Read	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3246)
+# The same answer as main, flagged: the parts show the rows of the started link value.
+N12785 Part Editable::Lists_Content	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Other_Lists_MovedToStoredRow	ASSUMED run-object-create-onto-view (corpus PR 3246)

@@ -40,6 +40,14 @@ fn part_read(m: PageMethod) -> bool {
 }
 
 impl Session {
+    /// The Create action that opens `st`, a page with a source table, if one does; notes the filters its open gave Rec.
+    pub(super) fn take_create_open(&self, st: &St, has_source: bool) -> Option<CreateOpen> {
+        let create = st.borrow_mut().open_create.take().filter(|_| has_source)?;
+        let filters = self.page_rec(st).borrow().filters.to_vec();
+        st.borrow_mut().create_action_filters = Some(filters);
+        Some(create)
+    }
+
     /// The parts of `st`, which the Create action `create` opens, are open: decides the rules of the page.
     pub(super) fn decide_create_rules(&self, st: &St, create: Option<CreateOpen>) {
         let only_lists = st.borrow().parts.iter().all(|(_, part)| self.is_list(part));

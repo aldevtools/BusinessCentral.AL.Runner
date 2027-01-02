@@ -145,19 +145,7 @@ codeunit 54786 "N12785 Part Editable"
         Error('no <%1>', T);
     end;
 
-    [Test] procedure Lists_Field() begin Lists('b'); end;
-    [Test] procedure Lists_Part() begin Lists('B'); end;
-    [Test] procedure Lists_Key_Field() begin Lists('Kb'); end;
-    [Test] procedure Lists_Memo_Field() begin Lists('Mb'); end;
-    [Test] procedure Lists_Content() begin Lists('dD'); end;
-    [Test] procedure Other_Lists_MovedToStoredRow() begin Lists('GbB'); end;
-
-    [Test] procedure Cards_Field() begin Cards('b'); end;
-    [Test] procedure Cards_Key_Part() begin Cards('KB'); end;
-    [Test] procedure Cards_Content() begin Cards('d'); end;
-    [Test] procedure Cards_Refused_ContentWithoutRow() begin Cards('o'); end;
-    [Test] procedure Cards_Refused_VariableField() begin Cards('x'); end;
-
+    // First, before a test main refuses.
     [Test]
     procedure Other_Lists_OpenNew()
     var
@@ -179,4 +167,17 @@ codeunit 54786 "N12785 Part Editable"
         P.OpenEdit();
         ListSteps(P, 'bBd');
     end;
+
+    [Test] procedure Lists_Field() begin Lists('b'); end;
+    [Test] procedure Lists_Part() begin Lists('B'); end;
+    [Test] procedure Lists_Key_Field() begin Lists('Kb'); end;
+    [Test] procedure Lists_Memo_Field() begin Lists('Mb'); end;
+    [Test] procedure Lists_Content() begin Lists('dD'); end;
+    [Test] procedure Other_Lists_MovedToStoredRow() begin Lists('GbB'); end;
+
+    [Test] procedure Cards_Field() begin Cards('b'); end;
+    [Test] procedure Cards_Key_Part() begin Cards('KB'); end;
+    [Test] procedure Cards_Content() begin Cards('d'); end;
+    [Test] procedure Cards_Refused_ContentWithoutRow() begin Cards('o'); end;
+    [Test] procedure Cards_Refused_VariableField() begin Cards('x'); end;
 }

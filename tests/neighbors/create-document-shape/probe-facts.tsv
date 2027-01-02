@@ -199,7 +199,7 @@ started content CardPart Editable: row	no row	corpus-pr3246:"RPM Create Part Edi
 CardPart read: place	FactBox part	corpus-pr3246:"RPM Create Part Card Read"/FactList_Read
 CardPart read: place	content part	corpus-pr3246:"RPM Create Part Card Read"/ContentCard_Read
 CardPart read: before	nothing	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Read
-CardPart read: before	list part read	corpus-pr3246:"RPM Create Part Card Read"/FactList_ListRead_Read
+CardPart read: before	FactBox list part read	corpus-pr3246:"RPM Create Part Card Read"/FactList_ListRead_Read
 CardPart read: before	host key typed	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Key_Read
 CardPart read: before	CardPart read, host unsaved	corpus-pr3246:"RPM Create Part Card Read"/FactList_Read_ListRead_Read
 CardPart read: before	host stored by another field	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Memo_Read
@@ -210,3 +210,4 @@ CardPart read: call	Visible	corpus-pr3246:"RPM Create Part Card Read"/FactList_P
 CardPart read: call	Enabled	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
 CardPart read: call	Editable	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
 CardPart read: call	SetValue	corpus-pr3246:"RPM Create Part Card Write"/WriteClose
+CardPart read: before	content list part read, host stored by it	corpus-pr3246:"RPM Create Part Card Read"/ContentList_ListRead_Read
