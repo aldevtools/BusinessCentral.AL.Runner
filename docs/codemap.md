@@ -296,6 +296,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 - `fieldref_option_text.rs`: FieldRef.Validate member text of an Option/Enum field.
 - `recordid_key_values.rs`: Key text of `Evaluate(RecordId, ...)`. Entry: `split_key_text`.
 - `recordid_table_name.rs`: A RecordId text's table. Entry: `record_id_tables_bracketed`, `record_id_of_no_table`.
+- `relation_literal.rs`: A relation's `const(X)` in Validate and Rename is one value. Entry: `where_literal`, `rename_arm_takes`.
 - `relations.rs`: TableRelation: lookups, Validate checks… Entry: `field_relation`.
 - `rename.rs`: Rename of related tables. Entry: `rename_references`.
 - `rename_blank_key.rs`: Rename with a blank key field.

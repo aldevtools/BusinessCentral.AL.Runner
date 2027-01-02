@@ -211,6 +211,7 @@ mod recordref_variant;
 mod records;
 mod refs;
 pub mod refusal;
+mod relation_literal;
 mod relations;
 mod rename;
 mod rename_blank_key;

@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::records::ValidateSite;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, RaisedBy, RelationShape, Signal, unsupported};
 use al_builtins::ops;
@@ -85,7 +86,7 @@ const SYSTEM_CREATED_BY: u32 = 2_000_000_002;
 const SYSTEM_MODIFIED_BY: u32 = 2_000_000_004;
 
 impl Session {
-    fn is_flow_field(&self, table: u32, pos: usize) -> bool {
+    pub(crate) fn is_flow_field(&self, table: u32, pos: usize) -> bool {
         self.engine.field_facts[table as usize][pos].class == ir::FieldClass::FlowField
     }
 
@@ -526,13 +527,24 @@ impl Session {
                 continue;
             }
             target.push(match w {
-                ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
+                ir::RelationWhere::Value {
+                    related: p,
+                    text,
+                    literal,
+                    ..
+                } => FieldFilter {
                     equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *p,
-                    expr: self
-                        .parse_filter_text(text, &related.fields[*p].ty)
-                        .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    expr: match self.where_literal(&related, *p, text, literal.as_deref()) {
+                        Some(one) => {
+                            assume(Assumption::RelationWhereConstIsOneLiteral);
+                            one
+                        }
+                        None => self
+                            .parse_filter_text(text, &related.fields[*p].ty)
+                            .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
+                    },
                     group: 0,
                 },
                 ir::RelationWhere::Field { related: p, own } => FieldFilter {
@@ -831,6 +843,7 @@ impl Session {
                     related: named,
                     text,
                     filter,
+                    ..
                 },
             ],
         ) = arm.wheres.as_deref()
