@@ -862,15 +862,6 @@ codeunit 77326 "Nb Rc Kept"
         F.Want(L.Take(), 'pl-PL 1234,5 15.01.2023|' + EnUsTok + '|' + EnUsTok + '|');
     end;
 
-    [Test]
-    procedure AlCultureInTheReport_Stays()
-    begin
-        L.Start('alculture');
-        Report.Run(Report::"Nb Rc De", false);
-        F.SetCulture('en-US');
-        F.Want(L.Take(), DeTok + '|' + DeTok + '|' + DeTok + '|');
-    end;
-
     // Written and read in the same culture, on BC as in the runner.
     [Test]
     procedure UnmeasuredRegionInAMeasuredReport()
@@ -878,5 +869,14 @@ codeunit 77326 "Nb Rc Kept"
         L.Start('mixed');
         Report.Run(Report::"Nb Rc De", false);
         F.Want(CopyStr(L.Take(), 1, 7), '1234.5|');
+    end;
+
+    [Test]
+    procedure AlCultureInTheReport_Stays()
+    begin
+        L.Start('alculture');
+        Report.Run(Report::"Nb Rc De", false);
+        F.SetCulture('en-US');
+        F.Want(L.Take(), DeTok + '|' + DeTok + '|' + DeTok + '|');
     end;
 }

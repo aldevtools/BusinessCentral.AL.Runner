@@ -1,5 +1,4 @@
 # key	entry
-Nb Rc Kept::UnmeasuredRegionInAMeasuredReport	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al, MoreTexts: the number is written in the region; main writes and reads it in the session culture)
 Nb Rc Op Tests::Op_CalcDate	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
 Nb Rc Op Tests::Op_Count	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
 Nb Rc Op Tests::Op_FieldCaption	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureConversions.al)
@@ -27,7 +26,6 @@ Nb Rc Other Places::NoProperty_SetterInRow	ASSUMED dotnet-report-region-culture 
 Nb Rc Other Places::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Other Places::Property_OtherTriggers	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Other Places::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCultureFormats.al, MoreTexts: the number is written in the region; main writes and reads it in the session culture)
-Nb Rc Other Places::Property_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Other Places::Property_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Other Places::Property_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb Rc Other Starts::RunModal	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)

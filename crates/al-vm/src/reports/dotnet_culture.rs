@@ -215,6 +215,8 @@ impl Session {
                 };
                 run.change(depth, set);
             }
+            // A text that the code writes now must read back the same in a later trigger.
+            self.report.dotnet_culture_unmeasured |= set == UNMEASURED;
             return;
         }
         self.report.dotnet_culture_unmeasured |= !self.report.report_preview_pinned.is_empty();

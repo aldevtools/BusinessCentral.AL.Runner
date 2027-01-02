@@ -3,8 +3,6 @@ Nb AmPm Kept::Language1031_InOnInitReport	ASSUMED dotnet-time-text-in-report-run
 Nb AmPm Kept::Language1031_InReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Kept::Language1031_NestedReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Kept::RegionDe_OnInitReport	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
-Nb AmPm Kept::RegionDe_SetterUs	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
-Nb AmPm Kept::RegionUs_Setter	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb AmPm Kept::ReportHandler_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
 Nb AmPm Kept::ReportHandler_SetsRegion_CodeAfterTheRun	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143) for the OnInit of the request page; the text after the run is pinned, as in the next row
 Nb AmPm Kept::ReportHandler_SetsRegion_NextTest	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
@@ -58,7 +56,7 @@ Nb AmPm Starts::VariableDe_RunRequestPage	ASSUMED dotnet-time-text-in-report-run
 Nb AmPm Starts::VariableLanguage_ReportHandler	ASSUMED dotnet-time-text-in-report-run,dotnet-time-text-outside-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Starts::VariableLanguage_RunRequestPage	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908, DotNetReportTimes.al)
 Nb AmPm Tests Refused::ParseExact_CurrentCulture_Plain	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_shorttimepattern' .NET parses with the pinned pattern
-Nb AmPm Tests::AfterReportWithRegion_ToString	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
+Nb AmPm Tests::AfterReportWithRegion_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
 Nb AmPm Tests::CodeunitRun_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_GlobalLanguage#'default' the same code in Codeunit.Run
 Nb AmPm Tests::CurrentCultureClone_ToString	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern' a copy of the current culture
 Nb AmPm Tests::CurrentCulture_Patterns	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture#'current_longtimepattern'
