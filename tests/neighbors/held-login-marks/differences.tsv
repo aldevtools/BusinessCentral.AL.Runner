@@ -1,3 +1,4 @@
 # key	entry
 HLM B Later::OffThenOn_InsertModify	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable one ask per session; corpus:"CU P7 B Reader" one session for the codeunits
 HLM B Later::OnThenOff_InsertDeleteByRecordRef	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable one ask per session; corpus:"CU P7 B Reader" one session for the codeunits
+HLM B Later::AfterASessionInAnotherCompany_Insert	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable one ask per session; corpus:"CU P7 B Reader" one session for the codeunits

@@ -110,11 +110,25 @@ fn later(body: &str) {
 
 /// As [`later`]; `again`: whether the next test carries the mark.
 fn later_marks(body: &str, again: bool) {
+    marks_of(SOURCE, body, true, again);
+}
+
+/// As [`later`], where the first codeunit's ask alone has a mark: a later ask finds the switch on and computes nothing.
+/// `first`, `again`: whether the later codeunit's first and second test carry it.
+fn later_with_a_mark_on_the_first_ask(body: &str, first: bool, again: bool) {
+    let every = "OnDatabaseInsert := (Power(1.0000001, 8) > 1) and S.Get(1);";
+    let only_first =
+        "OnDatabaseInsert := S.Get(1); if not OnDatabaseInsert then OnDatabaseInsert := Power(1.0000001, 8) < 1;";
+    assert!(SOURCE.contains(every));
+    marks_of(&SOURCE.replace(every, only_first), body, first, again);
+}
+
+fn marks_of(source: &str, body: &str, first: bool, again: bool) {
     let app = AppSource {
         id: "main".into(),
         name: "main".into(),
         dependencies: vec![],
-        files: vec![("main.al".into(), SOURCE.replace("LATER_BODY", body))],
+        files: vec![("main.al".into(), source.replace("LATER_BODY", body))],
     };
     let manifest = Manifest {
         publisher: "Me".into(),
@@ -140,13 +154,29 @@ fn later_marks(body: &str, again: bool) {
     for r in rt.results() {
         assert_eq!(r.outcome, Outcome::Pass, "{body}: {}", r.test);
         let marks = format!("{:?}", r.assumptions);
+        let carries = match r.test.as_str() {
+            "Later" => first,
+            "LaterAgain" => again,
+            _ => true,
+        };
         assert_eq!(
             marks.contains("PowerWholeExponentProducts"),
-            r.test != "LaterAgain" || again,
+            carries,
             "{body}: {} {marks}",
             r.test
         );
     }
+}
+
+/// The test that takes the first codeunit's answer carries the mark of its ask. A test whose started session asked without
+/// that mark did not take the answer.
+#[test]
+fn the_mark_of_the_first_ask_goes_to_the_test_that_takes_its_answer() {
+    let later = later_with_a_mark_on_the_first_ask;
+    later("Starts(Codeunit::Writes, 1, 1);", false, true);
+    later("Starts(Codeunit::Writes, 1, 1); Writes(21, 0, 0);", true, false);
+    later("Writes(20, 0, 0); Starts(Codeunit::Writes, 1, 1);", true, false);
+    later("Starts(Codeunit::Nothing, 0, 0);", false, true);
 }
 
 /// The started codeunit asks and gets the answer of now ("on": its event runs); the test's own write keeps the first

@@ -804,6 +804,56 @@ fn a_known_wrong_read_of_an_earlier_codeunit_lets_no_later_one_start_in_another_
     }
 }
 
+// A session in another company asks for its own trigger setup, and the test session goes on with the one an earlier codeunit
+// asked for (al-vm `moved_setups.rs`, which has the citations): the test that takes that answer carries the mark of its ask,
+// and the answer moves on to the next codeunit. Only the first ask has the mark: it alone finds no switch and computes.
+#[test]
+fn a_session_in_another_company_leaves_a_moved_trigger_setup_and_its_mark_to_the_test() {
+    al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
+    for (own_write, first, second) in [("Put(2);", true, false), ("", false, true)] {
+        let src = format!(
+            "{COMPANY_TABLE}
+            table 60130 Asked {{ fields {{ field(1; K; Integer) {{ }} }} }}
+            table 60131 Ask {{ DataPerCompany = false; fields {{ field(1; K; Integer) {{ }} }} }}
+            codeunit 60132 Subs {{
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", GetDatabaseTableTriggerSetup, '', false, false)]
+                local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+                var A: Record Ask;
+                begin
+                    if TableId <> Database::Asked then exit;
+                    if A.IsEmpty() then OnDatabaseInsert := Power(1.0000001, 8) < 1;
+                    A.K := A.Count() + 1; A.Insert();
+                end; }}
+            codeunit 60133 Worker {{ trigger OnRun() var R: Record Asked; begin R.K := 50; R.Insert(); end; }}
+            codeunit 60134 Writer {{
+                procedure Put(K: Integer; Asks: Integer) var R: Record Asked; A: Record Ask;
+                begin R.K := K; R.Insert(); if A.Count() <> Asks then Error('%1 asks', A.Count()); Commit(); end; }}
+            codeunit 60135 First {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Asks() var W: Codeunit Writer; begin W.Put(1, 1); end; }}
+            codeunit 60136 Later {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Starts() var A: Record Ask; Id: Integer;
+                begin StartSession(Id, Codeunit::Worker, 'My Company'); A.Get(2); {own_write} end;
+                [Test] procedure Writes() begin Put(3); end;
+                local procedure Put(K: Integer) var W: Codeunit Writer; begin W.Put(K, 2); end; }}
+            codeunit 60137 Third {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure MovedOn() var W: Codeunit Writer; begin W.Put(4, 2); end; }}"
+        );
+        let rt = run_on_the_hub(src, true);
+        let marked: Vec<(&str, bool)> = (rt.results().iter())
+            .map(|r| {
+                assert_eq!(r.outcome, Outcome::Pass, "{own_write}: {}", r.test);
+                let marks = format!("{:?}", r.assumptions);
+                (r.test.as_str(), marks.contains("PowerWholeExponentProducts"))
+            })
+            .collect();
+        assert_eq!(
+            marked,
+            [("Asks", true), ("Starts", first), ("Writes", second), ("MovedOn", true)],
+            "{own_write}"
+        );
+    }
+}
+
 // The same text inside the session in another company: main does not run that session.
 #[test]
 fn a_record_error_under_another_language_in_a_session_in_another_company_is_refused() {

@@ -2,3 +2,6 @@
 --isolation
 required
 --strict-order
+# A session starts in the second company.
+--companies
+CRONUS International Ltd.,NB Other Co

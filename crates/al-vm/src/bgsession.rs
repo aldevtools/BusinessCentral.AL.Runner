@@ -310,7 +310,6 @@ impl Session {
             (false, true) if !from_open => StartForm::OfCodeunit,
             (false, _) => StartForm::ChainEndOnly,
         };
-        let moved_setups = self.set_moved_setups_aside();
         let opened = self.run_started_open(form);
         self.started_codeunit_language();
         self.started_open.failed = opened == Opened::Failed;
@@ -365,7 +364,6 @@ impl Session {
         };
         self.started_open.asks = starter_asks;
         self.drop_open_asks(starter_asked);
-        self.put_moved_setups_back(moved_setups);
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;

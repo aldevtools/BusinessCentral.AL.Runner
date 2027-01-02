@@ -29,8 +29,22 @@ fn refuse<T>(why: &str) -> Result<T, Signal> {
 }
 
 impl Session {
-    /// `StartSession`: in the company of the running session, or in the one it names.
+    /// `StartSession`: in the company of the running session, or in the one it names. Neither session sees the trigger setups
+    /// that moved to the running one (`moved_setups.rs`).
     pub(crate) fn start_session(
+        &mut self,
+        codeunit: i32,
+        company: Option<String>,
+        record: Option<Value>,
+        timeout_ms: Option<i64>,
+    ) -> Result<i32, Signal> {
+        let moved_setups = self.set_moved_setups_aside();
+        let started = self.start_session_in(codeunit, company, record, timeout_ms);
+        self.put_moved_setups_back(moved_setups);
+        started
+    }
+
+    fn start_session_in(
         &mut self,
         codeunit: i32,
         company: Option<String>,

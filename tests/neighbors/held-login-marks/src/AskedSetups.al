@@ -7,6 +7,18 @@ table 78631 "HLM On Then Off" { fields { field(1; No; Integer) { } field(2; V; I
 table 78632 "HLM Ask Fails" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78633 "HLM First Later" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78634 "HLM Temp Only" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+// "Elsewhere": asked in the first codeunit, written by a session in another company, then by the test that started it.
+table 78635 "HLM Elsewhere" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+
+codeunit 78637 "HLM Writes Elsewhere"
+{
+    trigger OnRun()
+    var
+        R: Record "HLM Elsewhere";
+    begin
+        R.Insert();
+    end;
+}
 
 codeunit 78635 "HLM State"
 {
@@ -80,6 +92,7 @@ codeunit 78640 "HLM A First"
         OffOn: Record "HLM Off Then On";
         OnOff: Record "HLM On Then Off";
         TempRow: Record "HLM Temp Only" temporary;
+        Elsewhere: Record "HLM Elsewhere";
         State: Codeunit "HLM State";
     begin
         // First: an answer got before a rollback does not move on.
@@ -88,7 +101,8 @@ codeunit 78640 "HLM A First"
         OffOn.Insert();
         OnOff.Insert();
         TempRow.Insert();
-        State.Want(2, 1);
+        Elsewhere.Insert();
+        State.Want(3, 1);
         Commit();
         State.SetLate();
     end;
@@ -134,6 +148,20 @@ codeunit 78641 "HLM B Later"
         RecRef.Insert();
         RecRef.Delete();
         State.Want(0, 2);
+    end;
+
+    [Test]
+    procedure AfterASessionInAnotherCompany_Insert()
+    var
+        R: Record "HLM Elsewhere";
+        State: Codeunit "HLM State";
+        Id: Integer;
+    begin
+        State.Reset();
+        StartSession(Id, Codeunit::"HLM Writes Elsewhere", 'NB Other Co');
+        R.No := 1;
+        R.Insert();
+        State.Want(0, 0);
     end;
 
     [Test]

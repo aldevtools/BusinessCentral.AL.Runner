@@ -25,3 +25,4 @@ company of the later write	own	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_In
 company of the later write	other	corpus:"LT AZ Event Tests"/GlobalTriggerSetup_SecondCompany
 session of the later write	test session	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
 session of the later write	started session	NOT MEASURED no cell starts a session after an earlier ask
+session of the later write	started session in another company	NOT MEASURED no cell starts a session after an earlier ask

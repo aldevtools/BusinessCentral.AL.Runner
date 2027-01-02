@@ -1,4 +1,4 @@
-# gate: al-vm/src/moved_setups.rs, Session::global_setups_to_move, adopt_setups, set_moved_setups_aside, binding_ends_setup_moves
+# gate: al-vm/src/moved_setups.rs, Session::global_setups_to_move, adopt_setups, set_moved_setups_aside, put_moved_setups_back, binding_ends_setup_moves
 asked before by an earlier test of the session	rule
 write after the ask	rule
 isolation of the later codeunit	rule
