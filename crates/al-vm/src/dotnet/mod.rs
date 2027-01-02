@@ -842,8 +842,7 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
-                self.assume_time_text(&clr_type, &values, &v);
-                self.assume_region_text(&clr_type, &member, &values, Some(&v));
+                self.assume_culture_text(&clr_type, &member, &values, &v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }
@@ -855,9 +854,7 @@ impl Session {
             }
             Err(DotNetFailure::Refused(why)) => unsupported(format!("DotNet {shown}: {why}")),
             Err(DotNetFailure::Exception(e)) => {
-                if let Some(error) = self.region_exception(kind, &clr_type, &member, &values, &e) {
-                    return Err(error);
-                }
+                self.region_exception(kind, &clr_type, &member, &values, &e)?;
                 one_accessor::gate(e.walked, walk, &shown)?;
                 pinned_exceptions::signal(
                     kind,

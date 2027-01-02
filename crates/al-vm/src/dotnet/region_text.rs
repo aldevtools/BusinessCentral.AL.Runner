@@ -35,6 +35,12 @@ fn rests_on_region(read: RegionUse, values: &[Value], result: Option<&Value>, pi
 }
 
 impl Session {
+    /// Marks the test when the answer `v` of a .NET call rests on an assumption about the culture of report code.
+    pub(super) fn assume_culture_text(&mut self, clr_type: &str, member: &str, values: &[Value], v: &Value) {
+        self.assume_time_text(clr_type, values, v);
+        self.assume_region_text(clr_type, member, values, Some(v));
+    }
+
     /// Marks the test when the answer of a .NET call rests on the assumption. `result`: `None` for an exception.
     pub(super) fn assume_region_text(
         &mut self,
@@ -100,14 +106,17 @@ impl Session {
         member: &str,
         values: &[Value],
         e: &DotNetException,
-    ) -> Option<Signal> {
+    ) -> Result<(), Signal> {
         self.assume_region_text(clr_type, member, values, None);
         let in_region = self.region_culture_pinned().is_some() && !matches!(self.dotnet_region(), None | Some("en-US"));
-        let error = (in_region && kind == MemberKind::Set)
-            .then(|| read_only_write(clr_type, member, e))
-            .flatten()?;
-        assume(Assumption::DotnetReportRegionCulture);
-        Some(error)
+        if in_region
+            && kind == MemberKind::Set
+            && let Some(error) = read_only_write(clr_type, member, e)
+        {
+            assume(Assumption::DotnetReportRegionCulture);
+            return Err(error);
+        }
+        Ok(())
     }
 }
 
