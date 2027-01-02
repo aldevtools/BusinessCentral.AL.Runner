@@ -33,6 +33,71 @@ pageextension 70661 "LRC Ext" extends "LRC Ext List"
     end;
 }
 
+page 70665 "LRC Query Ext List"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+pageextension 70666 "LRC Query Ext" extends "LRC Query Ext List"
+{
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "LRU Log";
+    begin
+        Log.Add('ext query ' + Rec.Value);
+        exit(true);
+    end;
+}
+
+page 70667 "LRC Query List"
+{
+    PageType = List;
+    SourceTable = "LRU Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Value; Rec.Value) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "LRU Log";
+    begin
+        Log.Add('query ' + Rec.Value);
+        exit(true);
+    end;
+}
+
 page 70662 "LRC Bind List"
 {
     PageType = List;
@@ -129,6 +194,38 @@ codeunit 70664 "LRC Tests"
         Log.Take();
         Rows.Close();
         Equal('close new;', Log.Take());
+    end;
+
+    [Test]
+    procedure ComeBackAndClose_ExtensionQueryClosePage_SeesTheRow()
+    var
+        Log: Codeunit "LRU Log";
+        Rows: TestPage "LRC Query Ext List";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Rows.Next();
+        Rows.Previous();
+        Log.Take();
+        Rows.Close();
+        Equal('ext query new;', Log.Take());
+    end;
+
+    [Test]
+    procedure ComeBackAndClose_QueryClosePage_SeesTheRow()
+    var
+        Log: Codeunit "LRU Log";
+        Rows: TestPage "LRC Query List";
+    begin
+        Initialize();
+        Rows.OpenEdit();
+        Rows.Value.SetValue('new');
+        Rows.Next();
+        Rows.Previous();
+        Log.Take();
+        Rows.Close();
+        Equal('query new;', Log.Take());
     end;
 
     [Test]

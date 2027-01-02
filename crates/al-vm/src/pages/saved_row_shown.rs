@@ -95,15 +95,18 @@ impl Session {
         }
     }
 
-    /// A page trigger or page event `name` runs: its code, of the page, an extension or a subscriber, can see the row.
-    pub(in crate::pages) fn page_code_sees_saved_row(&self, st: &St, name: &str) {
-        if !st.borrow().window.saved_row_unread {
-            return;
-        }
-        let object = st.borrow().object as usize;
-        if self.declares_or_ext_declares(st, name) || !self.no_active_subscriber(object) {
-            st.borrow_mut().window.saved_row_unread = false;
+    /// A routine of the page or of an extension runs: it can see the row.
+    pub(in crate::pages) fn page_code_sees_saved_row(st: &St) {
+        if std::mem::take(&mut st.borrow_mut().window.saved_row_unread) {
             assume(Assumption::ListRowSavedOnLeaveShown);
+        }
+    }
+
+    /// A page event is raised: a subscriber can see the row, unless every one is a manual one that is not bound now.
+    pub(in crate::pages) fn subscribers_see_saved_row(&self, st: &St) {
+        let object = st.borrow().object as usize;
+        if st.borrow().window.saved_row_unread && !self.no_active_subscriber(object) {
+            Self::page_code_sees_saved_row(st);
         }
     }
 

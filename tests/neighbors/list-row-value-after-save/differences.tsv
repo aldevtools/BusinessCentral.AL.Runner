@@ -1,5 +1,7 @@
 # key	entry
 LRC Tests::ComeBackAndClose_ExtensionClosePage_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
+LRC Tests::ComeBackAndClose_ExtensionQueryClosePage_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
+LRC Tests::ComeBackAndClose_QueryClosePage_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
 LRC Tests::ComeBackAndClose_SubscriberBoundAfterTheMove_SeesTheRow	ASSUMED list-row-saved-on-leave-shown
 LRC Tests::OtherKey_ActionInsertsARow_GoToRecord	ASSUMED list-row-saved-on-leave-shown
 LRU Again Tests::EditedRow_OtherKey_FirstRow_Previous_StaysFirst	ASSUMED list-row-saved-on-leave-shown

@@ -705,7 +705,6 @@ impl Session {
     }
 
     fn page_trigger_run(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
-        self.page_code_sees_saved_row(st, name);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -1147,7 +1146,7 @@ impl Session {
     /// the platform's last word. `allow` is the `var Allow...` parameter some of them carry; the
     /// returned flag is what the subscribers left in it.
     fn page_event(&mut self, st: &St, event: &str, allow: Option<bool>, below: Option<bool>) -> Result<bool, Signal> {
-        self.page_code_sees_saved_row(st, event);
+        self.subscribers_see_saved_row(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         self.note_event(object, event, None);
@@ -1372,6 +1371,7 @@ impl Session {
         inst: Rc<RefCell<al_builtins::value::Instance>>,
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
+        Self::page_code_sees_saved_row(st);
         let hidden = self.hide_tree_cut(st);
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
