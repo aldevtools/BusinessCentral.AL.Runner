@@ -1,5 +1,5 @@
 # gate: al-vm/src/pages/sourceless_part_caption.rs, sourceless_part_hides_caption; part_caption.rs, part_caption_source
-host page type	cells	Card|Document|ListPlus|List|Worksheet|NavigatePage|StandardDialog
+host page type	cells	Card|Document|ListPlus|List|Worksheet|NavigatePage|StandardDialog|RoleCenter opened with OpenEdit or OpenView
 host source table	rule
 host opened by	rule
 host mode switched by an action	cells	no
@@ -11,3 +11,4 @@ caption set in	rule
 DataCaptionExpression	cells	none
 part control property	rule
 call before the read	rule
+language	cells	English|German, no text for it

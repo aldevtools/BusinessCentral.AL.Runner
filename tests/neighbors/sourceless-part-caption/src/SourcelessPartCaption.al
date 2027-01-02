@@ -8,7 +8,8 @@
 // source of the caption. The part shows its declared caption; a CurrPage.Caption the part sets is never shown, except after
 // the host's View action; a DataCaptionExpression shows its value alone.
 // Skipped: a part inside a part (a TestPage cannot name it, AL0132), a Card page as a part (the host does not open with
-// it), OpenNew of a host without a source table or of a Worksheet, and New() of the part (all refused by BC), a RoleCenter host, and the Edit
+// it), OpenNew of a host without a source table or of a Worksheet, and New() of the part (all refused by BC), a RoleCenter
+// host opened by Page.Run or trapped (ends the test with a CLR exception), and the Edit
 // action of a host without a source table (ends the test with a CLR exception).
 
 codeunit 92482 "TP SPC Tests"
@@ -3413,6 +3414,24 @@ codeunit 92482 "TP SPC Tests"
     end;
 
     [Test]
+    procedure Card_AfterHostSetsPartCaption_PartCaption_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC Card Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.SetPartCap.Invoke();
+        Observer.Observe('PCard', Host.PCard.Caption());
+        Observer.Observe('PSet', Host.PSet.Caption());
+        Observer.Observe('PSetLines', Host.PSetLines.Caption());
+        Observer.Expect('PCard', 'Card Cap');
+        Observer.Expect('PSet', 'Card Cap');
+        Observer.Expect('PSetLines', 'Lines Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
     procedure Card_AfterHostCaptionRead_PartCaption_IsDeclared()
     var
         Observer: Codeunit "Probe Observer";
@@ -3673,6 +3692,24 @@ codeunit 92482 "TP SPC Tests"
         Initialize();
         Host.OpenEdit();
         Host.SetPart.Invoke();
+        Observer.Observe('PCard', Host.PCard.Caption());
+        Observer.Observe('PSet', Host.PSet.Caption());
+        Observer.Observe('PSetLines', Host.PSetLines.Caption());
+        Observer.Expect('PCard', 'Card Cap');
+        Observer.Expect('PSet', 'Card Cap');
+        Observer.Expect('PSetLines', 'Lines Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure CardRec_AfterHostSetsPartCaption_PartCaption_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC Card Rec Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.SetPartCap.Invoke();
         Observer.Observe('PCard', Host.PCard.Caption());
         Observer.Observe('PSet', Host.PSet.Caption());
         Observer.Observe('PSetLines', Host.PSetLines.Caption());
@@ -4082,6 +4119,122 @@ codeunit 92482 "TP SPC Tests"
         Host.OpenEdit();
         Observer.Observe('PExtExpr', Host.PExtExpr.Caption());
         Observer.Expect('PExtExpr', 'XExpr');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure RoleCenter_OpenEdit_PartCaption_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC RoleCenter Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Observer.Observe('PCard', Host.PCard.Caption());
+        Observer.Observe('PLines', Host.PLines.Caption());
+        Observer.Observe('PSet', Host.PSet.Caption());
+        Observer.Observe('PSetLines', Host.PSetLines.Caption());
+        Observer.Expect('PCard', 'Card Cap');
+        Observer.Expect('PLines', 'Lines Cap');
+        Observer.Expect('PSet', 'Card Cap');
+        Observer.Expect('PSetLines', 'Lines Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure RoleCenter_OpenEdit_PartCaption_ExpressionIsNotRead()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC RoleCenter Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Observer.Observe('PExpr', Host.PExpr.Caption());
+        Observer.Expect('PExpr', 'Card Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure RoleCenter_OpenView_PartCaption_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC RoleCenter Host";
+    begin
+        Initialize();
+        Host.OpenView();
+        Observer.Observe('PCard', Host.PCard.Caption());
+        Observer.Observe('PLines', Host.PLines.Caption());
+        Observer.Observe('PSet', Host.PSet.Caption());
+        Observer.Observe('PSetLines', Host.PSetLines.Caption());
+        Observer.Expect('PCard', 'Card Cap');
+        Observer.Expect('PLines', 'Lines Cap');
+        Observer.Expect('PSet', 'Card Cap');
+        Observer.Expect('PSetLines', 'Lines Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure RoleCenter_OpenView_PartCaption_ExpressionIsNotRead()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC RoleCenter Host";
+    begin
+        Initialize();
+        Host.OpenView();
+        Observer.Observe('PExpr', Host.PExpr.Caption());
+        Observer.Expect('PExpr', 'Card Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PartCaption_SetInFieldOnValidate_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC Kinds Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.PField.VCtl.SetValue(3);
+        Observer.Observe('PField', Host.PField.Caption());
+        Observer.Expect('PField', 'Card Cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PartCaption_German_CaptionML_IsTheGermanText()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC Kinds Host";
+        Language: Integer;
+    begin
+        Initialize();
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        Host.OpenEdit();
+        Observer.Observe('PML', Host.PML.Caption());
+        GlobalLanguage(Language);
+        Observer.Expect('PML', 'Teil');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PartCaption_German_NoTranslation_IsDeclared()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "TP SPC Kinds Host";
+        Language: Integer;
+    begin
+        Initialize();
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        Host.OpenEdit();
+        Observer.Observe('PCtl', Host.PCtl.Caption());
+        Observer.Observe('PCtlSet', Host.PCtlSet.Caption());
+        Observer.Observe('PBare', Host.PBare.Caption());
+        GlobalLanguage(Language);
+        Observer.Expect('PCtl', 'Card Cap');
+        Observer.Expect('PCtlSet', 'Card Cap');
+        Observer.Expect('PBare', 'TP SPC Bare Card');
         Observer.Verify();
     end;
 }

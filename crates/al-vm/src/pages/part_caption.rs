@@ -55,7 +55,8 @@ impl Session {
             None => return Ok(None),
         };
         let object = st.borrow().object as usize;
-        let declared = matches!(own, PartCaption::Declared)
+        // A part without a source table has no cell with a translation file: it keeps the refusal below.
+        let declared = (matches!(own, PartCaption::Declared) && self.has_source(st))
             .then(|| self.page_caption_in_force(object))
             .flatten();
         if declared.is_none()
@@ -96,7 +97,7 @@ impl Session {
 
     /// Whether part `st` is on a measured shape that shows its declared caption.
     pub(super) fn part_shows_declared_caption(&self, st: &St) -> bool {
-        matches!(self.part_caption_source(st), Ok(Some(PartCaption::Declared)))
+        self.has_source(st) && matches!(self.part_caption_source(st), Ok(Some(PartCaption::Declared)))
     }
 
     /// What a part on a measured shape shows: its declared caption, or the value of its DataCaptionExpression; `None` when
@@ -138,6 +139,7 @@ impl Session {
         }
         // A part without a source table has no Rec to filter: it shows its declared caption (`sourceless_part_caption.rs`).
         if !self.has_source(st) {
+            self.refuse_sourceless_caption_ml(object)?;
             return Ok(effective_prop(&engine, object, "DataCaptionExpression")?
                 .is_none()
                 .then_some(PartCaption::Declared));

@@ -5,6 +5,7 @@ TP SPC Tests::CardRec_AfterHostEditAction_PartCaption_IsDeclared	ASSUMED ran-aft
 TP SPC Tests::CardRec_AfterHostFirst_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::CardRec_AfterHostNext_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::CardRec_AfterHostSetCaptionAction_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
+TP SPC Tests::CardRec_AfterHostSetsPartCaption_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::CardRec_AfterHostUpdate_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::CardRec_AfterPartAction_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::CardRec_AfterPartRead_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
@@ -25,6 +26,7 @@ TP SPC Tests::Card_AfterHostAction_PartCaption_IsDeclared	ASSUMED sourceless-par
 TP SPC Tests::Card_AfterHostCallsPartProcedure_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::Card_AfterHostCaptionRead_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::Card_AfterHostSetCaptionAction_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
+TP SPC Tests::Card_AfterHostSetsPartCaption_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::Card_AfterHostUpdate_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::Card_AfterPartAction_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::Card_AfterPartRead_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
@@ -113,15 +115,19 @@ TP SPC Tests::PartCaption_ControlCaptionAndSet_IsThePartPages	ASSUMED ran-after-
 TP SPC Tests::PartCaption_ControlCaption_IsThePartPages	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_DisabledPart_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_EmptyCaption_IsThePageName	ASSUMED ran-after-refused-step,sourceless-part-caption
+TP SPC Tests::PartCaption_German_NoTranslation_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_ListPartEmptyCaption_IsThePageName	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_ListPartNoCaption_IsThePageName	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_NoCaption_IsThePageName	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_ReadOnlyPart_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_SetByExtension_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
+TP SPC Tests::PartCaption_SetInFieldOnValidate_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_SetInOnAfterGetCurrRecord_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_SetInOnAfterGetRecord_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_SetInOnInit_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::PartCaption_UpdatePropagationBoth_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
+TP SPC Tests::RoleCenter_OpenEdit_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
+TP SPC Tests::RoleCenter_OpenView_PartCaption_IsDeclared	ASSUMED ran-after-refused-step,sourceless-part-caption
 TP SPC Tests::StandardDialogRec_Lookup_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::StandardDialogRec_OpenEdit_PartCaption_IsDeclared	ASSUMED sourceless-part-caption
 TP SPC Tests::StandardDialogRec_OpenNew_PartCaption_IsDeclared	ASSUMED sourceless-part-caption

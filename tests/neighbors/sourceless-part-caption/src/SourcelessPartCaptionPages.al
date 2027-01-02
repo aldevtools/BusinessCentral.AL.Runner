@@ -458,12 +458,24 @@ page 92457 "TP SPC ExtExpr Card"
         N: Integer;
 }
 
-pageextension 92458 "TP SPC Ext Card Ext" extends "TP SPC Ext Card"
+page 92458 "TP SPC Field Card"
+{
+    PageType = CardPart;
+    Caption = 'Card Cap';
+    ApplicationArea = All;
+
+    layout { area(Content) { group(G) { field(VCtl; V) { ApplicationArea = All; trigger OnValidate() begin CurrPage.Caption := 'Set Field'; end; } } } }
+
+    var
+        V: Integer;
+}
+
+pageextension 92459 "TP SPC Ext Card Ext" extends "TP SPC Ext Card"
 {
     Caption = 'Ext Cap';
 }
 
-pageextension 92459 "TP SPC ExtSet Card Ext" extends "TP SPC ExtSet Card"
+pageextension 92460 "TP SPC ExtSet Card Ext" extends "TP SPC ExtSet Card"
 {
     trigger OnOpenPage()
     begin
@@ -472,7 +484,7 @@ pageextension 92459 "TP SPC ExtSet Card Ext" extends "TP SPC ExtSet Card"
 
 }
 
-pageextension 92460 "TP SPC ExtExpr Card Ext" extends "TP SPC ExtExpr Card"
+pageextension 92461 "TP SPC ExtExpr Card Ext" extends "TP SPC ExtExpr Card"
 {
     DataCaptionExpression = XExpr();
 
@@ -482,7 +494,7 @@ pageextension 92460 "TP SPC ExtExpr Card Ext" extends "TP SPC ExtExpr Card"
     end;
 }
 
-page 92461 "TP SPC Card Host"
+page 92462 "TP SPC Card Host"
 {
     PageType = Card;
     Caption = 'Host Cap';
@@ -514,6 +526,7 @@ page 92461 "TP SPC Card Host"
             action(Plain) { ApplicationArea = All; trigger OnAction() begin end; }
             action(Upd) { ApplicationArea = All; trigger OnAction() begin CurrPage.Update(false); end; }
             action(SetCap) { ApplicationArea = All; trigger OnAction() begin CurrPage.Caption := 'Host Set'; end; }
+            action(SetPartCap) { ApplicationArea = All; trigger OnAction() begin CurrPage.PSet.Page.Caption := 'Host Sets Part'; end; }
             action(SetPart) { ApplicationArea = All; trigger OnAction() begin CurrPage.PSet.Page.SetIt(); end; }
         }
     }
@@ -522,7 +535,7 @@ page 92461 "TP SPC Card Host"
         W: Integer;
 }
 
-page 92462 "TP SPC Card Rec Host"
+page 92463 "TP SPC Card Rec Host"
 {
     PageType = Card;
     Caption = 'Host Cap';
@@ -555,12 +568,13 @@ page 92462 "TP SPC Card Rec Host"
             action(Plain) { ApplicationArea = All; trigger OnAction() begin end; }
             action(Upd) { ApplicationArea = All; trigger OnAction() begin CurrPage.Update(false); end; }
             action(SetCap) { ApplicationArea = All; trigger OnAction() begin CurrPage.Caption := 'Host Set'; end; }
+            action(SetPartCap) { ApplicationArea = All; trigger OnAction() begin CurrPage.PSet.Page.Caption := 'Host Sets Part'; end; }
             action(SetPart) { ApplicationArea = All; trigger OnAction() begin CurrPage.PSet.Page.SetIt(); end; }
         }
     }
 }
 
-page 92463 "TP SPC Document Host"
+page 92464 "TP SPC Document Host"
 {
     PageType = Document;
     Caption = 'Host Cap';
@@ -589,7 +603,7 @@ page 92463 "TP SPC Document Host"
         W: Integer;
 }
 
-page 92464 "TP SPC Document Rec Host"
+page 92465 "TP SPC Document Rec Host"
 {
     PageType = Document;
     Caption = 'Host Cap';
@@ -616,7 +630,7 @@ page 92464 "TP SPC Document Rec Host"
     }
 }
 
-page 92465 "TP SPC ListPlus Host"
+page 92466 "TP SPC ListPlus Host"
 {
     PageType = ListPlus;
     Caption = 'Host Cap';
@@ -645,7 +659,7 @@ page 92465 "TP SPC ListPlus Host"
         W: Integer;
 }
 
-page 92466 "TP SPC ListPlus Rec Host"
+page 92467 "TP SPC ListPlus Rec Host"
 {
     PageType = ListPlus;
     Caption = 'Host Cap';
@@ -672,7 +686,7 @@ page 92466 "TP SPC ListPlus Rec Host"
     }
 }
 
-page 92467 "TP SPC List Host"
+page 92468 "TP SPC List Host"
 {
     PageType = List;
     Caption = 'Host Cap';
@@ -701,7 +715,7 @@ page 92467 "TP SPC List Host"
         W: Integer;
 }
 
-page 92468 "TP SPC List Rec Host"
+page 92469 "TP SPC List Rec Host"
 {
     PageType = List;
     Caption = 'Host Cap';
@@ -728,7 +742,7 @@ page 92468 "TP SPC List Rec Host"
     }
 }
 
-page 92469 "TP SPC Worksheet Host"
+page 92470 "TP SPC Worksheet Host"
 {
     PageType = Worksheet;
     Caption = 'Host Cap';
@@ -757,7 +771,7 @@ page 92469 "TP SPC Worksheet Host"
         W: Integer;
 }
 
-page 92470 "TP SPC Worksheet Rec Host"
+page 92471 "TP SPC Worksheet Rec Host"
 {
     PageType = Worksheet;
     Caption = 'Host Cap';
@@ -784,7 +798,7 @@ page 92470 "TP SPC Worksheet Rec Host"
     }
 }
 
-page 92471 "TP SPC NavigatePage Host"
+page 92472 "TP SPC NavigatePage Host"
 {
     PageType = NavigatePage;
     Caption = 'Host Cap';
@@ -808,7 +822,7 @@ page 92471 "TP SPC NavigatePage Host"
         W: Integer;
 }
 
-page 92472 "TP SPC NavigatePage Rec Host"
+page 92473 "TP SPC NavigatePage Rec Host"
 {
     PageType = NavigatePage;
     Caption = 'Host Cap';
@@ -830,7 +844,7 @@ page 92472 "TP SPC NavigatePage Rec Host"
     }
 }
 
-page 92473 "TP SPC StandardDialog Host"
+page 92474 "TP SPC StandardDialog Host"
 {
     PageType = StandardDialog;
     Caption = 'Host Cap';
@@ -854,7 +868,7 @@ page 92473 "TP SPC StandardDialog Host"
         W: Integer;
 }
 
-page 92474 "TP SPC StandardDialog Rec Host"
+page 92475 "TP SPC StandardDialog Rec Host"
 {
     PageType = StandardDialog;
     Caption = 'Host Cap';
@@ -876,7 +890,7 @@ page 92474 "TP SPC StandardDialog Rec Host"
     }
 }
 
-page 92475 "TP SPC Kinds Host"
+page 92476 "TP SPC Kinds Host"
 {
     PageType = Card;
     Caption = 'Host Cap';
@@ -903,6 +917,7 @@ page 92475 "TP SPC Kinds Host"
             part(PRo; "TP SPC Set Card") { ApplicationArea = All; Editable = false; }
             part(PDis; "TP SPC Set Card") { ApplicationArea = All; Enabled = false; }
             part(PUpd; "TP SPC Set Card") { ApplicationArea = All; UpdatePropagation = Both; }
+            part(PField; "TP SPC Field Card") { ApplicationArea = All; }
         }
     }
 
@@ -910,7 +925,7 @@ page 92475 "TP SPC Kinds Host"
         W: Integer;
 }
 
-page 92476 "TP SPC Expr Host"
+page 92477 "TP SPC Expr Host"
 {
     PageType = Card;
     Caption = 'Host Cap';
@@ -930,6 +945,25 @@ page 92476 "TP SPC Expr Host"
 
     var
         W: Integer;
+}
+
+page 92478 "TP SPC RoleCenter Host"
+{
+    PageType = RoleCenter;
+    Caption = 'Host Cap';
+    ApplicationArea = All;
+
+    layout
+    {
+        area(RoleCenter)
+        {
+            part(PCard; "TP SPC Card") { ApplicationArea = All; }
+            part(PLines; "TP SPC Lines") { ApplicationArea = All; }
+            part(PSet; "TP SPC Set Card") { ApplicationArea = All; }
+            part(PSetLines; "TP SPC Set Lines") { ApplicationArea = All; }
+            part(PExpr; "TP SPC Expr Card") { ApplicationArea = All; }
+        }
+    }
 }
 
 table 92439 "TP SPC Row"

@@ -6,7 +6,8 @@ host page type	List	corpus-pr0:"TP SPC Tests"/List_OpenEdit_PartCaption_IsDeclar
 host page type	Worksheet	corpus-pr0:"TP SPC Tests"/Worksheet_OpenEdit_PartCaption_IsDeclared
 host page type	NavigatePage	corpus-pr0:"TP SPC Tests"/NavigatePage_OpenEdit_PartCaption_IsDeclared
 host page type	StandardDialog	corpus-pr0:"TP SPC Tests"/StandardDialog_OpenEdit_PartCaption_IsDeclared
-host page type	RoleCenter	NOT MEASURED the probe app skips it, main stays
+host page type	RoleCenter opened with OpenEdit or OpenView	corpus-pr0:"TP SPC Tests"/RoleCenter_OpenEdit_PartCaption_IsDeclared
+host page type	RoleCenter opened another way	NOT MEASURED BC ends the test with a CLR exception
 host source table	none	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
 host source table	a table	corpus-pr0:"TP SPC Tests"/CardRec_OpenEdit_PartCaption_IsDeclared
 host opened by	OpenEdit	corpus-pr0:"TP SPC Tests"/CardRec_OpenEdit_PartCaption_IsDeclared
@@ -36,6 +37,8 @@ caption set in	OnAfterGetRecord	corpus-pr0:"TP SPC Tests"/PartCaption_SetInOnAft
 caption set in	OnAfterGetCurrRecord	corpus-pr0:"TP SPC Tests"/PartCaption_SetInOnAfterGetCurrRecord_IsDeclared
 caption set in	an action	corpus-pr0:"TP SPC Tests"/Card_AfterPartSetCaptionAction_PartCaption_IsDeclared
 caption set in	a procedure the host calls	corpus-pr0:"TP SPC Tests"/Card_AfterHostCallsPartProcedure_PartCaption_IsDeclared
+caption set in	a field OnValidate	corpus-pr0:"TP SPC Tests"/PartCaption_SetInFieldOnValidate_IsDeclared
+caption set in	the host on the part	corpus-pr0:"TP SPC Tests"/Card_AfterHostSetsPartCaption_PartCaption_IsDeclared
 caption set in	an extension trigger	corpus-pr0:"TP SPC Tests"/PartCaption_SetByExtension_IsDeclared
 DataCaptionExpression	none	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
 DataCaptionExpression	on the part page	corpus-pr0:"TP SPC Tests"/PartCaption_Expression_AtOpen_IsTheValueAlone
@@ -54,3 +57,7 @@ call before the read	HostSetCaptionAction	corpus-pr0:"TP SPC Tests"/CardRec_Afte
 call before the read	HostCaptionRead	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostCaptionRead_PartCaption_IsDeclared
 call before the read	HostNext	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostNext_PartCaption_IsDeclared
 call before the read	HostFirst	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostFirst_PartCaption_IsDeclared
+language	English	corpus-pr0:"TP SPC Tests"/PartCaption_CaptionML_IsTheEnuText
+language	German, no text for it	corpus-pr0:"TP SPC Tests"/PartCaption_German_NoTranslation_IsDeclared
+language	German, with a CaptionML text	corpus-pr0:"TP SPC Tests"/PartCaption_German_CaptionML_IsTheGermanText
+language	German, with a translation file	NOT MEASURED the refusal of a translatable caption stays
