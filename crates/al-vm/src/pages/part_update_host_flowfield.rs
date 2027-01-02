@@ -67,8 +67,8 @@ impl Session {
         let control = &host_page.controls[c];
         let pages = {
             let (h, s) = (host.borrow(), st.borrow());
-            h.parts.len() == 1
-                && h.hidden_parts.is_empty()
+            host_page.controls.iter().filter(|c| c.part_page.is_some()).count() == 1
+                && h.parts.len() == 1
                 && h.test_open_edit()
                 && !h.mode_switched_since_open
                 && !h.caught_by_trap

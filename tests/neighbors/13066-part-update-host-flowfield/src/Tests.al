@@ -296,6 +296,50 @@ codeunit 50101 "NB Tests"
         Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
     end;
 
+    local procedure Setup(Qty: Integer)
+    var
+        Box: Record "NB Box";
+        Stock: Record "NB Stock";
+        Row: Record "NB Row";
+    begin
+        Box.DeleteAll();
+        Stock.DeleteAll();
+        Row.DeleteAll();
+        Box."No." := 'H';
+        Box.Insert();
+        Stock."Box No." := 'H';
+        Stock.Line := 1;
+        Stock.Qty := Qty;
+        Stock.Amt := Qty;
+        if Qty <> 0 then
+            Stock.Insert();
+        Row."Box No." := 'H';
+        Row."Line No." := 10000;
+        Row.Grp := 'A';
+        Row.Qty := 4;
+        Row.Insert();
+        Row."Line No." := 20000;
+        Row.Grp := 'B';
+        Row.Qty := 6;
+        Row.Insert();
+        Commit();
+        Log.Take();
+    end;
+
+    local procedure Check(Observed: Text)
+    begin
+        if Observed <> 'validate B;|B=9' then
+            Error('%1', Observed);
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+codeunit 50103 "NB Zero Tests"
+{
+    Subtype = Test;
+
     [Test]
     procedure Zero()
     var
