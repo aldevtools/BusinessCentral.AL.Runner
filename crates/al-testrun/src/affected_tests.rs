@@ -770,3 +770,48 @@ fn the_facts_of_a_compiled_workspace() {
         "{facts:?}"
     );
 }
+
+// Its event is raised to it in a `[Test]` method only (al-vm `events/during_test.rs`), so a change of it affects the tests
+// that raised the event.
+#[test]
+fn a_subscriber_served_during_a_test_only_subscribes() {
+    let base = al_ir::BASE_APPLICATION_APP_ID;
+    let app = |id: &str, deps: &[&str], src: &str| al_sema::workspace::AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: deps.iter().map(|d| d.to_string()).collect(),
+        files: vec![("f.al".into(), src.into())],
+    };
+    let publisher = r#"
+codeunit 50310 "AF Base Pub"
+{
+    procedure Raise() begin OnPing(); end;
+    [IntegrationEvent(false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let subscriber = r#"
+codeunit 50311 "AF Ping Sub"
+{
+    [EventSubscriber(ObjectType::Codeunit, 50310, 'OnPing', '', false, false)]
+    local procedure OnPing() begin end;
+}
+"#;
+    let (_ws, mut lowered) = al_sema::lower::compile_apps_with(
+        vec![app(base, &[], publisher), app(APP, &[base], subscriber)],
+        vec![al_sema::workspace::AppKind::Workspace; 2],
+        &Default::default(),
+        None,
+        al_sema::check::Roots {
+            object_hashes: true,
+            ..Default::default()
+        },
+    );
+    let apps = &mut std::sync::Arc::make_mut(&mut lowered.program).apps;
+    let publisher = apps.iter_mut().find(|a| a.id == base).expect("the base app");
+    (publisher.publisher, publisher.dependency) = ("Microsoft".into(), true);
+    let engine = al_vm::Engine::new(lowered.program.clone(), Vec::new());
+    let facts = facts(&lowered, &engine);
+    let subscriber = facts.iter().find(|o| o.id == Some(50311)).expect("the subscriber");
+    assert_eq!(subscriber.subscribes, ["event codeunit 50310 onping"], "{subscriber:?}");
+}

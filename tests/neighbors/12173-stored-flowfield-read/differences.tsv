@@ -1,0 +1,7 @@
+# key	entry
+Neighbor SFF Tests::StoredCount	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)
+Neighbor SFF Tests::StoredFindFirst	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)
+Neighbor SFF Tests::StoredCountNoMatch	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)
+Neighbor SFF Tests::StoredCountFromTableProcedure	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)
+Neighbor SFF Tests::StoredAccessControlUserName	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)
+Neighbor SFF Tests::StoredCountExist	ASSUMED stored-record-flowfield-read-unchecked (corpus PR 2940)

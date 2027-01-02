@@ -1432,6 +1432,21 @@ impl Session {
         };
         self.refuse_raised_arithmetic(st, idx, v, r)
     }
+
+    /// [`Self::prop_routine_value`] of the expression property `name`. A CaptionClass runs as walked code: no cell measures an
+    /// event raised from one, of a page control as of a table field (`events/during_test.rs`, al-runner issue 12997).
+    fn expression_prop_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        name: &str,
+        v: &ir::PropVal,
+    ) -> Result<Option<Value>, Signal> {
+        if name == "captionclass" {
+            return self.run_walked_code(|s| s.prop_routine_value(st, idx, v));
+        }
+        self.prop_routine_value(st, idx, v)
+    }
 }
 
 /// Whether any statement of `body` executes `exit(value)`.

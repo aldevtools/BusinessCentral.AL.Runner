@@ -89,7 +89,7 @@ impl Session {
     }
 
     /// Every routine on the call stack is a codeunit's.
-    fn called_by_codeunits_only(&self) -> bool {
+    pub(crate) fn called_by_codeunits_only(&self) -> bool {
         let heads = self.engine.program.objects.heads();
         self.frames.iter().all(|&o| heads[o].is_kind(ir::ObjKind::Codeunit))
     }

@@ -11,9 +11,9 @@ Two steps, which never share a fact:
       With --link LIST (metrics/awaiting-pending.txt) the number of each area's removal issue goes into the
       fourth column of the lines of that area (`-` before), and `linked: LIST` is printed when the file changed: the
       caller commits it. The body lists every pending line of the area, so an update replaces the
-      old list, except that a row whose id the run omits stays (a BLOCK verdict or an aborted run names no
+      old list, except that a row whose id the run omits stays (a contradicted assumption or an aborted run names no
       `pending-serve` line while the assumption is still on main; only `--close-served` drops an id, with the
-      whole issue). It never closes an issue: a run that aborted, a BLOCK verdict or a bump pull request closed
+      whole issue). It never closes an issue: a run that aborted, a contradicted assumption or a bump pull request closed
       unmerged leaves no `pending-serve` line, and none of them means the work is done. SHA is the new corpus
       pin, named in each body. --dry-run prints the title and body of each area and calls nothing.
 

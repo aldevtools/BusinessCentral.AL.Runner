@@ -1,0 +1,12 @@
+# key	entry	version
+NOC Tests::EnumCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::EnumExtensionCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::PermissionSetExtensionCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::DeclaredCaptionOfALongName	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::FilterOnTheWholeCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::FilterOnTheCutCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::OrderByCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::RecordRefCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::CopiedRowCaption	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::CaptionOfAnotherAppsEnum	ASSUMED long-object-name (corpus PR 3162)	29
+NOC Tests::CaptionOfAMicrosoftEnum	ASSUMED long-object-name (corpus PR 3162)	29
