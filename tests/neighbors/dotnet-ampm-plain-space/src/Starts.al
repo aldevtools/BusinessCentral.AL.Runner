@@ -405,7 +405,6 @@ codeunit 77329 "Nb AmPm Starts"
 
     [Test]
     procedure Layout_SaveAsXml()
-    // A local BC 29.0 gives the plain space. No corpus test reads it, so main's text stays and the test fails on main and here.
     var
         Tmp: Record "Nb AmPm Blob" temporary;
         Os: OutStream;

@@ -16,6 +16,7 @@ Nb AmPm Places Outside::ReportHandler_RunRequestPage	ASSUMED dotnet-time-text-ou
 Nb AmPm Places Outside::ReportVariable_FormatOfOffset	ASSUMED dotnet-time-text-outside-report-run (corpus PR 2908)
 Nb AmPm Places Outside::ReportVariable_Procedure_ToString	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
 Nb AmPm Places Outside::Unshown_SaveAsXmlProcessingOnly	ASSUMED dotnet-time-text-outside-report-run (corpus PR 3143)
+Nb AmPm Starts::Layout_SaveAsXml	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Starts::NoRegion_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Starts::NoRegion_Extension	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)
 Nb AmPm Starts::NoRegion_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 2908)

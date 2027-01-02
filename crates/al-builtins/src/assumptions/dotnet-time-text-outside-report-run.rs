@@ -1,6 +1,6 @@
 DotnetTimeTextOutsideReportRun => {
     id: "dotnet-time-text-outside-report-run",
-    assumed: "A .NET text of a time in report code outside a started run has the session's culture, so a plain space before AM or PM: in a [ReportHandler] that answers Report.RunRequestPage and in the request page's OnInit before it, in the request page's OnInit before the error of a SaveAs of a processing-only report, and in a procedure of a report variable, without a region and with the property FormatRegion de-DE, en-GB, en-US, fr-FR or ja-JP, and in an event that each of these places raises. A procedure of a report variable also with GlobalLanguage 1031. The probe reads DateTime.ToString() and ToString('t'); the other forms and the patterns of the same culture follow from corpus codeunit 99043. Not covered: after FormatRegion := 'de-DE' on a report variable, a procedure of it has the German culture on BC; the runner keeps en-US there, as before. Not measured: any other region in the property.",
+    assumed: "A .NET text of a time in report code outside a started run has the session's culture, so a plain space before AM or PM: in a [ReportHandler] that answers Report.RunRequestPage and in the request page's OnInit before it, in the request page's OnInit before the error of a SaveAs of a processing-only report, and in a procedure of a report variable, and in an event that each of these places raises. A procedure of a report variable also with GlobalLanguage 1031. The probe reads DateTime.ToString() and ToString('t'); the other forms and the patterns of the same culture follow from corpus codeunit 99043. The property FormatRegion does not count there, whatever its value; it is read with de-DE, en-GB, en-US, fr-FR and ja-JP. Nor does a layout (the variable procedure with an RDLC, Word, Excel and custom one, the handler with an RDLC one). Not covered: after FormatRegion := 'de-DE' on a report variable, a procedure of it has the German culture on BC; the runner keeps en-US there, as before.",
     tests: "No Microsoft test: the probes' runs on a local BC on Linux, of the 28 series (minor 5) for corpus pull request 3143 and of the 29 series (minor 0) for 2908.",
     probe: "tests/al-language-onprem-dotnet/dotnet/datetime-ampm-places/LTDtPlacesTests.Codeunit.al (corpus pull request 3143, codeunit 99429) and tests/al-language-onprem-dotnet/dotnet/report-culture/DotNetReportTimes.al (corpus pull request 2908, codeunit 99456).",
     awaiting: Awaiting {
@@ -14,6 +14,7 @@ DotnetTimeTextOutsideReportRun => {
             r#"corpus-pr3143:"LT DtPl Tests"/SaveProcOnlyDe_RequestPageOnInit"#,
             r#"corpus-pr3143:"LT DtPl Tests"/VariableProcedure_NoRegion"#,
             r#"corpus-pr3143:"LT DtPl Tests"/VariableProcedure_PropertyDe"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Layout_VariableProcedure"#,
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Handler_RunRequestPage"#,
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_RefusedSaveAs"#,
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_VariableProcedure"#,
