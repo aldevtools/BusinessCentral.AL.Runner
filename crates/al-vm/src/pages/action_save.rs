@@ -123,17 +123,14 @@ impl Session {
         self.refuse_blank_key_host_retyped(st)?;
         // A retyped value on a page a Create action opened: BC runs no OnModifyRecord and no OnAfterGetCurrRecord before the
         // action's trigger, so the edit is dropped and the caller's save has nothing to store (neighbor cells
-        // `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`, measured on a local BC). With Page.Run it is not
-        // measured.
+        // `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`, measured on a local BC). Not measured, and left as
+        // on any other page: Page.Run, a value changed and set back, and a row the insert has not saved yet.
         let mut s = st.borrow_mut();
-        if s.create_action_filters.is_none() {
+        if s.create_action_filters.is_none() || s.set_value_changed || s.inserted_row_unsaved {
             return Ok(false);
         }
-        if !s.inserted_row_unsaved {
-            s.dirty = false;
-            s.set_value_held = false;
-            s.set_value_changed = false;
-        }
+        s.dirty = false;
+        s.set_value_held = false;
         Ok(true)
     }
 
