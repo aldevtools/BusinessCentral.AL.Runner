@@ -2192,6 +2192,7 @@ codeunit 50128 "NB TT Report Start"
         Check.SetBack();
     end;
 
+    // No cell measures this: the assertion records main's answer.
     [Test]
     procedure AfterIsolatedEvent()
     var
