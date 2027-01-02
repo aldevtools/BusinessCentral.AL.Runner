@@ -1,6 +1,6 @@
 //! A stream write to a Blob of a record read with `Get` and no `CalcFields`, over stored content (AL Runner issue 5681).
 //! The first write stores exactly the new bytes; after that, and after `CalcFields`, a stream writes in place
-//! (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify). What a temporary record or a `CalcFields` between
+//! (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify). What a `CalcFields` between
 //! `CreateOutStream` and the write does is not pinned: a look at the Blob is refused there.
 
 use al_testkit::{int, run_in, text};
@@ -305,9 +305,15 @@ fn assigning_an_unloaded_blob_gives_an_empty_one() {
 }
 
 #[test]
-fn unpinned_shapes_are_refused() {
+fn calcfields_between_the_stream_and_the_write_is_refused() {
     assert_refused(run_in(SRC, "C", "CalcFieldsBetweenStreamAndWrite"));
-    assert_refused(run_in(SRC, "C", "TemporaryShorterWrite"));
+}
+
+#[test]
+fn a_shorter_write_into_a_temporary_record_read_with_get_is_all_of_the_content() {
+    // As in a stored record (`blob-compare-record-states`;
+    // corpus-pr2574:"LT Y49 Blob Copy Neighbors"/TemporaryShorterWrite).
+    assert_eq!(int(run_in(SRC, "C", "TemporaryShorterWrite")), 2);
 }
 
 #[test]

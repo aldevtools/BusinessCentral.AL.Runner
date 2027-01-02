@@ -1,0 +1,12 @@
+# gate: al-vm/src/usertable.rs, session_settings_locale
+session	cells	test|started
+isolation of the test codeunit	cells	Disabled|Codeunit
+client	cells	with
+state of the own change	rule
+rolled back by	rule
+changed field	rule
+blank value	rule
+row	rule
+GlobalLanguage	rule
+change of the starting session	rule
+RequestSessionUpdate before	cells	none|in an earlier test

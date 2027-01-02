@@ -43,7 +43,8 @@ pub fn part(b: &BlobRef) -> Option<BlobRef> {
         row,
         kept: Some(b.clone()),
     };
-    let own = std::sync::Arc::new(BlobCell::new(copy));
+    // Without the saved state (`BlobRef::saved`): a value assigned since the last save has none.
+    let own = BlobRef::of(BlobCell::new(copy));
     crate::stream_live_view::left_for(b, &own);
     Some(own)
 }

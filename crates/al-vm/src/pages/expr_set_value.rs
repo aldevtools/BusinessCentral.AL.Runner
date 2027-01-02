@@ -62,9 +62,11 @@ fn row_order(r: &al_builtins::value::RecordState) -> RowOrder {
 /// A copy of a field of Rec that a later write in place does not change: a Blob's buffer is its own.
 fn field_as_it_is(v: &Value) -> Value {
     match v {
-        Value::Blob(b) => Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
-            b.borrow().clone(),
-        ))),
+        Value::Blob(b) => {
+            let mut own = al_builtins::stream::BlobRef::of(al_builtins::stream::BlobCell::new(b.borrow().clone()));
+            own.set_saved(b.saved());
+            Value::Blob(own)
+        }
         v => v.clone(),
     }
 }

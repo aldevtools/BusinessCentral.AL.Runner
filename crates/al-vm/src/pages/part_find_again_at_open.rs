@@ -114,15 +114,20 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(part);
-        let rows = self.view_rows(&rec, load_size())?;
+        self.on_first_row_of_one_load(&rec)
+    }
+
+    /// Whether `rec` is on the first row of its view, and the view does not fill one load of rows.
+    pub(super) fn on_first_row_of_one_load(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let rows = self.view_rows(rec, load_size())?;
         if fills_a_load(rows.len()) {
             return Ok(false);
         }
         let Some(first) = rows.first() else {
             return Ok(false);
         };
-        let first = self.table(&rec)?.primary_key(first);
-        Ok(Self::same_key(&self.row_key(&rec)?, &first))
+        let first = self.table(rec)?.primary_key(first);
+        Ok(Self::same_key(&self.row_key(rec)?, &first))
     }
 
     /// Host `st` is a Card the test opened with OpenView, still as opened, on a row, with no draft and nothing typed.

@@ -1,0 +1,5 @@
+# key	entry
+# Expected values: BC 28.5, corpus PR 2924. The Main_ tests are unmeasured shapes: English on main and on the head.
+NB GM Started Tests::Served_StartedSession	ASSUMED record-get-miss-language (corpus PR 2924)	29
+NB GM Tests::Served_Danish	ASSUMED record-get-miss-language (corpus PR 2924)	29
+NB GM Tests::Served_German	ASSUMED record-get-miss-language (corpus PR 2924)	29

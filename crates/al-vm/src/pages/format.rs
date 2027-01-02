@@ -175,7 +175,7 @@ impl Session {
             }
             return Ok(Value::default_for(to));
         }
-        if let Some(answer) = self.failed_step_as(st, idx, to) {
+        if let Some(answer) = self.failed_step_as(st, idx, to).or_else(|| self.no_row_as(st, idx, to)) {
             return answer;
         }
         let read = match to {
@@ -1003,7 +1003,7 @@ impl Session {
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
         let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx);
-        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
+        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) || self.no_row_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?

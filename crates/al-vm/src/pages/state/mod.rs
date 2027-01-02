@@ -1514,6 +1514,10 @@ pub struct PageState {
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
+    /// Which record the last SetRecord before the first run handed Rec, and what `CurrPage.Update` saved there.
+    pub(in crate::pages) unopened: super::open::unopened_row::Unopened,
+    /// What the Rec of a Page variable that never ran held beside the records it took on the assumption (`own_values`).
+    pub(in crate::pages) unopened_own: Option<Vec<Value>>,
     /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
     pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
@@ -1544,6 +1548,8 @@ pub struct PageState {
     /// The session's application areas when the page opened: controls whose area they do not
     /// enable are not on the page.
     pub areas: String,
+    /// The marks of `areas` when the session had not set them itself ([`crate::Session::served_areas`]).
+    pub areas_served: Option<al_builtins::assumptions::HitBits>,
     /// The permission sets the session held when the page opened (AccessByPermission is decided against them, ADR-062 stage 3).
     pub permission_roles: Vec<String>,
     /// The positions of the FlowFields whose page controls the session's permission sets leave off the page (ADR-062 stage 2).
@@ -1668,6 +1674,9 @@ pub struct PageState {
     pub open_end: Option<crate::pages::post_left_new_line::OpenEnd>,
     /// The store's write mark when the page opened (`request_query_close.rs`: a handler that wrote to the store is not measured).
     pub open_writes: Option<(i64, u64)>,
+    /// An OK or Cancel of a request page could not rename the row to the typed key, and OnQueryClosePage may have refused
+    /// that close (`request_source_table.rs`).
+    pub taken_key: Option<crate::pages::request_source_table::TakenKey>,
 }
 
 // The page instance holds `CurrPage`, which points back here: print only the facts.

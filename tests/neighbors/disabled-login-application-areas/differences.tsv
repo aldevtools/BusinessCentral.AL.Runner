@@ -1,0 +1,17 @@
+# key	entry
+# All rows: main and head carry test-codeunit-onrun-rows. Values: corpus PR 3225; the OnRun part of B1 (a codeunit after one
+# that left the setup rows deleted) was measured on a standalone app only. A2, A3, A5, A7, A8 and B2 pass on main too: head adds the id.
+DLA OnRun Empties::D2_SecondTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA OnRun Sets::B1_FirstTest_ValueOfOnRun	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA OnRun Sets::B2_SecondTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A1_OnRunAndFirstTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A2_AfterATestThatSet_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A3_AfterATestThatEmptied_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A4_Page_ControlOutsideTheList_NotFound	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A5_Page_AreasEmptied_EveryControlFound	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A6_PageWithoutArea_ControlWithoutArea_NotFound	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A7_SetupRowsDeleted_OldListInThisTest	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA Plain::A8_SetupRowsDeleted_OldListInTheNextTest	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA First Not Run::E2_SecondTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA OnRun Refused::F1_FirstTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)
+DLA OnRun Refused::F2_SecondTest_LoginList	ASSUMED disabled-login-application-areas (corpus PR 3225)

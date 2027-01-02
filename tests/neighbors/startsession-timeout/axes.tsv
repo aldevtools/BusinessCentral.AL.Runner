@@ -1,0 +1,8 @@
+# gate: al-builtins/src/native/session_fns.rs, start_session_of; al-sema/src/check/calls.rs, number_timeout; al-vm/src/bgsession.rs, reached_timeout and failed_session_served
+overload	rule
+form	rule
+type of the Timeout	cells	Duration|Integer|BigInteger
+milliseconds of the Timeout	rule	-1000|0|60000
+end of the session	cells	its codeunit ends|its company open fails|Error with a literal
+company	cells	of the test
+caller	cells	the test session
