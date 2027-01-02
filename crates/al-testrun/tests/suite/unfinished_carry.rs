@@ -94,10 +94,11 @@ codeunit 130456 "Test Suite Mgt."
 "#;
 
 // The writes of a runner's triggers are committed and survive its isolation (ADR-066 probe P4, corpus:"LT RP Reader").
-// The second test of "Stops Early" stops here (a language id refused at run time), so the trigger
-// after it does not write as it does when the test passes. No reach names all that a runner runs, so a table that the tests only read counts too, as it always did.
+// The second test of "Stops Early" stops here (a language id refused at run time). A table that the
+// tests only read counts: no reach names all that a runner runs. A table that only the runner's trigger names keeps main's
+// answer, its reader runs (runner issue 12194).
 #[test]
-fn what_the_triggers_of_a_disabled_runner_can_write_after_a_stop_is_not_known() {
+fn a_table_that_only_the_trigger_of_a_disabled_runner_names_keeps_its_reader_after_a_stop() {
     let src = r#"
 table 50900 "UC Log" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
 table 50901 "UC Only Read" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
@@ -154,10 +155,9 @@ codeunit 50904 "UC Quiet Reader"
     );
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
-    // No test names the log: the reach of the runner's trigger does.
-    for t in ["LogReader", "OnlyReadReader"] {
-        assert!(held_back(&o, t), "{t}: {o:?}");
-    }
+    // "Stops" leaves the log as it was, and no test names it.
+    assert_eq!(outcome(&o, "LogReader"), &Outcome::Pass, "{o:?}");
+    assert!(held_back(&o, "OnlyReadReader"), "{o:?}");
     assert_eq!(outcome(&o, "QuietReader"), &Outcome::Pass, "{o:?}");
 }
 
@@ -209,6 +209,76 @@ codeunit 50963 "UC Quiet Reader"
         );
         assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{write}: {o:?}");
     }
+}
+
+/// "First" of "Stops Early" ran to its end and writes when `read` holds. `given` is the test of the codeunit before it.
+fn reads_a_single_instance_before_the_stop(given: &str, read: &str, strict_order: bool) -> Vec<(String, Outcome)> {
+    let src = format!(
+        r#"
+table 50955 "UC Written" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50956 "UC Quiet" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50954 "UC Held"
+{{
+    SingleInstance = true;
+    var Given: Boolean;
+    procedure Put() begin Given := true; end;
+    procedure Has(): Boolean begin exit(Given); end;
+}}
+codeunit 50955 "Gives Before"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Gives() var H: Codeunit "UC Held"; begin {given} end;
+}}
+codeunit 50956 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure First()
+    var H: Codeunit "UC Held"; W: Record "UC Written";
+    begin
+        if {read} then begin W.K := 'A'; W.Insert(); end;
+    end;
+    [Test] procedure Second() begin GlobalLanguage(-5); end;
+}}
+codeunit 50957 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsWritten() var W: Record "UC Written"; begin if not W.IsEmpty() then Error('rows'); end;
+}}
+codeunit 50958 "UC Quiet Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}}"#
+    );
+    let o = run(&src, None, &RunOptions { strict_order, ..hub() });
+    assert_eq!(outcome(&o, "First"), &Outcome::Pass, "{o:?}");
+    assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
+    o
+}
+
+// BC keeps a single instance for the whole session. In the strict order "First" finds the one that "Gives Before" left
+// before it stopped, which is not BC's.
+#[test]
+fn a_test_before_the_stop_that_read_a_single_instance_after_a_stopped_codeunit_counts() {
+    let o = reads_a_single_instance_before_the_stop("GlobalLanguage(-5); H.Put();", "H.Has()", true);
+    assert!(held_back(&o, "ReadsWritten"), "{o:?}");
+}
+
+// The default order gives every codeunit fresh single instances (ADR-070), so "First" finds none that an earlier codeunit can
+// have left, whether that one stopped or passed. A run that reads no single instance, or one that nothing before it can
+// write, did what BC's did.
+#[test]
+fn a_test_before_the_stop_that_read_a_single_instance_an_earlier_codeunit_can_write_counts() {
+    for given in ["GlobalLanguage(-5); H.Put();", "H.Put();"] {
+        let o = reads_a_single_instance_before_the_stop(given, "H.Has()", false);
+        assert!(held_back(&o, "ReadsWritten"), "{given}: {o:?}");
+        let o = reads_a_single_instance_before_the_stop(given, "not W.IsEmpty()", false);
+        assert_eq!(outcome(&o, "ReadsWritten"), &Outcome::Pass, "{given}: {o:?}");
+    }
+    let o = reads_a_single_instance_before_the_stop("if H.Has() then;", "H.Has()", false);
+    assert_eq!(outcome(&o, "ReadsWritten"), &Outcome::Pass, "{o:?}");
 }
 
 // The same after a refused step: the OnRun trigger of "Writes Before" was refused, so "First" read a table that a refused
@@ -349,8 +419,9 @@ codeunit 50982 "UC Before"
 // also when a company open it can have missed can set one: nothing here changed a store.
 #[test]
 fn a_key_the_rest_can_set_on_runner_130450_holds_no_reader_back() {
-    for before in ["", LEAVES_A_ROW] {
-        let opened = "IsolatedStorage.Set('UCOPENED', 'v', DataScope::Module);";
+    let sets_one = "IsolatedStorage.Set('UCOPENED', 'v', DataScope::Module);";
+    // Without an open that changes a store too.
+    for (before, opened) in [("", sets_one), (LEAVES_A_ROW, sets_one), ("", "")] {
         let o = stops_before_a_session(before, "trigger OnRun() begin end;", opened);
         for t in ["ReadsIsolated", "ReadsSequence"] {
             assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");

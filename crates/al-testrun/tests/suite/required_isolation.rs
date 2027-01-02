@@ -1220,6 +1220,29 @@ codeunit 50703 "Keys Reader"
 }
 "#;
 
+// A codeunit on runner 130450 that stopped before it changed a store, and starts no session: the key that its rest can set
+// keeps main's answer for a later reader, with no id.
+#[test]
+fn a_key_that_only_the_rest_of_an_unchanged_130450_codeunit_can_set_has_no_id() {
+    let src = r#"
+codeunit 50800 "Stops"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() begin end;
+    [Test] procedure T_Stops() begin GlobalLanguage(-5); IsolatedStorage.Set('RK', 'v', DataScope::Module); end;
+}
+codeunit 50801 "Reads"
+{
+    Subtype = Test;
+    [Test] procedure T_Reads() begin if IsolatedStorage.Contains('RK', DataScope::Module) then Error('kept'); end;
+}
+"#;
+    assert_eq!(outcome(&run(src, true), "T_Reads"), &Outcome::Pass);
+    let id = al_builtins::assumptions::Assumption::DisabledTestIsolatedKeyNextCodeunit;
+    assert!(!assumptions_of(src, true, "T_Reads").contains(&id));
+}
+
 #[test]
 fn what_onrun_of_a_disabled_hub_codeunit_set_or_deleted_reaches_the_later_codeunits() {
     let o = run(ONRUN_KEYS_FOLLOWED, true);

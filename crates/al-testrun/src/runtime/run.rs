@@ -1859,9 +1859,6 @@ fn carry_disabled(
             let (open, _) = super::not_run_link::opens_of(engine, lowered, reach);
             tables.extend(open.met(&named));
         }
-        // No test names what the triggers of a test runner codeunit write.
-        let triggers = (scratch.runner).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
-        tables.extend(triggers.into_iter().flatten());
         guard.named.extend(&named);
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
@@ -1870,7 +1867,8 @@ fn carry_disabled(
     let changed = session.storage_set_differ(&start);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     // An open that can change isolated storage and was undone, or that only BC's run of a test that was not run here, or ran
-    // after a refused step, can have made (`missed_open`): it may have set or deleted any key. No key is followed, of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
+    // after a refused step, can have made (`missed_open`): it may have set or deleted any key. No key is followed, of this link
+    // or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
     let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);

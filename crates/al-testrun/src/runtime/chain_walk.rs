@@ -247,6 +247,9 @@ impl ChainWalk<'_> {
                     if plain && left.is_none() {
                         left = Some(super::run::Carried::nothing());
                     }
+                    let earlier = (self.lane).map(|(lane, refused)| Earlier::new(lane, refused, k));
+                    // The single instances that the strict walk hands on are not BC's after a codeunit that stopped.
+                    let after_stop = taint.any();
                     let served = after.as_ref().map(|after| {
                         let rerun = super::onrun::Rerun {
                             engine,
@@ -255,7 +258,7 @@ impl ChainWalk<'_> {
                             limit: self.limit,
                             trace: self.trace,
                             held: ran.held,
-                            earlier: (self.lane).map(|(lane, refused)| Earlier::new(lane, refused, k)),
+                            earlier,
                             details,
                         };
                         super::onrun::serve(after, &mut r, ran.left, &all, rerun)
@@ -311,13 +314,17 @@ impl ChainWalk<'_> {
                             refused.apply(&mut done.0);
                         }
                         read_flagged = b.after_refused.is_some() && after.read(&r);
-                        if let Some(left) = left.as_mut().filter(|l| {
-                            l.partial() && units[k].isolation == TestIsolation::Disabled && (!known_run || read_flagged)
-                        }) {
-                            super::not_run_link::count_whole(engine, lowered, units[k].oi, left);
-                        }
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
+                    }
+                    if let Some(left) = (left.as_mut())
+                        .filter(|l| l.partial() && units[k].isolation == TestIsolation::Disabled)
+                        .filter(|_| {
+                            let read_unlike = before.is_some() && (!known_run || read_flagged);
+                            read_unlike || after_stop || earlier.is_some_and(|e| e.can_write_what(engine, [&r, &r]))
+                        })
+                    {
+                        super::not_run_link::count_whole(engine, lowered, units[k].oi, left);
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));

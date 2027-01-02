@@ -254,20 +254,10 @@ pub(super) fn tables_changeable(
     Some(tables)
 }
 
-/// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
-/// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
-pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
-    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-    let triggers: Vec<_> = super::written::trigger_routines(&lowered.program.objects[runner], None)
-        .map(|r| (runner, r))
-        .collect();
-    let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &triggers, &[]);
-    index.changed_tables(lowered, &f)
-}
-
 /// Widens `left`, what codeunit `oi` left under Disabled isolation when it ran in part, from the rest (`run.rs`
-/// `carry_disabled`) to the whole codeunit: its run read something not known or flagged, so BC's run of a routine that
-/// ran to its end here can have written otherwise too. The stores follow in `chain_walk.rs` (`can_change`).
+/// `carry_disabled`) to the whole codeunit: its run read something not known or flagged, or can have found other single
+/// instances than BC's, so BC's run of a routine that ran to its end here can have written otherwise too. Only the tables:
+/// the stores widen in `chain_walk.rs` (`can_change`), where a link of the chain changed one (main's answer else, runner issue 12194).
 pub(super) fn count_whole(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, left: &mut Carried) {
     let whole = tables_changeable(engine, lowered, &full_reach(engine, lowered, oi));
     let named = (left.guard.named.iter().copied()).filter(|t| whole.as_ref().is_none_or(|w| w.contains(t)));

@@ -109,6 +109,11 @@ pub(super) fn hands_on_singles() -> bool {
 pub(super) struct Stopped(Option<super::after_refused::Step>);
 
 impl Stopped {
+    /// Whether a codeunit stopped the session.
+    pub(super) fn any(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Notes that codeunit `name` stopped the session for reason `why`, unless one stopped before.
     pub(super) fn note(&mut self, name: &str, why: &str) {
         self.0
