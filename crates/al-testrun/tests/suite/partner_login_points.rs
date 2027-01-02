@@ -104,10 +104,7 @@ fn beside(publisher: &str, login: &str, main: &str) -> Outcome {
 }
 
 fn assert_not_run(got: &Outcome, what: &str) {
-    assert!(
-        crate::partner_login_later_branch::refused(got),
-        "{what}: {got:?}"
-    );
+    assert!(crate::partner_login_later_branch::refused(got), "{what}: {got:?}");
 }
 
 /// A company recipe that installs only Microsoft's app `dep` before it builds the company.

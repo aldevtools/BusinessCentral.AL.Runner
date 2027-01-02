@@ -188,9 +188,7 @@ impl Session {
 
     /// What the login left may depend on the logins before it: a read of any key is refused from now on (module header).
     pub fn login_storage_is_unsure(&mut self) {
-        self.login_storage.earlier = Earlier::Unsure {
-            known: BTreeSet::new(),
-        };
+        self.login_storage.earlier = Earlier::Unsure { known: BTreeSet::new() };
     }
 
     /// Whether a partner login subscriber read isolated storage: what else it left may be made from it.
