@@ -290,7 +290,8 @@ impl Session {
         // The cells of "PAG RF Tests" have one part standing on its first row, whose rows the OnValidate changed.
         let refilled = shape.refilled()
             && Self::refill_calls_measured(host, idx)
-            && crate::records::same_filters(&b.filters, &rec.borrow().filters)
+            // The cells' fill starts with `Rec.Reset()`: it may drop a filter, not add or change one.
+            && rec.borrow().filters.iter().all(|f| crate::records::has_filter(&b.filters, f))
             && before.len() == 1
             && host.borrow().parts.len() == 1
             && host.borrow().hidden_parts.is_empty()
