@@ -1,4 +1,4 @@
-// The target of a read is a Code by its declaration, also when an earlier ReadText left a Text in it, and a stream that
+// The target of a read is a Code by its declaration, also when an earlier read filled it, and a stream that
 // came out of a return value or a Variant is not followed. Every test expects main's answer: each stream decodes as it says.
 // The bytes 65 CC 81 78 are 101 769 120 as UTF-8 and 52325 30849 as UTF-16.
 table 78625 "KD Code Row"
@@ -21,54 +21,26 @@ codeunit 78626 "KD Code Target Tests"
         Utf8Codes: Label '101 769 120 ', Locked = true;
 
     [Test]
-    procedure Main_SwitchedReadText()
-    begin
-        Same(Utf16Codes, SwitchedRead(1, false, false));
-        Same(Utf16Codes, SwitchedRead(1, false, true));
-    end;
-
-    [Test]
     procedure Main_SwitchedRead()
     begin
-        Same(Utf16Codes, SwitchedRead(2, false, false));
-        Same(Utf16Codes, SwitchedRead(2, false, true));
-        Same(Utf16Codes, SwitchedRead(2, true, true));
+        Same(Utf16Codes, SwitchedRead(false, false, false));
+        Same(Utf16Codes, SwitchedRead(false, false, true));
+        Same(Utf16Codes, SwitchedRead(false, true, true));
     end;
 
     [Test]
     procedure Main_SwitchedReadLength()
     begin
-        Same(Utf16Codes, SwitchedRead(3, false, false));
-        Same(Utf16Codes, SwitchedRead(3, false, true));
-        Same(Utf16Codes, SwitchedRead(3, true, true));
-    end;
-
-    [Test]
-    procedure Main_SwitchedReadTextLength()
-    begin
-        Same(Utf16Codes, SwitchedRead(4, false, false));
-        Same(Utf16Codes, SwitchedRead(4, false, true));
-    end;
-
-    [Test]
-    procedure Main_FirstReadText()
-    begin
-        Same(Utf16Codes, FirstRead(1, false));
-        Same(Utf16Codes, FirstRead(1, true));
+        Same(Utf16Codes, SwitchedRead(true, false, false));
+        Same(Utf16Codes, SwitchedRead(true, false, true));
+        Same(Utf16Codes, SwitchedRead(true, true, true));
     end;
 
     [Test]
     procedure Main_FirstReadLength()
     begin
-        Same(Utf16Codes, FirstRead(3, false));
-        Same(Utf16Codes, FirstRead(3, true));
-    end;
-
-    [Test]
-    procedure Main_FirstReadTextLength()
-    begin
-        Same(Utf16Codes, FirstRead(4, false));
-        Same(Utf16Codes, FirstRead(4, true));
+        Same(Utf16Codes, FirstRead(false));
+        Same(Utf16Codes, FirstRead(true));
     end;
 
     [Test]
@@ -104,7 +76,7 @@ codeunit 78626 "KD Code Target Tests"
         Same(Utf8Codes, CodesOf(Row."Text Target"));
     end;
 
-    local procedure SwitchedRead(Method: Integer; Written: Boolean; Filled: Boolean): Text
+    local procedure SwitchedRead(WithLength: Boolean; Written: Boolean; Filled: Boolean): Text
     var
         Blob: Record "KD Blob";
         InS: InStream;
@@ -120,20 +92,14 @@ codeunit 78626 "KD Code Target Tests"
         Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
         InS.ReadText(T);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
-        case Method of
-            1:
-                InS.ReadText(Target);
-            2:
-                InS.Read(Target);
-            3:
-                InS.Read(Target, 20);
-            4:
-                InS.ReadText(Target, 20);
-        end;
+        if WithLength then
+            InS.Read(Target, 20)
+        else
+            InS.Read(Target);
         exit(CodesOf(Target));
     end;
 
-    local procedure FirstRead(Method: Integer; Filled: Boolean): Text
+    local procedure FirstRead(Filled: Boolean): Text
     var
         Blob: Record "KD Blob";
         InS: InStream;
@@ -144,14 +110,7 @@ codeunit 78626 "KD Code Target Tests"
         if Filled then
             Fill(Blob, Target);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
-        case Method of
-            1:
-                InS.ReadText(Target);
-            3:
-                InS.Read(Target, 20);
-            4:
-                InS.ReadText(Target, 20);
-        end;
+        InS.Read(Target, 20);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
         InS.ReadText(T);
         exit(CodesOf(T));
@@ -165,7 +124,7 @@ codeunit 78626 "KD Code Target Tests"
         Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
         InS.ReadText(T);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
-        InS.ReadText(Row.Target);
+        InS.Read(Row.Target);
         exit(CodesOf(Row.Target));
     end;
 
@@ -177,7 +136,7 @@ codeunit 78626 "KD Code Target Tests"
         Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
         InS.ReadText(T);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
-        InS.ReadText(Codes[2]);
+        InS.Read(Codes[2]);
         exit(CodesOf(Codes[2]));
     end;
 
@@ -189,7 +148,7 @@ codeunit 78626 "KD Code Target Tests"
         Blob.Data.CreateInStream(InS, TextEncoding::UTF8);
         InS.ReadText(T);
         Blob.Data.CreateInStream(InS, TextEncoding::UTF16);
-        InS.ReadText(Target);
+        InS.Read(Target);
         exit(CodesOf(Target));
     end;
 
@@ -199,7 +158,7 @@ codeunit 78626 "KD Code Target Tests"
         Other: InStream;
     begin
         Blob.Data.CreateInStream(Other, TextEncoding::Windows);
-        Other.ReadText(Target);
+        Other.Read(Target);
     end;
 
     local procedure Write(var Blob: Record "KD Blob")

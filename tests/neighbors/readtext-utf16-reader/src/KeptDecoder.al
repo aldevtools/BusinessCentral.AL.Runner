@@ -35,6 +35,14 @@ codeunit 78621 "KD Tests"
         Same('ERR|ERR|', Chain('65D67878', '8T6N'));
     end;
 
+    // BC is measured only for a BigText.Read that raises between two text reads, so the call takes the stream.
+    [Test]
+    procedure Main_BigTextReadTakesTheStream()
+    begin
+        Same('0:101 769 120 |4:52325 30849 |;4:101 769 120 |0:52325 30849 |;4:52325 30849 |0:101 769 120 |',
+            Chain('65CC8178', '8G6T') + ';' + Chain('65CC8178', '8T6G') + ';' + Chain('65CC8178', '6T8G'));
+    end;
+
     // --- BC decodes as the new stream says: main's answer is BC's.
 
     [Test]
@@ -134,12 +142,6 @@ codeunit 78621 "KD Tests"
     end;
 
     [Test]
-    procedure Served_FirstRead_BigText()
-    begin
-        Same('0:101 769 120 |6:101 769 120 |', Chain('65CC8178', '8G6T'));
-    end;
-
-    [Test]
     procedure Served_SecondRead_ReadTextLength1()
     begin
         Same('4:101 769 120 |2:101 |', Chain('65CC8178', '8T6L'));
@@ -158,13 +160,6 @@ codeunit 78621 "KD Tests"
     begin
         Same('4:101 769 120 |8:101 769 120 |', Chain('65CC8178', '8T6N'));
         Same('4:52325 30849 |7:52325 30849 |', Chain('65CC8178', '6T8N'));
-    end;
-
-    [Test]
-    procedure Served_SecondRead_BigText()
-    begin
-        Same('4:101 769 120 |0:101 769 120 |', Chain('65CC8178', '8T6G'));
-        Same('4:52325 30849 |0:52325 30849 |', Chain('65CC8178', '6T8G'));
     end;
 
     [Test]
@@ -352,14 +347,6 @@ codeunit 78621 "KD Tests"
     end;
 
     [Test]
-    procedure Served_EveryMethodRaisesAtTheSamePlace()
-    begin
-        Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6GT'));
-        Same('ERR|ERR|120:|', Chain('65D67878', '8T6GE'));
-        Same('ERR|ERR|8:100 101 102 103 |', Chain('6162E96364656667', '8T6GT'));
-    end;
-
-    [Test]
     procedure Served_FirstReadIntoCodeDecides()
     var
         Blob: Record "KD Blob";
@@ -500,6 +487,15 @@ codeunit 78621 "KD Tests"
     begin
         Make(Blob, InS, '6');
         exit(One(InS, 'T'));
+    end;
+
+    // A ReadText after the BigText.Read: main refuses it, so this test stands last.
+    [Test]
+    procedure Refused_ReadTextAfterABigTextRead()
+    begin
+        Same('ERR|ERR|2:120 |', Chain('65D67878', '8T6GT'));
+        Same('ERR|ERR|120:|', Chain('65D67878', '8T6GE'));
+        Same('ERR|ERR|8:100 101 102 103 |', Chain('6162E96364656667', '8T6GT'));
     end;
 
     // A saved and fetched Blob: main refuses a switch on one a stream just wrote.

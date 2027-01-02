@@ -67,7 +67,7 @@ fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
     match id {
         // corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
         ids::BLOB_CREATEINSTREAM_1 => true,
-        // corpus-pr3271:"LT ISR Tests"/ReadTextLengths; into a Code not measured
+        // corpus-pr3271:"LT ISR Tests"/ReadTextLengths. BC does not compile it into a Code (AL0133), the runner does (issue 13040)
         ids::INSTREAM_READTEXT_1 => matches!(target, Some(RtType::Text(_))),
         // corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead (Text), corpus-pr3271:"LT ISR Tests"/ReadIntoCode,
         // corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter (Byte); with a length into a Code, BC was measured to answer otherwise
@@ -84,8 +84,6 @@ fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
             Some(RtType::Code(_) | RtType::Byte) => args == 1,
             _ => false,
         },
-        // corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead, steps 8T6GTE
-        ids::BIGTEXT_READ_1 => true,
         // corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
         ids::INSTREAM_RESETPOSITION_1 => true,
         // `Position :=`, the same case; its value: corpus:"LT StT Encodings"/PositionPerEncoding

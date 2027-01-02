@@ -109,34 +109,6 @@ codeunit 78623 "KD Global Tests"
     end;
 
     [Test]
-    procedure Main_SwitchedReadTextIntoCode()
-    var
-        InS: InStream;
-        C: Code[20];
-    begin
-        Save();
-        Same('101 769 120 ', Read(InS, false));
-        Open(InS, true);
-        InS.ReadText(C);
-        Same('52325 30849 ', Codes(C));
-        Open(InS, true);
-        InS.ReadText(C);
-        Same('52325 30849 ', Codes(C));
-    end;
-
-    [Test]
-    procedure Main_FirstReadTextIntoCode()
-    var
-        InS: InStream;
-        C: Code[20];
-    begin
-        Save();
-        Open(InS, false);
-        InS.ReadText(C);
-        Same('52325 30849 ', Read(InS, true));
-    end;
-
-    [Test]
     procedure Main_LocalOfATrigger()
     var
         Runs: Codeunit "KD Store";

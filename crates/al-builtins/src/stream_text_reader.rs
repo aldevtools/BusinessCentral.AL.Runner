@@ -1,6 +1,6 @@
 //! The Unicode decoder an InStream variable keeps from its first text read (`TextReader`, `InState::read_text_as`).
 //!
-//! `ReadText`, `Read(Text)`, `Read(Text, Length)` and `BigText.Read` of a UTF-8 or UTF-16 stream on a Blob remember that
+//! `ReadText`, `Read(Text)` and `Read(Text, Length)` of a UTF-8 or UTF-16 stream on a Blob remember that
 //! encoding on the variable. A later `CreateInStream` of the same variable with the other of the two reads with the
 //! remembered decoder and counts in the new encoding (assumption `instream-unicode-reader-kept`, whose entry lists the
 //! measured shapes). `InState::measured` is the allowlist; where it does not hold, the stream decodes as it says.
@@ -98,7 +98,7 @@ impl InState {
             })
     }
 
-    /// `Read(Text)` and `BigText.Read` with a kept decoder are measured on data without a zero byte only.
+    /// `Read(Text)` with a kept decoder is measured on data without a zero byte only.
     pub(crate) fn no_zero_byte_left(&self) -> bool {
         self.with_data(|d| !d[self.pos.get().min(d.len())..].contains(&0))
     }
@@ -153,7 +153,7 @@ impl InState {
             // A read the kept decoder refuses keeps the stream's own answer.
             if !matches!(got, Err(Signal::Unsupported(_))) {
                 crate::assumptions::assume(crate::assumptions::Assumption::InstreamUnicodeReaderKept);
-                // Every read method leaves the stream at the same place, also `BigText.Read`, which drains first.
+                // Every read method leaves the stream at the same place.
                 if got.is_err() && kept == Encoding::Utf8 {
                     let stop = self.with_data(|d| past_invalid_utf8(&d[pos.min(d.len())..]));
                     if stop > 0 {

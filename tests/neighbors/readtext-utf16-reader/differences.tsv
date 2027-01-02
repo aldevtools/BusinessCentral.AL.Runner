@@ -1,5 +1,4 @@
 KD Tests::Served_FirstDecoderWins_Chains	ASSUMED instream-unicode-reader-kept
-KD Tests::Served_FirstRead_BigText	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_ReadTextLength1	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_ReadText_Length	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_FirstRead_Utf16_Read	ASSUMED instream-unicode-reader-kept
@@ -9,7 +8,6 @@ KD Tests::Served_OneByteLeft	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_OtherBlob	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_Parameters	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_ReadAfterARaisingRead	ASSUMED instream-unicode-reader-kept
-KD Tests::Served_SecondRead_BigText	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_SecondRead_Read	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_SecondRead_ReadLength5	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_SecondRead_ReadTextLength1	ASSUMED instream-unicode-reader-kept
@@ -21,7 +19,6 @@ KD Tests::Served_Utf8ThenUtf16_ReadText	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_Utf8ThenUtf16_ReadText_InvalidUtf8	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_ReadTextLengths	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_ReadTextLengthsWithTheSameAnswer	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
-KD Tests::Served_EveryMethodRaisesAtTheSamePlace	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
 KD Tests::Served_FirstReadIntoCodeDecides	ASSUMED instream-unicode-reader-kept
 KD Tests::Served_EarlierStreamMovedAfterItsRead	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
 KD Tests::Served_FromTheMiddleOfACharacter	ASSUMED instream-unicode-reader-kept,ran-after-refused-step
