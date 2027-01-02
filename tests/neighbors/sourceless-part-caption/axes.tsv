@@ -1,0 +1,13 @@
+# gate: al-vm/src/pages/sourceless_part_caption.rs, sourceless_part_hides_caption; part_caption.rs, part_caption_source
+host page type	cells	Card|Document|ListPlus|List|Worksheet|NavigatePage|StandardDialog
+host source table	rule
+host opened by	rule
+host mode switched by an action	cells	no
+part area	no-shape	every cell of a host with FactBoxes reads the same two part pages in both areas
+part page type	cells	CardPart, ListPart and List
+part source table	cells	none
+caption declared by	rule
+caption set in	rule
+DataCaptionExpression	cells	none
+part control property	rule
+call before the read	rule

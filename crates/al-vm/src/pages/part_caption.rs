@@ -49,8 +49,10 @@ use al_builtins::page_op::PageMethod;
 impl Session {
     /// The caption `TestPart.Caption()` reads on part `st` on a measured shape (the module header); `None` on every other page.
     pub(super) fn part_caption(&mut self, st: &St) -> Result<Option<String>, Signal> {
-        let Some(own) = self.part_caption_source(st)? else {
-            return Ok(None);
+        let own = match self.part_caption_source(st)? {
+            Some(own) => own,
+            None if self.sourceless_part_hides_caption(st)? => PartCaption::Declared,
+            None => return Ok(None),
         };
         let object = st.borrow().object as usize;
         let declared = matches!(own, PartCaption::Declared)
@@ -66,9 +68,11 @@ impl Session {
         let caption = match own {
             PartCaption::Declared => {
                 let plain = self.declared_page_caption(object);
-                self.extension_caption_shown(object, &plain)
+                let shown = self
+                    .extension_caption_shown(object, &plain)
                     .or(declared)
-                    .unwrap_or(plain)
+                    .unwrap_or(plain);
+                self.named_when_empty(st, shown)
             }
             PartCaption::Expression(Some(kept)) => kept,
             PartCaption::Expression(None) => {
@@ -82,7 +86,11 @@ impl Session {
                 value
             }
         };
-        assume(Assumption::PartCaptionAlone);
+        assume(if self.has_source(st) {
+            Assumption::PartCaptionAlone
+        } else {
+            Assumption::SourcelessPartCaption
+        });
         Ok(Some(caption))
     }
 
@@ -127,6 +135,12 @@ impl Session {
             || !measured_test_calls(&h, part_index(&s), part_type == "cardpart" && !self.part_linked(st))
         {
             return Ok(None);
+        }
+        // A part without a source table has no Rec to filter: it shows its declared caption (`sourceless_part_caption.rs`).
+        if !self.has_source(st) {
+            return Ok(effective_prop(&engine, object, "DataCaptionExpression")?
+                .is_none()
+                .then_some(PartCaption::Declared));
         }
         // The cells' parts filter their Rec by the SubPageLink alone, and no list-type part of theirs declares a trigger: a
         // filter set by the test or by the part's code, and a ListPart or List that runs code of its own, keep main's path

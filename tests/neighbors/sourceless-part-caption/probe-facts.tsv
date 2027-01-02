@@ -1,0 +1,56 @@
+# axis	value	cell
+host page type	Card	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+host page type	Document	corpus-pr0:"TP SPC Tests"/Document_OpenEdit_PartCaption_IsDeclared
+host page type	ListPlus	corpus-pr0:"TP SPC Tests"/ListPlus_OpenEdit_PartCaption_IsDeclared
+host page type	List	corpus-pr0:"TP SPC Tests"/List_OpenEdit_PartCaption_IsDeclared
+host page type	Worksheet	corpus-pr0:"TP SPC Tests"/Worksheet_OpenEdit_PartCaption_IsDeclared
+host page type	NavigatePage	corpus-pr0:"TP SPC Tests"/NavigatePage_OpenEdit_PartCaption_IsDeclared
+host page type	StandardDialog	corpus-pr0:"TP SPC Tests"/StandardDialog_OpenEdit_PartCaption_IsDeclared
+host page type	RoleCenter	NOT MEASURED the probe app skips it, main stays
+host source table	none	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+host source table	a table	corpus-pr0:"TP SPC Tests"/CardRec_OpenEdit_PartCaption_IsDeclared
+host opened by	OpenEdit	corpus-pr0:"TP SPC Tests"/CardRec_OpenEdit_PartCaption_IsDeclared
+host opened by	OpenView	corpus-pr0:"TP SPC Tests"/CardRec_OpenView_PartCaption_IsDeclared
+host opened by	OpenNew	corpus-pr0:"TP SPC Tests"/CardRec_OpenNew_PartCaption_IsDeclared
+host opened by	Trap	corpus-pr0:"TP SPC Tests"/CardRec_Trap_PartCaption_IsDeclared
+host opened by	RunModal	corpus-pr0:"TP SPC Tests"/CardRec_RunModal_PartCaption_IsDeclared
+host opened by	VarRun	corpus-pr0:"TP SPC Tests"/CardRec_VarRun_PartCaption_IsDeclared
+host opened by	VarModal	corpus-pr0:"TP SPC Tests"/CardRec_VarModal_PartCaption_IsDeclared
+host opened by	Lookup	corpus-pr0:"TP SPC Tests"/CardRec_Lookup_PartCaption_IsDeclared
+host opened by	PageHandler	corpus-pr0:"TP SPC Tests"/CardRec_PageHandler_PartCaption_IsDeclared
+host mode switched by an action	no	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+host mode switched by an action	View	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostViewAction_PartCaption_IsTheSetOne
+part area	content and FactBoxes	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+part page type	CardPart, ListPart and List	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+part page type	Card	NOT MEASURED on BC the host does not open with it
+part source table	none	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+part source table	a table	NOT MEASURED part_caption.rs owns it
+caption declared by	Caption	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+caption declared by	CaptionML	corpus-pr0:"TP SPC Tests"/PartCaption_CaptionML_IsTheEnuText
+caption declared by	nothing	corpus-pr0:"TP SPC Tests"/PartCaption_NoCaption_IsThePageName
+caption declared by	an empty Caption	corpus-pr0:"TP SPC Tests"/PartCaption_EmptyCaption_IsThePageName
+caption declared by	a page extension	corpus-pr0:"TP SPC Tests"/PartCaption_ExtensionCaption_IsTheExtensions
+caption set in	OnInit	corpus-pr0:"TP SPC Tests"/PartCaption_SetInOnInit_IsDeclared
+caption set in	OnOpenPage	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+caption set in	OnAfterGetRecord	corpus-pr0:"TP SPC Tests"/PartCaption_SetInOnAfterGetRecord_IsDeclared
+caption set in	OnAfterGetCurrRecord	corpus-pr0:"TP SPC Tests"/PartCaption_SetInOnAfterGetCurrRecord_IsDeclared
+caption set in	an action	corpus-pr0:"TP SPC Tests"/Card_AfterPartSetCaptionAction_PartCaption_IsDeclared
+caption set in	a procedure the host calls	corpus-pr0:"TP SPC Tests"/Card_AfterHostCallsPartProcedure_PartCaption_IsDeclared
+caption set in	an extension trigger	corpus-pr0:"TP SPC Tests"/PartCaption_SetByExtension_IsDeclared
+DataCaptionExpression	none	corpus-pr0:"TP SPC Tests"/Card_OpenEdit_PartCaption_IsDeclared
+DataCaptionExpression	on the part page	corpus-pr0:"TP SPC Tests"/PartCaption_Expression_AtOpen_IsTheValueAlone
+DataCaptionExpression	in a page extension	corpus-pr0:"TP SPC Tests"/PartCaption_ExtensionExpression_IsTheValueAlone
+part control property	Caption	corpus-pr0:"TP SPC Tests"/PartCaption_ControlCaption_IsThePartPages
+part control property	Editable false	corpus-pr0:"TP SPC Tests"/PartCaption_ReadOnlyPart_IsDeclared
+part control property	Enabled false	corpus-pr0:"TP SPC Tests"/PartCaption_DisabledPart_IsDeclared
+part control property	UpdatePropagation Both	corpus-pr0:"TP SPC Tests"/PartCaption_UpdatePropagationBoth_IsDeclared
+call before the read	PartRead	corpus-pr0:"TP SPC Tests"/CardRec_AfterPartRead_PartCaption_IsDeclared
+call before the read	PartSetValue	corpus-pr0:"TP SPC Tests"/CardRec_AfterPartSetValue_PartCaption_IsDeclared
+call before the read	PartAction	corpus-pr0:"TP SPC Tests"/CardRec_AfterPartAction_PartCaption_IsDeclared
+call before the read	PartUpdate	corpus-pr0:"TP SPC Tests"/CardRec_AfterPartUpdate_PartCaption_IsDeclared
+call before the read	HostAction	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostAction_PartCaption_IsDeclared
+call before the read	HostUpdate	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostUpdate_PartCaption_IsDeclared
+call before the read	HostSetCaptionAction	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostSetCaptionAction_PartCaption_IsDeclared
+call before the read	HostCaptionRead	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostCaptionRead_PartCaption_IsDeclared
+call before the read	HostNext	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostNext_PartCaption_IsDeclared
+call before the read	HostFirst	corpus-pr0:"TP SPC Tests"/CardRec_AfterHostFirst_PartCaption_IsDeclared

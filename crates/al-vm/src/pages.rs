@@ -473,6 +473,7 @@ mod post_left_new_line;
 mod provider_hidden;
 mod provider_update_reread;
 mod read_page_again;
+mod sourceless_part_caption;
 pub(crate) use modify_code_reports::ModifyCode;
 pub(crate) use read_page_again::ShownStoredRow;
 mod record_trigger_answer;
