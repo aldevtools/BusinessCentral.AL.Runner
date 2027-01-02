@@ -16,3 +16,5 @@ calls before the fill	cells	none|SetValue of the control
 part store	cells	temporary
 fill caller	cells	OnValidate
 close after the fill	cells	none
+link field entries	cells	1
+part page triggers	cells	OnAfterGetRecord

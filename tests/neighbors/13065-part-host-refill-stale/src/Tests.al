@@ -174,6 +174,28 @@ codeunit 50110 "NB Tests"
         Error(RowsRead(Card));
     end;
 
+    [Test]
+    procedure Kept_TwoFieldLink()
+    var
+        Card: TestPage "NB Two Link Card";
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Card.RowCount.SetValue(2);
+        Error(RowsTwo(Card));
+    end;
+
+    [Test]
+    procedure Kept_PartOpenPageTrigger()
+    var
+        Card: TestPage "NB Open Part Card";
+    begin
+        Initialize();
+        Card.OpenEdit();
+        Card.RowCount.SetValue(2);
+        Error(RowsOpen(Card));
+    end;
+
     local procedure Initialize()
     var
         Header: Record "NB Header";
@@ -235,6 +257,26 @@ codeunit 50110 "NB Tests"
     end;
 
     local procedure RowsConst(var Card: TestPage "NB Const Link Card") Result: Text
+    begin
+        if Card.Lines.First() then
+            repeat
+                if not (Card.Lines.Num.Value() in ['', '0']) then
+                    Result += Card.Lines.Num.Value() + '=' + Card.Lines.Computed.Value() + ' ';
+            until not Card.Lines.Next();
+        Result := 'rows:' + Result;
+    end;
+
+    local procedure RowsTwo(var Card: TestPage "NB Two Link Card") Result: Text
+    begin
+        if Card.Lines.First() then
+            repeat
+                if not (Card.Lines.Num.Value() in ['', '0']) then
+                    Result += Card.Lines.Num.Value() + '=' + Card.Lines.Computed.Value() + ' ';
+            until not Card.Lines.Next();
+        Result := 'rows:' + Result;
+    end;
+
+    local procedure RowsOpen(var Card: TestPage "NB Open Part Card") Result: Text
     begin
         if Card.Lines.First() then
             repeat

@@ -7,9 +7,9 @@
 //! `part-reread-after-host-variable-rebuild` until that probe is pinned. A part with OnFindRecord and OnNextRecord is
 //! `part_refill_from_host.rs`'s.
 //!
-//! A second set of cells (corpus PR 3349, pages/parts/PartRefillByHostValidate.al, codeunit 52765 "PAG RF Tests", assumption
-//! `part-refill-rows-after-host-validate`) measures the same reread on a host with an OnAfterGetRecord, a part with a
-//! `field()` SubPageLink, and after a Lookup() (al-runner issue 13065): `Rebuild::refilled`.
+//! A second set of cells (corpus PRs 3349 and 3355, pages/parts/PartRefillByHostValidate.al and
+//! PartRefillByHostValidateRows.al, "PAG RF Tests" and "PAG RN Tests", assumption `part-refill-rows-after-host-validate`)
+//! measures the same reread on a host with an OnAfterGetRecord, a part with a one-`field()` SubPageLink, and after a Lookup() (al-runner issue 13065): `Rebuild::refilled`.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::{TestCall, properties_within};
@@ -64,14 +64,14 @@ struct Rebuild<'a> {
     host_curr: bool,
     /// The host declares OnAfterGetRecord.
     host_get: bool,
-    /// The part's SubPageLink is `field()` entries only, without the bundle of `linked`.
+    /// The part's SubPageLink is one `field()` entry, without the bundle of `linked`.
     field_linked: bool,
     /// The OnValidate is a Lookup()'s.
     lookup: bool,
 }
 
 impl Rebuild<'_> {
-    /// The shapes of "PAG RF Tests" that `measured` does not hold: a host OnAfterGetRecord, a `field()` SubPageLink or a
+    /// The shapes of "PAG RF Tests" that `measured` does not hold: a host OnAfterGetRecord, one `field()` SubPageLink entry or a
     /// Lookup(), one unextended part written, no `Update` asked; the calls before are `refill_calls_measured` (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
     /// `Bare_Lookup_PartRows`). The host's OnAfterGetRecord and the link make no difference there (the four hosts of each
     /// change give the same rows). Nor does the number of rows (corpus PR 3355, "PAG RN Tests": none, 2, 3, 25 and 30,
@@ -274,12 +274,12 @@ impl Session {
             written: *written,
             asks,
             open_edit: host.borrow().test_open_edit(),
-            linked: Self::bundle_linked(&engine, host, b.index),
+            linked: self.bundle_linked(host, b.index),
             extended: !page_of(&engine, part).extensions.is_empty(),
             variable_run,
             host_get: self.declares(host, "onaftergetrecord"),
             host_curr: self.declares(host, "onaftergetcurrrecord"),
-            field_linked: Self::field_linked(&engine, host, b.index),
+            field_linked: self.one_field_link(host, b.index).is_some(),
             lookup: host.borrow().lookup_setting_value,
         };
         // More rows than one read of the client holds, from none: which further rows it reads was not settled.
@@ -290,6 +290,8 @@ impl Session {
         // The cells of "PAG RF Tests" have one part standing on its first row, whose rows the OnValidate changed.
         let refilled = shape.refilled()
             && Self::refill_calls_measured(host, idx)
+            // The probes' parts declare OnAfterGetRecord and no other page trigger.
+            && matches!(&page_of(&engine, part).triggers[..], [(t, _)] if t.eq_ignore_ascii_case("onaftergetrecord"))
             // The cells' fill starts with `Rec.Reset()`: it may drop a filter, not add or change one.
             && rec.borrow().filters.iter().all(|f| crate::records::has_filter(&b.filters, f))
             && before.len() == 1
@@ -500,7 +502,7 @@ impl Session {
 
     /// An open ListPart over a temporary table with OnAfterGetRecord and without OnFindRecord, OnNextRecord and
     /// OnAfterGetCurrRecord and no subscriber, holding no edit; its control has no Provider and no
-    /// SubPageView, a `SubPageLink` with both `field()` and `const()`, with `field()` entries only, or none, and the properties of that bundle
+    /// SubPageView, a `SubPageLink` with both `field()` and `const()`, with one `field()` entry, or none, and the properties of that bundle
     /// (`part_properties_measured`). Its page extensions add no code the read runs (`extensions_add_no_read_code`).
     fn rebuild_part_measured(&self, host: &St, part_idx: usize, part: &St) -> bool {
         let engine = self.engine();
@@ -515,7 +517,7 @@ impl Session {
             l.provider.is_none()
                 && l.view.is_none()
                 && (l.entries.is_empty()
-                    || Self::field_linked(&engine, host, part_idx)
+                    || self.one_field_link(host, part_idx).is_some()
                     || l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..)))
                         && !l.consts.is_empty()
                         && l.entries.iter().enumerate().all(|(n, e)| match e {
@@ -524,7 +526,7 @@ impl Session {
                             ir::LinkEntry::FieldFilter(..) => false,
                         }))
         });
-        let linked = Self::bundle_linked(&engine, host, part_idx);
+        let linked = self.bundle_linked(host, part_idx);
         let object = part.borrow().object as usize;
         let page = page_of(&engine, part);
         let list_part = engine.object_facts[object]
@@ -565,25 +567,12 @@ impl Session {
         properties_within(engine, object, if extended { &FULL } else { &[] })
     }
 
-    /// The part has a `SubPageLink` that is not `field_linked`: the one of page 68601's bundle.
-    fn bundle_linked(engine: &crate::Engine, host: &St, part_idx: usize) -> bool {
-        let link = &page_of(engine, host).controls[part_idx].part_link;
-        link.as_ref().is_some_and(|l| !l.entries.is_empty()) && !Self::field_linked(engine, host, part_idx)
-    }
-
-    /// The part's SubPageLink has entries, each `PartField = field(HostField)`, and no Provider or SubPageView
-    /// ("PAG RF Linked Card").
-    fn field_linked(engine: &crate::Engine, host: &St, part_idx: usize) -> bool {
-        page_of(engine, host).controls[part_idx]
-            .part_link
-            .as_ref()
-            .is_some_and(|l| {
-                l.provider.is_none()
-                    && l.view.is_none()
-                    && l.consts.is_empty()
-                    && !l.entries.is_empty()
-                    && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
-            })
+    /// The part has a `SubPageLink` that is not one `field()` entry (`one_field_link`, "PAG RF Linked Card"): the one of page 68601's bundle.
+    fn bundle_linked(&self, host: &St, part_idx: usize) -> bool {
+        let engine = self.engine();
+        let one_field = self.one_field_link(host, part_idx).is_some();
+        let link = &page_of(&engine, host).controls[part_idx].part_link;
+        link.as_ref().is_some_and(|l| !l.entries.is_empty()) && !one_field
     }
 
     /// The part's properties are one of the two measured bundles: beside those that change no read, none for an unlinked
