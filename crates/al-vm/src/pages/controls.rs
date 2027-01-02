@@ -274,7 +274,7 @@ impl Session {
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
-            self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
+            self.read_parts_that_asked_update(st, &part_updates, &mut start, idx, update_asked || saved)?;
             self.reread_rebuilt_parts(st, idx, &part_updates, &start.temporary_parts, update_asked || saved)?;
             let refreshed = update_asked || saved;
             self.reread_provider_after_update(st, idx, &part_updates, refreshed, &start.parts_without_row)?;

@@ -706,6 +706,8 @@ impl Session {
         host: &St,
         part_updates: &[(usize, bool)],
         start: &mut ValidateStart,
+        control_validated: usize,
+        host_refreshed: bool,
     ) -> Result<(), Signal> {
         let mut asked: Vec<usize> = part_updates.iter().map(|(control, _)| *control).collect();
         asked.sort_unstable();
@@ -720,6 +722,14 @@ impl Session {
             if part.borrow().refresh.asked_by_update()
                 && self.declares(&part, "onaftergetcurrrecord")
                 && self.reads_whole_view(host, control, &part, key)?
+                && !self.provider_reread_takes_emptied(
+                    host,
+                    control_validated,
+                    control,
+                    &part,
+                    part_updates,
+                    host_refreshed,
+                )?
             {
                 let which = match (part.borrow().cursor, self.page_rec(&part).borrow().ascending) {
                     (Cursor::Row, true) => "=>",

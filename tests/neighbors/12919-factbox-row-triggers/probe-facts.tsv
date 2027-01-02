@@ -1,12 +1,14 @@
 # axis	value	cell
-row triggers of a part	both	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
-row triggers of a part	one of the two	NOT MEASURED no cell
-rows in the view	1	corpus-pr3264:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersKeepsItsRow_RunsItsRowTriggers
-rows in the view	0 or 2 or more	NOT MEASURED no cell
-Update argument	false	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
-Update argument	true	corpus-pr3264:"FPE Provider Empty Tests"/UpdateTrue_ProviderWithRowTriggersLosesItsRow_FactBoxGroupIsHidden
-host page type	Card	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
-host page type	Document	NOT MEASURED no cell
-part source	temporary with OnFindRecord	corpus-pr3129:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggers_RunsAfterGetCurrRecordTwice
-part source	stored or without OnFindRecord	NOT MEASURED no cell
+row triggers of a part	both	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersTwoRows_FactBoxStays
+row triggers of a part	one of the two	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithOnAfterGetRecordOnlyOneRow_FactBoxStays
+rows in the view	0	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersNoRows_FactBoxGroupIsHidden
+rows in the view	1 or more	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersSixRows_FactBoxStays
+Update argument	false	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersOneRow_Deleted_FactBoxGroupIsHidden
+Update argument	true	corpus-pr3318:"FPE Row Trigger Tests"/UpdateTrue_PartWithRowTriggersTwoRows_FactBoxStays
+host page type	Card	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersTwoRows_FactBoxStays
+host page type	Document	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_DocumentHostPartWithRowTriggersTwoRows_FactBoxStays
+part source	temporary with or without OnFindRecord	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithoutFindRowTriggersOneRow_Deleted_FactBoxGroupIsHidden
+part source	stored without OnFindRecord	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_StoredPartRowTriggersOneRow_Deleted_FactBoxGroupIsHidden
+part source	stored with OnFindRecord	NOT MEASURED no cell
 part already without a row	asks again	corpus-pr3275:"FPE Provider Empty Tests"/UpdateFalse_ProviderWithRowTriggersAlreadyWithoutRow_RunsAfterGetCurrRecordTwiceAgain
+trigger writes on the blank record	assigns its key	corpus-pr3318:"FPE Row Trigger Tests"/UpdateFalse_PartWithRowTriggersOneRow_HiddenByFindKeyAssignedOnBlank_FactBoxGroupIsHidden
