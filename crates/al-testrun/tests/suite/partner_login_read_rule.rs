@@ -2,8 +2,9 @@
 //! 10624, al-vm `login_left_storage.rs`): it runs, and a read of what is unsure is refused. Every codeunit here uses
 //! isolated storage in its reach.
 
-use super::partner_login_later_branch::run_with;
-use al_testrun::runtime::Outcome;
+use crate::partner_login_later_branch::run_body;
+use al_testrun::Outcome;
+use al_testrun::runtime::RunOptions;
 
 /// A login that an unlisted call (`login_touched.rs`) decides.
 const UNLISTED: &str = "if Session.GetExecutionContext() <> ExecutionContext::Normal then exit;
@@ -13,7 +14,7 @@ const UNLISTED: &str = "if Session.GetExecutionContext() <> ExecutionContext::No
 const NO_READ: &str = "if N = 1 then IsolatedStorage.Get('Stage', T);";
 
 fn outcome(login: &str, test: &str) -> Outcome {
-    let rt = run_with("", login, &format!("{NO_READ} {test}"));
+    let rt = run_body("", "", login, &format!("{NO_READ} {test}"), &RunOptions::default());
     let [result] = rt.results() else {
         panic!("one test: {}", rt.results().len());
     };

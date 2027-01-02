@@ -79,6 +79,7 @@ mod page_run_view;
 mod page_variable_control_no_insert;
 mod partner_login_bindings;
 mod partner_login_later_branch;
+mod partner_login_read_rule;
 mod partner_login_memos;
 mod partner_login_points;
 mod partner_login_strict;
