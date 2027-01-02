@@ -40,6 +40,79 @@ page 54931 "NB92 Card"
     }
 }
 
+// Its own table: the only validate subscriber is on a one-character field.
+table 54936 "NB92 Filter Row"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; Q; Integer) { }
+        field(3; Name; Text[20]) { }
+    }
+    keys
+    {
+        key(PK; K) { Clustered = true; }
+    }
+}
+
+codeunit 54937 "NB92 Filter Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB92 Filter Row", 'OnBeforeValidateEvent', 'Q', false, false)]
+    local procedure BeforeQ(var Rec: Record "NB92 Filter Row")
+    begin
+        Error('one-char subscriber ran');
+    end;
+}
+
+page 54935 "NB92 List"
+{
+    PageType = List;
+    SourceTable = "NB92 Filter Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Header)
+            {
+                field(NameFilter; NameFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.SetRange(Name, NameFilter);
+                        // A header filter on a field outside the key, then a fresh line of the new view.
+                        CurrPage.Update(false);
+                    end;
+                }
+            }
+            repeater(Rows)
+            {
+                field(K; Rec.K) { ApplicationArea = All; }
+                field(LongName; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Name, 'NONE');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    var
+        NameFilter: Code[10];
+}
+
 codeunit 54932 "NB92 Static Subscribers"
 {
     [EventSubscriber(ObjectType::Table, Database::"NB92 Row", 'OnBeforeValidateEvent', 'Q', false, false)]
@@ -203,6 +276,21 @@ codeunit 54934 "NB92 Tests"
     begin
         Row.Validate("𝔸", 7);
         Check(Row, 'BT');
+    end;
+
+    [Test]
+    procedure TypeIntoAnotherFieldAfterAHeaderFilter()
+    var
+        Row: Record "NB92 Filter Row";
+        List: TestPage "NB92 List";
+    begin
+        Row.K := 'F';
+        Row.Name := 'F';
+        Row.Insert();
+        List.OpenEdit();
+        List.NameFilter.SetValue('F');
+        List.K.SetValue('x');
+        List.Close();
     end;
 
     local procedure Check(Row: Record "NB92 Row"; Expected: Text)

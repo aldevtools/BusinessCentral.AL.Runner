@@ -870,15 +870,19 @@ impl Session {
         Ok(())
     }
 
-    /// Whether `event` of table `t` would reach a subscriber now (static ones, and
-    /// manual ones with a bound instance).
-    ///
     /// BC raises no OnBeforeValidateEvent and no OnAfterValidateEvent for a table field whose name has one character,
     /// so no subscriber hears them (assumption `one-char-field-validate-events`). The length is counted in UTF-16 code
     /// units, as .NET does: a name of one character outside that plane has no cell and keeps raising the events.
+    pub(crate) fn raises_no_validate_events(field: &str) -> bool {
+        field.encode_utf16().count() == 1
+    }
+
+    /// Whether `event` of table `t` would reach a subscriber now (static ones, and
+    /// manual ones with a bound instance). Asked about one field, the one a Validate, a typed value or a platform step
+    /// would validate: the answer for a field of `raises_no_validate_events` flags the test.
     pub(crate) fn listened(&mut self, t: &TableDef, event: &str, element: Option<&str>) -> Result<bool, Signal> {
         let unraised = matches!(event, "onbeforevalidateevent" | "onaftervalidateevent")
-            && element.is_some_and(|name| name.encode_utf16().count() == 1);
+            && element.is_some_and(Self::raises_no_validate_events);
         if !unraised {
             return self.has_listeners(t.object as usize, event, element);
         }

@@ -162,7 +162,9 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         for event in ["onbeforevalidateevent", "onaftervalidateevent"] {
-            for field in &table.fields {
+            // A field without validate events is left out: asking about it would flag a test that never validates it.
+            // A Validate of it asks `listened` itself.
+            for field in table.fields.iter().filter(|f| !Session::raises_no_validate_events(&f.name)) {
                 if self.listened(&table, event, Some(&field.name))? {
                     return Ok(true);
                 }
