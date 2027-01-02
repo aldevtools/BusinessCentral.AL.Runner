@@ -580,7 +580,7 @@ pub struct MovedSingles {
     /// The Global Triggers setups the session holds. BC asks for a table once per session, also across tests
     /// (corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable), and runs the codeunits in one session
     /// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit takes the first answer
-    /// (corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked measures the two steps together).
+    /// (test LGH_Disabled_InsertUnasked of "LGH Read Disabled", open corpus PR 2755, measures the two steps together).
     setups: HashMap<usize, crate::globaltriggers::GlobalSetup>,
 }
 
