@@ -439,6 +439,7 @@ closed_check! {
     parameters_wanted: !*parameters_wanted,
     request_seed: request_seed.is_none(),
     areas: areas.is_empty(),
+    areas_served: areas_served.is_none(),
     permission_roles: permission_roles.is_empty(),
     hidden_flowfields: hidden_flowfields.is_empty(),
     inited: !*inited,

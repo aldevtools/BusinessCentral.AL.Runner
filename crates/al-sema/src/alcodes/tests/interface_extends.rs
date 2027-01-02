@@ -198,3 +198,120 @@ fn only_the_measured_scalar_pairs_are_al0582() {
         assert!(codes(&[&src]).is_empty(), "{want}/{have}: {:?}", codes(&[&src]));
     }
 }
+
+/// Must-not-compile 3922, 3923 and 3924: the bases are of a dependency app (the internals fixture app). The members are
+/// compared as in one app when the family has a list of bases.
+#[test]
+fn the_members_of_a_list_family_are_compared_across_a_dependency_app() {
+    let dep = "interface RA { procedure MA(): Text; } interface RB { procedure MB(): Text; } \
+        enum 60000 K { } interface FL extends RA, RB { procedure MT(var A: Text[20]); procedure MK(A: Enum K); }";
+    for (src, expected) in [
+        (
+            "interface X extends RA, RB { } codeunit 50000 I implements X { procedure MA(): Text begin end; }",
+            vec!["AL0582"],
+        ),
+        (
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MT(var A: Text[20]) begin end; procedure MK(A: Enum K) begin end; }",
+            vec!["AL0582"],
+        ),
+        (
+            "interface L { procedure MA(): Text; } interface X extends RA, L { }",
+            vec!["AL0868", "AL0868"],
+        ),
+        (
+            "interface L { procedure ML(): Text; } interface X extends RA, L { procedure MA(): Text; }",
+            vec!["AL0867"],
+        ),
+        ("interface Y extends FL { procedure MB(): Text; }", vec!["AL0867"]),
+        ("interface Y extends FL { procedure MB(A: Text): Text; }", vec![]),
+        (
+            "interface Y extends FL { procedure MT(var A: Text[20]); }",
+            vec!["AL0867"],
+        ),
+        // The text `Enum K` may name an enum of each app.
+        (
+            "enum 50001 K { } interface Y extends FL { procedure MK(A: Enum K); }",
+            vec![],
+        ),
+        (
+            "codeunit 50000 I implements FL { procedure MA(): Text begin end; procedure MB(): Text begin end; \
+             procedure MT(var A: Text[20]) begin end; procedure MK(A: Enum K) begin end; }",
+            vec![],
+        ),
+    ] {
+        assert_eq!(codes_with_dependency(&[src], Some(dep)), expected, "{src}");
+    }
+}
+
+/// One base of a dependency app and no list in the family: no case measures it, so the members are not compared.
+#[test]
+fn the_members_of_one_base_of_a_dependency_app_are_not_compared() {
+    let dep = "interface RA { procedure MA(): Text; }";
+    for src in [
+        "interface Y extends RA { procedure MA(): Text; }",
+        "codeunit 50000 I implements RA { }",
+    ] {
+        assert!(codes_with_dependency(&[src], Some(dep)).is_empty(), "{src}");
+    }
+}
+
+/// Must-not-compile 3930 to 3933 of the open probe (assumption `interface-list-of-other-app`): across a dependency app the
+/// types are compared, an object by what its name or number means in its own file.
+#[test]
+fn the_parameter_types_of_a_member_declared_again_are_compared_across_a_dependency_app() {
+    let dep = "table 60000 Row { } table 60001 Other { } codeunit 60000 Tool { } enum 60000 Color { } interface Q { } page 60000 Card { } ";
+    let same = [
+        ("Option", "Option"),
+        ("DateFormula", "DateFormula"),
+        ("RecordId", "RecordId"),
+        ("InStream", "InStream"),
+        ("List of [Text]", "List of [Text]"),
+        ("array[3] of Integer", "array[3] of Integer"),
+        ("Text[10]", "Text[10]"),
+        ("Record Row", "Record Row"),
+        ("Record Row", "Record 60000"),
+        ("Record Row", "Record \"ROW\""),
+        ("Record Row temporary", "Record Row temporary"),
+        ("Codeunit Tool", "Codeunit 60000"),
+        ("Enum Color", "Enum Color"),
+        ("Interface Q", "Interface Q"),
+        ("List of [Interface Q]", "List of [Interface Q]"),
+    ];
+    let other = [
+        ("Option", "Integer"),
+        ("List of [Text]", "List of [Integer]"),
+        ("array[3] of Integer", "array[4] of Integer"),
+        ("Text[10]", "Text[20]"),
+        ("Record Row", "Record Other"),
+        ("Record Row", "Record Row temporary"),
+    ];
+    let codes = |a: &str, b: &str, of: &str| {
+        let root = format!("{dep} interface RA {{ procedure M(P: {a}); }}");
+        let src = match of {
+            "list" => format!("interface L {{ procedure ML(); }} interface X extends RA, L {{ procedure M(P: {b}); }}"),
+            _ => format!("interface L {{ procedure M(P: {b}); }} interface X extends RA, L {{ }}"),
+        };
+        codes_with_dependency(&[&src], Some(&root))
+    };
+    for (a, b) in same {
+        assert_eq!(codes(a, b, "list"), ["AL0867"], "{a} | {b}");
+        assert_eq!(codes(a, b, "base"), ["AL0868", "AL0868"], "{a} | {b}");
+    }
+    for (a, b) in other {
+        assert!(codes(a, b, "list").is_empty(), "{a} | {b}");
+        assert!(codes(a, b, "base").is_empty(), "{a} | {b}");
+    }
+    // The compiler's verdict on a page differs from file to file: nothing is reported.
+    for page in ["Page Card", "array[2] of Page Card"] {
+        assert!(codes(page, page, "list").is_empty(), "{page}");
+        assert!(codes(page, page, "base").is_empty(), "{page}");
+    }
+}
+
+/// Case 3934: in one app the object counts too. The verdict on a page is known there.
+#[test]
+fn a_member_declared_again_with_its_object_named_by_number_is_reported() {
+    let src = "table 50000 MyRow { fields { field(1; A; Integer) { } } keys { } } page 50000 MyCard { } interface RA { procedure Take(P: Record MyRow); procedure Open(P: Page MyCard); } interface RB { } \
+        interface X extends RA, RB { procedure Take(P: Record 50000); procedure Open(P: Page MyCard); }";
+    assert_eq!(codes_with_dependency(&[src], None), ["AL0867", "AL0867"]);
+}
