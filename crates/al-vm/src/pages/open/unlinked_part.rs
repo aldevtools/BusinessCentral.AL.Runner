@@ -829,6 +829,7 @@ impl Kind {
             unlinked: true,
             card_part: false,
             view_filter: false,
+            source_view_filter: false,
             sibling_parts: false,
             user_filter: landing == Landing::Filter,
             host_temporary: true,

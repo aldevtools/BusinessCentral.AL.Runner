@@ -2788,7 +2788,7 @@ mod count_flowfield;
 mod enum_variables;
 mod field_types;
 mod handler_functions_char;
-mod interface_extends;
+pub(crate) mod interface_extends;
 mod keyword_member_names;
 mod keyword_option_members;
 mod keyword_section_names;

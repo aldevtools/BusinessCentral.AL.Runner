@@ -1,0 +1,16 @@
+{
+  "id": "2c6e0b7a-1d43-4a57-9f0b-6d7c5e1a2978",
+  "name": "Neighbors subscriber by id",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50149
+    }
+  ]
+}

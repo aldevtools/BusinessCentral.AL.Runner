@@ -22,7 +22,7 @@ impl Session {
                 match c.prop(name) {
                     Some(routine @ (ir::PropVal::Routine(_) | ir::PropVal::Ext(..))) => {
                         let v = self
-                            .prop_routine_value(st, idx, routine)?
+                            .expression_prop_value(st, idx, name, routine)?
                             .expect("a routine-valued property");
                         if name == "captionclass" {
                             Self::refuse_rendered_caption_class(&v)?;
@@ -2769,6 +2769,9 @@ impl Session {
                 let view_only = st.borrow().set_view && Value::all_identical(&r.borrow().fields, &blank);
                 if !view_only {
                     self.typed_handler_record(&rec, r)?;
+                    // The page's Rec and the record the run was given share their Blobs, for every answer. Which answers hand
+                    // the record back is served below for LookupOK only.
+                    rec.borrow_mut().fields = r.borrow().fields.clone();
                 }
             }
         }

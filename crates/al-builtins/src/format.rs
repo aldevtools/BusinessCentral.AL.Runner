@@ -561,6 +561,12 @@ fn guid_text(g: &[u8; 16], standard: i32) -> Result<String, FormatFail> {
     })
 }
 
+/// Whether a report's format region is in force, or may be. The shapes of a Decimal field's places that are served only
+/// without one (`native/format_field_places.rs`, al-vm `pages/format.rs`) are refused or keep their former answer there.
+pub fn region_set(ctx: &dyn FormatCtx) -> bool {
+    region_in_force(ctx).is_some() || ctx.region_unpinned().is_some()
+}
+
 /// The format region `CurrReport.FormatRegion` set, None where none is in force (an empty one included).
 pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
@@ -1007,7 +1013,7 @@ fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     let buf = b.borrow();
     crate::stream_live_view::look_at_left(&buf);
     // ADR-040: the text shows whether the buffer holds data, which a pending buffer cannot say.
-    match &buf.render_pending {
+    match buf.content_mark() {
         // Content carried unread in the company build is never empty (a re-encoded picture, a re-zipped package):
         // it shows `*` (assumption `company-build-carried-content-not-empty`).
         Some(report) if ctx.carries_unread() && crate::stream::is_carried_mark(report) => {

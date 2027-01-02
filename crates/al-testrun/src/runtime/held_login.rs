@@ -7,6 +7,7 @@
 //! Disabled codeunit's login writes meet what it carries (`carried_company_open`). Called by run.rs `open_company` and
 //! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened::of`, `held_reads`.
 
+use super::written::{ReachIndex, test_reach_facts};
 use super::*;
 
 /// A codeunit with RequiredTestIsolation = Disabled on the TestRunnerHub (`hub`, BC 28 and later), whose session's login a
@@ -236,6 +237,32 @@ pub(super) fn held_reads(
     (!reads.tables.is_empty() || !reads.singles.is_empty()).then_some(reads)
 }
 
+/// Why `test` (object, routine: a test or the OnRun) is not run, before it starts (`CompanyOpenWrites::refuses`).
+pub(super) fn refuses_before(
+    engine: &al_vm::Engine,
+    lowered: &Lowered,
+    wrote: &crate::install::CompanyOpenWrites,
+    test: (usize, usize),
+) -> Option<String> {
+    wrote.can_refuse().then_some(())?;
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    wrote.refuses(&test_reach_facts(&engine.events, lowered, &index, test, false), lowered)
+}
+
+/// Why test `test` (object, routine), which ran and raised an event with a subscriber served during a test method only, is
+/// not run: its reach through that subscriber can read a global of a SingleInstance codeunit of [`held_reads`]. The check
+/// before the test does not know the subscriber (al-vm `events/during_test.rs`); the tables are watched while it runs.
+pub(super) fn raised_to_reader(
+    engine: &al_vm::Engine,
+    lowered: &Lowered,
+    wrote: &crate::install::CompanyOpenWrites,
+    test: (usize, usize),
+) -> Option<String> {
+    let held = wrote.held.as_ref().filter(|held| !held.singles.is_empty())?;
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    held.refuses_single(&test_reach_facts(&engine.events, lowered, &index, test, true), lowered)
+}
+
 /// The marks of the run's one login that a later codeunit takes (`HubDisabledLoginOnce`, from [`HeldOpened::taken`] or a
 /// login run again; `HubLoginLaterRunners`, [`later_runner_marks`]), moved from the session, whose every test carried
 /// them, into `wrote.held_marks` (install.rs `HeldMarks`): only a test that sees what the logins did while it runs carries
@@ -421,8 +448,8 @@ pub(super) fn carried_marks(
 
 /// Whether a codeunit that carries the run's one login (`carried`) gets the carry mark ([`carried_mark`]). Not the one
 /// that ran that login itself and holds it (`wrote` has no held marks) in the measured shape, corpus:"LGN DLW Anchor"/DLW_Anchor_Session
-/// (LgnDisabledLoginWrites.al:348: one session, one login): the corpus CI script runs codeunit `oi` on the hub
-/// (`ci_script_takes_hub`), under RequiredTestIsolation = Disabled (what `carried` holds), and no SingleInstance
+/// (LgnDisabledLoginWrites.al:348: one session, one login): codeunit `oi` has no handlers and TestPermissions = Disabled
+/// (`hub_leg::plain_hub_codeunit`), under RequiredTestIsolation = Disabled (what `carried` holds), and no SingleInstance
 /// codeunit of an earlier codeunit moved into its session (`moved_in`). Its data is the install baseline
 /// ([`first_login`]). A session that took a login of which the runner noted nothing has no held marks either; it has
 /// the mark in its hits already.
@@ -432,7 +459,7 @@ pub(super) fn mark_carried(
     (lowered, oi): (&Lowered, usize),
     moved_in: bool,
 ) -> bool {
-    let measured = wrote.held_marks.is_none() && !moved_in && super::corpus::ci_script_takes_hub(lowered, oi);
+    let measured = wrote.held_marks.is_none() && !moved_in && super::hub_leg::plain_hub_codeunit(lowered, oi);
     carried && !measured
 }
 

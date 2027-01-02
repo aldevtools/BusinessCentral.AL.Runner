@@ -339,6 +339,9 @@ impl al_builtins::native::Ctx for Session {
     fn auto_format_field_places(&mut self, record: &Value, field_no: usize) -> Result<String, Signal> {
         self.auto_format_field_places_of(record, field_no)
     }
+    fn auto_format_procedure_returned(&self) -> Option<bool> {
+        self.auto_format_procedure_returned
+    }
     fn auto_format_writer_refusal(&self, kind: &str) -> Option<String> {
         Session::auto_format_writer_refusal(self, kind, false)
     }
@@ -627,6 +630,12 @@ impl al_builtins::native::Ctx for Session {
             self.host.identity.time_zone(),
         ))
     }
+    fn redacted_text_read(&self, e: &al_builtins::native::AlError) -> Result<(), Signal> {
+        self.note_redacted_get_miss(e)
+    }
+    fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        Session::session_settings_locale(self)
+    }
     fn module_at_frame(&self, depth: usize) -> Option<al_builtins::value::ModuleInfoState> {
         let at = self.frames.len().checked_sub(1 + depth)?;
         self.module_of_app(self.engine.program.objects[self.frames[at]].app as usize)
@@ -863,7 +872,7 @@ impl al_builtins::native::Ctx for Session {
         company: Option<String>,
         record: Option<Value>,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, None)
+        self.start_session(codeunit, company, record, None)
     }
     fn started_session_did_not_open(&self) -> bool {
         self.started_open.failed
@@ -878,7 +887,7 @@ impl al_builtins::native::Ctx for Session {
         record: Option<Value>,
         timeout_ms: i64,
     ) -> Result<i32, Signal> {
-        Session::start_background_session(self, codeunit, company, record, Some(timeout_ms))
+        self.start_session(codeunit, company, record, Some(timeout_ms))
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())

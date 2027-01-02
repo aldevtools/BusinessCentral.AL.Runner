@@ -26,8 +26,8 @@
 #      it prints for after the commit; an entry whose removal the tool cannot apply is no failure: it goes to
 #      the same file (as a pending-removal row), with an area issue of its own, and the script prints its count and how it
 #      moved, tools/pending_removal_step.sh). The last list pass also prints the pass-loss table (ADR-081: the passes of the
-#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; a lost pass blocks
-#      unless it is a flagged pass of an assumption the awaiting check blocks), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
+#      old pin each version lost, from the old pin's pass-rate report written before the pin moved; every lost pass
+#      blocks, flagged or not), then checks the list lines as the bot does (al-test-cli --list-changes HEAD).
 # It never edits a JUnit file, and edits docs/probes-needed.md only to regenerate its table after an automatic removal
 # of an awaited assumption (awaiting_check): it prints the corpus files added
 # since the old pin, and the number of table rows of probes-needed before and after, so the person
@@ -161,7 +161,9 @@ todo=()
 loss_file="$(mktemp)"
 pending_file="$(mktemp)"
 # 6b. The assumptions that waited for a corpus pin now in the corpus (Info::awaiting in
-# crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value blocks (fix the code); when every awaited test passes
+# crates/al-builtins/src/assumptions.rs), ADR-081: a wrong value that main already gives is a contradicted assumption
+# (amendment 2, point 3): the check adds its row to metrics/awaiting-pending.txt, and it fails until each wrong case is on
+# its not-passing list and the row names an open `wrong-result` issue; when every awaited test passes
 # --apply-removals removes the entry by itself when its removal is automatic (awaiting_remove.rs: the entry sets
 # awaited_cover_gates and is named only by one-line marks and citation tokens); else it prints the edits and why, and
 # the check fails; awaited tests that do not run yet are serving pending: the entry stays,
@@ -169,18 +171,19 @@ pending_file="$(mktemp)"
 # and does not fail: a row of metrics/awaiting-pending.txt lists it (owner, 2026-12-13); tools/corpus_bump_area_issues.py opens
 # and updates one runner issue per area from the "pending-serve <area>:" lines, after the bump commits (the
 # script prints the command; the bot path, CORPUS_BUMP_LISTS=0, runs it in its workflow once the pull request is
-# open). It runs before the list passes: their pass-loss tables read its BLOCK verdicts, the assumptions the new pin
-# contradicts (--pass-loss-awaiting, ADR-081 decision 1). Without the list step (CORPUS_BUMP_LISTS=0, the bot) it does
+# open). It runs before the list passes, because a removal it applies can change what they record. So a contradicted case
+# that is new has no list line yet at that moment; the to-do says to run the check again. Without the list step
+# (CORPUS_BUMP_LISTS=0, the bot) it does
 # not run here at all: the bot (tools/corpus_bump_bot.sh) runs it once, keeps its log through the commit (its
-# `applied:` paths authorize the removed files). A BLOCK verdict does not stop the bot: the pull request body lists it
-# and the pull request's CI goes red on the wrong value.
+# `applied:` paths authorize the removed files). A contradicted assumption does not stop the bot: the pull request body
+# lists it and the pull request's CI stays red until its cases are listed and its issue is linked.
 awaiting_check() {
   echo "assumptions waiting for a corpus pin:"
   local awaiting_rc=0
   ./target/release/al-test-cli --root . --awaiting-assumptions --update-awaiting-pending --apply-removals >"$pending_file" 2>&1 || awaiting_rc=$?
   grep -E "^(assumption |warning: assumption |awaiting assumptions: |  edit: |  cannot: |  applied: |  the bump tool |metrics/awaiting-pending)" "$pending_file" | sed 's/^/  /' || true
   if [ "$awaiting_rc" != 0 ]; then
-    todo+=("assumptions: fix the code of each wrong value, apply the printed edits of each assumption the bump tool cannot remove by itself (above)")
+    todo+=("assumptions: for each contradicted one (above) open an issue with the label wrong-result, put its number in the row of metrics/awaiting-pending.txt, and run al-test-cli --awaiting-assumptions again now that the not-passing lists are written; apply the printed edits of each assumption the bump tool cannot remove by itself")
   fi
   if grep -q "^  applied: " "$pending_file"; then
     # The removed entries leave the registry: rebuild, then regenerate the table of docs/probes-needed.md from it.
@@ -195,7 +198,7 @@ awaiting_check() {
 list_pass() {
   local major out rc
   local loss=()
-  [ -z "$before" ] || loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
+  [ -z "$before" ] || loss=(--pass-loss-before "$before")
   list_rc=0
   : > "$loss_file"
   for major in 27 28 29; do
@@ -252,18 +255,17 @@ PY
   cargo build --release -q
   list_pass --prune-not-passing
   if [ -n "$before" ]; then
-    echo "pass-loss table (ADR-081; the blocking losses must be 0: a flagged pass may go only for an assumption the awaiting check blocks):"
+    echo "pass-loss table (ADR-081; the blocking losses must be 0, a flagged pass counts too):"
     sed 's/^/  /' "$loss_file"
     if ! python3 "$here/pass_loss_gate.py" "$loss_file" >/dev/null 2>&1; then
-      todo+=("pass loss: a pass the pin does not show wrong became failed or not run (table above); a bump never takes one (ADR-081)")
+      todo+=("pass loss: a pass of the old pin became failed or not run (table above); a bump never takes one (ADR-081)")
     fi
   fi
   # ADR-081 decision 1b: the bot's commit gate on the list lines, here for the lines a person adds by hand. The pin
-  # moves, so a line for a case the base oracle had exits 6 (5: it hides a pass the pin does not show wrong).
+  # moves, so a line for a case the base oracle had exits 6 (5: it hides a pass of the old pin).
   if [ -n "$before" ]; then
     changes_rc=0
-    loss=(--pass-loss-before "$before" --pass-loss-awaiting "$pending_file")
-    changes_out="$(./target/release/al-test-cli --root . --list-changes HEAD "${loss[@]}" 2>&1)" || changes_rc=$?
+    changes_out="$(./target/release/al-test-cli --root . --list-changes HEAD --pass-loss-before "$before" 2>&1)" || changes_rc=$?
     if [ "$changes_rc" != 0 ]; then
       printf '%s\n' "$changes_out" | sed 's/^/  /'
       todo+=("the list lines (--list-changes HEAD exits $changes_rc, above): a bump adds lines only for new cases, never one that hides a lost pass (ADR-081 decision 1b)")

@@ -258,6 +258,7 @@ fn open_company(
     if steps.execute {
         return Ok(Default::default());
     }
+    let earlier_areas = session.take_login_areas();
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
@@ -271,6 +272,7 @@ fn open_company(
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, _)) = &thawed {
+                session.drop_foreign_login_areas();
                 against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
             }
             let (mut wrote, hits) = match thawed {
@@ -335,6 +337,7 @@ fn open_company(
         let day = session.work_date();
         session.set_work_date(shift.apply_day(day));
     }
+    session.keep_login_areas(earlier_areas);
     Ok((wrote, hits))
 }
 
@@ -907,11 +910,7 @@ fn run_codeunit_inner(
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
-    let company_open_refuses = |r: usize| -> Option<String> {
-        company_open.can_refuse().then_some(())?;
-        let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
-        company_open.refuses(&test_reach_facts(&engine.events, lowered, &index, object, r), lowered)
-    };
+    let company_open_refuses = |r: usize| held_login::refuses_before(engine, lowered, &company_open, (object, r));
     // A test codeunit with SingleInstance = true runs its tests on the session's single instance: a variable of its own type
     // and its manual subscriber share its globals, and the second test sees what the first left
     // (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst QI_SI_2_SecondTestSeesTheFirst).
@@ -1245,9 +1244,9 @@ fn run_codeunit_inner(
                         if let (Err(why), false) = (&reset, skipped) {
                             runner_refused = Some(why.clone());
                         }
-                        // The AL test runner enables every application area before each test method
-                        // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
+                        // Once for each test, after the runner's steps: the first one keeps what OnRun set.
+                        session.start_test_areas();
                         let model = models.get(&r).copied().unwrap_or_default();
                         // TransactionModel::None is handled before the method body: every active
                         // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
@@ -1330,23 +1329,15 @@ fn run_codeunit_inner(
                             }
                         };
                         let result = runner.rows_touched(session, result);
+                        let result = session.uncaught_not_opened(result);
                         session.set_runner_frames(String::new());
                         let timed_out = watchdog.and_then(Watchdog::finish);
                         let slept_out = session.sleep_budget_passed();
                         session.end_sleep_budget();
-                        // The reason names the limit; the VM only knows that it was stopped. Both reasons start with the
-                        // same words, which the outputs turn into the timeout row (`Test exceeded <N>s timeout.`).
-                        let result = match result {
-                            Err(Signal::Unsupported(_)) if slept_out => Err(Signal::unsupported(format!(
-                                "the test used more than the time limit of {} s and was stopped (--test-timeout-secs): its Sleep calls asked to wait {} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
-                                limit.map_or(0, |l| l.as_secs()),
-                                session.slept_in_test_ms()
-                            ))),
-                            Err(Signal::Unsupported(_)) if timed_out.is_some() => {
-                                Err(Signal::unsupported(time_limit_reason(timed_out, limit, "")))
-                            }
-                            r => r,
-                        };
+                        // The reasons start with the same words, which the outputs turn into the timeout row
+                        // (`Test exceeded <N>s timeout.`).
+                        let slept_ms = slept_out.then(|| session.slept_in_test_ms());
+                        let result = name_time_limit(result, slept_ms, limit, timed_out, "");
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
@@ -1438,6 +1429,7 @@ fn run_codeunit_inner(
                 continue;
             }
             session.test_method_ended();
+            let raised = session.take_raised_in_test_method();
             // The test failed, taken before the checks below report a failure as not trusted or not run: its transaction was
             // rolled back either way, and the end of the test puts back what that rollback covers (isolation::after_test).
             let failed = matches!(outcome, Outcome::Fail(_));
@@ -1462,7 +1454,9 @@ fn run_codeunit_inner(
                 .flatten();
             // The tables of the carry this test read or wrote: `leak_hits` and the test's own reads (`scratch.per_test`) take the
             // same set, and a test the company-open rule refuses adds none to either (as on main).
-            let (outcome, carry_tables) = match hit.and_then(|t| company_open.touched(t, lowered)) {
+            let hit = hit.and_then(|t| company_open.touched(t, lowered));
+            let held = || held_login::raised_to_reader(engine, lowered, &company_open, (object, r));
+            let (outcome, carry_tables) = match hit.or_else(|| raised.then(held).flatten()) {
                 Some(why) => (Outcome::NotRun(why), Default::default()),
                 None => {
                     let tables: std::collections::BTreeSet<u32> = if began {
@@ -1521,7 +1515,7 @@ fn run_codeunit_inner(
             if let (Some(ended), Outcome::NotRun(why) | Outcome::Fail(why)) = (ended, &outcome) {
                 unfinished.push(Unfinished {
                     step: step_of(&routine.name, ended, why),
-                    routine: Some(r),
+                    routine: Some((r, raised)),
                     bindings: left_bindings(session, &bound_before, ended, measured_bindings, sequences.as_ref()),
                     ended,
                 });
@@ -2170,6 +2164,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
 /// lane uses no notes: 0. Notes the numbers OnRun and the runner steps before this test took (ADR-070 decision 3).
 fn test_begins(scratch: &mut Scratch, session: &mut Session) -> u32 {
     let n = session.single_test_begins();
+    session.test_method_begins();
     super::order_hint::note_taken(scratch, session, "");
     if scratch.watch { n } else { 0 }
 }
@@ -2456,8 +2451,9 @@ struct Unfinished {
     /// The step a later test names in its reporter line.
     step: after_refused::Step,
     ended: Ended,
-    /// The test method (an index into the codeunit's routines); `None` for OnRun and a runner step.
-    routine: Option<usize>,
+    /// The test method (an index into the codeunit's routines) and whether it raised an event with a subscriber served
+    /// during a test method only ([`test_reach_facts`]); `None` for OnRun and a runner step.
+    routine: Option<(usize, bool)>,
     /// For a failed test: the manual bindings (`BindSubscription`) it made and left alive, for example on a global of the
     /// test codeunit, because it failed before its `UnbindSubscription` (al-runner issue 6924).
     bindings: LeftBindings,
@@ -2495,10 +2491,10 @@ impl Unfinished {
         object: usize,
         drew_carried: bool,
     ) -> bool {
-        let Some(routine) = self.routine else {
+        let Some((routine, raised)) = self.routine else {
             return false;
         };
-        let facts = test_reach_facts(events, lowered, index, object, routine);
+        let facts = test_reach_facts(events, lowered, index, (object, routine), raised);
         facts.random() && (drew_carried || facts.seeds_random())
     }
 
@@ -2613,15 +2609,27 @@ fn on_run_time_limit<T>(
     let slept_out = session.sleep_budget_passed();
     let slept_ms = session.slept_in_test_ms();
     session.end_sleep_budget();
-    match ran {
-        Err(Signal::Unsupported(_)) if slept_out => Err(Signal::unsupported(format!(
-            "{TIME_LIMIT_REASON}{} s and was stopped (--test-timeout-secs){ON_RUN_PLACE}: its Sleep calls asked to wait {slept_ms} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
+    name_time_limit(ran, slept_out.then_some(slept_ms), limit, timed_out, ON_RUN_PLACE)
+}
+
+/// `ran` with a refusal that a stop by the time `limit` caused named as that: the VM only knows that it was stopped.
+/// `slept_ms` is the time the Sleep calls asked for, when they used up the limit; `timed_out` the clock that stopped it.
+fn name_time_limit<T>(
+    ran: Result<T, Signal>,
+    slept_ms: Option<i64>,
+    limit: Option<std::time::Duration>,
+    timed_out: Option<Stopped>,
+    place: &str,
+) -> Result<T, Signal> {
+    match (ran, slept_ms) {
+        (Err(Signal::Unsupported(_)), Some(slept_ms)) => Err(Signal::unsupported(format!(
+            "{TIME_LIMIT_REASON}{} s and was stopped (--test-timeout-secs){place}: its Sleep calls asked to wait {slept_ms} ms in total (Sleep does not wait here; the time it asks for counts toward the limit)",
             limit.map_or(0, |l| l.as_secs())
         ))),
-        Err(Signal::Unsupported(_)) if timed_out.is_some() => {
-            Err(Signal::unsupported(time_limit_reason(timed_out, limit, ON_RUN_PLACE)))
+        (Err(Signal::Unsupported(_)), None) if timed_out.is_some() => {
+            Err(Signal::unsupported(time_limit_reason(timed_out, limit, place)))
         }
-        r => r,
+        (r, _) => r,
     }
 }
 

@@ -198,7 +198,11 @@ impl<'a> Checker<'a> {
                 // BM_OpenVariantArgument). Other builtins with a Variant argument are not pinned and keep the catalog order.
                 let variant_open = matches!(&c.target, Res::Builtin(id) if id == "RecordRef.Open#2")
                     && matches!(args.first(), Some(Ty::Variant));
-                let score = fit * 1000 + exact + usize::from(variant_open);
+                // StartSession(Id, Codeunit, 60000): a number is the Timeout, not the company name of the overload that comes
+                // first (corpus-pr3215:"LT SOE Tests"/StartSession_StatementInTry_WithTimeout_ReturnsWrappedError).
+                let number_timeout = matches!(&c.target, Res::Builtin(id) if id == "Session.StartSession#3")
+                    && matches!(args.get(2), Some(Ty::Integer | Ty::BigInteger));
+                let score = fit * 1000 + exact + usize::from(variant_open || number_timeout);
                 if best.is_none_or(|(_, s)| score > s) {
                     best = Some((c, score));
                 }

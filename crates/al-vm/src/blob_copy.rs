@@ -19,7 +19,9 @@ pub(crate) fn own_row_blobs(rec: &Rec, row: &mut [Value]) {
     for v in row {
         if let Value::Blob(b) = v {
             let buf = b.borrow().clone();
-            *b = BlobRef::new(BlobCell::new(buf));
+            let saved = b.saved();
+            *b = BlobRef::of(BlobCell::new(buf));
+            b.set_saved(saved);
         }
     }
 }

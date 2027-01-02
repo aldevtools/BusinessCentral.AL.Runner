@@ -283,7 +283,9 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_preview_print;
 mod request_query_close;
+mod request_source_table;
 pub(crate) use request::{ParamsCall, RequestClosed};
 mod access_by_permission;
 mod action_blob_change;
@@ -1429,6 +1431,21 @@ impl Session {
             ir::PropVal::Ext(e, r) => self.owner_routine(st, Some(*e), *r).map(Some),
         };
         self.refuse_raised_arithmetic(st, idx, v, r)
+    }
+
+    /// [`Self::prop_routine_value`] of the expression property `name`. A CaptionClass runs as walked code: no cell measures an
+    /// event raised from one, of a page control as of a table field (`events/during_test.rs`, al-runner issue 12997).
+    fn expression_prop_value(
+        &mut self,
+        st: &St,
+        idx: usize,
+        name: &str,
+        v: &ir::PropVal,
+    ) -> Result<Option<Value>, Signal> {
+        if name == "captionclass" {
+            return self.run_walked_code(|s| s.prop_routine_value(st, idx, v));
+        }
+        self.prop_routine_value(st, idx, v)
     }
 }
 
