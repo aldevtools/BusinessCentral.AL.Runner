@@ -33,7 +33,7 @@ pub(super) enum SaveStep {
 /// The new row of the measured Create action that opened `p`, as it started, also after it was stored and while the page
 /// stands on it (`Session::on_started_row`). A row the page moved to and a row `New()` started are not measured (al-runner
 /// issue 12791).
-fn started_row(p: &PageState) -> Option<&Vec<Value>> {
+pub(super) fn started_row(p: &PageState) -> Option<&Vec<Value>> {
     let measured = p.host.is_none() && !p.draft_from_new && p.create_action_filters.is_some();
     p.draft_start.as_ref().filter(|_| measured)
 }
@@ -110,10 +110,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         let control = child.borrow().host.as_ref().map(|(_, c)| *c);
         let Some(control) = control else { return Ok(false) };
-        let card_write = writes && !self.is_list(child);
-        if card_write {
-            self.refuse_after_create_step()?;
-        }
+        self.refuse_other_part_call(host, child, m, writes)?;
         let open = {
             let h = host.borrow();
             h.open && h.cursor != Cursor::None && !h.part_insert_swallowed
@@ -126,38 +123,22 @@ impl Session {
                 && !self.part_call_stores_host(host, control, false)
                 && unsaved_host(&host.borrow())
             {
-                self.note_refused_part_call(host, m, writes, false, self.is_list(child))?;
-                if !self.leave_create_at_part_use(host, m, writes, false)? {
-                    self.note_blank_key_part_call(host, m, writes, false);
-                }
+                self.note_blank_key_part_call(host, m, writes, false);
             }
             return Ok(false);
         }
         let stores = self.part_call_stores_host(host, control, writes || m == PageMethod::Invoke);
-        if card_write {
-            self.leave_create_at_card_part_write(host)?;
-            return Ok(false);
-        }
-        let text_link = writes && self.links_text_key(host, control, child)?;
         if !unsaved_host(&host.borrow()) {
-            // The moves on a stored host are measured beside a CardPart too (corpus-pr3192:"RPM Create Part Insert"), a write is not.
-            if writes && self.leave_create_at_part_use(host, m, writes, stores)? {
-                return Ok(false);
-            }
             // A call passed on answers as any other part; a FactBox call kept here does too, unless the host holds an edit
             // that a part call would save.
             flag(!stores && host.borrow().dirty);
             return Ok(!stores);
         }
         flag(true);
-        self.note_refused_part_call(host, m, writes, text_link, self.is_list(child))?;
-        if self.leave_create_at_part_use(host, m, writes, stores)? {
-            return Ok(false);
-        }
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {
-            if text_link {
+            if writes && self.links_text_key(host, control, child)? {
                 child.borrow_mut().write_into_blank_link = true;
             }
             return self.insert_new_host_for_part(host, m, true, false);

@@ -293,7 +293,7 @@ fn target_measured(engine: &Engine, target: usize, ro: &ir::RunObject, axes: boo
 }
 
 /// The refusal of a Create action that no measured shape covers.
-pub(super) const CREATE_ONTO_REFUSAL: &str =
+pub(in crate::pages) const CREATE_ONTO_REFUSAL: &str =
     "RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)";
 
 /// Which measured Create action opens a page.
@@ -330,15 +330,6 @@ impl Session {
                 CreateOpen::WithAxes
             }
         })
-    }
-
-    /// The page `st` opens by such an action: notes its filters, and the refusal of an open with the axes.
-    pub(in crate::pages) fn note_create_open(&mut self, st: &St, create: CreateOpen) {
-        let filters = self.page_rec(st).borrow().filters.to_vec();
-        st.borrow_mut().create_action_filters = Some(filters);
-        if create == CreateOpen::WithAxes {
-            self.note_create_step_refusal(CREATE_ONTO_REFUSAL);
-        }
     }
 
     /// Whether the host of an action that reads it (a `field()` link or `RunPageOnRec`) is the probe's launcher

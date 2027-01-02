@@ -111,7 +111,9 @@ impl Session {
         }
         if !pinned_call || reached_before || host.borrow().dirty {
             if shows_rows {
-                return unsupported(super::create_refused_step::blank_rows_part_call(m));
+                return unsupported(format!(
+                    "{m} on a part whose new, unsaved host shows rows of the blank key, other than a first field read or First of a host nothing was typed into (not pinned)"
+                ));
             }
             // Kept, not pinned: a call other than a field read or First on the part of a new host whose part shows no rows
             // inserts nothing, as before (the write paths save the host themselves: `save_unsaved_host_first`).

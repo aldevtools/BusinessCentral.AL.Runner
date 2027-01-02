@@ -11,45 +11,8 @@ impl Session {
     /// the unlinked part stood on). Its cursor stays on its own row: the next refresh or the host's Close reads it again (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue,
     /// corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSaveRecord). Any other sibling over that table is refused.
     pub(super) fn siblings_read_saved_row(&mut self, host: &St, child: &St, inserted: bool) -> Result<(), Signal> {
-        let siblings = match self.siblings_of_saved_row(host, child, inserted)? {
-            Ok(siblings) => siblings,
-            Err(refusal) => return unsupported(refusal),
-        };
-        for sib in siblings {
-            let srec = self.page_rec(&sib);
-            let at = srec.borrow().fields.clone();
-            let saved = self.page_rec(child).borrow().fields.clone();
-            for _ in 0..if inserted { 2 } else { 1 } {
-                srec.borrow_mut().fields = saved.clone();
-                self.populate_current(&sib)?;
-            }
-            let blank = self.blank_fetch_xrec(&sib, true)?;
-            sib.borrow_mut().agcr_xrec = Some(blank);
-            self.page_trigger(&sib, "onaftergetcurrrecord", vec![])?;
-            self.page_event(&sib, "onaftergetcurrrecordevent", None, None)?;
-            if inserted {
-                let mut s = sib.borrow_mut();
-                s.shows_sibling_save = Some(at.into_vec());
-                s.unpinned_state = Some(
-                    "a part that shows a row another part saved, other than the row it stands on (what it reads next is not pinned)".into(),
-                );
-            } else {
-                self.set_xrec(&sib);
-            }
-        }
-        Ok(())
-    }
-
-    /// The siblings of part `child` that read the row it saves before a host SetValue, or why that save is refused.
-    pub(super) fn siblings_of_saved_row(
-        &mut self,
-        host: &St,
-        child: &St,
-        inserted: bool,
-    ) -> Result<Result<Vec<St>, &'static str>, Signal> {
-        let mut readers = Vec::new();
         if !self.has_source(child) {
-            return Ok(Ok(readers));
+            return Ok(());
         }
         let saved = self.page_rec(child).borrow().fields.clone();
         let table = self.page_rec(child).borrow().table;
@@ -90,21 +53,38 @@ impl Session {
                 || self.declares(&sib, "onfindrecord")
                 || self.declares(&sib, "onnextrecord")
             {
-                return Ok(Err(
+                return unsupported(
                     "a part row saved before a host SetValue while another part over the same table is not an unlinked ListPart on a stored row (its reads are not pinned)",
-                ));
+                );
             }
             let srec = self.page_rec(&sib);
             let tdef = self.table(&srec)?;
-            let same_row = Self::same_key(&tdef.primary_key(&srec.borrow().fields), &tdef.primary_key(&saved));
+            let at = srec.borrow().fields.clone();
+            let same_row = Self::same_key(&tdef.primary_key(&at), &tdef.primary_key(&saved));
             if inserted == same_row {
-                return Ok(Err(
+                return unsupported(
                     "a part row saved before a host SetValue that is a modified row other than the one an unlinked sibling part stands on (not pinned)",
-                ));
+                );
             }
-            readers.push(sib);
+            for _ in 0..if inserted { 2 } else { 1 } {
+                srec.borrow_mut().fields = saved.clone();
+                self.populate_current(&sib)?;
+            }
+            let blank = self.blank_fetch_xrec(&sib, true)?;
+            sib.borrow_mut().agcr_xrec = Some(blank);
+            self.page_trigger(&sib, "onaftergetcurrrecord", vec![])?;
+            self.page_event(&sib, "onaftergetcurrrecordevent", None, None)?;
+            if inserted {
+                let mut s = sib.borrow_mut();
+                s.shows_sibling_save = Some(at.into_vec());
+                s.unpinned_state = Some(
+                    "a part that shows a row another part saved, other than the row it stands on (what it reads next is not pinned)".into(),
+                );
+            } else {
+                self.set_xrec(&sib);
+            }
         }
-        Ok(Ok(readers))
+        Ok(())
     }
 
     /// The host closes after it saved its row: an unlinked part that shows a row a sibling saved reads the row it stands on

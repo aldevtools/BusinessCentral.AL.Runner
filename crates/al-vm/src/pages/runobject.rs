@@ -9,7 +9,9 @@ use al_builtins::record_op::RecordOp;
 mod create_onto_view;
 pub use create_onto_view::CreateOpen;
 pub(crate) use create_onto_view::OutsideValidate;
-pub(super) use create_onto_view::{ACTIVATED_OUTSIDE_VIEW_OF_CREATE, OUTSIDE_VIEW_OF_CREATE, reads_outside_view};
+pub(super) use create_onto_view::{
+    ACTIVATED_OUTSIDE_VIEW_OF_CREATE, CREATE_ONTO_REFUSAL, OUTSIDE_VIEW_OF_CREATE, reads_outside_view,
+};
 
 /// Filter group `RunPageLink` filters land in (corpus:"ARLG Tests":
 /// `g0=AAA|g2=|g4=`, unlike a part's SubPageLink).
@@ -464,7 +466,7 @@ impl Session {
         // `create_onto_measured` of `create_onto_view.rs` (assumption run-object-create-onto-view); every other keeps the refusal.
         if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
             if !self.create_onto_measured(host, object, ro) {
-                return unsupported(create_onto_view::CREATE_ONTO_REFUSAL);
+                return unsupported(CREATE_ONTO_REFUSAL);
             }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RunObjectCreateOntoView);
         }

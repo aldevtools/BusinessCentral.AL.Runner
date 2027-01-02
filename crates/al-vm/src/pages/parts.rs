@@ -1064,29 +1064,15 @@ impl Session {
         if self.started_factbox(child) || !untouched || !part_empty || !self.has_source(&host) || self.is_list(&host) {
             return Ok(false);
         }
-        if let Some(refusal) = self.untouched_host_insert_refusal(&host)? {
-            return unsupported(refusal);
-        }
-        host.borrow_mut().dirty = true;
-        // The insert links the part to the stored row afresh (`insert_draft` syncs the parts).
-        self.insert_draft(&host)?;
-        Ok(true)
-    }
-
-    /// Why `insert_untouched_new_host` refuses to insert the row of `host`, if it does.
-    pub(super) fn untouched_host_insert_refusal(&mut self, host: &St) -> Result<Option<&'static str>, Signal> {
-        if !self.has_source(host) || self.is_list(host) {
-            return Ok(None);
-        }
         let o = host.borrow().object as usize;
         if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
-            return Ok(Some(
+            return unsupported(
                 "Last() or New() on an empty part of a new host other than a Document page that nothing was typed into (whether the host row is inserted is not pinned)",
-            ));
+            );
         }
-        let rec = self.page_rec(host);
+        let rec = self.page_rec(&host);
         let table = self.table(&rec)?;
-        let host_observes = !page_of(&self.engine(), host).triggers.is_empty()
+        let host_observes = !page_of(&self.engine(), &host).triggers.is_empty()
             || host.borrow().parts.len() != 1
             || self.table_trigger(&table, "OnInsert").is_some()
             || ["OnBeforeInsert", "OnInsert", "OnAfterInsert"]
@@ -1094,9 +1080,15 @@ impl Session {
                 .any(|n| !self.ext_triggers(&table, n).is_empty())
             || self.listened(&table, "onbeforeinsertevent", None)?
             || self.listened(&table, "onafterinsertevent", None)?;
-        Ok(host_observes.then_some(
-            "Last() or New() on an empty part of a new Document host that nothing was typed into, whose host has page triggers, insert code or more than one part (only the plain insert is pinned)",
-        ))
+        if host_observes {
+            return unsupported(
+                "Last() or New() on an empty part of a new Document host that nothing was typed into, whose host has page triggers, insert code or more than one part (only the plain insert is pinned)",
+            );
+        }
+        host.borrow_mut().dirty = true;
+        // The insert links the part to the stored row afresh (`insert_draft` syncs the parts).
+        self.insert_draft(&host)?;
+        Ok(true)
     }
 
     /// A write to a field outside the key on the blank line a part's Last() ran on a view without rows: a part without
@@ -2220,9 +2212,7 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            if pending && self.holds_kept_edit(&child) {
-                self.note_kept_edit_at_host_edit(st, &child)?;
-            } else if pending && !Self::held_until_close(&child) {
+            if pending && !self.holds_kept_edit(&child) && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"

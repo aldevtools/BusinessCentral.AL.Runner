@@ -458,7 +458,7 @@ impl Session {
         }
         if method.recv() == PageRecv::TestPart {
             self.first_part_access(st, name, None, false, &[])?;
-        } else if (st.borrow().new_host_part_rows || method.recv() != PageRecv::Page && Self::blank_key_rows_unread(st))
+        } else if st.borrow().new_host_part_rows
             && st.borrow().host.is_none()
             && (!matches!(
                 name,
@@ -468,7 +468,9 @@ impl Session {
             // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
             // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
             // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
-            self.refuse_page_op_over_blank_rows(st, name)?;
+            return unsupported(format!(
+                "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
+            ));
         }
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).

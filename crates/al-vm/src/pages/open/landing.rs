@@ -407,7 +407,9 @@ impl Session {
                         Some(al_ir::PageType::Document | al_ir::PageType::Card)
                     )
                 {
-                    return unsupported(crate::pages::create_refused_step::LIST_HOST_PART_ROWS);
+                    return unsupported(
+                        "a linked part that shows rows while its host is a new, unsaved record of a page other than a Document or Card page (not pinned)",
+                    );
                 }
                 h.borrow_mut().new_host_part_rows = true;
             }

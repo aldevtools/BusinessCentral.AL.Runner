@@ -95,8 +95,6 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         opens_started: _,
         // An error in flight, which no company keeps.
         read_denial: _,
-        // Cleared as each test method starts (`Session::start_test_method`).
-        create_step_refusal: _,
         run_page_link_open_moved,
         run_page_link_opening,
         action_open,

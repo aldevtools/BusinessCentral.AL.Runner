@@ -10,9 +10,6 @@
 //!
 //! Without rows of the blank key, and after a call that stored the host on the way every new host is stored, the page keeps
 //! the answer any other page gives (al-runner issue 12845).
-//!
-//! On a page with a part that is no list, a write into such a part, and a move, write or action on any part, end the rules of a
-//! Create action for the page (`leave_create`): no cell that the runner serves measures them there (al-runner issue 13035).
 
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
@@ -37,19 +34,6 @@ pub enum BlankKeyRows {
     ActedOn,
 }
 
-/// The calls on a part that read it and neither move, write nor act on it.
-fn part_read(m: PageMethod) -> bool {
-    Session::field_read(m)
-        || matches!(
-            m,
-            PageMethod::AssertEquals
-                | PageMethod::Visible
-                | PageMethod::Editable
-                | PageMethod::Enabled
-                | PageMethod::Caption
-        )
-}
-
 impl Session {
     /// Part `child` opens or reads again: notes on its Create host whether its table holds rows of the blank key.
     pub(super) fn note_blank_key_rows(&mut self, child: &St) -> Result<(), Signal> {
@@ -65,10 +49,6 @@ impl Session {
             let mut s = host.borrow_mut();
             s.blank_key_rows = BlankKeyRows::Unreached;
             s.blank_rows_noted = true;
-            drop(s);
-            if self.is_list_page(&host) {
-                self.note_create_step_refusal(super::create_refused_step::LIST_HOST_PART_ROWS);
-            }
         }
         Ok(())
     }
@@ -101,67 +81,6 @@ impl Session {
                 st.borrow_mut().create_action_filters = None;
                 return Ok(());
             }
-        }
-        Ok(())
-    }
-
-    /// The test writes into a part of `host` that is no list, and every step before it has an answer on any other new host
-    /// (`refuse_after_create_step`). BC's answer is measured (corpus-pr3246:"RPM Create Part Card Write") and not served
-    /// (al-runner issue 13035): from this write on the host is no page of a Create action for any rule of this area, as in
-    /// `leave_create_over_empty_part`.
-    pub(super) fn leave_create_at_card_part_write(&mut self, host: &St) -> Result<(), Signal> {
-        self.leave_create(host, false)
-    }
-
-    /// The test uses a part of `host`, unsaved or, for a write, stored: any call but a read (`part_read`). Every measured cell
-    /// of such a call is on a page whose parts are all lists (corpus-pr3192:"RPM Create Part Other Calls",
-    /// corpus-pr3214:"RPM Create Part Typed Later"). On a page that also has another part the host is from this call on no page
-    /// of a Create action, so a CardPart write that follows finds the rows, the line and the host any other new host has. Not
-    /// after a step such a host refuses: the page keeps its rules, and the CardPart write refuses. `stores`: the call stores
-    /// the host itself, which links the parts again.
-    pub(super) fn leave_create_at_part_use(
-        &mut self,
-        host: &St,
-        m: PageMethod,
-        writes: bool,
-        stores: bool,
-    ) -> Result<bool, Signal> {
-        let parts = host.borrow().parts.clone();
-        if !writes && part_read(m)
-            || self.pages.create_step_refusal.is_some()
-            || parts.iter().all(|(_, part)| self.is_list(part))
-        {
-            return Ok(false);
-        }
-        self.leave_create(host, !stores)?;
-        Ok(true)
-    }
-
-    /// `host` is no page of a Create action any more. While it is not stored, and nothing was typed or `typed_too`, every part
-    /// that links the values the row started with goes back to the blank link. A part linked through another part keeps what it
-    /// shows when the host is stored, so a page with such a part links again after the test typed too.
-    fn leave_create(&mut self, host: &St, typed_too: bool) -> Result<(), Signal> {
-        let (rows, unsaved, untouched, parts) = {
-            let h = host.borrow();
-            let unsaved = super::new_row_links::unsaved_host(&h);
-            (h.blank_key_rows, unsaved, unsaved && !h.dirty, h.parts.clone())
-        };
-        let typed_too = typed_too || parts.iter().any(|(c, _)| self.part_provider(host, *c).is_some());
-        let relink = untouched || unsaved && typed_too;
-        // A part linked through another part follows it, so it comes after those.
-        let (mut linked, mut provided) = (Vec::new(), Vec::new());
-        for (control, part) in parts {
-            let provider = self.part_provider(host, control);
-            if relink && self.links_started_values(host, provider.unwrap_or(control)) {
-                if provider.is_some() { &mut provided } else { &mut linked }.push((control, part));
-            }
-        }
-        host.borrow_mut().create_action_filters = None;
-        for (control, part) in linked.iter().chain(&provided) {
-            self.sync_part(host, *control, part)?;
-        }
-        if untouched && rows == BlankKeyRows::Reached {
-            host.borrow_mut().new_host_part_rows = false;
         }
         Ok(())
     }
