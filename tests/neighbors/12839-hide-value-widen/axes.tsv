@@ -1,8 +1,0 @@
-# gate: al-vm/src/pages/computed_hide_value.rs, computed_hide_value_measured
-page type	cells	List|Card
-expression	cells	Boolean field|not a Boolean field|Integer field = 0|page variable, three triggers
-row state	cells	stored
-open	cells	OpenView|OpenEdit
-move	cells	First|Next|Previous|Last|GoToKey
-page triggers	cells	none|assign page variables
-other controls	cells	fields in the repeater|Card fields

@@ -5,6 +5,7 @@ Line format and rules: the head of `docs/codemap.md`.
 
 - `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
 - `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
+- `awaiting_contradicted.rs`: its contradicted rows, one per assumption and per wrong case (ADR-081 amendment 2); CI checks issues and added cases with `tools/contradicted_assumptions.py`. Entry: `parse`.
 - `awaiting_pending.rs`: `metrics/awaiting-pending.txt` ids (ADR-081). Entry: `check`.
 - `awaiting_pending_removal.rs`: its removal rows (ADR-081). Entry: `update`.
 - `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.

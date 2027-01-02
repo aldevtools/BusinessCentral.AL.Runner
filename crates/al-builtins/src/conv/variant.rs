@@ -134,6 +134,13 @@ pub fn raises_unread(args: &[Value]) -> bool {
     matches!(args, [v, Value::Integer(code)] if code & FROM_VARIABLE != 0 && raises_into_text(v))
 }
 
+/// Added by the lowering to the Char code of `Variant.Into#1` for a Variant passed as the fill of `PadLeft` or `PadRight`
+/// (`textfns::pad_fill_variant`).
+pub const AS_PAD_FILL: i32 = 1 << 22;
+
+/// As [`AS_PAD_FILL`], for a `FieldRef`'s `Value`, `GetRangeMin` or `GetRangeMax` (`textfns::pad_fill_field`).
+pub const AS_PAD_FIELD_FILL: i32 = 1 << 23;
+
 /// Added at a by-value Text or Code argument: a content that raises is handed on as it is and the callee's binding raises
 /// (al-vm `Session::call_inner`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers).
 pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
@@ -142,7 +149,7 @@ pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 pub const AS_CONDITION: i32 = 1 << 13;
 
 fn into(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    let v = a.first().cloned().unwrap_or(Value::Null);
+    let v = super::text_constant::as_before(a.first().cloned().unwrap_or(Value::Null));
     let held = matches!(v, Value::CaptionedOption(_));
     let Some(&Value::Integer(code)) = a.get(1) else {
         return Ok(v);
@@ -212,6 +219,12 @@ fn into_slot(v: Value, code: i32) -> Result<Value, Signal> {
     }
     if code & AT_ASSIGNMENT != 0 {
         return assigned(v, code & !AT_ASSIGNMENT);
+    }
+    if code & AS_PAD_FILL != 0 {
+        return crate::textfns::pad_fill_variant(v);
+    }
+    if code & AS_PAD_FIELD_FILL != 0 {
+        return crate::textfns::pad_fill_field(v);
     }
     match target_of(code) {
         Some(t) => variant_into(v, &t),

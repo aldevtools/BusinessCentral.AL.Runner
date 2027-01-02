@@ -50,6 +50,7 @@ impl Session {
                 | Asked::RecordFilter
                 | Asked::TemporaryHolder
                 | Asked::TemporaryCall
+                | Asked::StoredFilter
                 | Asked::KeyWalk
                 | Asked::Other => Reader::Other,
             },

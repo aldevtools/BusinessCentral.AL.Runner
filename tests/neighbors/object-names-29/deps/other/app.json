@@ -1,0 +1,13 @@
+{
+  "id": "7c1e5a30-9b24-4d6f-8a11-3f5e2c9d4b71",
+  "name": "Neighbors long object captions other",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    { "from": 50350, "to": 50359 }
+  ],
+  "dependencies": []
+}

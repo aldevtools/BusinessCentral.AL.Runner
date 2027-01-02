@@ -1,8 +1,0 @@
-# axis	value	cell
-codeunit TestPermissions	Disabled	corpus:"RecRef Get Caller Classic"
-codeunit handlers	none	corpus:"RecRef Get Caller Classic"
-a test method names a test runner	yes	corpus:"RecRef Get Caller Classic"
-a test method names a test runner	no	corpus:"RecRef Get Caller Hub"
-a test method has a TestPermissions attribute	yes	corpus-pr3251:"LT SWNA Disabled Tests"
-a test method has a TestPermissions attribute	no	corpus:"RecRef Get Caller Hub"
-the attribute is alone on its source line	yes	corpus:"RecRef Get Caller Classic"
