@@ -392,8 +392,6 @@ fn a_base_application_event_raised_outside_a_test_does_not_reach_a_bare_id_subsc
     local procedure OnOpen() var P: Codeunit "BI Base Pub"; begin P.Raise(); end;"#;
     for (name, raiser) in [("BI Install", install), ("BI Database", database), ("BI Login", login)] {
         let (apps, kinds, manifests) = base_application_raise(name, raiser);
-        let other = result_with(apps.clone(), kinds.clone(), &manifests, "Unrelated");
-        println!("{name} unrelated: {:?}, {:?}", other.outcome, other.assumptions);
         let r = result_with(apps, kinds, &manifests, "ReadsPing");
         assert!(
             !matches!(r.outcome, Outcome::Pass),
@@ -406,13 +404,11 @@ fn a_base_application_event_raised_outside_a_test_does_not_reach_a_bare_id_subsc
             "{name}: {:?}",
             r.assumptions
         );
-        println!("{name} reads: {:?}", r.outcome);
         // In a dependency app the refused install code does not run. Main has no code for the subscriber, so that code
         // writes none of its table. Login code that did not run stops every test on main.
         if name != "BI Login" {
             let (apps, kinds, manifests) = in_dependency(base_application_raise(name, raiser), "", OWN_ROW);
             let own = result_with(apps, kinds, &manifests, "OwnRow");
-            println!("{name} own: {:?}", own.outcome);
             assert!(matches!(own.outcome, Outcome::Pass), "{name}: {:?}", own.outcome);
         }
     }
