@@ -544,32 +544,32 @@ fn a_base_application_event_raised_around_a_test_method_does_not_reach_a_bare_id
 }}"#
     );
     // A data source's GetTestCase runs before the method. It may not write, so this case's subscriber sets a global.
-    let data = format!(
-        r#"interface ITestContext {{ }}
+    let data = String::from(
+        r#"interface ITestContext { }
 interface ITestDataSource
-{{
+{
     procedure ListTestCases(Set: Text; context: DataSourceContext): List of [Text];
     procedure GetTestCase(Set: Text; Index: Integer; Id: Text; context: DataSourceContext): Interface ITestContext;
-}}
-codeunit 50277 "BI Case" implements ITestContext {{ }}
-codeunit 50278 "BI Mark" {{ SingleInstance = true; var On: Boolean;
-    procedure Set() begin On := true; end; procedure Get(): Boolean begin exit(On); end; }}
+}
+codeunit 50277 "BI Case" implements ITestContext { }
+codeunit 50278 "BI Mark" { SingleInstance = true; var On: Boolean;
+    procedure Set() begin On := true; end; procedure Get(): Boolean begin exit(On); end; }
 codeunit 50279 "BI Source" implements ITestDataSource
-{{
+{
     procedure ListTestCases(Set: Text; context: DataSourceContext): List of [Text]
     var Cases: List of [Text];
     begin Cases.Add('one'); exit(Cases); end;
     procedure GetTestCase(Set: Text; Index: Integer; Id: Text; context: DataSourceContext): Interface ITestContext
     var C: Codeunit "BI Case"; P: Codeunit "BI Base Pub";
     begin P.Raise(); exit(C); end;
-}}
+}
 codeunit 50280 "BI Data Tests"
-{{
+{
     Subtype = Test;
     [TestDataSource(50279, 'Set')] procedure Row(Context: Interface ITestContext)
     var M: Codeunit "BI Mark";
     begin if not M.Get() then Error('not marked'); end;
-}}"#
+}"#,
     );
     let cases = [
         ("GetTestCase", data, None, "Row[one]"),
