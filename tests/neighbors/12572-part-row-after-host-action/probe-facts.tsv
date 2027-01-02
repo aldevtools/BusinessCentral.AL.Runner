@@ -1,0 +1,15 @@
+# axis	value	cell
+client row at the action	1	corpus-pr3317:"PAG HA Tests"/OnFirstRow_ReadsNothingBefore
+client row at the action	2	corpus-pr3317:"PAG HA Tests"/OneLog_StaysOnRowTwo
+client row at the action	3	corpus-pr3317:"PAG HA Tests"/OnRowThreeOfThree_OneLog_StaysOnRowThree
+client row at the action	10	corpus-pr3317:"PAG HA Tests"/OnRowTenOfTwentyFive_OneLog_StaysOnRowTen
+client row at the action	20	corpus-pr3317:"PAG HA Tests"/OnRowTwentyOfTwenty_OneLog_StaysOnRowTwenty
+client row at the action	22	corpus-pr3317:"PAG HA Tests"/OnRowTwentyTwoOfTwentyFive_OneLog_StaysOnRowTwentyTwo
+host action before the set	yes	corpus-pr3317:"PAG HA Tests"/Plain_Set
+host action before the set	no	corpus-pr3317:"PAG HA Tests"/NoAction_Set
+Rec left on at the set	the client row	corpus-pr3317:"PAG HA Tests"/Set_RecOnTwo
+Rec left on at the set	another row	corpus-pr3317:"PAG HA Tests"/Set_RecOnThree
+Update calls of the set	one false	corpus-pr3317:"PAG HA Tests"/Set_RecOnTwo
+Update calls of the set	none	corpus-pr3317:"PAG HA Tests"/Set_NoUpdate
+Update calls of the set	one true	corpus-pr3317:"PAG HA Tests"/Set_UpdateTrue
+Update calls of the set	two	corpus-pr3317:"PAG HA Tests"/Set_TwoUpdates
