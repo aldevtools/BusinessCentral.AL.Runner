@@ -58,6 +58,7 @@ impl Session {
         };
         if let Some(before) = &row_before {
             self.note_set_value(st, dirty_before, before);
+            self.note_typed_on_created_row(st, idx, r.is_ok() && !dirty_before)?;
         }
         let header_refill = st.borrow_mut().header_refill.take();
         let read_as_refill = match header_refill {

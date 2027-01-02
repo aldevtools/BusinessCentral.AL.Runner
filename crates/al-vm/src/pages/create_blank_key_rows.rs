@@ -172,16 +172,26 @@ impl Session {
 
     /// The test moves `st`. BC answers No and stays on the new row for GoToKey and GoToRecord on a List, which refuse, and for
     /// Last on a Document or Card (corpus-pr3246:"RPM Create Part Blank Rows"/Card_Rows_LastAndValues), which answers so:
-    /// true, and the caller does not move.
+    /// true, and the caller does not move. Measured on the untouched row, with no part read and no action before, on a page
+    /// without OnFindRecord and OnNextRecord. After a SetValue, which such a host refused before these rules, no move is
+    /// measured: it refuses. Every other state moves as any other new host.
     pub(super) fn blank_key_host_move(&self, st: &St, m: PageMethod) -> Result<bool, Signal> {
         let on_new_row = super::new_row_links::unsaved_host(&st.borrow());
-        if st.borrow().blank_key_rows == BlankKeyRows::None || !on_new_row {
+        let rows = st.borrow().blank_key_rows;
+        if rows == BlankKeyRows::None || !on_new_row {
             return Ok(false);
         }
-        match (self.is_list_page(st), m) {
-            (true, PageMethod::GoToKey | PageMethod::GoToRecord) => blank_part_host_refusal(m).map(|()| false),
-            (is_list, m) => Ok(!is_list && m == PageMethod::Last),
+        let typed = rows != BlankKeyRows::Reached && !st.borrow().set_controls.is_empty();
+        let is_list = self.is_list_page(st);
+        if typed || is_list && matches!(m, PageMethod::GoToKey | PageMethod::GoToRecord) {
+            return blank_part_host_refusal(m).map(|()| false);
         }
+        Ok(!is_list
+            && m == PageMethod::Last
+            && rows == BlankKeyRows::Unreached
+            && !st.borrow().dirty
+            && !self.declares_or_ext_declares(st, "onfindrecord")
+            && !self.declares_or_ext_declares(st, "onnextrecord"))
     }
 
     /// Whether the row `st` shows lies outside the filters its Create action gave it.

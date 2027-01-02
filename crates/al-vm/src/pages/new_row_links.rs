@@ -359,7 +359,7 @@ impl Session {
     }
 
     /// Whether the stored row the page shows is the one its Create action started.
-    fn on_started_row(&self, st: &St, p: &PageState) -> bool {
+    pub(super) fn on_started_row(&self, st: &St, p: &PageState) -> bool {
         p.created_row_key
             .as_ref()
             .zip(self.row_key(&self.page_rec(st)).ok())

@@ -294,6 +294,8 @@ page 61221 "COP Retyped"
         {
             field("No."; Rec."No.") { }
             field(Sell; Rec."Sell-to No.") { }
+            field(Memo; Rec.Memo) { }
+            field(Coded; Rec.Memo) { trigger OnValidate() begin end; }
             part(Lines; "COP Rows") { SubPageLink = "No." = field("Sell-to No."); }
         }
     }
@@ -488,10 +490,21 @@ fn last_on_the_new_document_over_rows_of_the_blank_key_answers_no_and_stays() {
 fn a_retyped_value_on_a_caught_create_document_saves_before_the_action() {
     // Neighbor cells `sell_then_ship_twice` and `BlankHost_SameValueAfterPartRead`: BC runs no OnModifyRecord and no
     // OnAfterGetCurrRecord between the value the stored row already holds and the action.
-    let typed = "C.Sell.SetValue('S1'); C.Act.Invoke();";
-    let step = format!("{typed} L.Add('again'); {typed} if StrPos(L.Get(), 'again;act;') = 0 then Error(L.Get());");
-    let (outcome, _) = plain_create("COP Retyped", "Retyped", "", &step);
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+    // Validation code on the control and a field a part links are not measured: they keep the OnAfterGetCurrRecord.
+    for (field, trace) in [("Memo", "again;act;"), ("Coded", "again;cur;act;"), ("Sell", "again;cur;")] {
+        let typed = format!("C.{field}.SetValue('S1'); C.Act.Invoke();");
+        let step = format!("{typed} L.Add('again'); {typed} if StrPos(L.Get(), '{trace}') = 0 then Error(L.Get());");
+        let (outcome, _) = plain_create("COP Retyped", "Retyped", "", &step);
+        assert!(matches!(outcome, Outcome::Pass), "{field}: {outcome:?}");
+    }
+}
+
+#[test]
+fn last_after_a_typed_value_on_a_create_host_over_rows_of_the_blank_key_is_refused() {
+    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert(); D.\"No.\" := 'D1'; D.Insert();";
+    let (outcome, _) = plain_create("COP Content", "Both", rows, "C.\"No.\".SetValue('A1'); if C.Last() then;");
+    let why = format!("{outcome:?}");
+    assert!(why.contains("whose part shows rows of the blank key"), "{why}");
 }
 
 #[test]

@@ -325,6 +325,8 @@ closed_check! {
     created_row_key: created_row_key.is_none(),
     blank_key_rows: untouched(blank_key_rows),
     blank_rows_noted: !*blank_rows_noted,
+    typed_on_created_row: typed_on_created_row.is_empty(),
+    retyped_on_created_row: !*retyped_on_created_row,
     write_into_blank_link: !*write_into_blank_link,
     insert_vetoed_by_ext: insert_vetoed_by_ext.is_none(),
     new_row_inserted_by_trigger: !*new_row_inserted_by_trigger,
