@@ -160,4 +160,45 @@ mod tests {
         assert!(format("28.0", region, "2:2", 14, 0).is_err(), "a Length");
         assert_eq!(format("28.0", None, "2:2", 14, 0), Ok("      1,234.50".into()));
     }
+
+    /// `Format(Rec.Field, len, fmt)` of an AutoFormat field: `places` as `TestCtx::auto_format`, `sixth` the sixth argument.
+    fn auto(places: (bool, Result<&'static str, &'static str>), fmt: &str, len: i32, sixth: i32) -> Result<String, String> {
+        let mut ctx = TestCtx::default();
+        ctx.target = Some(al_version::Target::for_bc(al_version::BcVersion::parse("28.0").unwrap()));
+        ctx.auto_format = Some(places);
+        let mut args = vec![
+            Value::Decimal(Decimal::new(12345, 1)),
+            Value::Integer(len),
+            t(fmt),
+            Value::Null,
+            Value::Integer(1),
+            Value::Integer(sixth),
+        ];
+        match crate::native::lookup("System.FormatAutoFormatField#1").expect("registered")(&mut ctx, None, &mut args) {
+            Ok(Value::Text(s)) => Ok(s.to_string()),
+            other => Err(format!("{other:?}")),
+        }
+    }
+
+    /// DecimalPlaces beside a constant code: a format string the field route refuses stays refused, as on main.
+    #[test]
+    fn beside_places_keeps_the_refusal_of_a_format_string() {
+        for (fmt, len) in [("<Standard Format,2>", 10), ("<Standard Format,3>", 10)] {
+            let out = auto((false, Ok("2:2")), fmt, len, 1);
+            assert!(out.as_ref().is_err_and(|e| e.contains("Unsupported")), "{fmt}: {out:?}");
+        }
+    }
+
+    /// A refusal before the procedure keeps the plain Decimal's text; one raised after it ran is the Format's, and its
+    /// marks stay.
+    #[test]
+    fn a_refusal_from_a_procedure_that_ran_is_passed_on() {
+        use crate::assumptions::{Assumption, take_hits};
+        take_hits();
+        assert!(auto((false, Err("not pinned")), "<Standard Format,0>", 0, 0).is_ok());
+        assert!(take_hits().is_empty());
+        let out = auto((true, Err("in the procedure")), "<Standard Format,0>", 0, 0);
+        assert!(out.as_ref().is_err_and(|e| e.contains("in the procedure")), "{out:?}");
+        assert!(take_hits().contains(&Assumption::DecimalFieldFormatString));
+    }
 }

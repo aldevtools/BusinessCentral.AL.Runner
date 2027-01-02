@@ -26,7 +26,7 @@ pub(super) enum DecimalFieldFormat {
     /// `min:max` and the mode of `System.FormatDecimalField#1`.
     Places(String, i32),
     /// The record, the field's number and the sixth argument of `System.FormatAutoFormatField#1`: 1 for a constant code with
-    /// `DecimalPlaces` beside it, 2 for a procedure under a format string, else what `auto_format_*` gives.
+    /// `DecimalPlaces` beside it, else what `auto_format_*` gives.
     Expression(ir::Place, usize, i32),
 }
 
@@ -66,7 +66,6 @@ impl Lowerer<'_> {
         let constant = expression.starts_with('\'');
         let kind = match (kind, form) {
             (11, FormatForm::Text) => return DecimalFieldFormat::Value,
-            (0, FormatForm::Text) if !constant && expression.ends_with(')') => 2,
             (0, _) if constant && self.decimal_field_property(arg, "DecimalPlaces").is_some() => 1,
             _ => kind,
         };

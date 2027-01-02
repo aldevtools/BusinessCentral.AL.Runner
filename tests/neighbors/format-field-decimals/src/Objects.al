@@ -18,11 +18,19 @@ table 78920 "FFN Row"
         field(14; ProcFive; Decimal) { AutoFormatType = 5; AutoFormatExpression = Cur(); }
         field(15; BlankCode; Decimal) { AutoFormatType = 1; AutoFormatExpression = ''; }
         field(16; Wide; Decimal) { DecimalPlaces = 3 : 28; }
+        field(17; ProcRefusing; Decimal) { AutoFormatType = 1; AutoFormatExpression = CurRefusing(); }
     }
     keys { key(PK; PK) { Clustered = true; } }
 
     procedure Cur(): Code[10]
     begin
+        exit('FFN');
+    end;
+
+    // The runner refuses this format string for DecimalPlaces beside a code, so the procedure stops in a refusal.
+    procedure CurRefusing(): Code[10]
+    begin
+        Message(Format(Rec.CodeBeside, 10, '<Standard Format,3>'));
         exit('FFN');
     end;
 }

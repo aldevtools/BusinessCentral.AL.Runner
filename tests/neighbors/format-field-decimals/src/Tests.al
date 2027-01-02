@@ -444,3 +444,48 @@ codeunit 78930 "FFN Currency Five Tests"
         Error('%1', Format(R.Five));
     end;
 }
+
+codeunit 78940 "FFN Code Number Two Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ConstantCodeBesidePlaces_NumberTwoInLength()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.CodeBeside, 10, '<Standard Format,2>'));
+    end;
+}
+
+codeunit 78941 "FFN Code Number Three Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ConstantCodeBesidePlaces_NumberThreeInLength()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.CodeBeside, 10, '<Standard Format,3>'));
+    end;
+}
+
+codeunit 78942 "FFN Proc Refusing Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ProcedureFormatString_Refusing()
+    var
+        R: Record "FFN Row";
+        Data: Codeunit "FFN Setup";
+    begin
+        Data.Setup(R);
+        Error('%1', Format(R.ProcRefusing, 0, '<Standard Format,0>'));
+    end;
+}

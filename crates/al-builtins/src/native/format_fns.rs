@@ -350,24 +350,21 @@ pub(super) fn format_auto_format_field(
         assume(Assumption::DecimalFieldPlacesSource);
     }
     if matches!(args.get(2), Some(Value::Text(_) | Value::Code(_))) {
-        // A format string takes the field's places too (corpus PR 3244, "FFE Field Format Tests" P1_FormatStrings). Without
-        // them the plain Decimal's text stays, with no mark of the attempt; an error the procedure raises (sixth argument 2)
-        // is the error of the Format.
-        let procedure = matches!(args.get(5), Some(Value::Integer(2)));
+        // A format string takes the field's places too (corpus PR 3244, "FFE Field Format Tests" P1_FormatStrings). Where
+        // they are refused before the AutoFormatExpression procedure runs, the plain Decimal's text stays, with no mark of
+        // the attempt. Once the procedure ran, its error or refusal is the Format's, and its marks stay.
         let (places, marks) = with_marks_apart(|| ctx.auto_format_field_places(&record, pos as usize));
-        return match places {
-            Ok(places) => {
-                add_hit_bits(marks);
-                args[3] = Value::Text(places.into());
-                args[4] = Value::Integer(3);
-                field_over_plain(ctx, args)
-            }
-            Err(error @ Signal::Error(_)) if procedure => {
-                add_hit_bits(marks);
-                Err(error)
-            }
-            Err(Signal::Unsupported(_) | Signal::Error(_)) if !beside => format_2(ctx, r, &mut args[..3]),
-            Err(error) => Err(error),
+        if !beside && places.is_err() && !ctx.auto_format_procedure_ran() {
+            return format_2(ctx, r, &mut args[..3]);
+        }
+        add_hit_bits(marks);
+        args[3] = Value::Text(places?.into());
+        args[4] = Value::Integer(3);
+        // Beside DecimalPlaces there is no plain Decimal to fall back to: a string the field route refuses stays refused.
+        return if beside {
+            decimal_field_by_places(ctx, r, args)
+        } else {
+            field_over_plain(ctx, args)
         };
     }
     let places = ctx.auto_format_field_places(&record, pos as usize)?;

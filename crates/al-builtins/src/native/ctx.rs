@@ -452,6 +452,10 @@ pub trait Ctx: FormatCtx {
             "Format of a field with an AutoFormatExpression outside a session".into(),
         ))
     }
+    /// Whether the last [`Ctx::auto_format_field_places`] ran the field's AutoFormatExpression procedure, whatever it answered.
+    fn auto_format_procedure_ran(&self) -> bool {
+        false
+    }
     /// Why `Format` in code of a Decimal field of AutoFormatType `kind` is refused while a subscriber could write the AutoFormat
     /// result (al-vm `auto_format_writer`); `None` where the context has no session.
     fn auto_format_writer_refusal(&self, _kind: &str) -> Option<String> {
