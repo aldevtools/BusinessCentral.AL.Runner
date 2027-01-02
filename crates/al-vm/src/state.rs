@@ -1131,6 +1131,8 @@ pub(crate) struct ReportState {
     /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Start triggers that ran and whose end the next step of the save takes (`reports/kept_end.rs`).
+    pub(crate) kept_ends: Vec<crate::reports::kept_end::KeptEnd>,
     /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
     /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,

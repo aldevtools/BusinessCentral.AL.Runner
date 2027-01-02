@@ -88,6 +88,9 @@ impl Session {
         let Some(r) = page.triggers.iter().find(|(n, _)| n == "oninit").map(|(_, r)| *r) else {
             return Ok(false);
         };
+        if let Some(end) = self.take_page_init_end(inst) {
+            return Err(end);
+        }
         // It ran before the [ReportHandler] that runs the report now.
         if self
             .report

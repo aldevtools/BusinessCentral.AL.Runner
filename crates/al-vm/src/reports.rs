@@ -884,6 +884,9 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
+        if let Some(end) = self.take_init_end(inst) {
+            return end;
+        }
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -2331,11 +2334,14 @@ impl Session {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
         };
-        let not_read = self.save_table_not_read(&inst, &schema, save, (&target, custom.is_some()))?;
-        if let Some(not_read) = not_read
+        let mut not_read = self.save_table_not_read(&inst, &schema, save, (&target, custom.is_some()))?;
+        if let Some(table) = not_read
             && !self.ends_in_no_data_item(&inst, &schema, save)?
         {
-            return self.answer_table_not_read(&inst, &schema, quit, save, not_read);
+            if let Some(answer) = self.answer_table_not_read(&inst, &schema, quit, save, table)? {
+                return Ok(answer);
+            }
+            not_read = None;
         }
         let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         if let Some(answer) = self.save_without_layout(&inst, &schema, &failed)? {
@@ -2349,10 +2355,11 @@ impl Session {
         if format != "Xml" {
             let planned =
                 self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some());
-            if let Some(not_read) = not_read
+            if let Some(table) = not_read
                 && !matches!(planned, Ok(Ok(_)))
+                && let Some(answer) = self.answer_table_not_read(&inst, &schema, quit, save, table)?
             {
-                return self.answer_table_not_read(&inst, &schema, quit, save, not_read);
+                return Ok(answer);
             }
             match planned? {
                 Ok(o) => output = o,
@@ -2368,8 +2375,7 @@ impl Session {
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
-            let call = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-            return self.save_of_processing_only(&inst, &schema, xml, quit, &call);
+            return self.save_of_processing_only(&inst, &schema, xml, quit, &failed);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
         // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
@@ -2380,7 +2386,6 @@ impl Session {
         let session = self.global_language();
         let language = variable_language.unwrap_or(session);
         // The OnInitReport of a variable ran before; that of a static SaveAs runs here, so that one gate decides after both.
-        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let init = match at {
             0 => Ok(Ok(quit)),
             _ => self.static_save_init(&inst, &failed),
@@ -2399,11 +2404,14 @@ impl Session {
             Ok(quit) => quit,
             Err(answer) => return Ok(answer),
         };
-        if quit && not_read.is_some() {
-            return self.quit_over_table_not_read(&inst, &schema);
+        if quit
+            && not_read.is_some()
+            && let Some(answer) = self.quit_over_table_not_read(&inst, &schema)?
+        {
+            return Ok(answer);
         }
         if quit {
-            return save_record_argument::quit_not_pinned();
+            return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
         if at == 0 {
             self.report_mark_started(&inst, Started::SaveAs);
@@ -3519,6 +3527,7 @@ mod quit_in_init;
 pub(crate) mod target_format;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod item_restart;
+pub(crate) mod kept_end;
 mod parameters_after_run;
 mod request_caption;
 mod request_flag;

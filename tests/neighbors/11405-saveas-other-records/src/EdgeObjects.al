@@ -171,3 +171,139 @@ report 50320 "SOR Init NoPage"
     var
         Log: Codeunit "SOR Log";
 }
+
+report 50330 "SOR Init NoLayout"
+{
+
+    dataset
+    {
+        dataitem(Row; "SOR Row")
+        {
+            column(RowId; Id) { }
+        }
+    }
+
+    requestpage
+    {
+        trigger OnInit()
+        begin
+            Log.Add('page');
+            case Mode.Get() of
+                'page error':
+                    Error('page init failed');
+                'page empty error':
+                    Error('');
+                'page record error':
+                    PageRow.Get(4712);
+                'page testfield':
+                    PageRow.TestField(Id);
+                'page zero':
+                    PageRow.Id := 1 div PageRow.Id;
+                'page overflow', 'quit, page overflow':
+                    PageRow.Id := 2147483647 + Mode.One();
+                'page quit':
+                    CurrReport.Quit();
+            end;
+        end;
+
+        var
+            PageRow: Record "SOR Row";
+            Mode: Codeunit "SOR Mode";
+    }
+
+    trigger OnInitReport()
+    var
+        Row: Record "SOR Row";
+        Mode: Codeunit "SOR Mode";
+    begin
+        Log.Add('init');
+        case Mode.Get() of
+            'error':
+                Error('init failed');
+            'empty error':
+                Error('');
+            'record error':
+                Row.Get(4711);
+            'zero':
+                Row.Id := 1 div (Row.Id);
+            'testfield':
+                Row.TestField(Id);
+            'overflow':
+                Row.Id := 2147483647 + Mode.One();
+            'quit', 'quit, page overflow':
+                CurrReport.Quit();
+        end;
+    end;
+
+    var
+        Log: Codeunit "SOR Log";
+}
+
+report 50331 "SOR Init Rdlc"
+{
+    RDLCLayout = './src/RxdDeclRdlc2.rdl';
+    DefaultLayout = RDLC;
+
+    dataset
+    {
+        dataitem(Row; "SOR Row")
+        {
+            column(RowId; Id) { }
+        }
+    }
+
+    requestpage
+    {
+        trigger OnInit()
+        begin
+            Log.Add('page');
+            case Mode.Get() of
+                'page error':
+                    Error('page init failed');
+                'page empty error':
+                    Error('');
+                'page record error':
+                    PageRow.Get(4712);
+                'page testfield':
+                    PageRow.TestField(Id);
+                'page zero':
+                    PageRow.Id := 1 div PageRow.Id;
+                'page overflow', 'quit, page overflow':
+                    PageRow.Id := 2147483647 + Mode.One();
+                'page quit':
+                    CurrReport.Quit();
+            end;
+        end;
+
+        var
+            PageRow: Record "SOR Row";
+            Mode: Codeunit "SOR Mode";
+    }
+
+    trigger OnInitReport()
+    var
+        Row: Record "SOR Row";
+        Mode: Codeunit "SOR Mode";
+    begin
+        Log.Add('init');
+        case Mode.Get() of
+            'error':
+                Error('init failed');
+            'empty error':
+                Error('');
+            'record error':
+                Row.Get(4711);
+            'zero':
+                Row.Id := 1 div (Row.Id);
+            'testfield':
+                Row.TestField(Id);
+            'overflow':
+                Row.Id := 2147483647 + Mode.One();
+            'quit', 'quit, page overflow':
+                CurrReport.Quit();
+        end;
+    end;
+
+    var
+        Log: Codeunit "SOR Log";
+}

@@ -5,6 +5,7 @@
 //! the other shapes run through the assumption `saveas-record-argument`. Where the save without this module raises the same error,
 //! it still does, without a mark (`ends_in_no_data_item`).
 
+use super::kept_end::End;
 use super::*;
 use al_builtins::assumptions::{self, Assumption, HitBits};
 use al_builtins::native::{AlError, unpinned_text_error};
@@ -95,6 +96,11 @@ impl Session {
         let Err(mut error) = answer else {
             return Ok(());
         };
+        if self.page_init_end_is_kept(inst) {
+            // An earlier save on the variable went on as without this module, and so does this one.
+            assumptions::assume(Assumption::SaveasRecordArgument);
+            return Ok(());
+        }
         let same = |w: &std::rc::Weak<RefCell<Instance>>| w.as_ptr() == Rc::as_ptr(inst);
         let ran = self.report.report_started.iter().any(|(w, _)| same(w))
             || self.report.report_save_tried.iter().any(same)
@@ -102,12 +108,10 @@ impl Session {
         if !ran {
             match self.request_page_init_at_first_use(inst) {
                 Err(Signal::Error(e)) if !quit && init_error_is_measured(&e) => error = Signal::Error(e),
-                Err(Signal::Error(_) | Signal::Unsupported(_)) if quit => return quit_not_pinned(),
-                // Not measured: the save ends as without this rule, in the error of the record or else in what the trigger raised.
                 Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
-                    let form = RefCall::VariableSaveAs;
-                    self.report_record_ref(inst, schema, call.record_ref, !call.parameters.is_empty(), form)?;
-                    return Err(end);
+                    self.report.rp_init_done.retain(|w| !same(w));
+                    self.page_init_not_measured(inst, end);
+                    return Ok(());
                 }
                 ran => ran?,
             }
@@ -204,43 +208,60 @@ impl Session {
         mut quit: bool,
         call: RecordSave<'_>,
         NotRead { table, marks }: NotRead,
-    ) -> Result<Value, Signal> {
+    ) -> Result<Option<Value>, Signal> {
         if !call.by_variable {
             quit = match self.report_init(inst) {
-                // Any other error, and the cancel of MaximumDatasetSize, is raised as in a save over a table the report reads.
-                Err(Signal::Error(e)) if call.result_used && init_error_is_measured(&e) => {
-                    assumptions::add_hit_bits(marks);
-                    assumptions::assume(Assumption::SaveasRecordArgument);
-                    return self.false_or_raise(e, true);
+                Err(Signal::Error(e)) if init_error_is_measured(&e) => {
+                    // The statement form raises it without this rule too, unless the format ends the save before OnInitReport.
+                    if call.result_used || self.format_unsupported_by_layout(schema, call.format) {
+                        assumptions::add_hit_bits(marks);
+                        assumptions::assume(Assumption::SaveasRecordArgument);
+                    }
+                    return self.false_or_raise(e, call.result_used).map(Some);
+                }
+                Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
+                    if self.format_unsupported_by_layout(schema, call.format) {
+                        // Without this rule the save ends before OnInitReport.
+                        assumptions::assume(Assumption::SaveasRecordArgument);
+                    }
+                    self.keep_end(inst, End::Init(Err(end)));
+                    return Ok(None);
                 }
                 init => init?,
             };
-        } else if !quit {
-            // After a Quit the variable counts as one whose save ended early: a second save is refused (`save_variable_start`).
-            self.report_mark_started(inst, Started::SaveAs);
         }
         if quit {
             let answer = self.quit_over_table_not_read(inst, schema)?;
-            assumptions::add_hit_bits(marks);
+            if answer.is_some() {
+                assumptions::add_hit_bits(marks);
+            } else if !call.by_variable {
+                self.keep_end(inst, End::Init(Ok(true)));
+            }
             return Ok(answer);
         }
-        let page_init = self.request_page_init_unshown(inst, schema);
-        let measured = |e: &Signal| matches!(e, Signal::Error(e) if init_error_is_measured(e));
-        if let Err(Signal::Error(_) | Signal::Unsupported(_)) = &page_init
-            && !page_init.as_ref().is_err_and(measured)
-        {
-            // Not measured: the save ends as it did when this trigger did not run.
-            return Err(self.report_no_data_item(schema, table));
+        let page_error = match self.request_page_init_unshown(inst, schema) {
+            Err(Signal::Error(e)) if init_error_is_measured(&e) => Some(e),
+            Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
+                self.page_init_not_measured(inst, end);
+                return Ok(None);
+            }
+            ran => {
+                ran?;
+                None
+            }
+        };
+        if call.by_variable {
+            // After a Quit the variable counts as one whose save ended early: a second save is refused (`save_variable_start`).
+            self.report_mark_started(inst, Started::SaveAs);
         }
         assumptions::add_hit_bits(marks);
         let plain = (call.record_ref.and_then(open_record_ref)).is_some_and(|view| self.plain_record(&view.borrow()));
         if !(plain && self.record_save_is_pinned(schema.report(), call)) {
             assumptions::assume(Assumption::SaveasRecordArgument);
         }
-        match page_init {
-            Err(Signal::Error(e)) => return self.false_or_raise(e, call.result_used && !call.by_variable),
-            ran => ran?,
-        };
+        if let Some(e) = page_error {
+            return self.false_or_raise(e, call.result_used && !call.by_variable).map(Some);
+        }
         match self.report_no_data_item(schema, table) {
             Signal::Error(e) => {
                 let german = || {
@@ -253,7 +274,7 @@ impl Session {
                     )
                 };
                 let e = Box::new(self.in_session_language(*e, german));
-                self.false_or_raise(e, call.result_used)
+                self.false_or_raise(e, call.result_used).map(Some)
             }
             refusal => Err(refusal),
         }
@@ -261,13 +282,23 @@ impl Session {
 
     /// CurrReport.Quit in OnInitReport ends such a save without an error, after the page's OnInit; its result is false
     /// (corpus-pr3288:"SRE SaveAs Record Edge Tests").
-    pub(super) fn quit_over_table_not_read(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
+    pub(super) fn quit_over_table_not_read(&mut self, inst: &Inst, schema: &Schema) -> Result<Option<Value>, Signal> {
         match self.request_page_init_unshown(inst, schema) {
-            Err(Signal::Error(_) | Signal::Unsupported(_)) => return quit_not_pinned(),
+            Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
+                self.page_init_not_measured(inst, end);
+                return Ok(None);
+            }
             ran => ran?,
         };
         assumptions::assume(Assumption::SaveasRecordArgument);
-        Ok(Value::Boolean(false))
+        Ok(Some(Value::Boolean(false)))
+    }
+
+    /// The request page's OnInit ended in something no cell holds: the save goes on as without this module. That way may not run the
+    /// trigger, so the pass is marked.
+    fn page_init_not_measured(&mut self, inst: &Inst, end: Signal) {
+        assumptions::assume(Assumption::SaveasRecordArgument);
+        self.keep_end(inst, End::PageInit(end));
     }
 
     /// A record as the pinned calls hand it over: of an ordinary application table, without a filter, a mark or another view.
@@ -324,11 +355,6 @@ impl Session {
             _ => unpinned_text_error(&e.code, PROBE),
         }
     }
-}
-
-/// A CurrReport.Quit in OnInitReport that no cell measures.
-pub(super) fn quit_not_pinned<T>() -> Result<T, Signal> {
-    unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)")
 }
 
 /// The errors the cells raise in OnInitReport and in the request page's OnInit: `Error` with and without a text, a missing record, a
