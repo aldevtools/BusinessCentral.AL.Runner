@@ -3,9 +3,9 @@ use super::format_field_codes::{
     fieldref_formats_stored_value, lone_standard_format, region_measured, route,
 };
 use super::format_field_places::{field_over_plain, field_text_in_length};
-use crate::format::region_set;
 use super::*;
 use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
+use crate::format::region_set;
 use crate::formatstr::sign_standard::sign_before_standard;
 
 /// `Format(V, Length, Number)` with `V` declared as a Variant: the standard format numbers 3 to 8 do not exist for a Variant
