@@ -10035,62 +10035,6 @@ codeunit 93919 "PG ELR Tests R"
     end;
 
     [Test]
-    procedure ConstTempRow_OpenView_HostMoves_PartReadsNothing()
-    var
-        Observer: Codeunit "Probe Observer";
-        Host: TestPage "PG ELR H Const TempRow";
-    begin
-        Initialize('');
-        Host.OpenView();
-        Observer.Observe('open', Log.Take());
-        Host.Next();
-        Observer.Observe('next H2', Log.Take());
-        Host.Next();
-        Observer.Observe('next H3', Log.Take());
-        Host.Previous();
-        Observer.Observe('previous H2', Log.Take());
-        Host.First();
-        Observer.Observe('first H1', Log.Take());
-        Host.Last();
-        Observer.Observe('last H3', Log.Take());
-        Observer.Expect('open', 'AGR=H3/1/t;AGR=H3/1/t;AGCR=H3/1/t,x=/0');
-        Observer.Expect('next H2', '');
-        Observer.Expect('next H3', '');
-        Observer.Expect('previous H2', '');
-        Observer.Expect('first H1', '');
-        Observer.Expect('last H3', '');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure ConstTempRow_OpenEdit_HostMoves_PartReadsNothing()
-    var
-        Observer: Codeunit "Probe Observer";
-        Host: TestPage "PG ELR H Const TempRow";
-    begin
-        Initialize('');
-        Host.OpenEdit();
-        Observer.Observe('open', Log.Take());
-        Host.Next();
-        Observer.Observe('next H2', Log.Take());
-        Host.Next();
-        Observer.Observe('next H3', Log.Take());
-        Host.Previous();
-        Observer.Observe('previous H2', Log.Take());
-        Host.First();
-        Observer.Observe('first H1', Log.Take());
-        Host.Last();
-        Observer.Observe('last H3', Log.Take());
-        Observer.Expect('open', 'AGR=H3/1/t;AGR=H3/1/t;AGCR=H3/1/t,x=/0');
-        Observer.Expect('next H2', '');
-        Observer.Expect('next H3', '');
-        Observer.Expect('previous H2', '');
-        Observer.Expect('first H1', '');
-        Observer.Expect('last H3', '');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure ConstTemp_OpenView_HostMoves_PartReadsNothing()
     var
         Observer: Codeunit "Probe Observer";
@@ -10683,6 +10627,62 @@ codeunit 93919 "PG ELR Tests R"
         Observer.Observe('host', Host.NoCtl.Value());
         Observer.Expect('log', 'NEW=NONE/0/,x=/0;AGCR=NONE/0/,x=NONE/0');
         Observer.Expect('host', 'H1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ConstTempRow_OpenView_HostMoves_PartReadsNothing()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "PG ELR H Const TempRow";
+    begin
+        Initialize('');
+        Host.OpenView();
+        Observer.Observe('open', Log.Take());
+        Host.Next();
+        Observer.Observe('next H2', Log.Take());
+        Host.Next();
+        Observer.Observe('next H3', Log.Take());
+        Host.Previous();
+        Observer.Observe('previous H2', Log.Take());
+        Host.First();
+        Observer.Observe('first H1', Log.Take());
+        Host.Last();
+        Observer.Observe('last H3', Log.Take());
+        Observer.Expect('open', 'AGR=H3/1/t;AGR=H3/1/t;AGCR=H3/1/t,x=/0');
+        Observer.Expect('next H2', '');
+        Observer.Expect('next H3', '');
+        Observer.Expect('previous H2', '');
+        Observer.Expect('first H1', '');
+        Observer.Expect('last H3', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ConstTempRow_OpenEdit_HostMoves_PartReadsNothing()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "PG ELR H Const TempRow";
+    begin
+        Initialize('');
+        Host.OpenEdit();
+        Observer.Observe('open', Log.Take());
+        Host.Next();
+        Observer.Observe('next H2', Log.Take());
+        Host.Next();
+        Observer.Observe('next H3', Log.Take());
+        Host.Previous();
+        Observer.Observe('previous H2', Log.Take());
+        Host.First();
+        Observer.Observe('first H1', Log.Take());
+        Host.Last();
+        Observer.Observe('last H3', Log.Take());
+        Observer.Expect('open', 'AGR=H3/1/t;AGR=H3/1/t;AGCR=H3/1/t,x=/0');
+        Observer.Expect('next H2', '');
+        Observer.Expect('next H3', '');
+        Observer.Expect('previous H2', '');
+        Observer.Expect('first H1', '');
+        Observer.Expect('last H3', '');
         Observer.Verify();
     end;
 

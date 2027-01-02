@@ -174,7 +174,10 @@ impl Session {
         let reads_no_host_field = link.is_some_and(|l| {
             l.provider.is_none() && !l.entries.is_empty() && l.entries.iter().all(|e| e.host_field().is_none())
         });
+        // A part over a temporary source that stands on a row: its open already read another xRec than BC (`ConstTempRow_*`).
+        let temporary_on_row = self.page_rec(child).borrow().temporary && child.borrow().no_row_held.is_none();
         if !reads_no_host_field
+            || temporary_on_row
             || !self.follows_between_stored_rows(host, child)
             || self.reads_again_after_write(child)?
         {

@@ -39,7 +39,7 @@ host move host page type	cells	Card|Document
 host move open mode	rule
 host move by	rule
 host move link and part	cells	const, no row|const, a row|filter, no row|field of equal values, no row|host stays on its row, no row
-host move part source	rule
+host move part source	cells	database|temporary, no row
 host move a host without a row between	cells	no
 host move after a write on the older majors	cells	none|Insert|Modify|Delete
 host move after a write on the newest major	cells	none

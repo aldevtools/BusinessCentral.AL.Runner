@@ -167,8 +167,6 @@ PG ELR Tests R::ConstList_OpenView_HostMoves_PartReadsNothing	ASSUMED const-link
 PG ELR Tests R::ConstList_OpenView_RowInserted_HostMoves_PartReadsItFromBC29	REFUSED a host move with a part linked by const or filter terms only (whether it reads its rows again is not pinned)
 PG ELR Tests R::ConstRow_OpenEdit_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move
 PG ELR Tests R::ConstRow_OpenView_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move
-PG ELR Tests R::ConstTempRow_OpenEdit_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move
-PG ELR Tests R::ConstTempRow_OpenView_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move
 PG ELR Tests R::ConstTemp_OpenEdit_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move,empty-part-landing-runs,xrec-ext-triggers-part-caller
 PG ELR Tests R::ConstTemp_OpenView_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move
 PG ELR Tests R::DocConst_OpenEdit_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move,empty-part-landing-runs,xrec-ext-triggers-part-caller
