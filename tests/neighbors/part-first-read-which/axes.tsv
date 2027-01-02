@@ -17,6 +17,7 @@ earlier open on the Card host	cells	one
 part repeaters	cells	1
 part field property Visible = false	cells	none|set
 part field binding	cells	field of Rec|Rec.Name + text
+part expression field type	cells	Text
 part field triggers	cells	none|OnValidate
-host controls that are no parts, Document and ListPlus	cells	fields|system parts, control add-in and others
+host controls that are no parts, Document, ListPlus and the updating Card second open	cells	fields|system parts, control add-in and others
 part OnOpenPage's CurrPage.Update	cells	none|Update(false)

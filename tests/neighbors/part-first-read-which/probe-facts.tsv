@@ -24,9 +24,10 @@ part field property Visible = false	none	corpus-pr3285:"LT PHS Tests"/Document_P
 part field property Visible = false	set	corpus-pr3285:"LT PHS Tests"/Document_HiddenFieldPart
 part field binding	field of Rec	corpus-pr3285:"LT PHS Tests"/Document_PlainPart
 part field binding	Rec.Name + text	corpus-pr3285:"LT PHS Tests"/Document_ExpressionPart
+part expression field type	Text	corpus-pr3285:"LT PHS Tests"/Document_ExpressionPart
 part field triggers	none	corpus-pr3285:"LT PHS Tests"/Document_PlainPart
 part field triggers	OnValidate	corpus-pr3285:"LT PHS Tests"/Document_FieldTriggerPart
-host controls that are no parts, Document and ListPlus	fields	corpus-pr3285:"LT PHS Tests"/Document_PlainPart
-host controls that are no parts, Document and ListPlus	system parts, control add-in and others	corpus-pr3285:"LT PHS Tests"/Document_ManyNonParts
+host controls that are no parts, Document, ListPlus and the updating Card second open	fields	corpus-pr3285:"LT PHS Tests"/Document_PlainPart
+host controls that are no parts, Document, ListPlus and the updating Card second open	system parts, control add-in and others	corpus-pr3285:"LT PHS Tests"/Document_ManyNonParts
 part OnOpenPage's CurrPage.Update	none	corpus-pr3285:"LT PHS Tests"/Document_PlainPart
 part OnOpenPage's CurrPage.Update	Update(false)	corpus-pr3285:"LT PHS Tests"/Document_OpenUpdatePart

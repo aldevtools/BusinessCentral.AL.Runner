@@ -239,6 +239,18 @@ codeunit 54650 "PFR Tests"
         Kept(Log.Take());
     end;
 
+    [Test]
+    procedure CodeExpressionPart_Kept()
+    var
+        H: TestPage "PFR Code Expr Doc Host";
+    begin
+        H.OpenView();
+        H.Close();
+        Log.Clear();
+        H.OpenView();
+        Kept(Log.Take());
+    end;
+
     local procedure AsksForward(Got: Text)
     begin
         if not Got.StartsWith('F:=>=Yes;') then

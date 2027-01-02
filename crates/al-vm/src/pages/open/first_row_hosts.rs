@@ -9,8 +9,8 @@
 //! - a Card whose OnAfterGetRecord asks the part's `CurrPage.Update(false)` (corpus PR 2072 OpenFirstRowWhich.al, codeunit
 //!   "LT OFR Tests": HostUpdatesPart_OpenView_PartFirstRow). The second read is `part_find_again_at_open.rs`'s.
 //!
-//! The part layouts, and system parts, control add-ins and other non-part controls on the host, are measured on a Document
-//! and a ListPlus (corpus PR 3285 OpenFirstRowHostShapes.al, codeunit "LT PHS Tests": :45, :73, :87, :101, :115, :129,
+//! The part layouts, and system parts, control add-ins and other non-part controls on the host, are measured on a Document,
+//! a ListPlus and the second open of the updating Card (the cells `UpdateCard_*`, corpus PR 3285 OpenFirstRowHostShapes.al, codeunit "LT PHS Tests": :45, :73, :87, :101, :115, :129,
 //! :143, :381; on a ListPlus :157, :185, :199, :213, :227, :241, :255, :395).
 //!
 //! The cells have one part, temporary and unfiltered, Rec the stored row and a find with the Which. Every other shape on
@@ -89,8 +89,8 @@ impl Session {
     }
 
     /// Part page `object` over `table` has the layout of a measured part (corpus PR 3285 OpenFirstRowHostShapesParts.al):
-    /// one repeater, and in it fields of Rec or the pinned expression, each at most hidden by `Visible = false`, with at
-    /// most an OnValidate, which no fill runs. A part with no repeater is asked `=`, which is not served here.
+    /// one repeater, and in it fields of Rec or the pinned expression (a stored Text field of Rec plus a literal), each
+    /// at most hidden by `Visible = false`, with at most an OnValidate, which no fill runs.A part with no repeater is asked `=`, which is not served here.
     fn part_layout_measured(&self, object: usize, table: usize) -> bool {
         use al_ir::{Binding, ControlKind, PropVal};
         /// `field(CalcCtl; Rec.Name + 'x')`.
@@ -105,10 +105,25 @@ impl Session {
         let &[repeater] = repeaters.as_slice() else {
             return false;
         };
+        // The cells' field is a stored Text field: no other type was measured.
+        let stored_text = |name: &str| {
+            let fields = program.objects[table].table.as_ref().map(|t| &t.fields);
+            fields.is_some_and(|all| {
+                all.iter().any(|f| {
+                    f.name.eq_ignore_ascii_case(name)
+                        && f.stored
+                        && f.calc.is_none()
+                        && matches!(f.ty, al_builtins::value::RtType::Text(_))
+                })
+            })
+        };
         let expression = |r: usize| {
             let mut called = Callees::new();
             let text = routine_text(program, object, r, &mut called);
-            called.is_empty() && text.is_some_and(|t| Names::default().line_is(&t, EXPRESSION))
+            let mut names = Names::default();
+            called.is_empty()
+                && text.is_some_and(|t| names.line_is(&t, EXPRESSION))
+                && names.bound('F').is_some_and(stored_text)
         };
         let shown_or_hidden = |p: &(String, PropVal)| {
             application_area(p)
