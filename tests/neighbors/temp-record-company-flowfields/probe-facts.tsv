@@ -1,6 +1,5 @@
 # axis	value	cell
-# Facts measured only by local probe cells (no corpus pull request yet) are comments: Clear and Duplicate answer the session company;
-# a page control of a record run or loaded by share reads the named company; after the company is deleted BC raises an error.
+# A deleted company: BC raises an error (corpus PR 3340, "TFT Take Over Tests"); main's answer is kept.
 reader	CalcFields	corpus-pr3299:"TFC Temp FlowField Tests"
 reader	SetAutoCalcFields	corpus-pr3299:"TFC Temp FlowField Tests"
 reader	SetRange	corpus-pr3299:"TFC Temp FlowField Tests"
@@ -10,4 +9,8 @@ how the handle got the company	Copy share	corpus-pr3299:"TFC Temp FlowField Test
 TableType of the record	Normal	corpus-pr3299:"TFC Temp FlowField Tests"
 TableType of the record	Temporary	corpus-pr3299:"TFC Temp FlowField Tests"
 the named company	exists	corpus-pr3299:"TFC Temp FlowField Tests"
-the named company	deleted	NOT MEASURED in a published probe; local cell: BC raises an error, main answer kept
+the named company	deleted	NOT MEASURED as a value; corpus-pr3340:"TFT Take Over Tests" measures an error, main answer kept
+TableType of a GetTable source after ChangeCompany	Normal	corpus-pr3340:"TFT Take Over Tests"/GetTable_AfterChangeCompany_ReportsTheSessionCompany
+TableType of a GetTable source after ChangeCompany	Temporary	corpus-pr3340:"TFT Take Over Tests"/TableTypeTemporary_GetTableAfterChangeCompany_ReportsTheSessionCompany
+TableType of a record with a nested condition	Normal	corpus-pr3340:"TFT Take Over Tests"/NestedCondition_OnATemporaryVariable_ReadsItsCompany
+TableType of a record with a nested condition	Temporary	corpus-pr3340:"TFT Take Over Tests"/NestedCondition_OnATableTypeTemporary_ReadsTheSessionCompany

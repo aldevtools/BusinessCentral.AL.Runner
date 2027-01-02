@@ -229,4 +229,129 @@ codeunit 50100 "NTC Tests"
         A[2].Id := 1;
         Expect('S 102', St(A[2]));
     end;
+
+    [Test]
+    procedure GetTable_AfterChangeCompany()
+    var
+        A: Record "NTC Row" temporary;
+        RecRef: RecordRef;
+    begin
+        Initialize();
+        A.ChangeCompany(OtherTok);
+        RecRef.GetTable(A);
+        Expect('S 102000', StRef(RecRef));
+        Expect('O 102000', St(A));
+    end;
+
+    [Test]
+    procedure TableTypeTemporary_GetTable()
+    var
+        Kind: Record "NTC Temp Kind";
+        RecRef: RecordRef;
+    begin
+        Initialize();
+        Kind.ChangeCompany(OtherTok);
+        RecRef.GetTable(Kind);
+        Expect('S 102', StRef(RecRef));
+        Expect('O', Where(Kind.CurrentCompany()));
+    end;
+
+    // Nest rows of row 1: lines 1 to 3 in S, 1 to 4 in O. Sub rows over 1000: line 3 in S, lines 1, 2 and 4 in O.
+    // The count is 1 with both levels in S, 3 with both in O, 2 with the nest rows of S and the sub rows of O.
+    local procedure InitializeNest()
+    var
+        Nest: Record "NTC Nest";
+        Sub: Record "NTC Sub";
+    begin
+        Initialize();
+        Nest.DeleteAll();
+        Sub.DeleteAll();
+        AddNest('', 3);
+        AddSub('', 3);
+        Nest.ChangeCompany(OtherTok);
+        Nest.DeleteAll();
+        Sub.ChangeCompany(OtherTok);
+        Sub.DeleteAll();
+        AddNest(OtherTok, 4);
+        AddSub(OtherTok, 1);
+        AddSub(OtherTok, 2);
+        AddSub(OtherTok, 4);
+    end;
+
+    local procedure AddNest(CompanyToUse: Text; Lines: Integer)
+    var
+        Nest: Record "NTC Nest";
+        LineNo: Integer;
+    begin
+        if CompanyToUse <> '' then
+            Nest.ChangeCompany(CompanyToUse);
+        for LineNo := 1 to Lines do begin
+            Nest."Row Id" := 1;
+            Nest."Line No." := LineNo;
+            Nest.Insert();
+        end;
+    end;
+
+    local procedure AddSub(CompanyToUse: Text; LineNo: Integer)
+    var
+        Sub: Record "NTC Sub";
+    begin
+        if CompanyToUse <> '' then
+            Sub.ChangeCompany(CompanyToUse);
+        Sub."Row Id" := 1;
+        Sub."Line No." := LineNo;
+        Sub.Amount := 2000;
+        Sub.Insert();
+    end;
+
+    [Test]
+    procedure NestedCondition_TemporaryVariable()
+    var
+        A: Record "NTC Row" temporary;
+    begin
+        InitializeNest();
+        A.Id := 1;
+        A.ChangeCompany(OtherTok);
+        A.CalcFields(NestedF);
+        Expect('3', Format(A.NestedF, 0, 9));
+    end;
+
+    [Test]
+    procedure NestedCondition_TableTypeTemporary()
+    var
+        Kind: Record "NTC Temp Kind";
+    begin
+        InitializeNest();
+        Kind.Id := 1;
+        Kind.ChangeCompany(OtherTok);
+        Kind.CalcFields(NestedF);
+        Expect('1', Format(Kind.NestedF, 0, 9));
+    end;
+
+    [Test]
+    procedure NestedCondition_DeletedCompany_KeepsMain()
+    var
+        A: Record "NTC Row" temporary;
+        Company: Record Company;
+    begin
+        InitializeNest();
+        A.Id := 1;
+        A.ChangeCompany(OtherTok);
+        Commit();
+        Company.Get(OtherTok);
+        Company.Delete();
+        Commit();
+        A.CalcFields(NestedF);
+        Expect('0', Format(A.NestedF, 0, 9));
+    end;
+
+    local procedure StRef(var RecRef: RecordRef): Text
+    var
+        FldRef: FieldRef;
+    begin
+        RecRef.Field(1).Value := 1;
+        FldRef := RecRef.Field(2);
+        FldRef.CalcField();
+        exit(Where(RecRef.CurrentCompany()) + ' ' + Format(FldRef.Value, 0, 9));
+    end;
 }

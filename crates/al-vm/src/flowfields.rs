@@ -688,7 +688,7 @@ impl Session {
             {
                 let mut p = probe.borrow_mut();
                 p.fields = row.clone().into();
-                p.company = self.flowfield_source_company(rec, src_t);
+                p.company = self.flowfield_probe_company(rec, src_t);
             }
             let mut pass = true;
             for c in flow {

@@ -142,10 +142,11 @@ impl Session {
     /// temporary table (`TempId::source_company`).
     ///
     /// A probe row of a temporary record (filters, page controls) keeps the record's handle, so it reads the same company.
+    /// A FlowField of the source table that a condition names: [`Self::flowfield_probe_company`].
     ///
     /// Not measured, so as for any record: a source table whose rows in that company this runtime does not know (`cx_in`
     /// refuses it for a stored record), and a company that no longer exists. There a temporary record reads the session's
-    /// company, a probe row its `CurrentCompany()`.
+    /// company.
     pub(crate) fn flowfield_source_company(&self, rec: &Rec, src_t: &TableDef) -> Option<String> {
         let r = rec.borrow();
         let source = r.temp_id.as_ref().and_then(|id| id.source_company()).filter(|company| {
@@ -156,6 +157,26 @@ impl Session {
             return Some(company.to_string());
         }
         if r.temporary { None } else { r.company.clone() }
+    }
+
+    /// The company of the row that a `CalcFormula` of `rec` evaluates a condition on a FlowField of its source table `src_t`
+    /// on, so the company that inner FlowField reads: the same as [`Self::flowfield_source_company`] gives. A temporary
+    /// record without a source company reads the session's there too, also when its `CurrentCompany()` names another, as
+    /// after `ChangeCompany` on a TableType = Temporary table (assumption temp-record-flowfield-company). A source company
+    /// that cannot be served is not measured for the inner FlowField: the row takes the record's `CurrentCompany()`.
+    pub(crate) fn flowfield_probe_company(&self, rec: &Rec, src_t: &TableDef) -> Option<String> {
+        let served = self.flowfield_source_company(rec, src_t);
+        let r = rec.borrow();
+        if served.is_some() {
+            return served;
+        }
+        if r.temp_id.as_ref().is_some_and(|id| id.source_company().is_some()) {
+            return r.company.clone();
+        }
+        if r.temporary && r.company.is_some() {
+            assume(Assumption::TempRecordFlowfieldCompany);
+        }
+        None
     }
 
     /// The access context a FlowField of `rec` reads its source table `src_t` in ([`Self::flowfield_source_company`]).
