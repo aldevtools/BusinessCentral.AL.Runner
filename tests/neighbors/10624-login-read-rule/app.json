@@ -1,0 +1,14 @@
+{
+  "id": "7c2a1d55-8230-4e0a-8d11-2923ee010624",
+  "name": "LRR Probe Tests",
+  "publisher": "al-runner probes",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 81400, "to": 81429 }],
+  "dependencies": [
+    { "id": "7c2a1d55-8230-4e0a-8d11-2923dd010624", "name": "LRR Login App", "publisher": "al-runner probes", "version": "1.0.0.0" }
+  ]
+}
