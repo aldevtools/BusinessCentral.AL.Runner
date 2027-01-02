@@ -666,8 +666,7 @@ impl Session {
                 return unsupported(m.refusal(event));
             }
         }
-        engine.events.note_raise(in_a_test, object, event);
-        let Some(subs) = engine.events.subscribers_now(in_a_test, object, event) else {
+        let Some(subs) = engine.events.raised_to(in_a_test, object, event) else {
             return Ok(Vec::new());
         };
         let mut targets = Vec::new();

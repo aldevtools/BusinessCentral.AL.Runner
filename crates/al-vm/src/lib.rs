@@ -392,11 +392,11 @@ pub struct Engine {
     pub private_test_rows: bool,
     /// The tables with a delete event subscriber (`autoinc/refusal.rs`), found when `Truncate` first asks.
     pub(crate) delete_subscribed: std::sync::OnceLock<autoinc::refusal::DeleteSubscribers>,
-    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none).
-    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), effects::Walked>>,
+    /// What a run of a routine on a transient instance can leave behind (`effects.rs`), per (object, routine, reads of collections count as none, a test method runs).
+    pub(crate) lasting_effects: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool, bool), effects::Walked>>,
     pub(crate) modify_code: std::sync::Mutex<std::collections::HashMap<(usize, usize), pages::ModifyCode>>,
-    /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine).
-    pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize), Option<String>>>,
+    /// What a run of a page's DataCaptionExpression can raise or leave behind (`effects/open_risk.rs`), per (object, routine, a test method runs).
+    pub(crate) caption_open_risks: std::sync::Mutex<std::collections::HashMap<(usize, usize, bool), Option<String>>>,
     /// Per object, per routine: what a call needs to know about the routine, found once (see [`RoutineFacts`]).
     facts: Arc<[std::sync::OnceLock<Box<[RoutineFacts]>>]>,
     /// The register bytecode of the routines, compiled on first call (`exec/`).

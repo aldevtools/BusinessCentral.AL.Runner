@@ -714,12 +714,13 @@ impl Session {
             .map(|(_, r)| *r)
             .collect();
         let ext = page.ext_triggers.iter().any(|(n, _, _)| n == "onaftergetcurrrecord");
+        let in_a_test = self.runs_a_test_method();
         matches!(own.as_slice(), [routine]
             if !ext
                 && !engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
-                && engine.lasting_effect(object, *routine).is_none()
-                && engine.caption_checked_write(object, *routine).is_none()
-                && engine.walked_dialog(object, *routine).is_none())
+                && engine.lasting_effect(in_a_test, object, *routine).is_none()
+                && engine.caption_checked_write(in_a_test, object, *routine).is_none()
+                && engine.walked_dialog(in_a_test, object, *routine).is_none())
     }
 
     /// Every function control of the page (an expression control whose routine calls something, `call_free_routine`) is the

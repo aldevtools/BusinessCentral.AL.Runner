@@ -348,7 +348,7 @@ impl Session {
         let table = self.engine.program.objects[t.object as usize].table.as_ref()?;
         exprs.iter().find_map(|(pos, _)| {
             let (object, routine) = table.fields.get(*pos)?.caption_class?;
-            let write = self.engine.caption_checked_write(object, routine)?;
+            let write = (self.engine).caption_checked_write(self.runs_a_test_method(), object, routine)?;
             Some(caption_count_refusal(
                 &t.fields[*pos].name,
                 &self.engine.program.objects[t.object as usize].name,
@@ -392,7 +392,7 @@ impl Session {
                 .and_then(|f| f.caption_class)
                 .is_none_or(|(object, routine)| {
                     matches!(
-                        self.engine.lasting_effect(object, routine),
+                        self.engine.lasting_effect(self.runs_a_test_method(), object, routine),
                         Some(crate::effects::Effect::Kept(_))
                     )
                 })
@@ -407,7 +407,8 @@ impl Session {
         let table = self.engine.program.objects[t.object as usize].table.as_ref()?;
         exprs.iter().find_map(|(pos, _)| {
             let (object, routine) = table.fields.get(*pos)?.caption_class?;
-            let crate::effects::Effect::Refused(effect) = self.engine.lasting_effect(object, routine)? else {
+            let in_a_test = self.runs_a_test_method();
+            let crate::effects::Effect::Refused(effect) = self.engine.lasting_effect(in_a_test, object, routine)? else {
                 return None;
             };
             Some(caption_count_refusal(

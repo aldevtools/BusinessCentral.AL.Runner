@@ -433,7 +433,8 @@ impl Session {
                     // One collection-reading walk of the callee: no dialog, no checked Record write and no effect but a
                     // write to a SingleInstance variable (`Cfg.LogRow`, `Matrix.al:137`); a read of a collection before a
                     // dialog hides none of them.
-                    let walked = self.engine.walk_reading_collections(*object, *routine);
+                    let in_a_test = self.runs_a_test_method();
+                    let walked = (self.engine).walk_reading_collections(in_a_test, *object, *routine);
                     args.iter().all(|a| matches!(a, al_ir::Arg::Value(_)))
                         && walked.dialog().is_none()
                         && walked.checked_write().is_none()

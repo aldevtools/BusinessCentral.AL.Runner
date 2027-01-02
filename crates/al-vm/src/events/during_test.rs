@@ -38,12 +38,13 @@ impl Registry {
         (self.during_a_test.get(&key).filter(|_| in_a_test)).or_else(|| self.subscribers.get(&key))
     }
 
-    /// Marks the entries a raise of `event` of `object` rests on.
-    pub(crate) fn note_raise(&self, in_a_test: bool, object: usize, event: &str) {
+    /// [`Registry::subscribers_now`], marking the entries a raise of `event` of `object` rests on.
+    pub(crate) fn raised_to(&self, in_a_test: bool, object: usize, event: &str) -> Option<&Vec<Subscriber>> {
         self.note_assumed_event(object, event);
         if in_a_test && self.during_a_test.contains_key(&(object, event.to_string())) {
             assume(Assumption::ByIdBaseApplicationCodeunit);
         }
+        self.subscribers_now(in_a_test, object, event)
     }
 
     /// Every subscriber a test method's raise of `event` of `object` calls, when one of them is served there only; else none.
