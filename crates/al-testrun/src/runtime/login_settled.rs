@@ -16,11 +16,12 @@
 //! each login, is not settled.
 //!
 //! Then the codeunit runs and what the earlier logins left is unsure (al-runner issue 10624): a read of an isolated storage
-//! key the codeunit has not written itself is refused (al-vm `login_left_storage.rs`), the tables that differ and the tables
-//! the partner login code names in a write refuse their readers (`partner_login::PartnerLogin::made_from_unsure_storage`),
-//! and every test takes the assumption. Where more than that may be made from the storage (session-open code read it, a
-//! login that read it left a binding or a group 1 filter), or other data than tables and storage differs, or a login did
-//! not end, the codeunit is not run.
+//! key the codeunit has not written itself is refused (al-vm `login_left_storage.rs`), the tables that differ, here or
+//! between the logins of a point, refuse their readers, and every test takes the assumption. That holds only where isolated
+//! storage is all that can differ with the number of logins. The codeunit is not run where the partner login code can change
+//! more, which its code says and not these few logins (`partner_login::PartnerLogin::made_from_unsure_storage`), where
+//! install code after the first of these logins or session-open code read isolated storage (a copy may be anywhere), where
+//! other data than tables and storage differs, or where a login did not end.
 //!
 //! One difference is none: an isolated storage key only the further logins left whose name holds the session id of one of
 //! them ([`holds_number`]). BC keeps one such key per login
@@ -196,7 +197,7 @@ impl Data {
 
     /// The tables whose rows or AutoIncrement counter differ from `other`'s. `None`: other data than tables and isolated
     /// storage differs.
-    fn tables_differing(&self, other: &Data) -> Option<BTreeSet<u32>> {
+    pub(super) fn tables_differing(&self, other: &Data) -> Option<BTreeSet<u32>> {
         if self.stamp.changed(&other.stamp).number_sequences || self.marks != other.marks {
             return None;
         }
@@ -223,6 +224,10 @@ pub(super) struct Others {
     pub(super) last: Option<Data>,
     /// At a point the second leaves otherwise after the first, or one met what the comparison cannot show.
     pub(super) unsure: bool,
+    /// The tables that differ there.
+    pub(super) tables: BTreeSet<u32>,
+    /// Install code read isolated storage after one of these logins: what it then wrote may be made from it.
+    pub(super) installs_read: bool,
     pub(super) hits: HitBits,
     /// The resource texts each of these logins read.
     pub(super) read: Vec<TextsRead>,
@@ -329,8 +334,9 @@ impl Before {
             }
         }
         if others.unsure || not_compared(lowered, session) || !own.same(last, &[&FIRST, &SECOND]) {
-            let tables = own.tables_differing(last).ok_or_else(not_run)?;
-            return match left.made_from_unsure_storage(lowered, session, tables) {
+            let mut tables = own.tables_differing(last).ok_or_else(not_run)?;
+            tables.extend(&others.tables);
+            return match others.installs_read || left.made_from_unsure_storage(lowered, session, tables) {
                 true => Err(not_run()),
                 false => {
                     session.login_storage_is_unsure();
@@ -356,7 +362,7 @@ pub(super) fn not_compared(lowered: &Lowered, session: &Session) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Key, Others, RunLogins};
+    use super::{BTreeSet, Key, Others, RunLogins};
     use crate::isolation::TestIsolation;
     use al_vm::{Engine, Session};
 
@@ -396,6 +402,8 @@ mod tests {
                 let others = Others {
                     last: None,
                     unsure: false,
+                    tables: BTreeSet::new(),
+                    installs_read: false,
                     hits: Default::default(),
                     read: Vec::new(),
                 };

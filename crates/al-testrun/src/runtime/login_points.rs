@@ -37,6 +37,12 @@ struct Logins<'r, L> {
     shared: bool,
     /// Whether one met what the comparison cannot show, or left something else after another login than without it.
     unsure: bool,
+    /// The tables that differed between the logins of a point.
+    tables: BTreeSet<u32>,
+    /// The logins of a point ran: what install code reads from isolated storage from then on may be theirs.
+    began: bool,
+    /// Install code read isolated storage after one.
+    installs_read: bool,
 }
 
 impl<L: Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>> Logins<'_, L> {
@@ -55,14 +61,18 @@ impl<L: Fn(&Baseline, &LoginAs) -> Option<(Session, CompanyOpenWrites)>> Logins<
         Some(session)
     }
 
-    /// The logins of the other sessions on `data`, the apps `hidden` not installed: what they left.
+    /// The logins of the other sessions on `data`, the apps `hidden` not installed: what they left. `None` also where they
+    /// differ in other data than tables and isolated storage.
     fn others(&mut self, data: &Baseline, hidden: Option<BTreeSet<u32>>) -> Option<Baseline> {
         let other = |other| LoginAs::new(Some(other), self.at, hidden.clone());
         let (first, second, alone) = (other(&FIRST), other(&SECOND), other(&SECOND));
         let alone = Data::of(&mut self.run(data, alone)?)?;
         let first = self.run(data, first)?.capture_baseline();
         let mut after = self.run(&first, second)?;
-        self.unsure |= !alone.same(&Data::of(&mut after)?, &[&FIRST]);
+        let both = Data::of(&mut after)?;
+        self.unsure |= !alone.same(&both, &[&FIRST]);
+        self.tables.extend(alone.tables_differing(&both)?);
+        self.began = true;
         Some(after.capture_baseline())
     }
 }
@@ -83,12 +93,17 @@ pub(super) fn run_others(
         read: Vec::new(),
         shared: true,
         unsure: false,
+        tables: BTreeSet::new(),
+        began: false,
+        installs_read: false,
     };
     let mut ended = true;
     let left = replay(&mut |session: &mut Session| {
         if !ended {
             return;
         }
+        // `Session::restore_baseline` below clears the note, so it is of the install code since the last point.
+        logins.installs_read |= logins.began && session.storage_read_outside_login();
         let stands = session.time_stands_at();
         let hidden = session.apps_not_installed().cloned();
         match logins.others(&session.capture_baseline(), hidden) {
@@ -111,11 +126,15 @@ pub(super) fn run_others(
         read,
         shared,
         unsure,
+        tables,
+        installs_read,
         ..
     } = logins;
     let others = Others {
         last,
         unsure,
+        tables,
+        installs_read,
         hits,
         read,
     };

@@ -2,7 +2,7 @@
 //! 10624, al-vm `login_left_storage.rs`): it runs, and a read of what is unsure is refused. Every codeunit here uses
 //! isolated storage in its reach.
 
-use crate::partner_login_later_branch::{run_body, run_codeunit};
+use crate::partner_login_later_branch::{run_beside, run_body, run_codeunit};
 use al_testrun::Outcome;
 use al_testrun::isolation::TestIsolation;
 use al_testrun::runtime::RunOptions;
@@ -113,7 +113,7 @@ fn a_login_that_counts_its_logins() {
 fn a_table_that_another_login_writes() {
     let login = "if not GuiAllowed() then begin R.K := 'LOG'; if R.Insert() then; end;
         IsolatedStorage.Set('Stage', Format(SessionId()));";
-    assert_refused(login, "if R.Get('LOG') then Error('there');", "Row");
+    assert_refused(login, "if R.Get('LOG') then Error('there');", NOT_RUN);
 }
 
 /// No login these runs make reaches the tenth, but the login code names the table it then writes.
@@ -122,7 +122,7 @@ fn a_table_that_only_an_unseen_login_writes() {
     let login =
         "if IsolatedStorage.Get('Count', T) then Evaluate(N, T); N += 1; IsolatedStorage.Set('Count', Format(N));
         if N >= 10 then begin R.K := 'TEN'; if R.Insert() then; end;";
-    assert_refused(login, "if R.Get('TEN') then Error('there');", "table Row");
+    assert_refused(login, "if R.Get('TEN') then Error('there');", NOT_RUN);
 }
 
 /// A row an unseen login wrote through a RecordRef is not detected, so no pass of such a codeunit is a clean one.
@@ -131,6 +131,115 @@ fn every_test_of_the_codeunit_is_marked() {
     let rt = run_body("", "", UNLISTED, NO_READ, &RunOptions::default());
     let ids: Vec<_> = rt.results()[0].assumptions.iter().map(|a| a.info().id).collect();
     assert_eq!(ids, ["partner-login-isolated-storage"]);
+}
+
+/// The whole codeunit is not run, as before the rule of the read.
+const NOT_RUN: &str = "not a row the run can watch";
+
+/// A login that counts in isolated storage and runs `then` from the 50th on, which no login of these runs is.
+fn from_the_50th(then: &str) -> String {
+    format!(
+        "if IsolatedStorage.Get('Stage', T) then Evaluate(N, T); N += 1; IsolatedStorage.Set('Stage', Format(N));
+        if N >= 50 then begin {then} end;"
+    )
+}
+
+/// What the login code can change besides isolated storage, whichever login does it and by whatever route.
+#[test]
+fn a_login_whose_code_can_change_more_than_storage() {
+    let more = "codeunit 60920 Memo { SingleInstance = true; var V: Text; procedure Put(X: Text) begin V := X; end; }
+        codeunit 60921 Raiser { procedure Go() begin OnGo(); end; [IntegrationEvent(false, false)] local procedure OnGo() begin end; }
+        codeunit 60922 Hears { [EventSubscriber(ObjectType::Codeunit, Codeunit::Raiser, 'OnGo', '', false, false)]
+            local procedure G() var M: Codeunit Memo; begin M.Put('x'); end; }
+        codeunit 60923 Runs { trigger OnRun() var M: Codeunit Memo; begin M.Put('x'); end; }
+        codeunit 60924 Calls { procedure Put() var M: Codeunit Memo; begin M.Put('x'); end; procedure Raise() var P: Codeunit Raiser; begin P.Go(); end;
+            procedure Hide(var R: Record Row) begin R.FilterGroup(1); end; }";
+    let ran: Vec<_> = [
+        "Codeunit.Run(60923);",
+        "C.Put();",
+        "C.Raise();",
+        "H.Bind();",
+        "R.FilterGroup(1); R.SetRange(V, 1);",
+        "R.FilterGroup(N - 49); R.SetRange(V, 1);",
+        "C.Hide(R);",
+        "Ref.Open(60900); Ref.FilterGroup(1);",
+        "R.K := 'NEW'; R.Insert();",
+        "if R.FindFirst() then R.Delete();",
+        "Ref.Open(60850 + N); Ref.Insert();",
+        "Randomize(5);",
+        "WorkDate(20200101D);",
+        "GlobalLanguage(1030);",
+        "NumberSequence.Insert('S');",
+    ]
+    .into_iter()
+    .filter_map(|then| {
+        let more = format!(
+            "{more} codeunit 60925 Does {{ trigger OnRun()
+                var C: Codeunit Calls; H: Codeunit Holder; R: Record Row; Ref: RecordRef; N: Integer; begin {then} end; }}"
+        );
+        let login = from_the_50th("Codeunit.Run(Codeunit::Does);");
+        let got = run_body(&more, "", &login, NO_READ, &RunOptions::default());
+        let got = got.results()[0].outcome.clone();
+        (!matches!(&got, Outcome::NotRun(why) if why.contains(NOT_RUN))).then(|| format!("{then}: {got:?}"))
+    })
+    .collect();
+    assert_eq!(ran, Vec::<String>::new());
+}
+
+/// What the login code changes only for itself: a filter in another group, a list.
+#[test]
+fn a_login_whose_code_changes_only_storage_and_its_own_variables() {
+    let login = from_the_50th("R.FilterGroup(2); R.SetRange(V, 1); R.FilterGroup(0); L.Add('x');");
+    assert_eq!(outcome(&login, ""), Outcome::Pass);
+}
+
+/// Install code that asks the login's app for the count keeps a copy, which the number of logins before it decides.
+#[test]
+fn install_code_that_reads_storage_after_a_login() {
+    let install = |body: &str| {
+        format!(
+            "table 60930 Copy {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Text[30]) {{ }} }} }}
+            codeunit 60931 Inst {{ Subtype = Install;
+                trigger OnInstallAppPerCompany() var C: Record Copy; P: Codeunit Pub; begin {body} C.K := 'A'; C.Insert(); end; }}
+            codeunit 60932 Reads {{ trigger OnRun() var C: Record Copy; begin C.Get('A'); end; }}"
+        )
+    };
+    let run = |body: &str| {
+        let test = format!("{NO_READ} Codeunit.Run(60932);");
+        let rt = run_body("", &install(body), &from_the_50th(""), &test, &RunOptions::default());
+        rt.results()[0].outcome.clone()
+    };
+    let copied = run("if P.Stage() in ['1', '3', '5', '7'] then C.V := 'odd' else C.V := 'even';");
+    assert!(
+        matches!(&copied, Outcome::NotRun(why) if why.contains(NOT_RUN)),
+        "{copied:?}"
+    );
+    assert_eq!(run(""), Outcome::Pass, "install code that reads no key");
+}
+
+/// A subscriber of Microsoft's, which the walk of the login code leaves out, writes a row at each odd login and deletes
+/// it at each even one. The logins at a point are two, so only what the first of them left differs.
+#[test]
+fn a_table_that_differs_only_between_the_logins_of_a_point() {
+    let microsoft = "table 60940 Ms { fields { field(1; K; Code[10]) { } } }
+        codeunit 60941 \"Ms Raise\" { procedure Go(Odd: Boolean) begin OnGo(Odd); end;
+            [IntegrationEvent(false, false)] local procedure OnGo(Odd: Boolean) begin end; }
+        codeunit 60942 \"Ms Hears\" { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Ms Raise\", 'OnGo', '', false, false)]
+            local procedure G(Odd: Boolean) var M: Record Ms; begin
+                if Odd then begin M.K := 'ODD'; if M.Insert() then; end else if M.Get('ODD') then M.Delete(); end; }";
+    let more = "codeunit 60943 Tells { trigger OnRun() var M: Codeunit \"Ms Raise\"; T: Text; begin
+        IsolatedStorage.Get('Stage', T); M.Go(T in ['1', '3', '5', '7', '9']); end; }";
+    let login = format!("{} Codeunit.Run(Codeunit::Tells);", from_the_50th(""));
+    let test = format!(
+        "Subtype = Test; [Test] procedure A1() var M: Record Ms; T: Text; N: Integer;
+            begin {NO_READ} if M.Get('ODD') then; end;"
+    );
+    let rt = run_beside(microsoft, more, "", &login, &test, &RunOptions::default());
+    let got = &rt.results()[0].outcome;
+    assert!(
+        matches!(got, Outcome::NotRun(why) if why.contains("table Ms")),
+        "{got:?}"
+    );
 }
 
 /// What only a later login leaves, each read by a test that reads no key (`partner_login_later_branch.rs` has the same

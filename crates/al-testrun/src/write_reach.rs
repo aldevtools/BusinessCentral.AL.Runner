@@ -23,8 +23,6 @@ pub(crate) enum Counted {
     WrittenOrLoaded,
     /// [`tables_changed_or_loaded`].
     ChangedOrLoaded,
-    /// [`tables_named`].
-    Named,
 }
 
 /// What the body of one routine does to the rows of tables, apart from what it calls.
@@ -39,6 +37,8 @@ struct BodyWrites {
     /// The tables of a record variable's `Validate` (not a write; it runs the OnValidate triggers of the table).
     validated: BTreeSet<u32>,
     recref: RecRefWrites,
+    /// A `FilterGroup(n)` of a record or a `RecordRef` whose `n` is 1 or known only at run time.
+    enters_group1: bool,
 }
 
 /// What a body does through a `RecordRef` ([`tables_written_or_loaded`]).
@@ -87,17 +87,15 @@ pub(crate) fn tables_changed_or_loaded(
     bodies: &Bodies,
     roots: impl IntoIterator<Item = Routine>,
 ) -> BTreeSet<u32> {
-    tables_of(lowered, bodies, roots, Counted::ChangedOrLoaded)
+    let mut reach = WriteReach::new(lowered, bodies);
+    reach.grow(roots);
+    reach.tables(Counted::ChangedOrLoaded)
 }
 
-/// [`tables_changed_or_loaded`], but only the tables the code names: a `RecordRef` whose table is known only at run time
-/// adds none. For what an earlier login may have written (`partner_login::named_writes`).
-pub(crate) fn tables_named(
-    lowered: &Lowered,
-    bodies: &Bodies,
-    roots: impl IntoIterator<Item = Routine>,
-) -> BTreeSet<u32> {
-    tables_of(lowered, bodies, roots, Counted::Named)
+/// Whether the own body of `routine` can set a filter in group 1, which the session keeps
+/// (`partner_login::changes_more_than_storage`).
+pub(crate) fn enters_group1(bodies: &Bodies, lowered: &Lowered, routine: Routine) -> bool {
+    bodies.of(lowered, routine).enters_group1
 }
 
 /// The tables the `RecordRef`s of routine `r` of `o` can open, by its own body ([`RecRefWrites::opens`]), whether or not
@@ -291,6 +289,10 @@ impl WriteWalk<'_> {
                 if id.name() == "NavApp.LoadPackageData#1" {
                     self.package_data_table(args);
                 }
+                if matches!(id.name(), "Record.FilterGroup#1" | "RecordRef.FilterGroup#1") {
+                    self.own.enters_group1 |= !matches!(args.first(),
+                        Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) if i64::from(*n) != 1);
+                }
                 if let (Some(r), Some(rest)) = (receiver, id.name().strip_prefix("RecordRef.")) {
                     self.recordref(rest.split('#').next().unwrap_or(""), r, args);
                 }
@@ -474,10 +476,10 @@ impl<'a> WriteReach<'a> {
             return out;
         }
         out.extend(&self.own.loaded);
-        if matches!(counted, Counted::ChangedOrLoaded | Counted::Named) {
+        if counted == Counted::ChangedOrLoaded {
             out.extend(&self.own.deleted);
         }
-        self.through_recordrefs(counted != Counted::Named, &mut out);
+        self.through_recordrefs(&mut out);
         out
     }
 
@@ -489,9 +491,9 @@ impl<'a> WriteReach<'a> {
     }
 
     /// Adds to `out` what the reach writes through a `RecordRef`: for each root whose own reach has such a write, the
-    /// tables that reach opens, and, when `unknown` counts, every table when one is not known. The roots without such a
-    /// write are left out, so the rest are walked together.
-    fn through_recordrefs(&self, unknown: bool, out: &mut BTreeSet<u32>) {
+    /// tables that reach opens, and every table when one is not known. The roots without such a write are left out, so
+    /// the rest are walked together.
+    fn through_recordrefs(&self, out: &mut BTreeSet<u32>) {
         if self.recref_writers.is_empty() {
             return;
         }
@@ -510,7 +512,7 @@ impl<'a> WriteReach<'a> {
             any_table |= body.recref.any_table;
             out.extend(&body.recref.opens);
         }
-        if any_table && unknown {
+        if any_table {
             let heads = self.lowered.program.objects.heads();
             out.extend(
                 (0..heads.len())
@@ -534,16 +536,8 @@ fn closure<'n>(starts: Vec<Routine>, next: impl Fn(&Routine) -> Option<&'n Vec<R
 }
 
 fn tables_of_one(lowered: &Lowered, object: usize, routine: usize, counted: Counted) -> BTreeSet<u32> {
-    tables_of(lowered, &Bodies::default(), [(object, routine)], counted)
-}
-
-fn tables_of(
-    lowered: &Lowered,
-    bodies: &Bodies,
-    roots: impl IntoIterator<Item = Routine>,
-    counted: Counted,
-) -> BTreeSet<u32> {
-    let mut reach = WriteReach::new(lowered, bodies);
-    reach.grow(roots);
+    let bodies = Bodies::default();
+    let mut reach = WriteReach::new(lowered, &bodies);
+    reach.grow([(object, routine)]);
     reach.tables(counted)
 }

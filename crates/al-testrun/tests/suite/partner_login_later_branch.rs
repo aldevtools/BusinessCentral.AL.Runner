@@ -42,6 +42,18 @@ pub(crate) fn run_body(more: &str, objects: &str, login: &str, body: &str, opts:
 
 /// [`run_body`] with the whole text of the test codeunit, its properties and tests.
 pub(crate) fn run_codeunit(more: &str, objects: &str, login: &str, codeunit: &str, opts: &RunOptions) -> CorpusRuntime {
+    run_beside("", more, objects, login, codeunit, opts)
+}
+
+/// [`run_codeunit`] with the further objects `microsoft` of Microsoft's app.
+pub(crate) fn run_beside(
+    microsoft: &str,
+    more: &str,
+    objects: &str,
+    login: &str,
+    codeunit: &str,
+    opts: &RunOptions,
+) -> CorpusRuntime {
     let partner = format!(
         "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
@@ -68,7 +80,7 @@ pub(crate) fn run_codeunit(more: &str, objects: &str, login: &str, codeunit: &st
         vec![
             app("main", &[PARTNER_ID], &src),
             app(PARTNER_ID, &["dep"], &partner),
-            app("dep", &[], SYS),
+            app("dep", &[], &format!("{SYS} {microsoft}")),
         ],
         vec![
             al_sema::AppKind::Workspace,

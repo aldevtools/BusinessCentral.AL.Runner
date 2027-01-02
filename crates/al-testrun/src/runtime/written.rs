@@ -438,7 +438,29 @@ pub(crate) fn login_subscribers_reach_without(
     roots: &[(usize, usize)],
     skip: &[usize],
 ) -> (ReachFacts, Vec<(usize, usize)>) {
+    login_walk(Walk::new(events, lowered, index), lowered, roots, skip)
+}
+
+/// [`login_subscribers_reach_without`], also with the subscribers of every partner app to every event the login code
+/// raises, Microsoft's events too (`partner_login::changes_more_than_storage`).
+pub(crate) fn partner_login_reach_without(
+    events: &al_vm::events::Registry,
+    lowered: &Lowered,
+    index: &ReachIndex,
+    roots: &[(usize, usize)],
+    skip: &[usize],
+) -> (ReachFacts, Vec<(usize, usize)>) {
     let mut walk = Walk::new(events, lowered, index);
+    walk.partner_subscribers = true;
+    login_walk(walk, lowered, roots, skip)
+}
+
+fn login_walk(
+    mut walk: Walk,
+    lowered: &Lowered,
+    roots: &[(usize, usize)],
+    skip: &[usize],
+) -> (ReachFacts, Vec<(usize, usize)>) {
     walk.calls_only = true;
     walk.runs_in_calls = true;
     walk.login = true;
@@ -804,6 +826,8 @@ struct Walk<'a> {
     /// Whether a walk of calls only also enters the table triggers, without the table's events, and the subscribers in
     /// apps under test of the events raised ([`login_subscriber_reach_facts`]).
     login: bool,
+    /// Whether a login walk enters the partner apps' subscribers of every event instead ([`partner_login_reach_without`]).
+    partner_subscribers: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
 }
@@ -826,6 +850,7 @@ impl<'a> Walk<'a> {
             calls_only: false,
             runs_in_calls: false,
             login: false,
+            partner_subscribers: false,
             visited: None,
         }
     }
@@ -1030,7 +1055,12 @@ impl<'a> Walk<'a> {
         if self.calls_only {
             if let Some(p) = self.events.publishers.get(&(o, r)) {
                 let lowered = self.lowered;
-                if self.login && !lowered.dependency.get(o).copied().unwrap_or(true) {
+                let under_test = |object: usize| !lowered.dependency.get(object).copied().unwrap_or(true);
+                let enters = |object: usize| match self.partner_subscribers {
+                    true => crate::install_orders::is_partner(lowered, lowered.program.objects[object].app),
+                    false => under_test(object),
+                };
+                if self.login && (self.partner_subscribers || under_test(o)) {
                     let subs = self
                         .events
                         .subscribers
@@ -1038,7 +1068,7 @@ impl<'a> Walk<'a> {
                         .into_iter()
                         .flatten();
                     self.stack.extend(
-                        subs.filter(|s| !s.manual && !lowered.dependency.get(s.object).copied().unwrap_or(true))
+                        subs.filter(|s| !s.manual && enters(s.object))
                             .map(|s| (s.object, s.routine)),
                     );
                 }
