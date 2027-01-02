@@ -24,6 +24,8 @@ pub(super) struct FailedSave<'a> {
     pub by_variable: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
+    /// The same call with a RecordRef.
+    pub record_ref_stream: bool,
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
     pub output: &'a SaveOutput,
@@ -45,10 +47,12 @@ impl<'a> FailedSave<'a> {
         (target, parameters, record_ref): (&SaveTarget, &al_builtins::text::Txt, Option<&Value>),
         result_used: bool,
     ) -> Self {
+        let stream = matches!(target, SaveTarget::Stream(_)) && parameters.is_empty();
         FailedSave {
             format,
             by_variable: at == 0,
-            plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
+            plain_stream: stream && record_ref.is_none(),
+            record_ref_stream: stream && record_ref.is_some(),
             result_used,
             output: &SaveOutput::Dataset,
             layout: SaveLayout::default(),
@@ -922,10 +926,25 @@ impl Session {
         // Another report started during the run (a nested report's OnInitReport, OnPostDataItem, a first use of a report
         // variable), or a write other than the cells' (`RunWrites`): not the cells' shape.
         let wrote = self.run_writes(&call.changes);
-        if !measured_pair || wrote == RunWrites::Other || !call.plain_stream {
+        if !measured_pair || wrote == RunWrites::Other || !(call.plain_stream || call.record_ref_stream) {
             return Cover::Not;
         }
         let r = save::report_facts_of(&self.engine.program, schema);
+        // With a RecordRef the cells have one shape: `Error('literal')` in OnAfterGetRecord, as Pdf, a Word layout, no extension
+        // (corpus pull request 2409, SaveAsMidRenderError.al, cells A and B; the error comes on the second row).
+        if call.record_ref_stream {
+            let cell = literal && kind == TrigKind::Row && page.is_none() && call.format == "Pdf";
+            let word = r.kind == Kind::Word && r.extensions == Extensions::None;
+            let served = cell
+                && word
+                && wrote == RunWrites::Nothing
+                && self.measured_trigger_error_save(&r, schema, call, (kind, from_extension));
+            return if served {
+                Cover::Assumed(Assumption::SaveasTriggerErrorReachesCaller)
+            } else {
+                Cover::Not
+            };
+        }
         // With an extension that has an OnPreReport of its own, the cells raise in the report's OnPreReport (site 1) or in
         // the extension's (site 5) and nowhere else (SaveAsTriggerErrorsReportExt.al `SRX Mode` :73-83).
         let extension_trigger = r.extensions == Extensions::OneAddingColumnsAndOnPreReport;
@@ -962,7 +981,9 @@ impl Session {
         let shape = match call.output {
             SaveOutput::Rendered(plan) if matches!(call.format, "Pdf" | "Word") => {
                 let f = plan.facts();
-                (f.call == save::Call::StaticPlain || (variable && f.call == save::Call::Other))
+                (f.call == save::Call::StaticPlain
+                    || (call.record_ref_stream && f.call == save::Call::StaticRecordRef)
+                    || (variable && f.call == save::Call::Other))
                     && f.target == save::Target::Stream
             }
             SaveOutput::Dataset => call.format == "Xml",

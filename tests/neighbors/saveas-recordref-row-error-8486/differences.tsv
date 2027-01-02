@@ -1,0 +1,6 @@
+# Issue 8486, item 3: an error in OnAfterGetRecord of a report saved as Pdf with a RecordRef reaches the caller.
+NB86 Tests::OwnRequestPage_Pdf	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 2409)
+NB86 Tests::RowError_Pdf_Boolean	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 2409)
+NB86 Tests::RowError_Pdf_FilteredRecordRef	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 2409)
+NB86 Tests::RowError_Pdf_OpenWrite	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 2409)
+NB86 Tests::RowError_Pdf_Statement	ASSUMED saveas-trigger-error-reaches-caller (corpus PR 2409)

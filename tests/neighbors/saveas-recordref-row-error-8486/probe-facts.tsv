@@ -1,0 +1,14 @@
+# axis	value	cell
+# The cell of corpus PR 1579 saves without a RecordRef.
+call form	Boolean	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+call form	statement	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_StatementFormErrorOnRow2_RaisesWithEmptyStream
+format	Pdf	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+layout	Word	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+trigger	OnAfterGetRecord	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+error	Error with a literal	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+rows written by the run	none	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+report extension	none	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+target	stream	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+request page parameters	empty	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+raising row	the second	corpus-pr2409:"LT SaveAs MidRender Tests"/Report_SaveAs_BooleanFormErrorOnRow2_ReturnsFalseWithEmptyStream
+raising row	the first	corpus-pr1579:"SAE SaveAs Trigger Error Tests"/SaveAs_Word_OnAfterGetRecord_SixCallForms
