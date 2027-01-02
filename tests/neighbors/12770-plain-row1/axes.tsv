@@ -10,5 +10,5 @@ header value set in OnAfterGetRecord	cells	none
 Rec row position	cells	1
 rows	rule	21|30|45
 move after the open	rule	Last then Previous|Next past the held rows
-call after the open	cells	none|GoToKey held|GoToKey unread|action|property read
+call after the open	cells	none|GoToKey held|GoToKey unread|GoToKey onto the last held row|action|property read
 walk before the call	cells	no|20 Next

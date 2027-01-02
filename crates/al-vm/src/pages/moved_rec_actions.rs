@@ -515,7 +515,12 @@ impl Session {
     /// (`moved_rec_host_reread` does it for the host's action).
     pub(super) fn moved_rec_action_around(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         self.moved_rec_before_action(st, idx)?;
+        let writes = self.write_mark();
         let r = self.action_invoke_body(st, idx);
+        // A row-1 temporary list is measured after an action that ran to its end and wrote nothing (`note_row_one_call`).
+        if r.is_err() || self.write_mark() != writes {
+            Self::mark_row_one_unmeasured(&mut st.borrow_mut());
+        }
         match r {
             Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
             other => other,

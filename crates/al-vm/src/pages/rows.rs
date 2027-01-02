@@ -1557,7 +1557,7 @@ impl Session {
     pub(super) fn move_in_client_rows(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         let partial = st.borrow().moved_rec_open_partial;
         match partial {
-            Some(edges) if edges.unmeasured => self.refuse_unmeasured_row_one_move(st, how, edges)?,
+            Some(edges) if edges.unmeasured => self.refuse_unmeasured_row_one_move(st, how)?,
             Some(edges) => return self.move_after_long_moved_rec_open(st, how, edges).map(Some),
             None => {}
         }
@@ -2171,6 +2171,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.refuse_row_one_goto(st)?;
         self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {

@@ -272,28 +272,49 @@ impl Session {
                 .is_some_and(|r| r.body.stmts().iter().all(measured))
     }
 
+    /// GoToKey and GoToRecord on such a list are measured only with no row unread above the ones it holds (no cell has an
+    /// action that leaves rows above unread before them).
+    pub(super) fn refuse_row_one_goto(&mut self, st: &St) -> Result<(), Signal> {
+        let first = {
+            let s = st.borrow();
+            let row_one = s.moved_rec_open_partial.is_some_and(|e| e.row_one);
+            s.window.first().filter(|_| row_one).map(|w| w.stored.clone())
+        };
+        let rec = self.page_rec(st);
+        if let Some(first) = first {
+            if self.rows_past(&rec, first, -1)? {
+                return unsupported(
+                    "GoToKey or GoToRecord on a list that opened on a moved Rec, with rows left unread above (not pinned)",
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// A move of a marked list (`note_row_one_call`) past the rows it holds, on a side with rows unread: BC's reads there
     /// are not measured.
-    pub(super) fn refuse_unmeasured_row_one_move(
-        &self,
-        st: &St,
-        how: PageMethod,
-        edges: UnreadEdges,
-    ) -> Result<(), Signal> {
-        let key = self.row_key(&self.page_rec(st))?;
-        let s = st.borrow();
-        let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
-        let past = match how {
-            PageMethod::First => edges.above,
-            PageMethod::Last => edges.below,
-            PageMethod::Next => edges.below && at.is_none_or(|at| at + 2 >= s.window.len()),
-            PageMethod::Previous => edges.above && at.is_none_or(|at| at == 0),
-            _ => false,
+    pub(super) fn refuse_unmeasured_row_one_move(&mut self, st: &St, how: PageMethod) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let (edge, off, step) = {
+            let s = st.borrow();
+            let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
+            let (off, step) = match how {
+                PageMethod::First => (true, -1),
+                PageMethod::Last => (true, 1),
+                PageMethod::Next => (at.is_none_or(|at| at + 2 >= s.window.len()), 1),
+                PageMethod::Previous => (at.is_none_or(|at| at == 0), -1),
+                _ => (false, 1),
+            };
+            let edge = if step < 0 { s.window.first() } else { s.window.last() };
+            (edge.map(|w| w.stored.clone()), off, step)
         };
-        if past {
-            return unsupported(format!(
-                "{how}() past the rows a list that opened on a moved Rec holds, after a call no probe cell measures (not pinned)"
-            ));
+        if let Some(edge) = edge.filter(|_| off) {
+            if self.rows_past(&rec, edge, step)? {
+                return unsupported(format!(
+                    "{how}() past the rows a list that opened on a moved Rec holds, after a call no probe cell measures (not pinned)"
+                ));
+            }
         }
         Ok(())
     }
@@ -312,8 +333,7 @@ impl Session {
         if !runs_code || !st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one) {
             return Ok(false);
         }
-        if let Some(e) = st.borrow_mut().moved_rec_open_partial.as_mut().filter(|e| e.unmeasured) {
-            (e.above, e.below) = (true, true);
+        if st.borrow().moved_rec_open_partial.is_some_and(|e| e.unmeasured) {
             return Ok(false);
         }
         let key = self.row_key(&self.page_rec(st))?;
@@ -357,12 +377,6 @@ impl Session {
     /// A GoToKey or GoToRecord that lands on the last row such a list holds, with rows unread below, reads on as the
     /// Next() onto that row does (the probe's `Edge_*LastHeld_Next` cells).
     pub(super) fn row_one_list_after_goto(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
-        let edges = st.borrow().moved_rec_open_partial;
-        if edges.is_some_and(|e| e.row_one && e.above && !e.unmeasured) {
-            return unsupported(
-                "GoToKey on a list that opened on a moved Rec, with rows left unread above (not pinned)",
-            );
-        }
         let held = {
             let s = st.borrow();
             let reads_on = s
