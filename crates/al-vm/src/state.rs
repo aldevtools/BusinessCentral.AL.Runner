@@ -163,8 +163,8 @@ pub(crate) struct OpenTx {
     /// called: the table (object index) and the error come out at the next access to the table
     /// or at Commit (corpus:"Probe Record Texts":
     /// Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). An Insert of a Date or DateTime its
-    /// SQL column cannot hold is deferred the same way (`records/sql_range.rs`).
-    pub(crate) deferred_insert: Option<crate::records::DeferredInsert>,
+    /// SQL column cannot hold, or of a Decimal past its range, is deferred the same way, one error per table.
+    pub(crate) deferred_insert: crate::records::DeferredInserts,
     /// The rows each table's insert queue holds since it was last sent (`Session::note_row_version_buffer`).
     pub(crate) insert_buffer: Vec<crate::records::InsertQueue>,
     /// What `Database.LastUsedRowVersion` reports inside the open transaction (`Session::last_used_row_version`): the
@@ -1551,7 +1551,7 @@ impl OpenTx {
             && !writers_kept
             && table_writes.0.is_empty()
             && reads.is_clear()
-            && deferred_insert.is_none()
+            && deferred_insert.is_empty()
             && insert_buffer.is_empty()
             && row_versions.pending_inserts.is_empty()
             && row_versions.sent == 0

@@ -252,6 +252,9 @@ impl Session {
 }
 
 impl al_builtins::native::Ctx for Session {
+    fn stored_decimals_checked(&self) -> bool {
+        Session::stored_decimals_checked(self)
+    }
     fn gate(&self, gate: al_version::Gate) -> bool {
         self.has(gate)
     }

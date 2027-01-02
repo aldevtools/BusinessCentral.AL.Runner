@@ -2852,7 +2852,9 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             .to_vec(),
         Value::Date(d, closing) => date_bytes(*d, *closing)?,
         Value::Decimal(d) => {
-            crate::ops::stream_write_range(d, c.language())?;
+            if c.stored_decimals_checked() {
+                crate::ops::stream_write_range(d, c.language())?;
+            }
             decimal_bytes(d)?
         }
         // Non-ASCII characters are pinned only for a Windows stream, as one cp1252 byte each

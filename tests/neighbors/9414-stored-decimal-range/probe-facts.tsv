@@ -38,8 +38,12 @@ another error of the write	missing row	corpus-pr3342:"DEC StoredShape Tests"/Ord
 another error of the write	taken key	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
 another error of the write	taken unique key	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
 another error of the write	changed row, no code	corpus-pr3342:"DEC StoredShape Tests"/Order_OtherErrors_PastRange
-another error of the write	changed row, code around the write	NOT MEASURED no cell has a trigger or a subscriber there
+another error of the write	changed row, code around the write	corpus-pr3342:"DEC StoredShape Tests"/Order_ChangedRowWithCode_PastRange
 pending error in another table	no	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
 pending error in another table	yes	corpus-pr3342:"DEC StoredShape Tests"/Insert_TwoTables_PastRange
+pending error in the same table	no	corpus-pr3342:"DEC StoredShape Tests"/Insert_NextAccess_PastRange
+pending error in the same table	first a taken key	corpus-pr3342:"DEC StoredShape Tests"/Insert_TwoInOneTable_PastRange
+pending error in the same table	then a taken key	corpus-pr3342:"DEC StoredShape Tests"/Insert_TwoInOneTable_PastRange
+pending error in the same table	then a valid row	corpus-pr3342:"DEC StoredShape Tests"/Insert_TwoInOneTable_PastRange
 language of the OutStream.Write error	English	corpus-pr3342:"DEC StoredShape Tests"/OutStream_Write_PastRange
 language of the OutStream.Write error	translated	NOT MEASURED the cells run in English

@@ -3,7 +3,7 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
-use super::sql_range::{ModifyCaller, Write};
+use super::sql_range::ModifyCaller;
 use super::*;
 use crate::filter_order::BareFind;
 use crate::shared_elements::held::ResetBy;
@@ -626,7 +626,7 @@ impl Session {
                         {
                             match self.fail(&t, &row, true) {
                                 Err(Signal::Error(e)) => {
-                                    self.defer_insert(rec, t.object, *e, insert_buffer::DeferredKind::DuplicateKey)?;
+                                    self.defer_insert(rec, t.object, *e, DeferredKind::DuplicateKey);
                                 }
                                 // A key whose format is not pinned stays a refusal.
                                 Err(other) => return Err(other),
@@ -684,11 +684,16 @@ impl Session {
                 }
                 // The SystemId error comes after the triggers and before the stale-row one (`changed_system_id.rs`).
                 let other_id = caller.is_al_statement() && Self::holds_other_system_id(&t, rec);
-                if !other_id
-                    && let Some(answer) =
-                        self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored.as_deref()), run, caller)?
-                {
-                    return Ok(answer);
+                let mut checked_late = other_id;
+                if !other_id {
+                    match self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored.as_deref()), run, caller) {
+                        Err(Signal::Error(_)) if self.changed_row_after_hooks(&t, caller)? => checked_late = true,
+                        checked => {
+                            if let Some(answer) = checked? {
+                                return Ok(answer);
+                            }
+                        }
+                    }
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
                 // (corpus record/TestRecordSystemId.al:176-215, :285-330).
@@ -744,7 +749,7 @@ impl Session {
                 self.changed_system_id(&t, rec, caller.is_al_statement())?;
                 // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
                 // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
-                if other_id
+                if checked_late
                     && let Some(answer) =
                         self.modify_checks_of_caller(&t, rec, &cx, (&pk, stored_row.as_deref()), run, caller)?
                 {
@@ -1811,7 +1816,7 @@ impl Session {
                 // A stale record gets DB:RecordChanged before the blank-key error (stale_rename.rs).
                 // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
                 let stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
-                let mut stale = self.range_before_changed_row(&t, rec, stale, (Write::Rename, true, from_al));
+                let mut stale = self.range_before_changed_row_of_rename(&t, rec, stale, from_al);
                 if !from_al || !Self::holds_other_system_id(&t, rec) {
                     std::mem::replace(&mut stale, Ok(()))?;
                 }

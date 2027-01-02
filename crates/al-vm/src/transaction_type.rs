@@ -132,7 +132,7 @@ impl Session {
     pub(crate) fn tx_call_ends(&mut self, start: TxCallStart, done: bool) {
         if let TxCalls::InCell(table) = self.tx.open.calls {
             let ops = al_data::memory::store_ops();
-            let stored = done && self.tx.open.deferred_insert.is_none();
+            let stored = done && self.tx.open.deferred_insert.is_empty();
             self.tx.open.calls = if stored && self.calls_made == start.serial && ops == start.ops + 1 {
                 TxCalls::Cell { table, ops }
             } else {

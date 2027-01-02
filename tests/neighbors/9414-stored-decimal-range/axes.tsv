@@ -10,6 +10,7 @@ record	cells	database
 target of TransferFields	rule
 who changes the value during the write	rule
 next step after a queued Insert	cells	read of the table|write of the table|Commit|fifth Insert|end of the test
-another error of the write	cells	none|missing row|taken key|taken unique key|changed row, no code
-pending error in another table	cells	no
+another error of the write	cells	none|missing row|taken key|taken unique key|changed row, no code|changed row, code around the write
+pending error in another table	cells	no|yes
+pending error in the same table	cells	no|first a taken key|then a taken key|then a valid row
 language of the OutStream.Write error	cells	English

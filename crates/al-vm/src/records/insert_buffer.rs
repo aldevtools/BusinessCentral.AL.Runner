@@ -48,7 +48,7 @@
 //! TableRelation check of such a table is refused, `note_indirect_read_of_queue`; a worker's Get runs
 //! past a deferred Insert error of the measured kinds, `worker_get_past_deferred`, also read by
 //! `record_op_inner`). The deferred Insert error and its kind, a duplicate key or a value its SQL
-//! column cannot hold (`DeferredInsert`, `DeferredKind`, held in `TxState::deferred_insert`). Refuses
+//! column cannot hold (`deferred_insert.rs`, held in `OpenTx::deferred_insert`). Refuses
 //! a valid row that sends the queue while a duplicate is pending, the end of an `asserterror` body
 //! without an error while an Insert error is deferred: a duplicate key, or a Date or DateTime its SQL
 //! column cannot hold from `records/sql_range.rs` (al-runner issue 8267;
@@ -67,6 +67,7 @@
 //! The queue is also the one owner of which rows BC sent in one batch with a later row (`FollowedBatch`, al-runner issue 10598): a
 //! Modify after a failed Insert of such a row has a rule of its own (`followed_target.rs`).
 
+use super::deferred_insert::DeferredInsert;
 use super::*;
 use crate::pages::key_spelling::KeySpelling;
 use crate::state::{ImmediateErrors, WriteOfAl};
@@ -399,31 +400,6 @@ impl FollowedRows {
     }
 }
 
-/// What the error of a deferred Insert is (`TxState::deferred_insert`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum DeferredKind {
-    /// A duplicate key (`record_op_inner`).
-    DuplicateKey,
-    /// A Date or DateTime of this kind that its SQL column cannot hold (`sql_range.rs` `insert_sql_range`).
-    SqlRange(crate::sqltime::BadKind),
-    /// A Decimal past the range of its field (`stored_decimal_range.rs`).
-    DecimalRange,
-}
-
-/// The error of an Insert that comes out later: at the next access to the table, at a Commit or at the end of the test.
-#[derive(Clone, Debug)]
-pub(crate) struct DeferredInsert {
-    /// The table (object index).
-    pub(crate) table: usize,
-    pub(crate) error: AlError,
-    pub(crate) kind: DeferredKind,
-    /// The host page (its address) whose save at a part call left the error (`pages/part_call_stores_pending.rs`).
-    pub(crate) left_by_page: Option<usize>,
-    /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
-    /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
-    pub(crate) frames: usize,
-}
-
 /// An `asserterror` body that is one `Insert(true)` on a Record variable in its statement form and nothing else, as the cells
 /// `A_S_*` of corpus PR 2478 write it (`asserterror U.Insert(true);`, assumption `asserterror-end-queued-insert-error`).
 pub(crate) fn lone_insert(body: &[crate::ir::Stmt]) -> bool {
@@ -482,16 +458,14 @@ pub(super) fn sends_queue(method: RecordOp) -> bool {
 }
 
 impl Session {
-    /// Whether the Insert error still deferred is of a duplicate key, for the test runner at the end of a test.
+    /// Whether an Insert error still deferred is of a duplicate key, for the test runner at the end of a test.
     pub fn deferred_insert_is_duplicate_key(&self) -> bool {
-        let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
-        kind == Some(DeferredKind::DuplicateKey)
+        self.tx.open.deferred_insert.has(DeferredKind::DuplicateKey)
     }
 
-    /// Whether the Insert error still deferred is the range error of a Decimal, for the test runner at the end of a test.
+    /// Whether an Insert error still deferred is the range error of a Decimal, for the test runner at the end of a test.
     pub fn deferred_insert_is_decimal_range(&self) -> bool {
-        let kind = self.tx.open.deferred_insert.as_ref().map(|d| d.kind);
-        kind == Some(DeferredKind::DecimalRange)
+        self.tx.open.deferred_insert.has(DeferredKind::DecimalRange)
     }
 
     /// [`Session::record_op`] for a method AL code calls on a Record or a RecordRef: its Insert may go into the insert queue
@@ -534,38 +508,25 @@ impl Session {
         is
     }
 
-    /// Leaves the error `e` of an Insert of `rec` into table `object` pending, of kind `kind`, unless one is pending already, and
-    /// notes which record's Insert it was (`TxState::deferred_by`). BC keeps one pending error per table and raises each at the next
-    /// access of its table (assumption `stored-decimal-range`, cells `two tables *`); the transaction holds one, so a second table's is
-    /// refused when either is the range error of a Decimal. Two duplicate keys keep the first, as before.
-    pub(super) fn defer_insert(
-        &mut self,
-        rec: &Rec,
-        object: u32,
-        e: AlError,
-        kind: DeferredKind,
-    ) -> Result<(), Signal> {
-        if let Some(d) = &self.tx.open.deferred_insert
-            && d.table != object as usize
-            && (d.kind == DeferredKind::DecimalRange || kind == DeferredKind::DecimalRange)
-        {
-            return unsupported(
-                "the error of an Insert is deferred while that of an Insert into another table is, one of them for a Decimal past its range: BC raises each at the next access of its table, the runner keeps one",
-            );
-        }
-        if self.tx.open.deferred_insert.is_none() {
-            self.tx.open.deferred_insert = Some(DeferredInsert {
+    /// Leaves the error `e` of an Insert of `rec` into table `object` pending, of kind `kind`, unless one of that table is pending
+    /// already, and notes which record's Insert it was (`TxState::deferred_by`).
+    pub(super) fn defer_insert(&mut self, rec: &Rec, object: u32, e: AlError, kind: DeferredKind) {
+        if self.tx.open.deferred_insert.of(object).is_none() {
+            if !self.tx.open.deferred_insert.is_empty() {
+                assume(Assumption::StoredDecimalRange);
+            }
+            self.tx.open.deferred_insert.push(DeferredInsert {
                 table: object as usize,
                 error: e,
                 kind,
                 left_by_page: None,
                 frames: self.call_stack.len(),
+                rows_after: Vec::new(),
             });
             self.note_insert_deferred(rec);
         }
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
         self.cap_write_deferred();
-        Ok(())
     }
 
     /// A guarded Insert of `row` answered `r`. Of the key whose statement-form Insert is pending, it drops that pending error: a
@@ -578,9 +539,8 @@ impl Session {
         row: &[Value],
         r: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
-        let pending = |d: &&DeferredInsert| d.table == t.object as usize;
         let answered_false = self.ret_used && matches!(r, Ok(Value::Boolean(false)));
-        if !answered_false || self.tx.open.deferred_insert.as_ref().filter(pending).is_none() {
+        if !answered_false || self.tx.open.deferred_insert.of(t.object).is_none() {
             return Ok(());
         }
         let same_key = format!(
@@ -589,7 +549,9 @@ impl Session {
             self.identification(t, row)?
         );
         // GetLastErrorText then gives the duplicate's text (`guarded`).
-        if let Some(deferred) = (self.tx.open.deferred_insert).take_if(|d| d.error.message == same_key) {
+        if let Some(deferred) =
+            (self.tx.open.deferred_insert).take_if(|d| d.table == t.object as usize && d.error.message == same_key)
+        {
             self.replace_last_error(deferred.error);
         }
         Ok(())
@@ -604,16 +566,13 @@ impl Session {
     /// statement left, in the frame of the asserterror. Every other body is refused: in the pinned cells the error comes out
     /// inside the body (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
     pub(crate) fn pending_at_assert_end(&self, lone_insert: bool, pending_before: bool) -> Result<(), Signal> {
-        let Some(d) = &self.tx.open.deferred_insert else {
+        // The end of a body sends no range error of a Decimal (assumption `stored-decimal-range`, cells `end asserterror*`).
+        let Some(d) = (self.tx.open.deferred_insert.iter()).find(|d| d.kind != DeferredKind::DecimalRange) else {
             return Ok(());
         };
         let measured = (true, false, DeferredKind::DuplicateKey, self.call_stack.len());
         if (lone_insert, pending_before, d.kind, d.frames) == measured {
             assume(Assumption::AssertErrorEndQueuedInsertError);
-            return Ok(());
-        }
-        // The end of a body sends no range error of a Decimal (assumption `stored-decimal-range`, cells `end asserterror*`).
-        if d.kind == DeferredKind::DecimalRange {
             return Ok(());
         }
         unsupported(format!(
@@ -700,19 +659,18 @@ impl Session {
     /// `stored-decimal-range`, cells `next getbysystemid`, `next countapprox`, `next query`, `next flowfield`); another error is
     /// refused, and so is the read of a page background task's worker.
     pub(crate) fn refuse_read_while_deferred(&mut self, table: usize, read: &str) -> Result<(), Signal> {
-        let range = |d: &mut DeferredInsert| d.table == table && d.kind == DeferredKind::DecimalRange;
+        let range = |d: &DeferredInsert| d.table == table && d.kind == DeferredKind::DecimalRange;
         if self.pages.bg_worker.is_none()
             && let Some(d) = self.tx.open.deferred_insert.take_if(range)
         {
-            self.tx.deferred_raised += 1;
-            return Err(Signal::Error(Box::new(d.error)));
+            return Err(self.raised_deferred(d));
         }
-        match &self.tx.open.deferred_insert {
-            Some(d) if d.table == table => unsupported(format!(
+        match self.tx.open.deferred_insert.of(table as u32) {
+            Some(_) => unsupported(format!(
                 "{read} of {} while the error of an Insert into it is deferred (a duplicate key, or a value its SQL column cannot hold): whether the read raises it is not pinned (docs/probes-needed.md)",
                 self.engine.program.objects[table].name
             )),
-            _ => Ok(()),
+            None => Ok(()),
         }
     }
 
@@ -784,6 +742,7 @@ impl Session {
             q.doubt();
         }
         q.queue_key(key.clone());
+        self.tx.open.deferred_insert.row_queued(table, &q.company, &key);
         q.hidden.push(key);
         q.al_row(version, &mut self.pages.spelling);
         self.tx.queue_counted.push(own);
@@ -851,7 +810,7 @@ impl Session {
     /// them after it (`InsertQueue::batch_ended_unsent`).
     fn send_queue_assumed(&mut self, i: usize) {
         let q = &self.tx.open.insert_buffer[i];
-        let pending = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == q.table as usize);
+        let pending = self.tx.open.deferred_insert.of(q.table).is_some();
         if !q.waits() || pending {
             return;
         }
@@ -907,16 +866,17 @@ impl Session {
         }
     }
 
-    /// The position of the insert queue of table `table` (object index) and `company`, made when there is none.
+    /// The position of the insert queue of table `table` (object index) and `company`, made when there is none, for a row that joins
+    /// it. The queues stand in the order in which they began to wait (`take_first_deferred_insert`).
     fn insert_queue_of(&mut self, table: u32, company: Option<String>) -> usize {
         let buffer = &mut self.tx.open.insert_buffer;
-        match buffer.iter().position(|q| q.table == table && q.company == company) {
-            Some(i) => i,
-            None => {
-                buffer.push(InsertQueue::new(table, company));
-                buffer.len() - 1
-            }
+        let at = buffer.iter().position(|q| q.table == table && q.company == company);
+        if let Some(i) = at.filter(|&i| buffer[i].waits()) {
+            return i;
         }
+        let queue = at.map(|i| buffer.remove(i));
+        buffer.push(queue.unwrap_or_else(|| InsertQueue::new(table, company)));
+        buffer.len() - 1
     }
 
     /// Follows the insert queue of `rec`'s table after `method` ran (`Session::record_op`). `insert` says what an Insert is to
@@ -1005,9 +965,7 @@ impl Session {
         if duplicate && self.tx.open.insert_buffer[i].batch_ended_unsent {
             assume(Assumption::FailedInsertTargetBatched);
         }
-        let pending = (self.tx.open.deferred_insert.as_ref())
-            .filter(|d| d.table == table as usize)
-            .map(|d| d.kind);
+        let pending = self.tx.open.deferred_insert.of(table).map(|d| d.kind);
         if self.tx.open.insert_buffer[i].keys.len() < SEND_AT {
             // A duplicate that stays pending after the queue was sent once in this transaction is the other half of the rule
             // (corpus:"LT DB Duplicate Buffer"/Dup_6thInsert_OfCommittedRow_CommitAfter3).
@@ -1039,9 +997,8 @@ impl Session {
                 t.name
             ));
         }
-        let e = self.tx.open.deferred_insert.take().expect("checked").error;
-        self.tx.deferred_raised += 1;
-        Err(Signal::Error(Box::new(e)))
+        let d = self.tx.open.deferred_insert.take_of(table).expect("checked");
+        Err(self.raised_deferred(d))
     }
 }
 
@@ -1049,13 +1006,42 @@ impl Session {
     /// Raises the Insert error deferred for `t`, when one is and `rec` is a database record: the next access of the table
     /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
     pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
+        let deferred = self.tx.open.deferred_insert.of(t.object).is_some();
         if rec.borrow().temporary || !deferred || self.page_reads_past_waiting_insert() {
             return Ok(());
         }
-        let e = self.tx.open.deferred_insert.take().expect("checked").error;
+        let d = self.tx.open.deferred_insert.take_of(t.object).expect("checked");
+        Err(self.raised_deferred(d))
+    }
+
+    /// The error `d` comes out at an access of its table. A TryFunction that catches it rolls nothing back, and the rows queued after
+    /// it are not in the database then; every other handler's rollback removes them.
+    fn raised_deferred(&mut self, d: DeferredInsert) -> Signal {
         self.tx.deferred_raised += 1;
-        Err(Signal::Error(Box::new(e)))
+        if self.used_try_running() && !d.rows_after.is_empty() {
+            assume(Assumption::StoredDecimalRange);
+            if let Err(refused) = self.drop_rows_after(&d) {
+                return refused;
+            }
+        }
+        Signal::Error(Box::new(d.error))
+    }
+
+    fn drop_rows_after(&mut self, d: &DeferredInsert) -> Result<(), Signal> {
+        let t = self.engine.tables[d.table].clone().expect("a table with an Insert");
+        for (company, key) in &d.rows_after {
+            let cx = self.cx_in(company.as_deref(), false, &t)?;
+            al_data::Store::delete(&mut self.store, &cx, &t, key).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        }
+        Ok(())
+    }
+
+    /// Takes the deferred error that a Commit or the end of a test raises: the one of the table whose queue began to wait first, which
+    /// is not always the error that came first (cells `two tables * commit`).
+    pub(crate) fn take_first_deferred_insert(&mut self) -> Option<DeferredInsert> {
+        let queues = &self.tx.open.insert_buffer;
+        let place = |table: u32| queues.iter().position(|q| q.table == table).unwrap_or(queues.len());
+        self.tx.open.deferred_insert.take_first_by(place)
     }
 
     /// The write of a `Modify`, `Delete` or `Rename` is an access of its table too: an Insert error deferred since the
@@ -1106,12 +1092,11 @@ impl Session {
         method == RecordOp::Get
             && self.pages.bg_worker.is_some()
             && self.queue_holds_rows(table)
-            && self.tx.open.deferred_insert.as_ref().is_some_and(|d| {
-                d.table == table as usize
-                    && matches!(
-                        d.kind,
-                        DeferredKind::DuplicateKey | DeferredKind::SqlRange(crate::sqltime::BadKind::Date1753)
-                    )
+            && self.tx.open.deferred_insert.of(table).is_some_and(|d| {
+                matches!(
+                    d.kind,
+                    DeferredKind::DuplicateKey | DeferredKind::SqlRange(crate::sqltime::BadKind::Date1753)
+                )
             })
     }
 

@@ -290,7 +290,7 @@ impl Session {
         }
         // A deferred duplicate-key Insert comes out here (corpus:"Probe Record Texts":
         // Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_...: "raised by Commit").
-        match self.tx.open.deferred_insert.take() {
+        match self.take_first_deferred_insert() {
             Some(d) => Err(Signal::Error(Box::new(d.error))),
             None => Ok(()),
         }
@@ -299,16 +299,12 @@ impl Session {
     /// The table of a duplicate-key `Insert` whose error is still deferred: the next access to the table or a `Commit`
     /// raises it (corpus:"Probe Record Texts"/Record_Insert_DuplicateKey_WithoutBlobField_IsDeferred_AndSurfacesAtTheNextAccess). `None` when there is none.
     pub fn deferred_insert_table(&self) -> Option<String> {
-        self.tx
-            .open
-            .deferred_insert
-            .as_ref()
-            .map(|d| self.engine.program.objects[d.table].name.clone())
+        (self.tx.open.deferred_insert.iter().next()).map(|d| self.engine.program.objects[d.table].name.clone())
     }
 
     /// Takes the error of a duplicate-key `Insert` that is still deferred, for the test runner at the end of a test.
     pub fn take_deferred_insert_error(&mut self) -> Option<AlError> {
-        self.tx.open.deferred_insert.take().map(|d| d.error)
+        self.take_first_deferred_insert().map(|d| d.error)
     }
 
     /// A call of TryFunction `routine` of `object` whose result the running routine uses begins.
@@ -882,7 +878,7 @@ impl Session {
                 // (corpus:"Test Page BgTask Tx Tests"/RunPageBackgroundTask_WorkerCommitLeavesCallersRowsUncommitted).
                 // A duplicate-key Insert that was deferred comes out of that commit: the run fails with its error
                 // (corpus:"LT XpT Import Basic"/Import_DuplicateKeyExisting, through a guarded run).
-                if let Some(d) = self.tx.open.deferred_insert.take() {
+                if let Some(d) = self.take_first_deferred_insert() {
                     let mut e = Box::new(d.error);
                     self.add_top_frame(&mut e);
                     if self.pages.bg_worker.is_none() {

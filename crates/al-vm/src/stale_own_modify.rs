@@ -219,7 +219,7 @@ impl Session {
     /// OnBeforeModify subscriber or the database trigger. An OnAfterModify subscriber does not matter: the refused write never
     /// reaches it (Y27StaleOwnInsertMore.al:754 Y27B_2C_SubscriberLogInTx2_NothingAfter_Refused, `log` 1 from the helper's own
     /// Modify only).
-    fn modify_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
+    pub(crate) fn modify_hooks(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let ext = (["OnBeforeModify", "OnModify", "OnAfterModify"].iter()).any(|n| !self.ext_triggers(t, n).is_empty());
         Ok(ext || self.listened(t, "onbeforemodifyevent", None)? || self.global_enabled(t, GlobalOp::Modify)?)
     }

@@ -91,6 +91,54 @@ codeunit 50103 "SDN Tests"
     Subtype = Test;
 
     [Test]
+    procedure Insert_SecondTable()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+        Two: Record "SDN Blank";
+    begin
+        Lib.Past(Row); Two.Id := 1; Two.Insert(); Row.Insert(); Two.Insert(); asserterror if Two.Count() > 0 then;
+    end;
+
+    [Test]
+    procedure Modify_ChangedRow_Subscriber()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+        Subs: Codeunit "SDN Subs";
+    begin
+        Lib.Stale(Row); BindSubscription(Subs); asserterror Row.Modify();
+    end;
+
+    [Test]
+    procedure Insert_TakenKeyAfterPast_SameTable()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+    begin
+        Lib.Past(Row); Row.Insert(); Row.Id := 1; Row.Amount := 1; Row.Insert(); asserterror if Row.Count() > 0 then;
+    end;
+
+    [Test]
+    procedure Insert_RowAfterPast_CaughtRead()
+    var
+        Lib: Codeunit "SDN Lib";
+        Row: Record "SDN Row";
+    begin
+        Lib.Past(Row); Row.Insert(); Row.Id := 40; Row.Amount := 1; Row.Insert();
+        if TryCount() then;
+        if Row.Get(40) then Error('stored');
+    end;
+
+    [TryFunction]
+    local procedure TryCount()
+    var
+        Row: Record "SDN Row";
+    begin
+        if Row.Count() > 0 then;
+    end;
+
+    [Test]
     procedure Insert_ReadRaises()
     var
         Lib: Codeunit "SDN Lib";
@@ -340,26 +388,6 @@ codeunit 50104 "SDN Refused"
         Row: Record "SDN Row";
     begin
         Lib.Past(Row); Row.Insert(); if Row.Get(1) then;
-    end;
-
-    [Test]
-    procedure Insert_SecondTable()
-    var
-        Lib: Codeunit "SDN Lib";
-        Row: Record "SDN Row";
-        Two: Record "SDN Blank";
-    begin
-        Lib.Past(Row); Two.Id := 1; Two.Insert(); Row.Insert(); Two.Insert(); asserterror if Two.Count() > 0 then;
-    end;
-
-    [Test]
-    procedure Modify_ChangedRow_Subscriber()
-    var
-        Lib: Codeunit "SDN Lib";
-        Row: Record "SDN Row";
-        Subs: Codeunit "SDN Subs";
-    begin
-        Lib.Stale(Row); BindSubscription(Subs); asserterror Row.Modify();
     end;
 
     [Test]

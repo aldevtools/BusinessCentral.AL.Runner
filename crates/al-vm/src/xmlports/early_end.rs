@@ -29,7 +29,7 @@ impl Session {
     /// (corpus:"LT XpW Import"/Error_After_GoodRecords `duplicate key after 1 good`: OnPostXmlPort still runs). Which of the two
     /// errors BC raises then is not measured.
     pub(super) fn xp_may_end_early(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> bool {
-        self.tx.open.deferred_insert.is_some()
+        !self.tx.open.deferred_insert.is_empty()
             || steers_the_run(schema)
             || !self.xp_inserts_at_once(inst, schema, root).unwrap_or(false)
     }
@@ -102,7 +102,7 @@ impl Session {
         match result {
             Ok(()) | Err(Signal::Exit(None)) => Err(main),
             Err(Signal::Error(e)) if e.code == "DB:RecordExists" => Err(main),
-            Err(_) if self.tx.open.deferred_insert.is_some() => Err(main),
+            Err(_) if !self.tx.open.deferred_insert.is_empty() => Err(main),
             reached => reached,
         }
     }

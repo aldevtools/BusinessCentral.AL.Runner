@@ -14,21 +14,27 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 use al_data::{Store, TableDef};
 
+use super::DeferredKind;
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_buffer::DeferredKind;
 use super::insert_delete_xrec::CallXRec;
 use super::sql_range::{ModifyCaller, Write};
 use crate::Session;
 use crate::state::ImmediateErrors;
 
 impl Session {
+    /// Whether code that runs now is code whose writes of a Decimal past the range are measured: not the one of a page background
+    /// task's worker, and not the one of a row the page client saves, whose errors come at once. There main's result stays.
+    pub(crate) fn stored_decimals_checked(&self) -> bool {
+        self.pages.bg_worker.is_none() && matches!(self.tx.immediate_errors, ImmediateErrors::No)
+    }
+
     /// The range error of the first stored Decimal field of `rec` past its range, in the order of declaration (cells `two fields
     /// *`), when its table is a database table. A CRM table and a write under the page client, whose errors come at once, are not
     /// measured, and neither is a write of the platform itself (the callers ask): main's write stays.
     fn stored_decimal_error(&self, t: &TableDef, rec: &Rec) -> Option<AlError> {
         let r = rec.borrow();
-        if r.temporary || r.crm || !matches!(self.tx.immediate_errors, ImmediateErrors::No) {
+        if r.temporary || r.crm || !self.stored_decimals_checked() {
             return None;
         }
         t.fields.iter().zip(r.fields.iter()).find_map(|(f, v)| match v {
@@ -37,6 +43,11 @@ impl Session {
             }
             _ => None,
         })
+    }
+
+    /// Whether the range error of an Insert into `t` is deferred.
+    fn range_error_deferred(&self, t: &TableDef) -> bool {
+        (self.tx.open.deferred_insert.of(t.object)).is_some_and(|d| d.kind == DeferredKind::DecimalRange)
     }
 
     /// The Insert of `rec` after its triggers: with a value past the range it raises at once, or its error waits in the insert
@@ -51,7 +62,7 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         // An Insert with its result used is not queued: it sends the rows that wait, and with them their range error (cell `next
         // insert used`).
-        let waits = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.kind == DeferredKind::DecimalRange);
+        let waits = self.range_error_deferred(t);
         if waits && self.ret_used {
             self.raise_deferred_insert_of(t, rec)?;
         }
@@ -65,7 +76,7 @@ impl Session {
         if self.ret_used || !self.insert_is_queued(rec) {
             return Err(Signal::Error(Box::new(e)));
         }
-        self.defer_insert(rec, t.object, e, DeferredKind::DecimalRange)?;
+        self.defer_insert(rec, t.object, e, DeferredKind::DecimalRange);
         if run {
             self.run_insert_delete_ext_trigger(t, "OnAfterInsert", rec, call)?;
         }
@@ -82,8 +93,22 @@ impl Session {
         }
     }
 
+    /// Whether the Modify of AL code that failed its checks against the stored row goes on to its code and is checked again after it:
+    /// BC runs the Before event and the trigger before the errors of the range and of a changed row (cells `stale committed code *`).
+    /// Without such code but the table's own trigger the check ran it already (`stale_own_insert_modify_refused`). Only for a
+    /// table with a stored Decimal field; any other gives main's error before its code.
+    pub(super) fn changed_row_after_hooks(&mut self, t: &TableDef, caller: ModifyCaller) -> Result<bool, Signal> {
+        let decimal = |f: &al_data::FieldDef| {
+            f.stored && f.id < 2_000_000_000 && matches!(f.ty, al_builtins::value::RtType::Decimal)
+        };
+        Ok(caller.is_al_statement()
+            && t.fields.iter().any(decimal)
+            && self.stored_decimals_checked()
+            && self.modify_hooks(t)?)
+    }
+
     /// The checks of a Modify against the stored row (`modify_version_checks`), for a Modify of `caller`: the range error comes before
-    /// the one of a changed row.
+    /// the one of a changed row. The value is the one the code left that ran before the check.
     pub(super) fn modify_checks_of_caller(
         &mut self,
         t: &TableDef,
@@ -94,32 +119,40 @@ impl Session {
         caller: ModifyCaller,
     ) -> Result<Option<Value>, Signal> {
         let checked = self.modify_version_checks(t, rec, cx, pk, run, stored);
-        self.range_before_changed_row(t, rec, checked, (Write::Modify, run, caller.is_al_statement()))
+        self.range_before_changed_row(t, rec, checked, caller.is_al_statement())
     }
 
     /// The error `checked` of a changed row, for a write of AL code (`of_al`) whose record holds a value past the range: BC raises the
-    /// range error (cells `stale committed *`, in a table without code). Code around the write is not measured there: it could change the
-    /// value, and BC may or may not run it.
+    /// range error (cells `stale committed *`).
     pub(super) fn range_before_changed_row<T>(
-        &mut self,
+        &self,
         t: &TableDef,
         rec: &Rec,
         checked: Result<T, Signal>,
-        (write, run, of_al): (Write, bool, bool),
+        of_al: bool,
     ) -> Result<T, Signal> {
-        if !of_al || !matches!(checked, Err(Signal::Error(_))) {
-            return checked;
+        if of_al && matches!(checked, Err(Signal::Error(_))) {
+            self.modify_decimal_range(t, rec)?;
         }
-        let Some(e) = self.stored_decimal_error(t, rec) else {
-            return checked;
-        };
-        if self.write_runs_code(t, write, run)? {
+        checked
+    }
+
+    /// The same for a Rename. Code around it is not measured there: it could change the value, and BC may or may not run it.
+    pub(super) fn range_before_changed_row_of_rename(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        checked: Result<(), Signal>,
+        of_al: bool,
+    ) -> Result<(), Signal> {
+        let range_error = of_al && checked.is_err() && self.stored_decimal_error(t, rec).is_some();
+        if range_error && self.write_runs_code(t, Write::Rename, true)? {
             return unsupported(format!(
-                "a write of a changed {} row through a record that holds a Decimal past its range, with trigger code or subscribers (not measured)",
+                "a Rename of a changed {} row through a record that holds a Decimal past its range, with trigger code or subscribers (not measured)",
                 t.name
             ));
         }
-        Err(Signal::Error(Box::new(e)))
+        self.range_before_changed_row(t, rec, checked, of_al)
     }
 
     /// The Rename of `rec`, which held `old`: it writes every field of the row, also with its result used (cells `rename`,
@@ -142,8 +175,7 @@ impl Session {
         rec: &Rec,
         args: &[Value],
     ) -> Result<(), Signal> {
-        let waits = (self.tx.open.deferred_insert.as_ref())
-            .is_some_and(|d| d.table == t.object as usize && d.kind == DeferredKind::DecimalRange);
+        let waits = self.range_error_deferred(t);
         if waits && !rec.borrow().temporary && self.reads_one_stored_row(method, t, rec, args)? {
             return unsupported(format!(
                 "a read of one row of {} by its primary key while the range error of an Insert into it is deferred: BC raises it only when it has to read the row from the database",

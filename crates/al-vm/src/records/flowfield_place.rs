@@ -185,13 +185,8 @@ impl Session {
             // An Insert of a date or a Decimal out of range raises only at the next access.
             Ok(_)
                 if method == RecordOp::Insert
-                    && self.tx.open.deferred_insert.as_ref().is_some_and(|d| {
-                        d.table == t.object as usize
-                            && matches!(
-                                d.kind,
-                                insert_buffer::DeferredKind::SqlRange(_) | insert_buffer::DeferredKind::DecimalRange
-                            )
-                    }) =>
+                    && (self.tx.open.deferred_insert.of(t.object))
+                        .is_some_and(|d| matches!(d.kind, DeferredKind::SqlRange(_) | DeferredKind::DecimalRange)) =>
             {
                 false
             }

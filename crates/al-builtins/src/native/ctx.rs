@@ -214,6 +214,11 @@ pub type OpenedFile = (Vec<u8>, Option<std::sync::Arc<str>>);
 pub const DEFAULT_APPLICATION_IDENTIFIER: &str = "NAV";
 
 pub trait Ctx: FormatCtx {
+    /// Whether `OutStream.Write` checks the range of a Decimal where the code runs now (assumption `stored-decimal-range`).
+    fn stored_decimals_checked(&self) -> bool {
+        true
+    }
+
     /// Gives `request` to the running test's `[HttpClientHandler]` and answers the response it filled; raises the
     /// policy error without one. No request ever reaches a network.
     fn http_send(&mut self, _request: HttpOutgoing) -> Result<crate::value::TestHttpResponseState, Signal> {
