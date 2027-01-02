@@ -624,7 +624,10 @@ impl Session {
         let list = self.is_list_page(st);
         let stays = !self.row_that_way(st, how)?;
         let last_row = st.borrow().client_arrival.last_row;
-        if stays && !list && how == PageMethod::Last && Self::route_not_measured(st, &self.page_rec(st)) {
+        // A Card with a part lets the row go at every Last without another row: main reads the part there, and no cell has a
+        // drill-down that changes the part's rows (issue 13025). A Next or Previous without another row reads no part on main.
+        let last_reads = || !st.borrow().parts.is_empty() || Self::route_not_measured(st, &self.page_rec(st));
+        if stays && !list && how == PageMethod::Last && last_reads() {
             self.let_go_of_changed_row(st)?;
             return Ok(None);
         }
