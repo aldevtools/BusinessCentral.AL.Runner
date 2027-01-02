@@ -569,10 +569,10 @@ fn a_retyped_value_outside_the_measured_shape_keeps_the_read_before_the_action()
 }
 
 #[test]
-fn close_stores_the_edit_of_a_card_part_in_the_factboxes_of_a_stored_create_host() {
-    // The cells where Close leaves the edit (corpus-pr3214:"RPM Create Part Typed Later"/W_F_PR) have a ListPart.
+fn close_drops_the_edit_of_a_card_part_in_the_factboxes_after_the_host_key_was_typed() {
+    // Local BC cells HostKeyAndFieldNoBlankRow and HostKeyAndFieldThenWrite, not in the corpus yet.
     let typed = "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1'); C.Close();";
-    let step = format!("{typed} N.Get('H2'); if N.Name <> 'N1' then Error('kept');");
+    let step = format!("{typed} N.Get('H2'); if N.Name <> '' then Error('stored');");
     let (outcome, _) = plain_create("COP Saved", "Saved", "N.\"No.\" := 'H2'; N.Insert();", &step);
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
 }
