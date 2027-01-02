@@ -1,5 +1,6 @@
-// Cues no probe test has: a page without a source table, a control with a number format of its own, an Option with a long ordinal.
-// The tests hold the text the runner shows there; no test says what BC shows.
+// Cues over no table field, with a number format of their own and with a long Option. On a Card corpus PR 3315 measures them
+// (TestCuePageKinds.al NoSource_*, TestCueNumberFormats.al and TestCueSources.al): a long number shows 999+ whatever the source or the
+// format. On a List no test measures them: those tests hold main's text, and no test says what BC shows.
 table 60100 "LT CUN Row"
 {
     fields
@@ -104,6 +105,36 @@ page 60101 "LT CUN Formats"
     }
 }
 
+page 60103 "LT CUN List"
+{
+    PageType = List;
+    SourceTable = "LT CUN Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(ListVar; LongValue) { }
+                field(ListExpr; LongValue + 0) { }
+                field(ListBlankZero; Rec.Plain) { BlankZero = true; }
+                field(ListBlankPos; Rec.Plain) { BlankNumbers = BlankPos; }
+                field(ListOption; Rec.Long) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        LongValue := 1000;
+    end;
+
+    var
+        LongValue: Integer;
+}
+
 codeunit 60100 "LT CUN Tests"
 {
     Subtype = Test;
@@ -148,7 +179,7 @@ codeunit 60100 "LT CUN Tests"
         Pg: TestPage "LT CUN No Source";
     begin
         Pg.OpenView();
-        Assert.AreEqual('0', Pg.InfoLabel.Value(), 'label');
+        Assert.AreEqual('Info', Pg.InfoLabel.Value(), 'label');
     end;
 
     [Test]
@@ -157,7 +188,7 @@ codeunit 60100 "LT CUN Tests"
         Pg: TestPage "LT CUN No Source";
     begin
         Pg.OpenView();
-        Assert.AreEqual('0', Pg.WideLabel.Value(), 'wide label');
+        Assert.AreEqual('Wide info', Pg.WideLabel.Value(), 'wide label');
     end;
 
     [Test]
@@ -185,8 +216,8 @@ codeunit 60100 "LT CUN Tests"
         Pg: TestPage "LT CUN No Source";
     begin
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.VarLong.Value(), 'long');
-        Assert.AreEqual('1000', Pg.WideLong.Value(), 'wide');
+        Assert.AreEqual('999+', Pg.VarLong.Value(), 'long');
+        Assert.AreEqual('999+', Pg.WideLong.Value(), 'wide');
     end;
 
     [Test]
@@ -196,8 +227,8 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.BlankOnField.Value(), 'on the field');
-        Assert.AreEqual('1000', Pg.BlankZeroCue.Value(), 'on the control');
+        Assert.AreEqual('999+', Pg.BlankOnField.Value(), 'on the field');
+        Assert.AreEqual('999+', Pg.BlankZeroCue.Value(), 'on the control');
     end;
 
     [Test]
@@ -207,8 +238,8 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('', Pg.BlankPos.Value(), 'positive');
-        Assert.AreEqual('', Pg.BlankNeg.Value(), 'negative');
+        Assert.AreEqual('999+', Pg.BlankPos.Value(), 'positive');
+        Assert.AreEqual('999+', Pg.BlankNeg.Value(), 'negative');
     end;
 
     [Test]
@@ -218,7 +249,7 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.AutoFormat.Value(), 'auto format');
+        Assert.AreEqual('999+', Pg.AutoFormat.Value(), 'auto format');
     end;
 
     [Test]
@@ -228,8 +259,8 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.WideBlankZero.Value(), 'blank zero');
-        Assert.AreEqual('', Pg.WideBlankNeg.Value(), 'blank negative');
+        Assert.AreEqual('999+', Pg.WideBlankZero.Value(), 'blank zero');
+        Assert.AreEqual('999+', Pg.WideBlankNeg.Value(), 'blank negative');
     end;
 
     [Test]
@@ -239,6 +270,29 @@ codeunit 60100 "LT CUN Tests"
     begin
         Initialize();
         Pg.OpenView();
-        Assert.AreEqual('1000', Pg.LongOption.Value(), 'option');
+        Assert.AreEqual('999+', Pg.LongOption.Value(), 'option');
+    end;
+
+    [Test]
+    procedure List_LongIntegers_KeepMainsText()
+    var
+        Pg: TestPage "LT CUN List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1000', Pg.ListVar.Value(), 'variable');
+        Assert.AreEqual('1000', Pg.ListExpr.Value(), 'expression');
+        Assert.AreEqual('1000', Pg.ListBlankZero.Value(), 'blank zero');
+        Assert.AreEqual('', Pg.ListBlankPos.Value(), 'blank positive');
+    end;
+
+    [Test]
+    procedure List_LongOption_KeepsMainsText()
+    var
+        Pg: TestPage "LT CUN List";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1000', Pg.ListOption.Value(), 'option');
     end;
 }

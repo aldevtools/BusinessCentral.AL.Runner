@@ -1,9 +1,10 @@
 //! The Value a TestPage reads from a field control in a cuegroup, by its name and through `TestPage.GetField` (al-runner issue
-//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, `999+` for an
-//! Integer or an Enum when the text is longer than three characters, a label its caption, and any other measured type `0`.
+//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, `999+` for
+//! either when the text is longer than three characters, a label its caption, and any other measured type `0`.
 //!
-//! Pinned by testpage/GetFieldByControlId.al for a control that shows a Normal field of the source table and at most three
-//! characters (`cue_source_pinned`; the other sources, longer numbers, and a wide Text or Boolean off a Card run under the assumption `cuegroup-value-other-source`): on a
+//! Pinned by testpage/GetFieldByControlId.al for a control that shows a Normal field of the source table without a number
+//! format and a value the pinned rows hold (`cue_source_pinned`; the other sources, formats and values, longer numbers, and a wide Text
+//! or Boolean off a Card run under the assumption `cuegroup-value-other-source`): on a
 //! Card corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById (Text, a Text holding a number, Code, a Code holding a number, Integer,
 //! Decimal, Boolean, Date, BigInteger, Option, Time, DateTime, Guid, Enum and Duration; with `CuegroupLayout = Wide` Code and
 //! Integer), and the same on a CardPart, a ListPart, a List and a Document opened as a TestPage of its own
@@ -41,6 +42,19 @@ fn is_longer_than_a_cue_shows(n: i32) -> bool {
     !(-99..=999).contains(&n)
 }
 
+/// Whether the pinned cue rows hold a value like `v`: an Integer the cue shows in full, a zero only in a plain cuegroup (`CueIntZero`); the
+/// ordinal 1 of an Option or an Enum; a DateFormula, blank or not; a Boolean, false only in a wide cuegroup; and no blank value of another
+/// type.
+fn cue_value_pinned(v: &Value, wide: bool) -> bool {
+    match v {
+        Value::Integer(n) => !is_longer_than_a_cue_shows(*n) && !(wide && *n == 0),
+        Value::Option(ordinal, _) | Value::Enum(_, ordinal) => *ordinal == 1,
+        Value::DateFormula(_) => true,
+        Value::Boolean(b) => *b || wide,
+        _ => crate::recmeta::is_blank(v).is_ok_and(|blank| !blank),
+    }
+}
+
 /// The page kinds on which a cue was measured to show a long Integer as `999+`: those of `measured_kind`, a Worksheet, a ListPlus, a
 /// NavigatePage, a StandardDialog, a ConfirmationDialog and a page without PageType
 /// (corpus-pr2890:"LT GFI Other Kinds Tests"/CueInteger_OnListPlus and the tests after it).
@@ -65,15 +79,15 @@ fn has_measured_cue_parts(host: Option<&al_ir::PageType>) -> bool {
 
 impl Session {
     /// The Value control `idx` shows when it sits inside a cuegroup and its value `v` reads otherwise than the control's own
-    /// text; `None` when it reads as anywhere else (not in a cuegroup, a Decimal or an Integer outside a RoleCenter, the wide
-    /// Integer on a measured page only).
-    pub(super) fn cue_value_shown(&self, st: &St, idx: usize, v: &Value) -> Result<Option<Value>, Signal> {
+    /// text; `None` when it reads as anywhere else (not in a cuegroup, a Decimal, and an Integer the cue shows in full on a page
+    /// other than a RoleCenter, in a wide cuegroup on a page of the measured kinds only).
+    pub(super) fn cue_value_shown(&mut self, st: &St, idx: usize, v: &Value) -> Result<Option<Value>, Signal> {
         if !self.in_cue_group(st, idx) {
             return Ok(None);
         }
         let wide = self.in_wide_cue_group(st, idx);
         let host = st.borrow().host.clone();
-        let (kind, long_integer_measured, role_center, host_card) = {
+        let (kind, long_integer_measured, role_center, host_card, card) = {
             let engine = self.engine();
             let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
             let role_center = matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter");
@@ -98,6 +112,7 @@ impl Session {
                 long_integer_measured,
                 role_center,
                 host_card,
+                host.is_none() && matches!(page_type, Some(al_ir::PageType::Card)),
             )
         };
         if role_center {
@@ -119,12 +134,12 @@ impl Session {
         if let Value::Integer(n) = v
             && !wide
         {
-            // Elsewhere, and in a control with a number format of its own, a long Integer keeps main's text.
-            if !(long_integer_measured && self.cue_shows_short(st, idx, *n)) {
-                return Ok(None);
+            // Elsewhere a long Integer keeps main's text.
+            if long_integer_measured && self.cue_shows_short(st, idx, v, card) {
+                assume(Assumption::CuegroupValueOtherSource);
+                return Ok(Some(Value::Text("999+".into())));
             }
-            assume(Assumption::CuegroupValueOtherSource);
-            return Ok(Some(Value::Text("999+".into())));
+            return self.cue_integer_in_full(st, idx, *n, card);
         }
         // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
         let Some(kind) = kind.filter(|k| host.is_none() || *k == "cardpart" && host_card) else {
@@ -156,52 +171,78 @@ impl Session {
         }
         // A Text and a Boolean in a wide cuegroup are pinned on a Card only (ABLayouts.al:68, :2216).
         let wide_pinned = !wide || kind == "card" || !matches!(v, Value::Text(_) | Value::Boolean(_));
-        // The label on a page without a source table is not measured.
-        let label_shows_caption =
-            self.has_source(st) && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        // The label on a page without a source table is measured on a Card only
+        // (corpus-pr3315:"TP Cue Page Kinds"/NoSource_Plain_Value, corpus-pr3315:"TP Cue Page Kinds"/NoSource_Wide_Value).
+        let label_shows_caption = (card || self.has_source(st))
+            && matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
         // A Text, on a List or wide on a Card, but for a label that shows its caption, was served here before the probe, whatever the control shows
         // (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead).
         let served_before =
             matches!(v, Value::Text(_)) && !label_shows_caption && (kind == "list" && !wide || kind == "card" && wide);
-        if !(served_before || wide_pinned && self.cue_source_pinned(st, idx, v)) {
+        if !(served_before || wide_pinned && self.cue_source_pinned(st, idx, v, wide)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Ok(match v {
             // A label shows its caption.
             Value::Text(_) if label_shows_caption => None,
-            // Not an Option: no cell has a long ordinal of one.
-            Value::Integer(n) | Value::Enum(_, n) if self.cue_shows_short(st, idx, *n) => {
+            Value::Integer(_) | Value::Option(..) | Value::Enum(..) if self.cue_shows_short(st, idx, v, card) => {
                 Some(Value::Text("999+".into()))
             }
-            Value::Integer(_) => None,
+            Value::Integer(n) => return self.cue_integer_in_full(st, idx, *n, card),
             Value::Option(ordinal, _) | Value::Enum(_, ordinal) => Some(Value::Text(ordinal.to_string().into())),
             _ => Some(Value::Text("0".into())),
         })
     }
 
-    /// Whether control `idx` shows what the controls of the pinned cue pages show (corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById and
-    /// its neighbors): a control of the page itself, bound to a Normal field of the source table, and an Option or an Enum with an
-    /// ordinal of one digit, or an Integer a cue shows in full.
-    fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value) -> bool {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        // A page without a source table has no such control.
-        let normal_field = matches!(ctl.binding, ir::Binding::Field(f) if self.has_source(st)
-            && engine.field_facts[self.page_rec(st).borrow().table as usize]
-                .get(f)
-                .is_some_and(|x| x.class == ir::FieldClass::Normal));
-        let small = match v {
-            Value::Option(ordinal, _) | Value::Enum(_, ordinal) => (0..10).contains(ordinal),
-            Value::Integer(n) => !is_longer_than_a_cue_shows(*n),
-            _ => true,
-        };
-        ctl.owner.is_none() && normal_field && small
+    /// The digits of an Integer the cue shows in full, where the control's own text is another one: on a Card a cue ignores
+    /// BlankZero and BlankNumbers (corpus-pr3315:"TP Cue Source Tests"/ControlBlankZero_Plain_0 and the tests after it).
+    fn cue_integer_in_full(&mut self, st: &St, idx: usize, n: i32, card: bool) -> Result<Option<Value>, Signal> {
+        if !(card && self.cue_has_a_number_format(st, idx)) {
+            return Ok(None);
+        }
+        let digits = n.to_string();
+        let read = auto_format_writer_cell::ControlRead::Value;
+        if self.control_text_for(st, idx, &Value::Integer(n), read)? == digits {
+            return Ok(None);
+        }
+        assume(Assumption::CuegroupValueOtherSource);
+        Ok(Some(Value::Text(digits.into())))
     }
 
-    /// Whether the cue shows the Integer or ordinal `n` as `999+`. No cell has a long one on a page without a source table or in a
-    /// control with a number format of its own.
-    fn cue_shows_short(&self, st: &St, idx: usize, n: i32) -> bool {
-        is_longer_than_a_cue_shows(n) && self.has_source(st) && !self.cue_has_a_number_format(st, idx)
+    /// Whether control `idx` is one of the page itself, bound to a Normal field of its source table.
+    fn cue_shows_own_normal_field(&self, st: &St, idx: usize) -> bool {
+        page_of(&self.engine(), st).controls[idx].owner.is_none() && self.cue_shows_normal_field(st, idx)
+    }
+
+    /// Whether control `idx`, of the page or of a page extension, is bound to a Normal field of the source table. A page without a
+    /// source table has no such control.
+    fn cue_shows_normal_field(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(f) if self.has_source(st)
+            && engine.field_facts[self.page_rec(st).borrow().table as usize]
+                .get(f)
+                .is_some_and(|x| x.class == ir::FieldClass::Normal))
+    }
+
+    /// Whether control `idx` holding `v` is one of the controls of the pinned cue pages (corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById
+    /// and its neighbors): a control of the page itself, bound to a Normal field of the source table, that states no number format, and
+    /// holds a value they hold (`cue_value_pinned`).
+    fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value, wide: bool) -> bool {
+        self.cue_shows_own_normal_field(st, idx) && !self.cue_has_a_number_format(st, idx) && cue_value_pinned(v, wide)
+    }
+
+    /// Whether the cue shows the long Integer or ordinal `v` as `999+`. On a Card whatever the control shows and whatever number format
+    /// it states (corpus-pr3315:"TP Cue Source Tests"/Variable_Plain_1000 and the tests beside it). On the other kinds a Normal field
+    /// without a number format: an Integer in a control of the page itself, an Enum also in one of a page extension
+    /// (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesList_ValueByNameAndById). No cell has a long Option there.
+    fn cue_shows_short(&self, st: &St, idx: usize, v: &Value, card: bool) -> bool {
+        let (n, measured) = match v {
+            Value::Integer(n) => (n, self.cue_shows_own_normal_field(st, idx)),
+            Value::Enum(_, n) => (n, self.cue_shows_normal_field(st, idx)),
+            Value::Option(n, _) => (n, false),
+            _ => return false,
+        };
+        is_longer_than_a_cue_shows(*n) && (card || measured && !self.cue_has_a_number_format(st, idx))
     }
 
     /// Whether control `idx`, or the table field it shows, states a property that formats a number.
