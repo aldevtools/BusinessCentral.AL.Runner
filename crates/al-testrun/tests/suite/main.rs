@@ -143,6 +143,7 @@ mod stale_write_route;
 mod start_session_record;
 mod stop_after_first_failure;
 mod stop_after_timeout;
+mod strict_probes_first;
 mod strict_sequential;
 mod table_extension_try_result;
 mod test_driver;

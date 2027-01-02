@@ -1916,7 +1916,7 @@ fn run_version_inner(
     // The suite apps of this pass alone: the other passes have every other app of this one.
     let own: Vec<usize> = app_index.iter().map(|(_, a)| *a).collect();
     let target = Some(&chosen.target);
-    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` run once more in BC's order.
+    // ADR-066 amendment 12: the order probes of `metrics/strict-order-codeunits.txt` also run in BC's order.
     let strict = StrictOrder::of(
         root,
         index,
@@ -1927,7 +1927,7 @@ fn run_version_inner(
         &suite_data,
         &suite_cases_all,
     )?;
-    // The runtime runs them once more over the compile of the pass (no second compile; none under AL_STRICT_ORDER_ALL).
+    // The runtime runs them first, over the compile of the pass (ADR-070 amendment 1; not under AL_STRICT_ORDER_ALL).
     opts.strict_after = (!strict.only.is_empty()).then_some(runtime::StrictAfter {
         only: strict.only,
         listed: strict.listed,

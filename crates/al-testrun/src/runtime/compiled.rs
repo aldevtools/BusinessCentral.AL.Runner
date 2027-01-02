@@ -63,8 +63,8 @@ pub const MICROSOFT_ISOL_CODEUNIT: u32 = 130_450;
 /// Codeunit 130451 "Test Runner - Isol. Disabled".
 pub const MICROSOFT_ISOL_DISABLED: u32 = 130_451;
 
-/// Test codeunits that run once more in BC's order over the compile of the run (ADR-066 amendment 12, owner decision
-/// of 2026-11-09), and take the outcomes of that run (`CorpusRuntime::adopt_cases`).
+/// Test codeunits that also run in BC's order, before the run and over its compile (ADR-066 amendment 12, ADR-070
+/// amendment 1), and take the outcomes of that run (`CorpusRuntime::adopt_cases`).
 #[derive(Debug, Clone, Default)]
 pub struct StrictAfter {
     /// As `RunOptions::only` numbers them: (app index, codeunit id).
@@ -76,9 +76,14 @@ pub struct StrictAfter {
 /// What a run is asked to do beyond running everything.
 #[derive(Debug, Clone, Default)]
 pub struct RunOptions {
-    /// Codeunits that run again with `strict_order` after the run, over the same compile (no second compile). `None`
+    /// Codeunits that also run with `strict_order`, before the run and over the same compile (no second compile). `None`
     /// or empty `only`: no second run. A run with `strict_order` runs nothing again (`CorpusRuntime::run_then_strict`).
     pub strict_after: Option<StrictAfter>,
+    /// The tables those codeunits changed there; `CorpusRuntime::run_then_strict` sets it (`strict_left.rs`).
+    pub strict_left: super::StrictLeft,
+    /// `StrictAfter::only` in the run in BC's order, which holds those codeunits and the unlisted ones that run before
+    /// them there (`strict_left.rs` `hold_probes`); `CorpusRuntime::run_then_strict` sets it. `None`: every codeunit.
+    pub strict_probes: Option<Vec<(usize, u32)>>,
     /// The test runner (ADR-066). Default: al-runner's own.
     pub test_runner: TestRunner,
     /// The driver whose behavior the run models (ADR-074, `discovery.rs`): bc-linux by default; a suite may name its

@@ -154,9 +154,73 @@ Small PRs, each red/green. Outcomes do not change in steps 1 to 3 except where t
   here, and the summary line of decision 4 says so.
 - Correctness of the strict mode rests on the serial walk alone. The corpus strict files and the P7 cases pin it.
 
+## Amendment 1 (2026-12-31): the order probes run first
+
+- Status: Accepted (accepted by the supervisor, 2026-12-31)
+- Amends: decision 5 (how a corpus run runs the codeunits of `metrics/strict-order-codeunits.txt`).
+- Scope: the corpus test run (`RunOptions::strict_after`, set by `al-test-cli` only). The default order and
+  `--strict-order` of `al-runner` do not change.
+
+Problem: an order probe under Disabled isolation fails in the default order, as it should: the state it reads never came.
+What a failed Disabled codeunit leaves is not known, so the default run took everything its code can reach as not known.
+Behind corpus codeunit 85634 ("LGH Read Disabled") that refused about 1,190 later tests that have nothing to do with it.
+
+Decision:
+
+1. A corpus run runs the listed codeunits in BC's order first, then all codeunits in the default order, over one compile.
+   The first run also holds these unlisted codeunits of the selection that run before a listed one: those under Disabled
+   isolation; those whose OnRun keeps rows, isolated storage or numbers (the carry chain); those whose OnRun or tests
+   reach code that writes a global of a SingleInstance codeunit that a later listed codeunit under Disabled isolation
+   reads, both without the code of the database events (see the limit); and, before such a listed codeunit, those whose
+   OnRun or tests reach code that writes table 402, 403 or 404, the setup of the change log. Held means that the codeunit
+   runs in this first run too, at its place before the listed one, as on BC. A listed case still takes the outcome of the
+   run in BC's order. An unlisted case never does: its outcome is the one of the default run.
+2. The run in BC's order records the tables a listed codeunit changed. It records them only for a codeunit under Disabled
+   isolation whose tests all passed there, that ran after no refused step, and that changed no isolated storage and uses
+   no number sequence. When a codeunit before it was refused or did not end, or part of the code it reaches is not known,
+   it is not recorded.
+3. When a recorded codeunit fails in the default order, and all its tests ran to an end, the default run takes as not known
+   the recorded tables and the tables the codeunit changed in the default run itself, not everything its code can reach.
+4. The rows of those tables stay not known: a later codeunit that reads one is refused, as before. A codeunit with no
+   record keeps the old answer.
+   The record holds tables only: what the codeunit can reach of isolated storage and number sequences stays not known.
+
+Limit: the run in BC's order does not hold every unlisted codeunit that can leave something. Not held: a codeunit whose
+only such write is in code its static reach does not know, and one that only changes the work date, the language, the
+bound subscribers or other session state. BC runs all of them. A listed codeunit can so pass in BC's order without
+one, and the record then misses a table it changes only after that codeunit. On the TestRunnerHub leg the run in
+BC's order also hands no number a test took on to the next codeunit, held or not. A writer a listed codeunit needs in
+order to pass gets a `writes-for` line. Why the limit: holding every codeunit of unknown reach held 6,628 codeunits of the
+corpus, and the first run was then nearly the whole corpus on one thread.
+
+Limit, database events: the code that subscribes to the database events (`Global Triggers`) runs at every write of a row, in
+every codeunit. What only that code reads or writes does not count, for a listed and for an unlisted codeunit:
+
+- An unlisted codeunit that writes a global only through such code is not held. Example: the counter in corpus
+  codeunit 85628 ("LGH Counters") that the listed codeunits 85632 to 85636 read. Only subscribers of these events write it.
+- An unlisted codeunit that writes a global which a listed codeunit reads only through such code is not held either.
+- So a listed codeunit can run in BC's order with another value in such a global than on BC. When that value decides whether
+  it changes a table, directly or through a subscriber, the record misses the table. The default run then gives later
+  readers of that table a result, where it would have refused them. Measured with a scratch codeunit 85612 that turns the
+  change log on: when it is held, codeunit 85633 also changes table 405 (Change Log Entry), and when it is not, 85633 does not.
+  Decision 1 therefore holds the writers of the change log setup. The change log keeps what it read of that setup in a
+  SingleInstance codeunit, so a writer counts also when the isolation rolls its rows back.
+
+Two cases of this limit stay open, accepted by the supervisor on 2027-01-01 (issue 12927 has an idea to close them):
+
+- Indirect changes of tables 402, 403 and 404: by a rename of related rows, by a company copy or delete, or by a write
+  whose table the static reach does not know. Such a codeunit is not held.
+- Other setup tables that the subscribers of the database events read to decide whether they write. Their writers are not
+  held.
+
+Why: with such code counted for the unlisted codeunits, the run in BC's order held 2,835 more codeunits of the corpus on
+BC 29, all of them only for the counter in codeunit 85628. Some of them are refused at a step, and no codeunit after that has
+a record, so 85634 had none. With such code counted for the listed codeunits it held 497 more, and 85634 had none either.
+
 ## Conformance
 
-- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them once more, alone).
+- `metrics/strict-order-codeunits.txt` cases pass with `--strict-order` (each pass runs them first, amendment 1).
+- `crates/al-testrun/tests/suite/strict_probes_first.rs` (amendment 1).
 - `crates/al-testrun/tests/suite/order_default.rs` (default order, hint, no re-run) and the serial-walk tests of the
   carry chain.
 - Step 2 adds a differential test of the sequential strict run against the lane-based path. The nightly job of decision 5

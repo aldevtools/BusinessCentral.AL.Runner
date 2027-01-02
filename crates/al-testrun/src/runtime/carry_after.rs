@@ -29,6 +29,8 @@ pub(super) struct Left {
     pub(super) tables: BTreeSet<u32>,
     /// What of it is not known: a test that reads it is refused ([`After::refused`]).
     pub(super) unknown: al_vm::started_open::UnknownState,
+    /// The tables a test reads with the ids of an order probe (`strict_left.rs` `note_hits`).
+    pub(super) let_read: super::strict_left::LetRead,
 }
 
 pub(super) type Leak = Option<Arc<Left>>;
@@ -314,6 +316,7 @@ pub(super) fn leak(carry: Option<&Carried>) -> Leak {
         Arc::new(Left {
             tables: c.tables.clone(),
             unknown,
+            let_read: c.let_read.clone(),
         })
     })
 }
@@ -329,7 +332,7 @@ pub(super) fn watch_left(
     let mut unknown = left.as_ref().map(|l| l.unknown.clone()).unwrap_or_default();
     unknown.tables.extend(open.refusing());
     session.set_started_open_unknown(unknown);
-    left.as_ref().map(|l| l.tables.clone()).unwrap_or_default()
+    (left.as_ref()).map_or_else(BTreeSet::new, |l| &l.tables | &l.let_read.tables)
 }
 
 /// Why a codeunit outside the chain with handlers is refused after a member on the TestRunnerHub

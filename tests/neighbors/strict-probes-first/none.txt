@@ -1,0 +1,1 @@
+Only our own corpus test run changes (RunOptions::strict_after, set by al-test-cli alone): al-runner lists no codeunit, so an AL user sees the same result in the default order and with --strict-order (test a_run_without_listed_probes_keeps_its_answers_in_both_orders).

@@ -3,14 +3,15 @@
 //! The corpus runs in AL Runner's default order: every test codeunit starts with fresh SingleInstance state and the
 //! install baseline's NumberSequence values. Some corpus codeunits exist to pin what carries from one test codeunit to
 //! the next on BC. They are listed in `metrics/strict-order-codeunits.txt`, one codeunit citation token per line
-//! (`citation.rs`; a line may end in a `#` comment, a `#` line is a comment). Each pass runs the listed test codeunits
-//! once more, alone, with `--strict-order` (`RunOptions::strict_order`), and their cases take the outcome of that run.
+//! (`citation.rs`; a line may end in a `#` comment, a `#` line is a comment). Each pass first runs the listed test
+//! codeunits, after the unlisted ones ADR-070 amendment 1 names, with `--strict-order`
+//! (`RunOptions::strict_order`), and the listed cases take the outcome of that run.
 //! They must pass there; no not-passing line is added for them.
 //!
 //! The list names codeunits, not files (corpus-detach step 4): `--check-citations` resolves every line at the pin and
 //! `--rewrite-citations` follows a renamed codeunit at a bump. Entry points: `parse`, `load`, `codeunits` (the listed
-//! test codeunits of an index). `main.rs` `StrictOrder::of` picks them per pass and `StrictOrder::adopt` runs them
-//! alone with `strict_order`, then `CorpusRuntime::adopt_cases` gives their cases that run's outcomes.
+//! test codeunits of an index). `main.rs` `StrictOrder::of` picks them per pass, `CorpusRuntime::run_then_strict`
+//! runs them, and `CorpusRuntime::adopt_cases` gives their cases that run's outcomes.
 //!
 //! ADR-070 decision 5 (al-runner issue 8943): a listed codeunit whose every case passes in both orders fails the run
 //! (`passing_in_both`), except a writer (`<writer> writes-for <reader>`) its listed reader still needs. The nightly run

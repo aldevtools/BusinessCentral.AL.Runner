@@ -854,6 +854,8 @@ pub(crate) struct Scratch {
     leak: carry_after::Leak,
     /// The tables of `leak` a test or the `OnRun` trigger read or wrote.
     leak_hits: std::collections::BTreeSet<u32>,
+    /// A test or the `OnRun` trigger read or wrote a table of `leak`'s `let_read` (`strict_left.rs` `note_hits`).
+    read_let: bool,
     /// The tables the run's one held login wrote, when this codeunit's session holds it (`held_login.rs` `login_tables`):
     /// `carry_after.rs` `after_disabled_measured` serves a read of these tables only.
     login_tables: std::collections::BTreeSet<u32>,
@@ -980,6 +982,7 @@ impl Scratch {
             hub_leg: Default::default(),
             leak: Default::default(),
             leak_hits: Default::default(),
+            read_let: false,
             login_tables: Default::default(),
             calls: Default::default(),
             per_test: Default::default(),
@@ -1475,6 +1478,7 @@ mod single_lane;
 #[cfg(test)]
 mod started_open_tests;
 mod stop;
+mod strict_left;
 mod strict_walk;
 mod suite_rows;
 #[cfg(test)]
@@ -1502,6 +1506,7 @@ pub use self::run::*;
 pub use self::single_fresh::{CarriedCodeunit, CarriedRead};
 pub use self::single_lane::LaneReport;
 pub use self::stop::stop_triggers;
+pub use self::strict_left::StrictLeft;
 
 /// The translation files of the app folder `dir`, as the IR keeps them (ADR-053 step 2). A file that cannot be read keeps its
 /// reason, and its language refuses every translated read.

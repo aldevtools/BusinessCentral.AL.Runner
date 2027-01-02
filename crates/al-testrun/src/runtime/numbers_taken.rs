@@ -27,6 +27,8 @@ pub(super) fn onrun_left(
     Carried {
         baseline: Some(left),
         tables: session.store_mut().tables_changed_since(changes_from),
+        changed: None,
+        let_read: Default::default(),
         unfinished: None,
         unknown: Default::default(),
         unbounded: false,
@@ -81,18 +83,7 @@ fn left_after_tests(
             baseline.install_rows = Some(session.install_rows());
             Carried {
                 baseline: Some(baseline),
-                tables: Default::default(),
-                unfinished: None,
-                unknown: Default::default(),
-                unbounded: false,
-                storage_why: None,
-                storage: Default::default(),
-                unpinned: Default::default(),
-                storage_by_reach: false,
-                after_refused: None,
-                as_started: false,
-                hub_disabled: false,
-                followed: Default::default(),
+                ..Carried::nothing()
             }
         }
         None => return None,
