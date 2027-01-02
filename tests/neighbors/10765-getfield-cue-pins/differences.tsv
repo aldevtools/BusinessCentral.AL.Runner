@@ -13,11 +13,9 @@ LT GFI Other Kinds Tests::ListPart_ContainersThroughGetField	ASSUMED getfield-co
 LT GFI Other Kinds Tests::ListPartOfCard_ReadsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
 LT GFI Other Kinds Tests::ListPartOfCard_SetValueThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
 LT GFI Other Kinds Tests::ListPartOfCard_ContainersThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
-LT GFI Other Kinds Tests::ListPartOfCard_CueFieldThroughGetField	REFUSED Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or
 LT GFI Other Kinds Tests::ListPartOfDocument_ReadsThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
 LT GFI Other Kinds Tests::ListPartOfDocument_SetValueThroughGetField	REFUSED a part edit on a host card over the same table that a page extension extends (the host's
 LT GFI Other Kinds Tests::ListPartOfDocument_ContainersThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
-LT GFI Other Kinds Tests::ListPartOfDocument_CueFieldThroughGetField	REFUSED Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or
 LT GFI Other Kinds Tests::Card_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
 LT GFI Other Kinds Tests::Worksheet_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
 LT GFI Other Kinds Tests::PartOfCard_ValueAssignedThroughGetField	ASSUMED getfield-control-id-other-pages (corpus PR 2890)
@@ -251,3 +249,9 @@ LT CPN Tests::ListPartOfNavigatePage_Plain_1	ASSUMED cuegroup-value-other-source
 LT CPN Tests::ListPartOfNavigatePage_Plain_1000	ASSUMED cuegroup-value-other-source (corpus PR 3315)
 LT CPN Tests::ListPartOfNavigatePage_Wide_1	ASSUMED cuegroup-value-other-source (corpus PR 3315)
 LT CPN Tests::ListPartOfNavigatePage_Wide_1000	ASSUMED cuegroup-value-other-source (corpus PR 3315)
+LT GFI Other Kinds Tests::CueSourcesListPartOfCard_ExpressionByName	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 2890)
+LT GFI Other Kinds Tests::CueSourcesListPartOfCard_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 2890)
+LT GFI Other Kinds Tests::CueSourcesWorksheet_ExpressionByName	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 2890)
+LT GFI Other Kinds Tests::CueSourcesWorksheet_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 2890)
+LT GFI Other Kinds Tests::ListPartOfCard_CueFieldThroughGetField	ASSUMED cuegroup-value-other-source (corpus PR 2890)
+LT GFI Other Kinds Tests::ListPartOfDocument_CueFieldThroughGetField	ASSUMED cuegroup-value-other-source,getfield-control-id-other-pages,ran-after-refused-step (corpus PR 2890)

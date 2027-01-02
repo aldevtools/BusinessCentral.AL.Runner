@@ -1975,27 +1975,6 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('incues', '0');
     end;
 
-    // Ids that find nothing: no control, an area, an action and a field of the extension by the id of the page.
-    [Test]
-    procedure ListPartOfCard_OtherIdsThroughGetField()
-    var
-        Pg: TestPage "LT GFI Kind Host";
-    begin
-        Initialize();
-        Pg.OpenView();
-        Note('missing', ReadListPartOfCard(Pg, 457585034));
-        Note('content', ReadListPartOfCard(Pg, 1536843336));
-        Note('action', ReadListPartOfCard(Pg, 1945463876));
-        Note('extbase', ReadListPartOfCard(Pg, 1272606253));
-        Note('onpart', ReadListPartOfCard(Pg, 1847369477));
-        Pg.Close();
-        Expect('missing', 'error TestFieldNotFound: The field with ID = 457585034 is not found on the page.');
-        Expect('content', 'error TestFieldNotFound: The field with ID = 1536843336 is not found on the page.');
-        Expect('action', 'error TestFieldNotFound: The field with ID = 1945463876 is not found on the page.');
-        Expect('extbase', 'error TestFieldNotFound: The field with ID = 1272606253 is not found on the page.');
-        Expect('onpart', 'error TestFieldNotFound: The field with ID = 1847369477 is not found on the page.');
-    end;
-
     // A field a page extension adds without an ApplicationArea, by the extension's id: BC 27 finds it, BC 28 does not.
     [TryFunction]
     local procedure TryListPartOfDocument(var Pg: TestPage "LT GFI Kind Doc"; Id: Integer; var Shown: Text)

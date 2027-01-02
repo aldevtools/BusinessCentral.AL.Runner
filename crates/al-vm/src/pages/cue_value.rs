@@ -126,7 +126,8 @@ impl Session {
         });
         let host_card = matches!(host_type, Some((true, Some(al_ir::PageType::Card))));
         let measured = match (&host, host_type) {
-            (None, _) => is_measured_page(page_type.as_ref()),
+            // A request page has no page type either, and no cell.
+            (None, _) => is_measured_page(page_type.as_ref()) && !self.is_request_page(st),
             (_, Some((true, host_type))) => {
                 matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "cardpart" || o == "listpart")
                     && has_measured_cue_parts(host_type.as_ref())
