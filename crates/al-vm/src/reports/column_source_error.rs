@@ -108,6 +108,8 @@ fn column_error_wrapped(source: SourceError, e: &AlError) -> bool {
         query_message: _,
         // Not read: an uncatchable error does not become a column's error.
         uncatchable: _,
+        // Not read: the codes of a chain end, 19@1439 and the unpinned mark, are not listed either.
+        chain_end: _,
     } = e.raised_by
     else {
         return false;
@@ -187,7 +189,7 @@ enum Ext {
 
 /// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
 /// Narrower than [`crate::effects::reads_only`]: an operator or a builtin can raise an error.
-fn constant_or_place(e: &ir::Expr) -> bool {
+pub(super) fn constant_or_place(e: &ir::Expr) -> bool {
     match e.unconverted() {
         ir::Expr::Const(_) => true,
         ir::Expr::Load(p) => crate::effects::place_reads_only(p, constant_or_place),

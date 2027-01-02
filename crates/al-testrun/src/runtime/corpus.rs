@@ -1425,20 +1425,19 @@ impl CorpusRuntime {
                 for (oi, o) in lowered.program.objects.heads().iter().enumerate() {
                     let is_test = is_selected_test(lowered, oi, suite, opts_only);
                     let Some(id) = o.id.filter(|_| is_test) else { continue };
-                    let hub_path = hub_path(suite, opts, driver);
                     let plan_refused = || plan.as_ref().and_then(|p| p.refusal(&engine, lowered, oi, id));
-                    let this = unit_runner(lowered, &engine, oi, &isolation, hub_path, opts)
+                    let this = unit_runner(lowered, &engine, oi, &isolation, (suite, driver), opts)
                         .and_then(|t| plan_refused().map_or(Ok(t), Err));
                     match &this {
-                        Ok((i, hub, runner)) => units.push(Unit {
+                        Ok((i, leg, runner)) => units.push(Unit {
                             si,
                             oi,
                             id,
                             isolation: *i,
-                            hub: *hub,
-                            hub_leg: on_hub(lowered, oi, *hub, hub_path),
+                            hub: leg.hub,
+                            hub_leg: leg.on_hub,
                             // Under Disabled isolation OnRun's writes are carried with the rest.
-                            carry: (*i != TestIsolation::Disabled && !on_hub(lowered, oi, *hub, hub_path))
+                            carry: (*i != TestIsolation::Disabled && !leg.on_hub)
                                 .then(|| super::chain::carry_why(&engine, lowered, oi, driver))
                                 .flatten(),
                             leak: None,
@@ -1467,7 +1466,7 @@ impl CorpusRuntime {
                             installs: installs.clone(),
                         }),
                         Err(why) => {
-                            if hub_path && requires_disabled(&lowered.program.objects[oi]) {
+                            if hub_path(suite, opts, driver) && requires_disabled(&lowered.program.objects[oi]) {
                                 refused_disabled.push((si, id, oi, why.clone()));
                             }
                             for r in test_routines(&lowered.program.objects[oi]) {
@@ -1908,6 +1907,7 @@ fn set_run_options(e: &mut Engine, opts: &RunOptions) {
     (e.test_data, e.private_test_rows) = (opts.test_data.clone(), opts.private_baseline);
     e.license = opts.license.clone();
     e.emit_version = opts.emit_version.clone();
+    e.w1_database = opts.w1_database;
     e.write_in_try_allowed = opts.allow_write_in_try_functions;
     e.dependencies_published_global = opts.dependencies_published_global;
     e.skipped_apps = opts.skipped_dependencies.clone();
@@ -2331,9 +2331,9 @@ fn hub_isolation(lowered: &Lowered, oi: usize, by_ci_script: bool) -> Result<Opt
     };
     // A codeunit the hub does not run is under runner 130450 whatever its RequiredTestIsolation says: Codeunit isolation,
     // and StartSession fails as there (RqIsolationModes.al:9-15, :673-839 RQ_WF and RQ_WD, every version). A codeunit
-    // with handlers is one; on the CI script's route so is one without TestPermissions = Disabled.
+    // with handlers is one; on the CI script's route so is every codeunit that route keeps off the hub (`hub_leg.rs`).
     let reaches = if by_ci_script {
-        ci_script_takes_hub(lowered, oi)
+        super::hub_leg::takes_hub(lowered, oi, true)
     } else {
         !super::carry_after::has_handlers(lowered, oi)
     };
@@ -2434,15 +2434,16 @@ fn suite_isolation(
     }
 }
 
-/// The isolation, hub flag and runner codeunit test codeunit `oi` runs under, from the runner's `isolation`.
+/// The isolation, leg and runner codeunit test codeunit `oi` runs under, from the runner's `isolation`.
 fn unit_runner(
     lowered: &Lowered,
     engine: &Arc<al_vm::Engine>,
     oi: usize,
     isolation: &Result<TestIsolation, String>,
-    hub_path: bool,
+    (suite, driver): (&SuiteRun, super::TestDriver),
     opts: &RunOptions,
-) -> Result<(TestIsolation, bool, Option<usize>), String> {
+) -> Result<(TestIsolation, super::hub_leg::Leg, Option<usize>), String> {
+    let hub_path = hub_path(suite, opts, driver);
     let this = match isolation {
         Ok(i) if hub_path => {
             hub_isolation(lowered, oi, opts.hub_by_ci_script).map(|h| h.map_or((*i, false), |h| (h, true)))
@@ -2451,28 +2452,9 @@ fn unit_runner(
         Err(why) => Err(why.clone()),
     };
     // The runner codeunit the unit runs through (ADR-066), or al-runner's own.
-    super::al_runner::with_runner(this, opts.test_runner, engine, hub_path)
-}
-
-/// Whether test codeunit `oi` runs on the TestRunnerHub: `hub` (under its RequiredTestIsolation Function or Disabled,
-/// [`hub_isolation`]), or on the hub path (`RunOptions::required_isolation`, no runner codeunit) under Codeunit isolation.
-/// Whether the hub runs its codeunits before runner 130450 runs the others is not pinned (the file header of
-/// corpus:"LT RQ Codeunit A" states it in the header only; corpus issue #1559; `strict_walk.rs` `Unpinned`).
-fn on_hub(lowered: &Lowered, oi: usize, hub: bool, hub_path: bool) -> bool {
-    hub || (hub_path && ci_script_takes_hub(lowered, oi))
-}
-
-/// Which leg of the corpus CI script runs test codeunit `oi`: the TestRunnerHub one without handlers and with
-/// TestPermissions = Disabled, runner 130450 every other one (ADR-074; the file header of corpus:"LT RQ Codeunit A",
-/// lines 10-16). `on_hub` asks it for a codeunit that sets no hub isolation, on both routes; `hub_isolation` asks it for
-/// one that does, on the CI script's route (`RunOptions::hub_by_ci_script`); `held_login::mark_carried` for the measured
-/// holder of the run's one login.
-pub(super) fn ci_script_takes_hub(lowered: &Lowered, oi: usize) -> bool {
-    !super::carry_after::has_handlers(lowered, oi)
-        && lowered.program.objects[oi]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
+    let this = super::al_runner::with_runner(this, opts.test_runner, engine, hub_path);
+    let leg = |hub| super::hub_leg::Leg::of(lowered, oi, hub, hub_path, opts.hub_by_ci_script);
+    this.map(|(i, hub, runner)| (i, leg(hub), runner))
 }
 
 /// AL_CHECK_BASELINE_RULE=1 (`RunOptions::check_baseline_rule`): the verification of `observe.rs`. The baseline runs as

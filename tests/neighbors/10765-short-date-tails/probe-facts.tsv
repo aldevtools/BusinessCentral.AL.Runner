@@ -1,0 +1,48 @@
+# axis	value	cell
+target	Date	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_ResultUsed
+target	DateTime	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+target	a field, a global, an array element	NOT MEASURED
+call form	result used	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_ResultUsed
+call form	statement	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_Statement
+format number	none	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_ResultUsed
+format number	0	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_ResultUsed
+format number	1	corpus-pr3292:"FE ShortUsDate Tests"/Date_Number1_EveryTimeTail_ResultUsed
+format number	2	corpus-pr3292:"FE ShortUsDate Tests"/Date_Number2_EveryTimeTail_ResultUsed
+text after the date	none	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 12:00 PM	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 12:00 AM	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 1:20 AM	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 13:00 PM	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	two blanks 12:00 PM	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 23:59:59	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank 25:00	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	blank noon	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	T12:00	corpus-pr2879:"FE ShortUsDate Tests"/DateTime_TwoDigits_EveryTimeTail_ResultUsed
+text after the date	any other	NOT MEASURED
+digits of the date	mm/dd/yy	corpus-pr2879:"FE ShortUsDate Tests"/Date_TwoDigits_EveryTimeTail_ResultUsed
+digits of the date	m/d/yy	corpus-pr2879:"FE ShortUsDate Tests"/Date_OneDigit_EveryTimeTail_ResultUsed
+digits of the date	mm/dd/yyyy	corpus-pr2879:"FE ShortUsDate Tests"/Date_FourDigitYear_EveryTimeTail_ResultUsed
+year of four digits	1899	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year1899_EveryTimeTail_ResultUsed
+year of four digits	1900	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year1900_EveryTimeTail_ResultUsed
+year of four digits	1999	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year1999_EveryTimeTail_ResultUsed
+year of four digits	2000	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year2000_EveryTimeTail_ResultUsed
+year of four digits	2025	corpus-pr2879:"FE ShortUsDate Tests"/Date_FourDigitYear_EveryTimeTail_ResultUsed
+year of four digits	2099	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year2099_EveryTimeTail_ResultUsed
+year of four digits	2100	corpus-pr3292:"FE ShortUsDate Tests"/Date_Year2100_EveryTimeTail_ResultUsed
+month that does not exist (mm/dd/yy)	00	corpus-pr2879:"FE ShortUsDate Tests"/Date_Month00_EveryTimeTail_ResultUsed
+month that does not exist (mm/dd/yy)	13	corpus-pr2879:"FE ShortUsDate Tests"/Date_Month13_EveryTimeTail_ResultUsed
+month that does not exist (mm/dd/yy)	14	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month14_EveryTimeTail_ResultUsed
+month that does not exist (mm/dd/yy)	99	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month99_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	00	corpus-pr2879:"FE ShortUsDate Tests"/Date_Day00_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	30	corpus-pr2879:"FE ShortUsDate Tests"/Date_Day30OfFebruary_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	31	corpus-pr3292:"FE ShortUsDate Tests"/Date_Day31OfApril_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	32	corpus-pr2879:"FE ShortUsDate Tests"/Date_Day32_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	33	corpus-pr3292:"FE ShortUsDate Tests"/Date_Day33_EveryTimeTail_ResultUsed
+day that does not exist (mm/dd/yy)	99	corpus-pr3292:"FE ShortUsDate Tests"/Date_Day99_EveryTimeTail_ResultUsed
+month and day that do not exist together (mm/dd/yy)	month and day below	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month00Day00_EveryTimeTail_ResultUsed
+month and day that do not exist together (mm/dd/yy)	month below, day above	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month00Day32_EveryTimeTail_ResultUsed
+month and day that do not exist together (mm/dd/yy)	month above, day below	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month13Day00_EveryTimeTail_ResultUsed
+month and day that do not exist together (mm/dd/yy)	month and day above	corpus-pr3292:"FE ShortUsDate Tests"/Date_Month99Day99_EveryTimeTail_ResultUsed
+digits of a date that does not exist	mm/dd/yy	corpus-pr2879:"FE ShortUsDate Tests"/Date_Month13_EveryTimeTail_ResultUsed
+digits of a date that does not exist	m/d/yy	NOT MEASURED
+digits of a date that does not exist	mm/dd/yyyy	NOT MEASURED

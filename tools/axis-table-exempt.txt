@@ -31,7 +31,6 @@
 10765-getfield-cue-pins
 10765-list-mode-pins
 10765-missing-object-pins
-10765-short-date-tails
 10765-transaction-assumptions
 10834-guid-not-and-texts
 10913-setselectionfilter-buffer
@@ -64,7 +63,6 @@
 9890-element-of-returned-array-review-r10
 9960-report-view-filter-group
 batch-autosplitkey
-blob-compare-moves
 blob-compare-routes
 blob-compare-states
 blob-copy-without-calcfields

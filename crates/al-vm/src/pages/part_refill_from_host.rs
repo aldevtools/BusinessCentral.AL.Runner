@@ -148,6 +148,8 @@ fn measured_error(e: &al_builtins::native::AlError, at: ReadsAt) -> bool {
         query_message: _,
         // Not read: only an `Error` is served here, and a site is set on an uncatchable one.
         uncatchable: _,
+        // Not read: `StartSession` is not a call the cells raise from.
+        chain_end: _,
     } = e.raised_by
     else {
         return false;

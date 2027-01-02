@@ -22,6 +22,10 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// The last error this one took the place of, where the readers no cell measured for this one still answer that
+    /// ([`AlError::for_unmeasured_reader`]). Set only for a subscriber's own error raised by a StartSession statement (al-vm
+    /// `started_open.rs` `caught_not_opened`).
+    pub earlier: Option<Box<AlError>>,
     /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (every other reader keeps the frames the VM
     /// adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table and of a blank RecordId
     /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877). Its
@@ -31,7 +35,7 @@ pub struct AlError {
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
     /// and for the last error a used result of false leaves after a pinned filter text into a number
-    /// (`evaluate/filter_text.rs`).
+    /// (`evaluate/filter_text.rs`) or after a short US date (`evaluate/short_us_date.rs` `read`).
     pub read_hits: crate::assumptions::HitBits,
     /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
@@ -88,6 +92,8 @@ pub struct RaisedBy {
     pub query_message: Option<std::num::NonZeroU64>,
     /// Which raise site raised it as a [`Signal::Uncatchable`], set by that site.
     pub uncatchable: Option<UncatchableSite>,
+    /// Which end of a chain of sessions a StartSession statement raised it for (al-vm `bgsession.rs`).
+    pub chain_end: Option<ChainEnd>,
 }
 
 /// The raise site of a [`Signal::Uncatchable`] ([`RaisedBy::uncatchable`]). What BC does with its error at a boundary is
@@ -121,6 +127,15 @@ impl UncatchableSite {
             Self::ModuleInfoRead | Self::ReservedPrefixXmlns | Self::CopyOfDeadRecord => true,
         }
     }
+}
+
+/// [`RaisedBy::chain_end`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainEnd {
+    /// The chain was as deep as BC allows: no session started.
+    TooDeep,
+    /// The session started and did not open its company, because of a chain end inside it.
+    NotOpened,
 }
 
 /// [`RaisedBy::collection`].
@@ -176,6 +191,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("handler", &self.handler)
             .field("query_message", &self.query_message.is_some())
             .field("uncatchable", &self.uncatchable)
+            .field("chain_end", &self.chain_end)
             .finish()
     }
 }
@@ -245,6 +261,14 @@ impl AlError {
                 temporary: rec.temporary,
                 other_company: rec.company.is_some(),
             });
+        }
+    }
+
+    /// The error `GetLastErrorCallStack`, `GetLastErrorText(true)` and `GetLastErrorObject` read: `earlier` where it is set.
+    pub fn for_unmeasured_reader(self) -> AlError {
+        match self.earlier {
+            Some(earlier) => *earlier,
+            None => self,
         }
     }
 

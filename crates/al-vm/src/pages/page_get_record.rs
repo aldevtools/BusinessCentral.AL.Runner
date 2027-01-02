@@ -35,6 +35,18 @@ impl Session {
                 self.note_cleared_read(st);
             }
         }
+        // GetRecord alone, or after SetTableView, builds the page and hands back what its OnInit left in Rec.
+        let built_here = st.borrow().instance.is_none() && self.hands_back_unopened_rec(st);
+        if built_here {
+            // An OnInit that raises fails the test here, so the error is the assumption's too.
+            if let Err(raised) = self.construct_unopened(st) {
+                if !self.is_unopened_card(st) && matches!(raised, Signal::Error(_)) {
+                    return unsupported("Page.GetRecord of a page that never ran (not pinned)");
+                }
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                return Err(raised);
+            }
+        }
         let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
@@ -70,6 +82,12 @@ impl Session {
             // A page that never ran hands back the record SetRecord gave it (corpus:"LT NeverRan SetRecord":
             // P182b_HostNeverRan_PartSetRecord, `id=7 name=seven`).
             // Only a part is pinned: a Page variable's SetRecord before a typed handler ran it is not (PageVariable_LookupMode_HandlerSetRecord_Cancel).
+            // A Page variable that never ran hands back its Rec, with what page code wrote there (al-runner issue 12825).
+            if built_here || (Self::holds_assumed_rec(&src) && self.hands_back_unopened_rec(st)) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
             let given = st
                 .borrow()
                 .set_record
@@ -105,6 +123,11 @@ impl Session {
                 self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
                 return Ok(Value::Null);
             }
+            if !src_blank && self.hands_back_unopened_rec(st) {
+                assume(Assumption::PageVarSetRecordAfterTableview);
+                self.replace_page_record(dst, &src);
+                return Ok(Value::Null);
+            }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
                 if !self.modal_record_rule(st) || self.unmeasured_set_record(st) {
@@ -138,10 +161,15 @@ impl Session {
 
     /// Puts the buffer of `src` into the record `dst`, as a page hands it to another record variable.
     pub(super) fn replace_page_record(&mut self, dst: &Rec, src: &Rec) {
-        let fields = src.borrow().fields.clone();
+        // Read before the write, which ends the mark when `dst` is `src`.
+        let (fields, mark) = {
+            let src = src.borrow();
+            (src.fields.clone(), src.buffer_assumption.clone())
+        };
         self.replace_record_fields(dst, &mut dst.borrow_mut(), fields, WholeWriter::Page);
         let as_read = al_builtins::marks::Transfer::PageGetRecord;
         al_builtins::value::RecordState::copy_buffer_marks(dst, src, as_read);
+        Self::carry_past_end(&mut dst.borrow_mut(), mark);
     }
 
     /// The fields GetRecord hands back in that case, or `None` when the case does not apply: a Page variable (not the static
