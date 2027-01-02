@@ -82,6 +82,17 @@ pub fn stop_following(stream: &Value) {
     }
 }
 
+/// For an exit of a text read that answers or raises without [`InState::read_text_as`]: no case measures the decoder
+/// after it, so on a UTF-8 or UTF-16 stream the variable is not followed. The other encodings do not drop the decoder.
+pub(crate) fn unmeasured_text_read(stream: Option<&Value>) {
+    if let Some(Value::Library(_, h)) = stream
+        && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
+        && unicode(s.enc)
+    {
+        s.reader = TextReader::Unknown;
+    }
+}
+
 impl InState {
     /// A stream whose decoder is followed: on a Blob, moved by reads only.
     fn followed(&self) -> bool {

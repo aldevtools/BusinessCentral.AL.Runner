@@ -33,6 +33,7 @@ maximum of Read into Text	cuts the text	NOT MEASURED Read(Text, Length) that cut
 ReadText maximum	none	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
 ReadText maximum	one	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
 ReadText maximum	above one	corpus-pr3271:"LT ISR Tests"/ReadTextLengths
+ReadText maximum	0 or less	NOT MEASURED the decoder after InStream.ReadText with a length of 0 or less
 mark at the start	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
 mark at the start	UTF8 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
 mark at the start	UTF16 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks

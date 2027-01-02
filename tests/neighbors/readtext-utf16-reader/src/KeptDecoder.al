@@ -640,6 +640,91 @@ codeunit 78621 "KD Tests"
         Same('refused', Chain('65D67878', '8T6NT'));
     end;
 
+    // No case measures the decoder after a ReadText with a length of 0 or less, or after a read of a stream whose owner is gone.
+    [Test]
+    procedure Refused_AfterLengthZero_8T6O6T()
+    begin
+        Same('refused', Chain('61626364', '8T6O6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterLengthZero_8T6O6T()
+    begin
+        Same('4:97 98 99 100 |ERR|4:25185 25699 |', StoredChain('61626364', '8T6O6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterLengthZero_8T6OT()
+    begin
+        Same('refused', Chain('61626364', '8T6OT'));
+    end;
+
+    [Test]
+    procedure Main_AfterLengthZero_8T6OT()
+    begin
+        Same('4:97 98 99 100 |ERR|4:25185 25699 |', StoredChain('61626364', '8T6OT'));
+    end;
+
+    [Test]
+    procedure Refused_AfterLengthZero_8T8O6T()
+    begin
+        Same('refused', Chain('61626364', '8T8O6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterLengthZero_8T8O6T()
+    begin
+        Same('4:97 98 99 100 |ERR|4:25185 25699 |', StoredChain('61626364', '8T8O6T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterFirstLengthZero_8O6T8T()
+    begin
+        Same('refused', Chain('61626364', '8O6T8T'));
+    end;
+
+    [Test]
+    procedure Main_AfterFirstLengthZero_8O6T8T()
+    begin
+        Same('ERR|4:25185 25699 |4:97 98 99 100 |', StoredChain('61626364', '8O6T8T'));
+    end;
+
+    [Test]
+    procedure Refused_AfterLengthBelowZero_8T6I6T()
+    begin
+        Same('refused', Chain('61626364', '8T6I6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterLengthBelowZero_8T6I6T()
+    begin
+        Same('4:97 98 99 100 |ERR|4:25185 25699 |', StoredChain('61626364', '8T6I6T'));
+    end;
+
+    [Test]
+    procedure Main_AfterReadOfAGoneStream_8TVN6T()
+    begin
+        Same('4:97 98 99 100 |0:|4:25185 25699 |', StoredChain('61626364', '8TVN6T'));
+    end;
+
+    // An MS-DOS stream does not drop the decoder, also with this read.
+    [Test]
+    procedure Served_LengthZeroOnASingleByteStream_8TMO6T()
+    begin
+        Same('4:97 98 99 100 |ERR|8:97 98 99 100 |', StoredChain('61626364', '8TMO6T'));
+    end;
+
+    // A stream on a Blob of a temporary record that is gone when this returns.
+    local procedure Gone(var InS: InStream)
+    var
+        Old: Record "KD Blob" temporary;
+        OutS: OutStream;
+    begin
+        Old.Data.CreateOutStream(OutS);
+        OutS.WriteText('abcd');
+        Old.Data.CreateInStream(InS, TextEncoding::UTF8);
+    end;
+
     // A saved and fetched Blob: main refuses a switch on one a stream just wrote.
     local procedure Stored(var Blob: Record "KD Blob")
     var
@@ -686,7 +771,10 @@ codeunit 78621 "KD Tests"
                     if Step = 'Q' then
                         InS.Position := 3
                     else
-                        R += One(InS, Step) + '|';
+                        if Step = 'V' then
+                            Gone(InS)
+                        else
+                            R += One(InS, Step) + '|';
         end;
         exit(R);
     end;
@@ -718,6 +806,10 @@ codeunit 78621 "KD Tests"
                 N := InS.ReadText(Back);
             'L':
                 N := InS.ReadText(Back, 1);
+            'O':
+                N := InS.ReadText(Back, 0);
+            'I':
+                N := InS.ReadText(Back, -1);
             '2':
                 N := InS.ReadText(Back, 2);
             '9':

@@ -2014,6 +2014,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         // A length of 0 or less raises and leaves the text and the position alone (corpus:"LT StT Streams":
         // ReadTextLengthZeroAndNegative, `An invalid length 0 was specified in stream function...` for 0 and -1).
         Some(Value::Integer(n)) => {
+            crate::stream_text_reader::unmeasured_text_read(r.as_deref());
             return crate::native::raise(
                 format!(
                     "An invalid length {n} was specified in stream function. Length must be in range 1 to 2147483647."
@@ -2034,6 +2035,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         && let Some(answer) =
             crate::placeholder_output::pdf_in(r.as_deref(), a, crate::placeholder_output::PdfRead::Text(max_chars))
     {
+        crate::stream_text_reader::unmeasured_text_read(r.as_deref());
         return answer;
     }
     let mut call_stack = false;
@@ -2227,6 +2229,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         && matches!(a[0], Value::Text(_))
         && let Some(read) = crate::rendered_text::read_in(r.as_deref(), c.ret_used(), "InStream.Read")
     {
+        crate::stream_text_reader::unmeasured_text_read(r.as_deref());
         a[0] = Value::Text(read?.into());
         return Ok(Value::Null);
     }
@@ -2243,6 +2246,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         // A stream whose owner went out of scope reads nothing: 0, and the text is empty
         // (corpus:"LT Y62 Gone InStream"/GoneStream_ReadAndPosition `step2` `0|[]`).
         if used && with_in(r.as_deref_mut(), |s| Ok(s.owner_gone && s.rest().is_empty()))? {
+            crate::stream_text_reader::unmeasured_text_read(r.as_deref());
             a[0] = Value::Text(String::new().into());
             return Ok(Value::Integer(0));
         }
