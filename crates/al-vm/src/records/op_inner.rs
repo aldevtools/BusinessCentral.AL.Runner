@@ -6,6 +6,7 @@
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::filter_order::BareFind;
+use crate::shared_elements::held::ResetBy;
 use crate::state::{UnpinnedLock, WriteOfAl};
 use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
@@ -1300,7 +1301,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
+                self.check_set_filter_text(&t, pos, rec, &text, (from_al, fieldref), args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {
@@ -1326,7 +1327,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
+                        None => self.set_member_or(shape.as_ref(), (from_al, fieldref), args, (&t, pos), &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1468,7 +1469,7 @@ impl Session {
             RecordOp::Reset => {
                 // Reset also sets the table's globals back to their initial values (ADR-021
                 // decision 4; corpus probe TableGlobals_Reset_WhatHappensToTheGlobals).
-                self.reset_table_globals(rec)?;
+                self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
                 // SetAutoCalcFields survives Reset and Clear (corpus:"Probe CalcFields Truncate":
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
@@ -2324,7 +2325,7 @@ impl Session {
         let old_row_id = Some(crate::partial::row_id(t, &rec.borrow().fields));
         // Clear sets the table's globals back to their initial values (ADR-021 decision 4;
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
-        self.reset_table_globals(rec)?;
+        self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.row_id = None;

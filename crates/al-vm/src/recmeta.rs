@@ -889,21 +889,26 @@ impl Session {
                 // target field (corpus:"Probe Type Forms"/CopyFilter_InsideFilterGroupTwo_AndAcrossFieldTypes, BC 27.5). The other combinations of
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
-                    if matches!(
-                        (&t.fields[from].ty, &dt.fields[to].ty),
-                        (RtType::Code(_), RtType::Text(_))
-                    ) {
-                        return Err(error(
-                            format!(
-                                "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- Code\\Field: {to_name} <-- {from_name}\\Table: {table}",
-                                to_name = dt.fields[to].name,
-                                from_name = t.fields[from].name,
-                                table = dt.name,
-                            ),
-                            "NCLCSRTS:TableEqualValue",
-                        ));
-                    }
-                    return unsupported("CopyFilter between fields of different types (not pinned)");
+                    // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
+                    // sentence; assumption `filter-text-member-captions` for the rest), with a filter on the source or without.
+                    // In another language than 1033 BC translates it: an Enum or Option source stays refused there.
+                    let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
+                        (RtType::Code(_), RtType::Text(_)) => "Code",
+                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) if self.global_language() == 1033 => {
+                            assume(Assumption::FilterTextMemberCaption);
+                            "Option"
+                        }
+                        _ => return unsupported("CopyFilter between fields of different types (not pinned)"),
+                    };
+                    return Err(error(
+                        format!(
+                            "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- {source}\\Field: {to_name} <-- {from_name}\\Table: {table}",
+                            to_name = dt.fields[to].name,
+                            from_name = t.fields[from].name,
+                            table = dt.name,
+                        ),
+                        "NCLCSRTS:TableEqualValue",
+                    ));
                 }
                 al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
@@ -1873,7 +1878,7 @@ impl Session {
     /// instead (Transfer_From_Another_Apps_Table_Type_Mismatch_BQ; `transfer_fields`).
     /// The app that declares field `pos` of `t`: the app of the table or table extension that declares it, or the table's own
     /// app for a field without one (a system field).
-    fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
+    pub(crate) fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
         let objects = &self.engine.program.objects;
         let declared = objects[t.object as usize]
             .table

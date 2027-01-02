@@ -5,6 +5,7 @@
 //! corpus:"LT P168 GetRange Groups"; FieldRef: corpus:"LT RfT Field Filters"/GetRangeMinMax.
 
 use crate::Session;
+use crate::views::FilterForm;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::filter_ranges::{Joined, join, list_text, list_with_pattern};
@@ -174,10 +175,12 @@ impl Session {
         }
     }
 
-    /// `e`, the filter asked of or a range of it, as the errors write it.
+    /// `e`, the filter asked of or a range of it, as the errors write it: they quote a caption as GetFilter does (corpus PR 2963
+    /// FilterTextEnumErrors.al).
     fn asked_text(&self, asked: &Asked, e: &FilterExpr) -> Result<String, Signal> {
         self.enum_ml_filter_check(asked.t, asked.filter)?;
-        self.filter_text(&self.with_option_captions(asked.t, asked.filter.field, e))
+        let shown = self.with_option_captions(asked.t, asked.filter.field, e);
+        self.filter_text_with(&shown, FilterForm::Read)
     }
 
     fn no_bound(&self, asked: &Asked, filter: &str) -> Result<Value, Signal> {

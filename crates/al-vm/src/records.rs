@@ -50,6 +50,7 @@ mod followed_target;
 mod insert_buffer;
 mod lookup_walk;
 mod measured_setfilter;
+pub(crate) mod member_filter_text;
 mod non_member_filter;
 pub(crate) mod option_caption_filter;
 mod option_filter_error;
@@ -1653,22 +1654,9 @@ impl Session {
 
     /// Sets the table globals of `rec` back to their initial values, in place: the instances
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
-    /// not touched (ADR-021 decision 4 and 5).
+    /// not touched (ADR-021 decision 4 and 5). For a page; `Clear` and `Reset` of the variable pass `ResetBy::Variable`.
     pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
-        let instances = rec.borrow().globals.instances();
-        let engine = self.engine.clone();
-        for (object, inst) in instances {
-            self.reset_unwatched(&inst)?;
-            let o = &engine.program.objects[object as usize];
-            for (i, slot) in o.globals.iter().enumerate() {
-                if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
-                    continue;
-                }
-                let v = self.slot_default(slot);
-                inst.borrow_mut().globals[i] = v;
-            }
-        }
-        Ok(())
+        self.reset_record_instances(rec, crate::shared_elements::held::ResetBy::Page, &mut Vec::new())
     }
 
     pub(crate) fn run_trigger(
@@ -2481,7 +2469,7 @@ impl Session {
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
-        if !reads_table_metadata(method) && !handed_back::op_leaves_unread(method, rec, args) {
+        if !reads_table_metadata(method) && !self.op_leaves_unread(method, rec, args) {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {

@@ -1698,7 +1698,7 @@ impl Session {
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
                             Some((arr, start, len)) => {
-                                let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
+                                let row = crate::shared_elements::row(&arr, start, len);
                                 self.array_origins.note(&row, &arr, start);
                                 Ok(Value::Array(row))
                             }
@@ -1710,6 +1710,7 @@ impl Session {
                 let v = arr.borrow()[flat].clone();
                 // An OutStream read from an array element (`dotnet::note_element_stream`).
                 crate::dotnet::note_element_stream(&mut self.dotnet, &v);
+                self.note_shared_element_read(&v, base, f);
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
@@ -1732,6 +1733,7 @@ impl Session {
                     }
                     return Err(Signal::Unsupported(why.into()));
                 }
+                Self::past_source_end(&rc, *pos)?;
                 // The buffer of a table element record after an export under SourceTableView is the last row the export read
                 // (corpus:"LT QR XP Container Tests" TS_Again_SameData on branch al-runtime-rs-staging-pub-ts).
                 // Pinned by corpus:"LT QR XP Container Tests" TS_Again_SameData, TS_Again_AssignBetween, TS_Again_TransferFieldsBetween, TS_Again_InitBetween, TS_Again_KeyBetween, TS_Again_LineFilter, TS_View_SecondExport, TS_Again_TrBooking, TS_Again_TrMember (was assumption `xmlport-export-again`).
@@ -1816,6 +1818,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let assign = how.assigns();
         self.buffer_connection_check(rc)?;
+        Self::past_source_end(rc, pos)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,
@@ -1860,6 +1863,7 @@ impl Session {
         r.assigned |= written;
         if written {
             crate::partial::note_buffer_write(&mut r);
+            Self::end_field_mark(&mut r, pos);
         } else {
             r.load.write_mark.handed_back();
         }
@@ -2018,17 +2022,10 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
-        let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
-            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
-            v if assign => crate::unopened_refs::ref_assigned(v),
-            v => v,
-        };
+        if how == Store::Assign && self.assign_notification(p, &v, f)? {
+            return Ok(());
+        }
+        let v = handle_as_stored(v, assign);
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
         // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
@@ -2218,11 +2215,15 @@ impl Session {
                                 "a row of an array written from an array of another length (not pinned)".into(),
                             ));
                         }
+                        self.note_replacing(&arr, base, f);
                         arr.borrow_mut()[start..start + len].clone_from_slice(&row.borrow());
                         return Ok(());
                     }
                     Err(e) => return Err(e),
                 };
+                if self.store_into_shared_element(&arr, flat, &v, how, base, f)? {
+                    return Ok(());
+                }
                 let value = self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?;
                 arr.borrow_mut()[flat] = value;
             }
@@ -2776,6 +2777,20 @@ pub(crate) fn date_key(v: &Value) -> i64 {
 /// The Date a [`date_key`] stands for.
 pub(crate) fn date_of_key(k: i64) -> Value {
     Value::Date((k.div_euclid(2)) as i32, k.rem_euclid(2) == 1)
+}
+
+/// `:=` between FilterPageBuilders copies the control collection and shares the records
+/// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+fn handle_as_stored(v: Value, assign: bool) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
+            al_builtins::library_kind::LibraryKind::FilterPageBuilder,
+            filterpage::copy_for_assignment(&cell),
+        ),
+        // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+        v if assign => crate::unopened_refs::ref_assigned(v),
+        v => v,
+    }
 }
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a

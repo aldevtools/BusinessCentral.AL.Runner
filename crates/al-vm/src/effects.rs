@@ -71,7 +71,7 @@ const PLAIN_SYSTEM: &[&str] = &[
 ];
 
 /// Record methods that read the database or change only the record variable they are called on.
-const PLAIN_RECORD: &[&str] = &[
+pub(crate) const PLAIN_RECORD: &[&str] = &[
     "Ascending",
     "CalcFields",
     "CalcSums",
@@ -121,7 +121,7 @@ const PLAIN_RECORD: &[&str] = &[
 ];
 
 /// Whether `id` is a builtin from the lists above, or a method of Text, Label or TextConst (they work on values).
-fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
+pub(crate) fn plain_builtin(id: al_builtins::builtin_id::BuiltinId) -> bool {
     let id = id.written_base();
     let name = id.name();
     let (class, _) = name.split_once('.').unwrap_or(("", name));
