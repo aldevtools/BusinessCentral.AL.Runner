@@ -1,0 +1,16 @@
+{
+  "id": "6c3e1b92-4a7d-4f05-b1d8-92e4c7a50f13",
+  "name": "Neighbors: trigger setups that are asked again",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78630,
+      "to": 78649
+    }
+  ],
+  "dependencies": []
+}

@@ -7,71 +7,6 @@ table 78631 "HLM On Then Off" { fields { field(1; No; Integer) { } field(2; V; I
 table 78632 "HLM Ask Fails" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78633 "HLM First Later" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78634 "HLM Temp Only" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
-// "Rolled Back": asked first in a codeunit whose work is rolled back. "Bind Between": asked in the first codeunit, written again
-// after a manual subscriber of the setup event was bound.
-table 78635 "HLM Rolled Back" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
-table 78636 "HLM Bind Between" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
-
-codeunit 78637 "HLM Bound Subs"
-{
-    EventSubscriberInstance = Manual;
-
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", GetDatabaseTableTriggerSetup, '', false, false)]
-    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-    begin
-    end;
-}
-
-codeunit 78642 "HLM C Rolls Back"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Codeunit;
-
-    [Test]
-    procedure AsksAndIsRolledBack()
-    var
-        R: Record "HLM Rolled Back";
-        State: Codeunit "HLM State";
-    begin
-        State.Reset();
-        R.Insert();
-        State.Want(1, 1);
-    end;
-}
-
-// Main's answers, kept: what BC keeps of an ask that is rolled back, or past a bind, is not measured.
-codeunit 78643 "HLM D Later"
-{
-    Subtype = Test;
-    TestPermissions = Disabled;
-    RequiredTestIsolation = Codeunit;
-
-    [Test]
-    procedure AfterRollback_Insert()
-    var
-        R: Record "HLM Rolled Back";
-        State: Codeunit "HLM State";
-    begin
-        State.Reset();
-        R.Insert();
-        State.Want(1, 1);
-    end;
-
-    [Test]
-    procedure BoundBetween_Insert()
-    var
-        R: Record "HLM Bind Between";
-        State: Codeunit "HLM State";
-        Bound: Codeunit "HLM Bound Subs";
-    begin
-        State.Reset();
-        BindSubscription(Bound);
-        R.No := 1;
-        R.Insert();
-        State.Want(1, 1);
-    end;
-}
 
 codeunit 78635 "HLM State"
 {
@@ -145,7 +80,6 @@ codeunit 78640 "HLM A First"
         OffOn: Record "HLM Off Then On";
         OnOff: Record "HLM On Then Off";
         TempRow: Record "HLM Temp Only" temporary;
-        Between: Record "HLM Bind Between";
         State: Codeunit "HLM State";
     begin
         // First: an answer got before a rollback does not move on.
@@ -154,8 +88,7 @@ codeunit 78640 "HLM A First"
         OffOn.Insert();
         OnOff.Insert();
         TempRow.Insert();
-        Between.Insert();
-        State.Want(3, 1);
+        State.Want(2, 1);
         Commit();
         State.SetLate();
     end;
