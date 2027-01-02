@@ -1147,6 +1147,7 @@ impl Session {
                 Vec::new()
             },
             receiver: site.instance.is_some(),
+            plain_locals: site.local_values.clone(),
             own_records: self.own_record_args(&site.args, &values, f),
         };
         let r = self.call_site(

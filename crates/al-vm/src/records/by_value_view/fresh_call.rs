@@ -1,9 +1,10 @@
 //! The by-value calls no other rule of `records/by_value_view.rs` names (`Session::measured_callee`) whose copy still has the
 //! view of a fresh record: an interface call, and a procedure of a page, a report, a table or a table extension called from
 //! code or with a source the other rules leave out. Business Central gives every by-value Record parameter a record variable
-//! of its own; which object calls and which is called changes nothing in any cell. Entry point: `Session::fresh_call`.
+//! of its own; which object calls and which is called changes nothing in any cell. Entry points: `Session::fresh_call`, and
+//! `Session::flow_filtered_page_call` for a record with a FlowFilter handed to a ListPart page's procedure.
 
-use super::{ByValueCall, Dispatch, Rec, fetched_row, group0_declared_view, normal_field};
+use super::{ArgOrigin, ByValueCall, Dispatch, Rec, fetched_row, group0_declared_view, normal_field, page_trigger};
 use crate::Session;
 use al_builtins::value::RecordState;
 use al_ir::{ObjKind, TableType};
@@ -58,5 +59,54 @@ impl Session {
             && group0_declared_view(s)
             && (!loads || fetched_row(s))
             && s.auto_calc.is_empty()
+    }
+
+    /// Whether `call` hands `source` (its state: `s`), a record with a filter on a FlowFilter field, in a shape the cells
+    /// of assumption `by-value-page-flowfilter` measure (corpus PR 3333, merged, not pinned yet, record/filters/ByValuePagePartProcedureView.al;
+    /// al-runner issue 13037), each fact by equality. The copy has the view of a fresh record in every cell.
+    /// - The callee is a procedure with one parameter and no attribute, called by name, of a ListPart page with
+    ///   `SourceTableTemporary`.
+    /// - The caller is a procedure or a field's OnValidate trigger of a Card page, with no attribute, or a method of a
+    ///   test codeunit with `[Test]` alone.
+    /// - The record is of an application table (a plain local of the calling routine, or a page's own `Rec`); its filters are on Normal fields and FlowFilters, at least
+    ///   one a FlowFilter, in the view [`group0_declared_view`] names on the primary key, with no SetLoadFields or
+    ///   SetAutoCalcFields.
+    pub(super) fn flow_filtered_page_call(&self, call: &ByValueCall, s: &RecordState, index: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let callee = &objects[call.callee];
+        let facts = &self.engine.object_facts;
+        let table = objects[s.table as usize].table.as_ref();
+        let field = |i: usize| table.and_then(|t| t.fields.get(i));
+        let caller_measured = self.frame_back(0).is_some_and(|(o, r, _)| match objects[o].kind {
+            ObjKind::Page => {
+                (call.origin(index) == ArgOrigin::CallerPageRec || call.plain_local(index))
+                    && facts[o].page_type_lower() == "card"
+                    && r.attributes.is_empty()
+                    && (!r.is_trigger || page_trigger(r, "OnValidate", Some("field")))
+            }
+            ObjKind::Codeunit => {
+                call.plain_local(index) && matches!(r.attributes.as_slice(), [a] if a.name.eq_ignore_ascii_case("Test"))
+            }
+            _ => false,
+        });
+        matches!(call.dispatch, Dispatch::Direct)
+            && callee.kind == ObjKind::Page
+            && facts[call.callee].page_type_lower() == "listpart"
+            && self
+                .object_property(call.callee, "SourceTableTemporary")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+            && callee.routines[call.routine].attributes.is_empty()
+            && callee.routines[call.routine].params == 1
+            && caller_measured
+            && self.application_table(s.table as usize)
+            && s.unpinned_buffer.is_none()
+            && s.key == 0
+            && s.load.list.request().is_none()
+            && s.auto_calc.is_empty()
+            && s.filters.iter().any(|f| field(f.field).is_some_and(|d| d.flow_filter))
+            && s.filters
+                .iter()
+                .all(|f| field(f.field).is_some_and(|d| d.stored || d.flow_filter))
+            && group0_declared_view(s)
     }
 }

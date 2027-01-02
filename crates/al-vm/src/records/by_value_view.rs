@@ -51,7 +51,9 @@
 //! `dispatch.rs` `raise_to_subscribers` hands the answers to the subscriber's frame
 //! (`EventState::next_event_args`). An interface call, or a procedure of a page, report, table or table extension, in a
 //! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
-//! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record of the session
+//! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record with a filter on a FlowFilter field,
+//! handed to a ListPart page's procedure in a shape `flow_filtered_page_call` names, gets it too (assumption
+//! `by-value-page-flowfilter`, al-runner issue 13037, corpus PR 3333). A record of the session
 //! company that a codeunit hands to a codeunit's procedure called by name gets the view of `fresh_copy` where
 //! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Any other
 //! call with filters, or a subscriber
@@ -250,6 +252,8 @@ pub(crate) struct ByValueCall<'a> {
     origins: Vec<ArgOrigin>,
     /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)`.
     receiver: bool,
+    /// The arguments that are a plain local Record variable of the calling routine (`CallSite::local_values`).
+    plain_locals: Box<[u16]>,
 }
 
 /// What `exec/run.rs` `run_call` knows of the call it makes and the callee's frame asks, set in `Session::next_call` and taken
@@ -260,6 +264,8 @@ pub(crate) struct NextCall {
     pub(crate) origins: Vec<ArgOrigin>,
     /// The call names a receiver (`Rec.Proc(Rec)`), not the bare `Proc(Rec)`.
     pub(crate) receiver: bool,
+    /// `CallSite::local_values`, for a caller of any object kind.
+    pub(crate) plain_locals: Box<[u16]>,
     /// The `var` arguments that are the caller's own `Rec` (`Session::own_record_args`), for the callee's frame.
     pub(crate) own_records: Vec<(usize, crate::variant_copy::OwnRecord)>,
 }
@@ -308,6 +314,7 @@ impl<'a> ByValueCall<'a> {
             event_args,
             origins: next.origins,
             receiver: next.receiver,
+            plain_locals: next.plain_locals,
         }
     }
 
@@ -325,6 +332,10 @@ impl<'a> ByValueCall<'a> {
     }
 
     /// What [`Session::event_args`] says of parameter `index` of a subscriber; [`EventArg::Main`] for one it left out.
+    fn plain_local(&self, index: usize) -> bool {
+        self.plain_locals.iter().any(|&i| usize::from(i) == index)
+    }
+
     fn event_arg(&self, index: usize) -> EventArg {
         self.event_args.get(index).copied().unwrap_or(EventArg::Main)
     }
@@ -1589,6 +1600,8 @@ impl Session {
         // Where no rule above names the callee, the caller or the source (`fresh_call`).
         let fresh_call = self.fresh_call(call, source, &s);
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
+        let flow_filtered = self.flow_filtered_page_call(call, &s, index);
+        let measured = measured.or(flow_filtered.then_some(Evidence::Assumed(Assumption::ByValuePageFlowFilter)));
         let plain_view =
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
