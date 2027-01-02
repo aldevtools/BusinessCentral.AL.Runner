@@ -3,8 +3,9 @@
 //! `Rec."Table ID"` is 0. The objects and tests are the corpus probe's (corpus:"PG EPR Tests", corpus pull
 //! request 1335), the Probe Observer replaced by a text check.
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
-use al_testkit::{outcomes_alone_in, outcomes_in};
+use al_testkit::{outcomes_and_marks_alone_in, outcomes_in};
 
 const SRC: &str = r#"
 table 75160 "PG EPR Head"
@@ -662,11 +663,12 @@ fn empty_list_part_rec_holds_the_link_values() {
 }
 
 /// Shapes probe 1335 does not measure: a link to a field outside the key, PopulateAllFields, a SourceTableView, an OnNewRecord, a
-/// filter the part sets itself, an unlinked part, a List or ListPlus host, a host moved by Next() or New(). The Card and ListPlus
-/// shapes keep the blank Rec the runtime gave before the change (`act=0//0/`); these are not BC's values, they guard against the
-/// rule reaching a shape nobody measured. On the List host the blank Rec was a wrong result (al-runner issue 6924): the read of
-/// a field the part's filters name is refused there. The List host's part has no OnAfterGetCurrRecord, a trigger set no
-/// List-host probe cell holds (`pages/empty_part_rec_list.rs`).
+/// filter the part sets itself, an unlinked part, a List or ListPlus host, a host moved by Next() or New(). A linked part of the Card
+/// on a stored row holds what its landing left (Assumption::EmptyPartLandingRuns). The unlinked part, the new row of the Card and the
+/// ListPlus keep the blank Rec (`act=0//0/`); these are not BC's values, they guard against the rule reaching a shape nobody
+/// measured. On the List host the blank Rec was a wrong result (al-runner issue 6924): the read of a field the part's filters name is
+/// refused there. The List host's part has no OnAfterGetCurrRecord, a trigger set no List-host probe cell holds
+/// (`pages/empty_part_rec_list.rs`).
 const UNMEASURED_SRC: &str = r#"
 table 75180 "PG EPU Head" { fields { field(1; "No."; Code[20]) { } } keys { key(PK; "No.") { Clustered = true; } } }
 table 75181 "PG EPU Line"
@@ -772,23 +774,33 @@ codeunit 75191 "PG EPU Tests"
 }
 "#;
 
-/// Every unmeasured shape of a Card or ListPlus host reads the blank record, as before the change; on the List host the read
-/// is refused, with the fact that left the measured cells. Each test raises what the part's action logged.
+/// What the part's action reads from Rec. Each test raises what the action logged.
 #[test]
-fn empty_list_part_rec_outside_the_measured_shape() {
+fn empty_list_part_rec_outside_the_pinned_shape() {
     // Each test alone: the test pins each shape's own result, not what an earlier refused one leaves (ADR-083).
-    let o = outcomes_alone_in(UNMEASURED_SRC, "PG EPU Tests");
+    let o = outcomes_and_marks_alone_in(UNMEASURED_SRC, "PG EPU Tests");
     assert_eq!(o.len(), 18, "{o:?}");
     let wrong: Vec<_> = o
         .iter()
-        .filter(|(name, outcome)| match name.as_str() {
-            "ListView" | "ListEdit" => !matches!(outcome, Outcome::NotRun(m)
-                if m.starts_with("a read of Rec of a part that shows no row")
-                    && m.contains("(the part page has a property, a trigger")),
-            _ => {
-                !matches!(outcome, Outcome::Fail(m) if m == "act=0//0/")
-                    && !matches!(outcome, Outcome::NotRun(m) if m.ends_with("this failure is not trusted: act=0//0/"))
-            }
+        .filter(|(name, outcome, marks)| {
+            let want = match name.split_once('_') {
+                _ if name.starts_with("List") && !name.starts_with("ListPlus") => {
+                    return !matches!(outcome, Outcome::NotRun(m)
+                        if m.starts_with("a read of Rec of a part that shows no row")
+                            && m.contains("(the part page has a property, a trigger"));
+                }
+                Some((_, "NonKeyLink")) => "act=75180//0/",
+                Some((_, "PopulateAllFields")) => "act=75180//0/A",
+                Some((_, "SourceTableView")) => "act=75180/A/5/",
+                Some((_, "OnNewRecord")) => "act=75180/A/9/N",
+                Some((_, "OwnFilter")) => "act=75180/A/0/",
+                Some((_, "Next")) => "act=75180/B/0/",
+                _ => "act=0//0/",
+            };
+            // Opened for edit, the Card always runs the OnNewRecord of its BoxNew part as often as the assumption says.
+            let assumed = name.starts_with("CardEdit") || want != "act=0//0/";
+            !matches!(outcome, Outcome::Fail(m) | Outcome::NotRun(m) if m.ends_with(want))
+                || marks.contains(&Assumption::EmptyPartLandingRuns) != assumed
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");

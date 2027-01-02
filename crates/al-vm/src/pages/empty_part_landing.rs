@@ -30,7 +30,7 @@
 //! Another part on a row reads as before. From BC 29 on, a write to the part's table since its last read makes the move read
 //! the part again (`reads_again_after_write`); that read is as before too.
 //!
-//! Not here, each as before: a part without a SubPageLink, a part in a Provider chain, another host page type, a host on a new
+//! Not here, each as before: a part without a SubPageLink, a part in a Provider chain or with a `field(filter(..))` link, another host page type, a host on a new
 //! row (`card_part_new_host.rs`) or on no row, and a ListPart that has a new line (`offers_new_line`).
 //! Entry points: `Session::leave_empty_landing` and `Session::land_empty_part` (by `page_first_row_from`),
 //! `Session::keeps_rows_at_host_move`, `Session::empty_part_keeps_link` and `Session::on_stored_row_of_top_host` (by
@@ -60,6 +60,7 @@ impl Session {
         let Some(mut held) = st.borrow_mut().no_row_held.take() else {
             return Ok(false);
         };
+        self.landing_mark_aside(st);
         let never_on_row = self.blank_held_xrec(st, &held.row).is_some();
         // A temporary source reads a blank record there.
         if never_on_row && !self.page_rec(st).borrow().temporary {
@@ -87,6 +88,7 @@ impl Session {
         if !pinned && self.observes_empty_landing(st, runs)? {
             assume(Assumption::EmptyPartLandingRuns);
         }
+        let pinned_rec = self.link_values_pinned(st)?;
         if never_on_row {
             self.blank_xrec(st);
         }
@@ -106,7 +108,27 @@ impl Session {
             }
         }
         st.borrow_mut().no_row_held = Some(held);
+        if !pinned_rec {
+            self.assume_rec_of_landing(st);
+        }
         Ok(true)
+    }
+
+    /// Part `st` has landed: a read of a field on which Rec holds something else than a blank record marks
+    /// Assumption::EmptyPartLandingRuns until the part looks for a row again (`leave_empty_landing`).
+    fn assume_rec_of_landing(&mut self, st: &St) {
+        let rec = self.page_rec(st);
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        let mut r = rec.borrow_mut();
+        let changed = Self::differing_fields(&blank, &r.fields);
+        BufferAssumption::mark(&mut r.buffer_assumption, Assumption::EmptyPartLandingRuns, changed);
+    }
+
+    /// Takes the mark of `assume_rec_of_landing` off Rec of page `st`: the page is about to look for a row, and a find finds the
+    /// same one from the link values as from a blank record.
+    pub(in crate::pages) fn landing_mark_aside(&self, st: &St) -> Option<BufferAssumption> {
+        let marked = |m: &mut BufferAssumption| m.under == Assumption::EmptyPartLandingRuns;
+        self.page_rec(st).borrow_mut().buffer_assumption.take_if(marked)
     }
 
     fn blank_xrec(&mut self, st: &St) {
@@ -133,7 +155,7 @@ impl Session {
             && c.read_on_host_row
             && self.on_stored_row_of_top_host(host)
             && self.has_source(child)
-            && self.list_or_card_part(child)
+            && self.probed_part(child)
     }
 
     /// Part `child` landed on no row (`land_empty_part`): a move of `host` that keeps its link values reads it no more
@@ -164,12 +186,13 @@ impl Session {
     /// Whether part `child` of `host`, linked through `link` by no field of the host, keeps what it shows while the host moves.
     /// A GoToKey of a host opened for view: corpus:"PG NRP List Temp Tests"/Rec_LT_L3_V0_A#'goto H2' (no row),
     /// corpus:"PG NRP List Table Tests"/Rec_LR_L7_V0_B#'goto H2' (a row). Every other move and mode is
-    /// Assumption::ConstLinkedPartKeepsRowsAtHostMove.
+    /// Assumption::ConstLinkedPartKeepsRowsAtHostMove. `refused_else`: no result is known for a part that does not keep them.
     pub(super) fn keeps_rows_at_host_move(
         &mut self,
         host: &St,
         child: &St,
         link: Option<&ir::PartLink>,
+        refused_else: bool,
     ) -> Result<bool, Signal> {
         let reads_no_host_field = link.is_some_and(|l| {
             l.provider.is_none() && !l.entries.is_empty() && l.entries.iter().all(|e| e.host_field().is_none())
@@ -182,10 +205,20 @@ impl Session {
             return Ok(false);
         }
         let go_to_key = (self.host_move_running).is_some_and(|m| m.method == PageMethod::GoToKey);
-        if !go_to_key || host.borrow().mode != PageMode::View {
+        let pinned = go_to_key && host.borrow().mode == PageMode::View;
+        if !pinned && (refused_else || self.reading_again_shows(child)?) {
             assume(Assumption::ConstLinkedPartKeepsRowsAtHostMove);
         }
         Ok(true)
+    }
+
+    /// Whether a test can tell part `child` that keeps its rows from one that reads them again: the read runs code, finds other
+    /// rows or leaves the row the part stands on.
+    fn reading_again_shows(&mut self, child: &St) -> Result<bool, Signal> {
+        Ok(self.part_runs_code(child)
+            || self.no_source_row_runs_code(child)
+            || !self.unwritten_since_link_read(child)?
+            || self.part_moved_or_off_first_row(child)?)
     }
 
     /// Whether part `child`, which has a source table, stands on a row of a temporary one: its open already read another xRec
@@ -207,7 +240,7 @@ impl Session {
             && self.top_card_or_document(&host)
             && self.has_source(st)
             && self.part_linked(st)
-            && self.list_or_card_part(st)
+            && self.probed_part(st)
             && !self.part_in_provider_chain(&host, control);
         if !owned {
             return Ok(None);
@@ -224,13 +257,24 @@ impl Session {
         }))
     }
 
-    /// The two page types of a part that probe pull request 2915 measures.
-    fn list_or_card_part(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        matches!(
-            self.engine.object_facts[object].page_type_lower(),
-            "listpart" | "cardpart"
-        )
+    /// The parts probe pull request 2915 measures: a ListPart or CardPart whose link has no `field(filter(..))` term.
+    fn probed_part(&self, st: &St) -> bool {
+        let (object, host) = {
+            let s = st.borrow();
+            (s.object as usize, s.host.clone())
+        };
+        let value_as_filter = host
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, c)))
+            .is_some_and(|(h, control)| {
+                let engine = self.engine();
+                let link = &page_of(&engine, &h).controls[control].part_link;
+                (link.iter().flat_map(|l| &l.entries)).any(|e| matches!(e, ir::LinkEntry::FieldFilter(..)))
+            });
+        !value_as_filter
+            && matches!(
+                self.engine.object_facts[object].page_type_lower(),
+                "listpart" | "cardpart"
+            )
     }
 
     /// Whether code can tell how often the blank line of part `st` read: a trigger or subscriber of the two events, or, when

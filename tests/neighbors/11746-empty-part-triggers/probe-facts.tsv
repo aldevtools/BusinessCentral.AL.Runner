@@ -65,6 +65,7 @@ link	filter	corpus-pr2915:"PG ELR Tests"/FilterList_OpenEdit_HostMoves_PartReads
 link	field and const	corpus-pr2915:"PG ELR Tests"/TwoLinks_OpenEdit_HostNavigation_PartTriggerRuns
 link	none	corpus-pr2915:"PG ELR Tests"/Unlinked_OpenEdit_HostNavigation_PartTriggerRuns
 link	Provider	NOT MEASURED a part in a Provider chain keeps main
+link	field(filter())	NOT MEASURED a link that reads a host value as a filter keeps main
 link term count	1	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
 link term count	2	corpus-pr2915:"PG ELR Tests"/TwoLinks_OpenEdit_HostNavigation_PartTriggerRuns
 link term count	3	corpus-pr2915:"PG ELR Tests"/ThreeLinks_OpenEdit_HostNavigation_PartTriggerRuns

@@ -332,6 +332,8 @@ impl Session {
             p.filters
                 .retain(|f| !(f.group == super::parts::LINK_GROUP && link.fields.contains(&f.field)));
             p.filters.extend(link.filters.iter().cloned());
+            // The find starts from no row: what the part's Rec holds does not count.
+            p.buffer_assumption = None;
         }
         let end = if link.first {
             RecordOp::FindLast

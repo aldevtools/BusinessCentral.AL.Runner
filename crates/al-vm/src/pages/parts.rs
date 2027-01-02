@@ -549,7 +549,8 @@ impl Session {
         if host_moves || matches!(how, Sync::Move { .. }) {
             let mut read = Vec::new();
             for (i, child) in parts {
-                if !self.keeps_rows_at_host_move(st, &child, page.controls[i].part_link.as_ref())? {
+                let link = page.controls[i].part_link.as_ref();
+                if !self.keeps_rows_at_host_move(st, &child, link, matches!(how, Sync::Move { .. }))? {
                     read.push((i, child));
                 }
             }

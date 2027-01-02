@@ -184,14 +184,19 @@ impl Session {
         }
         let rec = self.page_rec(st);
         self.ret_used = true;
-        Ok(matches!(
+        let mark = self.landing_mark_aside(st);
+        let found = matches!(
             match which {
                 "-" => self.record_op(RecordOp::FindFirst, &rec, &mut [])?,
                 "+" => self.record_op(RecordOp::FindLast, &rec, &mut [])?,
                 w => self.record_op(RecordOp::Find, &rec, &mut [Value::Text(w.into())])?,
             },
             Value::Boolean(true)
-        ))
+        );
+        if !found && mark.is_some() {
+            rec.borrow_mut().buffer_assumption = mark;
+        }
+        Ok(found)
     }
 
     /// Next(steps) of the page's rowset: OnNextRecord when the page declares it, which answers how

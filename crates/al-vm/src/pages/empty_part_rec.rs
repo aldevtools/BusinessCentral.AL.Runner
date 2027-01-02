@@ -250,6 +250,14 @@ impl Session {
         r
     }
 
+    /// Whether the corpus pins the link values on Rec of part `st`, which shows no row (see the module).
+    pub(super) fn link_values_pinned(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(false);
+        };
+        Ok(matches!(self.empty_part_rec_shape(st, &host)?, Shape::Measured))
+    }
+
     /// The shape of part `st` of `host` (see the module).
     fn empty_part_rec_shape(&mut self, st: &St, host: &St) -> Result<Shape, Signal> {
         let (host_row, host_view) = {

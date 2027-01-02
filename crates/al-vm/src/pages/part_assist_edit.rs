@@ -9,7 +9,17 @@
 use super::*;
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
+use al_builtins::value::BufferAssumption;
 use std::slice;
+
+/// The link key the AssistEdit trigger of an empty CardPart reads on Rec.
+pub(super) struct SeededKey {
+    field: usize,
+    key: Value,
+    /// What Rec held before, and the assumption a read of it marks.
+    before: Value,
+    mark: Option<BufferAssumption>,
+}
 
 impl Session {
     pub(super) fn seed_empty_card_part_assist_edit(
@@ -17,7 +27,7 @@ impl Session {
         st: &St,
         control: usize,
         method: PageMethod,
-    ) -> Result<Option<(usize, Value, Value)>, Signal> {
+    ) -> Result<Option<SeededKey>, Signal> {
         if method != PageMethod::AssistEdit {
             return Ok(None);
         }
@@ -82,20 +92,34 @@ impl Session {
             }
             (key, before)
         };
-        rec.borrow_mut().fields[field] = key.clone();
-        Ok(Some((field, key, before)))
+        let mut r = rec.borrow_mut();
+        r.fields[field] = key.clone();
+        // This shape is pinned (TestCardPartAssistEditKey.al:52).
+        let mark = r.buffer_assumption.take();
+        Ok(Some(SeededKey {
+            field,
+            key,
+            before,
+            mark,
+        }))
     }
 
     pub(super) fn finish_empty_card_part_assist_edit(
         &mut self,
         st: &St,
-        linked_key: Option<(usize, Value, Value)>,
+        linked_key: Option<SeededKey>,
         completed: bool,
     ) -> Result<(), Signal> {
         if !completed {
             st.borrow_mut().refresh.cancel();
         }
-        let Some((field, key, before)) = linked_key else {
+        let Some(SeededKey {
+            field,
+            key,
+            before,
+            mark,
+        }) = linked_key
+        else {
             return Ok(());
         };
         let rec = self.page_rec(st);
@@ -114,7 +138,9 @@ impl Session {
             st.borrow_mut().cursor = Cursor::Row;
             self.set_xrec_fields(st, stored);
         } else {
-            rec.borrow_mut().fields[field] = before;
+            let mut r = rec.borrow_mut();
+            r.fields[field] = before;
+            r.buffer_assumption = mark;
         }
         Ok(())
     }
