@@ -540,12 +540,12 @@ impl Session {
             ));
         }
         // See `PageState::action_landed_on_new_row`: a move then is not pinned; Close and the rest leave the mark behind.
+        // A `row_one` list with rows unread is measured for First, Last and Next (`UnreadEdges::row_one`, the `B_*` cells).
+        let row_one = st.borrow().moved_rec_open_partial.is_some_and(|e| e.row_one);
         if method.recv() != PageRecv::Page
             && std::mem::take(&mut st.borrow_mut().action_landed_on_new_row)
-            && matches!(
-                name,
-                PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
-            )
+            && (matches!(name, PageMethod::Previous)
+                || !row_one && matches!(name, PageMethod::First | PageMethod::Last | PageMethod::Next))
         {
             return unsupported(format!(
                 "TestPage.{}() after an action put a list on a row the client did not hold (what it reads is not pinned)",

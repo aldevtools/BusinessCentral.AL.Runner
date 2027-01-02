@@ -370,6 +370,11 @@ impl Session {
         } else {
             which
         };
+        // Without OnFindRecord the temporary list of `temp_list_opens_from_rec` is noted here (with it, `first_row_which.rs`
+        // notes it): Rec on the first row opens as Rec further down does (corpus PR 3149 `Plain_*Rows_RecOnRow1_*`).
+        if st.borrow().before_first_open_row && !self.declares(st, "onfindrecord") {
+            self.note_temp_list_open(st)?;
+        }
         let found = if host_shows_no_row {
             None
         } else {

@@ -2169,6 +2169,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.row_one_list_before_goto(st, &want)?;
         self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
@@ -2362,7 +2363,12 @@ impl Session {
         if !found {
             // A miss reads on to the end of the view and then the last two rows once more
             // (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, key 100).
-            if block.is_some() && !st.borrow().window.eof {
+            // A temporary list that opened on row 1 does not (the probe's `*_GoToKeyMiss_*` cells).
+            let row_one = st
+                .borrow()
+                .moved_rec_open_partial
+                .is_some_and(|e| e.row_one && !e.go_to_record);
+            if block.is_some() && !row_one && !st.borrow().window.eof {
                 let r = self.reread_last_rows(st);
                 self.torn_down_on_error(st, r)?;
             }

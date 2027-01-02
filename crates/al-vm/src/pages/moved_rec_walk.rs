@@ -32,9 +32,19 @@ impl Session {
             below: bottom_unread,
             stood_first,
             above_read,
+            ..
         } = edges;
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
+        // A GoToKey or GoToRecord may have read on to the end of the view (the probe's `Call_*Unread` cells: the Next after
+        // it reads nothing).
+        let bottom_unread = bottom_unread && {
+            let last = st.borrow().window.last().map(|w| w.stored.clone());
+            match last {
+                Some(last) if edges.row_one => self.rows_past(&rec, last, 1)?,
+                _ => true,
+            }
+        };
         let len = st.borrow().window.len();
         let Some(at) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key)) else {
             return unsupported("a move on a list that opened on a moved Rec, off the rows it holds (not pinned)");
@@ -158,7 +168,7 @@ impl Session {
     /// Reads the block of rows past the edge of the held rows (`up`: above; below, after the held rows from `from` on are
     /// read again) and leaves the page on the row `from` above, `from + 1` below. A block that is not full ends the rows
     /// unread on that side. Returns the rows added.
-    fn read_a_block(&mut self, st: &St, up: bool, from: usize) -> Result<usize, Signal> {
+    pub(super) fn read_a_block(&mut self, st: &St, up: bool, from: usize) -> Result<usize, Signal> {
         let rec = self.page_rec(st);
         let len = st.borrow().window.len();
         let held = |i: usize| st.borrow().window[i].stored.clone();

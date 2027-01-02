@@ -1038,6 +1038,7 @@ impl Session {
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
         let read_unread_row = self.note_client_row_at_action(st, reads_rows)?;
+        let row_one = self.row_one_list_before_action(st, idx)?;
         let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto, read_unread_row)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
         // action without one, with no subscriber to the action's events (see `run_ext_after_action`). Where it runs against
@@ -1410,6 +1411,7 @@ impl Session {
             if !find_pinned {
                 self.run_refresh(st)?;
             }
+            self.row_one_list_after_action(st, row_one)?;
             // The read again from the other row is pinned only through `read_list_again_from_row`; a list that read itself in
             // another way is refused.
             if st.borrow_mut().refresh.take_save_after_first_read() {
@@ -2252,11 +2254,15 @@ impl Session {
             rows.push(self.read_row_held(st, rec)?);
         }
         self.read_start_after_full_window(st, rows.len(), read_first && !find && !with_current)?;
+        let row_one = Self::row_one_list_reads_again(st, &rec.borrow());
+        if row_one {
+            self.row_one_list_reads_block_again(st, rec, &rows)?;
+        }
         if moved {
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut pk)?;
         }
-        let one_load_above = !moved && self.get_record_only_one_load_above(st)?;
+        let one_load_above = row_one || !moved && self.get_record_only_one_load_above(st)?;
         // Is there a row before it? Asked of the table: the page's own OnNextRecord is asked when the client steps.
         self.ret_used = true;
         let has_before =
@@ -2336,6 +2342,11 @@ impl Session {
             s.window.set_rows(rows);
             s.window.from_start = true;
             s.settled_first_row = true;
+        } else if row_one {
+            // The client holds what this read: the rows above and those from the row on (`Forget_*_ActionGet_*`).
+            back.reverse();
+            back.extend(rows);
+            st.borrow_mut().window.set_rows(back);
         } else if read_first && marked_by_action {
             // An action marked rows, turned MarkedOnly on and called CurrPage.Update(false): the client holds the marked rows this
             // refresh read, from the first of them, and a GoToRecord steps from the first (pages/onopenpage-moves-rec/

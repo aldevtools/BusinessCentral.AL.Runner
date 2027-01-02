@@ -1,0 +1,11 @@
+# key	entry
+NB PR Rows45::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3149)
+NB PR Rows21::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3149)
+NB PR Rows5::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3089)
+NB PR KeyThenNext::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3223)
+NB PR KeyLastHeld::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3268)
+NB PR WalkThenKey::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3223)
+NB PR ActionGet::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3223)
+NB PR ActionDesc::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3223)
+NB PR WalkThenAction::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3223)
+NB PR Asserted::Run	ASSUMED temp-list-opens-from-rec (corpus PR 3149)

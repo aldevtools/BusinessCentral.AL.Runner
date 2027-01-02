@@ -471,7 +471,7 @@ impl Session {
 
     /// The test client calls `method` on `st`, on the page itself or on `control`; the call as the pins see it.
     pub(super) fn note_test_call(
-        &self,
+        &mut self,
         st: &St,
         method: PageOp,
         control: Option<&ControlTarget>,
@@ -501,6 +501,7 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
+        self.note_row_one_call(st, call, on);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {

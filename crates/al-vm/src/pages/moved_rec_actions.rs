@@ -445,7 +445,9 @@ impl Session {
             above: false,
             below: true,
             stood_first: false,
+            row_one: false,
             above_read: false,
+            go_to_record: false,
         });
         p.moved_rec_open_partial == below
             && (p.part_opened_on_moved_rec.as_ref())
@@ -514,6 +516,12 @@ impl Session {
     pub(super) fn moved_rec_action_around(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         self.moved_rec_before_action(st, idx)?;
         let r = self.action_invoke_body(st, idx);
+        // After an action that raises, BC reads the list again at the next move (`A_*_Error_*` cells), which is not served.
+        if let Some(e) = r.is_err().then(|| st.borrow().moved_rec_open_partial).flatten() {
+            if e.row_one {
+                st.borrow_mut().moved_rec_open_partial = None;
+            }
+        }
         match r {
             Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
             other => other,

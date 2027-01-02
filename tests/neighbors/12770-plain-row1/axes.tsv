@@ -1,0 +1,14 @@
+# gate: al-vm/src/pages/rows_above.rs, temp_list_opens_from_rec
+page type	cells	List
+open mode	cells	OpenView
+source	cells	temporary
+Editable	cells	false
+OnFindRecord	cells	absent
+OnAfterGetRecord	cells	present
+SourceTableView	cells	none
+header value set in OnAfterGetRecord	cells	none
+Rec row position	cells	1
+rows	rule	21|30|45
+move after the open	rule	Last then Previous|Next past the held rows
+call after the open	cells	none|GoToKey held|GoToKey unread|GoToKey onto the last held row|action|property read
+walk before the call	cells	no|20 Next
