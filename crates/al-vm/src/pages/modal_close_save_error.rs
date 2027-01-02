@@ -43,6 +43,7 @@ impl Session {
         self.pages.close_save_error = None;
         self.pages.failed_trigger = None;
         self.opened_row_read_at_close(st)?;
+        self.pages.closing_after_handler = true;
         self.close_with(st, action, true, false)?;
         // The page trigger the save's error came from (the close keeps the error on the page, `PageState::errors`).
         let object = st.borrow().object;
