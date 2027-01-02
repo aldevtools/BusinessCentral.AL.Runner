@@ -16,7 +16,9 @@
 //! Entry: [`serve`]. The tables [`CELLS`] and [`PINNED_END`] and [`pinned_time`] do not decide the text: they say which
 //! strings the pinned corpus measures. Every other string runs under the assumption `format-comma-element`.
 
-use super::{FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, second_dec, separators, write_point};
+use super::{
+    FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, second_dec, separators, write_point,
+};
 use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use crate::describe::Describe;
 use crate::format::{FormatCtx, WithoutRegion, pad};
@@ -838,7 +840,11 @@ mod tests {
             assert!(take_hits().contains(&Assumption::FormatCommaElement), "{template}");
         }
         let colon = "<Second dec.>:<Seconds,2>";
-        for ctx in [Session(1033, None), Session(1033, Some("fr-CH")), Session(1031, Some("de-DE"))] {
+        for ctx in [
+            Session(1033, None),
+            Session(1033, Some("fr-CH")),
+            Session(1031, Some("de-DE")),
+        ] {
             clear_hits();
             let r = serve(&time, 0, colon, (0, false, false), &ctx);
             assert!(r.is_none(), "{r:?}");
