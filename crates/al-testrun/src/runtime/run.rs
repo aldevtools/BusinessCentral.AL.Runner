@@ -1869,8 +1869,8 @@ fn carry_disabled(
     // sequences of `disabled_unpinned`.
     let changed = session.storage_set_differ(&start);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    // An undone open that can change isolated storage: BC's run of it may have set or deleted any key. No key is followed,
-    // of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
+    // An open that can change isolated storage and was undone, or that only BC's run of a test that was not run here, or ran
+    // after a refused step, can have made (`missed_open`): it may have set or deleted any key. No key is followed, of this link or of one before it (`carry_after.rs` `follow`). Sequences stay as they are.
     let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);
@@ -2357,7 +2357,8 @@ pub(crate) struct Carried {
     pub followed: BTreeSet<(String, String)>,
     /// The isolated storage slots `unpinned` leaves out, followed by key (`numbers_taken.rs` `disabled_unpinned`).
     pub followed_keys: BTreeSet<(String, String)>,
-    /// A company open undone in this link may have set or deleted a key: none of the links before it is followed on.
+    /// A company open that this link undid or can have missed may have set or deleted a key: none of the links before it is
+    /// followed on.
     pub open_may_have_set_keys: bool,
     /// The stores a link of the carry without a complete result ([`Carried::partial`]), or one whose run read what such a
     /// link left, can have changed otherwise than BC's run of it did: what it changed here and what its static reach can
