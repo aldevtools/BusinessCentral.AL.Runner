@@ -104,12 +104,9 @@ enum Prop {
     /// Title, ControlName, TableId, RecordId, SystemId, FieldNo, PageNo, CustomDimensions, Callstack and the actions: no pinned test
     /// on every path writes or reads one.
     Other,
-    /// It was raised, or it is what was collected beside other errors: the pinned tests read its Message and do nothing else with it
-    /// (corpus:"LT EIT Internal Text"/Internal_Asserterror_MessageMethod_Text, corpus:"LT EIS Internal Scopes"/SecondCollected_InternalMessage).
+    /// It was raised: the pinned tests read its Message and do nothing else with it
+    /// (corpus:"LT EIT Internal Text"/Internal_Asserterror_MessageMethod_Text).
     Used,
-    /// It was given to an `Error` or a `TestField` that collected a copy of it: the pinned tests go on with that copy only, unless it
-    /// was itself collected before (`note_use`).
-    Given,
 }
 
 const fn bit(p: Prop) -> u16 {
@@ -119,14 +116,10 @@ const fn bit(p: Prop) -> u16 {
 /// Whether a pinned test on every path makes this write, `s` holding the new value and the history before it. They all build an
 /// Internal ErrorInfo in one order (`Build` of corpus:"LT EIP Internal Props" and of corpus:"LT EIP Last Error Object"): a Message or
 /// none, then one of DetailedMessage, DataClassification and Verbosity or none, ErrorType, one of the two enums if none was written, and
-/// Collectible. Each value is another one than a fresh ErrorInfo has. Of a collected one they only clear Collectible, once
-/// (corpus:"LT EIS Internal Scopes"/Collected_RaisedAgain_NotCollectible_Text). `ErrorInfo.Create`, a value a fresh ErrorInfo has and
-/// any other order are pinned on the raised text only, or not at all.
+/// Collectible. Each value is another one than a fresh ErrorInfo has. `ErrorInfo.Create`, a value a fresh ErrorInfo has and any other
+/// order are pinned on the raised text only, or not at all. A collected one is `unpinned` already (`collect_measured`).
 fn pinned_write(s: &ErrorInfoState, p: Prop) -> bool {
     let only_after = |allowed: u16| s.history & !allowed == 0;
-    if s.collected_internal.is_some() {
-        return p == Prop::Collectible && !s.collectible && only_after(0);
-    }
     match p {
         Prop::Message => !s.message.is_empty() && only_after(0),
         Prop::DetailedMessage => !s.detailed_message.is_empty() && only_after(bit(Prop::Message)),
@@ -134,13 +127,12 @@ fn pinned_write(s: &ErrorInfoState, p: Prop) -> bool {
         Prop::Verbosity => s.verbosity != 1 && only_after(bit(Prop::Message) | bit(Prop::ErrorType)),
         Prop::ErrorType => {
             s.error_type == Some(1)
-                && s.history & (bit(Prop::ErrorType) | bit(Prop::Collectible) | bit(Prop::Used) | bit(Prop::Given)) == 0
+                && s.history & (bit(Prop::ErrorType) | bit(Prop::Collectible) | bit(Prop::Used)) == 0
         }
         Prop::Collectible => {
-            s.history & bit(Prop::ErrorType) != 0
-                && s.history & (bit(Prop::Collectible) | bit(Prop::Used) | bit(Prop::Given)) == 0
+            s.history & bit(Prop::ErrorType) != 0 && s.history & (bit(Prop::Collectible) | bit(Prop::Used)) == 0
         }
-        Prop::Other | Prop::Used | Prop::Given => false,
+        Prop::Other | Prop::Used => false,
     }
 }
 
@@ -150,32 +142,28 @@ fn note_write(s: &mut ErrorInfoState, p: Prop) {
     s.history |= bit(p);
 }
 
-/// Notes a use of `v` as an error: `Used` or `Given` after a pinned one, `None` after any other, also as a Client error. The pinned
-/// tests give one that was collected to several collecting procedures and then raise it (`collected again` to `raised again` in
-/// corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath), so `Given` closes only the history of one never collected.
-fn note_use(v: &Value, pinned: Option<Prop>) {
+/// Notes a use of `v` as an error: `pinned` for a raise a pinned test makes, false for any other use, also as a Client error.
+fn note_use(v: &Value, pinned: bool) {
     state_mut_of(v, |s| match pinned {
-        Some(Prop::Given) if s.collected_internal.is_some() => (),
-        Some(p) => s.history |= bit(p),
-        None => s.unpinned = true,
+        true => s.history |= bit(Prop::Used),
+        false => s.unpinned = true,
     });
 }
 
 /// Notes that `v` was raised or collected in a way no pinned test of an Internal ErrorInfo covers.
 pub fn note_unpinned_use(v: &Value) {
-    note_use(v, None);
+    note_use(v, false);
 }
 
-/// A read of `p`. After a pinned use, the pinned tests read the Message of the ErrorInfo they raised, and Message, Collectible and
-/// ErrorType of the collected one (corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message), nothing of the one they gave. Any
-/// other read runs through assumption `errorinfo-internal-text`, wherever it happens, also in a later test that kept the ErrorInfo.
+/// A read of `p`. After a pinned raise, the pinned tests read the Message of the ErrorInfo. Any other read after it, and a read
+/// of the Message a measured collection gave, runs through assumption `errorinfo-internal-text`, wherever it happens, also in a later test
+/// that kept the ErrorInfo.
 fn read<R>(r: Option<&mut Value>, p: Prop, f: impl FnOnce(&mut ErrorInfoState) -> R) -> Result<R, Signal> {
     let (answer, unpinned) = with_state(r, |s| {
-        let collected = s.collected_internal.is_some();
-        let after = |p: Prop| s.history & bit(p) != 0;
-        let unpinned = after(Prop::Given)
-            || collected && (s.unpinned || !matches!(p, Prop::Message | Prop::Collectible | Prop::ErrorType))
-            || after(Prop::Used) && p != Prop::Message;
+        let unpinned = match p {
+            Prop::Message => s.collected_internal.as_ref().is_some_and(|m| m.message == s.message),
+            _ => s.history & bit(Prop::Used) != 0,
+        };
         (f(s), unpinned)
     })?;
     assume_if(unpinned);
@@ -506,11 +494,11 @@ pub fn raise(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 ///   (corpus:"LT EIO Last Error Object"/Internal_Asserterror_LastErrorObject, corpus:"LT EIO Last Error Object"/Internal_CodeunitRun_LastErrorObject,
 ///   corpus:"LT EIO Last Error Object"/Internal_TryFunction_LastErrorObject).
 ///
-/// A measured shape or history without a pinned test (`pinned_state`), and a step `after_measured`, run through assumption
-/// `errorinfo-internal-text`.
+/// A collection of a measured shape (`collect_measured`), a raise of one without a pinned test (`pinned_state`), and a step
+/// `after_measured`, run through assumption `errorinfo-internal-text`.
 fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
     let (measured, scopes) = (internal_measured(info), c.error_scopes_open_and_held());
-    let (pinned, after) = (pinned_state(info, scopes), after_measured(c, info));
+    let (pinned, after) = (pinned_state(info), after_measured(c, info));
     let id = crate::pagefmt::guid_text(&c.new_guid());
     if collectible {
         let copy = copy_of(info).expect("an ErrorInfo");
@@ -518,18 +506,15 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
         let main_message = collected_text(&id);
         state_mut_of(&copy, |s| {
             if collected {
-                collect_measured(s, &id, main_message, pinned);
-                if scopes != (1, 0, 0) {
-                    s.history = bit(Prop::Used);
-                }
+                collect_measured(s, &id, main_message);
             } else {
                 s.message = main_message;
                 s.collected_internal = None;
             }
         });
         if c.collect_error(&copy) {
-            assume_if(if collected { !pinned } else { after });
-            note_use(info, (collected && pinned).then_some(Prop::Given));
+            assume_if(collected || after);
+            note_unpinned_use(info);
             return Ok(Value::Null);
         }
     }
@@ -538,7 +523,7 @@ fn raise_internal(c: &mut dyn Ctx, info: &Value, collectible: bool) -> Out {
     let raised_only =
         !measured && !collectible && scopes == (0, 0, 0) && state_of(info, raised_text_measured).unwrap_or(false);
     assume_if(if raised { !pinned } else { raised_only || after });
-    note_use(info, (raised && pinned).then_some(Prop::Used));
+    note_use(info, raised && pinned);
     Err(if raised {
         dialog_error(
             raised_text(bare(&id)),
@@ -570,14 +555,10 @@ fn dialog_error(message: String, exception_message: Option<String>, main_text: O
 /// holds no error, the copy gets the Message a measured collection gives (`collect_measured`;
 /// corpus:"LT EIS Internal Scopes"/TestField_FreshMessage_CollectedAndEndText, corpus:"LT EIS Internal Scopes"/TestField_ReturnedErrorInfo_CollectedAndEndText,
 /// corpus:"LT EIO Last Error Object"/TestField_WrittenMessage_LastErrorObject; without a Message corpus:"LT EIP Internal Props"/NoProperty_NoMessage_EveryPath,
-/// corpus:"LT EIP Last Error Object"/NoProperty_NoMessage_LastErrorObject), without a pinned test (`pinned_state`) through assumption
-/// `errorinfo-internal-text`, and the answer is true. Any other one keeps its Message and the answer is false.
+/// corpus:"LT EIP Last Error Object"/NoProperty_NoMessage_LastErrorObject) through assumption `errorinfo-internal-text`, and the answer is true. Any other one keeps its Message and the answer is false.
 pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, raised: &str) -> bool {
     let scopes = c.error_scopes_open_and_held();
-    let (measured, pinned) = (
-        internal_measured(info) && scopes == (1, 0, 0),
-        pinned_state(info, scopes),
-    );
+    let measured = internal_measured(info) && scopes == (1, 0, 0);
     let id = measured.then(|| crate::pagefmt::guid_text(&c.new_guid()));
     state_mut_of(copy, |s| match &id {
         Some(id) => {
@@ -587,12 +568,12 @@ pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, r
                 None if s.message.is_empty() => raised.to_string(),
                 None => s.message.clone(),
             };
-            collect_measured(s, id, main_message, pinned);
+            collect_measured(s, id, main_message);
         }
         None => s.collected_internal = None,
     });
-    assume_if(if measured { !pinned } else { after_measured(c, info) });
-    note_use(info, (measured && pinned).then_some(Prop::Given));
+    assume_if(measured || after_measured(c, info));
+    note_unpinned_use(info);
     measured
 }
 
@@ -600,9 +581,10 @@ pub fn testfield_collect_internal(c: &mut dyn Ctx, info: &Value, copy: &Value, r
 /// and the bare id `id`, whatever Message it had (corpus:"LT EIS Internal Scopes"/TestField_FreshMessage_CollectedAndEndText,
 /// corpus:"LT EIO Last Error Object"/TestField_WrittenMessage_LastErrorObject); one a measured collection collected before, Message
 /// unchanged, keeps that Message, id included (corpus:"LT EIS Internal Scopes"/Collected_CollectedAgain_Message,
-/// corpus:"LT EIS Internal Scopes"/TestField_ReturnedErrorInfo_CollectedAndEndText). `main_message` is what main collected in its place,
-/// `pinned` whether a pinned test covers this collection.
-fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String, pinned: bool) {
+/// corpus:"LT EIS Internal Scopes"/TestField_ReturnedErrorInfo_CollectedAndEndText). `main_message` is what main collected in its place.
+/// The pinned tests see only the shape of the id. A local BC container gives every collected one the empty Guid, this gives a new one,
+/// so each collection, read and scope end of one runs through assumption `errorinfo-internal-text`.
+fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String) {
     if s.collected_internal.is_none() {
         s.message = collected_text(bare(id));
     }
@@ -610,23 +592,15 @@ fn collect_measured(s: &mut ErrorInfoState, id: &str, main_message: String, pinn
         message: s.message.clone(),
         main_message,
     });
-    s.unpinned |= !pinned;
-    s.history = 0;
+    s.unpinned = true;
 }
 
-/// Whether pinned tests cover the history of an Internal `ErrorInfo` that `internal_measured` answers, used with the open scopes
-/// `scopes`: built as they build one (`pinned_write`), not used before, and not a DetailedMessage without a Message. One that was
-/// collected (by the only open scope, which held nothing) they raise with no scope open, or collect or give to TestField in such a scope
-/// (corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath, `collected again` to `raised again`).
-fn pinned_state(v: &Value, scopes: (usize, usize, usize)) -> bool {
+/// Whether pinned tests raise an Internal `ErrorInfo` that `internal_measured` answers with this history: built as they build one
+/// (`pinned_write`), not used before, never collected, and not a DetailedMessage without a Message.
+fn pinned_state(v: &Value) -> bool {
     internal_measured(v)
         && state_of(v, |s| {
-            !s.unpinned
-                && s.history & (bit(Prop::Used) | bit(Prop::Given)) == 0
-                && match s.collected_internal {
-                    Some(_) => matches!(scopes, (0, 0, 0) | (1, 0, 0)),
-                    None => !s.message.is_empty() || s.detailed_message.is_empty(),
-                }
+            !s.unpinned && s.history & bit(Prop::Used) == 0 && (!s.message.is_empty() || s.detailed_message.is_empty())
         })
         .unwrap_or(false)
 }
@@ -776,20 +750,19 @@ pub fn copy_of(v: &Value) -> Option<Value> {
 /// Dialog (session-system/TestProbeSessionMiscContracts.al:ErrorCollection_ScopeExitText). The raised text has a backslash
 /// where the collected Message has a line break (corpus:"LT PnB ErrorInfo"/RO_CollectedErrorInfo_Internal_NotCleared_ScopeExit;
 /// corpus:"LT EIT Internal Text"/Internal_CollectedLeave_Text). Where the held Message is still the one a measured collection gave
-/// (`collect_measured`; not pinned: through assumption `errorinfo-internal-text`), the exception `GetLastErrorObject` answers has the
+/// (`collect_measured`, through assumption `errorinfo-internal-text`), the exception `GetLastErrorObject` answers has the
 /// collected Message (corpus:"LT EIO Last Error Object"/Internal_CollectedLeave_LastErrorObject, corpus:"LT EIO Last Error Object"/TestField_FreshMessage_LastErrorObject,
 /// corpus:"LT EIO Last Error Object"/TestField_ReturnedErrorInfo_LastErrorObject, corpus:"LT EIP Last Error Object"/NoProperty_Fresh_LastErrorObject),
 /// `GetLastErrorText(true)` answers the not-classified text and `GetLastErrorText(false)` the raised text
 /// (corpus:"LT EIP Internal Props"/NoProperty_Fresh_EveryPath), and main's text and origin are kept for the reader the probes did
 /// not measure (`AlError::read_after_test_run`). Any other held Message gets main's answer, and the flag refuses it.
 pub fn internal_scope_end_error(held: &Value, collected: &str) -> crate::native::AlError {
-    let stored = state_of(held, |s| {
+    let main_message = state_of(held, |s| {
         let stored = s.collected_internal.clone().filter(|m| m.message == collected);
-        stored.map(|m| (m.main_message, s.unpinned))
+        stored.map(|m| m.main_message)
     })
     .flatten();
-    assume_if(stored.as_ref().is_some_and(|(_, unpinned)| *unpinned));
-    let main_message = stored.map(|(main_message, _)| main_message);
+    assume_if(main_message.is_some());
     let raised = |m: &str| m.replace("\r\n", "\\");
     let measured = main_message.is_some();
     crate::native::AlError {
