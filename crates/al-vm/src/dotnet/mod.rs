@@ -798,14 +798,7 @@ impl Session {
         {
             return unsupported(format!("DotNet {shown}: {why}"));
         }
-        self.dotnet_ready(
-            &clr_type,
-            if kind == MemberKind::Construct {
-                CONSTRUCT
-            } else {
-                &member
-            },
-        )?;
+        self.dotnet_ready(&clr_type, stop_member.unwrap_or(CONSTRUCT))?;
         if !member_kept_at_stop(&clr_type, stop_member, values.len()) {
             self.dotnet.host_calls += 1;
         }
