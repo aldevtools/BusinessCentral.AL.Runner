@@ -209,3 +209,36 @@ report 50112 "NB TT Reading Report"
 
     dataset { dataitem(Row; "NB TT Row") { } }
 }
+
+report 50113 "NB TT Storage Write Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        IsolatedStorage.Set('NBTT', '1');
+    end;
+}
+
+report 50114 "NB TT Storage Read Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        if IsolatedStorage.Contains('NBTT') then;
+    end;
+}
+
+report 50115 "NB TT Sequence Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        if NumberSequence.Exists('NBTT') then;
+    end;
+}

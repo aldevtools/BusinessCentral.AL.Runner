@@ -75,6 +75,15 @@ report 50803 "Early Report"
     ProcessingOnly = true;
     UseRequestPage = false;
 }
+report 50804 "Storage Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    trigger OnPreReport()
+    begin
+        IsolatedStorage.Set('R8', '1');
+    end;
+}
 report 50802 "Reading Report"
 {
     ProcessingOnly = true;
@@ -148,6 +157,37 @@ codeunit 50811 "None Tests"
     procedure Skip_d_StartsAtUpdateNoLocks()
     begin
         Check.TypeIs('UpdateNoLocks');
+    end;
+}
+codeunit 50814 "Next Tests"
+{
+    Subtype = Test;
+    var
+        Check: Codeunit "Check";
+
+    [Test]
+    procedure N1_CommitThenSet()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+    end;
+    [Test]
+    procedure N2_AfterTheCellThenOnlyCommits()
+    begin
+        Check.TypeIs('Browse');
+        Commit();
+    end;
+    [Test]
+    procedure N3_AfterACarriedTypeACommitKept()
+    begin
+        Check.TypeIs('Browse');
+        CurrentTransactionType(TransactionType::Update);
+    end;
+    [Test]
+    procedure N4_AfterASetWithoutACommit()
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
     end;
 }
 codeunit 50812 "Report Tests"
@@ -232,6 +272,25 @@ codeunit 50812 "Report Tests"
         Commit();
         CurrentTransactionType(TransactionType::Update);
         Early.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+    [Test]
+    procedure R8_EarlierThatWritesTheStorage()
+    var
+        Storing: Report "Storage Report";
+    begin
+        Commit();
+        Storing.Run();
+    end;
+    [Test]
+    procedure R9_LaterThatWritesTheStorage()
+    var
+        Storing: Report "Storage Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Storing.Run();
         Check.TypeIs('Update');
         Check.SetBack();
     end;
@@ -353,6 +412,7 @@ fn a_later_run_of_a_plain_report_leaves_update_no_locks() {
             ("R5_LaterAfterARead", &[]),
             ("R6_LaterThatReads", &[]),
             ("R7_LaterAfterOneWithoutACommit", &[]),
+            ("R9_LaterThatWritesTheStorage", &[]),
         ],
     );
 }
@@ -363,5 +423,18 @@ fn a_refused_commit_keeps_its_code_in_a_message_or_confirm_handler() {
         50813,
         TestRunner::default(),
         &[("H1_Message", &[CODE]), ("H2_Confirm", &[CODE])],
+    );
+}
+
+#[test]
+fn a_carried_type_is_clean_only_after_a_commit_and_a_set() {
+    passes(
+        50814,
+        TestRunner::default(),
+        &[
+            ("N2_AfterTheCellThenOnlyCommits", &[]),
+            ("N3_AfterACarriedTypeACommitKept", &[CARRIES]),
+            ("N4_AfterASetWithoutACommit", &[CARRIES]),
+        ],
     );
 }

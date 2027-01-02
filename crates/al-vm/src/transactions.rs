@@ -268,7 +268,7 @@ impl Session {
             self.runner_log_other_step(NotKept::CommitRaised);
             return Err(e);
         }
-        let type_pinned = self.commit_keeps_type_pinned();
+        let (type_pinned, way) = (self.commit_keeps_type_pinned(), self.way_after_commit());
         self.commit_as(crate::CommitBy::Statement);
         // A Commit puts LockTimeout back on (corpus:"LT PnB WriteTx Guid"/LastUsedRowVersion_AndLockTimeout
         // `lockTimeoutAfterCommit`). The timeout duration is not pinned.
@@ -276,6 +276,7 @@ impl Session {
         // The next transaction has not started (see `TxState::phase`).
         self.tx.phase = TxPhase::Fresh;
         self.keep_type_at_commit(type_pinned);
+        self.tx.type_origin.way = way;
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
         self.set_tx_steps(TxSteps::Nothing);

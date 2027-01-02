@@ -9,12 +9,12 @@ NB TT Commit::Snapshot_TwoCommits	PINNED corpus:"TxU Update Report Tx"/TxU38_Typ
 NB TT Commit::NoLocks_Insert	PINNED corpus:"TxU Update Report Tx"/TxU21_TypeAfterCommit_DefaultWrite
 NB TT Commit::NoLocks_NoCall	PINNED corpus:"TxU Update Report Tx"/TxU34_TypeAfterCommit_UpdateNoLocksNoCall
 NB TT Commit::Snapshot_Procedure	PINNED corpus:"TxU Update Report Tx"/TxU35_TypeAfterCommit_SnapshotNoCall (the Commit runs in a procedure without attributes)
-NB TT Next::Update_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction
-NB TT Next::Snapshot_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN04_StartsWithSnapshot
-NB TT Next::Browse_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType
-NB TT Next::Report_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN06_StartsWithReport
-NB TT Next::BrowseRead_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead
-NB TT Next::SnapshotCommit_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept
+NB TT Next Cells::CellUpdate_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction
+NB TT Next Cells::CellSnapshot_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN04_StartsWithSnapshot
+NB TT Next Cells::CellBrowse_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType
+NB TT Next Cells::CellReport_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN06_StartsWithReport
+NB TT Next Cells::CellBrowseRead_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead
+NB TT Next Cells::CellSnapshotReadCommit_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept
 NB TT Next::None_b_NextStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
 NB TT Next::None_e_NextOfNoneStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
 NB TT Next::None_f_AutoRollbackStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
@@ -30,7 +30,5 @@ NB TT Update Report::Update_NoCall	PINNED corpus:"TxU Update Report Tx"/TxU04_Co
 NB TT Update Report::Update_Insert	PINNED corpus:"TxU Update Report Tx"/TxU06_CommitSetUpdateInsertRun_NoWorld
 NB TT Update Report::Snapshot_NoCall	PINNED corpus:"TxU Update Report Tx"/TxU13_CommitSetSnapshotRun_World
 NB TT Commit::NoLocks_InsertThenGet	PINNED corpus:"TxU Update Report Tx"/TxU01_LibrarySteps_GetPath
-NB TT Next::UpdateTwoTests_b_Empty	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction
-NB TT Next::UpdateCommit_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction (after the Commit of corpus:"TxU Update Report Tx"/TxU26_TypeAfterCommit_UpdateNoCall)
 NB TT Plain Report::LaterReport_AtUpdateNoLocks	PINNED corpus:"TxU Update Report Tx"/TxU34_TypeAfterCommit_UpdateNoLocksNoCall
 NB TT Plain Report::LaterReport	ASSUMED plain-report-resets-transaction-type (corpus pull request 2891, TxO Plain Report; main keeps the type)

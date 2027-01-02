@@ -53,8 +53,25 @@ fn cannot_change_type(from: i32, new: i32) -> Signal {
 pub(crate) struct TypeOrigin {
     /// The assumptions the value went through, every one of them (a carried type a Commit then kept rests on both).
     pub(crate) marks: al_builtins::assumptions::HitBits,
-    /// The running test method set the type, or kept it with a Commit, as the cells do ([`Session::note_type_left`]).
-    pub(crate) own: bool,
+    /// How far the running test method is in the statements of the cells that leave a type ([`Session::note_type_left`]).
+    pub(crate) way: TypeWay,
+}
+
+/// The statements of corpus:"TxU Type Next Test" that leave a type to the next test method, each in the code of the test and outside
+/// an asserterror, with no step between them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum TypeWay {
+    /// Statements no cell has, or no test method runs.
+    #[default]
+    Other,
+    /// The test method began.
+    Started,
+    /// Its first step was a Commit.
+    Committed,
+    /// A set followed it.
+    Set,
+    /// A Commit after that set to Snapshot and one FindFirst as a condition.
+    SnapshotKept,
 }
 
 /// What ran since the last Commit statement or the test method's start (`TxState::steps`): each state is the exact calls of a
@@ -85,6 +102,8 @@ pub(crate) enum TxSteps {
     Delete,
     /// An Update report that entered no transaction world, with nothing before it.
     UpdateReport,
+    /// A run of [`AfterReport::Plain`] that has made no step yet.
+    InPlainReport,
 }
 
 impl TxSteps {
@@ -344,6 +363,11 @@ impl Session {
             Some(Value::Option(t, _)) => *t,
             Some(other) => return unsupported(format!("CurrentTransactionType set to {}", other.describe())),
         };
+        // The steps before the set, for what it leaves to the next test method and for the report it may run in.
+        let way = std::mem::take(&mut self.tx.type_origin.way);
+        if self.tx.steps == TxSteps::InPlainReport {
+            self.tx.steps = TxSteps::Other;
+        }
         // After a Record.LockTable and no write, at UpdateNoLocks, the set is as after a write (`Self::set_after_lock`).
         // After another lock (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState) the set is not
         // pinned outside the company open (`Self::company_open_set`).
@@ -378,7 +402,9 @@ impl Session {
                 marks = marks.with(Assumption::FirstTestRollbackEndsRunnerTransaction);
             }
             self.set_type(new, marks);
-            self.tx.type_origin.own = self.tx_steps() == TxSteps::Nothing && self.outside_asserterror();
+            if way == TypeWay::Committed && self.tx_steps() == TxSteps::Nothing && self.outside_asserterror() {
+                self.tx.type_origin.way = TypeWay::Set;
+            }
             return Ok(Value::Null);
         }
         if locked {
@@ -442,8 +468,9 @@ impl Session {
     /// A report runs (`report_enter_world`). `plain`: the object of a ProcessingOnly report without a data item and a TransactionType
     /// that Run or RunModal of a report variable or the static Run starts without a request page as the first report after a Commit,
     /// and whether a set came between. Such a run leaves UpdateNoLocks when it follows the set with no step between, an earlier test
-    /// method of the codeunit ran the same report right after a Commit, and neither run used the database, committed, set the type
-    /// or failed (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, "TxO Plain Report" and "TxO Plain
+    /// method of the codeunit ran the same report right after a Commit, and neither run made a step
+    /// ([`TxSteps::InPlainReport`]: a store operation, a session builtin as the isolated storage or a number sequence, a Commit, a set) or
+    /// failed (session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, "TxO Plain Report" and "TxO Plain
     /// Report NoLocks"). Everywhere else the type stays.
     pub(crate) fn note_type_at_report(&mut self, plain: Option<(usize, bool)>) {
         let measured =
@@ -455,7 +482,10 @@ impl Session {
             },
             None => AfterReport::Nothing,
         };
-        self.tx.steps = TxSteps::Other;
+        self.set_tx_steps(match self.tx.after_report {
+            AfterReport::Plain { .. } => TxSteps::InPlainReport,
+            _ => TxSteps::Other,
+        });
     }
 
     /// Runs the report `report_enter_world` decided on, and what its end does to the type (`TxState::after_report`).
@@ -464,11 +494,14 @@ impl Session {
         run: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let after = std::mem::take(&mut self.tx.after_report);
-        let state = |s: &Self| (al_data::memory::store_ops(), s.commits, s.tx.transaction_type);
-        let before = state(self);
-        let ran = run(self)?;
+        let ran = run(self);
+        let no_step = self.tx_steps() == TxSteps::InPlainReport;
+        if no_step {
+            self.tx.steps = TxSteps::Other;
+        }
+        let ran = ran?;
         match after {
-            AfterReport::Plain { object, resets } if before == state(self) => {
+            AfterReport::Plain { object, resets } if no_step => {
                 if !self.tx.plain_reports.iter().any(|&(o, _)| o == object) {
                     self.tx.plain_reports.push((object, false));
                 }
@@ -896,15 +929,25 @@ impl Session {
     /// not one that only a test under TransactionModel None starts with (`TxState::one_type`). Any other type keeps what it rests on,
     /// and a Commit that is not `pinned` ([`Self::commit_keeps_type_pinned`]) adds `commit-keeps-transaction-type`.
     pub(crate) fn keep_type_at_commit(&mut self, pinned: bool) {
-        let own = pinned || (self.tx.transaction_type == UPDATE && self.outside_asserterror());
         let origin = &mut self.tx.type_origin;
-        origin.own = own;
         if self.tx.transaction_type == UPDATE {
             if self.tx.one_type == UPDATE {
                 origin.marks = Default::default();
             }
         } else if !pinned {
             origin.marks = origin.marks.with(Assumption::CommitKeepsTransactionType);
+        }
+    }
+
+    /// What a Commit that runs now makes of [`TypeOrigin::way`]. Asked before the Commit.
+    pub(crate) fn way_after_commit(&self) -> TypeWay {
+        if !self.outside_asserterror() {
+            return TypeWay::Other;
+        }
+        match (self.tx.type_origin.way, self.tx_steps()) {
+            (TypeWay::Started, TxSteps::Nothing) => TypeWay::Committed,
+            (TypeWay::Set, FIND_AS_CONDITION) if self.tx.transaction_type == SNAPSHOT => TypeWay::SnapshotKept,
+            _ => TypeWay::Other,
         }
     }
 
@@ -936,7 +979,7 @@ impl Session {
         self.start_test_transaction_type();
         self.tx.phase = TxPhase::Fresh;
         self.set_tx_steps(TxSteps::Nothing);
-        self.tx.type_origin.own = false;
+        self.tx.type_origin.way = TypeWay::Started;
         self.tx.open.locks = Default::default();
         self.tx.open.calls = TxCalls::started();
         self.moment_at_test_start();
@@ -960,18 +1003,22 @@ impl Session {
     }
 
     /// A test method under `model` ends, before the test runner's step after it (which writes its log and commits). The cells read the type after a test
-    /// that set it in its own code last: a Browse, a Snapshot, a Report and an Update
+    /// whose first two steps are a Commit and a set ([`TypeWay`]), with nothing after them: a Browse, a Snapshot, a Report and an Update
     /// (corpus:"TxU Type Next Test"/TxN02_StartsWithThePreviousTestsType, corpus:"TxU Type Next Test"/TxN04_StartsWithSnapshot,
     /// corpus:"TxU Type Next Test"/TxN06_StartsWithReport,
     /// corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction), after a Browse with a read after
-    /// it (corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead) and after a Snapshot a Commit kept
+    /// it (corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead) and after a Snapshot a Commit kept after a read
     /// (corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept).
     pub fn note_type_left(&mut self, model: TxModel, like_the_cells: bool) {
         let (ty, origin) = (self.tx.transaction_type, self.tx.type_origin);
         let steps = self.tx_steps();
-        let last = steps == TxSteps::Nothing || (ty == BROWSE && steps == FIND_AS_CONDITION);
+        let as_cell = match origin.way {
+            TypeWay::Set => steps == TxSteps::Nothing || (ty == BROWSE && steps == FIND_AS_CONDITION),
+            TypeWay::SnapshotKept => steps == TxSteps::Nothing,
+            TypeWay::Other | TypeWay::Started | TypeWay::Committed => false,
+        };
         // The locks end with the Commit at the end of the test, which `last_commit_wrote` tells of.
-        let like = like_the_cells && last && origin.own && !self.tx.last_commit_wrote;
+        let like = like_the_cells && as_cell && !self.tx.last_commit_wrote;
         self.tx.left = TypeLeft {
             model,
             pinned: (model == TxModel::AutoCommit && like).then_some((ty, origin)),

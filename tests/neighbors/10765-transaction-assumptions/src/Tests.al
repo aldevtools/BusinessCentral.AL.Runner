@@ -1856,4 +1856,358 @@ codeunit 50126 "NB TT Earlier Report"
         Check.TypeIs('Update');
         Check.SetBack();
     end;
+
+    [Test]
+    procedure StorageWrite_a_Earlier()
+    var
+        EarlierReport: Report "NB TT Storage Write Report";
+    begin
+        Commit();
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure StorageWrite_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT Storage Write Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure StorageRead_a_Earlier()
+    var
+        EarlierReport: Report "NB TT Storage Read Report";
+    begin
+        Commit();
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure StorageRead_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT Storage Read Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Sequence_a_Earlier()
+    var
+        EarlierReport: Report "NB TT Sequence Report";
+    begin
+        Commit();
+        EarlierReport.Run();
+    end;
+
+    [Test]
+    procedure Sequence_b_Later()
+    var
+        Check: Codeunit "NB TT Check";
+        LaterReport: Report "NB TT Sequence Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        LaterReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+}
+
+// What the test before did: the statements of corpus:"TxU Type Next Test" and the ones around them.
+codeunit 50127 "NB TT Next Cells"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CellUpdate_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [Test]
+    procedure CellUpdate_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CellSnapshot_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Snapshot);
+    end;
+
+    [Test]
+    procedure CellSnapshot_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CellBrowse_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+    end;
+
+    [Test]
+    procedure CellBrowse_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CellReport_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+    end;
+
+    [Test]
+    procedure CellReport_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CellBrowseRead_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.FindFirst() then;
+    end;
+
+    [Test]
+    procedure CellBrowseRead_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CellSnapshotReadCommit_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Snapshot);
+        if Row.FindFirst() then;
+        Commit();
+    end;
+
+    [Test]
+    procedure CellSnapshotReadCommit_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure SnapshotCommitNoRead_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Snapshot);
+        Commit();
+    end;
+
+    [Test]
+    procedure SnapshotCommitNoRead_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure BrowseReadCommit_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+        if Row.FindFirst() then;
+        Commit();
+    end;
+
+    [Test]
+    procedure BrowseReadCommit_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure ReportReadCommit_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        if Row.FindFirst() then;
+        Commit();
+    end;
+
+    [Test]
+    procedure ReportReadCommit_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Report');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateCommit_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Commit();
+    end;
+
+    [Test]
+    procedure UpdateCommit_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure InsertCommitSet_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 91;
+        Row.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+    end;
+
+    [Test]
+    procedure InsertCommitSet_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure TwoSets_a_Leaves()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        CurrentTransactionType(TransactionType::Browse);
+    end;
+
+    [Test]
+    procedure TwoSets_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure SetAfterRead_a_Leaves()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        if Row.FindFirst() then;
+        Commit();
+        CurrentTransactionType(TransactionType::Browse);
+    end;
+
+    [Test]
+    procedure SetAfterRead_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CarriedCommit_a_Sets()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Snapshot);
+    end;
+
+    [Test]
+    procedure CarriedCommit_b_Commits()
+    begin
+        Commit();
+    end;
+
+    [Test]
+    procedure CarriedCommit_c_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure CarriedUpdateInsertCommit_a_Sets()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [Test]
+    procedure CarriedUpdateInsertCommit_b_Commits()
+    var
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 92;
+        Row.Insert();
+        Commit();
+    end;
+
+    [Test]
+    procedure CarriedUpdateInsertCommit_c_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
 }
