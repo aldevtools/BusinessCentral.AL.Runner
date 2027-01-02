@@ -66,6 +66,7 @@ public sealed class RegionCulture
             case nameof(DateTimeFormatInfo.SetAllDateTimePatterns):
                 longWritten |= value is 'T';
                 shortWritten |= value is 't';
+                if (value is 'D' or 'T') full = null;
                 break;
         }
     }
@@ -148,6 +149,8 @@ public sealed class RegionCulture
     {
         Set(null);
         (longWritten, shortWritten, full) = (false, false, null);
+        // A request that ended in a refusal left them.
+        TakeUse();
     }
 
     /// The culture of a region: it and its formats are read-only, as on BC

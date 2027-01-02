@@ -348,7 +348,7 @@ impl Session {
             .report
             .as_ref()
             .expect("the request page of a report");
-        self.beside_report_in_its_culture(report, |s| {
+        self.request_page_in_its_culture(report, inst, |s| {
             s.request_ok_only_open(object, want_parameters, |s| {
                 s.request_ext_triggers_open(object, |s| {
                     s.open_request_page(inst, object, seed, run_ext, want_parameters)

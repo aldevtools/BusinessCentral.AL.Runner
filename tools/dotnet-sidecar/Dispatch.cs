@@ -359,6 +359,7 @@ public sealed class Server
         try
         {
             var result = regionCulture.Invoke(m, m.IsStatic ? null : target, coerced);
+            if (m.IsSpecialName && m.Name.StartsWith("get_")) regionCulture.Reading(target, m.Name[4..]);
             if (m.Name == nameof(DateTimeFormatInfo.SetAllDateTimePatterns)) regionCulture.Written(target, m.Name, coerced[1]);
             return result;
         }

@@ -2471,6 +2471,25 @@ fn a_time_pattern_written_by_al_stays_in_every_place() {
     let full = a.get_property(format, "FullDateTimePattern").unwrap().value;
     assert_eq!(full, text("dddd, MMMM d, yyyy HH"));
     a.close();
+    // So does SetAllDateTimePatterns for the long date.
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let format = current_format(&mut *a);
+    a.set_property(format.clone(), "FullDateTimePattern", text("yyyy HH"))
+        .unwrap();
+    let char = |c: char| arg(DotNetValue::Char(c as u16));
+    let month = a
+        .invoke(format.clone(), "GetAllDateTimePatterns", vec![char('Y')])
+        .unwrap();
+    a.invoke(
+        format.clone(),
+        "SetAllDateTimePatterns",
+        vec![arg(month.value), char('D')],
+    )
+    .unwrap();
+    a.set_region_culture(Some("en-US")).unwrap();
+    let full = a.get_property(format, "FullDateTimePattern").unwrap().value;
+    assert_eq!(full, text("MMMM yyyy h:mm:ss\u{202F}tt"));
+    a.close();
 }
 
 /// A report without a region has the session's culture object in every place, so what AL code writes to its formats there stays
