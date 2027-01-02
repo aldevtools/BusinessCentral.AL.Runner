@@ -437,7 +437,7 @@ impl Session {
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
         self.tx.last_commit_wrote = left.last_commit_wrote;
-        self.tx.transaction_type = left.transaction_type;
+        (self.tx.transaction_type, self.tx.one_type) = (left.transaction_type, left.transaction_type);
         self.tx.type_origin = left.type_origin;
         self.tx.commit_counter = self.store.change_counter();
         self.sql.restore_left(&left.sql);
@@ -458,7 +458,7 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
 
 /// [`tx_not_as_new`]'s rows: the state of a call in progress, with no comparable form (`reads::Stop::AsNew`), and the
 /// stale-buffer rule's rollback marks ([`STALE_RULE`]). Not checked: what a Commit leaves for a later test to read
-/// (`phase`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
+/// (`phase`, `steps`, `assert_entry_steps`, `one_type`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
 /// `commit_counter`, `write_counts`, `followed`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
 /// open and no call left anything behind.
 fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
@@ -466,8 +466,15 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         tx_world,
         commit_behavior,
         phase: _,
+        steps: _,
+        assert_entry_steps: _,
+        plain_reports,
+        after_report,
         transaction_type: _,
         type_origin: _,
+        none_type,
+        one_type: _,
+        left,
         test_ended,
         runner_tx_rolled_back,
         lock_timeout: _,
@@ -504,6 +511,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         used_tries,
         set_aside_tries,
         guarded_runs,
+        static_run: _,
         guarded_bodies,
         xp_export_try_world,
     } = tx;
@@ -511,6 +519,10 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
         reads::as_new(!test_ended, "tx.test_ended"),
+        reads::as_new(*none_type == fresh.none_type, "tx.none_type"),
+        reads::as_new(*left == fresh.left, "tx.left"),
+        reads::as_new(plain_reports.is_empty(), "tx.plain_reports"),
+        reads::as_new(*after_report == fresh.after_report, "tx.after_report"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),

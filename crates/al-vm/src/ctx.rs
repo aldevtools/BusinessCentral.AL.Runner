@@ -437,6 +437,7 @@ impl al_builtins::native::Ctx for Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_call();
+        self.note_page_or_xmlport_step();
         self.page_op(method, recv, args)
     }
 
@@ -457,7 +458,7 @@ impl al_builtins::native::Ctx for Session {
     fn session_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Result<Value, Signal> {
         self.note_session_call(id);
         if id != al_builtins::builtin_id::ids::DATABASE_CURRENTTRANSACTIONTYPE_1 {
-            self.note_other_tx_call();
+            self.note_session_step(id);
         }
         Session::session_op(self, id, args)
     }
@@ -1304,7 +1305,9 @@ impl Session {
                             al_builtins::record_op::RecordOp::Get | al_builtins::record_op::RecordOp::IsEmpty
                         );
                     let start = watch.then(|| s.store.accesses());
+                    s.note_al_record_call(Some(method));
                     let r = s.record_op_from_al(method, &rc, args);
+                    s.note_al_record_call(None);
                     if let Some(start) = start {
                         s.note_failed_insert_hook_read(method, &rc, args, &r, start);
                     }

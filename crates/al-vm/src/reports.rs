@@ -1290,8 +1290,10 @@ impl Session {
             Entry::Print => UnshownStart::First,
         };
         self.report_in_setup(inst, schema, entry, window, enters, |s, shows_page| {
-            s.report_in_world(enters, |s| {
-                s.report_body(inst, schema, shows_page, None, record_ref, start)
+            s.with_type_after_report(|s| {
+                s.report_in_world(enters, |s| {
+                    s.report_body(inst, schema, shows_page, None, record_ref, start)
+                })
             })
         })
         .map(|_| ())

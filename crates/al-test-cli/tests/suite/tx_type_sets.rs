@@ -1,7 +1,7 @@
 //! What `CurrentTransactionType(X)` does once the transaction has started, and a write at a type that does not write.
 //! fixtures/outside-fb/TxTypeSetAfterCallProbe.al is a copy of the open probe's file (corpus pull request 2660): the cells of the
 //! pinned corpus:"TxS Set After Call" (TxS01 to TxS35) and the same sets after every other kind of call. TxTypeFirstTestProbe.al is a copy of
-//! session-system/TxTypeFirstTestMethod.al; its sets after a rollback are flagged.
+//! session-system/TxTypeFirstTestMethod.al.
 
 use al_sema::workspace::AppKind;
 use al_testrun::Outcome;
@@ -29,7 +29,6 @@ fn run(src: &str, codeunit: &str) -> Vec<(String, Outcome, Vec<&'static str>)> {
 }
 
 const READ_ONLY: &str = "transaction-type-read-only-writes";
-const ROLLBACK: &str = "first-test-rollback-ends-runner-transaction";
 
 const SET_AFTER: &str = "transaction-type-set-after-start";
 
@@ -100,7 +99,7 @@ fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
 }
 
 #[test]
-fn the_probe_of_the_first_test_method_passes_with_its_marks() {
+fn the_cells_of_the_first_test_method_pass_clean() {
     // The first-test probe reads table 97210 of the other file.
     let src = format!(
         "{}\n{}\n{PARENT_AND_CHILD}",
@@ -113,10 +112,8 @@ fn the_probe_of_the_first_test_method_passes_with_its_marks() {
         for ty in ["Update", "Snapshot", "Browse", "Report"] {
             for (name, outcome, marks) in run(&src, &format!("TxF {pre} {ty}")) {
                 n += 1;
-                // A set after a Commit takes effect as at any test's start; after a rollback it rests on the open probe.
-                let want: Vec<&str> = if pre == "Commit" { vec![] } else { vec![ROLLBACK] };
-                if outcome != Outcome::Pass || marks != want {
-                    wrong.push(format!("{pre} {ty} {name}: {outcome:?} {marks:?}, expected {want:?}"));
+                if outcome != Outcome::Pass || !marks.is_empty() {
+                    wrong.push(format!("{pre} {ty} {name}: {outcome:?} {marks:?}"));
                 }
             }
         }

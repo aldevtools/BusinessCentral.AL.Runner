@@ -1249,14 +1249,7 @@ fn run_codeunit_inner(
                         // (corpus:"Test AppArea Test Runner Reset"/A_FirstTest_StartsWithEveryAreaEnabled_EvenAfterOnRunSetOne, corpus:"Test AppArea Test Runner Reset"/C_NextTest_StartsWithEveryAreaEnabled).
                         session.start_test_method();
                         let model = models.get(&r).copied().unwrap_or_default();
-                        // TransactionModel::None is handled before the method body: every active
-                        // transaction is ended on the way in (codeunits/TestWriteTxTestBoundary.al:
-                        // Test08). Nothing is pending here, because every earlier test ended its
-                        // transaction at its own boundary, so which way it ends is not observable.
-                        if model == al_vm::TxModel::None {
-                            session.commit_transaction();
-                        }
-                        session.begin_test_model(model);
+                        session.begin_test_model(model, !skipped);
                         session.clear_stop();
                         // A test is stopped by `cancel` too (al-runner issue 10247), and has a watchdog for that even
                         // without a limit.
@@ -1419,6 +1412,7 @@ fn run_codeunit_inner(
                             }
                             Err(other) => Outcome::Fail(format!("unexpected signal {}", other.describe())),
                         };
+                        note_type_left(session, model, isolation, &outcome);
                         // The runner's step after the method. It only changes what later tests of the codeunit start
                         // from; if it cannot run, their failures are not trusted.
                         // A skipped method gets no OnAfterTestRun (corpus:"LT RP Reader"/P1_FalseFromOnBeforeTestRun P1).
@@ -2577,6 +2571,13 @@ fn step_of(name: &str, ended: Ended, why: &str) -> after_refused::Step {
         Ended::RefusedBeforeStart | Ended::RefusedMidRun => format!("refused test {name}"),
     };
     after_refused::Step::new(&what, why)
+}
+
+/// The transaction type a test method under `model` leaves (`Session::note_type_left`): the cells read it under TestIsolation
+/// Codeunit, after a test that passed.
+fn note_type_left(session: &mut Session, model: al_vm::TxModel, isolation: TestIsolation, outcome: &Outcome) {
+    let like_the_cells = isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass);
+    session.note_type_left(model, like_the_cells);
 }
 
 /// How a test that did not pass ended (`None`: it passed or was skipped).
