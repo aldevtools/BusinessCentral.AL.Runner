@@ -20,3 +20,5 @@ Pad Fill Neighbors::FieldRefBoolean	ASSUMED pad-fill-number-as-char (corpus PR 2
 Pad Fill Neighbors::FieldRefRangeMinInteger	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::RecordRangeMinInteger	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::VariantHoldingAnEmptyCode	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::VariantHoldingADigitTextOfFiftyDigits	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::VariantHoldingADigitTextWithLeadingZeros	ASSUMED pad-fill-number-as-char (corpus PR 2846)

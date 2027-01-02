@@ -638,7 +638,9 @@ pub(crate) fn pad_fill_variant(v: Value) -> Result<Value, Signal> {
     // (Pad_VariantErrorTextEmpty, Pad_VariantErrorCodeEmpty). Digits up to 65535 go the matrix's way (Pad_VariantText65535,
     // Pad_VariantCode65535); from 65536 to the end of Int32 they raise the cast of the Integer they hold
     // (Pad_VariantErrorText65536, Pad_VariantErrorCode65536, Pad_VariantErrorText2147483647, Pad_VariantErrorCode2147483647);
-    // beyond Int32 they overflow (Pad_VariantErrorText2147483648, Pad_VariantErrorCode2147483648).
+    // beyond Int32 they overflow, however long the text is (Pad_VariantErrorText2147483648, Pad_VariantErrorCode2147483648,
+    // corpus-pr3324:"TXT Integer As Char Tests"/Pad_VariantErrorTextFiftyDigits, Pad_VariantErrorCodeFiftyDigits). Leading
+    // zeros do not count (Pad_VariantTextLeadingZeros).
     if let Some(t) = text_of(&v) {
         const NO_CHAR: &str = "The expression Variant cannot be type-converted to a Char value.";
         if t.is_empty() {

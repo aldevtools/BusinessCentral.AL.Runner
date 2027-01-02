@@ -320,6 +320,38 @@ codeunit 79100 "Pad Fill Neighbors"
             Error('%1 | %2', GetLastErrorCode(), GetLastErrorText());
     end;
 
+    // Far inside the overflow range: beyond Int64 and beyond Decimal.
+    [Test]
+    procedure VariantHoldingADigitTextOfFiftyDigits()
+    var
+        Value: Text;
+        Fill: Variant;
+        Result: Text;
+    begin
+        Value := '99999999999999999999999999999999999999999999999999';
+        Fill := Value;
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if (GetLastErrorCode() <> 'TypeConversion:Overflow') or
+           (GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.')
+        then
+            Error('%1 | %2', GetLastErrorCode(), GetLastErrorText());
+    end;
+
+    // Leading zeros do not make the number large.
+    [Test]
+    procedure VariantHoldingADigitTextWithLeadingZeros()
+    var
+        Value: Text;
+        Fill: Variant;
+        Result: Text;
+    begin
+        Value := '000000000000000000000000000065';
+        Fill := Value;
+        Result := 'ab'.PadLeft(4, Fill);
+        if Result <> 'AAab' then
+            Error('%1', Result);
+    end;
+
     // The refused shapes run last: a test after a refused one is flagged.
     [Test]
     procedure SurrogateFromAnInteger()
