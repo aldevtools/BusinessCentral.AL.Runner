@@ -6,8 +6,8 @@
 //! (WF3_*_FieldUpdateTrue, _FieldUpdateFalse: `Host.AGR;Part.AGR(2);Part.AGR(2);Part.AGR(3);Part.AGR(2);Part.AGR(1)`,
 //! row 3: `Part.AGR(3);Part.AGR(3);Part.AGR(2);Part.AGR(1)`). The part reads its row, then walks as after its own
 //! Update, without the two reads of the row at the end. After a host action that calls Update, BC reads the part before
-//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`). A
-//! part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
+//! the action runs; that needs a look into the action, so the Update is refused there (`refuse_update_in_action`), except
+//! one Update alone beside a temporary part that read its row before the action (`part_row_at_host_action.rs`). A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for main: it takes
 //! main's path here.
 
 use super::pinned_shape::TestCall;
@@ -263,17 +263,20 @@ impl Session {
             // Only the shape the field cases pin; other parts read as before (corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage
             // LT_C311_Link_ValueChangedOnPage and corpus:"LT QJ Part Propagation Tests"/RP_SharedState_TestCodeChangesState pass through
             // an action's Update with parts that declare OnAfterGetCurrRecord).
-            if self.declares_only_after_get_record(child)
-                // Read before this action ran (`UpdatesHost_StaysOnRowTwo`, `UpdatesHostSave_StaysOnRowTwo`).
-                && !Self::part_row_read_before_action(child)
-                && self.part_on_later_row(child)?.is_some()
-            {
-                return unsupported(
-                    "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
-                );
+            let on_later_row = self.declares_only_after_get_record(child) && self.part_on_later_row(child)?.is_some();
+            if Self::host_update_refused(child, on_later_row) {
+                return Self::update_in_action_refused();
             }
         }
         Ok(())
+    }
+
+    /// The refusal of `refuse_update_in_action`, also for an Update whose action left another shape than the cells
+    /// (`part_row_at_host_action.rs`).
+    pub(super) fn update_in_action_refused<T>() -> Result<T, Signal> {
+        unsupported(
+            "CurrPage.Update in a host action while a part stands on a row other than its first (BC reads the part before the action runs; not modelled)",
+        )
     }
 }
 

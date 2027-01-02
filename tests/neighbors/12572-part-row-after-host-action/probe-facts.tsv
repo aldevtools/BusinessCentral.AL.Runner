@@ -13,3 +13,15 @@ Update calls of the set	one false	corpus-pr3317:"PAG HA Tests"/Set_RecOnTwo
 Update calls of the set	none	corpus-pr3317:"PAG HA Tests"/Set_NoUpdate
 Update calls of the set	one true	corpus-pr3317:"PAG HA Tests"/Set_UpdateTrue
 Update calls of the set	two	corpus-pr3317:"PAG HA Tests"/Set_TwoUpdates
+host Update in the action	alone, save or not	corpus-pr3317:"PAG HA Tests"/UpdatesHost_StaysOnRowTwo
+host Update in the action	with another change of the part	NOT MEASURED main refuses it
+set without an action	later set, Rec on the first row	corpus-pr3317:"PAG HA Tests"/NoAction_Set
+set without an action	later set, Rec below, one false	corpus-pr3317:"PAG HA Tests"/NoAction_Set_RecOnThree
+set without an action	later set, other Update calls	NOT MEASURED main keeps its answer
+rows down to the kept row after the action	unchanged	corpus-pr3317:"PAG HA Tests"/Refill3_StaysOnRowTwo
+rows down to the kept row after the action	changed	NOT MEASURED main keeps its answer
+part Update calls in the action	none	corpus-pr3317:"PAG HA Tests"/Refill3_StaysOnRowTwo
+part Update calls in the action	one false	corpus-pr3317:"PAG HA Tests"/Refill3Update_StaysOnRowTwo
+part Update calls in the action	two false	corpus-pr3317:"PAG HA Tests"/Refill3UpdateTwice_StaysOnRowTwo
+part Update calls in the action	one true	corpus-pr3317:"PAG HA Tests"/Refill3UpdateSave_StaysOnRowTwo
+part Update calls in the action	any other	NOT MEASURED main keeps its answer

@@ -8,6 +8,7 @@
 //! `part_refill_from_host.rs`'s.
 
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
+use super::part_row_at_host_action::{LastPartRead, RecLeft};
 use super::pinned_shape::{TestCall, properties_within};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -263,29 +264,33 @@ impl Session {
         }
         // With the standing row gone and several left, the part was measured only with the fill leaving `Rec` on the first;
         // the runner shows the gone row there, or that first one.
-        let on_gone_or_first =
-            Self::same_key(&standing, &b.standing) || keys_after.first().is_some_and(|k| Self::same_key(k, &standing));
+        let on_first = |key: &[Value]| keys_after.first().is_some_and(|k| Self::same_key(k, key));
+        let on_gone_or_first = Self::same_key(&standing, &b.standing) || on_first(&standing);
         if !kept && keys_after.len() > 1 && !on_gone_or_first {
             return Ok(());
         }
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
         // not when it last read after a host action.
-        let after_action = b
-            .armed
-            .as_ref()
-            .is_some_and(|a| Self::part_read_after_action(host, a.read_at.2));
+        let last_read = self.last_part_read(host, b.armed.as_ref().map(|a| a.read_at.2));
         let stood_below = !keys_before.is_empty()
-            && (kept || (keys_after.len() == 1 && !after_action))
-            && keys_after.first().is_some_and(|k| !Self::same_key(k, &b.standing));
+            && (kept || (keys_after.len() == 1 && last_read != LastPartRead::AfterAction))
+            && !keys_after.is_empty()
+            && !on_first(&b.standing);
         // The part reads the client's row once before it reads its rows, unless the code left `Rec` on that row, below the
         // first (corpus PR 3317, `Set_RecOnTwo` `R2;R3;R2;R1`, every other cell `R2;R2;R3;R2;R1`). `row_at_update` is
         // where `Rec` was at the code's `CurrPage.Update`; without one `Rec` still stands there.
         let left_at_update = part.borrow_mut().row_at_update.take();
-        let left_on_it = kept && Self::same_key(left_at_update.as_ref().unwrap_or(&standing), &b.standing);
+        let left = left_at_update.as_ref().unwrap_or(&standing);
+        let rec_left = if kept && Self::same_key(left, &b.standing) {
+            RecLeft::OnClientRow
+        } else if on_first(left) {
+            RecLeft::OnFirst
+        } else {
+            RecLeft::Elsewhere
+        };
         let client_first = kept && !keys_before.is_empty() && !stood_below;
-        let served = Self::served_client_row(after_action, client_first, moved_off, left_on_it, asks);
-        let Some(skip_first_read) = served else {
+        let Some(skip_first_read) = last_read.served_client_row(client_first, moved_off, rec_left, asks) else {
             return Ok(());
         };
         assume(Assumption::PartRereadAfterHostVariableRebuild);
