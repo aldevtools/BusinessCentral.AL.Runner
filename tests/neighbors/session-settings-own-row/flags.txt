@@ -1,3 +1,0 @@
-# Runner 130450 with each codeunit its required isolation: only Disabled starts a session, from the 28 series on.
---isolation
-required
