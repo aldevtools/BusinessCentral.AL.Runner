@@ -27,6 +27,33 @@ fn run_apps(more: &str, objects: &str, login: &str, test: &str) -> CorpusRuntime
 
 /// [`run_apps`] with the run options `opts`.
 fn run_opts(more: &str, objects: &str, login: &str, test: &str, opts: &RunOptions) -> CorpusRuntime {
+    let body = format!("if IsolatedStorage.Contains('Unused') then; {test}");
+    run_body(more, objects, login, &body, opts)
+}
+
+/// [`run_opts`] with the whole body of the test, which reads no key of its own accord.
+pub(crate) fn run_body(more: &str, objects: &str, login: &str, body: &str, opts: &RunOptions) -> CorpusRuntime {
+    let codeunit = format!(
+        "Subtype = Test; [Test] procedure A1() var R: Record Row; Pub: Codeunit Pub; T: Text; N: Integer;
+            begin {body} end;"
+    );
+    run_codeunit(more, objects, login, &codeunit, opts)
+}
+
+/// [`run_body`] with the whole text of the test codeunit, its properties and tests.
+pub(crate) fn run_codeunit(more: &str, objects: &str, login: &str, codeunit: &str, opts: &RunOptions) -> CorpusRuntime {
+    run_beside("", more, objects, login, codeunit, opts)
+}
+
+/// [`run_codeunit`] with the further objects `microsoft` of Microsoft's app.
+pub(crate) fn run_beside(
+    microsoft: &str,
+    more: &str,
+    objects: &str,
+    login: &str,
+    codeunit: &str,
+    opts: &RunOptions,
+) -> CorpusRuntime {
     let partner = format!(
         "{more} table 60900 Row {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}
         codeunit 60901 Sub {{ EventSubscriberInstance = Manual;
@@ -48,16 +75,12 @@ fn run_opts(more: &str, objects: &str, login: &str, test: &str, opts: &RunOption
                 Info: ModuleInfo; Kind: Enum Kind; J: JsonObject; L: List of [Text]; Pub: Codeunit Pub; Version: BigInteger; Id: RecordId;
             begin {login} end; }}"
     );
-    let src = format!(
-        "{objects}
-        codeunit 60951 A {{ Subtype = Test; [Test] procedure A1() var R: Record Row; Pub: Codeunit Pub; T: Text; N: Integer;
-            begin if IsolatedStorage.Contains('Unused') then; {test} end; }}"
-    );
+    let src = format!("{objects}\ncodeunit 60951 A {{ {codeunit} }}");
     CorpusRuntime::try_run_suites_with(
         vec![
             app("main", &[PARTNER_ID], &src),
             app(PARTNER_ID, &["dep"], &partner),
-            app("dep", &[], SYS),
+            app("dep", &[], &format!("{SYS} {microsoft}")),
         ],
         vec![
             al_sema::AppKind::Workspace,
@@ -81,15 +104,19 @@ fn by_flag(first: &str, later: &str) -> String {
     )
 }
 
+/// Whether the codeunit was not run, or its test's read of isolated storage was refused (every test here reads a key first).
+pub(crate) fn refused(outcome: &Outcome) -> bool {
+    matches!(outcome, Outcome::NotRun(why) if [
+        "changed isolated storage, which this test codeunit can read",
+        "a read of isolated storage after a login subscriber of a dependency app changed it",
+    ].iter().any(|text| why.contains(text)))
+}
+
 fn assert_not_run(rt: &CorpusRuntime) {
     let [result] = rt.results() else {
         panic!("one test: {}", rt.results().len());
     };
-    assert!(
-        matches!(&result.outcome, Outcome::NotRun(why) if why.contains("changed isolated storage, which this test codeunit can read")),
-        "{:?}",
-        result.outcome
-    );
+    assert!(refused(&result.outcome), "{:?}", result.outcome);
 }
 
 // BC has logged in before the test session, so the row, the change, the binding and the filter of the later login are there.
@@ -330,8 +357,7 @@ fn a_login_that_uses_state_outside_the_data() {
     ] {
         let rt = run(&login, "");
         let outcome = rt.results().first().map(|result| result.outcome.clone());
-        if !matches!(&outcome, Some(Outcome::NotRun(why)) if why.contains("changed isolated storage, which this test codeunit can read"))
-        {
+        if !outcome.as_ref().is_some_and(refused) {
             ran.push(format!("{login}\n  {outcome:?}"));
         }
     }
@@ -344,8 +370,7 @@ fn that_ran(shapes: &[(&str, &str)]) -> Vec<String> {
     for (objects, login) in shapes {
         let rt = run_with(objects, login, "");
         let outcome = rt.results().first().map(|result| result.outcome.clone());
-        if !matches!(&outcome, Some(Outcome::NotRun(why)) if why.contains("changed isolated storage, which this test codeunit can read"))
-        {
+        if !outcome.as_ref().is_some_and(refused) {
             ran.push(format!("{objects}\n{login}\n  {outcome:?}"));
         }
     }

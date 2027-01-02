@@ -1001,6 +1001,7 @@ impl Session {
         self.store = store;
         if let Some(isolated) = isolated {
             self.isolated_storage = isolated;
+            self.forget_known_storage();
         }
         self.tasks.put_back(tasks);
         self.demo_written.put_back(demo_written);

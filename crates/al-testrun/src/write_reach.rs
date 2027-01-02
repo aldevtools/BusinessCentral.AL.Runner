@@ -37,6 +37,8 @@ struct BodyWrites {
     /// The tables of a record variable's `Validate` (not a write; it runs the OnValidate triggers of the table).
     validated: BTreeSet<u32>,
     recref: RecRefWrites,
+    /// A `FilterGroup(n)` of a record or a `RecordRef` whose `n` is 1 or known only at run time.
+    enters_group1: bool,
 }
 
 /// What a body does through a `RecordRef` ([`tables_written_or_loaded`]).
@@ -88,6 +90,12 @@ pub(crate) fn tables_changed_or_loaded(
     let mut reach = WriteReach::new(lowered, bodies);
     reach.grow(roots);
     reach.tables(Counted::ChangedOrLoaded)
+}
+
+/// Whether the own body of `routine` can set a filter in group 1, which the session keeps
+/// (`partner_login::changes_more_than_storage`).
+pub(crate) fn enters_group1(bodies: &Bodies, lowered: &Lowered, routine: Routine) -> bool {
+    bodies.of(lowered, routine).enters_group1
 }
 
 /// The tables the `RecordRef`s of routine `r` of `o` can open, by its own body ([`RecRefWrites::opens`]), whether or not
@@ -280,6 +288,10 @@ impl WriteWalk<'_> {
             Expr::Builtin { id, receiver, args, .. } => {
                 if id.name() == "NavApp.LoadPackageData#1" {
                     self.package_data_table(args);
+                }
+                if matches!(id.name(), "Record.FilterGroup#1" | "RecordRef.FilterGroup#1") {
+                    self.own.enters_group1 |= !matches!(args.first(),
+                        Some(Arg::Value(Expr::Const(al_ir::Const::Integer(n)))) if i64::from(*n) != 1);
                 }
                 if let (Some(r), Some(rest)) = (receiver, id.name().strip_prefix("RecordRef.")) {
                     self.recordref(rest.split('#').next().unwrap_or(""), r, args);

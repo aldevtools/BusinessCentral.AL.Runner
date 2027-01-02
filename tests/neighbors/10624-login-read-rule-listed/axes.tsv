@@ -1,0 +1,5 @@
+# axis	kind	values
+# gate: al-testrun/src/runtime/login_settled.rs, settle (settled: the login code calls only listed methods)
+value the login stores	cells	a constant|made from the session id
+what the test reads	cells	a key the test session login stored
+group 1 filter of the login, after other logins	cells	alike

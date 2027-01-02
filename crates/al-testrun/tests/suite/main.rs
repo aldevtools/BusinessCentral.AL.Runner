@@ -81,6 +81,7 @@ mod partner_login_bindings;
 mod partner_login_later_branch;
 mod partner_login_memos;
 mod partner_login_points;
+mod partner_login_read_rule;
 mod partner_login_strict;
 mod permission_abp;
 mod permission_abp_actionref;

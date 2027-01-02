@@ -38,9 +38,11 @@
 //! reads a table they wrote or filtered refuses it (`watch_after`, `after_open`; a read of the holder itself is served
 //! only in the pinned shape of `binding_holder`), number sequences and Random (al-vm `LeftChange`) refuse a test codeunit
 //! whose reach can see them (`seen_by_test` through `login::ask_test_reach`), and isolated storage is kept as they left it:
-//! a test that reads an entry they changed is flagged, or refused where the value depends on how many logins ran (al-vm
-//! `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points: `subscribers`, `steps`, `raise`,
-//! `PartnerLogin`.
+//! a test that reads an entry they changed is flagged. Where what the earlier logins left is unsure, every read of a key
+//! the test codeunit has not written is refused, and the codeunit is not run where the login code can change more than
+//! isolated storage, nor where install code read isolated storage after one of the other logins
+//! ([`PartnerLogin::made_from_unsure_storage`]; al-vm `login_left_storage.rs`, `runtime/login_settled.rs`). Entry points:
+//! `subscribers`, `steps`, `raise`, `PartnerLogin`.
 
 use crate::login::OwnEvent;
 use al_builtins::assumptions::Assumption;
@@ -166,6 +168,36 @@ impl PartnerLogin {
         &self.bound
     }
 
+    /// What the earlier logins left in isolated storage is unsure (`runtime/login_settled.rs`), and so are `tables`: they
+    /// refuse their readers from now on, and where a partner subscriber read isolated storage, so does each SingleInstance
+    /// codeunit one changed (one the walk of [`changes_more_than_storage`] does not reach). Returns whether more than that
+    /// may differ with the earlier logins: the login code can change more than isolated storage, session-open code read
+    /// it, or a subscriber that may have read it left a binding or a group 1 filter.
+    pub fn made_from_unsure_storage(
+        &mut self,
+        lowered: &Lowered,
+        session: &mut Session,
+        tables: BTreeSet<u32>,
+    ) -> bool {
+        let read = session.login_read_storage();
+        if session.storage_read_outside_login()
+            || (read && !(self.bound.is_empty() && self.group1.is_empty()))
+            || changes_more_than_storage(lowered, &session.engine)
+        {
+            return true;
+        }
+        self.tables.extend(tables);
+        for &changed in self.changed_by.keys().filter(|_| read) {
+            refuse_reads(
+                lowered,
+                session,
+                changed,
+                "may have made it from isolated storage that an earlier login wrote",
+            );
+        }
+        false
+    }
+
     /// The tables a test is watched for.
     pub fn watched(&self) -> impl Iterator<Item = &u32> {
         self.tables.iter().chain(&self.group1)
@@ -254,6 +286,79 @@ pub(crate) fn subscribers(
     (crate::login::after_login_subscribers(lowered, events).iter().copied())
         .filter(|&(o, _)| lowered.dependency[o] && crate::install_orders::is_partner(lowered, objs[o].app))
         .collect()
+}
+
+/// Whether the code of the partner apps' `OnAfterLogin` subscribers, the apps under test too, may change anything that lasts
+/// but isolated storage, in whichever login. It does not only where all of its reach is known
+/// (`written::login_reach_with_every_event`: its calls, the objects it runs, the table triggers and every subscriber of the
+/// events it raises) and that writes no table, number sequence, binding, group 1 filter or other session state, and runs no
+/// procedure of a SingleInstance codeunit whose globals hold state ([`holds_state`]): what such a global holds can change
+/// behind a reference (a list, another codeunit) that no write of the global shows. The session language does not count where only
+/// Microsoft's code sets it (`Feature Telemetry` sets it and sets it back).
+fn changes_more_than_storage(lowered: &Lowered, engine: &al_vm::Engine) -> bool {
+    use crate::runtime::written::{self, state};
+    /// The answer, which depends on the program only.
+    struct ChangesMore(bool);
+    let objs = &lowered.program.objects;
+    let partner = |o: usize| crate::install_orders::is_partner(lowered, objs.heads()[o].app);
+    // Made before the answer: `Engine::derived` holds its lock while it makes one.
+    let index = engine.derived(|| written::ReachIndex::new(&engine.events, lowered));
+    let bodies = engine.derived(crate::write_reach::Bodies::default);
+    let made = engine.derived(|| {
+        let roots = walked_subscribers(lowered, engine);
+        let reach =
+            |skip: &[usize]| written::login_reach_with_every_event(&engine.events, lowered, &index, &roots, skip);
+        let mut held = BTreeMap::new();
+        let mut keeps_state =
+            |o: usize| crate::login::single_instance(lowered, o) && holds_state(lowered, o, &mut held);
+        let (all, visited) = reach(&[]);
+        let more = all.unknown.is_some()
+            || all.writes_any
+            || !all.writes.is_empty()
+            || all.state_writes & !(state::ISOLATED_STORAGE | state::LANGUAGE) != 0
+            || (visited.iter()).any(|&at| keeps_state(at.0) || crate::write_reach::enters_group1(&bodies, lowered, at));
+        ChangesMore(
+            more || {
+                let microsoft: Vec<usize> = (0..objs.len()).filter(|&o| !partner(o)).collect();
+                reach(&microsoft).0.state_writes & state::LANGUAGE != 0
+            },
+        )
+    });
+    made.0
+}
+
+/// Whether an instance of object `o` holds anything that code can change. It does not only where `o` is a compiled codeunit
+/// and each global is a label, which no code assigns, or a codeunit that holds nothing either. Codeunits that hold each
+/// other in a circle hold state. `known` keeps the answers.
+fn holds_state(lowered: &Lowered, o: usize, known: &mut BTreeMap<usize, bool>) -> bool {
+    if let Some(&holds) = known.get(&o) {
+        return holds;
+    }
+    // Met again below itself: a circle.
+    known.insert(o, true);
+    let object = &lowered.program.objects[o];
+    // A global the compile gave no slot is a reason of every routine of its object, so one routine without a reason shows
+    // that `globals` has them all.
+    let complete = lowered.unsupported[o].iter().any(|reasons| reasons.is_empty());
+    let holds = !complete
+        || !object.is_kind(al_ir::ObjKind::Codeunit)
+        || (object.globals.iter()).any(|global| match &global.ty {
+            _ if global.label => false,
+            al_builtins::value::RtType::Codeunit(c) => holds_state(lowered, *c as usize, known),
+            _ => true,
+        });
+    known.insert(o, holds);
+    holds
+}
+
+/// The `OnAfterLogin` subscribers whose code [`changes_more_than_storage`] walks: every partner app's, the apps under test too.
+pub(crate) fn walked_subscribers(lowered: &Lowered, engine: &al_vm::Engine) -> Vec<(usize, usize)> {
+    let objs = &lowered.program.objects;
+    (crate::login::after_login_subscribers(lowered, &engine.events)
+        .iter()
+        .copied())
+    .filter(|&(o, _)| crate::install_orders::is_partner(lowered, objs.heads()[o].app))
+    .collect()
 }
 
 /// One raise of a login event to some of its subscribers (`install::own_login`).

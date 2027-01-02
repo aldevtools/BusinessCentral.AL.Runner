@@ -438,7 +438,31 @@ pub(crate) fn login_subscribers_reach_without(
     roots: &[(usize, usize)],
     skip: &[usize],
 ) -> (ReachFacts, Vec<(usize, usize)>) {
+    login_walk(Walk::new(events, lowered, index), lowered, roots, skip)
+}
+
+/// [`login_subscribers_reach_without`] with every subscriber of every event the login code raises by a call or by a
+/// statement on a record: of any app, also the manual ones and those of the table events (`Validate` raises two). A page,
+/// report or xmlport in the reach, whose events no statement shows, makes it unknown
+/// (`partner_login::changes_more_than_storage`).
+pub(crate) fn login_reach_with_every_event(
+    events: &al_vm::events::Registry,
+    lowered: &Lowered,
+    index: &ReachIndex,
+    roots: &[(usize, usize)],
+    skip: &[usize],
+) -> (ReachFacts, Vec<(usize, usize)>) {
     let mut walk = Walk::new(events, lowered, index);
+    walk.every_event = true;
+    login_walk(walk, lowered, roots, skip)
+}
+
+fn login_walk(
+    mut walk: Walk,
+    lowered: &Lowered,
+    roots: &[(usize, usize)],
+    skip: &[usize],
+) -> (ReachFacts, Vec<(usize, usize)>) {
     walk.calls_only = true;
     walk.runs_in_calls = true;
     walk.login = true;
@@ -804,6 +828,8 @@ struct Walk<'a> {
     /// Whether a walk of calls only also enters the table triggers, without the table's events, and the subscribers in
     /// apps under test of the events raised ([`login_subscriber_reach_facts`]).
     login: bool,
+    /// Whether a login walk enters every subscriber of every event instead ([`login_reach_with_every_event`]).
+    every_event: bool,
     /// The routines visited, when kept ([`login_subscribers_reach_without`]).
     visited: Option<Vec<(usize, usize)>>,
 }
@@ -826,6 +852,7 @@ impl<'a> Walk<'a> {
             calls_only: false,
             runs_in_calls: false,
             login: false,
+            every_event: false,
             visited: None,
         }
     }
@@ -840,8 +867,24 @@ impl<'a> Walk<'a> {
                 if let Some(v) = &mut self.visited {
                     v.push((o, r));
                 }
+                if self.every_event {
+                    self.events_followed(o);
+                }
                 self.routine(o, r);
             }
+        }
+    }
+
+    /// For a walk that enters every event: the code of `o` is known, and the steps of a walk show each event it sets off,
+    /// only for a compiled codeunit, table, table extension or query; any other object makes the reach unknown.
+    fn events_followed(&mut self, o: usize) {
+        let head = &self.lowered.program.objects.heads()[o];
+        let followed = matches!(
+            head.kind,
+            ObjKind::Codeunit | ObjKind::Table | ObjKind::TableExtension | ObjKind::Query
+        );
+        if head.uncompiled || !followed {
+            self.unknown(|| format!("runs {}, whose events are not followed", head.name));
         }
     }
 
@@ -944,6 +987,9 @@ impl<'a> Walk<'a> {
         if !self.enter(o, RUN) {
             return;
         }
+        if self.every_event {
+            self.events_followed(o);
+        }
         let lowered = self.lowered;
         let obj = &lowered.program.objects[o];
         if obj.uncompiled {
@@ -1027,10 +1073,12 @@ impl<'a> Walk<'a> {
         // A walk of calls only does not raise events: a publisher's body is empty, its steps are its subscribers. The walk
         // of a login subscriber enters those in apps under test of an event published in an app under test (an event of
         // Microsoft's apps reaches telemetry subscribers of the apps under test too, corpus:"LT Y64 Install Subscribers").
-        if self.calls_only {
+        // A walk that enters every event takes the publisher's steps.
+        if self.calls_only && !self.every_event {
             if let Some(p) = self.events.publishers.get(&(o, r)) {
                 let lowered = self.lowered;
-                if self.login && !lowered.dependency.get(o).copied().unwrap_or(true) {
+                let under_test = |object: usize| !lowered.dependency.get(object).copied().unwrap_or(true);
+                if self.login && under_test(o) {
                     let subs = self
                         .events
                         .subscribers
@@ -1038,7 +1086,7 @@ impl<'a> Walk<'a> {
                         .into_iter()
                         .flatten();
                     self.stack.extend(
-                        subs.filter(|s| !s.manual && !lowered.dependency.get(s.object).copied().unwrap_or(true))
+                        subs.filter(|s| !s.manual && under_test(s.object))
                             .map(|s| (s.object, s.routine)),
                     );
                 }
@@ -1078,6 +1126,7 @@ impl<'a> Walk<'a> {
                     }
                 }
                 Step::Run(x) if self.calls_only && self.runs_in_calls => self.run_object(*x),
+                Step::TableOps(t, ops) if self.every_event => self.table_ops(*t, *ops),
                 Step::TableOps(t, ops) if self.calls_only && self.login => self.table_triggers(*t, *ops),
                 Step::Events(_) | Step::TableOps(..) | Step::Run(_) if self.calls_only => {}
                 Step::Events(t) => self.events(*t),

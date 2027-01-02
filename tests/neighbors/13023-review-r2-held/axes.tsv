@@ -1,0 +1,4 @@
+# axis	kind	values
+# gate: al-testrun/src/runtime/login_settled.rs, settle (unsure: the codeunit runs) and al-vm/src/login_left_storage.rs, note_login_storage_read
+value the login stores	rule
+what the test reads	cells	a key the test wrote over the login key

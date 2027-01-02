@@ -329,7 +329,8 @@ fn open_company(
             let replay = |at_point: &mut dyn FnMut(&mut Session)| {
                 (scratch.installs).replay((steps.engine, steps.lowered), scratch, at_point)
             };
-            before_login.settle(steps.lowered, session, &scratch.installs.logins, &replay, login)
+            let (left, kept) = (&mut wrote.partner_login, &scratch.installs.logins);
+            before_login.settle(steps.lowered, session, left, kept, &replay, login)
         })?;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
