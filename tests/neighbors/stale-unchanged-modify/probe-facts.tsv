@@ -1,0 +1,43 @@
+# axis	value	cell
+step between the read of B and the other write	none	corpus-pr3276:"LT SWO Own Write Tests"/Trig_None_Ref_RefModify_Refused
+step between the read of B and the other write	Modify() with no field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+step between the read of B and the other write	Modify(true) with no field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifyTrueSame_Var_Modify_Accepted
+step between the read of B and the other write	Modify with a field changed	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifyChanged_Var_Modify_Accepted
+step between the read of B and the other write	unchanged Modify, then a Get	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySameReadAgain_Var_Modify_Accepted
+buffer that ran the unchanged Modify	B	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+buffer that ran the unchanged Modify	a copy of B	corpus-pr3276:"LT SWO Own Write Tests"/Row_CopyModifySame_Var_Modify_Refused
+buffer that ran the unchanged Modify	a RecordRef made from B	corpus-pr3276:"LT SWO Own Write Tests"/Row_RefModifySame_Var_Modify_Refused
+Commit	none	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+Commit	between the unchanged Modify and the other write	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySameCommit_Var_Modify_Accepted
+other write	Modify by another variable	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+other write	Modify by a RecordRef made from B	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Ref_Modify_Accepted
+other write	Rename away and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/RenameBack_Modify_Accepted
+other write	Delete and Insert	corpus-pr3297:"LT UMM Unchanged Modify Tests"/DeleteInsert_Modify_Accepted
+other write	a subscriber of the unchanged Modify	corpus-pr3297:"LT UMM Unchanged Modify Tests"/SubscriberChangesRow_Modify_Accepted
+other write	ModifyAll	corpus-pr3297:"LT UMM Unchanged Modify Tests"/ModifyAll_Modify_Refused
+write of B	Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+write of B	RecordRef.Modify	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_RefModify_Accepted
+write of B	Delete	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Delete_Accepted
+write of B	Rename	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
+OnRename trigger	no	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Rename_Accepted
+temporary table between	assigned to a temporary record and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TempAssign_Modify_Accepted
+temporary table between	inserted into a temporary table and back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TempInsert_Modify_Refused
+load fields	all	corpus-pr3276:"LT SWO Own Write Tests"/Row_ModifySame_Var_Modify_Accepted
+load fields	all, then SetLoadFields or AddLoadFields	corpus-pr3297:"LT UMM Load List Tests"/Full_SetAfter_NChanged
+load fields	N only	corpus-pr3297:"LT UMM Load List Tests"/Partial_NChanged
+load fields	N only, then AddLoadFields or SetLoadFields of M	corpus-pr3297:"LT UMM Load List Tests"/Partial_AddAfter_MChanged
+load fields	N only, M read before the unchanged Modify	corpus-pr3297:"LT UMM Load List Tests"/Partial_ReadBefore_MChanged
+load fields	N only, M read after the other write	corpus-pr3297:"LT UMM Load List Tests"/Partial_ReadLast_NChanged_Refused
+load fields	N and M listed	corpus-pr3297:"LT UMM Load List Tests"/Partial_BothListed_NChanged
+Commit	before the other write, Delete	corpus-pr3297:"LT UMM Unchanged Modify Tests"/CommitFirst_Delete_Accepted
+Commit	between the unchanged Modify and a new Get	corpus-pr3297:"LT UMM Unchanged Modify Tests"/ReadAfterCommit_Modify_Refused
+transfer of the buffer	assignment back	corpus-pr3297:"LT UMM Unchanged Modify Tests"/CopyBack_Modify_Accepted
+transfer of the buffer	Copy	corpus-pr3297:"LT UMM Unchanged Modify Tests"/Copy_Modify_Accepted
+transfer of the buffer	RecordRef SetTable	corpus-pr3297:"LT UMM Unchanged Modify Tests"/RefBack_Modify_Accepted
+transfer of the buffer	RecordRef.Duplicate	corpus-pr3297:"LT UMM Unchanged Modify Tests"/Duplicate_Modify_Accepted
+transfer of the buffer	TransferFields into a variable that holds no row	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TransferFresh_Modify_Refused
+transfer of the buffer	TransferFields into a cleared variable	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TransferCleared_Modify_Refused
+transfer of the buffer	TransferFields into a variable that read the row	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TransferRead_Modify_Accepted
+transfer of the buffer	TransferFields into a variable that read another row	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TransferReadOther_Modify_Accepted
+transfer of the buffer	TransferFields without the key from B	corpus-pr3297:"LT UMM Unchanged Modify Tests"/TransferNoKey_Modify_Refused
+transfer of the buffer	Init after the unchanged Modify	corpus-pr3297:"LT UMM Unchanged Modify Tests"/Init_Modify_Accepted

@@ -31,6 +31,7 @@ mod decimal_column;
 mod get_key_value;
 mod json_vars;
 mod lock_table_wait;
+mod login_areas;
 mod module_dependencies;
 mod package_data;
 mod partial_gone;
@@ -210,6 +211,7 @@ mod recordref_variant;
 mod records;
 mod refs;
 pub mod refusal;
+mod relation_literal;
 mod relations;
 mod rename;
 mod rename_blank_key;
@@ -222,6 +224,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+mod started_elsewhere;
 pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
@@ -349,6 +352,9 @@ pub struct Engine {
     pub(crate) license_caps: std::sync::OnceLock<bool>,
     /// The emit version of the run's build, which the missing-object error names (`emit_version.rs`). Default: none known.
     pub emit_version: emit_version::EmitVersion,
+    /// The run is known to use the Microsoft apps of W1, so a database without test data is modelled on a W1 one
+    /// (`companies/corpus_other_company.rs`). Default `false`: another country, or not known.
+    pub w1_database: bool,
     /// The service-tier setting DisableWriteInsideTryFunctions is off (`al-runner test --allow-write-in-try-functions`, al-runner
     /// issue 7143), as on Business Central online. Default `false`: the setting at its default, as on a BC container and the
     /// corpus CI, where a write inside a TryFunction whose result is used raises TryFunctionWrite.
@@ -629,6 +635,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: Arc::new(unevaluable_init),
@@ -685,6 +692,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: self.unevaluable_init.clone(),
@@ -757,6 +765,7 @@ impl Engine {
             license,
             license_caps,
             emit_version,
+            w1_database,
             write_in_try_allowed,
             dependencies_published_global,
             // From the program and the config of `with_config` (and al-testrun's `global_triggers_find_unavailable`,
@@ -811,6 +820,7 @@ impl Engine {
         *license = None;
         *license_caps = Default::default();
         *emit_version = Default::default();
+        *w1_database = false;
         *write_in_try_allowed = false;
         *dependencies_published_global = false;
     }
@@ -1349,9 +1359,9 @@ pub struct Session {
     /// The host session behind `DotNet` values; ends with the session (ADR-014 section 6).
     pub(crate) dotnet: dotnet::DotNetState,
     /// The session's application areas as `ApplicationArea()` reads them: `#Basic,#Suite`, or the
-    /// empty text, which enables every area. The test runner empties it before each test method
-    /// (corpus session-system/TestSessionApplicationAreaTestBoundary.al:67552).
+    /// empty text, which enables every area. What a test starts with: [`Session::start_test_areas`].
     pub application_areas: String,
+    pub(crate) login_areas: Option<login_areas::LoginAreas>,
     /// The clock and the identity (ADR-006).
     pub(crate) host: al_host::Host,
     /// The companies the run declared, the session company first (ADR-046 decision 2, `--companies`); empty for the
@@ -1757,6 +1767,7 @@ impl Session {
             part_sync_keeps_same_link: None,
             dotnet: Default::default(),
             application_areas: String::new(),
+            login_areas: None,
             tx: TxState {
                 committed_row_version: restored_row_version,
                 ..TxState::fresh()
@@ -1800,7 +1811,8 @@ impl Session {
         self.runner_permission_sets = runner;
         self.shadow_roles = shadow_roles;
         self.shadow_begin();
-        self.application_areas.clear();
+        self.global_language.update_requested = false;
+        self.forget_started_elsewhere();
         self.isolated_set_in_test.clear();
         self.login_storage.begin_test();
         self.demo_written.clear();
@@ -2572,8 +2584,7 @@ impl Session {
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
             entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
-            let argument =
-                blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
+            let argument = blob_transfer::Argument::of(&a, measured_call, by_var, &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
                 // A temporary record handed to a Variant parameter keeps its table: the callee counts the
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
@@ -2622,9 +2633,7 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc
-                        .borrow()
-                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
+                    let mut st = self.unmeasured_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

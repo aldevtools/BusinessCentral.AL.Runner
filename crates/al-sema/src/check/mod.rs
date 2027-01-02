@@ -323,9 +323,10 @@ pub struct Roots {
     /// they do not: the tables, pages, listeners and install code beside them reach most of Base Application through the
     /// demand. The caller must run the tests again on a complete compile when one of them meets a routine left out.
     pub lean: bool,
-    /// Leave out the root of Base Application's login code (`demand::LOGIN_WORK_DATE`, which the test session calls when
-    /// it opens the company). For the lean compile of tests that do not read WorkDate (al-testrun `observe.rs`): the
-    /// login code's demand reaches most of Base Application (al-runner issue 5872).
+    /// Leave out the roots of Base Application's login code (`demand::LOGIN_WORK_DATE` and `demand::LOGIN_AREAS`, which
+    /// the test session calls when it opens the company). For the lean compile of tests that do not read WorkDate
+    /// (al-testrun `observe.rs`): the login code's demand reaches most of Base Application (al-runner issue 5872). Such a
+    /// run sets no application areas either.
     pub no_login_root: bool,
     /// Check and lower every dependency routine instead of what the workspace reaches. The
     /// environment variable `AL_EAGER_DEPENDENCIES` does the same for a whole process. Used to
@@ -566,7 +567,7 @@ fn check_inner(
             c.reach_test_runner(&roots.test_runners);
             c.reach_dependencies_on_workspace();
             if !roots.no_login_root {
-                c.reach_login_work_date();
+                c.reach_login_code();
             }
             if n_old > 0 {
                 c.refire(n_old);
