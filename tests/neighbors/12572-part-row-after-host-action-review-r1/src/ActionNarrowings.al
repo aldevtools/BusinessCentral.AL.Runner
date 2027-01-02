@@ -1,5 +1,6 @@
 // A temporary ListPart below its first row, rebuilt by the host's control OnValidate, and a host action whose body the test
-// names. A test whose name ends in _Refused holds a shape no cell measured and main refuses; every other one gives its trace.
+// names. Every trace is Business Central's, unless a comment says that the test holds the answer the runner gave before and what
+// Business Central gives (al-runner issue 13038). A test whose name ends in _Refused holds a shape of that issue it refuses.
 codeunit 50110 "NRA Log"
 {
     SingleInstance = true;
@@ -301,11 +302,12 @@ codeunit 50112 T
         Act(3, 2, 'HostUpdateThenError', 3, 2, '', '');
     end;
 
-    // main runs a host Update that finds the part's Rec on its first row, and its answer stays after the action.
+    // A host Update that finds the part's Rec on its first row was served before.
+    // Issue 13038: Business Central gives R2;A;B;b;R2;R2;R3;R2;R1;|R2;
     [Test]
     procedure RefillOnFirstThenHostUpdate()
     begin
-        Act(3, 2, 'RefillThenHostUpdate', 3, 1, '', '?');
+        Act(3, 2, 'RefillThenHostUpdate', 3, 1, '', 'R2;A;B;b;R1;R2;R3;R1;|');
     end;
 
     // The part after the action: from the row kept only while the rows down to it are the same.
@@ -318,44 +320,48 @@ codeunit 50112 T
     [Test]
     procedure FirstRowRemoved()
     begin
-        Act(3, 2, 'RemoveFirst', 3, 2, '', '?');
+        Act(3, 2, 'RemoveFirst', 3, 2, '', 'R2;A;R2;R3;R2;|');
     end;
 
+    // Issue 13038: Business Central reads R3 to R22, then R3;R2;R1; and R3; at the close.
     [Test]
     procedure TwentyFiveRowsFilledAgain()
     begin
-        Act(25, 3, 'Refill', 25, 3, '', '?');
+        Act(25, 3, 'Refill', 25, 3, '',
+            'R3;A;B;b;R1;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R1;|');
     end;
 
+    // Issue 13038: Business Central gives R3;A;B;b;R3;R2;R1;|R3;
     [Test]
     procedure TwentyFiveRowsBecomeThree()
     begin
-        Act(25, 3, 'Refill', 3, 3, '', '?');
+        Act(25, 3, 'Refill', 3, 3, '', 'R3;A;B;b;R1;R2;R3;R1;|');
     end;
 
+    // Issue 13038, this one and the next two: Business Central gives R2;A;B;b;R2;R2;R3;R2;R1;|R2;
     [Test]
     procedure UpdateTrueTwice()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'TT', '?');
+        Act(3, 2, 'Refill', 3, 2, 'TT', 'R2;A;B;b;R1;R2;R3;R1;|');
     end;
 
     [Test]
     procedure UpdateTrueThenFalse()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'TF', '?');
+        Act(3, 2, 'Refill', 3, 2, 'TF', 'R2;A;B;b;R1;R2;R3;R1;|');
     end;
 
     [Test]
     procedure UpdateFalseThenTrue()
     begin
-        Act(3, 2, 'Refill', 3, 2, 'FT', '?');
+        Act(3, 2, 'Refill', 3, 2, 'FT', 'R2;A;B;b;R1;R2;R3;R1;|');
     end;
 
     // The control set without an action, the code leaving Rec off the client's row.
     [Test]
     procedure FirstSetWithoutUpdate()
     begin
-        Set(false, '', 3, 1, '', '?');
+        Set(false, '', 3, 1, '', 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
@@ -367,25 +373,46 @@ codeunit 50112 T
     [Test]
     procedure LaterSetWithTwoUpdates()
     begin
-        Set(true, '', 3, 1, 'FF', '?');
+        Set(true, '', 3, 1, 'FF', 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure LaterSetBelowWithoutUpdate()
     begin
-        Set(true, '', 3, 3, '', '?');
+        Set(true, '', 3, 3, '', 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure LaterSetBelowWithUpdateTrue()
     begin
-        Set(true, '', 3, 3, 'T', '?');
+        Set(true, '', 3, 3, 'T', 'B;b;R2;R2;R3;R2;R1;|R2;');
     end;
 
     [Test]
     procedure LaterSetAfterAnActionOnTheFirstRow()
     begin
-        Set(true, 'First', 3, 1, '', '?');
+        Set(true, 'First', 3, 1, '', 'B;b;R2;R2;R3;R2;R1;|R2;');
+    end;
+
+    // Issue 13038: Business Central gives B;b;R1;R1;R2;R3;R1;|
+    [Test]
+    procedure ActionOnTheFirstRowThenSet()
+    begin
+        Set(true, 'FirstOnly', 3, 3, 'F', 'B;b;|');
+    end;
+
+    // Issue 13038: Business Central gives B;b;R1;R1;R2;R3;R1;|
+    [Test]
+    procedure PreviousAfterActionThenSet()
+    begin
+        Set(true, 'SecondThenPrevious', 3, 3, 'F', 'B;b;|');
+    end;
+
+    // Issue 13038: Business Central gives B;b;R3;R3;R2;R1;|R3;
+    [Test]
+    procedure LastAfterActionThenSet()
+    begin
+        Set(true, 'SecondThenLast', 3, 1, 'F', 'B;b;|');
     end;
 
     // After an action the part is left with one row, its own gone.
@@ -398,44 +425,44 @@ codeunit 50112 T
     [Test]
     procedure OneRowLeftWithoutUpdate()
     begin
-        Set(true, 'Second', 1, 1, '', '?');
+        Set(true, 'Second', 1, 1, '', 'B;b;R1;|');
     end;
 
     [Test]
     procedure OneRowLeftWithUpdateTrue()
     begin
-        Set(true, 'Second', 1, 1, 'T', '?');
+        Set(true, 'Second', 1, 1, 'T', 'B;b;R1;|');
     end;
 
     // A move in the part between the action and the set.
     [Test]
     procedure NextAfterActionThenSet()
     begin
-        Set(true, 'SecondThenNext', 3, 1, '', '?');
+        Set(true, 'SecondThenNext', 3, 1, '', 'B;b;R3;R3;R2;R1;|R3;');
     end;
 
     [Test]
     procedure NextAfterActionThenSetWithUpdateFalse()
     begin
-        Set(true, 'SecondThenNext', 3, 1, 'F', '?');
+        Set(true, 'SecondThenNext', 3, 1, 'F', 'B;b;R3;R3;R2;R1;|R3;');
     end;
 
     [Test]
     procedure NextAfterActionThenSetWithTwoUpdates()
     begin
-        Set(true, 'SecondThenNext', 3, 1, 'TT', '?');
+        Set(true, 'SecondThenNext', 3, 1, 'TT', 'B;b;R3;R3;R2;R1;|R3;');
     end;
 
     [Test]
     procedure FirstAfterActionThenSet()
     begin
-        Set(true, 'SecondThenFirst', 3, 2, '', '?');
+        Set(true, 'SecondThenFirst', 3, 2, '', 'B;b;R1;R1;R2;R3;R1;|');
     end;
 
     [Test]
     procedure NextAfterActionThenOneRowLeft()
     begin
-        Set(true, 'SecondThenNext', 1, 1, 'F', '?');
+        Set(true, 'SecondThenNext', 1, 1, 'F', 'B;b;R1;|');
     end;
 
     /// The client stands on row Row of a part of Rows rows; then an action of this body, whose fill is the one planned.
@@ -465,7 +492,7 @@ codeunit 50112 T
         if Later then
             Card.Factor.SetValue(2);
         Log.PlanBody('');
-        if ActionOn = 'First' then
+        if ActionOn in ['First', 'FirstOnly'] then
             Card.Lines.First();
         if ActionOn <> '' then
             Card.Act.Invoke();
@@ -473,6 +500,10 @@ codeunit 50112 T
             Card.Lines.Next();
         if ActionOn = 'SecondThenFirst' then
             Card.Lines.First();
+        if ActionOn = 'SecondThenPrevious' then
+            Card.Lines.Previous();
+        if ActionOn = 'SecondThenLast' then
+            Card.Lines.Last();
         Log.Plan(NewRows, NewRow, Updates);
         if Log.Take() <> '' then;
         Card.Factor.SetValue(3);
