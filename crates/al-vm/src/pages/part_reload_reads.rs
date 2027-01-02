@@ -143,7 +143,7 @@ impl Session {
     }
 
     /// OnAfterGetCurrRecord of the part and its event.
-    fn part_current_record_triggers(&mut self, child: &St) -> Result<(), Signal> {
+    pub(super) fn part_current_record_triggers(&mut self, child: &St) -> Result<(), Signal> {
         self.page_trigger(child, "onaftergetcurrrecord", vec![])?;
         self.page_event(child, "onaftergetcurrrecordevent", None, None)?;
         Ok(())
