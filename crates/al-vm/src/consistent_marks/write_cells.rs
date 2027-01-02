@@ -7,9 +7,9 @@
 //! `note_write_cell_use` (a buffer write of such a variable, by `other_vars.rs`), `Session::note_outside_write_cells` (every other use no cell runs), `WriteCells::only`.
 
 use super::ConsistentMark;
-use super::other_vars::table_slots;
+use super::other_vars::{plain_procedure, table_slots};
 use crate::Session;
-use crate::records::Rec;
+use crate::records::{Rec, declared_view};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use std::cell::RefCell;
@@ -89,15 +89,21 @@ impl Session {
     }
 
     /// One use of `rec`, a variable that has not marked: one the cells run (`in_cells`), or not. The run's own record argument
-    /// is left to `arg_facts.rs`; another variable of the argument's table is in no cell.
+    /// is left to `arg_facts.rs`; another variable of the argument's table is in no cell. At its first use in a run the
+    /// variable holds no filter and the view of a declared variable (`declared_view`: no mark, filter group 0, the primary
+    /// key): every cell's variable starts so, and one older than the run may hold more.
     pub(super) fn note_write_cell_use(&mut self, rec: &Rec, in_cells: bool) {
-        let table = rec.borrow().table;
+        let (table, unused) = {
+            let r = rec.borrow();
+            (r.table, declared_view(&r) && r.filters.is_empty())
+        };
         let at = Rc::as_ptr(rec) as usize;
         for body in &mut self.tx.guarded_bodies {
             if body.arg_address() == Some(at) {
                 continue;
             }
-            if !in_cells || body.arg_table() == Some(table) {
+            let first_use_of_a_set_view = !unused && !body.write_cells.users.contains_key(&at);
+            if !in_cells || first_use_of_a_set_view || body.arg_table() == Some(table) {
                 body.write_cells.leave();
             } else if !body.write_cells.outside {
                 body.write_cells.users.entry(at).or_insert_with(|| Rc::downgrade(rec));
@@ -113,9 +119,9 @@ impl Session {
         }
     }
 
-    /// Whether the innermost frame is a codeunit procedure that reaches a variable of the table with object index `table` as
-    /// the cells' holders do: its own local ("GWM Ops L") or a global of its codeunit ("GWM Deep"), not a parameter and not
-    /// an array element. Not a `SingleInstance` codeunit, whose globals may hold filters set before the run.
+    /// Whether the innermost frame is a procedure of a codeunit without a TableNo Rec that reaches a variable of the table
+    /// with object index `table` as the cells' holders do: its own local ("GWM Ops L") or a global of its codeunit ("GWM
+    /// Deep"), not a parameter and not an array element. Not a `SingleInstance` codeunit: no cell has one as holder.
     fn cell_holder(&self, table: u32) -> bool {
         let (Some(&object_at), Some(call)) = (self.frames.last(), self.call_stack.last()) else {
             return false;
@@ -123,9 +129,8 @@ impl Session {
         let object = &self.engine.program.objects[object_at];
         let routine = &object.routines[call.routine];
         let slots = table_slots(object, routine, table);
-        object.kind == al_ir::ObjKind::Codeunit
+        plain_procedure(object, routine)
             && !self.engine.object_facts[object_at].single_instance
-            && !routine.is_trigger
             && !call.event
             && slots.params == 0
             && slots.arrays == 0

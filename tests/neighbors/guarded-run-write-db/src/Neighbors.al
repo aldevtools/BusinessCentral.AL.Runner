@@ -245,6 +245,60 @@ codeunit 78427 "NB Single"
     end;
 }
 
+// A codeunit variable held by a SingleInstance codeunit: its global keeps the filter that Preset set before the run.
+codeunit 78429 "NB Holder"
+{
+    var
+        V: Record "GWM V";
+
+    procedure Preset()
+    begin
+        V.SetRange(Amount, 10);
+    end;
+
+    procedure DeleteAllV()
+    begin
+        V.DeleteAll();
+    end;
+}
+
+codeunit 78430 "NB Keeper"
+{
+    SingleInstance = true;
+
+    var
+        Holder: Codeunit "NB Holder";
+
+    procedure Preset()
+    begin
+        Holder.Preset();
+    end;
+
+    procedure DeleteAllV()
+    begin
+        Holder.DeleteAllV();
+    end;
+}
+
+// A holder whose own Rec (TableNo) is of the written table. A procedure cannot name that Rec (corpus must-not-compile
+// 3140), so the write is through its declared local.
+codeunit 78431 "NB Rec Owner"
+{
+    TableNo = "GWM V";
+
+    trigger OnRun()
+    begin
+        Sweep();
+    end;
+
+    local procedure Sweep()
+    var
+        Declared: Record "GWM V";
+    begin
+        Declared.DeleteAll();
+    end;
+}
+
 codeunit 78424 "NB Inner"
 {
     TableNo = "NB D";
@@ -255,6 +309,7 @@ codeunit 78424 "NB Inner"
         GL: Codeunit "NB GL";
         OpsL: Codeunit "GWM Ops L";
         Single: Codeunit "NB Single";
+        Keeper: Codeunit "NB Keeper";
         ParamV: Record "GWM V";
         Step: Text;
         Parts: List of [Text];
@@ -319,6 +374,10 @@ codeunit 78424 "NB Inner"
                     CompositeKeyDeleteAll();
                 'single':
                     Single.DeleteAllV();
+                'keeper':
+                    Keeper.DeleteAllV();
+                'ownrec':
+                    Codeunit.Run(Codeunit::"NB Rec Owner", ParamV);
                 else begin
                     // w-<kind>-<holder><table>-<pos>, holder L (a local of the codeunit "GWM Ops L") only; table x: isolated storage
                     Parts := Step.Split('-');
@@ -945,6 +1004,23 @@ codeunit 78425 "NB Tests"
     procedure Before_SingleInstanceGlobal()
     begin
         Run('invoice', 'Post', false, 'commit,single,mf,mf,err');
+    end;
+
+    // A global that holds a filter at its first use in the run.
+    [Test]
+    procedure Before_FilterSetOnHeldGlobal()
+    var
+        Keeper: Codeunit "NB Keeper";
+    begin
+        Keeper.Preset();
+        Run('invoice', 'Post', false, 'commit,mf,keeper,mf,err');
+    end;
+
+    // A holder codeunit with a TableNo Rec of the written table.
+    [Test]
+    procedure Before_TableNoHolderOfTheTable()
+    begin
+        Run('invoice', 'Post', false, 'commit,mf,ownrec,mf,err');
     end;
 
     // A written table with a two-field primary key: no cell.

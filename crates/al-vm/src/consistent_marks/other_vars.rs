@@ -150,6 +150,11 @@ fn measured_method(method: RecordOp, args: &[Value]) -> bool {
     }
 }
 
+/// A codeunit procedure, not a trigger, of a codeunit without a TableNo Rec.
+pub(super) fn plain_procedure(object: &al_ir::Object, routine: &al_ir::Routine) -> bool {
+    object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none()
+}
+
 /// How many variables of one table a routine and its object declare.
 pub(super) struct TableSlots {
     pub(super) params: usize,
@@ -277,7 +282,7 @@ impl Session {
             if call.event || slots.globals + slots.arrays > 0 {
                 return false;
             }
-            let procedure = object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none();
+            let procedure = plain_procedure(object, routine);
             let own_trigger = object.kind == al_ir::ObjKind::Table
                 && object_at == table as usize
                 && routine.is_trigger
