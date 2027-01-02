@@ -8,13 +8,15 @@
 //!   ClearAll does to them, is not measured (issue 12981).
 //!
 //! Every other InStream (a local of a trigger or of a page, table or report, another global, an array element, a named return
-//! value) is not in the list, and each of its streams decodes as it says. A variable leaves the list when `:=`, a return value
-//! or a Variant parameter hands it out (`handed_out`). A cell that ClearAll puts in the place of a global is a new one, so it
-//! is not in the list either.
+//! value) is not in the list, and each of its streams decodes as it says. A variable leaves the list when `:=`, a return value,
+//! a conditional expression or a Variant parameter hands it out (`handed_out`), and when a call gets its stream that no cell
+//! makes between two text reads (`keeps_decoder`). A cell that ClearAll puts in the place of a global is a new one, so it is
+//! not in the list either.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::stream_text_reader;
 use al_builtins::value::{LibraryValue, RtType, Value};
@@ -41,8 +43,9 @@ impl StreamVariables {
         self.0.push(Rc::downgrade(cell));
     }
 
-    /// `v` is the source of an assignment, the value a procedure returns, or the argument of a Variant parameter. The variable
-    /// it comes from and whatever gets it are no longer followed, and the stream in it decodes as it says.
+    /// `v` is the source of an assignment, the value of a procedure or a conditional expression, the argument of a Variant
+    /// parameter, or the operand of a call that is not on the list. The variable it comes from and whatever gets it are no
+    /// longer followed, and the stream in it decodes as it says.
     pub(crate) fn handed_out(&mut self, v: &Value) {
         if let Value::Library(LibraryKind::InStream, cell) = v {
             self.0.retain(|c| !std::ptr::eq(c.as_ptr(), Rc::as_ptr(cell)));
@@ -56,21 +59,71 @@ impl StreamVariables {
     }
 }
 
+/// The builtin calls that the cells make on an InStream variable between two text reads, by id, the declared type of the
+/// first by-reference argument and the number of arguments. Any other call that gets the stream (a reader of XML, JSON or
+/// DotNet, `HttpContent.WriteFrom`, `EOS`, `Length`, the value of `Position`, `Clear`) is not measured there and gets main's answer
+/// for the variable from then on.
+fn keeps_decoder(id: BuiltinId, target: Option<&RtType>, args: usize) -> bool {
+    match id {
+        // corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+        ids::BLOB_CREATEINSTREAM_1 => true,
+        // corpus-pr3271:"LT ISR Tests"/ReadTextLengths; into a Code not measured
+        ids::INSTREAM_READTEXT_1 => matches!(target, Some(RtType::Text(_))),
+        // corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes, corpus-pr3271:"LT ISR Tests"/ReadIntoCode;
+        // with a length into a Code, BC was measured to answer otherwise
+        ids::INSTREAM_READ_1
+        | ids::INSTREAM_READ_2
+        | ids::INSTREAM_READ_3
+        | ids::INSTREAM_READ_4
+        | ids::INSTREAM_READ_5
+        | ids::INSTREAM_READ_6
+        | ids::INSTREAM_READ_7
+        | ids::INSTREAM_READ_8
+        | ids::INSTREAM_READ_9 => match target {
+            Some(RtType::Text(_)) => true,
+            Some(RtType::Code(_) | RtType::Byte) => args == 1,
+            _ => false,
+        },
+        // corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+        ids::BIGTEXT_READ_1 => true,
+        // The same case; with a number of bytes not measured
+        ids::SYSTEM_COPYSTREAM_1 => args == 2,
+        // corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
+        ids::INSTREAM_RESETPOSITION_1 => true,
+        // `Position :=`, the same case
+        ids::INSTREAM_POSITION_1 => args == 1,
+        _ => false,
+    }
+}
+
 impl Session {
-    /// Before a builtin runs on `receiver` with the by-reference argument `target`, which holds `value`: an InStream learns
-    /// whether it reads into a Text. A Code that a `var` parameter of type Text hands on counts as a Code while it holds one.
-    pub(crate) fn note_read_target(
-        &self,
+    /// Before builtin `id` runs on `receiver` with `values`, the values of `args`: an InStream among them learns whether it
+    /// reads into a Text, and a call that is not on the list of [`keeps_decoder`] ends the following of its variable.
+    #[inline]
+    pub(crate) fn note_stream_call(
+        &mut self,
+        id: BuiltinId,
         receiver: Option<&Value>,
-        target: Option<&ir::Arg>,
-        value: Option<&Value>,
+        args: &[ir::Arg],
+        values: &[Value],
         f: &Frame,
     ) {
-        if let Some(Value::Text(_) | Value::Code(_)) = value
-            && let (Some(stream @ Value::Library(LibraryKind::InStream, _)), Some(ir::Arg::Ref(p))) = (receiver, target)
-        {
-            let text = matches!(value, Some(Value::Text(_))) && matches!(self.place_type(p, f), RtType::Text(_));
-            stream_text_reader::note_target(stream, text);
+        if self.stream_variables.0.is_empty() {
+            return;
+        }
+        for v in receiver.into_iter().chain(values) {
+            if !matches!(v, Value::Library(LibraryKind::InStream, _)) {
+                continue;
+            }
+            let target = match args.first() {
+                Some(ir::Arg::Ref(p)) => Some(self.place_type(p, f)),
+                _ => None,
+            };
+            if keeps_decoder(id, target.as_ref(), values.len()) {
+                stream_text_reader::note_target(v, matches!(target, Some(RtType::Text(_))));
+            } else {
+                self.stream_variables.handed_out(v);
+            }
         }
     }
 

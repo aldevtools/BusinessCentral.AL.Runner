@@ -949,6 +949,10 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::Chosen => {
+                self.stream_variables.handed_out(&v);
+                v
+            }
             AuxSite::IntoVarVariant { place } => {
                 if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &v
                     && matches!(self.place_type(place, f), al_builtins::value::RtType::Library(_))
@@ -1249,7 +1253,7 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
-        self.builtin_prologue(site, recv.as_ref(), &mut values)?;
+        self.builtin_prologue(site, recv.as_ref(), &mut values, f)?;
         if let Some(answer) = self.value_builtin_guards(site, recv.as_ref(), &values)? {
             return Ok(answer);
         }
@@ -1281,11 +1285,10 @@ impl Session {
             set(slot, take(f, r, nl));
         }
         let values = &mut args[..site.arg_regs.len()];
-        self.builtin_prologue(site, Some(&f.locals[i]), values)?;
+        self.builtin_prologue(site, Some(&f.locals[i]), values, f)?;
         if let Some(answer) = self.value_builtin_guards(site, Some(&f.locals[i]), values)? {
             return Ok(answer);
         }
-        self.note_read_target(Some(&f.locals[i]), site.args.first(), values.first(), f);
         self.ret_used = site.ret_used;
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let ret = native(self, Some(&mut f.locals[i]), values).map_err(|e| Self::name_builtin_refusal(site, e))?;
@@ -1304,6 +1307,7 @@ impl Session {
         site: &BuiltinSite,
         recv: Option<&Value>,
         values: &mut [Value],
+        f: &Frame,
     ) -> Result<(), Signal> {
         self.receiver.place = site.receiver_place;
         // A held TestPage field may be passed by value. Check the callback before
@@ -1319,6 +1323,7 @@ impl Session {
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
+        self.note_stream_call(site.id, recv, &site.args, values, f);
         // The steps below look for a record, a reference to one or a TextConstant.
         if values.iter().all(is_scalar) && recv.is_none_or(|r| is_scalar(r) || holds_in_place_kind(r)) {
             return Ok(());
@@ -1565,7 +1570,7 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
-        self.builtin_prologue(site, recv.as_ref(), &mut values)?;
+        self.builtin_prologue(site, recv.as_ref(), &mut values, f)?;
         let open = match site.temp_blob {
             SiteCheck::Never => None,
             SiteCheck::StreamsKept if !crate::temp_blob_share::streams_kept() => None,
@@ -1750,7 +1755,6 @@ impl Session {
             crate::returned_array::reads_dead_record(element, into.borrow().len(), &values)
         });
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
-        self.note_read_target(recv.as_ref(), site.args.first(), values.first(), f);
         if site.page_run_variant {
             self.variant_refs.page_run_record = true;
         }

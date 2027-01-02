@@ -634,6 +634,8 @@ pub(crate) enum AuxSite {
     InterfaceWaits {
         early: Option<u16>,
     },
+    /// The value of a conditional expression that may be an InStream (`stream_variables`).
+    Chosen,
     /// A comparison under `or` (`compile/discarded_operand.rs`): the operand in `a` and the one in `right`, each a record
     /// whose field `*_pos` is read or, without a position, the value (`Session::held_back_compare`).
     HeldBackCompare {

@@ -83,13 +83,6 @@ pub fn stop_following(stream: &Value) {
 }
 
 impl InState {
-    /// `ReadText` and `Read` with a length into a Code: the variable is not followed any more.
-    pub(crate) fn stop_following_for_code(&mut self) {
-        if !self.into_text {
-            self.reader = TextReader::Unknown;
-        }
-    }
-
     /// A stream whose decoder is followed: on a Blob, moved by reads only.
     fn followed(&self) -> bool {
         self.on_blob_field && !self.shared_by_assign && !self.moved_by_call && !self.utf16_binary()
