@@ -11,9 +11,11 @@
 //! Entry points: `read_part_rows_before_action` and `keep_part_rows_after_action` (by `actions.rs` `action_invoke_body`),
 //! `read_part_from_action_row` (by `parts.rs` `sync_part`), `end_part_rows_at_action` (by `actions.rs` `action_invoke`).
 
+use super::pinned_shape::TestCall;
 use super::state::row_block::exceeds_a_load;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// The row a part stood on when a host action started.
 #[derive(Debug, Clone)]
@@ -143,6 +145,26 @@ impl Session {
         }
     }
 
+    /// Whether the read after a host action, `read_at` calls in, is the last thing the host did before the SetValue that runs
+    /// now, and that SetValue filled as many rows, at most one load: the part then stays on its row, wherever the fill with one
+    /// `Update(false)` left `Rec` (`OneLogThenSet_StaysOnRowTwo` `v;B3;b;/v;R2=302;R2=302;R3=303;R2=302;R1=301;`).
+    pub(super) fn kept_row_survives_set(
+        host: &St,
+        read_at: usize,
+        before: &[Vec<Value>],
+        after: &[Vec<Value>],
+    ) -> bool {
+        let h = host.borrow();
+        let on_host = |at: usize| h.tree_calls.iter().nth(at).filter(|c| c.part.is_none()).map(|c| c.call);
+        super::pinned_shape::tree_calls_all_kept(&h)
+            && h.tree_calls.len() == read_at + 1
+            && matches!(on_host(read_at), Some(TestCall::Write(_)))
+            && read_at > 0
+            && matches!(on_host(read_at - 1), Some(TestCall::Other(PageMethod::Invoke)))
+            && before.len() == after.len()
+            && !exceeds_a_load(after.len())
+    }
+
     /// Whether `part` read its row before the host action that runs now.
     pub(super) fn part_row_read_before_action(part: &St) -> bool {
         part.borrow().row_at_host_action.is_some()
@@ -163,7 +185,7 @@ impl Session {
     }
 
     /// `Rec` of `part` holds the stored row `key`. False: the view has no such row.
-    fn stand_on_row(&mut self, part: &St, key: &[Value]) -> Result<bool, Signal> {
+    pub(super) fn stand_on_row(&mut self, part: &St, key: &[Value]) -> Result<bool, Signal> {
         let rec = self.page_rec(part);
         let used = self.ret_used;
         let view = self.view_rows(&rec, usize::MAX);

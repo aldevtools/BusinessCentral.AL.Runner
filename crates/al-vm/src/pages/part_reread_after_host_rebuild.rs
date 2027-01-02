@@ -228,9 +228,16 @@ impl Session {
             return Ok(());
         }
         let variable_run = host.borrow().trapped_run_after_view_and_record();
-        // Rec left on another row than the part stood on was not measured, unless that row is gone.
+        // Rec left on another row than the part stood on was not measured, unless that row is gone or the part read from it
+        // after a host action (`part_row_at_host_action.rs`).
         let kept = keys_after.iter().any(|k| Self::same_key(k, &b.standing));
-        if !keys_before.is_empty() && kept && !Self::same_key(&standing, &b.standing) {
+        let moved_off = !keys_before.is_empty() && kept && !Self::same_key(&standing, &b.standing);
+        if moved_off
+            && !(asks[..] == [false]
+                && b.armed
+                    .as_ref()
+                    .is_some_and(|a| Self::kept_row_survives_set(host, a.read_at.2, keys_before, &keys_after)))
+        {
             return Ok(());
         }
         let shape = Rebuild {
@@ -269,6 +276,9 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::PartRereadAfterHostVariableRebuild);
+        if moved_off {
+            self.stand_on_row(part, &b.standing)?;
+        }
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`).
         let stood_below = !keys_before.is_empty()
