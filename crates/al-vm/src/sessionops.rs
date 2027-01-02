@@ -378,7 +378,7 @@ impl Session {
         let writes = !matches!(method, "Exists" | "Current");
         self.use_kept_state(al_data::memory::KeptState::NumberSequences, writes);
         if writes {
-            self.note_unprobed_use();
+            self.note_outside_write_cells();
         }
         let name = key.1.clone();
         // corpus:"Probe Number Sequence"/NumberSequence_MissingSequence_Texts: the name is
@@ -656,7 +656,7 @@ impl Session {
         self.runner_log_call(Kind::Storage, logged, &slot);
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
-            self.note_unprobed_use();
+            self.note_outside_write_cells();
         }
         let found = self.ret_used;
         match method {

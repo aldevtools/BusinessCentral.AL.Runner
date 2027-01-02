@@ -89,8 +89,8 @@ impl Target {
 impl Session {
     /// A RecordRef's record method of AL code runs `record_op` next: the gate checks it as a RecordRef's call.
     pub(crate) fn recordref_permission_call(&mut self) {
-        // A RecordRef's call is in no cell of the guarded-run Post arm (`consistent_marks/other_vars.rs`).
-        self.note_unprobed_use();
+        // No write cell of a guarded run runs a RecordRef's call (`consistent_marks/write_cells.rs`).
+        self.note_outside_write_cells();
         if self.permission_checks() {
             self.permission_from_al = true;
             self.permission_from_recordref = true;
