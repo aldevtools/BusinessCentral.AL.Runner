@@ -7,7 +7,7 @@ codeunit 79830 "NB HVS Tests"
     var
         P: TestPage "NB HVS List";
     begin
-        Clear(P);
+        Empty();
         P.OpenView();
         Check(P.Quantity.HideValue(), 'EmptyList');
     end;
@@ -17,7 +17,7 @@ codeunit 79830 "NB HVS Tests"
     var
         P: TestPage "NB HVS Card";
     begin
-        Clear(P);
+        Empty();
         P.OpenView();
         Check(P.Quantity.HideValue(), 'EmptyCard');
     end;
@@ -46,6 +46,13 @@ codeunit 79830 "NB HVS Tests"
     begin
         if not Condition then
             Error('%1', Step);
+    end;
+
+    local procedure Empty()
+    var
+        Row: Record "NB HVS Row";
+    begin
+        Row.DeleteAll();
     end;
 
     local procedure Seed()
@@ -102,7 +109,7 @@ codeunit 79831 "NB HVS Unmeasured"
     var
         P: TestPage "NB HVS List";
     begin
-        Clear(P);
+        Empty();
         P.OpenView();
         if P.First() then;
         Check(P.Quantity.HideValue(), 'EmptyThenFirst');
@@ -113,7 +120,7 @@ codeunit 79831 "NB HVS Unmeasured"
     var
         P: TestPage "NB HVS Card";
     begin
-        Clear(P);
+        Empty();
         P.OpenEdit();
         Check(P.Quantity.HideValue(), 'EmptyEdit');
     end;
@@ -133,6 +140,13 @@ codeunit 79831 "NB HVS Unmeasured"
     begin
         if not Condition then
             Error('%1', Step);
+    end;
+
+    local procedure Empty()
+    var
+        Row: Record "NB HVS Row";
+    begin
+        Row.DeleteAll();
     end;
 
     local procedure Seed()

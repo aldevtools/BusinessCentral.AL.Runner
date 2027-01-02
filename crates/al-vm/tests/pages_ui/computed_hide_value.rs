@@ -121,6 +121,8 @@ page 69966 "HC Init List"
 }
 codeunit 69953 C
 {
+    procedure EmptyOpenVar(): Boolean var P: TestPage "HC Trigger Var List"; begin P.OpenView(); exit(P.OpenVar.HideValue()); end;
+    procedure OpenNewRecordVar(): Boolean var P: TestPage "HC Trigger Var List"; begin Row(); P.OpenNew(); exit(not P.RecordVar.HideValue()); end;
     procedure NewAfterLast() var P: TestPage "HC List"; begin Row(); P.OpenEdit(); P.Last(); P.New(); if P.Served.HideValue() then; end;
     procedure InitBlank() var P: TestPage "HC Init List"; begin P.OpenView(); if P.Served.HideValue() then; end;
     procedure EmptyServed(): Boolean var P: TestPage "HC List"; begin P.OpenView(); exit(not P.Served.HideValue()); end;
@@ -202,6 +204,8 @@ codeunit 69953 C
         "EmptyCard",
         "OpenNewServed",
         "OpenNewCard",
+        "EmptyOpenVar",
+        "OpenNewRecordVar",
     ] {
         let value = al_testkit::run_in(src, "C", procedure);
         assert!(
