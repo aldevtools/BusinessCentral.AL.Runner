@@ -36,7 +36,9 @@
 //! procedure: `reports/item_view.rs` `own_item_view_handed`, al-runner issue 8838, corpus PR 1544,
 //! flagged `by-value-report-procedure`), the caller stands in group 0 or 2 and holds no SetLoadFields
 //! after a read or SetAutoCalcFields (`measured_view`, `measured_state`; the copy's ReadIsolation is
-//! always Default, `default_read_isolation`); a caller's
+//! always Default, `default_read_isolation`); `Buffer.Proc(Entry)` and a card's local record on a declared secondary key
+//! without a filter get it in the states `second_key_state_measured` and `card_second_key_measured` name (assumption
+//! `by-value-beside-pinned-cells`); a caller's
 //! SetLoadFields and a read, the row as the read left it (`fetched_row`), handed to a
 //! codeunit's procedure with every filter in group 0 (`group0_declared_view`), give the fresh view
 //! too, the copy keeping the fields the row loaded and dropping the request (al-runner issue 8839,
@@ -432,14 +434,16 @@ fn measured_state(s: &RecordState) -> bool {
 
 /// Whether `s` stands on a declared secondary key without a filter, in an order and a state the cells of corpus PR 3293 hand to a
 /// procedure of another table from a codeunit and from a third table (`ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter`
-/// and the cells next to it). Ascending: each ReadIsolation level; a SetLoadFields before, after or without a read, at each level
-/// and the default one. Ascending(false): each level, no SetLoadFields. `auto_calc_measured`: a SetAutoCalcFields
+/// and the cells next to it). Ascending: each ReadIsolation level (from a third table UpdLock); a SetLoadFields before, after or
+/// without a read, at each level and the default one. No cell changes the row after its read by Init or by an assignment to a
+/// field that was not loaded ([`fetched_row`]): main's answer stays there. Ascending(false): each level, no SetLoadFields. `auto_calc_measured`: a SetAutoCalcFields
 /// [`Session::measured_auto_calc`] names; the cells hand it ascending, without a SetLoadFields, at each level and the default one.
 fn second_key_state_measured(s: &RecordState, auto_calc_measured: bool) -> bool {
     let load = s.load.list.request().is_some();
     let level = s.read_isolation.assigned() != 0;
     let declared_key = s.key != 0 && s.adhoc.is_none();
     declared_key
+        && (s.load.buffer.is_none() || fetched_row(s))
         && s.filters.is_empty()
         && s.filter_group == 0
         && s.field_descending == 0

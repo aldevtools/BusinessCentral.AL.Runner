@@ -329,6 +329,36 @@ codeunit 50175 "BO Test"
         Expect(Buffer.Describe(Entry), '');
     end;
 
+    // No cell changes the row after its read: main's view, the caller's key.
+    [Test]
+    procedure SetLoadFields_SecondaryKey_InitAfterRead_KeepsMain()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.SetLoadFields(Quantity);
+        Entry.FindFirst();
+        Entry.Init();
+        Entry.ReadIsolation := IsolationLevel::ReadCommitted;
+        Expect(Buffer.Describe(Entry), 'id=1 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
+    end;
+
+    [Test]
+    procedure SetLoadFields_SecondaryKey_AssignedUnloadedField_KeepsMain()
+    var
+        Entry: Record "BO Entry";
+        Buffer: Record "BO Buffer";
+    begin
+        Seed();
+        Entry.SetCurrentKey("Item Code", "Location Code");
+        Entry.SetLoadFields("Item Code");
+        Entry.FindFirst();
+        Entry.Quantity := 7;
+        Expect(Buffer.Describe(Entry), 'id=1 f={} n=4 key=Item Code,Location Code asc=Yes grp=0');
+    end;
+
     // Served: cells `TableRecCaller_UpdLock` and `TableCallee_Loaded` of tests/neighbors/by-value-isolation-6924-callees.
     [Test]
     procedure FromParameterTableCode_Flagged()
@@ -488,6 +518,12 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("ReadIsolation_SecondaryKey_NoFilter_Flagged", PASS, true),
         ("ReadIsolation_PrimaryKeyDescending_Refused", VIEW_REFUSED, false),
         ("SetLoadFields_SecondaryKeyDescending_Refused", VIEW_REFUSED, false),
+        ("SetLoadFields_SecondaryKey_InitAfterRead_KeepsMain", PASS, false),
+        (
+            "SetLoadFields_SecondaryKey_AssignedUnloadedField_KeepsMain",
+            PASS,
+            false,
+        ),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
