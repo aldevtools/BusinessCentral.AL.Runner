@@ -1,0 +1,20 @@
+# gate: al-vm/src/pages/part_reread_after_host_rebuild.rs, Rebuild::refilled and reread_rebuilt_parts
+host OnAfterGetRecord	rule
+part link	cells	none|field
+route	cells	SetValue|Lookup
+rows after	rule	0|2|30
+rows before	rule	0|1|25
+host OnAfterGetCurrRecord	cells	no
+part extension	cells	none
+CurrPage.Update asked	cells	none
+parts on host	cells	1
+standing row	cells	first or none
+rows changed	cells	yes
+open mode	cells	OpenEdit
+host page type	cells	Card
+calls before the fill	cells	none|SetValue of the control
+part store	cells	temporary
+fill caller	cells	OnValidate
+close after the fill	cells	none
+link field entries	cells	1
+part page triggers	cells	OnAfterGetRecord

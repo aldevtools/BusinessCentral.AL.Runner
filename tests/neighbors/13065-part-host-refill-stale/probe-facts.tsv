@@ -1,0 +1,38 @@
+# axis	value	cell
+host OnAfterGetRecord	no	corpus-pr3349:"PAG RF Tests"/Linked_FewerRows_PartRows
+host OnAfterGetRecord	yes	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+part link	none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+part link	field	corpus-pr3349:"PAG RF Tests"/Linked_FewerRows_PartRows
+route	SetValue	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+route	Lookup	corpus-pr3349:"PAG RF Tests"/Bare_Lookup_PartRows
+rows after	0	corpus-pr3355:"PAG RN Tests"/Read_FilledWithNoRows_ShowsNone
+rows after	1	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+rows after	2	corpus-pr3355:"PAG RN Tests"/Read_FewerRows_ShowsTwo
+rows after	30	corpus-pr3355:"PAG RN Tests"/Read_TwentyFiveThenThirty_ShowsThirty
+rows before	0	corpus-pr3355:"PAG RN Tests"/Read_NoneThenTwoRows_ShowsTwo
+rows before	1	corpus-pr3349:"PAG RF Tests"/HostRead_AllRowsAgain_PartRows
+rows before	25	corpus-pr3355:"PAG RN Tests"/Read_TwentyFiveThenTwo_ShowsTwo
+host OnAfterGetCurrRecord	no	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+part extension	none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+CurrPage.Update asked	none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+parts on host	1	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+standing row	first or none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+rows changed	yes	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+open mode	OpenEdit	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+host page type	Card	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+calls before the fill	none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+calls before the fill	SetValue of the control	corpus-pr3349:"PAG RF Tests"/HostRead_AllRowsAgain_PartRows
+calls before the fill	a part read	NOT MEASURED the probe reads the part after the last fill only
+part store	temporary	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+part store	stored	NOT MEASURED in "Not measured"
+fill caller	OnValidate	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+fill caller	action	NOT MEASURED in "Not measured"
+close after the fill	none	corpus-pr3349:"PAG RF Tests"/HostRead_FewerRows_PartRows
+rows changed	no	NOT MEASURED in "Not measured"
+standing row	later row	NOT MEASURED in "Not measured"
+host page type	other than Card	NOT MEASURED in "Not measured"
+CurrPage.Update asked	asked	NOT MEASURED in "Not measured"
+route	Lookup	corpus-pr3355:"PAG RN Tests"/Bare_LookupTwentyFive_ShowsAll
+rows after	25	corpus-pr3355:"PAG RN Tests"/Bare_LookupTwentyFive_ShowsAll
+link field entries	1	corpus-pr3349:"PAG RF Tests"/Linked_FewerRows_PartRows
+part page triggers	OnAfterGetRecord	corpus-pr3349:"PAG RF Tests"/Linked_FewerRows_PartRows

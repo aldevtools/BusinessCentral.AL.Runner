@@ -209,7 +209,7 @@ impl Session {
 
     /// The `SubPageLink` of the part control `control` of `host` when it is one `PartField = field(HostField)` entry, with no
     /// Provider and no view.
-    pub(super) fn one_field_link(&mut self, host: &St, control: usize) -> Option<al_ir::LinkEntry> {
+    pub(super) fn one_field_link(&self, host: &St, control: usize) -> Option<al_ir::LinkEntry> {
         let engine = self.engine();
         let link = page_of(&engine, host).controls[control].part_link.as_ref()?;
         match (link.provider.is_none() && link.view.is_none(), link.entries.as_slice()) {
