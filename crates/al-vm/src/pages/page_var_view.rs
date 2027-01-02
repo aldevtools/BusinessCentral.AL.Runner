@@ -385,12 +385,29 @@ impl Session {
         ))
     }
 
-    /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
-    pub(super) fn page_var_editable(&mut self, st: &St) -> Result<Value, Signal> {
+    /// `P.Editable` of a Page variable whose page is not open: `Editable(x)` presets what a run opens with
+    /// (`take_editable_preset`), `Editable()` reads it, else the page's own `Editable` property
+    /// (corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, EditablePage_CurrPageEditableInTriggers: a page
+    /// with `Editable = false` reads No before it runs).
+    pub(super) fn page_var_editable(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
+        if let Some(v) = args.first() {
+            let on = al_builtins::ops::truthy(v)?;
+            self.build_next_form(st)?;
+            let mut s = st.borrow_mut();
+            s.editable_preset = Some(on);
+            s.variable_preset = Some(on);
+            return Ok(Value::Null);
+        }
         self.build_next_form(st)?;
         self.note_cleared_read(st);
         let own = !self.says_editable_false(st);
-        Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
+        let s = st.borrow();
+        let now = s.editable_preset.unwrap_or(own);
+        // A run took the value (assumption trap-page-editable-preset).
+        if now != s.variable_preset.unwrap_or(own) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+        }
+        Ok(Value::Boolean(now))
     }
 
     /// `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").

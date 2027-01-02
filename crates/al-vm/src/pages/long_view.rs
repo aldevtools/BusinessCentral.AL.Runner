@@ -129,14 +129,7 @@ impl Session {
         let rows = {
             let s = st.borrow();
             let blank_line = s.new_line;
-            match (
-                s.opened_by_test,
-                s.mode,
-                s.modal,
-                s.lookup,
-                s.modal_run,
-                s.editable_preset,
-            ) {
+            match (s.opened_by_test, s.mode, s.modal, s.lookup, s.modal_run, s.run_preset()) {
                 (true, PageMode::View, false, false, ModalRun::Other, None) if !blank_line => Some(41..=100),
                 (true, PageMode::Edit, false, false, ModalRun::Other, None) if blank_line => Some(100..=100),
                 (false, PageMode::Edit, true, true, ModalRun::Variable, Some(false)) if !blank_line => Some(41..=100),

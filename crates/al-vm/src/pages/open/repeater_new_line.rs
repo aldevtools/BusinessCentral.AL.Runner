@@ -61,16 +61,40 @@ impl Session {
         if self.page_editable(st) {
             return Ok(true);
         }
+        let view_opens = self.view_opens_editable(st) && self.editable_as_a_whole(st);
+        // A preset of false on these page types locks the fields and leaves the page Editable() Yes (assumption
+        // trap-page-editable-preset).
+        let preset_locks_fields_only = {
+            let s = st.borrow();
+            s.open_preset == Some(false)
+                && s.editable_off
+                && !s.editable_off_in_open
+                && s.mode != PageMode::View
+                && !s.lookup
+                && matches!(
+                    self.engine.object_facts[s.object as usize].page_type,
+                    Some(al_ir::PageType::Worksheet | al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
+                )
+        };
+        if preset_locks_fields_only && !self.says_editable_false(st) {
+            // With the preset on the variable alone, its fields locked: the page read No.
+            if st.borrow().variable_preset == Some(false) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TrapPageEditablePreset);
+            }
+            return Ok(true);
+        }
         let object = st.borrow().object as usize;
         let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
         let only_view = {
             let s = st.borrow();
             s.mode == PageMode::View && !s.editable_off && !s.lookup && s.host.is_none()
         };
-        let page_says_read_only = self.engine().program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
-        Ok(worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied)
+        let page_says_read_only = self.says_editable_false(st);
+        let read_only_worksheet =
+            worksheet && only_view && !page_says_read_only && self.repeater_line(st)? == RepeaterLine::Denied;
+        if view_opens && !read_only_worksheet {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenViewEditablePageTypes);
+        }
+        Ok(view_opens || read_only_worksheet)
     }
 }

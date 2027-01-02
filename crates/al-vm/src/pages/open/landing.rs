@@ -15,6 +15,22 @@ pub(in crate::pages) enum Landing {
     NewRecordEventFailed(Box<al_builtins::native::AlError>),
 }
 
+/// A page before its landing on a new line (`Session::undo_landing`).
+pub(in crate::pages) struct BeforeLanding {
+    /// The variables of the page and of its extensions; Rec and xRec are among the page's.
+    globals: Vec<(Rc<RefCell<al_builtins::value::Instance>>, Vec<Value>)>,
+    line: (Cursor, bool, bool, NewLineEntry),
+    lower_key: Option<Vec<Value>>,
+}
+
+/// `v`, a record as a copy of its own.
+fn record_copied(v: &Value) -> Value {
+    match v {
+        Value::Record(r) => Value::Record(Rc::new(RefCell::new(r.borrow().working_copy()))),
+        v => v.clone(),
+    }
+}
+
 /// The xRec a landing on a new line validates its stamped key values with.
 #[derive(Clone, Copy)]
 pub(in crate::pages) enum StampXRec<'a> {
@@ -266,7 +282,11 @@ impl Session {
                 // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
                 // (`first_row_which.rs`).
                 forward = self.onopenpage_row_asks_forward(st)?;
-                if forward == Forward::No { "=><" } else { "=>" }
+                match forward {
+                    Forward::No if self.action_dialog_asks_equals(st)? => "=",
+                    Forward::No => "=><",
+                    _ => "=>",
+                }
             }
         } else {
             "-"
@@ -579,6 +599,28 @@ impl Session {
         }
     }
 
+    /// OnNewRecord with BelowxRec true, then its event; tells which of the two raised.
+    pub(in crate::pages) fn new_record_staged(&mut self, st: &St) -> Result<Landing, Signal> {
+        let pending = self.tx.open.deferred_insert.is_some();
+        let landing = self.new_record_and_event(st)?;
+        if !pending && st.borrow().before_first_open_row && self.is_source_dialog(st) {
+            self.insert_deferred_at_dialog_open();
+        }
+        Ok(landing)
+    }
+
+    fn new_record_and_event(&mut self, st: &St) -> Result<Landing, Signal> {
+        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
+            other => other?,
+        };
+        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
+            other => other?,
+        };
+        Ok(Landing::Done)
+    }
+
     /// `land_on_new_line`, the stamped key values validated with `seen` as xRec. An error of that validation comes back as
     /// `Some`, before OnNewRecord runs.
     pub(in crate::pages) fn land_on_new_line_as(
@@ -591,6 +633,43 @@ impl Session {
             Landing::StampFailed(e) => Ok(Some(e)),
             Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
         }
+    }
+
+    /// What `undo_landing` puts back.
+    pub(in crate::pages) fn before_landing(&self, st: &St) -> BeforeLanding {
+        let s = st.borrow();
+        BeforeLanding {
+            globals: (s.instance.iter())
+                .chain(s.ext_instances.iter().map(|(_, i)| i))
+                .map(|i| {
+                    let copies = i.borrow().globals.iter().map(record_copied).collect();
+                    (i.clone(), copies)
+                })
+                .collect(),
+            line: (s.cursor, s.draft, s.placeholder_line, s.new_line_entry),
+            lower_key: s.lower_key.clone(),
+        }
+    }
+
+    /// Takes back a landing (`land_on_new_line_staged`) of a page that just opened, which ended in an error: the page is as before
+    /// it, with its variables, Rec and xRec. A list, dictionary or array variable, a SingleInstance codeunit and the database keep
+    /// what the failed trigger did to them.
+    pub(in crate::pages) fn undo_landing(&mut self, st: &St, before: BeforeLanding) {
+        for (instance, copies) in before.globals {
+            for (now, was) in instance.borrow_mut().globals.iter_mut().zip(copies) {
+                match (&*now, was) {
+                    // In place: a caller can hold the same record.
+                    (Value::Record(now), Value::Record(was)) => {
+                        *now.borrow_mut() = was.borrow().working_copy();
+                    }
+                    (_, was) => *now = was,
+                }
+            }
+        }
+        self.pages.failed_trigger = None;
+        let mut s = st.borrow_mut();
+        (s.cursor, s.draft, s.placeholder_line, s.new_line_entry) = before.line;
+        s.lower_key = before.lower_key;
     }
 
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
@@ -656,17 +735,9 @@ impl Session {
             Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),
             other => other?,
         }
-        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
-            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
-            other => {
-                other?;
-            }
-        }
-        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
-            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
-            other => {
-                other?;
-            }
+        match self.new_record_staged(st)? {
+            Landing::Done => {}
+            failed => return Ok(failed),
         }
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).

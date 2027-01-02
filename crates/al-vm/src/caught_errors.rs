@@ -110,7 +110,7 @@ impl Session {
             false => self.caught_not_opened(e, by),
         };
         match new {
-            Some(e) => self.note_caught(e),
+            Some(e) => self.note_caught(e.caught_by_assert_error(self.call_stack.len())),
             None => {
                 self.clear_trigger_origin();
                 self.caught_errors += 1;
@@ -120,9 +120,35 @@ impl Session {
         Ok(())
     }
 
+    /// Error `e` reached the catcher `by`, which is no `asserterror`; `Ok`: it catches the error. A page abort
+    /// (`AlError::page_abort`) goes on through a TryFunction call and its arguments, a guarded `Codeunit.Run` and an isolated
+    /// event's subscriber (corpus PR 2602 (open), PageOpenModesDialogMatrix.al, the Try_*Tf* and Try_*Div* cells; local BC
+    /// runs for runner PR 10778, C_*, U0_* and G0_* cells). Each site asks before it undoes or notes anything.
+    pub(crate) fn caught_here(e: Box<AlError>, by: TrappedBy) -> Result<Box<AlError>, Signal> {
+        if e.page_abort.is_none() {
+            return Ok(e);
+        }
+        match by {
+            TrappedBy::TryFunction
+            | TrappedBy::GuardedRun
+            | TrappedBy::IsolatedSubscriber
+            | TrappedBy::TryArguments => Err(Signal::Error(e)),
+            TrappedBy::AssertError { .. } | TrappedBy::FailedCommit => Err(Self::abort_not_measured()),
+        }
+    }
+
+    fn abort_not_measured() -> Signal {
+        Signal::unsupported(
+            "an error that aborts a dialog page at its open, kept or caught by a path that was not measured (asserterror, a TryFunction call, a guarded Codeunit.Run and an isolated event's subscriber are)",
+        )
+    }
+
     /// A page, report or xmlport path ended a trigger's error itself, or a bind or unbind answered false: `e` is the last
     /// error without AL code catching it (the count stays). The record of a failed Rename is refused there as in [`Self::catch_error`].
     pub(crate) fn hold_error(&mut self, e: AlError) -> Result<(), Signal> {
+        if e.page_abort.is_some() {
+            return Err(Self::abort_not_measured());
+        }
         self.refuse_live_failed_rename()?;
         self.clear_trigger_origin();
         self.error_finals = None;

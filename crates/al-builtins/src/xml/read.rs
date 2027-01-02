@@ -111,12 +111,36 @@ pub(super) fn read_text_into(
             }
             Err(xml_data_error(&message, line, pos))
         }
+        Err(None) if statement == Statement::Raises && unfinished_root_tag(&text).is_some() => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlReadUnfinishedRootTag);
+            let (message, pos) = unfinished_root_tag(&text).unwrap_or_default();
+            Err(xml_data_error(&message, 1, pos))
+        }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
             "XmlDocument.ReadFrom(InStream, XmlReadOptions) of a document that does not parse, statement form (not pinned)",
         ),
         Err(_) => unsupported(
             "XmlDocument.ReadFrom of invalid XML, result unused (the error text is pinned only for a mismatched end tag)",
         ),
+    }
+}
+
+/// The text and position of the error of `<` and a name of letters with nothing after it: one or two letters answer the
+/// root level, four or more the unfinished name, three are not measured (corpus PR 2602 (open),
+/// PageOpenModesR7DialogClasses.al, cells *_AXmlE; local BC run for runner PR 10778, cells Xml_Text, Xml_Options, Xml_Stream).
+fn unfinished_root_tag(text: &str) -> Option<(String, usize)> {
+    let name = text.strip_prefix('<')?;
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    match name.len() {
+        1 | 2 => Some(("Data at the root level is invalid. Line 1, position 1.".into(), 1)),
+        3 => None,
+        length => {
+            let pos = length + 2;
+            let message = format!("Unexpected end of file while parsing Name has occurred. Line 1, position {pos}.");
+            Some((message, pos))
+        }
     }
 }
 

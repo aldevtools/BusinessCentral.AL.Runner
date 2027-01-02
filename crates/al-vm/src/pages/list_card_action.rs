@@ -72,17 +72,11 @@ impl Session {
     /// ReadOnlyList_EmptyTable_New_View `card editable` No, corpus:"PNL New Row Then Move"/ReadOnlyList_TwoRows_New_Edit `card row` S1), and the list
     /// stands on the row the card left afterwards (`list row after` X). Another list or line is not pinned.
     pub(super) fn read_only_list_new_line_card(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
         let untouched_new_line = {
             let s = st.borrow();
             !s.dirty && s.cursor != Cursor::Row && s.host.is_none() && !s.modal
         };
-        untouched_new_line
-            && self.is_list_page(st)
-            && self.engine.program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"))
+        untouched_new_line && self.is_list_page(st) && self.says_editable_false(st)
     }
 
     /// After the card `list_card_action` opened from the line `New()` started closes, the read-only List stands on the row the

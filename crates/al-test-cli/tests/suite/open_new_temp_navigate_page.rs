@@ -161,29 +161,31 @@ codeunit 50340 "N Tests"
 }
 "#;
 
-/// The neighbor tests and the outcome of each: main's (the reviewer's main run, 672097846), except InsertAllowed = false and
-/// ModifyAllowed = false, measured since corpus PR 1970 (OpenNewRowPageFacts.al NavNoInsert_ and
-/// NavNoModify_OpenNew_SetValue_Close: the page opens on the row; Close fails with "Page cannot be saved.").
+/// The neighbor tests and the outcome of each, as a local BC of the 28 series, minor 5 shows it for this source. T09, T10,
+/// T11, T15 and T17 open on the row OnOpenPage inserted (assumptions open-new-dialog-first-row and, for T17 with
+/// Editable = false, open-new-editable-false-first-row; corpus PR 2511 and 2212). T16 and T18 (InsertAllowed = false and
+/// ModifyAllowed = false): also measured by corpus PR 1970 (OpenNewRowPageFacts.al NavNoInsert_ and
+/// NavNoModify_OpenNew_SetValue_Close; Close of the latter fails with "Page cannot be saved.").
 const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     (
         "T09_TableSubscriber",
         r#"[Test] procedure T09_TableSubscriber() var P: TestPage "N SubPg"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS log=%1', Subs.Take()); end;"#,
-        "already exists",
+        "OBS log=ins;mod;",
     ),
     (
         "T10_TableTypeTemporary",
         r#"[Test] procedure T10_TableTypeTemporary() var P: TestPage "N TTPg"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "already exists",
+        "OBS closed ",
     ),
     (
         "T11_NonBlankRow",
         r#"[Test] procedure T11_NonBlankRow() var P: TestPage "N Val"; begin P.OpenNew(); Subs.Log(P.Label.Value() + '/' + Format(P.Editable())); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "OBS closed /Yes;",
+        "OBS closed X/Yes;",
     ),
     (
         "T15_WithPart",
         r#"[Test] procedure T15_WithPart() var P: TestPage "N WithPart"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "already exists",
+        "OBS closed ",
     ),
     (
         "T16_NoInsert",
@@ -193,7 +195,7 @@ const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
     (
         "T17_NoEdit",
         r#"[Test] procedure T17_NoEdit() var P: TestPage "N NoEdit"; begin P.OpenNew(); P.Label.SetValue('Draft'); P.Close(); Error('OBS closed %1', Subs.Take()); end;"#,
-        "already exists",
+        "OBS closed ",
     ),
     (
         "T18_NoModify",
@@ -203,13 +205,13 @@ const NEIGHBOR_TESTS: &[(&str, &str, &str)] = &[
 ];
 
 #[test]
-fn neighbors_of_the_two_shapes_keep_mains_open_new() {
+fn neighbors_of_the_two_shapes_open_as_bc_does() {
     let mut wrong = Vec::new();
     for (name, test, main) in NEIGHBOR_TESTS {
         let o = al_testkit::outcomes_in(&NEIGHBORS.replace("{TEST}", test), "N Tests");
         match outcome(&o, name) {
             Outcome::Fail(why) if why.contains(main) => {}
-            other => wrong.push(format!("{name}: {other:?} (main: {main})")),
+            other => wrong.push(format!("{name}: {other:?} (BC: {main})")),
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

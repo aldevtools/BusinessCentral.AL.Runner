@@ -83,6 +83,7 @@ mod deferred_insert_at_test_end;
 mod delayed_new_row_blank_key_leave;
 mod dependency_positions;
 mod dependency_sibling_items;
+mod dialog_open_from_trigger;
 mod document_handler_error_shape;
 mod dotnet_diff;
 mod dotnet_service_tier;

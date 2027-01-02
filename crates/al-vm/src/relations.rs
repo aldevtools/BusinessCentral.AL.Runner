@@ -636,19 +636,26 @@ impl Session {
             && pk.contains(&rel_pos)
             && 1 + wheres.len() < pk.len();
         if key_partly_named && !field_table {
-            RelationShape::KeyPartlyNamedByConst
-        } else if self.relation_is_conditional(t, pos) {
-            RelationShape::Other
-        } else if field_table && one_const(&|_| true) {
-            RelationShape::ToFieldTableByOneConst
-        } else if field_table || pk.len() != 1 {
-            RelationShape::Other
-        } else if wheres.is_empty() && pk == [rel_pos] {
-            RelationShape::ToOneFieldKey
-        } else if pk != [rel_pos] && one_const(&|f| pk == [f]) {
-            RelationShape::ByOneConstOnOneFieldKey
-        } else {
-            RelationShape::Other
+            return RelationShape::KeyPartlyNamedByConst;
+        }
+        if self.relation_is_conditional(t, pos) {
+            return RelationShape::Other;
+        }
+        if field_table {
+            return match one_const(&|_| true) {
+                true => RelationShape::ToFieldTableByOneConst,
+                false => RelationShape::Other,
+            };
+        }
+        match (pk, wheres) {
+            ([key], []) if *key == rel_pos => RelationShape::ToOneFieldKey,
+            ([_], []) => RelationShape::ByFieldOutsideKey,
+            ([key], _) if *key == rel_pos && one_const(&|f| f != *key) => RelationShape::ByFieldOutsideKey,
+            ([key], _) if *key != rel_pos && one_const(&|f| f == *key) => RelationShape::ByOneConstOnOneFieldKey,
+            ([_, _], [ir::RelationWhere::Field { .. }]) if covers_primary_key(related, rel_pos, wheres) => {
+                RelationShape::OverWholeKey
+            }
+            _ => RelationShape::Other,
         }
     }
 

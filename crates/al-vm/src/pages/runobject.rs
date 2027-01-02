@@ -3,6 +3,7 @@
 //! cites the corpus test that measured it on real BC.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
@@ -162,6 +163,11 @@ impl Session {
             ir::RunMode::View => PageMode::View,
             ir::RunMode::Create => PageMode::New,
         };
+        if mode == PageMode::New {
+            // The action's refusal is not pinned yet (assumption run-page-mode-create-insert-off-first-row); OpenNew's is.
+            self.refuse_worksheet_create(target)
+                .inspect_err(|_| assume(Assumption::RunPageModeCreateInsertOffFirstRow))?;
+        }
         // A page caught by TestPage.Trap() is not answered by a handler (corpus
         // corpus:"ARPM Tests"/RunPageModeCreate_Trapped_Triggers).
         let mut target_state = Rc::new(RefCell::new(PageState::closed(target as u32)));
@@ -187,6 +193,21 @@ impl Session {
         }
         target_state.borrow_mut().modal = modal;
         target_state.borrow_mut().page_run = None;
+        target_state.borrow_mut().action_run = Some(ro.mode);
+        // A Create of a page that cannot insert shows a stored row (`open_mode`): the handed one, or the first of its view.
+        let mut create_shown_row = false;
+        let mode = match self.open_on(&target_state, OpenRoute::CreateAction, mode) {
+            OpenOn::FirstRow(first_row) => {
+                create_shown_row = true;
+                first_row
+            }
+            // An action's dialog opens editable whatever its RunPageMode (`dialog_open.rs`, cells E_*_View*).
+            _ if mode == PageMode::View && self.is_source_dialog(&target_state) && !self.is_list(&target_state) => {
+                assume(Assumption::OpenNewDialogFirstRow);
+                PageMode::Edit
+            }
+            _ => mode,
+        };
         let record = self.run_object_record(st, &target_state, ro, mode)?;
         // What Rec holds in the target's OnOpenPage when only `RunPageLink` hands it the host's values: real BC fills the linked
         // fields and GetFilters() reads '' (corpus issue 712), the runtime holds the link as a filter. The corpus pins GetFilter
@@ -227,10 +248,13 @@ impl Session {
         self.pages.lenient_bind = true;
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
-        let handler = opened?;
+        // A dialog that failed at its open answers nobody, and the Invoke goes on (`dialog_open.rs`, `Fate::Dropped`).
+        let dropped = target_state.borrow().dropped_at_open;
+        let handler = if dropped { None } else { opened? };
+        target_state.borrow_mut().create_shown_row = create_shown_row;
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
-            None if trapped => Ok(()),
+            None if trapped || dropped => Ok(()),
             None if modal => {
                 // BC refuses a dialog nobody answers, after it opened (NoHandler_Tests.al arms 7 and 8).
                 self.mark_closed(&target_state);
@@ -458,7 +482,9 @@ impl Session {
         // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, runs for the shapes of
         // `create_onto_measured` of `create_onto_view.rs` (assumption run-object-create-onto-view); every other keeps the refusal.
-        if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
+        if mode == PageMode::New
+            && (target_view || (ro.on_rec && self.is_list(target) && !self.is_source_dialog(target)))
+        {
             if !self.create_onto_measured(host, object, ro) {
                 return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
             }
@@ -494,7 +520,11 @@ impl Session {
             }
             let mut pk = table.primary_key(&host_rec.borrow().fields);
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
+            let stored = matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true));
+            // A dialog opens over a host without a row as over no handed record (cells *_OnRecEmpty_*, E_Empty_*Rec_*).
+            if !stored && self.is_source_dialog(target) {
+                assume(Assumption::OpenNewDialogFirstRow);
+            } else if !stored {
                 return unsupported("RunPageOnRec from a host row that is not stored (not pinned)");
             }
         }
@@ -576,15 +606,13 @@ impl Session {
                 });
             }
             if let Some(view) = &link.view {
-                self.set_view_in(
-                    &rec,
-                    &table,
-                    &crate::views::property_view(view),
-                    Some(RUN_VIEW_GROUP),
-                    false,
-                    false,
-                    false,
-                )?;
+                let view = crate::views::property_view(view);
+                // An `order()` without `sorting()` is ignored, as in a SubPageView (assumption
+                // run-page-view-order-without-sorting).
+                if crate::views::orders_without_sorting(&view) {
+                    assume(Assumption::RunPageViewOrderWithoutSorting);
+                }
+                self.set_view_in(&rec, &table, &view, Some(RUN_VIEW_GROUP), false, true, false)?;
             }
         }
         Ok(Some(rec))

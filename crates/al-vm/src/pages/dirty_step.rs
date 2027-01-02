@@ -521,6 +521,10 @@ impl Session {
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
+        if matches!(call, Some(super::pinned_shape::TestCall::Write(_))) && result.is_ok() {
+            // A held dialog shows its values again (`dialog_open.rs`, cells D_*).
+            st.borrow_mut().held_dialog = false;
+        }
         self.check_sourceless_view_blank_write(st, call, result.is_err())?;
         let r = result?;
         self.filter_line_call_ends(st)?;

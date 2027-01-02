@@ -184,7 +184,8 @@ impl Session {
     fn release_evidence(&self, st: &St, run: &EndedRun) -> Evidence {
         let s = st.borrow();
         let object = &self.engine.program.objects[s.object as usize];
-        let given = s.lookup || s.caption.is_some() || s.editable_preset.is_some() || s.set_view;
+        // `variable_preset`: the run consumed its preset and the close dropped it, and `Editable(x)` was still called.
+        let given = s.lookup || s.caption.is_some() || s.variable_preset.is_some() || s.set_view;
         let own = [
             object.rec_slot,
             object.xrec_slot,

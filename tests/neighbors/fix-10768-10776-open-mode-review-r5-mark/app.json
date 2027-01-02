@@ -1,0 +1,16 @@
+{
+  "id": "7c0b1f3e-5d0a-4a3e-9d55-1c0b7a1d4e21",
+  "name": "POM Mark",
+  "publisher": "al-runner probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50109
+    }
+  ],
+  "dependencies": []
+}

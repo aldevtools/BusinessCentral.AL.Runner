@@ -579,7 +579,8 @@ impl Session {
                 e.raised_by.interface_use = false;
                 Err(Signal::Error(e))
             }
-            Err(Signal::Error(mut e)) => {
+            Err(Signal::Error(e)) => {
+                let mut e = Self::caught_here(e, crate::caught_errors::TrappedBy::TryArguments)?;
                 if e.call_stack.is_empty() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
                 }

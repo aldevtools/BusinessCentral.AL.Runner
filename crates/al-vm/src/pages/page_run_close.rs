@@ -160,6 +160,7 @@ impl Session {
         t.unmeasured_before_run = rec_set;
         t.caught_by_trap = true;
         t.trapped_run = run;
+        t.action_run = None;
         t.trapped_set_record = given;
         t.trapped_lookup = from.borrow().lookup;
     }
@@ -363,7 +364,9 @@ impl Session {
     /// Starts a run of page `st` that a handler answers. A modal run or a trapped page is no `PageRun`; a non-modal one keeps
     /// what `note_page_run` noted.
     pub(super) fn begin_handled_run(&self, st: &St, modal: bool, trapped: bool) {
+        let card = self.is_card(st);
         let mut s = st.borrow_mut();
+        s.oninit_editable_stands = card && !modal;
         s.modal = modal && !trapped;
         if modal || trapped {
             s.page_run = None;

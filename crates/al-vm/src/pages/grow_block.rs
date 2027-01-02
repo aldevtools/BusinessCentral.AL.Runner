@@ -55,7 +55,7 @@ impl Session {
                 && !s.modal
                 && !s.lookup
                 && s.modal_run == ModalRun::Other
-                && s.editable_preset.is_none()
+                && s.given_preset().is_none()
                 && s.new_line
         };
         let list_or_list_part = match &self.engine.object_facts[st.borrow().object as usize].page_type {

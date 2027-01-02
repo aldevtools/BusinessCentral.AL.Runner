@@ -1,12 +1,13 @@
 NewDeniedNamesCaption => {
     id: "new-denied-names-caption",
-    assumed: "The error of a `TestPage.New()` that InsertAllowed = false denies (the page's own property, or that of a page extension that sets nothing else) names the page by the caption `Caption()` reads at that moment: `New method failed because Insert is not allowed. Page = <caption>, Id = <id>.`, code DB:ClientInsertDenied. Measured on a Card, Document, List, Worksheet or ListPlus with a source table, on a stored row or no row the test did not change, opened by the test with OpenEdit or OpenView, trapped from the static `Page.Run(Id, Rec)`, or answered by a ModalPageHandler of the static `Page.RunModal(Id, Rec)`. Flagged: such a New() whose caption is not the page name. Every other shape (a part, another page type or route, a changed row, a request page, a page without a source table) names the page object, as before.",
+    assumed: "The error of a `TestPage.New()` that InsertAllowed = false denies (the page's own property, or that of a page extension that sets nothing else) names the page by the caption `Caption()` reads at that moment: `New method failed because Insert is not allowed. Page = <caption>, Id = <id>.`, code DB:ClientInsertDenied. Measured on a Card, Document, List, Worksheet or ListPlus with a source table, on a stored row or no row the test did not change, opened by the test with OpenEdit or OpenView, trapped from the static `Page.Run(Id, Rec)`, or answered by a ModalPageHandler of the static `Page.RunModal(Id, Rec)`, or showing the stored row of a `RunPageMode = Create` action whose page cannot insert and that a `Trap()` caught. Flagged: such a New() whose caption is not the page name. Every other shape (a part, another page type or route, a changed row, a request page, a page without a source table) names the page object, as before.",
     tests: "No Microsoft test.",
-    probe: "Corpus PR 2236 (ready), testpage/NewDeniedCaption.al, \"LT NDC Tests\" (9 cells). Corpus PR 2237 (open), testpage/NewDeniedCaptionArea.al, \"LT NDA Tests\" (15 cells; its CardPart cell reads a part caption al-runner gets wrong, so parts keep the page name).",
+    probe: "Corpus PR 2236 (ready), testpage/NewDeniedCaption.al, \"LT NDC Tests\" (9 cells). Corpus PR 2237 (open), testpage/NewDeniedCaptionArea.al, \"LT NDA Tests\" (15 cells; its CardPart cell reads a part caption al-runner gets wrong, so parts keep the page name). Corpus PR 2511 (open), testpage/open-modes/, \"PAG OMa PresetsAndCreate\" (the Create action).",
     awaiting: Awaiting {
         issues: &[10821],
         cases: &[
             r#"corpus-pr2236:"LT NDC Tests"/OpenEdit_Card_TwoRows_New"#,
+            r#"corpus-pr2511:"PAG OMa PresetsAndCreate""#,
             r#"corpus-pr2236:"LT NDC Tests"/OpenEdit_Card_AfterNext_New"#,
             r#"corpus-pr2236:"LT NDC Tests"/OpenView_Card_TwoRows_New"#,
             r#"corpus-pr2236:"LT NDC Tests"/OpenEdit_Doc_TwoRows_New"#,

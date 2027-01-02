@@ -192,7 +192,7 @@ impl Session {
     /// once, to false, in OnOpenPage (`*_CurrPageEditableFalseCard`). An assignment in OnInit (a part's OnInit runs before the
     /// part opens and leaves `editable_preset`), after the open or to true is not measured.
     fn editable_code_measured(s: &PageState, open_page_false: bool) -> bool {
-        s.editable_preset.is_none()
+        s.run_preset().is_none()
             && !s.editable_set_after_open
             && (s.open_editable == OpenEditable::Unset
                 || (open_page_false && s.open_editable == OpenEditable::InOpenPage(false)))

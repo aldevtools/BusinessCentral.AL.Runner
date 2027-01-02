@@ -65,6 +65,21 @@ pub struct AlError {
     /// `pages/part_refill_from_host.rs` `measured_error` serves an error at a refilled part's close read only from a call the
     /// cells measure.
     pub raised_by: RaisedBy,
+    /// BC aborted a page with this error: only an `asserterror` catches it (al-vm `caught_errors.rs`). `None`: any other error.
+    pub page_abort: Option<Box<PageAbort>>,
+}
+
+/// [`AlError::page_abort`]: what is known of the FormAbortException around the error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageAbort {
+    /// `Page <caption> has to close.`
+    pub text: String,
+    /// The class of the error inside it, as raised: a test page boundary that rewraps the code on the way out does not
+    /// change what the abort answers (local BC runs for runner PR 10778, cells PT_Plain, PT_Deeper and PT_OnOpen).
+    pub class: String,
+    /// The call depth of the frame that opened the page: an `asserterror` in a frame above it reads the abort, one in the
+    /// same frame the error inside it.
+    pub opened_at: usize,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
@@ -121,8 +136,8 @@ pub struct RaisedOnRecord {
     pub other_company: bool,
 }
 
-/// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
-/// condition unless `KeyPartlyNamedByConst` or `Other`.
+/// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without an
+/// if() condition, with one where() at most, unless `KeyPartlyNamedByConst` or `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationShape {
     /// No where(): the related field is the related table's one-field primary key.
@@ -131,6 +146,11 @@ pub enum RelationShape {
     ToFieldTableByOneConst,
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
+    /// The related table's key is one field: no where() and the related field outside it, or the key as the related field
+    /// and a const() where() on a field outside it.
+    ByFieldOutsideKey,
+    /// The related table's key is two fields: the related field is one, a field() where() is on the other.
+    OverWholeKey,
     /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
     /// related field is another field of that key, and at least one key field has neither.
     KeyPartlyNamedByConst,
@@ -263,6 +283,38 @@ impl AlError {
         crate::assumptions::add_hit_bits(self.read_hits);
     }
 
+    /// The text of a test this error ends: its message, for a page abort BC's text of an exception that is no AL error
+    /// (corpus PR 2602 (open), PageOpenModesDialogMatrix.al, the Bare_*Tf* and Bare_*Div* cells).
+    pub fn test_failure_text(&self) -> String {
+        match &self.page_abort {
+            Some(abort) => format!(
+                "Unexpected CLR exception thrown.: Microsoft.Dynamics.Framework.UI.FormAbortException: {}",
+                abort.text
+            ),
+            None => self.message.clone(),
+        }
+    }
+
+    /// The last error after an `asserterror` at call depth `depth` caught this error: a page abort answers the error inside it
+    /// with the code `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when a
+    /// deeper frame opened the page (local BC runs for runner PR 10778: R_*, PT_Same and PT_RunSame in the same frame; T_*,
+    /// A_*, U1_*, G1_*, EV_Tf, PT_Plain, PT_Deeper and PT_OnOpen in a deeper one). Any other error is unchanged.
+    pub fn caught_by_assert_error(mut self, depth: usize) -> AlError {
+        let Some(abort) = self.page_abort.take() else {
+            return self;
+        };
+        let class = abort.class;
+        if abort.opened_at > depth {
+            self.code = format!("FormAbort:{class}");
+            self.message = abort.text;
+            self.origin = ErrorOrigin::Redacted(String::new());
+            self.exception = ExceptionKind::Unknown;
+        } else {
+            self.code = format!("{class}:TargetInvocation");
+        }
+        self
+    }
+
     /// The last error a TestRunner's OnAfterTestRun reads for a test method that failed with this error
     /// (corpus:"LT RP Reader"/P2_LastErrorInOnAfterTestRun P2): the error itself, with main's text and origin where `main_text`
     /// and `main_origin` hold them (the uncaught failure text of an Internal ErrorInfo was not measured, corpus PR 1674).
@@ -274,6 +326,10 @@ impl AlError {
         }
         if let Some(origin) = e.main_origin.take() {
             e.origin = origin;
+        }
+        if e.page_abort.is_some() {
+            e.message = e.test_failure_text();
+            e.page_abort = None;
         }
         e.at_unmeasured_boundary()
     }

@@ -291,10 +291,7 @@ fn pair_measured(route: CellRoute, s: &HostState) -> bool {
 
 /// Whether no code set the page's Editable: no `CurrPage.Editable(..)` while it opened or after, no preset of a Page variable.
 fn code_left_editable_alone(s: &PageState) -> bool {
-    s.open_editable == OpenEditable::Unset
-        && !s.editable_set_after_open
-        && !s.editable_off
-        && s.editable_preset.is_none()
+    s.open_editable == OpenEditable::Unset && !s.editable_set_after_open && !s.editable_off && s.run_preset().is_none()
 }
 
 /// Whether `link` is no link, or `SubPageLink` with `field(...)` entries only and no SubPageView (Provider or not).
