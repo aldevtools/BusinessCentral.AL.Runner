@@ -302,12 +302,19 @@ impl Session {
                 return Ok(false);
             }
         }
+        self.unwritten_since_link_read(child)
+    }
+
+    /// Whether nothing wrote to `child`'s table since its link last made it read. A virtual table's stamp never moves, so it
+    /// shows no write and counts as written. A rollback puts an earlier stamp back under rows the part read in between, so it
+    /// counts as a write too.
+    pub(super) fn unwritten_since_link_read(&mut self, child: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(child);
+        let table = self.table(&rec)?;
         let cx = self.cx_for(&rec, &table)?;
         let rollbacks = self.rollbacks_made();
         let noted = child.borrow().link_read_stamp;
         let store = self.store_for(&rec)?;
-        // A virtual table's stamp never moves, so it shows no write. A rollback puts an earlier stamp back under rows the
-        // part read in between, so it keeps the old read too.
         Ok(!store.is_virtual(&table) && noted == Some((store.table_stamp(&cx, &table), rollbacks)))
     }
 

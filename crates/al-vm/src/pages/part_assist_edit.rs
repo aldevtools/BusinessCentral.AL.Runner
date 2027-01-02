@@ -9,6 +9,17 @@
 use super::*;
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
+use al_builtins::value::BufferAssumption;
+use std::slice;
+
+/// The link key the AssistEdit trigger of an empty CardPart reads on Rec.
+pub(super) struct SeededKey {
+    field: usize,
+    key: Value,
+    /// What Rec held before, and the assumption a read of it marks.
+    before: Value,
+    mark: Option<BufferAssumption>,
+}
 
 impl Session {
     pub(super) fn seed_empty_card_part_assist_edit(
@@ -16,7 +27,7 @@ impl Session {
         st: &St,
         control: usize,
         method: PageMethod,
-    ) -> Result<Option<(usize, Value, Value)>, Signal> {
+    ) -> Result<Option<SeededKey>, Signal> {
         if method != PageMethod::AssistEdit {
             return Ok(None);
         }
@@ -57,14 +68,12 @@ impl Session {
         if rec.borrow().temporary || self.table(&rec)?.keys[0].as_slice() != [field] {
             return Ok(None);
         }
-        let (key, blank) = {
+        // Rec holds the key already where the part's landing on no row put it (`empty_part_landing.rs`), else it is blank.
+        let (key, before) = {
             let r = rec.borrow();
-            let Value::Code(blank) = &r.fields[field] else {
+            let Value::Code(before) = &r.fields[field] else {
                 return Ok(None);
             };
-            if !blank.is_empty() {
-                return Ok(None);
-            }
             let Some(key) = r.filters.iter().find_map(|f| match &f.expr {
                 FilterExpr::Range(Some(Value::Code(a)), Some(Value::Code(b)))
                     if f.field == field && f.group == super::parts::LINK_GROUP && a == b && !a.is_empty() =>
@@ -75,32 +84,52 @@ impl Session {
             }) else {
                 return Ok(None);
             };
-            (key, Value::Code(blank.clone()))
+            let before = Value::Code(before.clone());
+            if !matches!(&before, Value::Code(c) if c.is_empty())
+                && !Self::same_values(slice::from_ref(&before), slice::from_ref(&key))
+            {
+                return Ok(None);
+            }
+            (key, before)
         };
-        rec.borrow_mut().fields[field] = key.clone();
-        Ok(Some((field, key, blank)))
+        let mut r = rec.borrow_mut();
+        r.fields[field] = key.clone();
+        // This shape is pinned (TestCardPartAssistEditKey.al:52).
+        let mark = r.buffer_assumption.take();
+        Ok(Some(SeededKey {
+            field,
+            key,
+            before,
+            mark,
+        }))
     }
 
     pub(super) fn finish_empty_card_part_assist_edit(
         &mut self,
         st: &St,
-        linked_key: Option<(usize, Value, Value)>,
+        linked_key: Option<SeededKey>,
         completed: bool,
     ) -> Result<(), Signal> {
         if !completed {
             st.borrow_mut().refresh.cancel();
         }
-        let Some((field, key, blank)) = linked_key else {
+        let Some(SeededKey {
+            field,
+            key,
+            before,
+            mark,
+        }) = linked_key
+        else {
             return Ok(());
         };
         let rec = self.page_rec(st);
         if st.borrow().cursor != Cursor::None
-            || !Self::same_key(&rec.borrow().fields[field..=field], std::slice::from_ref(&key))
+            || !Self::same_key(&rec.borrow().fields[field..=field], slice::from_ref(&key))
         {
             return Ok(());
         }
         // The trigger inserted the row and returned it in Rec (the repro's `Rec := Detail`): Rec equals the stored row. A trigger
-        // that inserted the row and left Rec holding only the seeded key keeps main's blank key.
+        // that inserted the row and left Rec holding only the seeded key keeps the key Rec held before.
         if completed
             && self.view_row_count(st)? == 1
             && let Some(stored) = self.stored_row(&rec)?
@@ -109,7 +138,9 @@ impl Session {
             st.borrow_mut().cursor = Cursor::Row;
             self.set_xrec_fields(st, stored);
         } else {
-            rec.borrow_mut().fields[field] = blank;
+            let mut r = rec.borrow_mut();
+            r.fields[field] = before;
+            r.buffer_assumption = mark;
         }
         Ok(())
     }

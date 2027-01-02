@@ -1279,6 +1279,20 @@ pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether a host move that keeps the link values of a page part reads the part again when its table was written since the
+/// part's last read, on `bc_major`: BC 29 does, BC 27 and 28 keep what the part shows. Without a write no major reads it.
+/// A major that was not measured inherits the nearest one below it. Probe pull request 2915 (open), codeunit "PG ELR Tests",
+/// the tests `*_RowInserted_*` and `*_RowModified_*` (guarded `#if BC29PLUS`). Not a [`Gate`] yet: a gate's evidence is a file
+/// of the pinned corpus. Consumed by `al-vm` pages/empty_part_landing.rs.
+pub fn host_move_rereads_written_part(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether the platform tables of System.app that are `Scope = OnPrem`, internal or removed are known for
 /// this BC major: corpus must-not-compile 0020 to 0024 hold the lists for the symbols of BC 27, and 1240
 /// (`@from 28`, no `@until`) the same 123 tables with the same AL0296 / AL0161 / AL0433 verdicts for BC 28 and
@@ -1581,6 +1595,17 @@ mod tests {
             assert_eq!((r.value, r.source), (v, Source::Measured), "{m}");
         }
         let r = host_move_refills_emptied_part(30);
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
+    }
+
+    /// Probe PR 2915 `*_RowInserted_*`, `*_RowModified_*`: BC 29 reads the part again, BC 27 and 28 do not.
+    #[test]
+    fn a_host_move_rereads_a_written_part_from_29() {
+        for (m, v) in [(27, false), (28, false), (29, true)] {
+            let r = host_move_rereads_written_part(m);
+            assert_eq!((r.value, r.source), (v, Source::Measured), "{m}");
+        }
+        let r = host_move_rereads_written_part(30);
         assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 

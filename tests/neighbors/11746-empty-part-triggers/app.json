@@ -1,0 +1,12 @@
+{
+  "id": "6924b1a0-2769-4c3d-9e8f-117460000001",
+  "name": "Neighbors empty part landing",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [ { "from": 85447, "to": 85479 }, { "from": 88748, "to": 88779 }, { "from": 93900, "to": 93906 }, { "from": 93917, "to": 93965 }, { "from": 69160, "to": 69163 } ],
+  "dependencies": []
+}

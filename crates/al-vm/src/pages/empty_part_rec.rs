@@ -17,9 +17,8 @@
 //! `stamp_from_filters` puts on a new line, which in that shape are exactly the link's single values on key fields. A part of
 //! a top-level List host outside the cells gets the fields its filters name unknown, and a read of one is refused (al-runner
 //! issue 6924: the blank record there was a wrong result on a List host whose part control has UpdatePropagation = Both).
-//! A part outside that shape in a cell of corpus PR 1850 or of the reporter's repro of al-runner issue 10025 (a
-//! SourceTableView, a SubPageView, a link term off the key or the probe's logging triggers, on a top-level Card host) gets
-//! the same values under Assumption::NoRowPartViewOrNonKeyLink (`no_row_part_served.rs`).
+//! A linked part of a Card or Document host on a stored row does not come here, outside a Provider chain: its triggers run on
+//! the blank line and Rec keeps what they leave (`empty_part_landing.rs`).
 //! Every other part keeps the blank record it had before (`suite/empty_part_rec_link.rs`
 //! `empty_list_part_rec_outside_the_measured_shape`).
 //!
@@ -71,16 +70,11 @@ impl Session {
         let fresh = self.initial_fields(table_no);
         rec.borrow_mut().fields = fresh;
         st.borrow_mut().empty_list_landing = None;
-        self.clear_served_part(st);
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
         match self.empty_part_rec_shape(st, &host)? {
             Shape::Measured => self.stamp_from_filters(st, false)?,
-            Shape::Served => {
-                self.stamp_from_filters(st, false)?;
-                self.mark_served_part(st);
-            }
             Shape::ListCell(cell) => {
                 // The values are on Rec only inside a measured read (`reading_empty_list_rec`).
                 unknown_filtered_fields(&rec, OUTSIDE_READ);
@@ -256,6 +250,14 @@ impl Session {
         r
     }
 
+    /// Whether the corpus pins the link values on Rec of part `st`, which shows no row (see the module).
+    pub(super) fn link_values_pinned(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(false);
+        };
+        Ok(matches!(self.empty_part_rec_shape(st, &host)?, Shape::Measured))
+    }
+
     /// The shape of part `st` of `host` (see the module).
     fn empty_part_rec_shape(&mut self, st: &St, host: &St) -> Result<Shape, Signal> {
         let (host_row, host_view) = {
@@ -268,12 +270,8 @@ impl Session {
         }
         let goto_record = self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord));
         let card_shape = (self.part_open_running || (goto_record && host_view)) && self.top_card_or_document(host);
-        let goto_key = self.goto_key_of_view_host(host);
         let list_cell = self.list_host_cell(st, host)?;
-        if !card_shape
-            && !goto_key
-            && let Err(miss) = list_cell
-        {
+        if !card_shape && let Err(miss) = list_cell {
             return Ok(Shape::Miss(miss));
         }
         if !(self.has_source(st) && self.has_repeater(st) && self.part_linked(st)) {
@@ -287,25 +285,14 @@ impl Session {
             || self
                 .object_property(object, "PopulateAllFields")
                 .is_some_and(|v| is_true(&v));
-        let own_view_or_new =
-            own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent");
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let key_link_only = self.filtered_by_link_on(st, &table.keys[0]);
-        if (own_view_or_new || !key_link_only || !card_shape)
-            && list_cell.is_err()
-            && self.served_no_row_part(st, host, &table)?
-        {
-            return Ok(Shape::Served);
-        }
-        if !card_shape && let Err(miss) = list_cell {
-            return Ok(Shape::Miss(miss));
-        }
-        if own_view_or_new {
+        if own_view || self.declares(st, "onnewrecord") || engine.events.is_subscribed(object, "onnewrecordevent") {
             return Ok(Shape::Miss(
                 "the part has a SourceTableView, PopulateAllFields or an OnNewRecord",
             ));
         }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let key_link_only = self.filtered_by_link_on(st, &table.keys[0]);
         if !key_link_only {
             return Ok(Shape::Miss(
                 "a filter of the part that is not its SubPageLink on a key field",
@@ -325,11 +312,6 @@ impl Session {
             return Ok(Shape::Miss("a field link whose host value is blank"));
         }
         Ok(Shape::ListCell(cell))
-    }
-
-    /// Whether a GoToKey of `host`, opened for view, is what moves the part.
-    pub(super) fn goto_key_of_view_host(&self, host: &St) -> bool {
-        self.host_move_running == Some(HostMove::moved(PageMethod::GoToKey)) && host.borrow().mode == PageMode::View
     }
 }
 
@@ -359,8 +341,6 @@ impl EmptyListLanding {
 enum Shape {
     /// The pinned Card or Document shape: the link's single values.
     Measured,
-    /// A cell of Assumption::NoRowPartViewOrNonKeyLink (`no_row_part_served.rs`): the same values, the entry marked at a read.
-    Served,
     /// A List-host cell (`empty_part_rec_list.rs`): the link's single values, only inside the reads the
     /// cell measured (`Session::reading_empty_list_rec`).
     ListCell(ListCell),

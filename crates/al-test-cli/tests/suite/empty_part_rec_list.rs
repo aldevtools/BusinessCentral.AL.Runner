@@ -3055,8 +3055,9 @@ codeunit 76926 "PG EPL Tests"
 }
 "#;
 
-/// The neighbors of the widened cells: each refuses, and a CardPart's reason names a part, not a ListPart; the Card host and the
-/// OnAfterGetCurrRecord read keep main's result. No test goes through an assumption.
+/// The neighbors of the widened cells: each refuses, and a CardPart's reason names a part, not a ListPart; the
+/// OnAfterGetCurrRecord read keeps main's result. Only the part of the Card host goes through an assumption
+/// (`empty-part-landing-runs`: how often its OnAfterGetCurrRecord runs).
 #[test]
 fn empty_list_part_rec_widened_cells_neighbors_refuse() {
     let o = run(WIDEN_NEIGHBOR_SRC);
@@ -3068,7 +3069,7 @@ fn empty_list_part_rec_widened_cells_neighbors_refuse() {
     let wrong: Vec<_> = o
         .iter()
         .filter(|(name, outcome, flagged)| {
-            *flagged
+            *flagged != (name == "CardHost_OpenEdit")
                 || match main_result.iter().find(|(n, _)| n == name) {
                     Some((_, want)) => !raised(outcome, want),
                     None => !matches!(outcome, Outcome::NotRun(m)
@@ -3466,32 +3467,31 @@ codeunit 76945 "PG EPL Tests"
 }
 "#;
 
-/// The measured landings answer BC's values through the assumption; the Card host keeps main's result through none; every
+/// The measured landings answer BC's values; the Card host keeps main's result, through an assumption because its part has an
+/// OnAfterGetCurrRecord (`empty-part-landing-runs`); every other
 /// neighbor refuses the read of the part's Rec.
 #[test]
 fn empty_list_part_rec_tied_to_its_landing() {
     let o = run(TIED_SRC);
     assert_eq!(o.len(), 77, "{o:?}");
-    let kept: &[(&str, &str, bool)] = &[
-        ("Rep_GoToLast", "act=76930/RC/0", true),
-        ("Rep_View_GoToLast", "act=76930/RC/0", true),
-        ("Rep_AsOpened", "act=76930/RA/0", true),
-        ("DocBoth_OnlyRow", "act=76930/A/0", true),
-        ("Base_AsOpened", "act=76930/A/0", true),
-        ("Base_GoToLast_TwoReads", "act=76930/C/0 | act=76930/C/0", true),
-        ("Rep_Val_GoToLast", "act=76930/RC/0", true),
-        ("Base_Val_GoToLast", "act=76930/C/0", true),
-        ("Card_TwoReads", "act=76930/RA/0 | act=76930/RA/0", false),
-        ("Card_PartFilter", "act=76930/RA/5", false),
+    let kept: &[(&str, &str)] = &[
+        ("Rep_GoToLast", "act=76930/RC/0"),
+        ("Rep_View_GoToLast", "act=76930/RC/0"),
+        ("Rep_AsOpened", "act=76930/RA/0"),
+        ("DocBoth_OnlyRow", "act=76930/A/0"),
+        ("Base_AsOpened", "act=76930/A/0"),
+        ("Base_GoToLast_TwoReads", "act=76930/C/0 | act=76930/C/0"),
+        ("Rep_Val_GoToLast", "act=76930/RC/0"),
+        ("Base_Val_GoToLast", "act=76930/C/0"),
+        ("Card_TwoReads", "act=76930/RA/0 | act=76930/RA/0"),
+        ("Card_PartFilter", "act=76930/RA/5"),
     ];
     let wrong: Vec<_> = o
         .iter()
-        .filter(
-            |(name, outcome, flagged)| match kept.iter().find(|(n, _, _)| n == name) {
-                Some((_, want, _)) => !raised(outcome, want) || *flagged,
-                None => !refused(outcome),
-            },
-        )
+        .filter(|(name, outcome, flagged)| match kept.iter().find(|(n, _)| n == name) {
+            Some((n, want)) => !raised(outcome, want) || *flagged != n.starts_with("Card_"),
+            None => !refused(outcome),
+        })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

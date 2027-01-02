@@ -185,14 +185,19 @@ impl Session {
         }
         let rec = self.page_rec(st);
         self.ret_used = true;
-        Ok(matches!(
+        let mark = self.landing_mark_aside(st);
+        let found = matches!(
             match which {
                 "-" => self.record_op(RecordOp::FindFirst, &rec, &mut [])?,
                 "+" => self.record_op(RecordOp::FindLast, &rec, &mut [])?,
                 w => self.record_op(RecordOp::Find, &rec, &mut [Value::Text(w.into())])?,
             },
             Value::Boolean(true)
-        ))
+        );
+        if !found && mark.is_some() {
+            rec.borrow_mut().buffer_assumption = mark;
+        }
+        Ok(found)
     }
 
     /// Next(steps) of the page's rowset: OnNextRecord when the page declares it, which answers how
@@ -298,7 +303,7 @@ impl Session {
         st.borrow_mut().update_reread_no_row = false;
         st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
-        self.clear_served_part(st);
+        let never_on_row = self.leave_empty_landing(st)?;
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).
         let first_key = if handed && self.is_list(st) {
             self.first_view_row_key(st)?
@@ -464,6 +469,9 @@ impl Session {
             let rec = self.page_rec(st);
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
+            self.populate_expressions(st)
+        } else if self.land_empty_part(st, never_on_row)? {
+            // A linked part of a Card or Document host on a stored row (`empty_part_landing.rs`).
             self.populate_expressions(st)
         } else {
             // A list part that shows no row of a host opened for view runs its OnNewRecord once, the link value set without

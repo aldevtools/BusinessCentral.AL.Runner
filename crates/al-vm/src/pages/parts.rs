@@ -69,6 +69,7 @@ impl Session {
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().part_open_row = None;
+        st.borrow_mut().temporary_open_row = None;
         st.borrow_mut().onopenpage_left_a_row = false;
         st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
@@ -546,6 +547,16 @@ impl Session {
             }
             parts.retain(|(_, child)| self.has_source(child));
         }
+        if host_moves || matches!(how, Sync::Move { .. }) {
+            let mut read = Vec::new();
+            for (i, child) in parts {
+                let link = page.controls[i].part_link.as_ref();
+                if !self.keeps_rows_at_host_move(st, &child, link, matches!(how, Sync::Move { .. }))? {
+                    read.push((i, child));
+                }
+            }
+            parts = read;
+        }
         if how == Sync::GoToKeyMoved {
             let mut read = Vec::new();
             for (i, child) in parts {
@@ -653,6 +664,9 @@ impl Session {
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    if (host_moves || matches!(how, Sync::Move { .. })) && self.empty_part_keeps_link(st, child)? {
+                        self.part_sync_keeps_same_link = Some(true);
+                    }
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
                         self.note_held_row(child);
                     }
@@ -1253,10 +1267,12 @@ impl Session {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
             self.note_link_host_value(host, link, child);
             if self.part_keeps_same_link(host, child, link, &fresh, &fields)? {
+                self.empty_part_kept(child)?;
                 return Ok(());
             }
             self.replace_link_filters(child, &fields, fresh);
         }
+        child.borrow_mut().read_on_host_row = self.on_stored_row_of_top_host(host);
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
         // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
         // out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2` after CurrPage.Update). The part

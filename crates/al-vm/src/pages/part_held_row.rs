@@ -267,7 +267,9 @@ impl Session {
     /// The page's xRec holds a row no assumption gave: a read of it flags nothing under [`UNDER`].
     pub(super) fn xrec_measured(&self, st: &St) {
         if let Some(x) = self.page_xrec_record(st) {
-            x.borrow_mut().buffer_assumption.take_if(|m| m.under == UNDER);
+            x.borrow_mut()
+                .buffer_assumption
+                .take_if(|m| matches!(m.under, UNDER | Assumption::EmptyPartLandingRuns));
         }
     }
 
@@ -330,6 +332,8 @@ impl Session {
             p.filters
                 .retain(|f| !(f.group == super::parts::LINK_GROUP && link.fields.contains(&f.field)));
             p.filters.extend(link.filters.iter().cloned());
+            // The find starts from no row: what the part's Rec holds does not count.
+            p.buffer_assumption = None;
         }
         let end = if link.first {
             RecordOp::FindLast

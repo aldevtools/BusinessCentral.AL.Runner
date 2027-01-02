@@ -3963,51 +3963,35 @@ fn measured_assist_edit_uses_the_linked_card_part_primary_key() {
     ));
 }
 
-/// The pin opens the Document host with the test's own OpenEdit (TestCardPartAssistEditKey.al:52); a trapped host keeps the
-/// previous result.
-#[test]
-fn linked_card_part_assist_edit_on_a_trapped_host_keeps_the_previous_result() {
+/// The AssistEdit test of fixture linked-card-part-assist.al with `from` replaced by `to`: the part landed on no row in a shape
+/// the pin (TestCardPartAssistEditKey.al:52) does not have, so the link value its trigger reads on Rec is assumed.
+fn assert_assist_reads_the_assumed_link_value(from: &str, to: &str) {
     let source = include_str!("../fixtures/linked-card-part-assist.al");
-    let changed = source.replacen(
-        "        Host.OpenEdit();\n        Host.GoToRecord(Header);\n",
-        "        Host.Trap();\n        Page.Run(Page::\"Linked Part Host\", Header);\n",
-        1,
-    );
-    assert_ne!(source, changed);
-    let results = run_with_deps(&[], &changed);
-    let (_, outcome) = results
-        .iter()
-        .find(|(name, _)| name == "AssistEditUsesTheLinkedPrimaryKey")
+    assert_eq!(source.matches(from).count(), 1);
+    let results = al_testkit::outcomes_and_marks_alone_in(&source.replace(from, to), "T");
+    let (_, outcome, marks) = (results.iter())
+        .find(|(name, ..)| name == "AssistEditUsesTheLinkedPrimaryKey")
         .unwrap();
-    assert_eq!(
-        outcome,
-        &Outcome::Fail(
-            "Before Assist must be equal to 'DETAIL-A'  in Linked Part Detail Row: Code=DETAIL-A. Current value is ''."
-                .into()
-        )
+    assert_eq!(outcome, &Outcome::Pass);
+    assert!(
+        marks.contains(&al_builtins::assumptions::Assumption::EmptyPartLandingRuns),
+        "{marks:?}"
     );
 }
 
 #[test]
-fn issue_7883_neighbor_keeps_the_previous_result() {
-    let source = include_str!("../fixtures/linked-card-part-assist.al");
-    let changed = source.replacen(
+fn linked_card_part_assist_edit_on_a_trapped_host_reads_the_link_value() {
+    assert_assist_reads_the_assumed_link_value(
+        "        Host.OpenEdit();\n        Host.GoToRecord(Header);\n",
+        "        Host.Trap();\n        Page.Run(Page::\"Linked Part Host\", Header);\n",
+    );
+}
+
+#[test]
+fn issue_7883_card_part_with_on_after_get_curr_record_reads_the_link_value() {
+    assert_assist_reads_the_assumed_link_value(
         "    InsertAllowed = false;",
         "    InsertAllowed = false;\n    trigger OnAfterGetCurrRecord() begin end;",
-        1,
-    );
-    assert_ne!(source, changed);
-    let results = run_with_deps(&[], &changed);
-    let (_, outcome) = results
-        .iter()
-        .find(|(name, _)| name == "AssistEditUsesTheLinkedPrimaryKey")
-        .unwrap();
-    assert_eq!(
-        outcome,
-        &Outcome::Fail(
-            "Before Assist must be equal to 'DETAIL-A'  in Linked Part Detail Row: Code=DETAIL-A. Current value is ''."
-                .into()
-        )
     );
 }
 
@@ -4318,23 +4302,10 @@ fn issue_7885_alias_assigned_from_a_variant_keeps_main_result() {
     );
 }
 
-/// Issue 7883: the measured CardPart has InsertAllowed = false. With the default the AssistEdit keeps main's result.
+/// Issue 7883: the measured CardPart has InsertAllowed = false; with the default it reads the same link value.
 #[test]
-fn issue_7883_card_part_with_insert_allowed_keeps_main_result() {
-    let source = include_str!("../fixtures/linked-card-part-assist.al");
-    let insert = "    InsertAllowed = false;\n";
-    assert_eq!(source.matches(insert).count(), 1);
-    let outcome = outcome_named(
-        &run_with_deps(&[], &source.replace(insert, "")),
-        "AssistEditUsesTheLinkedPrimaryKey",
-    );
-    assert_eq!(
-        outcome,
-        Outcome::Fail(
-            "Before Assist must be equal to 'DETAIL-A'  in Linked Part Detail Row: Code=DETAIL-A. Current value is ''."
-                .into()
-        )
-    );
+fn issue_7883_card_part_with_insert_allowed_reads_the_link_value() {
+    assert_assist_reads_the_assumed_link_value("    InsertAllowed = false;\n", "");
 }
 
 /// Issue 7879: the measured SetValue's validation runs no AL code that changes Rec. A table field OnValidate that sets the
@@ -4440,9 +4411,9 @@ fn issue_7882_row_written_by_the_test_keeps_the_refusal() {
 }
 
 /// Issue 7883: the measured trigger returns the inserted row in Rec. A trigger that inserts the row and leaves Rec as it
-/// was keeps main's result: the part keeps the blank key.
+/// was leaves the part on no row, with the link value as its key: the next CurrPage.Update, which would find the row, is refused.
 #[test]
-fn issue_7883_trigger_that_does_not_return_the_row_keeps_main_result() {
+fn issue_7883_update_after_a_trigger_that_does_not_return_the_row_is_refused() {
     let source = include_str!("../fixtures/linked-card-part-assist.al");
     let assign = "                        Rec := Detail;\n";
     assert_eq!(source.matches(assign).count(), 1);
@@ -4451,7 +4422,7 @@ fn issue_7883_trigger_that_does_not_return_the_row_keeps_main_result() {
         "UpdateAfterAssistEditShowsInsertedDetail",
     );
     assert!(
-        matches!(&outcome, Outcome::Fail(reason) if reason.contains("does not exist") && reason.contains("Code=''")),
+        matches!(&outcome, Outcome::NotRun(reason) if reason.starts_with("CurrPage.Update on a page that shows no row")),
         "{outcome:?}"
     );
 }

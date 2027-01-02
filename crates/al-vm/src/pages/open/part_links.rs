@@ -211,6 +211,15 @@ impl Session {
         if !const_link || !self.has_source(st) {
             return Ok(None);
         }
+        self.link_value_not_in_relation(st)
+    }
+
+    /// The error of the table relation of the first link value of part `st` whose related table lacks it, whatever the kind of
+    /// the link; the line is left as it was.
+    pub(in crate::pages) fn link_value_not_in_relation(
+        &mut self,
+        st: &St,
+    ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
         let rec = self.page_rec(st);
         let before = rec.borrow().fields.clone();
         self.stamp_from_filters(st, false)?;
@@ -240,6 +249,12 @@ impl Session {
         };
         st.borrow_mut().lower_key = lower;
         Ok(())
+    }
+
+    /// Whether any code runs when the field at `pos` of `table` is validated.
+    pub(in crate::pages) fn validate_code_on(&mut self, table: &al_data::TableDef, pos: usize) -> Result<bool, Signal> {
+        let (on_validate, _, extra) = self.validation_code(table, pos)?;
+        Ok(on_validate || extra)
     }
 
     /// The values `stamp_from_filters` puts on a fresh buffer of page `st`, in field order, and whether the page sets

@@ -804,6 +804,12 @@ impl Session {
         Ok(!s.window.is_empty() && !on_first)
     }
 
+    /// The test moved part `c`, or it stands off its first row: a re-read of its rows could show another row.
+    pub(super) fn part_moved_or_off_first_row(&mut self, c: &St) -> Result<bool, Signal> {
+        let moved = part_moves(&c.borrow()) != PartMoves::None;
+        Ok(moved || self.part_off_first_row(c)?)
+    }
+
     /// The parts of top-level `st` that a literal `Visible = false` leaves in and that the test moved: how (`part_moves`), and
     /// whether the part stands off the first row of its view (`part_off_first_row`).
     fn moved_parts(&mut self, st: &St) -> Result<Vec<(PartMoves, bool)>, Signal> {

@@ -1,0 +1,130 @@
+# axis	value	cell
+host page type	Card	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host page type	Document	corpus-pr2915:"PG ELR Tests"/DocList_OpenEdit_HostNavigation_PartTriggerRuns
+host page type	ListPlus	corpus-pr2915:"PG ELR Tests"/ListPlus_OpenEdit_HostNavigation_PartTriggerRuns
+host page type	Worksheet	corpus-pr2915:"PG ELR Tests"/Worksheet_OpenEdit_HostNavigation_PartTriggerRuns
+host page type	List	NOT MEASURED another rule, neighbor cells keep main
+host stands on	a stored row	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host stands on	a new row	NOT MEASURED the new row of a host has its own owner, card_part_new_host.rs
+host stands on	no row	NOT MEASURED a host without a row keeps main
+part page type	ListPart	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part page type	CardPart	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_HostNavigation_PartTriggerRuns
+open mode	OpenView	corpus-pr2915:"PG ELR Tests"/List_OpenView_HostNavigation_PartTriggerRuns
+open mode	OpenEdit	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+open mode	Page.Run trapped	corpus-pr2915:"PG ELR Tests"/List_PageRunTrapped_HostNavigation_PartTriggerRuns
+open mode	Page.RunModal	corpus-pr2915:"PG ELR Tests"/List_PageRunModal_HostNavigation_PartTriggerRuns
+host read-only by	nothing	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host read-only by	Editable = false	corpus-pr2915:"PG ELR Tests"/HostRO_OpenEdit_HostNavigation_PartTriggerRuns
+host read-only by	CurrPage.Editable in OnOpenPage	corpus-pr2915:"PG ELR Tests"/HostOff_OpenEdit_HostNavigation_PartTriggerRuns
+host InsertAllowed	true	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host InsertAllowed	false	corpus-pr2915:"PG ELR Tests"/HostNoInsertOnly_OpenEdit_HostNavigation_PartTriggerRuns
+host InsertAllowed and ModifyAllowed false	no	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host InsertAllowed and ModifyAllowed false	yes	corpus-pr2915:"PG ELR Tests"/HostNoIns_OpenEdit_HostNavigation_PartTriggerRuns
+host ModifyAllowed	true	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host ModifyAllowed	false	corpus-pr2915:"PG ELR Tests"/HostNoMod_OpenEdit_HostNavigation_PartTriggerRuns
+host source	database	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host source	temporary	corpus-pr2915:"PG ELR Tests"/HostTemp_OpenEdit_HostNavigation_PartTriggerRuns
+host row triggers	none	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host row triggers	OnAfterGetRecord and OnAfterGetCurrRecord	corpus-pr2915:"PG ELR Tests"/HostTrig_OpenEdit_HostNavigation_PartTriggerRuns
+part read-only by	nothing	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_HostNavigation_PartTriggerRuns
+part read-only by	Editable = false of the part page	corpus-pr2915:"PG ELR Tests"/CardRO_OpenEdit_HostNavigation_PartTriggerRuns
+part read-only by	CurrPage.Editable in OnOpenPage	corpus-pr2915:"PG ELR Tests"/ListOff_OpenEdit_HostNavigation_PartTriggerRuns
+part read-only by	Editable = false of the part control	corpus-pr2915:"PG ELR Tests"/ListCtlRO_OpenEdit_HostNavigation_PartTriggerRuns
+part area	Content	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part area	FactBoxes	corpus-pr2915:"PG ELR Tests"/FactList_OpenEdit_HostNavigation_PartTriggerRuns
+part Visible	true	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part Visible	false	corpus-pr2915:"PG ELR Tests"/Hidden_OpenEdit_HostNavigation_PartTriggerRuns
+ListPart InsertAllowed	false	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+ListPart InsertAllowed	true	NOT MEASURED such a part has a new line, offers_new_line owns it
+CardPart InsertAllowed	true	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_HostNavigation_PartTriggerRuns
+CardPart InsertAllowed	false	corpus-pr2915:"PG ELR Tests"/CardNoIns_OpenEdit_HostNavigation_PartTriggerRuns
+part SourceTableView	none	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part SourceTableView	a filter	corpus-pr2915:"PG ELR Tests"/ListView_OpenEdit_HostNavigation_PartTriggerRuns
+part PopulateAllFields	false	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part PopulateAllFields	true	corpus-pr2915:"PG ELR Tests"/ListPop_OpenEdit_HostNavigation_PartTriggerRuns
+part AutoSplitKey	false	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part AutoSplitKey	true	corpus-pr2915:"PG ELR Tests"/ListAuto_OpenEdit_HostNavigation_PartTriggerRuns
+part DelayedInsert	false	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part DelayedInsert	true	corpus-pr2915:"PG ELR Tests"/ListDelay_OpenEdit_HostNavigation_PartTriggerRuns
+part ModifyAllowed and DeleteAllowed	true	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part ModifyAllowed and DeleteAllowed	false	corpus-pr2915:"PG ELR Tests"/ListNoMod_OpenEdit_HostNavigation_PartTriggerRuns
+part OnFindRecord	none	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part OnFindRecord	Rec.Find(Which)	corpus-pr2915:"PG ELR Tests"/ListFind_OpenEdit_HostNavigation_PartTriggerRuns
+part source	database	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part source	temporary	corpus-pr2915:"PG ELR Tests"/ListTemp_OpenEdit_HostNavigation_PartTriggerRuns
+part source	temporary, filled in OnOpenPage	corpus-pr2915:"PG ELR Tests"/ListTempRow_OpenEdit_HostNavigation_PartTriggerRuns
+part trigger code in	page	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+part trigger code in	page extension and subscriber	corpus-pr2915:"PG ELR Tests"/Ext_OpenEdit_HostNavigation_PartTriggerRuns
+OnNewRecord of the part writes	nothing	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_HostActionReadsPartRec_KeepsOnNewRecordValue
+OnNewRecord of the part writes	a field	corpus-pr2915:"PG ELR Tests"/Write_OpenEdit_HostActionReadsPartRec_KeepsOnNewRecordValue
+second part on the host	none	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+second part on the host	a linked CardPart before it	corpus-pr2915:"PG ELR Tests"/TwoParts_OpenEdit_HostNavigation_PartTriggerRuns
+link	field	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+link	const	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+link	filter	corpus-pr2915:"PG ELR Tests"/FilterList_OpenEdit_HostMoves_PartReadsNothing
+link	field and const	corpus-pr2915:"PG ELR Tests"/TwoLinks_OpenEdit_HostNavigation_PartTriggerRuns
+link	none	corpus-pr2915:"PG ELR Tests"/Unlinked_OpenEdit_HostNavigation_PartTriggerRuns
+link	Provider	NOT MEASURED a part in a Provider chain keeps main
+link	field(filter())	NOT MEASURED a link that reads a host value as a filter keeps main
+link term count	1	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+link term count	2	corpus-pr2915:"PG ELR Tests"/TwoLinks_OpenEdit_HostNavigation_PartTriggerRuns
+link term count	3	corpus-pr2915:"PG ELR Tests"/ThreeLinks_OpenEdit_HostNavigation_PartTriggerRuns
+link value and the TableRelation of its field	no relation	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+link value and the TableRelation of its field	not found	corpus-pr2915:"PG ELR Tests"/RelList_OpenEdit_HostNavigation_PartTriggerRuns
+link value and the TableRelation of its field	not found, CardPart	corpus-pr2915:"PG ELR Tests"/RelCard_OpenEdit_HostNavigation_PartTriggerRuns
+error of a trigger in the one run	none	corpus-pr2915:"PG ELR Tests"/CardRO_OpenEdit_HostNavigation_PartTriggerRuns
+error of a trigger in the one run	OnNewRecord	corpus-pr2915:"PG ELR Tests"/CardRO_OpenEdit_ErrorInOnNewRecord_OpenFails
+error of a trigger in the one run	OnAfterGetCurrRecord	corpus-pr2915:"PG ELR Tests"/CardRO_OpenEdit_ErrorInOnAfterGetCurrRecord_OpenFails
+error of a trigger in two runs	none	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_HostNavigation_PartTriggerRuns
+error of a trigger in two runs	OnNewRecord	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_ErrorInOnNewRecord_OpenSucceeds
+error of a trigger in two runs	OnAfterGetCurrRecord	corpus-pr2915:"PG ELR Tests"/Card_OpenEdit_ErrorInOnAfterGetCurrRecord_OpenSucceeds
+position of the part row stood on last	1	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+position of the part row stood on last	2	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_PartStoodOnSecondRow_PartTriggerRuns
+position of the part row stood on last	3	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_PartStoodOnSecondRow_PartTriggerRuns
+landings without a row before it, count	0	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landings without a row before it, count	1	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landings without a row before it, count	2	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landings without a row before it, count	5	corpus-pr2915:"PG ELR Tests"/TwoLinks_OpenEdit_HostNavigation_PartTriggerRuns
+landing by	open	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landing by	Next	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landing by	Previous	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landing by	First	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+landing by	a filter on the part	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_FilterOnPartLeavesNoRow_PartTriggerRuns
+landing by	CurrPage.Update of the host	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostUpdate_PartLandsAgain
+host rows a GoToKey passes, count	0	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostNavigation_PartTriggerRuns
+host rows a GoToKey passes, count	1	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_GoToKeyPastRow_PartReadsPassedRow
+host move part page type	ListPart	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+host move part page type	CardPart	corpus-pr2915:"PG ELR Tests"/ConstCard_OpenEdit_HostMoves_PartReadsNothing
+host move host page type	Card	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+host move host page type	Document	corpus-pr2915:"PG ELR Tests"/DocConst_OpenEdit_HostMoves_PartReadsNothing
+host move host page type	another type	NOT MEASURED keeps main
+host move open mode	OpenView	corpus-pr2915:"PG ELR Tests"/ConstList_OpenView_HostMoves_PartReadsNothing
+host move open mode	OpenEdit	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+host move by	Next	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	Previous	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	First	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	Last	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	GoToKey	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	GoToRecord	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move by	a filter on the host	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move link and part	const, no row	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+host move link and part	const, a row	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move link and part	filter, no row	corpus-pr2915:"PG ELR Tests"/FilterList_OpenEdit_HostMoves_PartReadsNothing
+host move link and part	field of equal values, no row	corpus-pr2915:"PG ELR Tests"/SameList_OpenEdit_NoRow_HostMovesKeepLinkValue_PartReadsNothing
+host move link and part	field of equal values, a row	corpus-pr2915:"PG ELR Tests"/SameList_OpenEdit_Row_HostMovesKeepLinkValue_PartReadsNothing
+host move link and part	host stays on its row, no row	corpus-pr2915:"PG ELR Tests"/List_OpenEdit_HostStaysOnRow_PartReadsNothing
+host move part source	database	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move part source	temporary, no row	corpus-pr2915:"PG ELR Tests"/ConstTemp_OpenEdit_HostMoves_PartReadsNothing
+host move part source	temporary, a row	corpus-pr2915:"PG ELR Tests"/ConstTempRow_OpenEdit_HostMoves_PartReadsNothing
+host move a host without a row between	no	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostMoves_PartReadsNothing
+host move a host without a row between	yes	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_HostWithoutRowBetween_PartReadsAgain
+host move after a write on the older majors	none	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move after a write on the older majors	Insert	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_RowInserted_HostMoves_PartReadsItFromBC29
+host move after a write on the older majors	Modify	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_RowModified_HostMoves_PartReadsItFromBC29
+host move after a write on the older majors	Delete	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_RowDeleted_HostMoves_PartRunsNoTrigger
+host move after a write on the newest major	none	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move after a write on the newest major	Insert	corpus-pr2915:"PG ELR Tests"/ConstList_OpenEdit_RowInserted_HostMoves_PartReadsItFromBC29
+host move after a write on the newest major	Modify	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_RowModified_HostMoves_PartReadsItFromBC29
+host move after a write on the newest major	Delete	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_RowDeleted_HostMoves_PartRunsNoTrigger
+host move after typing on the part	no	corpus-pr2915:"PG ELR Tests"/ConstRow_OpenEdit_HostMoves_PartReadsNothing
+host move after typing on the part	yes	NOT MEASURED a typed, unsaved part keeps main

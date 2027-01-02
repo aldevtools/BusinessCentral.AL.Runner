@@ -89,7 +89,7 @@ pub(crate) enum PageRunCall {
     /// `data-caption-two-microsoft-opens-skipped` (`data_caption_kept_open.rs`).
     VariableRunOnly,
     /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
-    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
+    /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `part_kept_view.rs`).
     VariableAfterSetTableViewAndSetRecord,
     /// `SetTableView(Row)` once, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:920 of
     /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).

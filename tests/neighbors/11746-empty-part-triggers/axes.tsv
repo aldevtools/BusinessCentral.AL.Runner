@@ -1,0 +1,46 @@
+# gate: al-vm/src/pages/empty_part_landing.rs, empty_part_runs and blank_runs
+host page type	cells	Card|Document
+host stands on	cells	a stored row
+part page type	cells	ListPart|CardPart
+open mode	rule
+host read-only by	rule
+host InsertAllowed	rule
+host InsertAllowed and ModifyAllowed false	rule
+host ModifyAllowed	rule
+host source	rule
+host row triggers	rule
+part read-only by	rule
+part area	rule
+part Visible	rule
+ListPart InsertAllowed	cells	false
+CardPart InsertAllowed	rule
+part SourceTableView	rule
+part PopulateAllFields	rule
+part AutoSplitKey	rule
+part DelayedInsert	rule
+part ModifyAllowed and DeleteAllowed	rule
+part OnFindRecord	rule
+part source	rule
+part trigger code in	rule
+OnNewRecord of the part writes	rule
+second part on the host	rule
+link	cells	field|const|filter|field and const
+link term count	rule	1|2|3
+link value and the TableRelation of its field	rule
+error of a trigger in the one run	rule
+error of a trigger in two runs	cells	none
+position of the part row stood on last	rule	1|2|3
+landings without a row before it, count	rule	0|1|5
+landing by	rule
+host rows a GoToKey passes, count	cells	0
+# gate: al-vm/src/pages/empty_part_landing.rs, keeps_rows_at_host_move and empty_part_keeps_link
+host move part page type	cells	ListPart|CardPart
+host move host page type	cells	Card|Document
+host move open mode	rule
+host move by	rule
+host move link and part	cells	const, no row|const, a row|filter, no row|field of equal values, no row|host stays on its row, no row
+host move part source	cells	database|temporary, no row
+host move a host without a row between	cells	no
+host move after a write on the older majors	cells	none|Insert|Modify|Delete
+host move after a write on the newest major	cells	none
+host move after typing on the part	cells	no
