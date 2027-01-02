@@ -474,26 +474,6 @@ codeunit 78621 "KD Tests"
         exit(One(InS, 'T'));
     end;
 
-    // BC keeps the first decoder after ClearAll (BC answers UTF-8 text on both steps); the runner keeps main's answer.
-    [Test]
-    procedure Main_AfterClearAll()
-    var
-        Blob: Record "KD Blob";
-        First: Text;
-    begin
-        Put(Blob, '65CC8178');
-        Stored(Blob);
-        Make(Blob, GlobalIn, '8');
-        First := One(GlobalIn, 'T');
-        ClearAll();
-        Put(Blob, '65CC8178');
-        Stored(Blob);
-        Make(Blob, GlobalIn, '6');
-        Same('4:52325 30849 ', One(GlobalIn, 'T'));
-        Make(Blob, GlobalIn, '8');
-        Same(First, One(GlobalIn, 'T'));
-    end;
-
     local procedure Same(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

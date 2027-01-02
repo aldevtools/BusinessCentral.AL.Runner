@@ -132,10 +132,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
                     "TestField of a RecordId of a table number no table has (not pinned)",
                 ));
             }
-            ref l => matches!(
-                l,
-                al_builtins::value::LibraryValue::Empty | al_builtins::value::LibraryValue::ClearAllStream
-            ),
+            ref l => matches!(l, al_builtins::value::LibraryValue::Empty),
         },
         Value::Integer(_) | Value::BigInteger(_) | Value::Byte(_) | Value::Char(_) => false,
         // A Blob with no content is blank, after CalcFields or not; one with content is a value, written through a stream and not

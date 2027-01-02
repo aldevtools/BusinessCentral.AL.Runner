@@ -2118,9 +2118,6 @@ pub enum LibraryValue {
     /// An InStream or OutStream after `Clear`: it holds no stream, as one never created, but the corpus measured fewer of its
     /// uses (corpus:"LT Y62 Gone InStream" against corpus:"STR Uncreated Use Test"; `stream_cleared`).
     ClearedStream,
-    /// An InStream that `ClearAll` reset after it had a stream: it acts as one never created, and which Unicode decoder BC
-    /// keeps on it is not followed (`stream_cleared::keep_through_clear_all`).
-    ClearAllStream,
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,

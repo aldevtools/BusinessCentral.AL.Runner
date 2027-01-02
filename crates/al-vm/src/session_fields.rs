@@ -252,6 +252,8 @@ macro_rules! session_fields {
             }
             fresh {
                 spare_vecs,
+                // Names live variables only; each stream of a variable that is not in it decodes as it says.
+                stream_variables,
                 // Reset at the start of each method on such a record and read at its end (`records/lookup_walk.rs`).
                 lookup_served,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).

@@ -1363,9 +1363,10 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
         crate::stream_self_copy::in_created(&mut buf);
     }
     let mut stream = InState::of_blob_field(b, enc);
-    if let Value::Library(_, h) = &a[0] {
-        stream.reader = crate::stream_text_reader::carried(&h.borrow());
-    }
+    stream.reader = match &a[0] {
+        Value::Library(_, h) if ctx.follows_stream_variable(&a[0]) => crate::stream_text_reader::carried(&h.borrow()),
+        _ => crate::stream_text_reader::TextReader::Unknown,
+    };
     set_stream(&a[0], LibraryValue::InStream(stream))?;
     Ok(Value::Null)
 }
@@ -1571,7 +1572,7 @@ pub fn refuse_pending_in(v: &mut Value) -> Result<(), Signal> {
 pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
     let mut g = in_state(Some(v))?;
     match &mut *g {
-        LibraryValue::Empty | LibraryValue::ClearAllStream => Err(crate::xml::uninitialized("InStream")),
+        LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
         LibraryValue::InStream(s) => {
             if s.not_initialized {
                 return Err(crate::xml::uninitialized("InStream"));

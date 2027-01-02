@@ -1066,6 +1066,9 @@ impl al_builtins::native::Ctx for Session {
     fn receiver_holders(&self, object: &Value) -> usize {
         self.receiver.of(object)
     }
+    fn follows_stream_variable(&self, stream: &Value) -> bool {
+        self.stream_variables.follows(stream)
+    }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)
     }

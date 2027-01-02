@@ -247,6 +247,7 @@ mod state_facts;
 mod state_render;
 mod state_stamp;
 mod stream_holder;
+mod stream_variables;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
@@ -1302,6 +1303,7 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
+    pub(crate) stream_variables: stream_variables::StreamVariables,
     /// What the assumed tables the session used mark later tests and rows with (`tables.rs`).
     pub(crate) marks: tables::SessionMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
@@ -1737,6 +1739,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
+            stream_variables: Default::default(),
             marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
@@ -2222,6 +2225,7 @@ impl Session {
     /// true runs its test methods on it (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst).
     pub fn codeunit_instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let fresh = self.instance(object);
+        self.follow_global_stream(object, &fresh.borrow().globals);
         self.shared_instance(fresh)
     }
 
@@ -2556,6 +2560,7 @@ impl Session {
                 if blob_transfer::measured_local(engine.program.objects[object].kind, r, i) {
                     blob_transfer::new_variable(&v, self.commits, &mut self.blob_sources);
                 }
+                self.stream_variables.declared(&v, r, i);
                 locals.push(v);
             }
         }

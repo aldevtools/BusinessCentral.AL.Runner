@@ -119,7 +119,7 @@ impl Session {
         } else {
             v
         };
-        mark_assigned_stream(&v);
+        mark_assigned_stream(&mut self.stream_variables, &v);
         let how = match own {
             Some(op) => crate::var_option::Store::AssignCompound(op),
             None => crate::var_option::Store::Assign,
@@ -166,7 +166,7 @@ impl Session {
     /// `Session::store_variant_copy` when the assignment is a `variant_copy.rs` site, every value else to `write`.
     #[inline(never)]
     fn store_local_held(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
-        mark_assigned_stream(&v);
+        mark_assigned_stream(&mut self.stream_variables, &v);
         match chunk.variant_copies.iter().find(|site| site.at == p) {
             Some(site) if matches!(v, Value::Record(_)) => self.store_variant_copy(site, v, f),
             _ => self.write(&chunk.places[p as usize], v, f),
@@ -1797,7 +1797,8 @@ impl Session {
 /// variable assignment shared it (`al_builtins::stream_line_breaks`). An OutStream's copy loses its stamp
 /// (`dotnet::unstamp_out_stream`).
 #[inline]
-fn mark_assigned_stream(v: &Value) {
+fn mark_assigned_stream(followed: &mut crate::stream_variables::StreamVariables, v: &Value) {
+    followed.assigned(v);
     if let Value::Library(al_builtins::library_kind::LibraryKind::InStream, h) = v
         && let al_builtins::value::LibraryValue::InStream(s) = &mut *h.borrow_mut()
     {

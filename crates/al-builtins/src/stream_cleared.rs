@@ -8,27 +8,7 @@ use crate::value::{LibraryValue, RecordState, Value};
 
 /// Whether a stream handle holds no stream, never created or cleared.
 pub(crate) fn holds_no_stream(l: &LibraryValue) -> bool {
-    matches!(
-        l,
-        LibraryValue::Empty | LibraryValue::ClearedStream | LibraryValue::ClearAllStream
-    )
-}
-
-/// `ClearAll` stores `fresh` over `old`. An InStream that had a stream does not become a never-used one: the 28 series keeps
-/// its first decoder (probe, runner PR 12984; not followed here), so its next stream gets main's answer.
-pub fn keep_through_clear_all(old: &Value, fresh: &Value) {
-    use crate::stream_text_reader::{TextReader, carried};
-    match (old, fresh) {
-        (Value::Library(name, o), Value::Library(_, f)) if name.as_str() == "InStream" => {
-            if carried(&o.borrow()) != TextReader::Unset {
-                *f.borrow_mut() = LibraryValue::ClearAllStream;
-            }
-        }
-        (Value::Array(o), Value::Array(f)) => {
-            (o.borrow().iter().zip(f.borrow().iter())).for_each(|(o, f)| keep_through_clear_all(o, f));
-        }
-        _ => {}
-    }
+    matches!(l, LibraryValue::Empty | LibraryValue::ClearedStream)
 }
 
 /// `Length` and `ReadText` of an InStream that holds no stream raise NotInitialized, cleared
@@ -47,7 +27,7 @@ pub(crate) fn refuse_cleared(r: Option<&Value>) -> Result<(), Signal> {
 pub(crate) fn refuse_uncreated(r: Option<&Value>, method: &str) -> Result<(), Signal> {
     match r {
         Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::Empty | LibraryValue::ClearAllStream => Err(crate::xml::uninitialized("InStream")),
+            LibraryValue::Empty => Err(crate::xml::uninitialized("InStream")),
             LibraryValue::ClearedStream => Err(Signal::unsupported(format!(
                 "InStream.{method} of a cleared stream (only a stream never created is pinned)"
             ))),
@@ -59,7 +39,7 @@ pub(crate) fn refuse_uncreated(r: Option<&Value>, method: &str) -> Result<(), Si
 
 /// Whether `v` is a stream variable that was never created (not a cleared one).
 pub(crate) fn never_created(v: Option<&Value>) -> bool {
-    matches!(v, Some(Value::Library(_, h)) if matches!(&*h.borrow(), LibraryValue::Empty | LibraryValue::ClearAllStream))
+    matches!(v, Some(Value::Library(_, h)) if matches!(&*h.borrow(), LibraryValue::Empty))
 }
 
 /// A write to, or a `CopyStream` from or into, a stream that was never created (`nav` names the stream that holds none:

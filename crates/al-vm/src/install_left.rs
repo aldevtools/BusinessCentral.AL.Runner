@@ -288,6 +288,8 @@ impl Session {
             // and the test session does not see the install run's SingleInstance state (al-testrun `install.rs`). So the
             // new session's `Sources::default()` is exact after any install code (issue 9227).
             blob_sources: _,
+            // Names variables of the install run's own session, none of which the new session holds.
+            stream_variables: _,
             // Install code gives its marks to the tables it wrote (`Session::mark_tables_written_by`); the rows carry them:
             // `Baseline::marked_tables`.
             marks: _,

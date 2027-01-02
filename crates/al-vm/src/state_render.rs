@@ -587,7 +587,7 @@ impl Render<'_> {
         match &*lv {
             L::Empty if *kind == LibraryKind::RecordRef => Ok("RecordRef (not open)".into()),
             // An empty XmlNode's mark is kept by the cell in a side table (al-builtins xml/emptied.rs).
-            L::Empty | L::ClearAllStream => Ok(match al_builtins::xml::emptied_of(cell) {
+            L::Empty => Ok(match al_builtins::xml::emptied_of(cell) {
                 Some(how) => format!("{kind} (empty) {}", content(&how)),
                 None => format!("{kind} (empty)"),
             }),
