@@ -88,6 +88,22 @@ impl Session {
         let measured = self
             .measured_stale_rename(rec, t, &old_pk, mine, new_stored, from_al, own_note)
             .and_then(|()| self.measured_stale_table(t, refs));
+        // The measured shape is pinned, so it does not ask the rule below, which an assumption holds. A record that a Modify
+        // without a change ran through is not that shape.
+        let pinned = measured.is_ok() && !rec.borrow().free_read.is_some_and(|f| f.rewritten);
+        // A Rename, through a Record or a RecordRef, of a row that changed since a read without a lock (corpus PR 3180, "LT SW
+        // Tests" Write_Rename_RaisesRecordChanged, Write_RecordRefRename_RaisesRecordChanged): on a table with no code or
+        // subscriber of its Rename, as the cells have.
+        if !pinned && !self.rename_runs_code(t) {
+            let committed = (self.store.committed_get(cx, t, &old_pk)).and_then(|row| row_version(t, &row));
+            let versions = (mine, theirs, committed);
+            if self.changed_since_free_read(t, rec, &old_pk, versions, own_note) {
+                return Err(self.changed_since_free_read_error(t, rec)?);
+            }
+            if self.rewritten_rename_writes(t, rec, &old_pk, versions, own_note) {
+                return Ok(());
+            }
+        }
         match measured {
             Ok(()) => Err(self.record_changed(t, rec)?),
             Err(what) => unsupported(format!(
@@ -96,6 +112,16 @@ impl Session {
                 t.name
             )),
         }
+    }
+
+    /// Whether a Rename of `t` may run code: a trigger of the table or an extension, a subscriber, a database trigger in the app set.
+    fn rename_runs_code(&self, t: &TableDef) -> bool {
+        let events = &self.engine.events;
+        self.table_trigger(t, "OnRename").is_some()
+            || (["OnBeforeRename", "OnRename", "OnAfterRename"].iter()).any(|n| !self.ext_triggers(t, n).is_empty())
+            || (["onbeforerenameevent", "onafterrenameevent"].iter())
+                .any(|e| events.is_subscribed(t.object as usize, e))
+            || !self.global_known_off(t, GlobalOp::Rename)
     }
 
     /// Whether the stale Rename is the measured shape (:887 Mode 5, :2894, :2920). Every fact is required as measured.

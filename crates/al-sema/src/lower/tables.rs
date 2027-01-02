@@ -243,9 +243,13 @@ impl Lowerer<'_> {
                     .iter()
                     .map(|w| match w {
                         crate::relation::ParsedWhere::Value {
-                            related, text, filter, ..
+                            related,
+                            text,
+                            filter,
+                            raw,
                         } => {
                             let p = field_pos(&self.members[t], related)?;
+                            let literal = crate::relation::one_literal(raw, *filter, &self.members[t].fields[p].ty);
                             let date = matches!(self.members[t].fields[p].ty, Ty::Date);
                             // `Database::"X"` / `Report::"X"` etc.: the object's id, as for a
                             // CalcFormula const (corpus:table:"CDC Owner").
@@ -282,6 +286,7 @@ impl Lowerer<'_> {
                                 related: p,
                                 text,
                                 filter: *filter,
+                                literal,
                             })
                         }
                         // One AL string with a doubled quote in it is the filter its content spells: `filter('<>''''')` is
@@ -314,6 +319,7 @@ impl Lowerer<'_> {
                                 related: p,
                                 text: text.clone(),
                                 filter: true,
+                                literal: None,
                             })
                         }
                         crate::relation::ParsedWhere::QuotedFilter { .. } => None,
@@ -1157,7 +1163,7 @@ impl Lowerer<'_> {
         };
         let field = f.field.as_deref().map(src_pos).transpose()?;
         let mut conds = Vec::new();
-        let assumes = Vec::new();
+        let mut assumes = Vec::new();
         for c in &f.conds {
             let pos = src_pos(&c.field)?;
             let decl = src_fields[pos].declared_in.map_or(file, |d| self.ws.objects[d].file);
@@ -1183,50 +1189,45 @@ impl Lowerer<'_> {
                             raw.trim()
                         ));
                     }
-                    // One quoted literal is read as the filter its content spells (corpus:"W4 CalcFields Tests"/QZ_CalcFormula_QuotedLiteralFilters
-                    // QZ_CalcFormula_QuotedLiteralFilters, fixtures corpus:table:"LT QZ CF Line", corpus:table:"LT QZ CF Head"): `'<>'''''` is `<>''`,
-                    // `''''''` is `''`, `'''x|y'''` the literal x|y, `'x|y'` the union, `'<>''x'''` is `<>'x'`, and `*` stays a
-                    // wildcard. Ranges (`200..299`, `..199`, `400..`), `&`, `>=` and blanks around `|` read the same way, as the
-                    // unquoted form does: on a Code or Text field the ranges compare as text (corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedRangesAndUnions
-                    // RO_CalcFormula_QuotedRangesAndUnions, corpus:"W4 CalcFields Tests"/RO_CalcFormula_QuotedUnion_Repro; al-runner issues 5575, 5745).
-                    // A content with `<=`, a lone `=`, `<` or `>`, `@` or parentheses stays refused, but `'@'` and `'<>@'`: `@` alone
-                    // and `<>@` alone, which CalcFields reads as those filters on a Code and a Text field (AtSignAloneReads.al:579,
+                    // One quoted literal is read as the filter its content spells: `calc_formula_read` has the pins and says
+                    // which contents the source type's filter reader reads at run time.
+                    // `@` and `<>@` alone are read as those filters on a Code and a Text field (AtSignAloneReads.al:579,
                     // :752; al-builtins `filter_at_sign`).
-                    if let Some(inner) = crate::queries::whole_literal(raw)
-                        .filter(|inner| inner.contains(['|', '&', '.', '<', '>', '=', '*', '@', '(', ')', '\'']))
-                    {
-                        if inner != "@"
-                            && inner != "<>@"
-                            && inner
-                                .replace("<>", "")
-                                .replace(">=", "")
-                                .replace("..", "")
-                                .contains(['.', '<', '>', '=', '@', '(', ')'])
-                        {
-                            return Err(format!(
-                                "CalcFormula filter {} is one quoted literal with filter operators in it: whether BC reads it as a filter is not pinned",
-                                raw.trim()
-                            ));
-                        }
-                        // `'@'` and `'<>@'` run only where the exact source shape and method are measured
-                        // (`calc_formula_at_sign_measured`); the reader is narrowed in flowfields at run time because lowering
-                        // cannot know which reader asks for this FlowField.
-                        if inner == "@" || inner == "<>@" {
-                            let field = &src_fields[pos];
-                            let rt = self.field_rt(src, field);
-                            if !self.calc_formula_at_sign_measured(src, field, f.method) {
-                                use al_builtins::describe::Describe;
+                    if let Some(inner) = crate::queries::whole_literal(raw) {
+                        use crate::quoted_filter::CalcQuoted;
+                        let value = match crate::quoted_filter::calc_formula_read(&inner, &src_fields[pos].ty) {
+                            CalcQuoted::Plain => None,
+                            CalcQuoted::Operators => Some(ir::CalcValue::Filter(inner)),
+                            CalcQuoted::Reader(mark) => {
+                                assumes.extend(mark);
+                                Some(ir::CalcValue::QuotedFilter(inner))
+                            }
+                            CalcQuoted::Refused => {
                                 return Err(format!(
-                                    "CalcFormula filter '{inner}' over a {} field (not measured)",
-                                    rt.describe()
+                                    "CalcFormula filter {} is one quoted literal with filter operators in it: whether BC reads it as a filter is not pinned",
+                                    raw.trim()
                                 ));
                             }
+                            // `'@'` and `'<>@'` run only where the exact source shape and method are measured
+                            // (`calc_formula_at_sign_measured`); the reader is narrowed in flowfields at run time because
+                            // lowering cannot know which reader asks for this FlowField.
+                            CalcQuoted::AtSign => {
+                                let field = &src_fields[pos];
+                                let rt = self.field_rt(src, field);
+                                if !self.calc_formula_at_sign_measured(src, field, f.method) {
+                                    use al_builtins::describe::Describe;
+                                    return Err(format!(
+                                        "CalcFormula filter '{inner}' over a {} field (not measured)",
+                                        rt.describe()
+                                    ));
+                                }
+                                Some(ir::CalcValue::Filter(inner))
+                            }
+                        };
+                        if let Some(value) = value {
+                            conds.push(ir::CalcCond { field: pos, value });
+                            continue;
                         }
-                        conds.push(ir::CalcCond {
-                            field: pos,
-                            value: ir::CalcValue::Filter(inner),
-                        });
-                        continue;
                     }
                     // The empty date literal on a Date field: `filter(<> 0D)` and `filter(<>0D)` match the dated rows, `filter(0D)`
                     // the empty ones (record/flowfields/CalcFormulaDateLiteral.al:45,93-128). They read as the

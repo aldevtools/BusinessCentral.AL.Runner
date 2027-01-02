@@ -63,6 +63,8 @@ pub(crate) enum Asked {
     TemporaryHolder,
     /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
     TemporaryCall,
+    /// A filter of a stored record read by the AL call `Count` or `FindFirst` (`Session::temporary_filter_asked`).
+    StoredFilter,
     /// A lookup of the current key, for a walk of the rows: read without permission (`Session::lookup_walk_asked`).
     KeyWalk,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
@@ -869,6 +871,10 @@ impl Session {
                 ir::CalcValue::Const(k) => {
                     parts.push((c.field, FilterExpr::Eq(ops::convert(crate::constant(k), sty)?), false));
                 }
+                ir::CalcValue::QuotedFilter(text) => {
+                    let def = engine.tables[calc.table].clone().expect("table");
+                    parts.push((c.field, self.quoted_calc_filter(&def, c.field, text)?, false));
+                }
                 ir::CalcValue::Filter(text) => {
                     // A new type or method is measured only through direct Record.CalcFields on a stored host
                     // (AtSignAloneTypes.al:651-:905); main's sum shapes keep their old readers. An Option or Enum field's
@@ -1131,12 +1137,6 @@ impl Session {
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
         let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
-            // MarkedOnly narrows the sum as it narrows Count and FindSet
-            // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
-            if !Self::mark_passes(rec, &t, row)? {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
-                return Ok(());
-            }
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
                 stored.read(&t, row, p);
@@ -1144,7 +1144,7 @@ impl Session {
             }
             Ok(())
         };
-        if flow_field_filters.is_empty() {
+        if flow_field_filters.is_empty() && !rec.borrow().marked_only {
             self.each_row_of(Some(rec), &cx, &t, &filters, &mut add)?;
         } else {
             // The sum is over the rows whose FlowField value passes the filter (corpus:"LT CSFF CalcSums":
@@ -1155,7 +1155,13 @@ impl Session {
                 Ok(())
             })?;
             for row in rows {
-                if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
+                // MarkedOnly narrows the sum as it narrows Count and FindSet
+                // (corpus-pr3011:"LT Marks CalcSums"/Sum_OneMarked_MarkedOnly).
+                if !self.mark_passes(rec, &t, &row)? {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyCalcSums);
+                    continue;
+                }
+                if flow_field_filters.is_empty() || self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                     add(&row)?;
                 }
             }

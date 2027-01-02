@@ -81,11 +81,17 @@ enum Parsed {
     RejectedLastError(String, &'static str),
     /// Rejected; with the result used a last error is left whose text is not pinned, so that form is refused with this reason.
     RejectedUsedRefused(String),
-    /// Rejected; with the result used a last error of this code is left whose text is not measured, the statement form raises the
-    /// type's own error (`short_us_date`).
-    RejectedUsedCode(&'static str),
+    /// Rejected; the form with a used result leaves this last error, the statement form raises the type's own (`short_us_date`).
+    RejectedUsedError(Box<crate::native::AlError>),
     /// Rejected; the statement form's error is not measured, so that form is refused with this reason.
     RejectedStatementRefused(String),
+}
+
+/// The English text of the Evaluate error of a Date that quotes `text`.
+fn date_error_text(text: &str) -> String {
+    format!(
+        "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
+    )
 }
 
 /// The DateTime at the start of the day `d` (UTC, one millisecond into it as the readers answer a date).
@@ -1506,7 +1512,7 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
         | Parsed::RejectedWith(..)
         | Parsed::RejectedLastError(..)
         | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedUsedError(_)
         | Parsed::RejectedStatementRefused(_) => None,
     }
 }
@@ -2233,15 +2239,6 @@ pub fn evaluate_key_part(c: &mut dyn Ctx, ty: &crate::value::RtType, text: &str,
     }
 }
 
-/// `false` from an `Evaluate` with a used result that leaves a last error of `code` whose text is not measured.
-fn false_with_unpinned_text(c: &mut dyn Ctx, code: &'static str) -> Result<Value, Signal> {
-    c.set_last_error(crate::native::unpinned_text_error(
-        code,
-        "the last error text of a rejected Evaluate (corpus PR 1503)",
-    ));
-    Ok(Value::Boolean(false))
-}
-
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2260,11 +2257,7 @@ fn evaluate_with_max(
     let Some(text) = text else {
         return unsupported("Evaluate of a source that is not text");
     };
-    let number = match a.get(2) {
-        None => 0,
-        Some(Value::Integer(n)) => i64::from(*n),
-        Some(other) => return unsupported(format!("Evaluate format number {}", other.describe())),
-    };
+    let number = format_number::given_number(a.get(2))?;
     // The hex-group text into a Guid local or `var` parameter, with the format numbers it was measured with, also 1 and 2,
     // which `pinned_number` refuses for every other Guid text (corpus PR 1863, `guid_hex_groups`).
     if place == Place::Variable
@@ -2312,7 +2305,7 @@ fn evaluate_with_max(
             if place == Place::Variable
                 && short_us_date::takes(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text) =>
         {
-            short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
+            short_us_date::read(c, a.get(2), matches!(a[0], Value::DateTime(_)), &text)?
         }
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
         Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
@@ -2396,6 +2389,9 @@ fn evaluate_with_max(
         // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
         Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
+            if let Some(answer) = crate::datefns::sign_only::evaluate(c, &text, number) {
+                return answer;
+            }
             match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
                 crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
                 // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
@@ -2418,11 +2414,14 @@ fn evaluate_with_max(
             a[0] = v;
             Ok(Value::Boolean(true))
         }
+        Parsed::RejectedUsedError(e) if c.ret_used() => {
+            c.set_last_error(*e);
+            Ok(Value::Boolean(false))
+        }
         Parsed::Rejected | Parsed::RejectedWith(..) | Parsed::RejectedStatementRefused(_) if c.ret_used() => {
             Ok(Value::Boolean(false))
         }
         Parsed::RejectedStatementRefused(why) => unsupported(why),
-        Parsed::RejectedUsedCode(code) if c.ret_used() => false_with_unpinned_text(c, code),
         Parsed::RejectedWith(message, code) => crate::native::raise(message, code),
         Parsed::RejectedLastError(message, code) => match crate::native::raise::<Value>(&message, code) {
             Err(Signal::Error(e)) if c.ret_used() => {
@@ -2433,7 +2432,7 @@ fn evaluate_with_max(
         },
         // The error of a failed statement form (corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts,
         // `evaluate_int_overflow_statement`; corpus:"PA Scalar Contracts"/Evaluate_BooleanFailureError).
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedError(_)
             if matches!(
                 a[0],
                 Value::Integer(_)
@@ -2499,7 +2498,7 @@ fn evaluate_with_max(
         // text as a date filter gives, SetFilter on a Date).
         // In English every text gives this error (corpus:"LT Y49 Evaluate Date Blanks": blanks,
         // `,`, `_`, `!`, with and without number 9).
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedError(_)
             if matches!(a[0], Value::Date(..))
                 && (any_date_text
                     || c.language() == 1033
@@ -2519,13 +2518,9 @@ fn evaluate_with_max(
             // language is not pinned. The flag hides the text in English (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
             // `eval_date|true`); its German text is not pinned.
             match c.language() {
-                1033 => crate::native::raise_redacted(
-                    format!(
-                        "The format of the Date '{text}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                    ),
-                    "Evaluate",
-                    "The format of the Date '<redacted>' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'.",
-                ),
+                1033 => {
+                    crate::native::raise_redacted(date_error_text(&text), "Evaluate", date_error_text("<redacted>"))
+                }
                 1031 => crate::native::raise(
                     format!(
                         "Das Format Date \u{201e}{text}\u{201c} stimmt nicht mit den Datumseinstellungen Ihres Ger\u{e4}ts \u{fc}berein.\\\\Stellen Sie sicher, dass Tag, Monat und Jahr die richtige Reihenfolge aufweisen und das richtige Trennzeichen verwendet wird (z. b. - oder /). Alternativ k\u{f6}nnen Sie das Format \u{201e}jjjj-mm-tt\u{201c} verwenden."
@@ -2553,7 +2548,7 @@ fn evaluate_with_max(
         Parsed::Rejected if matches!(a[0], Value::Guid(_)) => {
             crate::native::raise_same_text(crate::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
         }
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_) => unsupported(format!(
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedError(_) => unsupported(format!(
             "Evaluate of `{text}` failed with the result unused (error text not pinned yet)"
         )),
     }

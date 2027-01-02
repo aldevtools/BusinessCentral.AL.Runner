@@ -1,0 +1,11 @@
+# gate: al-builtins/src/native/format_field_places.rs, format_decimal_field; al-sema/src/lower/decimal_format.rs, decimal_field_format
+AutoFormatType	cells	none|0|1|2|4|10
+AutoFormatExpression	cells	none|blank|constant currency code|constant unknown code|field of the row|procedure|constant precision
+DecimalPlaces	cells	none|a|a : b|a :
+call form	cells	Format plain and number|Format string|StrSubstNo|FieldRef
+Length	cells	zero|positive longer|positive shorter|negative not passed
+field object	cells	table|tableextension
+value	rule
+language	no-shape	the gate does not read the language
+General Ledger Setup	cells	W1
+format region	cells	none

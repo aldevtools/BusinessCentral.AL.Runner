@@ -196,6 +196,7 @@ pub fn walk_object<V: RefVisitor>(o: &mut Object, v: &mut V) {
         extends_app: _,
         layouts: _,
         modified_fields: _,
+        ci_script_classic_runner: _,
     } = o;
     for s in globals {
         walk_rt(&mut s.ty, v);
@@ -856,7 +857,7 @@ fn walk_calc_value<V: RefVisitor>(value: &mut CalcValue, v: &mut V) {
         | CalcValue::UpperLimit(f)
         | CalcValue::FieldFilter(f)
         | CalcValue::UpperLimitOfFilter(f) => fld(v, f, TableOf::Own),
-        CalcValue::Filter(_) => {}
+        CalcValue::Filter(_) | CalcValue::QuotedFilter(_) => {}
     }
 }
 
@@ -1238,6 +1239,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         unsupported: _,
         field,
         item_field,
+        writes_member_name: _,
         include_caption: _,
         stated_properties: _,
         caption_table,

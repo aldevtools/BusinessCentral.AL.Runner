@@ -482,6 +482,11 @@ impl TableWrites {
     pub(crate) fn of(&self, table: u32, company: &Option<String>) -> TableWritten {
         self.0.get(table, company).copied().unwrap_or(TableWritten::No)
     }
+
+    /// Whether the open transaction wrote or locked `table` in any company.
+    pub(crate) fn any_of(&self, table: u32) -> bool {
+        self.0.iter().any(|(t, _, _)| t == table)
+    }
 }
 
 /// [`TxState::write_counts`]: how many writes the session noted, how many of them of a kind no cell of the
@@ -570,6 +575,8 @@ pub(crate) struct TxWrite {
     pub(crate) bulk: Option<BulkEnd>,
     /// The write ran through a RecordRef (`Session::through_recordref`).
     pub(crate) through_recordref: bool,
+    /// AL code had set a ReadIsolation on the variable that wrote. Read only by `Session::changed_since_free_read`.
+    pub(crate) by_level: bool,
     /// Source row version of a measured failed-Insert Modify with database hooks.
     pub(crate) failed_insert_source_version: Option<i64>,
     /// The record facts of a bulk Record write (`Session::note_bulk_write`); all false for other writes.
@@ -659,6 +666,9 @@ pub(crate) struct UiState {
     pub(crate) scope: Option<ui::UiScope>,
     /// Page handler functions running right now (`[PageHandler]`, `[ModalPageHandler]`).
     pub(crate) page_handler_depth: usize,
+    /// Handler functions of any kind running now, counted where the runtime starts one (`Session::call_as`), so that a
+    /// new handler path cannot miss the count as it can a mark per kind.
+    pub(crate) handler_depth: usize,
     /// Ids of the notifications a `[SendNotificationHandler]` took in this session.
     pub(crate) sent_notifications: Vec<[u8; 16]>,
     /// `--dev-endpoint-ui` (al-runner issue 3697).
@@ -801,6 +811,8 @@ pub(crate) struct PageClients {
     /// The close that starts next is the walk after a handler's error (taken by `close_with`;
     /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
     pub(crate) measured_close_walk: bool,
+    /// The next close is the one asked for a page its handler left open; taken by `close_with` (`pages/part_filled_before_read.rs`).
+    pub(crate) closing_after_handler: bool,
     pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
@@ -1146,7 +1158,8 @@ pub(crate) struct ReportState {
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
-    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
+    /// The view is the whole one the record held after that call (`view_given_to`).
+    pub(crate) set_view_filters: Vec<SetView>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
@@ -1199,18 +1212,47 @@ impl ReportState {
 
     /// The `SetTableView` filters of `rec`, if it got any.
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
-        self.set_view_filters
-            .iter()
-            .find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, v)| v)
+        self.set_view_of(rec).map(|(_, v, _)| v)
     }
 
-    /// Records that `rec` got `origin` from a `SetTableView`, replacing its earlier entry and dropping those of records gone.
-    pub(crate) fn set_view_filters_of(&mut self, rec: &Rc<RefCell<RecordState>>, origin: Vec<ViewFilterKey>) {
-        self.set_view_filters
-            .retain(|(w, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-        self.set_view_filters.push((Rc::downgrade(rec), origin));
+    /// The view `rec` held right after its last `SetTableView`, if it got one.
+    pub(crate) fn view_given_to(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&GivenView> {
+        self.set_view_of(rec).map(|(_, _, view)| view)
     }
+
+    fn set_view_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&SetView> {
+        self.set_view_filters
+            .iter()
+            .find(|(w, _, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+    }
+
+    /// Records that `rec` got `origin` and the view it holds now from a `SetTableView`, over the view `before`, replacing its
+    /// earlier entry and dropping those of records gone.
+    pub(crate) fn set_view_filters_of(
+        &mut self,
+        rec: &Rc<RefCell<RecordState>>,
+        origin: Vec<ViewFilterKey>,
+        before: &crate::records::View,
+    ) {
+        self.set_view_filters
+            .retain(|(w, _, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
+        let given = GivenView {
+            view: crate::records::View::of(&rec.borrow()),
+            over_none: before.is_first(),
+        };
+        self.set_view_filters.push((Rc::downgrade(rec), origin, given));
+    }
+}
+
+/// One entry of `set_view_filters`: the record, the filters and the view it was given.
+pub(crate) type SetView = (std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, GivenView);
+
+/// The view a `SetTableView` gave a data item.
+pub(crate) struct GivenView {
+    /// The view the item held right after the call.
+    pub(crate) view: crate::records::View,
+    /// Whether the item held no view before the call.
+    pub(crate) over_none: bool,
 }
 
 /// A SaveAs run, for the RunRequestPage its trigger may run (corpus pull request 1687, `reports/save_trigger_error.rs`).
@@ -1258,6 +1300,8 @@ pub(crate) struct RunningReport {
     pub(crate) typed_world: Option<(i32, usize)>,
     /// Who has control while this run's request page is open.
     pub(crate) request_page: RequestPagePhase,
+    /// The Preview (true) or Print (false) action closed this run's request page (`reports/preview_print.rs`).
+    pub(crate) preview_action: Option<bool>,
 }
 
 /// [`RunningReport::request_page`].

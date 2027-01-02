@@ -11,28 +11,31 @@ mod awaited;
 mod choose;
 mod gates;
 mod inherit;
+mod other_company;
 mod symbols;
 pub use awaited::{
     BulkWrite, analysisviews_is_a_section, api_obsolete_pending_measured, app_logo_jpeg_sizes_measured,
     bulk_commit_ends_cached_row, control_expr_arithmetic_visible_reads, failed_session_no_record_error_measured,
     failed_session_rollback_measured, fieldref_media_variant_evaluate_error, http_handler_response_measured,
-    journal_temp_part_reads_after_refresh, list_new_line_next_stays_on_left_row, media_image_mime_validated,
-    member_text_into_option_evaluate_error, page_save_values_function_measured, permission_set_relations_ignore_app_id,
-    prompt_allow_connection_error, recordref_rename_text_into_integer_evaluates, request_page_extension_current_record,
+    journal_temp_part_reads_after_refresh, list_new_line_next_stays_on_left_row, long_object_caption_is_whole,
+    media_image_mime_validated, member_text_into_option_evaluate_error, page_save_values_function_measured,
+    permission_set_relations_ignore_app_id, prompt_allow_connection_error,
+    recordref_rename_text_into_integer_evaluates, request_page_extension_current_record,
     runner_function_next_kept_measured, runner_function_no_commit_measured, runner_function_range_commit_measured,
     runner_function_storage_measured, section_order_al0926, system_table_reads_measured,
-    temporary_table_blob_line_breaks_measured, to_base64_leaves_dotnet_in_place, visible_names_row_field_reads_yes,
-    web_service_client_type_measured, web_service_session_measured, xrec_clear_in_cursor_row_goes_on,
-    xrec_leading_params_measured,
+    temporary_table_blob_line_breaks_measured, to_base64_leaves_dotnet_in_place, try_used_run_keeps_held_mark,
+    visible_names_row_field_reads_yes, web_service_client_type_measured, web_service_session_measured,
+    xrec_clear_in_cursor_row_goes_on, xrec_leading_params_measured,
 };
 pub use choose::{AppVersions, Chosen, TargetError, choose_target};
 pub use gates::{
     Evidence, FeatureKeyRows, Gate, dev_endpoint_answers_unhandled_ui, feature_key_rows,
     getfield_finds_extension_fields, has as gate_on, host_move_refills_emptied_part,
-    other_record_option_member_names_confirmed, platform_table_scopes_known, report_column_operator_error_wrapped,
-    test_runner_root_scope,
+    other_record_option_member_names_confirmed, other_table_slots_strict, platform_table_scopes_known,
+    report_column_operator_error_wrapped, system_id_filter_after_stored_fields, test_runner_root_scope,
 };
 pub use inherit::{Key, Resolved, Source, Span, resolve, resolve_for};
+pub use other_company::{OtherCompanyTables, other_company_tables};
 pub use symbols::{ReleasedMinors, corpus_symbols, corpus_symbols_major};
 
 use std::fmt;

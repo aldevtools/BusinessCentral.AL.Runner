@@ -143,7 +143,8 @@ impl Session {
         if !served || self.xrec_operation.delete_all_row_xrec {
             return None;
         }
-        let mut copy = al_builtins::record_into_recordref::recordref_copy(&s);
+        // No case measures a Blob of the xRec here: both keep one buffer.
+        let mut copy = al_builtins::record_into_recordref::recordref_copy(&s, al_builtins::stream::BlobRef::clone);
         copy.version_entry.now_via(al_builtins::value::VersionVia::GetTable);
         copy.unpinned_buffer = Some(XREC_OPERATION_REF);
         super::insert_delete_xrec::served_xrec_read();

@@ -145,16 +145,23 @@ impl PageRun {
 impl Session {
     /// `TestPage.Trap()` variable `trap` takes the page AL code runs on `from` (`run_page_ui_with`): it is caught by the trap,
     /// and keeps how AL code ran it and what `SetRecord` gave.
-    pub(crate) fn catch_by_trap(&self, trap: &St, from: &St) {
+    pub(crate) fn catch_by_trap(&mut self, trap: &St, from: &St) {
+        let built = from.borrow().instance.is_some();
+        let rec_set = built && self.has_source(from) && {
+            let rec = self.page_rec(from);
+            // As `handed_by_set_record`, not `is_blank_row`: it calls no record of a table with a Blob field blank.
+            let initial = self.initial_fields(rec.borrow().table as usize);
+            !Self::same_stored_images(&rec.borrow().fields, &initial)
+        };
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
         let alone = Self::given_by_set_record(from).is_some();
         let given = from.borrow().set_record.clone().map(|record| (record, alone));
-        let built = from.borrow().instance.is_some();
         let mut t = trap.borrow_mut();
-        t.built_before_run = built;
+        t.unmeasured_before_run = rec_set;
         t.caught_by_trap = true;
         t.trapped_run = run;
         t.trapped_set_record = given;
+        t.trapped_lookup = from.borrow().lookup;
     }
 }
 
@@ -891,6 +898,7 @@ impl Session {
         modal: bool,
         caught_before: u64,
     ) -> Result<Option<AlError>, Signal> {
+        self.refuse_filled_part_after_handler_error(st)?;
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }

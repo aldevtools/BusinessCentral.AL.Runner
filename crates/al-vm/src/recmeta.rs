@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::globaltriggers::GlobalOp;
 use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyText, split_key_text};
@@ -142,7 +143,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         Value::Blob(b) => {
             let buf = b.borrow();
             al_builtins::stream_live_view::look_at_left(&buf);
-            if let Some(what) = &buf.render_pending {
+            if let Some(what) = buf.content_mark() {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
                 }
@@ -436,7 +437,9 @@ impl Session {
                 t.fields[pos].name
             ));
         }
-        let class = self.call_on_record(object, routine, rec.clone(), None, Vec::new())?.0;
+        let class = self
+            .run_walked_code(|s| s.call_on_record(object, routine, rec.clone(), None, Vec::new()))?
+            .0;
         Self::refuse_rendered_caption_class(&class)?;
         match class {
             Value::Text(c) | Value::Code(c) => Ok(c.into_string()),
@@ -689,7 +692,12 @@ impl Session {
                 let pk = t.primary_key(&rec.borrow().fields);
                 let at = Self::mark_index(rec, &pk)?;
                 match args.first() {
-                    None => Ok(Value::Boolean(at.is_some())),
+                    None => {
+                        if at.is_some() {
+                            self.note_renamed_mark(t.object, &pk)?;
+                        }
+                        Ok(Value::Boolean(at.is_some()))
+                    }
                     // Mark(SetMark) returns the new state
                     // (corpus:"Probe Record View Copy Mark"/Mark_ReturnsTheNewState, Mark_ReturnsTheNewState).
                     Some(v) => {
@@ -751,7 +759,9 @@ impl Session {
                     let text = || -> Result<String, Signal> {
                         let table = self.table(rec)?;
                         self.enum_ml_filter_check(&table, only)?;
-                        self.filter_text(&self.with_option_captions(&table, pos, &only.expr))
+                        // GetRange errors quote a caption as GetFilter does (corpus PR 2963 FilterTextEnumErrors.al).
+                        let shown = self.with_option_captions(&table, pos, &only.expr);
+                        self.filter_text_with(&shown, crate::views::FilterForm::Read)
                     };
                     let no_bound = |side: &str| -> Result<Value, Signal> {
                         Err(Signal::Error(Box::new(AlError {
@@ -990,21 +1000,26 @@ impl Session {
                 // target field (corpus:"Probe Type Forms"/CopyFilter_InsideFilterGroupTwo_AndAcrossFieldTypes, BC 27.5). The other combinations of
                 // different types are not pinned.
                 if t.fields[from].ty != dt.fields[to].ty {
-                    if matches!(
-                        (&t.fields[from].ty, &dt.fields[to].ty),
-                        (RtType::Code(_), RtType::Text(_))
-                    ) {
-                        return Err(error(
-                            format!(
-                                "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- Code\\Field: {to_name} <-- {from_name}\\Table: {table}",
-                                to_name = dt.fields[to].name,
-                                from_name = t.fields[from].name,
-                                table = dt.name,
-                            ),
-                            "NCLCSRTS:TableEqualValue",
-                        ));
-                    }
-                    return unsupported("CopyFilter between fields of different types (not pinned)");
+                    // BC names an Enum and an Option source `Option` (corpus PR 2963 FilterTextEnumReads.al has the first
+                    // sentence; assumption `filter-text-member-captions` for the rest), with a filter on the source or without.
+                    // In another language than 1033 BC translates it: an Enum or Option source stays refused there.
+                    let source = match (&t.fields[from].ty, &dt.fields[to].ty) {
+                        (RtType::Code(_), RtType::Text(_)) => "Code",
+                        (RtType::Enum(_) | RtType::Option(_), RtType::Text(_)) if self.global_language() == 1033 => {
+                            assume(Assumption::FilterTextMemberCaption);
+                            "Option"
+                        }
+                        _ => return unsupported("CopyFilter between fields of different types (not pinned)"),
+                    };
+                    return Err(error(
+                        format!(
+                            "The type of the constant must be compatible with that of the {to_name} field, and the length of the constant must not exceed the length of the field.\\\\Type: Text <-- {source}\\Field: {to_name} <-- {from_name}\\Table: {table}",
+                            to_name = dt.fields[to].name,
+                            from_name = t.fields[from].name,
+                            table = dt.name,
+                        ),
+                        "NCLCSRTS:TableEqualValue",
+                    ));
                 }
                 al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
@@ -1668,8 +1683,12 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let version = crate::version_entry::row_version(t, &src_fields);
             let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
+            let held_row = Self::holds_free_read_row(t, &r);
             r.take_buffer_marks(&src.borrow(), Transfer::TransferFields);
             r.row_id = row_id;
+            if let Some(f) = &mut r.free_read {
+                f.rewritten &= held_row;
+            }
         }
         crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {
@@ -1974,7 +1993,7 @@ impl Session {
     /// instead (Transfer_From_Another_Apps_Table_Type_Mismatch_BQ; `transfer_fields`).
     /// The app that declares field `pos` of `t`: the app of the table or table extension that declares it, or the table's own
     /// app for a field without one (a system field).
-    fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
+    pub(crate) fn field_app(&self, t: &TableDef, pos: usize) -> u32 {
         let objects = &self.engine.program.objects;
         let declared = objects[t.object as usize]
             .table
@@ -2164,12 +2183,7 @@ impl Session {
             Some(v) => ops::truthy(v)?,
             None => false,
         };
-        let mut rows = Vec::new();
-        let (key, mut after) = (rec.borrow().key, None);
-        while let Some(row) = self.scan(rec, t, true, after.take())? {
-            after = Some(al_data::position(t, key, &row));
-            rows.push(row);
-        }
+        let rows = self.rows_in_order(rec, t, true, true, None)?;
         // A field of the primary key is refused (corpus:"LT DbT Transactions"/ModifyAll_PrimaryKeyField, two rows, names as
         // captions). Over no rows, and for a name that differs from its caption, the text is not pinned.
         if t.keys[0].contains(&pos) {
@@ -2207,6 +2221,14 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
+        let by_row = self.bulk_row_code_declared(rec, RecordOp::ModifyAll, args)?;
+        self.bulk_setup_asked(
+            t,
+            rec,
+            GlobalOp::Modify,
+            run_trigger,
+            by_row || run_trigger && rows.is_empty(),
+        )?;
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
@@ -2322,15 +2344,16 @@ impl Session {
         shared: al_builtins::value::TableGlobals,
     ) -> Result<Value, Signal> {
         let row_of_al = of_al && run_trigger;
+        let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
         // In the placement of `records/same_dep_cell.rs` each row's record, or only its xRec, has the primary key as its
         // current key (`Session::same_dep_bulk_row`). A bulk write raises no event and runs no trigger.
         let serve = if of_al && self.bulk_modify.is_none() {
-            let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
             self.same_dep_bulk_row(&t, &rec.borrow(), BulkRow::ModifyAll, (rows.len(), run_trigger))?
         } else {
             BulkServe::Main
         };
-        for mut row in rows {
+        let mut bulk = self.bulk_rows(&t, rec, GlobalOp::Modify, rows);
+        while let Some(mut row) = self.next_bulk_row(&t, &mut bulk)? {
             // ModifyAll(Field, 00:00:00) over a row whose Field is held past the day: whether it writes 00:00:00 is not probed.
             if crate::sqltime::is_rolled(&row[pos]) && matches!(value, Value::Time(1)) {
                 return unsupported("ModifyAll of 00:00:00 into a Time field a row holds as 23:59:59.999 (not probed)");
@@ -2340,21 +2363,18 @@ impl Session {
             // Its Blobs are the record's own, so what a trigger writes into them stays out of the stored row. A bulk
             // ModifyAll runs no AL code and copies too: its Modify still writes the buffers' marks.
             crate::blob_copy::own_row_blobs(rec, &mut row);
-            let rolled_read = row.iter().any(crate::sqltime::is_rolled).then(|| {
-                let t = self.engine.tables[rec.borrow().table as usize].clone().expect("table");
-                (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row))
-            });
+            let rolled_read = (row.iter().any(crate::sqltime::is_rolled))
+                .then(|| (al_builtins::value::RolledReadBy::ModifyAll, t.primary_key(&row)));
             crate::sqltime::read_back(&mut row);
             row[pos] = value.clone();
             let copy = {
                 let r = rec.borrow();
                 RecordState {
-                    row_id: (self.engine.tables[r.table as usize].as_deref())
-                        .and_then(|t| crate::version_entry::held_row(t, &row)),
+                    row_id: crate::version_entry::held_row(&t, &row),
                     fields: row.into(),
                     // The caller's filters and current key stay: the Rec and xRec of the modify events show them (corpus
                     // corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename#'ModifyAll(true) under a filter' `ModifyAll(true) under a filter`, al-runner issue 7408).
-                    filters: r.filters.clone(),
+                    filters: bulk.filters(rec),
                     marks: Vec::new(),
                     marked_only: false,
                     position: None,
@@ -2383,7 +2403,9 @@ impl Session {
                 self.tx.write_of_al = Some(crate::state::WriteOfAl::ModifyAllRow);
             }
             let outer = std::mem::replace(&mut self.modify_all_pk_xrec, serve == BulkServe::XRecKey);
-            let r = self.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)]);
+            let r = self.in_bulk_row(&bulk, &copy, |s| {
+                s.record_op(RecordOp::Modify, &copy, &mut [Value::Boolean(run_trigger)])
+            });
             self.modify_all_pk_xrec = outer;
             self.tx.write_of_al = None;
             r?;

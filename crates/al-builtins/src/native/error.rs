@@ -22,6 +22,10 @@ pub struct AlError {
     /// How main raised the error where `origin` is a measured one that a reader the probes did not measure must not see (the same
     /// reader as `main_text`). `None`: it is `origin`.
     pub main_origin: Option<ErrorOrigin>,
+    /// The last error this one took the place of, where the readers no cell measured for this one still answer that
+    /// ([`AlError::for_unmeasured_reader`]). Set only for a subscriber's own error raised by a StartSession statement (al-vm
+    /// `started_open.rs` `caught_not_opened`).
+    pub earlier: Option<Box<AlError>>,
     /// BC gives the error no AL call stack: `GetLastErrorCallStack` answers `''` (every other reader keeps the frames the VM
     /// adds). Set only at measured raise sites: `RecordRef.Get` of a RecordId of no table and of a blank RecordId
     /// (format-evaluate/RecordRefGetNoTableLastError.al:119-355, RecordRefGetNoTableForms.al:92-1010, corpus PR 1877). Its
@@ -31,15 +35,16 @@ pub struct AlError {
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
     /// and for the last error a used result of false leaves after a pinned filter text into a number
-    /// (`evaluate/filter_text.rs`).
+    /// (`evaluate/filter_text.rs`) or after a short US date (`evaluate/short_us_date.rs` `read`).
     pub read_hits: crate::assumptions::HitBits,
     /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
     /// `status_refusal`).
     pub text_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
-    /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
-    /// `commit_builtin`, assumption `autorollback-commit-error-code`).
+    /// readers of the text do not. Set for example for the Commit that AutoRollback refuses (al-vm `transactions.rs`
+    /// `commit_builtin`, assumption `autorollback-commit-error-code`). With `relation-where-self-code` the reader also answers
+    /// another code than `code` (`error_fns.rs` `get_last_error_code`).
     pub code_read_hit: Option<crate::assumptions::Assumption>,
     /// The assumption whose answer is the text `GetLastErrorText(true)` gives for this error, where the message is not empty:
     /// only that reader marks it (`GetLastErrorText(false)` and `GetLastErrorCode` keep main's answer, and so does the true
@@ -78,9 +83,24 @@ pub struct RaisedBy {
     /// Whether the error left a handler function, or is the conversion of a value to a handler's parameter (al-vm
     /// `callstack.rs` `add_leaving_frame`, `ui.rs`). Noted on the way out, not only while the error has no frame.
     pub handler: bool,
+    /// Whether the use of an interface value raised it ([`interface_use`]): a read of or a call on one that holds no
+    /// implementation, or a search for one, assigned or not, in a List. A TryFunction traps it in its receiver and its
+    /// arguments (al-vm `exec/run.rs` `op_try_args`).
+    pub interface_use: bool,
     /// Which delivery of a failed OnQueryClosePage's message raised it, where no handler took that message (al-vm
     /// `pages/state/close.rs` `query_message_failed`): two errors with the same text and code differ here.
     pub query_message: Option<std::num::NonZeroU64>,
+    /// Which end of a chain of sessions a StartSession statement raised it for (al-vm `bgsession.rs`).
+    pub chain_end: Option<ChainEnd>,
+}
+
+/// [`RaisedBy::chain_end`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChainEnd {
+    /// The chain was as deep as BC allows: no session started.
+    TooDeep,
+    /// The session started and did not open its company, because of a chain end inside it.
+    NotOpened,
 }
 
 /// [`RaisedBy::collection`].
@@ -102,7 +122,7 @@ pub struct RaisedOnRecord {
 }
 
 /// The shape of a TableRelation whose check raised an error ([`RaisedBy::relation`]); every relation is one arm without a
-/// condition unless `Other`.
+/// condition unless `KeyPartlyNamedByConst` or `Other`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelationShape {
     /// No where(): the related field is the related table's one-field primary key.
@@ -111,6 +131,9 @@ pub enum RelationShape {
     ToFieldTableByOneConst,
     /// One const() where() on the related table's one-field primary key, the related field outside the key.
     ByOneConstOnOneFieldKey,
+    /// Any arm, with or without a condition: every where() is a const() on a primary key field of the related table, the
+    /// related field is another field of that key, and at least one key field has neither.
+    KeyPartlyNamedByConst,
     Other,
 }
 
@@ -132,6 +155,7 @@ impl std::fmt::Debug for RaisedBy {
             .field("collection", &self.collection)
             .field("handler", &self.handler)
             .field("query_message", &self.query_message.is_some())
+            .field("chain_end", &self.chain_end)
             .finish()
     }
 }
@@ -201,6 +225,14 @@ impl AlError {
                 temporary: rec.temporary,
                 other_company: rec.company.is_some(),
             });
+        }
+    }
+
+    /// The error `GetLastErrorCallStack`, `GetLastErrorText(true)` and `GetLastErrorObject` read: `earlier` where it is set.
+    pub fn for_unmeasured_reader(self) -> AlError {
+        match self.earlier {
+            Some(earlier) => *earlier,
+            None => self,
         }
     }
 
@@ -429,6 +461,17 @@ pub fn raise<T>(message: impl Into<String>, code: &str) -> Result<T, Signal> {
         exception,
         ..Default::default()
     })))
+}
+
+/// Marks the error of `r` as raised by the use of an interface value ([`RaisedBy::interface_use`]).
+pub fn interface_use<T>(r: Result<T, Signal>) -> Result<T, Signal> {
+    r.map_err(|s| match s {
+        Signal::Error(mut e) => {
+            e.raised_by.interface_use = true;
+            Signal::Error(e)
+        }
+        other => other,
+    })
 }
 
 /// Marks the error of `r` as raised from the error collection ([`RaisedBy::collection`] is `how`).

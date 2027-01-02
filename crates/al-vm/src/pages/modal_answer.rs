@@ -71,7 +71,7 @@ impl Session {
     /// static `Page.RunModal` without a field argument, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
     /// onto a dialog is not measured (BC raises there).
     /// The page counts as modal from its run on, also after it closed (`relation_row_written` and `GetRecord` ask then).
-    fn modal_rule(&self, st: &St) -> bool {
+    pub(super) fn modal_rule(&self, st: &St) -> bool {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
         let dialog = matches!(page_type, "navigatepage" | "confirmationdialog" | "standarddialog");
@@ -306,6 +306,7 @@ impl Session {
     /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true, assumed outside the
     /// shapes `pinned_builtin_enabled` names.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        self.mark_new_lookup(st, which, true)?;
         if which == "Preview" && self.is_request_page(st) && self.request_preview_enabled(st) {
             return Ok(Value::Boolean(true));
         }

@@ -19,6 +19,18 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether a guarded `Codeunit.Run` inside a TryFunction whose result is used keeps the held Consistent(false) mark after it
+/// raises before OnRun, so that a later Commit still finds it: `false` on 27 and 28, `true` on 29 (open corpus PR 2622,
+/// tests/al-language/datatypes/record/consistent/GCMStart.Codeunit.al `T_tryused_*`, in its CI on BC 27.5, 28.5 and 29.0).
+/// Consumed by `al-vm` consistent_marks/held.rs.
+pub fn try_used_run_keeps_held_mark(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
 /// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-innermost-operation`, al-vm `left_out_params_unmeasured`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
@@ -159,6 +171,19 @@ pub fn recordref_rename_text_into_integer_evaluates(target: Option<&Target>) -> 
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
+/// Whether AllObjWithCaption holds the whole name in "Object Caption" of an enum, an enum extension and a permission set
+/// extension with a name longer than 30 characters: `false` on 27 and 28, `true` on 29. Open corpus PR 3162,
+/// record/table-properties/TestLongObjectNames.al, the `#if BC29PLUS` guards (al-vm `platform/object_names.rs`, assumption
+/// `long-object-name`).
+pub fn long_object_caption_is_whole(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
         (Span::major(29), true),
     ];
     resolve_for(TABLE, target, 0)
@@ -388,10 +413,11 @@ pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
-/// Whether a failed background session started without a Record and ended by `Error('literal')` has its end measured on the
-/// target's major (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`,
-/// a local BC 28.5 only): every other major inherits it, flagged ([`measured_on`]); no target is `None` (assumption
-/// `failed-session-rolls-back`, al-vm `bgsession.rs`).
+/// Whether the end of a failed background session ended by `Error('literal')` is measured on the target's major, for a session
+/// started without a Record (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al
+/// `NoRecord_*_Error`) and for one started with a Timeout, with or without a Record (corpus PR 3254,
+/// StartSessionTimeoutTests.al). Both ran on a local BC 28.5 only: every other major inherits it, flagged ([`measured_on`]);
+/// no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_no_record_error_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ())], target)
 }

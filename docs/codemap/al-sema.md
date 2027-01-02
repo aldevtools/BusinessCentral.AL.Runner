@@ -13,11 +13,13 @@ Line format and rules: the head of `docs/codemap.md`.
 - `lib.rs`: Crate root of the semantic model.
 - `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); files: `lower/mod.rs`. Entry: `Lowered`.
 - `lower/control_add_in.rs`: `CurrPage.<usercontrol>` names and calls. Entry: `usercontrol_name`.
+- `lower/decimal_format.rs`: Where a Decimal field's places come from when formatted. Entry: `decimal_field_format`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
 - `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `platform_beside_own`.
 - `pages.rs`: Pages for the test client (ADR-012). Entry: `expand`.
 - `queries.rs`: Query objects (corpus query/). Entry: `QueryLayout`.
+- `quoted_filter.rs`: A constant filter written as one AL string, and how a `CalcFormula` reads it. Entry: `calc_formula_read`.
 - `relation.rs`: `TableRelation` property text → arms. Entry: `ParsedArm`.
 - `reports.rs`: Report objects: dataset walk, columns. Entry: `layout`.
 - `reports/column_source.rs`: Report column sources: one parser, measured shapes.

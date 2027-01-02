@@ -530,7 +530,7 @@ impl Session {
                 Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
-                Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
+                Op::TryArgs { end, d, nested } => pc = self.op_try_args(chunk, f, pc, end, d, nested)?,
                 Op::ForeachInit { s } => self.op_foreach_init(&chunk.foreachs[s as usize], f, nl)?,
                 Op::ForeachNext { s, t } => {
                     if !self.op_foreach_next(&chunk.foreachs[s as usize], f)? {
@@ -554,15 +554,35 @@ impl Session {
     /// The arguments of a TryFunction call whose result is used (`Op::TryArgs`): runs `pc..stop`, which evaluates
     /// them; on an error the call answers false and the code goes on after it.
     #[inline(never)]
-    fn op_try_args(&mut self, chunk: &Chunk, f: &mut Frame, pc: usize, stop: usize, d: u16) -> Result<usize, Signal> {
+    fn op_try_args(
+        &mut self,
+        chunk: &Chunk,
+        f: &mut Frame,
+        pc: usize,
+        end: u32,
+        d: u16,
+        nested: bool,
+    ) -> Result<usize, Signal> {
+        let stop = end as usize;
         let open = self.cap_open_now();
         match self.run_range::<true>(chunk, f, pc, stop) {
             Ok(at) => Ok(at),
-            // Only an error of a procedure the arguments call is pinned (its frame is in the error's call stack already). An
-            // error of the argument expression itself (a conversion, an overflow, a builtin) goes on at the call as before:
-            // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
-            Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
+            // An error of a procedure the arguments call is pinned (its frame is in the error's call stack already). Of the
+            // errors of the receiver and the argument expressions themselves only the use of an interface value is trapped
+            // here (runner issue 12871; assumption `unassigned-interface-read`), whatever object holds the TryFunction.
+            // Every other one (a conversion, a builtin, and the division by zero and the overflow that BC does raise there)
+            // goes on at the call as before.
+            Err(Signal::Error(e)) if e.call_stack.is_empty() && !e.raised_by.interface_use => Err(Signal::Error(e)),
+            // A nested call does not trap it either, and takes the mark off for the calls around it
+            // (`Compiler::mark_nested_try_args`).
+            Err(Signal::Error(mut e)) if nested && e.call_stack.is_empty() => {
+                e.raised_by.interface_use = false;
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e)) => {
+                if e.call_stack.is_empty() {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnassignedInterfaceRead);
+                }
                 self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.
@@ -620,7 +640,7 @@ impl Session {
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
                 self.close_page_of_read_denial(&mut e);
-                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
+                self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError { lone })?;
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -921,6 +941,10 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
+            AuxSite::InterfaceWaits { early } => {
+                crate::interfaces::note_late_read(&v, early.map(|r| take(f, r, nl)).as_ref());
+                v
+            }
             AuxSite::VarParam { i, store } => {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
@@ -1614,6 +1638,9 @@ impl Session {
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
+                    if self.clear_shared_elements(p, v, f)? {
+                        return Ok(Value::Null);
+                    }
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
@@ -1705,6 +1732,7 @@ impl Session {
                 copy_array_row_back = Some(v.clone());
             }
             if let (Some(ir::Arg::Ref(p)), Some(Value::Array(a))) = (site.args.first(), values.first()) {
+                self.note_replacing(a, p, f);
                 // The type of a row is the one of its elements (`place_type`).
                 let element = match self.place_type(p, f) {
                     al_builtins::value::RtType::Array(_, element) => *element,

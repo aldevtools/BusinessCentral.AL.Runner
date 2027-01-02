@@ -5,7 +5,10 @@
 
 use super::sql_range::ModifyCaller;
 use super::*;
+use crate::filter_order::BareFind;
+use crate::shared_elements::held::ResetBy;
 use crate::state::{UnpinnedLock, WriteOfAl};
+use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
@@ -832,7 +835,6 @@ impl Session {
                     return self.fail_modify_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
-                let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
                 let before = self.store.change_counter();
                 let written = match row_found {
                     true => self.store_modify(rec, &cx, &t, stored, mark)?,
@@ -840,7 +842,7 @@ impl Session {
                 };
                 match written {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
+                        self.note_modify(rec, &t, &pk, before, run, failed_insert_source_version);
                         self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
@@ -964,10 +966,11 @@ impl Session {
                         let held = rec.borrow().fields.to_vec();
                         let ident = self.get_not_found_ident(&t, args, &key, held)?;
                         // corpus:"LT LEO Tests"/GetLastErrorObject_AfterGetWithoutRow: the exception of a Get without a row.
-                        self.fail(&t, &ident, false).map_err(|s| match s {
+                        self.fail_in_english(&t, &ident, false).map_err(|s| match s {
                             Signal::Error(mut e) if e.code == "DB:RecordNotFound" => {
                                 e.exception = al_builtins::native::ExceptionKind::RecordNotFound;
-                                Signal::Error(e)
+                                let by_key = from_id.is_none().then_some(args);
+                                self.word_get_miss(e, &t, by_key, &ident, &rec.borrow())
                             }
                             other => other,
                         })
@@ -1002,6 +1005,7 @@ impl Session {
                         ..Default::default()
                     })));
                 }
+                let bare = self.formula_less_find(rec, &t, method, &which)?;
                 let mut found = match which.as_str() {
                     "-" => self.as_find_first(method, rec, |s| s.scan(rec, &t, asc, None))?,
                     "+" => self.scan(rec, &t, !asc, None)?,
@@ -1089,29 +1093,26 @@ impl Session {
                     // corpus:"PA Event Contracts"/RecordErrors_GetMissing_TestField_Modify (FindFirst, FindLast, FindSet
                     // with a filter): the text lists the filters; without one it is not pinned.
                     None => {
-                        let filters = self.get_filters(rec, &t, crate::views::FiltersOf::FindError)?;
+                        let filters = self.get_filters(rec, &t, FiltersOf::find_error(method, &which, bare))?;
                         // Without a filter the table itself is empty, on every version: FindFirst and FindLast
                         // corpus:"LT P68 Empty Finds"/Empty_Asserterror_FindFirst_FindLast ( passes on the BC 27 oracle
                         // too), FindSet corpus:"LT ErT Trigger Errors"/ModifyAllWithTriggerError and corpus:"LT P68 Empty Finds"/Empty_Composite_Table_Unused_Result.
-                        // Find('-') and Find('+') of an empty, unfiltered table say so as well
-                        // (corpus:"LT FE Find"/Find_EmptyTable `unused_first`, `unused_last`).
+                        // Find('-') and Find('+') of an empty, unfiltered table too (corpus:"LT FE Find"/Find_EmptyTable `unused_first`,
+                        // `unused_last`). A lone MarkedOnly lists nothing either, on any rows (`filter-list-class-order`).
                         if filters.is_empty()
                             && (matches!(method, RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet)
                                 || (method == RecordOp::Find && matches!(which.as_str(), "-" | "+")))
                         {
-                            let origin = self.table_is_empty_origin(empty_find_origin::EmptyFind {
-                                via,
-                                method,
-                                which: &which,
-                                temporary: rec.borrow().temporary,
-                            });
-                            return Err(Signal::Error(Box::new(AlError {
-                                message: format!("The {} table is empty.", self.caption(&t)),
-                                code: "DB:TableIsEmpty".into(),
-                                call_stack: String::new(),
-                                origin,
-                                ..Default::default()
-                            })));
+                            let temporary = rec.borrow().temporary;
+                            return Err(self.table_is_empty_error(
+                                &t,
+                                empty_find_origin::EmptyFind {
+                                    via,
+                                    method,
+                                    which: &which,
+                                    temporary,
+                                },
+                            ));
                         }
                         // The search strings the corpus pins on an empty table: none or `=` (the key alone), `>`, `<` and `=><`
                         // (corpus:"LT FE Find"/Find_EmptyTable `unused_default` .. `unused_all_directions`). On a table that has rows
@@ -1128,10 +1129,16 @@ impl Session {
                         // A set filtered down to nothing says the same (corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Empty_Unused, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Empty_Used, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Unused, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_FilteredOut_Used, corpus:"LT Y81 Empty Set Finds"/Y81_RecRef_Temporary_Empty, corpus:"LT Y81 Empty Set Finds"/Y81_Rec_Temporary_Empty, corpus:"LT Y81 Empty Set Finds"/Y81_Rec_Temporary_FilteredOut, corpus:"LT Y81 Empty Set Finds"/Y81_Next_PastLastRow, corpus:"LT Y81 Empty Set Finds"/Y81_Get_Missing, corpus:"LT Y81 Empty Set Finds"/TryGetRef, corpus:"LT Y81 Empty Set Finds"/GetUnusedRef
                         // Y81_RecRef_FilteredOut_Unused: `=`, `>` and `<` on a RecordRef and a temporary Record; needs corpus bump).
                         let filtered_miss = !filters.is_empty() && matches!(which.as_str(), "=" | ">" | "<");
-                        if (filters.is_empty() || filtered_miss)
-                            && method == RecordOp::Find
-                            && matches!(which.as_str(), "=" | ">" | "<" | "=><" | "=>" | "=<")
+                        // With a filter on a FlowField without a formula, `bare` names the forms that answer with the key.
+                        let bare_key = matches!(bare, Some(BareFind::KeyText | BareFind::DirectionText));
+                        if bare_key
+                            || (filters.is_empty() || filtered_miss)
+                                && method == RecordOp::Find
+                                && matches!(which.as_str(), "=" | ">" | "<" | "=><" | "=>" | "=<")
                         {
+                            if bare_key && !matches!(which.as_str(), "=" | ">" | "<") {
+                                crate::filter_order::mark();
+                            }
                             let fields = rec.borrow().fields.clone();
                             let pk = t.primary_key(&fields);
                             let default_key = pk.iter().all(|v| crate::recmeta::is_blank(v).unwrap_or(false));
@@ -1152,8 +1159,8 @@ impl Session {
                                 }
                                 // Pinned by corpus:"LT FE Find" TV_Find_TableWithRows_NoMatch, TV_Find_EmptyTable_KeyNotDefault (was assumption `find-miss-key-text`).
                             }
-                            let id = self.identification(&t, &fields)?;
-                            let message = if which == "=" {
+                            let id = self.find_miss_identification(rec, &t, &fields, bare)?;
+                            let message = if which == "=" || bare == Some(BareFind::KeyText) {
                                 format!(
                                     "The {} does not exist. Identification fields and values: {id}",
                                     self.caption(&t)
@@ -1295,7 +1302,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
+                self.check_set_filter_text(&t, pos, rec, &text, (from_al, fieldref), args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {
@@ -1321,7 +1328,7 @@ impl Session {
                     Some(p) => p,
                     None => match self.measured_language_filter(shape.as_ref(), &t, pos)? {
                         Some(expr) => Ok(expr),
-                        None => self.option_caption_parse(shape.as_ref(), fieldref, &t, pos, &text, &parse),
+                        None => self.set_member_or(shape.as_ref(), (from_al, fieldref), args, (&t, pos), &text, &parse),
                     },
                 };
                 // A Date text with a piece no filter reads asks `MakeDateFilter` subscribers first.
@@ -1406,11 +1413,7 @@ impl Session {
                     }
                     // The German error of a date no Date filter reads (corpus:"LT P143 DePlain", _DeRanges.al, _DeFormulas.al).
                     Err(e) if e.starts_with(al_builtins::filter::INVALID_DATE) && self.global_language() == 1033 => {
-                        // corpus:"LT P81 Date Filters"/SetFilter_Date_InvalidTexts.
-                        let bad = &e[al_builtins::filter::INVALID_DATE.len()..];
-                        let reason = format!(
-                            "The format of the Date '{bad}' does not match your device's date settings.\\\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format 'yyyy-mm-dd'."
-                        );
+                        let reason = super::date_format_reason(&e[al_builtins::filter::INVALID_DATE.len()..]);
                         return Err(self.filter_error(&t, pos, text.trim(), &reason));
                     }
                     Err(e) if e.starts_with(al_builtins::filter::FILTER_SYNTAX) && self.global_language() == 1033 => {
@@ -1467,7 +1470,7 @@ impl Session {
             RecordOp::Reset => {
                 // Reset also sets the table's globals back to their initial values (ADR-021
                 // decision 4; corpus probe TableGlobals_Reset_WhatHappensToTheGlobals).
-                self.reset_table_globals(rec)?;
+                self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
                 // SetAutoCalcFields survives Reset and Clear (corpus:"Probe CalcFields Truncate":
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
@@ -1746,10 +1749,11 @@ impl Session {
                     &t,
                     pos,
                     new_value.clone().unwrap_or_else(|| old_value.clone()),
+                    new_value.is_some(),
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    self.write_validated(rec, pos, v);
+                    self.write_validated_moved(rec, pos, v)?;
                 }
                 let (xrec, nest) =
                     self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);
@@ -1819,7 +1823,9 @@ impl Session {
                     }
                 }
                 self.refuse_unread_references(&t, &refs, &old, &new)?;
-                self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;
+                if self.is_company_row(&t, rec.borrow().temporary) {
+                    self.refuse_selected_company_rename(&old, &new)?;
+                }
                 let auto_increment_refusal = self.check_rename_values(rec, &t, &old, &mut new)?;
                 if self.is_profile_row(&t, rec.borrow().temporary) {
                     self.profile_before_rename(&t, &old, &new)?;
@@ -1976,17 +1982,8 @@ impl Session {
                                 r.fields[i] = empty;
                             }
                         }
-                        // A company that is renamed takes its data with it
-                        // (record/TestChangeCompanyRows... TestChangeCompanyFiltersCopyDeleteContracts.al:170-212).
-                        if !same_key && self.is_company_table(&t) && !rec.borrow().temporary {
-                            let (from, to) = (
-                                al_builtins::native::text_of(&old_fields[0]).unwrap_or_default(),
-                                al_builtins::native::text_of(&row[0]).unwrap_or_default(),
-                            );
-                            self.store.rename_company(&from, &to);
-                            if self.full_copies.remove(from.as_str()) {
-                                self.full_copies.insert(to.to_string());
-                            }
+                        if !same_key && self.is_company_row(&t, rec.borrow().temporary) {
+                            self.after_company_row_rename(&old_fields, &row);
                         }
                         if !same_key && self.is_profile_row(&t, rec.borrow().temporary) {
                             self.profile_after_rename(&t, &old_fields, &row)?;
@@ -1998,6 +1995,7 @@ impl Session {
                             self.move_record_links(&t, rec, &old_fields)?;
                         }
                         self.rename_view_back(rec, &xrec, view);
+                        self.mark_follows_rename(&t, rec, &old_pk)?;
                         self.ext_after_rename_then_related_rows(rec, &t, &xrec, cascade)?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
@@ -2321,7 +2319,7 @@ impl Session {
         let old_row_id = Some(crate::partial::row_id(t, &rec.borrow().fields));
         // Clear sets the table's globals back to their initial values (ADR-021 decision 4;
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
-        self.reset_table_globals(rec)?;
+        self.reset_record_instances(rec, ResetBy::Variable, &mut Vec::new())?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
         r.row_id = None;

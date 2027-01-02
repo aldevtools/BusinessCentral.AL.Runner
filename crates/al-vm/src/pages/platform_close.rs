@@ -17,14 +17,13 @@ use al_ir::PageType::{
 
 /// The argument of a close trigger asked with `action`.
 pub(in crate::pages) fn action_value(action: &str) -> Value {
-    let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-        .iter()
-        .map(|m| m.to_string())
-        .collect();
-    let ordinal = al_builtins::value::ACTION_MEMBERS
-        .iter()
-        .position(|m| *m == action)
-        .unwrap_or(0) as i32;
+    use al_builtins::{sysenum::CLOSE_ACTION_MEMBERS, value::ACTION_MEMBERS};
+    let named: &[&str] = match action {
+        "Preview" | "Print" => &CLOSE_ACTION_MEMBERS,
+        _ => &ACTION_MEMBERS,
+    };
+    let members: std::sync::Arc<[String]> = named.iter().map(|m| m.to_string()).collect();
+    let ordinal = named.iter().position(|m| *m == action).unwrap_or(0) as i32;
     Value::Option(ordinal, members)
 }
 
@@ -469,7 +468,12 @@ impl Session {
         let run = self.ended_run(st);
         // Main serves: modal, refused by the page's own trigger alone, or an error of it.
         let main = modal && (error && !run.refused || own && !run.others);
-        if !main {
+        // A page a subscriber kept open over its deleted row asks again when its handler ends, and answers the same
+        // (corpus-pr3152:"EVT GoneClose Tests").
+        let kept = modal && run.refused && !error && !own && self.keeps_refused_forced_close(st);
+        if !main && kept {
+            assume(Assumption::ForcedCloseEvents);
+        } else if !main {
             if error || !run.refused || !run.measured() {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
@@ -511,7 +515,8 @@ impl Session {
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
             self.replace_last_error(e);
-        } else if test_close && own && !in_handler {
+        } else if test_close && !in_handler && (own || !run.modal && self.keeps_refused_forced_close(st)) {
+            // The second arm: a subscriber keeps the page a deleted row would close (`forced_close_events.rs`).
             self.replace_last_error(veto_error());
         } else if test_close && own && !run.modal {
             self.replace_last_error(al_builtins::native::unpinned_error());
@@ -521,6 +526,12 @@ impl Session {
             // (`left_open_veto` sets it at the second veto).
             assume(Assumption::RpextRequestPageSteps);
             self.replace_last_error(veto_error());
+        } else if via_action && own && self.is_request_page(st) && self.has_source(st) {
+            // The OK or Cancel of a request page with a source table, also when the platform's Cancel then closes the page
+            // (corpus PR 3247, `RQS Last Error Tests`: false, then true). The mark goes with the error to its readers.
+            let mut e = veto_error();
+            e.read_hits = e.read_hits.with(Assumption::RequestPageSourceTable);
+            self.replace_last_error(e);
         }
     }
 
@@ -554,6 +565,8 @@ impl Session {
             !run.others
         } else {
             match (&run.page, of) {
+                // A page a refused forced close kept open (cells P_M*_V of standalone probes R6 and R8 of its entry).
+                (_, ModalRun::Static | ModalRun::Variable) if self.keeps_refused_forced_close(st) => true,
                 (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
                 // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
                 (Some(Card | List), ModalRun::Static) if run.plain && !run.others => true,

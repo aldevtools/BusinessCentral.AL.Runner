@@ -626,6 +626,10 @@ pub struct Object {
     /// For a table extension: its `modify` blocks, each as the field name and the names of the properties it sets, as written.
     #[serde(default)]
     pub modified_fields: Vec<(String, Vec<String>)>,
+    /// A test codeunit whose source the corpus CI script runs under runner 130450 (al-sema `lower/ci_script_leg.rs`). Not
+    /// one of `properties`: rules compare those with the declared ones.
+    #[serde(default)]
+    pub ci_script_classic_runner: bool,
 }
 
 /// `layout(Name) { Type = Word; ... }` of a report.
@@ -848,6 +852,10 @@ pub struct ReportColumn {
     /// reads it (a field the report did not calculate shows what the row stores); `field` stays None for such a source.
     #[serde(default)]
     pub item_field: Option<usize>,
+    /// The source is not written as a field of the column's own data item (`Field`, `Item.Field`): an Xml dataset writes
+    /// an enum value it holds as its member name, not its caption (al-vm `dataset_column`).
+    #[serde(default)]
+    pub writes_member_name: bool,
     /// `IncludeCaption = true`: the dataset's Labels block carries `<Name>Caption`.
     #[serde(default)]
     pub include_caption: bool,
@@ -2074,6 +2082,8 @@ pub enum CalcValue {
     FieldFilter(usize),
     /// `field(upperlimit(filter(X)))`.
     UpperLimitOfFilter(usize),
+    /// `filter('...')` written as one string: its content, read as a filter expression whose errors are BC's.
+    QuotedFilter(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2804,6 +2814,7 @@ mod tests {
                 extends_app: None,
                 layouts: Vec::new(),
                 modified_fields: Vec::new(),
+                ci_script_classic_runner: false,
                 routines: vec![Routine {
                     name: "P".into(),
                     field: None,

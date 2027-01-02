@@ -80,12 +80,19 @@ pub enum RtType {
 
 /// The declaration a TextConstant in a Variant came from (`Value::TextConst`): the readers outside the pinned ones treat
 /// the two apart (`conv::text_constant::read`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextConstFrom {
     /// A variable declared `Label`.
     Label,
     /// A variable declared `TextConst`.
     TextConst,
+    /// A variable declared `TextConst` with more than one language: its language codes and texts. A builtin that reads the
+    /// Variant takes the text of the language in force then (`conv::text_constant::read_arguments`).
+    Languages(std::sync::Arc<Vec<(String, crate::text::Txt)>>),
+    /// A Label, or a name in parentheses, where the runner gave a Text before the assumption
+    /// `text-constant-into-variant`: every reader gets that Text, and a read that answers differently marks the test
+    /// (`conv::text_constant`). Holds the codes and texts of a TextConst with more than one language.
+    WasText(Option<std::sync::Arc<Vec<(String, crate::text::Txt)>>>),
 }
 
 /// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
@@ -510,6 +517,10 @@ pub struct RecordState {
     /// another version: a page that puts another row's fields into the buffer brings that row's version. Read only by al-vm
     /// `changed_system_id.rs`.
     pub row_id: Option<(i64, [u8; 16])>,
+    /// The committed row version a read without a lock gave the buffer, before the open transaction had written or locked the
+    /// table. It counts only while the buffer holds that version. Set by every load, carried by every copy of the buffer but a
+    /// page's. Read only by al-vm `records/stale_rule.rs`.
+    pub free_read: Option<FreeRead>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -943,6 +954,15 @@ pub enum TableWritten {
     Unmeasured,
 }
 
+/// See [`RecordState::free_read`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FreeRead {
+    /// The committed row version the read gave the buffer.
+    pub version: i64,
+    /// A Modify that changed nothing ran through the buffer since. An Insert and every load end it; a Commit does not.
+    pub rewritten: bool,
+}
+
 /// See [`RecordState::row_origin`]. Two origins are equal when every field but `read_by` and `read_at` is: the stale-buffer
 /// rules compare origins without them.
 #[derive(Debug, Clone, Copy)]
@@ -1167,12 +1187,15 @@ impl RecordState {
         }
     }
 
-    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
-    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself. The caller names
-    /// the `transfer` (ADR-088).
+    /// Copies the whole record buffer of `src` between a page and a record: the fields and the mark of the row version they
+    /// hold. Every copy of one buffer into another calls this, or `take_buffer_marks` where the copy converts the fields
+    /// itself. The caller names the `transfer` (ADR-088). No cell writes through a page's buffer, so `free_read` does not
+    /// go with it.
     pub fn take_buffer(&mut self, src: &RecordState, transfer: Transfer) {
         self.fields = src.fields.clone();
+        crate::blob_copies::own_contents(&mut self.fields);
         self.take_buffer_marks(src, transfer);
+        self.free_read = None;
     }
 
     /// `src`'s marked rows (`Mark`) and `MarkedOnly`, in place of the record's own.
@@ -1181,12 +1204,13 @@ impl RecordState {
         self.marked_only = src.marked_only;
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`). The own walk does not
-    /// go on from another variable's row (`key_walk`). The value marks become those `transfer` carries from `src`.
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`, `free_read`). The own walk
+    /// does not go on from another variable's row (`key_walk`). The value marks become those `transfer` carries from `src`.
     pub fn take_buffer_marks(&mut self, src: &RecordState, transfer: Transfer) {
         self.key_walk = self.key_walk.turned();
         self.holds_own_insert = src.holds_own_insert;
         self.row_id = src.row_id;
+        self.free_read = src.free_read;
         self.value_marks = src.value_marks.transfer(transfer);
     }
 
@@ -1208,7 +1232,9 @@ impl RecordState {
         transfer: Transfer,
     ) {
         if !std::ptr::eq(dst, src) {
-            dst.borrow_mut().take_buffer_marks(&src.borrow(), transfer);
+            let mut dst = dst.borrow_mut();
+            dst.take_buffer_marks(&src.borrow(), transfer);
+            dst.free_read = None;
         }
     }
 
@@ -1247,8 +1273,16 @@ impl RecordState {
     /// [`RecordState::security_filtering_unmeasured_copy`] as well, and so does a copy of an element of an array declared with
     /// the attribute (the probe reads such elements only directly). Going back to the declared value is what `Clear` does, so a
     /// declared value that came with an unmeasured copy stays unpinned here too.
-    pub fn copy_as_new_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
+    ///
+    /// Its Blobs have their own content (`blob_copies::proven_own_content`, which names the pins), whatever routine or object the parameter is of.
+    /// `blobs`: the positions of the table's Blob fields.
+    pub fn copy_as_new_variable(
+        &self,
+        transfer: crate::marks::Transfer,
+        blobs: impl IntoIterator<Item = usize>,
+    ) -> RecordState {
         let mut st = self.transfer(transfer);
+        crate::blob_copies::proven_own_contents(&mut st.fields, blobs);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
@@ -1283,8 +1317,12 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self, transfer: crate::marks::Transfer) -> RecordState {
-        let mut st = self.copy_as_new_variable(transfer);
+    pub fn copy_as_unmeasured_variable(
+        &self,
+        transfer: crate::marks::Transfer,
+        blobs: impl IntoIterator<Item = usize>,
+    ) -> RecordState {
+        let mut st = self.copy_as_new_variable(transfer, blobs);
         st.security_filtering_unmeasured_copy(self);
         st
     }
@@ -2318,6 +2356,7 @@ impl Value {
                     && a.persisted == b.persisted
                     && a.written == b.written
                     && a.render_pending == b.render_pending
+                    && a.replaced_longer == b.replaced_longer
                     && a.first_write_truncates == b.first_write_truncates
             }
             (Codeunit(_), Codeunit(_))
@@ -2404,7 +2443,7 @@ impl Value {
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
                 let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
-                crate::xml::share_array_elements(&mut cells);
+                crate::shared_elements::share(&mut cells);
                 Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {

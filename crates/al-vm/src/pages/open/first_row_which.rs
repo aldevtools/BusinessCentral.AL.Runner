@@ -10,7 +10,8 @@
 //!
 //! A part of a measured cell of its host's open asks `=>` too when its OnOpenPage left Rec on a row, whichever row, also
 //! after its host's read deleted the rows (`part_open_pins.rs` `open_cell_first_read_forward`). The load lines of a
-//! ListPlus host have a gate of their own (`load_lines_which.rs`).
+//! ListPlus host have a gate of their own (`load_lines_which.rs`). The further hosts of a part that asks `=>` (a
+//! Document, a ListPlus, a Card whose OnAfterGetRecord asks the part's Update) are `first_row_hosts.rs`.
 //!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
@@ -18,6 +19,7 @@
 //! with Rec as before the first ask (`find_at_open`; corpus PRs 2249, 2505, 2567, 2630 and 2666, al-runner issue 11156,
 //! `onopenpage-first-row-other-answers`). Entry points: `Session::onopenpage_row_asks_forward`, `Session::find_at_open`.
 
+use super::first_row_hosts::FirstRowRoute;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
@@ -97,7 +99,7 @@ const NEXT_DIRECT: &str = "begin exit(Rec.Next(Steps)); end";
 const NEXT_LOGGED: &str = "var Log: Codeunit \"«L»\"; begin exit(Log.Next(Rec, Steps)); end";
 const NEXT_PROCEDURE: &str = "procedure Next(var Row: Record \"«T»\"; Steps: Integer): Integer: begin Moved := Row.Next(Steps); \
      Add(((('N:' + Format(Steps)) + '=') + Format(Moved))); end";
-const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end";
+pub(super) const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entries + (Entry + ';')); end";
 
 /// The kind of the one field Rec's buffer holds apart from its stored row.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -258,10 +260,18 @@ impl Session {
     /// every field, with no mark; Rec's buffer the stored row (`rec_holds_its_stored_row`), the state every source
     /// above leaves; OnFindRecord's code one whose every outcome a cell measures (`first_find_measured`).
     fn onopenpage_left_rec_on_the_first_row(&mut self, st: &St) -> Result<Option<Forward>, Signal> {
-        if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec || !self.first_row_route_measured(st) {
+        if !self.page_code_measured(st) || st.borrow().onopenpage_kept_rec {
             return Ok(None);
         }
+        let Some(route) = self.first_row_route(st) else {
+            return Ok(None);
+        };
+        let other_host = route == FirstRowRoute::OtherHost;
         let rec = self.page_rec(st);
+        // The cells of the other hosts show the whole view in one window, unfiltered.
+        if other_host && !(rec.borrow().filters.is_empty() && self.on_first_row_of_one_load(&rec)?) {
+            return Ok(None);
+        }
         let pk = self.table(&rec)?.keys[0].clone();
         let view_measured = {
             let r = rec.borrow();
@@ -290,7 +300,10 @@ impl Session {
             let s = st.borrow();
             s.host.is_none() && s.opened_by_test && !s.caught_by_trap && s.mode == PageMode::View
         };
-        let lone_part = self.is_only_part_of_its_host(st) && rec.borrow().temporary && rec.borrow().filters.is_empty();
+        let lone_part = !other_host
+            && self.is_only_part_of_its_host(st)
+            && rec.borrow().temporary
+            && rec.borrow().filters.is_empty();
         if !view_measured || !self.rec_on_a_stored_row(st)? {
             return Ok(None);
         }
@@ -300,7 +313,7 @@ impl Session {
         if !self.on_first_row_of_view(&rec)? {
             return Ok(None);
         }
-        let other = self.other_answers_measured(st, held, list_open_view);
+        let other = !other_host && self.other_answers_measured(st, held, list_open_view);
         let Some(Served {
             mut uses_other,
             lands_last,
@@ -311,6 +324,10 @@ impl Session {
         else {
             return Ok(None);
         };
+        // The cells of the other hosts answer with a find with the Which.
+        if other_host && !plain_find {
+            return Ok(None);
+        }
         let changed_count = match held {
             Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
             _ => None,
@@ -401,7 +418,7 @@ impl Session {
     }
 
     /// Whether `st` is a part and its host has no other part.
-    fn is_only_part_of_its_host(&self, st: &St) -> bool {
+    pub(super) fn is_only_part_of_its_host(&self, st: &St) -> bool {
         let Some((host, _)) = st.borrow().host.clone() else {
             return false;
         };
@@ -691,7 +708,12 @@ impl Session {
         let triggers = &page_of(&engine, st).triggers;
         let others_measured = triggers
             .iter()
-            .all(|(n, _)| ROW_TRIGGERS.contains(&n.as_str()) || (n == "oninit" && database_list));
+            // A part with OnAfterGetCurrRecord: `first_row_route` names the one host that has it.
+            .all(|(n, _)| {
+                ROW_TRIGGERS.contains(&n.as_str())
+                    || (n == "oninit" && database_list)
+                    || (n == "onaftergetcurrrecord" && st.borrow().host.is_some())
+            });
         drop(engine);
         others_measured && ROW_TRIGGERS.iter().all(|t| self.declares(st, t)) && self.unextended_unsubscribed(st)
     }
@@ -812,7 +834,7 @@ impl Session {
     /// with the host code and controls of `host_measured`. The part over a temporary source or over a database table
     /// (OpenFirstRowLaterParts.al, corpus PR 2156, merged as 342302b, :1316 RealPartHostTwoParts_OpenView_PlainLaterPart
     /// and the other RealPartHost cells); its own open wrote no database row, as in every cell.
-    fn first_row_route_measured(&self, st: &St) -> bool {
+    pub(super) fn first_row_route_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
         let host = st.borrow().host.clone();
         let Some((host, control)) = host else {
@@ -823,12 +845,29 @@ impl Session {
             return page_type == Some(al_ir::PageType::List) && s.before_first_open_row && route;
         };
         let Some(host) = host.upgrade() else { return false };
+        let object = host.borrow().object as usize;
+        self.part_first_fill_measured(st, &host)
+            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::Card)
+            && self
+                .object_source_table(st.borrow().object as usize)
+                .is_some_and(|table| {
+                    let first = FirstPart {
+                        temporary: self.page_rec(st).borrow().temporary,
+                        table,
+                    };
+                    self.host_measured(object, control, first, &|r| self.empty_body(object, r))
+                })
+    }
+
+    /// ListPart `st` is at its first fill on `host`, a page of its own over a temporary source, unextended, that the test
+    /// opened with OpenView and that stands on a row: what every cell of a part shares, on any host.
+    pub(super) fn part_first_fill_measured(&self, st: &St, host: &St) -> bool {
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
         let h = host.borrow();
         // No database write by the part's own open (and no OnInit on it, `page_code_measured`): no cell writes there. A later
         // part's code is held to the measured bodies, database writes among them (`later_part_code`).
         st.borrow().part_first_fill == Some(0)
-            && matches!(&page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
-            && self.engine.object_facts[h.object as usize].page_type == Some(al_ir::PageType::Card)
+            && matches!(page_type, Some(al_ir::PageType::Other(t)) if t == "listpart")
             && h.host.is_none()
             && h.opened_by_test
             && h.mode == PageMode::View
@@ -836,24 +875,35 @@ impl Session {
             // PartLineBeforeHostKey.al:1797), but for the self-filled part, whose `=>` is chosen there
             // (`unlinked_part.rs`, OpenFirstRowWhich.al:989).
             && h.cursor == Cursor::Row
-            && self.page_rec(&host).borrow().temporary
-            && self.unextended_unsubscribed(&host)
-            && self.object_source_table(st.borrow().object as usize).is_some_and(|table| {
-                let first = FirstPart { temporary: self.page_rec(st).borrow().temporary, table };
-                self.host_measured(h.object as usize, control, first)
-            })
+            && self.page_rec(host).borrow().temporary
+            && self.unextended_unsubscribed(host)
+    }
+
+    /// Routine `r` of `object` has no statement.
+    fn empty_body(&self, object: usize, r: usize) -> bool {
+        self.engine.program.objects[object].routines[r]
+            .body
+            .stmts()
+            .iter()
+            .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
     }
 
     /// The host (object `object`) of the part in control `control` has the code and controls of the cells. Triggers: at
     /// most an OnOpenPage that inserts the host's own row and calls nothing (`HOST_OPEN`: :899 and every host of 2072,
-    /// 2141 and 2156) and an OnAfterGetRecord with an empty body (:1008); no OnOpenPage (:989) leaves the host on no row.
+    /// 2141 and 2156) and an OnAfterGetRecord `after_get` accepts (a plain Card: an empty body, :1008); no OnOpenPage (:989) leaves the host on no row.
     /// Its table runs no trigger and nothing subscribes to it. Controls (`plain_control`): fields bound to a normal field
     /// of Rec (`binds_a_stored_field`); the part, unlinked; after it, other unlinked parts
     /// (`later_part`) each of a kind measured next to the first part (`later_parts_measured`). Host code that runs before the part's first fill
-    /// (a host OnAfterGetRecord with code, a field expression) is not served: there :1027 (served by `host_moved_part_rec.rs` instead) and :1046 measure a Get and a
-    /// `CurrPage.Update(false)` of the part from the host's OnAfterGetRecord, and :1167 that Update from a field
-    /// expression: for :1046 the runner's first find is not yet the measured one, and for :1167 it reads once, not twice.
-    fn host_measured(&self, object: usize, control: usize, first: FirstPart) -> bool {
+    /// is served only where a cell measures it: a Get of the part's Rec (:1027) by `host_moved_part_rec.rs`, one
+    /// `CurrPage.Update(false)` of the part (:1046) by `first_row_hosts.rs`. That Update from a field expression (:1167) is
+    /// not served: the runner reads once there, not twice.
+    pub(super) fn host_measured(
+        &self,
+        object: usize,
+        control: usize,
+        first: FirstPart,
+        after_get: &dyn Fn(usize) -> bool,
+    ) -> bool {
         use crate::pages::pinned_body::{Names, routine_text};
         const HOST_OPEN: &str = "begin Rec.Init(); Rec.\"No.\" := '«a»'; Rec.Insert(); end";
         let Some(table) = self.object_source_table(object) else {
@@ -862,13 +912,6 @@ impl Session {
         let program = &self.engine.program;
         let o = &program.objects[object];
         let Some(page) = o.page.as_ref() else { return false };
-        let empty = |r: usize| {
-            o.routines[r]
-                .body
-                .stmts()
-                .iter()
-                .all(|s| matches!(s, al_ir::Stmt::Pos(_)))
-        };
         let inserts_its_row = |r: usize| {
             let mut callees = Vec::new();
             routine_text(program, object, r, &mut callees)
@@ -877,7 +920,7 @@ impl Session {
         let triggers_measured = page
             .triggers
             .iter()
-            .all(|(n, r)| (n == "onopenpage" && inserts_its_row(*r)) || (n == "onaftergetrecord" && empty(*r)));
+            .all(|(n, r)| (n == "onopenpage" && inserts_its_row(*r)) || (n == "onaftergetrecord" && after_get(*r)));
         let unlinked = |c: &al_ir::Control| c.part_link.as_ref().is_none_or(|l| l.entries.is_empty());
         let mut later = Vec::new();
         for (i, c) in page.controls.iter().enumerate() {
@@ -931,10 +974,7 @@ impl Session {
             .properties
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("sourcetabletemporary") && v.trim().eq_ignore_ascii_case("true"));
-        let properties = o.properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            crate::pages::pinned_shape::PLAIN_PROPERTIES.contains(&k.as_str()) || k == "sourcetabletemporary"
-        });
+        let properties = self.plain_properties(object);
         let controls = p.controls.iter().all(|c| {
             plain_control(c)
                 && match c.kind {
@@ -1121,7 +1161,7 @@ impl Session {
 
     /// Control `c` of a page over table `table` is bound to a normal field of Rec, of a type the cells bind (Code, Text,
     /// Integer): showing it reads nothing more (a FlowField would be calculated as the row is shown, `rows.rs`).
-    fn binds_a_stored_field(&self, table: usize, c: &al_ir::Control) -> bool {
+    pub(super) fn binds_a_stored_field(&self, table: usize, c: &al_ir::Control) -> bool {
         use al_builtins::value::RtType;
         let al_ir::Binding::Field(pos) = c.binding else {
             return false;
@@ -1154,9 +1194,9 @@ impl Session {
 
 /// The first part of a host, as its later parts' cells relate to it: over a temporary source or a database table, and which.
 #[derive(Clone, Copy)]
-struct FirstPart {
-    temporary: bool,
-    table: usize,
+pub(super) struct FirstPart {
+    pub(super) temporary: bool,
+    pub(super) table: usize,
 }
 
 /// The code of a later part, by the measured body it reads as (`later_part_code`).
@@ -1241,11 +1281,13 @@ fn stored_field_is(program: &al_ir::Program, table: usize, field: usize, ty: &Rt
 /// A control as every cell writes it: no trigger, and no property but a literal ApplicationArea, of its own or from an
 /// extension's `modify` (no Visible, Enabled, Editable or Caption: no cell sets one).
 fn plain_control(c: &al_ir::Control) -> bool {
-    c.triggers.is_empty()
-        && c.ext_triggers.is_empty()
-        && c.caption_modifies.is_empty()
-        && c.ext_replaced.is_empty()
-        && c.props
-            .iter()
-            .all(|(k, v)| k == "applicationarea" && matches!(v, al_ir::PropVal::Lit(_)))
+    c.triggers.is_empty() && no_extension_change(c) && c.props.iter().all(application_area)
+}
+
+pub(super) fn no_extension_change(c: &al_ir::Control) -> bool {
+    c.ext_triggers.is_empty() && c.caption_modifies.is_empty() && c.ext_replaced.is_empty()
+}
+
+pub(super) fn application_area((k, v): &(String, al_ir::PropVal)) -> bool {
+    k == "applicationarea" && matches!(v, al_ir::PropVal::Lit(_))
 }

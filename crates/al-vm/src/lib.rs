@@ -23,6 +23,7 @@ mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
 mod blob_transfer;
+mod bulk_setup_ask;
 mod by_value;
 mod clientless;
 mod consistent_marks;
@@ -30,6 +31,7 @@ mod decimal_column;
 mod get_key_value;
 mod json_vars;
 mod lock_table_wait;
+mod login_areas;
 mod module_dependencies;
 mod package_data;
 mod partial_gone;
@@ -47,6 +49,8 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use hostvalues::TimeAt;
+pub use login_left_storage::COUNTS_LOGINS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
@@ -129,9 +133,11 @@ mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
+mod filter_order;
 mod filter_text_arg;
 mod filterevents;
 mod filterpage;
+mod flowfield_quoted_filter;
 mod flowfield_readers;
 mod flowfield_validate;
 mod flowfields;
@@ -144,7 +150,11 @@ mod http_prompt;
 pub mod impact;
 mod install_facts;
 mod install_left;
+mod install_session;
 mod login_image;
+mod login_left_storage;
+mod login_routines;
+mod login_touched;
 mod option_captions;
 mod page_held_bindings;
 mod partner_bindings;
@@ -201,6 +211,7 @@ mod recordref_variant;
 mod records;
 mod refs;
 pub mod refusal;
+mod relation_literal;
 mod relations;
 mod rename;
 mod rename_blank_key;
@@ -213,6 +224,7 @@ mod report_no_layout_file;
 pub mod report_placeholder;
 mod report_render;
 mod setup_ask_cells;
+mod started_elsewhere;
 pub mod started_open;
 pub use report_render::WORD_HTML_NEEDS;
 mod key_enabled;
@@ -226,6 +238,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod shared_elements;
 mod sleep_budget;
 mod slot_default;
 mod sqlcount;
@@ -339,6 +352,9 @@ pub struct Engine {
     pub(crate) license_caps: std::sync::OnceLock<bool>,
     /// The emit version of the run's build, which the missing-object error names (`emit_version.rs`). Default: none known.
     pub emit_version: emit_version::EmitVersion,
+    /// The run is known to use the Microsoft apps of W1, so a database without test data is modelled on a W1 one
+    /// (`companies/corpus_other_company.rs`). Default `false`: another country, or not known.
+    pub w1_database: bool,
     /// The service-tier setting DisableWriteInsideTryFunctions is off (`al-runner test --allow-write-in-try-functions`, al-runner
     /// issue 7143), as on Business Central online. Default `false`: the setting at its default, as on a BC container and the
     /// corpus CI, where a write inside a TryFunction whose result is used raises TryFunctionWrite.
@@ -619,6 +635,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: Arc::new(unevaluable_init),
@@ -675,6 +692,7 @@ impl Engine {
             license: None,
             license_caps: Default::default(),
             emit_version: Default::default(),
+            w1_database: false,
             write_in_try_allowed: false,
             dependencies_published_global: false,
             unevaluable_init: self.unevaluable_init.clone(),
@@ -747,6 +765,7 @@ impl Engine {
             license,
             license_caps,
             emit_version,
+            w1_database,
             write_in_try_allowed,
             dependencies_published_global,
             // From the program and the config of `with_config` (and al-testrun's `global_triggers_find_unavailable`,
@@ -801,6 +820,7 @@ impl Engine {
         *license = None;
         *license_caps = Default::default();
         *emit_version = Default::default();
+        *w1_database = false;
         *write_in_try_allowed = false;
         *dependencies_published_global = false;
     }
@@ -920,6 +940,8 @@ pub struct Session {
     pub(crate) frames: Vec<usize>,
     /// How many of the test runner's steps around a test run now (`single_unmeasured.rs` `in_runner_step`).
     pub(crate) runner_steps: u32,
+    /// `Ctx::auto_format_procedure_returned` (`pages/format.rs`).
+    pub(crate) auto_format_procedure_returned: Option<bool>,
     /// The state of `records/xrec_operation.rs`: the xRec each `Rename` left on its record variable, and whether a
     /// `DeleteAll(true)` row's xRec was served.
     pub(crate) xrec_operation: records::xrec_operation::XrecOperation,
@@ -958,6 +980,8 @@ pub struct Session {
     pub(crate) isolated_set_in_test: std::collections::HashSet<(String, String)>,
     /// The isolated storage keys this test codeunit set, in this test or an earlier one (isolated_storage_reads.rs).
     pub(crate) isolated_written_in_codeunit: std::collections::HashSet<(String, String)>,
+    /// The entries a partner login subscriber left, flagged where the test reads them.
+    pub(crate) login_storage: login_left_storage::LoginStorage,
     /// The rows this test codeunit wrote and the tables it locked, as a page background task's locking read meets them.
     pub(crate) row_locks: bg_readisolation_lock::CodeunitRowLocks,
     /// What a later test of the running codeunit may not reach (`storage_checkpoint.rs`).
@@ -1173,6 +1197,8 @@ pub struct Session {
     pub(crate) started_open: started_open::StartedOpen,
     /// Whether a test codeunit is executing (a test codeunit cannot be run from one).
     pub in_test_codeunit: bool,
+    /// Whether the call of a `[Test]` method runs, and what it raised (`events/during_test.rs`).
+    pub(crate) test_method: events::during_test::TestMethodState,
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
@@ -1182,6 +1208,9 @@ pub struct Session {
     /// The test codeunit runs under its RequiredTestIsolation = Function or Disabled, as BC's TestRunnerHub runs it
     /// (al-testrun `RunOptions::required_isolation`), not under a test runner codeunit's TestIsolation.
     pub isolation_from_hub: bool,
+    /// BC runs the test codeunit on its TestRunnerHub, whatever its isolation (al-testrun `Unit::hub_leg`); `false`: through the
+    /// page runner. Read only by `records/stale_rule.rs`.
+    pub on_test_runner_hub: bool,
     /// The test codeunit runs under Disabled isolation: from the hub (`isolation_from_hub` set) or from a test runner's
     /// TestIsolation = Disabled.
     pub hub_disabled: bool,
@@ -1303,6 +1332,8 @@ pub struct Session {
     /// A `ModifyAll` that goes as one statement is running, with its RunTrigger argument: every row is written, also one whose
     /// value does not change (recmeta.rs `modify_all`).
     pub(crate) bulk_modify: Option<bool>,
+    /// What the database events of a write over a filter group 1 set see (`group1_sessions/bulk.rs`).
+    pub(crate) event_writes: group1_sessions::EventWrites,
     pub(crate) appended_key_marked: bool,
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
@@ -1332,9 +1363,9 @@ pub struct Session {
     /// The host session behind `DotNet` values; ends with the session (ADR-014 section 6).
     pub(crate) dotnet: dotnet::DotNetState,
     /// The session's application areas as `ApplicationArea()` reads them: `#Basic,#Suite`, or the
-    /// empty text, which enables every area. The test runner empties it before each test method
-    /// (corpus session-system/TestSessionApplicationAreaTestBoundary.al:67552).
+    /// empty text, which enables every area. What a test starts with: [`Session::start_test_areas`].
     pub application_areas: String,
+    pub(crate) login_areas: Option<login_areas::LoginAreas>,
     /// The clock and the identity (ADR-006).
     pub(crate) host: al_host::Host,
     /// The companies the run declared, the session company first (ADR-046 decision 2, `--companies`); empty for the
@@ -1511,16 +1542,11 @@ impl Session {
 
     /// A session whose clock, identity and file system come from `host`.
     pub fn with_host(engine: Arc<Engine>, host: al_host::Host) -> Session {
-        // The session of a run with test data works in the restored company.
-        let host = match &engine.test_data {
-            Some(td) => host.in_company(td.provider.company()),
-            None => host,
-        };
+        let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
-        let companies = ident.companies.clone();
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1541,7 +1567,7 @@ impl Session {
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
-            companies,
+            companies: ident.companies.clone(),
             backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
@@ -1564,6 +1590,7 @@ impl Session {
             engine,
             last_error: LastError::of_new_session(),
             caught_errors: 0,
+            auto_format_procedure_returned: None,
             trapped: Default::default(),
             depth: 0,
             spare_vecs: Vec::new(),
@@ -1652,6 +1679,7 @@ impl Session {
             isolated_committed: Default::default(),
             isolated_set_in_test: Default::default(),
             isolated_written_in_codeunit: Default::default(),
+            login_storage: Default::default(),
             row_locks: Default::default(),
             unmeasured: Default::default(),
             tasks: Default::default(),
@@ -1680,9 +1708,11 @@ impl Session {
             tx_model: TxModel::default(),
             started_open: Default::default(),
             in_test_codeunit: false,
+            test_method: Default::default(),
             opening_company: false,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,
+            on_test_runner_hub: false,
             iso_min: Default::default(),
             hub_disabled: false,
             blob_saves: Default::default(),
@@ -1730,6 +1760,7 @@ impl Session {
             media,
             media_removed: Default::default(),
             bulk_modify: None,
+            event_writes: Default::default(),
             appended_key_marked: false,
             variant_refs: Default::default(),
             set_value_from_variant: false,
@@ -1742,10 +1773,8 @@ impl Session {
             part_sync_keeps_same_link: None,
             dotnet: Default::default(),
             application_areas: String::new(),
-            tx: TxState {
-                committed_row_version: restored_row_version,
-                ..TxState::fresh()
-            },
+            login_areas: None,
+            tx: TxState::of_first_session(restored_row_version),
             ui_state: UiState::default(),
             latest_selects: (0, 0),
             pages: PageClients::default(),
@@ -1785,8 +1814,10 @@ impl Session {
         self.runner_permission_sets = runner;
         self.shadow_roles = shadow_roles;
         self.shadow_begin();
-        self.application_areas.clear();
+        self.global_language.update_requested = false;
+        self.forget_started_elsewhere();
         self.isolated_set_in_test.clear();
+        self.login_storage.begin_test();
         self.demo_written.clear();
         self.gl_setup_written = false;
         self.start_test_transaction();
@@ -2117,19 +2148,6 @@ impl Session {
         self.global_group1.install_ended();
     }
 
-    /// The `SessionId()` this session answers: an install session's own id, else the host's.
-    pub fn session_id(&self) -> i32 {
-        self.session_id_override
-            .unwrap_or_else(|| self.host.identity.session_id())
-    }
-
-    /// The session runs as an install session with id `id`, or again as the host's session (`None`). BC installs each
-    /// app in a session of its own, which is not the test session (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
-    /// corpus:"LT BF Install Tests"/FixtureLog_RowsOfTheDependencyApp_InIdOrder; ADR-046 amendment 1, A4 item 1).
-    pub fn set_install_session_id(&mut self, id: Option<i32>) {
-        self.session_id_override = id;
-    }
-
     /// Drops the session's SingleInstance codeunit instances: the next use starts from the initial state. BC's install
     /// session does this at the start of each company and of the per-database part
     /// (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder; ADR-046 amendment 1, A4 item 2).
@@ -2331,7 +2349,10 @@ impl Session {
         args: Vec<Value>,
     ) -> Result<(Value, Vec<Value>), Signal> {
         self.effect_log.run_begin(role, object, routine);
+        let handler = usize::from(self.is_bound_handler(object, routine));
+        self.ui_state.handler_depth += handler;
         let r = self.call_from_outside(object, routine, instance, args);
+        self.ui_state.handler_depth -= handler;
         self.effect_log.run_end(role, || effect_log::ended(&r));
         r
     }
@@ -2566,8 +2587,7 @@ impl Session {
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
             entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
-            let argument =
-                blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
+            let argument = blob_transfer::Argument::of(&a, measured_call, by_var, &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
                 // A temporary record handed to a Variant parameter keeps its table: the callee counts the
                 // caller's rows through the Variant, though a by-value copy is an empty buffer
@@ -2616,9 +2636,7 @@ impl Session {
                 (Value::Record(rc), false)
                     if matches!(r.locals[i].ty, RtType::Variant) && rc.borrow().run_page_link.is_some() =>
                 {
-                    let mut st = rc
-                        .borrow()
-                        .copy_as_unmeasured_variable(al_builtins::marks::Transfer::VariantBox);
+                    let mut st = self.unmeasured_variable_copy(&rc.borrow(), al_builtins::marks::Transfer::VariantBox);
                     st.run_page_link = None;
                     st.unpinned_buffer = Some(crate::records::RUN_PAGE_LINK_VARIANT);
                     Value::Record(Rc::new(RefCell::new(st)))

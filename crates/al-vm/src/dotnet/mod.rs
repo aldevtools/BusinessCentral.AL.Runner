@@ -577,6 +577,7 @@ impl Session {
         // Both are set for this call only (`exec/run.rs`): taken before any early return, so no later call reads them.
         let result_ty = self.dotnet.result_ty.take();
         let al_datetime_args = std::mem::take(&mut self.dotnet.al_datetime_args);
+        al_builtins::conv::text_constant::all_as_before(&mut values);
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),
@@ -1847,10 +1848,10 @@ impl Session {
                     // newest CreateOutStream handed to a ZipArchive in Update mode (`zip_blob_writes`).
                     let at_end = buf.loaded
                         && !buf.first_write_truncates
-                        && buf.render_pending.is_none()
                         && buf.dotnet_view == 0
                         && !buf.bytes.is_empty()
-                        && buf.write_pos == buf.bytes.len();
+                        && buf.write_pos == buf.bytes.len()
+                        && buf.content_mark().is_none();
                     if at_end {
                         DotNetValue::OutStreamWith(buf.bytes.clone())
                     } else if book.fresh_ok && arg == 0 && zip_blob_writes::fresh_update_seed(&buf, opened_at) {

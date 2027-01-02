@@ -5,6 +5,7 @@ use crate::pages::page_run_close::PageRunClose;
 use crate::pages::part_close_order::CloseAsked;
 use crate::pages::platform_close::action_value;
 use crate::state::ImmediateErrors;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -132,17 +133,19 @@ impl Session {
     /// temp=Yes;P.OnQueryClosePage:LookupOK:CUSTOM`, :480 after a Copy from a stored row, :530 _Cancel `T.OnRename:CUSTOM x=DEF
     /// temp=Yes;P.AGCR:CUSTOM;P.OnQueryClosePage:LookupCancel:CUSTOM`, :551 a database source). Another page type, close action
     /// or a page with parts keeps the refusal of `save_row`.
+    ///
+    /// A request page with a typed key: OK and Cancel rename the row too, temporary or stored, in the shape
+    /// `request_ok_writes_changed_row` names (assumption `request-page-source-table`).
     pub(super) fn rename_changed_key_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let shape = {
             let s = st.borrow();
             s.dirty && !s.draft && s.cursor == Cursor::Row && s.host.is_none() && s.parts.is_empty()
         };
         let object = st.borrow().object as usize;
-        if !shape
-            || !self.has_source(st)
-            || self.engine.object_facts[object].page_type != Some(al_ir::PageType::StandardDialog)
-            || !matches!(action, "LookupOK" | "LookupCancel")
-        {
+        let dialog = self.engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog)
+            && matches!(action, "LookupOK" | "LookupCancel");
+        let request = self.is_request_page(st) && matches!(action, "OK" | "Cancel");
+        if !shape || !self.has_source(st) || !(dialog || request) {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -154,6 +157,7 @@ impl Session {
             return Ok(());
         }
         // The row is renamed from the key the page read it under.
+        let typed = rec.borrow().fields.to_vec();
         {
             let mut r = rec.borrow_mut();
             for (&field, v) in table.keys[0].iter().zip(old_key.iter()) {
@@ -162,7 +166,10 @@ impl Session {
         }
         self.ret_used = false;
         self.tx.rename_from_al = false;
-        self.record_op(RecordOp::Rename, &rec, &mut new_key)?;
+        match self.record_op(RecordOp::Rename, &rec, &mut new_key) {
+            Err(Signal::Error(e)) if request => return self.typed_key_taken(st, action, *e, typed, held),
+            renamed => renamed?,
+        };
         st.borrow_mut().dirty = false;
         self.set_xrec(st);
         if action == "LookupCancel" {
@@ -193,8 +200,12 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
+        if self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
             return Ok(false);
+        }
+        let held = self.page_xrec_fields(st);
+        if !Self::same_key(&table.primary_key(&held), &table.primary_key(&rec.borrow().fields)) {
+            return self.request_page_renames_row(st, &table, &held);
         }
         // The table's own code at that write (OnModify, its extensions', the table events) is not observed by the pinning
         // cases, and no Microsoft test needs it, so it is refused (needs probe: docs/probes-needed.md
@@ -203,6 +214,10 @@ impl Session {
             return unsupported(format!(
                 "{action} on a request page with a changed row of a table that runs code when it is written (only a table without OnModify, extension triggers and table events is pinned)"
             ));
+        }
+        // A temporary row is written the same way (assumption `request-page-source-table`).
+        if rec.borrow().temporary {
+            assume(Assumption::RequestPageSourceTable);
         }
         Ok(true)
     }
@@ -221,6 +236,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
+        let handler_end = std::mem::take(&mut self.pages.closing_after_handler);
         self.require_open(st)?;
         if !handler_walk {
             self.refuse_no_source_close_outside_walk(st)?;
@@ -230,6 +246,7 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        self.filled_parts_read_at_close(st, action, test_close, via_action, handler_end)?;
         self.filter_line_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         let after_refused_ok = st.borrow_mut().close.close_started();
@@ -335,6 +352,8 @@ impl Session {
             self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
+        self.close_with_unsaved_key(st, action)?;
+        let only_write = self.source_page_before_save(st)?;
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
@@ -363,6 +382,7 @@ impl Session {
             }
             other => other?,
         }
+        self.source_page_row_saved(st, only_write);
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows
@@ -408,6 +428,7 @@ impl Session {
             }
             return self.finish_close(st, action, via_action, test_close);
         }
+        let kept = self.begin_later_close(st)?;
         let asked = CloseAsked {
             action,
             via_action,
@@ -432,7 +453,9 @@ impl Session {
             if self.has_source(st) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
-            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            if !self.no_row_cancel_skips_curr_record(st) {
+                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            }
         }
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
@@ -458,10 +481,16 @@ impl Session {
             self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
-        let allowed = self.page_event(st, "onqueryclosepageevent", Some(true), None);
+        let allowed = self.later_query_close_event(st, kept);
         if matches!(allowed, Err(Signal::Error(_))) {
             refuse_raising_query(st)?;
         }
+        let allowed = match allowed {
+            Err(Signal::Error(e)) if !via_action && self.is_kept_page_error(st, &e) => {
+                return self.kept_page_query_error(st, e, page_run);
+            }
+            other => other,
+        };
         if !allowed? {
             st.borrow_mut().close.refused_by_subscriber();
             self.record_refused_close(st, test_close, via_action);

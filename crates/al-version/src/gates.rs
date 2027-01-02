@@ -1191,6 +1191,20 @@ pub fn dev_endpoint_answers_unhandled_ui(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// How the Rec of a Page variable takes a record of another table whose slots do not match its own. BC 27.5 and 28.5 copy
+/// between a stored field and one that is not, and a FlowField past the other table's last slot reads its blank value. BC 29.0
+/// gives the field's initial value in the first case, and raises its index error at each read and write in the second (corpus
+/// pull request 3207, `LT PVQ Tests`). Assumption `page-var-setrecord-after-tableview` until the corpus pins it, so not a
+/// [`Gate`] yet.
+pub fn other_table_slots_strict(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the member names that a page control bound to an Option field of another record variable shows before
 /// [`Gate::OtherRecordOptionCaptionFrom29`] are confirmed on Windows for `bc_major`: BC 28.5 on a Windows OnPrem container
 /// (al-runner issue 7005, the reporter's run) shows `Short` as the Linux CI legs do (corpus pages/controls/
@@ -1212,6 +1226,18 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
         (Span::major(27), true),
         (Span::major(28), false),
         (Span::major(29), false),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
+/// Whether a filter on SystemId is listed right after the filters on stored fields on `bc_major`, instead of last: BC 29 does,
+/// BC 27 and 28 list it after the FlowFields. Corpus PR 3085 (open), FilterOrderFieldClassTests.al
+/// `SystemIdField_GetFilters`. Consumed by `al-vm` filter_order.rs.
+pub fn system_id_filter_after_stored_fields(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
     ];
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }

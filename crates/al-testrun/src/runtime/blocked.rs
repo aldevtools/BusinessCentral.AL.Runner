@@ -28,7 +28,7 @@ pub(crate) fn run_install_codeunits(
     session: &mut Session,
     order: crate::stability::MethodOrder,
 ) -> Vec<al_vm::SkippedInstall> {
-    crate::install::run_apps_under_test(lowered, session, order)
+    crate::install::run_apps_under_test(lowered, session, order, &mut None)
 }
 
 /// The tables of `skipped` (what [`run_install_codeunits`] returns): the install code that could not run touches them, so
@@ -452,3 +452,7 @@ fn is_page_procedure(lowered: &Lowered, o: usize, r: usize) -> bool {
         && !rt.is_trigger
         && !rt.name.starts_with("__")
 }
+
+#[cfg(test)]
+#[path = "during_test_reach_tests.rs"]
+mod during_test_reach_tests;
