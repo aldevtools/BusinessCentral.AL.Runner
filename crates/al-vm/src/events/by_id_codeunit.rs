@@ -18,9 +18,13 @@
 //!   subscriber of a dependency app is raised at the login only, which the runtime models for the name form on its own terms;
 //!   cells :149 and :168 observe it and fail there, so a dependency app's subscriber keeps main's refusal.
 //!
-//! The Skip flags of the attribute are `false, false` or `true, true` in every cell (`SI` and `SN` against `I` and `N`):
-//! equal flags are served, mixed flags are not measured and refuse. Not measured, so refused: BusinessEvent and IncludeSender
-//! of a Microsoft codeunit, a manual subscriber of a Microsoft codeunit, other events of a Microsoft codeunit, a dependency
+//! - Every other integration event of a Base Application codeunit, and "Format Address" with unequal Skip flags
+//!   (`by-id-base-application-codeunit`, corpus PR 3273), while a `[Test]` method runs only ([`served_during_a_test_only`]).
+//!
+//! The Skip flags of the attribute are `false, false` or `true, true` in every cell of corpus PR 2092 (`SI` and `SN` against `I`
+//! and `N`): for a dependency codeunit and "System Initialization" mixed flags are not measured and refuse. Not measured, so
+//! refused: BusinessEvent and IncludeSender of a Microsoft codeunit, a manual subscriber of a Microsoft codeunit, events of
+//! another Microsoft app's codeunits, a dependency
 //! app's subscriber to the codeunit of another dependency app, a dependency app's subscriber to "System Initialization", Global
 //! Triggers and Company Triggers by id from a dependency app (the login of :149 raises them to a dependency app's subscriber; the
 //! runtime does not, name form included). Line numbers are those of SbiCodeunitTests.al at bff63fcf0.
@@ -48,7 +52,7 @@ fn equal_skip_flags(args: &[String]) -> bool {
 
 /// The entry of the shape of the bare-id subscriber `o` (attribute arguments `args`) to `event` of codeunit `p`, when it is in a
 /// shape of this module: a dependency app's codeunit `ByIdDependencyCodeunit`, "Format Address" `ByIdFormatAddress`, "System
-/// Initialization" `ByIdSystemInitialization`. Each entry waits for the cells of its shape, which pass or fail apart. `app` gives
+/// Initialization" `ByIdSystemInitialization`, another Base Application codeunit `ByIdBaseApplicationCodeunit`. Each entry waits for the cells of its shape, which pass or fail apart. `app` gives
 /// the app of an object.
 pub(super) fn measured<'a>(
     app: impl Fn(&ir::ObjectHead) -> Option<&'a ir::AppInfo>,
@@ -59,54 +63,71 @@ pub(super) fn measured<'a>(
     let (Some(subscriber_app), Some(publisher_app)) = (app(o), app(p)) else {
         return None;
     };
-    if !equal_skip_flags(args) {
-        return None;
-    }
     // A codeunit of a dependency app: the app's own subscribers (the same app) and the app under test's.
     let of_dependency = publisher_app.dependency && (p.app == o.app || !subscriber_app.dependency);
     if of_dependency && !microsoft_app(publisher_app) {
-        return dependency_event(p, event).then_some(Assumption::ByIdDependencyCodeunit);
+        return (equal_skip_flags(args) && dependency_event(p, event)).then_some(Assumption::ByIdDependencyCodeunit);
     }
     if is_manual(o) {
         return None;
     }
-    microsoft_event(p, (subscriber_app, publisher_app), event)
+    microsoft_event(p, (subscriber_app, publisher_app), (event, equal_skip_flags(args)))
+}
+
+/// The subscribers of the shape of `entry` run only while a `[Test]` method does (`during_test.rs`): the Base Application
+/// codeunits. No cell raises their events anywhere else (al-runner issue 12997).
+pub(super) fn served_during_a_test_only(entry: Assumption) -> bool {
+    entry == Assumption::ByIdBaseApplicationCodeunit
 }
 
 /// `event` is an IntegrationEvent (IncludeSender true or false, GlobalVarAccess false, not isolated) or a BusinessEvent
 /// (IncludeSender false, not isolated) of codeunit `p`: the three the probe's publisher declares (`OnIntegration`,
 /// `OnBusiness`, `OnSender`).
 fn dependency_event(p: &ir::ObjectHead, event: &str) -> bool {
-    p.events.iter().filter(|e| e.name.eq_ignore_ascii_case(event)).any(|e| {
-        e.attributes.iter().any(|a| {
-            let args = split_args(&a.text);
-            let (global, isolated) = (flag(&args, 1), flag(&args, 2));
-            (a.name.eq_ignore_ascii_case("IntegrationEvent") && !global && !isolated)
-                || (a.name.eq_ignore_ascii_case("BusinessEvent") && !flag(&args, 0) && !global)
-        })
+    declares(p, event, |name, args| {
+        let (global, isolated) = (flag(args, 1), flag(args, 2));
+        (name.eq_ignore_ascii_case("IntegrationEvent") && !global && !isolated)
+            || (name.eq_ignore_ascii_case("BusinessEvent") && !flag(args, 0) && !global)
     })
 }
 
-/// `event` of codeunit `p` of app `publisher_app` is one of the events measured of Microsoft's codeunits for a subscriber of
-/// `subscriber_app`: "Format Address" of Base Application for either kind of app, and "System Initialization" of the System
-/// Application for the app under test only, each by id, name and app id. A dependency app's subscriber to "System Initialization"
-/// is raised at the login only, which the runtime models for the name form on its own terms (`login.rs`, `partner_login.rs`); the
-/// cells :149 and :168 that observe it fail there, so it keeps main's refusal (al-runner issue 8470).
+/// Codeunit `p` declares `event` with an attribute (name, arguments) that `is` accepts.
+fn declares(p: &ir::ObjectHead, event: &str, is: impl Fn(&str, &[String]) -> bool) -> bool {
+    (p.events.iter().filter(|e| e.name.eq_ignore_ascii_case(event)))
+        .any(|e| e.attributes.iter().any(|a| is(&a.name, &split_args(&a.text))))
+}
+
+/// `event` of codeunit `p` of app `publisher_app` is a measured event of a Microsoft codeunit for a subscriber of
+/// `subscriber_app`, with equal Skip flags or not:
+///
+/// - "Format Address" (id, name and app id) with equal flags, its three events, for either kind of app;
+/// - "System Initialization" of the System Application with equal flags, for the app under test only. A dependency app's
+///   subscriber is raised at the login only, which the runtime models for the name form on its own terms (`login.rs`,
+///   `partner_login.rs`); the cells :149 and :168 that observe it fail there, so it keeps main's refusal (al-runner issue 8470);
+/// - every codeunit of Base Application with an `IntegrationEvent` with no IncludeSender, no GlobalVarAccess and not isolated,
+///   with any flags (`by-id-base-application-codeunit`, corpus PR 3273).
 fn microsoft_event(
     p: &ir::ObjectHead,
     (subscriber_app, publisher_app): (&ir::AppInfo, &ir::AppInfo),
-    event: &str,
+    (event, equal_flags): (&str, bool),
 ) -> Option<Assumption> {
     let named = |(id, name): (u32, &str)| p.id == Some(id) && p.name.eq_ignore_ascii_case(name);
-    if named(FORMAT_ADDRESS)
-        && publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID)
-        && FORMAT_ADDRESS_EVENTS.contains(&event)
-    {
+    let base = publisher_app.id.eq_ignore_ascii_case(ir::BASE_APPLICATION_APP_ID);
+    if equal_flags && base && named(FORMAT_ADDRESS) && FORMAT_ADDRESS_EVENTS.contains(&event) {
         return Some(Assumption::ByIdFormatAddress);
     }
-    (named(SYSTEM_INITIALIZATION)
+    if equal_flags
+        && named(SYSTEM_INITIALIZATION)
         && !subscriber_app.dependency
         && ir::is_system_application_codeunit(SYSTEM_INITIALIZATION.1, &p.name, &publisher_app.id)
-        && SYSTEM_INITIALIZATION_EVENTS.contains(&event))
-    .then_some(Assumption::ByIdSystemInitialization)
+        && SYSTEM_INITIALIZATION_EVENTS.contains(&event)
+    {
+        return Some(Assumption::ByIdSystemInitialization);
+    }
+    (base
+        && publisher_app.dependency
+        && declares(p, event, |name, args| {
+            name.eq_ignore_ascii_case("IntegrationEvent") && !flag(args, 0) && !flag(args, 1) && !flag(args, 2)
+        }))
+    .then_some(Assumption::ByIdBaseApplicationCodeunit)
 }

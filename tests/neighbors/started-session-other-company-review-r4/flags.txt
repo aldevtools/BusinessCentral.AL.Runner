@@ -1,6 +1,0 @@
-# Two companies, as in review-r3.
---companies
-CRONUS International Ltd.,NB Other Co
-# Only Disabled starts a session, from the 28 series on.
---isolation
-required

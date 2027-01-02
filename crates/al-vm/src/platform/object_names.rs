@@ -1,13 +1,14 @@
 //! Names longer than 30 characters in the platform tables, and what rests on assumption `long-object-name`.
 //!
 //! "Object Name" (Text[30]) and Field and Key TableName hold the first 30 characters. "Object Caption" of an enum, an enum
-//! extension and a permission set extension is cut the same way; a CDS table keeps its whole caption. Table Metadata rows
+//! extension and a permission set extension is cut the same way up to the 28 series and is the whole name from the 29 series
+//! on ([`full_captions`]); a CDS table keeps its whole caption. Table Metadata rows
 //! a CDS table with its full name and caption and TableType CRM.
 //!
 //! Which reads mark the assumption:
 //! - A CDS table with a long name (main does not compile one) and the Table Metadata row of any CDS table: every read
 //!   of the row, and a filter or an order on an assumed column ([`marked`]).
-//! - An enum, enum extension or permission set extension with a long name: only a read of the cut name or caption
+//! - An enum, enum extension or permission set extension with a long name: only a read of the cut name or of the caption
 //!   ([`value_mark`]), and a filter or an order on one of them ([`marked`]). A count or a read of another column does not.
 //!
 //! A filter or an order on a name or caption marks only when the cut and the uncut value answer it differently
@@ -17,7 +18,7 @@ use super::mat::Entry;
 use super::objects::{ALL_OBJ, ALL_OBJ_WITH_CAPTION, Catalog, caption_value, is_cds, object_type, prop, truncate};
 use crate::Engine;
 use crate::platform::{cell, column, columns};
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, inherited_in};
 use al_builtins::filter::{FieldFilter, OR_GROUP, key_cmp};
 use al_builtins::record_fields::ValueMark;
 use al_builtins::value::Value;
@@ -39,11 +40,13 @@ fn is_long(o: &ObjectHead) -> bool {
     o.name.chars().count() > LENGTH
 }
 
-/// The object kinds whose long name BC cuts in "Object Caption" too.
+/// The object kinds whose "Object Caption" comes from a long name: cut like the name up to the 28 series, whole from the 29
+/// series on ([`full_captions`]).
 const CUT_CAPTION_KINDS: [ObjKind; 3] = [ObjKind::Enum, ObjKind::EnumExtension, ObjKind::PermissionSetExtension];
 
-/// An enum, enum extension or permission set extension whose name is longer than 30 characters: BC cuts its name and its
-/// caption (corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30).
+/// An enum, enum extension or permission set extension whose name is longer than 30 characters: BC cuts its name
+/// (corpus-pr3121:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30), and its caption only as [`CUT_CAPTION_KINDS`]
+/// says. The app that declares the object does not matter (assumption `long-object-name`).
 fn cuts_caption(o: &ObjectHead) -> bool {
     CUT_CAPTION_KINDS.contains(&o.kind) && is_long(o)
 }
@@ -53,11 +56,19 @@ pub(super) fn long_cds_table(o: &ObjectHead) -> bool {
     o.kind == al_ir::ObjKind::Table && is_long(o) && prop(o, "TableType").is_some_and(is_cds)
 }
 
-/// "Object Caption" of `o`.
-pub(super) fn object_caption(o: &ObjectHead) -> Value {
-    match cuts_caption(o) {
-        true => cut(&o.name),
-        false => caption_value(o, 249),
+/// Whether "Object Caption" of the kinds of [`CUT_CAPTION_KINDS`] holds the whole name on the version of `engine`
+/// (corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames).
+pub(super) fn full_captions(engine: &Engine) -> bool {
+    let target = engine.target.as_ref();
+    inherited_in(target, al_version::long_object_caption_is_whole(target))
+}
+
+/// "Object Caption" of `o`, `full` as [`full_captions`] says. No non-ASCII name is measured, so such a name stays cut.
+pub(super) fn object_caption(o: &ObjectHead, full: bool) -> Value {
+    match (cuts_caption(o), full && o.name.is_ascii()) {
+        (true, true) => Value::Text(o.name.clone().into()),
+        (true, false) => cut(&o.name),
+        (false, _) => caption_value(o, 249),
     }
 }
 
@@ -88,7 +99,7 @@ pub(super) fn marked(t: &TableDef, o: &ObjectHead, e: Entry) -> Entry {
     if cols.is_empty() {
         return e;
     }
-    let uncut = uncut_values(t, o, &cols);
+    let uncut = uncut_values(t, o, &cols, &e.row);
     let e = e.with_uncut(uncut);
     match whole_row {
         true => e.assuming_in(Assumption::LongObjectName, cols),
@@ -96,15 +107,17 @@ pub(super) fn marked(t: &TableDef, o: &ObjectHead, e: Entry) -> Entry {
     }
 }
 
-/// What the name and caption columns `cols` of object `o`'s row would hold if they were not cut. Table Metadata cuts
-/// neither, so its row has none.
-fn uncut_values(t: &TableDef, o: &ObjectHead, cols: &[usize]) -> Vec<(usize, Value)> {
+/// The other values of the name and caption columns `cols` of object `o`'s row `row`: the uncut one of a cut value, and
+/// the cut one of a caption that [`full_captions`] keeps whole. Table Metadata cuts neither, so its row has none.
+fn uncut_values(t: &TableDef, o: &ObjectHead, cols: &[usize], row: &Row) -> Vec<(usize, Value)> {
     if &*t.name == "Table Metadata" {
         return Vec::new();
     }
     let caption = column(t, OBJECT_CAPTION).filter(|_| &*t.name == "AllObjWithCaption");
+    let whole = |c: usize| matches!(&row[c], Value::Text(s) if s.chars().count() > LENGTH);
     cols.iter()
         .map(|&c| match Some(c) == caption {
+            true if cuts_caption(o) && whole(c) => (c, cut(&o.name)),
             true => (c, caption_value(o, 249)),
             false => (c, Value::Text(o.name.clone().into())),
         })
@@ -154,8 +167,8 @@ pub(super) fn marked_from(t: &TableDef, o: &ObjectHead, rows: &mut Vec<Entry>, f
     }
 }
 
-/// The mark of the cut values of `row`, a row of the database table AllObj or AllObjWithCaption (object id `table`) of an
-/// enum kind with a long name. Told by the row's key (Object Type, Object ID).
+/// The mark of the name and caption of `row`, a row of the database table AllObj or AllObjWithCaption (object id `table`)
+/// of one of [`CUT_CAPTION_KINDS`] with a long name. Told by the row's key (Object Type, Object ID).
 pub(crate) fn value_mark(engine: &Engine, table: u32, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
     let ids: &[u32] = match table {
         ALL_OBJ => &[OBJECT_NAME],

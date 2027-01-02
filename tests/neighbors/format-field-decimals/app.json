@@ -1,0 +1,12 @@
+{
+  "id": "6b0c6f0e-51c7-4f0a-9d52-7f5a5f0c7893",
+  "name": "FFN Neighbors",
+  "publisher": "Probe",
+  "version": "1.0.0.0",
+  "application": "27.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [ { "from": 78920, "to": 78949 } ],
+  "target": "OnPrem",
+  "features": [ "NoImplicitWith" ]
+}

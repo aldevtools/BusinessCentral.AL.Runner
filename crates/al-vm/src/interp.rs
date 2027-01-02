@@ -1663,7 +1663,10 @@ impl Session {
                 t.push(ch);
                 ops::convert(Value::Text(t), &RtType::Text(max))?
             }
-            (old, rv) => ops::convert(ops::arith(ops::Arith::Add, &old, rv)?, &RtType::Text(max))?,
+            (old, rv) => {
+                let rv = al_builtins::conv::text_constant::as_before(rv.clone());
+                ops::convert(ops::arith(ops::Arith::Add, &old, &rv)?, &RtType::Text(max))?
+            }
         };
         self.write(p, v, f)
     }
@@ -2760,6 +2763,8 @@ fn is_alias_scalar(v: &Value) -> bool {
             | Value::Byte(_)
             | Value::Char(_)
             | Value::Text(_)
+            // Was a Text before (`al_builtins::conv::text_constant`).
+            | Value::TextConst(_, al_builtins::value::TextConstFrom::WasText(_))
             | Value::Code(_)
             | Value::Date(..)
             | Value::Time(_)
