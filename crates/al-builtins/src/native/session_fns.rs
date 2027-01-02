@@ -76,7 +76,7 @@ pub(super) fn hyperlink(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Valu
 /// Under Disabled test isolation the session runs to its end inside the call (`Ctx::start_background_session`).
 /// Anywhere else a session would start, which this runtime does not do: refused.
 pub(super) fn start_session(c: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    start_session_of(c, args, false)
+    start_session_of(c, args, None, 2)
 }
 
 /// `StartSession(var SessionId, CodeunitId, Company, var Record, Timeout)`: as [`start_session`], with the Timeout handed
@@ -86,25 +86,25 @@ pub(super) fn start_session_timeout(
     _: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
-    start_session_of(c, args, true)
+    start_session_of(c, args, Some(4), 2)
 }
 
-/// `StartSession(var SessionId, CodeunitId, Timeout [, Company [, var Record]])`: no probe measures this overload under
-/// Disabled isolation, so it is refused where a session would start.
+/// `StartSession(var SessionId, CodeunitId, Timeout [, Company [, var Record]])`: as [`start_session_timeout`].
 pub(super) fn start_session_timeout_first(
     c: &mut dyn Ctx,
     _: Option<&mut Value>,
     args: &mut [Value],
 ) -> Result<Value, Signal> {
-    if !c.install_scope() && c.starts_sessions() {
-        return unsupported(
-            "StartSession with the Timeout before the Company under Disabled test isolation (not pinned)",
-        );
-    }
-    start_session_of(c, args, true)
+    start_session_of(c, args, Some(2), 3)
 }
 
-pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: bool) -> Result<Value, Signal> {
+/// `timeout_at` and `company_at`: where the overload has its Timeout and its Company. The Record follows the Company.
+fn start_session_of(
+    c: &mut dyn Ctx,
+    args: &mut [Value],
+    timeout_at: Option<usize>,
+    company_at: usize,
+) -> Result<Value, Signal> {
     if c.install_scope() {
         return Ok(if c.ret_used() {
             Value::Boolean(false)
@@ -119,31 +119,25 @@ pub(super) fn start_session_of(c: &mut dyn Ctx, args: &mut [Value], timeout: boo
     // corpus:"LT SD Isol StartSession"/S2_StartSessionInATest, corpus:"LT SD Isol StartSession"/S3_NextTestSeesTheSessionRow). The session runs to its end inside the call (`Ctx::start_background_session`, which refuses what no probe
     // measures). Under Function it fails as under Codeunit (corpus:"LT RQ Function A"/RQ_F03_StartSession; the file header of corpus:"LT SD Isol StartSession").
     if c.starts_sessions() {
-        // SessionId, CodeunitId, [Company, [Record]] and the overloads with a Timeout after the Record. A session that
-        // ends before its Timeout runs as one without; one that would still run at it is refused
+        // A session that ends before its Timeout runs as one without; one that would still run at it is refused
         // (`Ctx::start_background_session_timeout`).
-        let timeout_ms = if timeout {
-            match args.get(4) {
-                Some(Value::Integer(n)) if *n > 0 => Some(i64::from(*n)),
-                Some(Value::BigInteger(n)) if *n > 0 => Some(*n),
-                Some(Value::Duration(d)) if *d > 0 => Some(*d),
-                _ => {
-                    return unsupported(
-                        "StartSession with a Timeout that is not a positive number of milliseconds (not pinned)",
-                    );
-                }
+        let timeout_ms = match timeout_at.map(|at| args.get(at)) {
+            None => None,
+            Some(Some(Value::Integer(n))) => Some(i64::from(*n)),
+            Some(Some(Value::BigInteger(n))) => Some(*n),
+            Some(Some(Value::Duration(d))) => Some(*d),
+            Some(_) => {
+                return unsupported("StartSession with a Timeout that is not a number of milliseconds (not pinned)");
             }
-        } else {
-            None
         };
         let Some(Value::Integer(codeunit)) = args.get(1).cloned() else {
             return unsupported("StartSession with a codeunit id that is not an integer");
         };
-        let company = match args.get(2) {
+        let company = match args.get(company_at) {
             None => None,
-            Some(_) => Some(text_arg(args, 2)?.to_string()),
+            Some(_) => Some(text_arg(args, company_at)?.to_string()),
         };
-        let record = args.get(3).cloned();
+        let record = args.get(company_at + 1).cloned();
         let session = match timeout_ms {
             None => c.start_background_session(codeunit, company, record),
             Some(ms) => c.start_background_session_timeout(codeunit, company, record, ms),

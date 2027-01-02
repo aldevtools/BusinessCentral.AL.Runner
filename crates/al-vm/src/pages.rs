@@ -284,6 +284,7 @@ mod request_expr_params;
 mod request_ext_triggers;
 mod request_ok_only;
 pub(crate) mod request_options;
+mod request_preview_print;
 mod request_query_close;
 mod request_source_table;
 pub(crate) use request::{ParamsCall, RequestClosed};

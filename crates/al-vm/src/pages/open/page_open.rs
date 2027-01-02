@@ -526,6 +526,7 @@ impl Session {
             s.parts = Vec::new();
             s.closed_parts = Vec::new();
             s.areas = self.application_areas.clone();
+            s.areas_served = self.served_areas();
         }
         if let Err(e) = self.create_parts(st) {
             self.mark_closed(st);

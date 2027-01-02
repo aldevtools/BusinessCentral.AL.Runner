@@ -2774,6 +2774,9 @@ impl Session {
                 let view_only = st.borrow().set_view && Value::all_identical(&r.borrow().fields, &blank);
                 if !view_only {
                     self.typed_handler_record(&rec, r)?;
+                    // The page's Rec and the record the run was given share their Blobs, for every answer. Which answers hand
+                    // the record back is served below for LookupOK only.
+                    rec.borrow_mut().fields = r.borrow().fields.clone();
                 }
             }
         }

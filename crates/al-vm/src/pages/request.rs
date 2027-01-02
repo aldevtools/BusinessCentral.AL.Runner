@@ -75,6 +75,7 @@ impl Session {
     /// run was started (`al_ir::report_layouts::preview_visible`, assumption `report-extension-layout-properties`). A
     /// declaration without a cell is refused.
     pub(super) fn builtin_visible(&mut self, st: &St, name: &str) -> Result<Value, Signal> {
+        self.mark_new_lookup(st, name, false)?;
         if name != "Preview" || !self.is_request_page(st) {
             return Ok(Value::Boolean(true));
         }
@@ -101,7 +102,7 @@ impl Session {
 
     /// The measured `Visible` of Preview for the run now open: a run on a report variable has none for the declarations
     /// measured only under `Report.Run` and `Report.RunModal` (`PreviewVisible::by_variable`).
-    fn preview_cell(&self, report: &ir::Report) -> Option<bool> {
+    pub(super) fn preview_cell(&self, report: &ir::Report) -> Option<bool> {
         report
             .preview_visible
             .filter(|p| p.by_variable || !self.report.run_by_variable)
@@ -118,55 +119,6 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
         }
         known
-    }
-
-    /// The Preview and Print actions are pinned on the request page of a report that renders, started by `Report.Run`
-    /// (reports/W3ReportObjectIdPreviewLanguage.al:717-752 QV_Preview_Run_PreviewAction, QV_Preview_Run_PrintAction; :484-511
-    /// Preview_RequestPagePreviewAction) and, with an Excel rendering default, by `RunModal` (corpus pull request 3053,
-    /// codeunit 98355). The page `RunRequestPage` opens has no Preview action (codeunit 98354; assumption
-    /// `report-extension-layout-properties`): the caller's lookup then finds none. On a processing-only report, for Print on
-    /// the page of `RunRequestPage`, in another `RunModal` and on a report with SaveValues they are not pinned and refused.
-    /// The CloseAction they close with formats as their name (:731 `rp close Preview`, :750 `rp close Print`), a member the
-    /// Action type here does not have: a request page with an OnQueryClosePage is refused.
-    ///
-    /// The lookup of the action and its `Invoke` (`invoking`) both ask. In another `RunModal` only the lookup of a Preview
-    /// with a measured `Visible` passes, so that `Visible` and `Enabled` can be read; `Invoke` stays refused.
-    pub(super) fn request_preview_print_pinned(&self, st: &St, which: &str, invoking: bool) -> Result<(), Signal> {
-        let object = st.borrow().object as usize;
-        let o = &self.engine.program.objects[object];
-        let report = o.report.as_ref();
-        let save_values = o
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("SaveValues") && v.trim().eq_ignore_ascii_case("true"));
-        let on_query_close = self.declares(st, "onqueryclosepage")
-            || o.page
-                .as_ref()
-                .is_some_and(|p| p.ext_triggers.iter().any(|(n, _, _)| n == "onqueryclosepage"));
-        let why = if report.is_some_and(|r| r.processing_only) {
-            "the request page of a processing-only report"
-        } else if st.borrow().parameters_wanted {
-            // Codeunit 98354 has neither SaveValues nor OnQueryClosePage: with one of them the lookup stays refused.
-            if which == "Preview" && !save_values && !on_query_close {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtensionLayoutProperties);
-                return Ok(());
-            }
-            "the page RunRequestPage opens"
-        } else if self.report.run_modal
-            && !report.is_some_and(|r| r.excel_rendering_default())
-            && (invoking || which != "Preview" || report.and_then(|r| self.preview_cell(r)).is_none())
-        {
-            "the request page of a report started by RunModal"
-        } else if save_values {
-            "the request page of a report with SaveValues"
-        } else if on_query_close {
-            return unsupported(format!(
-                "the {which} action on a request page with OnQueryClosePage (its CloseAction {which} is not built)"
-            ));
-        } else {
-            return Ok(());
-        };
-        unsupported(format!("the {which} action on {why} (not pinned)"))
     }
 
     /// The moves and searches of a `TestRequestPage` whose request page has no SourceTable: it shows one set of

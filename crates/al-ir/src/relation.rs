@@ -76,6 +76,10 @@ pub enum RelationWhere {
         text: String,
         #[serde(default)]
         filter: bool,
+        /// The one value `Validate` takes the condition as, where `text` read as a filter may differ from it: a quoted
+        /// `const(...)`, or an Option's `filter("member")`.
+        #[serde(default)]
+        literal: Option<String>,
     },
     /// `related = field(own)`: the related field equals the referencing row's field.
     Field { related: usize, own: usize },
