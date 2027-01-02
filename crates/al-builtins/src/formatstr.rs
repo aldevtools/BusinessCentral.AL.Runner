@@ -2309,11 +2309,11 @@ mod tests {
                 other => panic!("{v:?}: {other:?}"),
             }
         }
-        // Not measured: the pair in the middle of the string.
-        assert!(matches!(
-            fmt(time(1, 2, 3, 4), "<Second dec.><Comma,,>:<Seconds,2>"),
-            Err(Signal::Unsupported(_))
-        ));
+        // The pair in the middle of the string (corpus PR 2963, FormatCommaElement.al `SpeltThenSeconds`).
+        match fmt(time(1, 2, 3, 4), "<Second dec.><Comma,,>:<Seconds,2>") {
+            Ok(Value::Text(got)) => assert_eq!(got.as_str(), ",004:03"),
+            other => panic!("{other:?}"),
+        }
     }
 
     /// AL Runner issue 7033: `<Comma,.>` after `<Second dec.>` in a format string of a Time.

@@ -61,6 +61,11 @@ fn whole_numbers_keep_their_text_under_fr_ch() {
             assert_eq!(got, text(&v, 0, template, None), "{template}");
         }
     }
+    // Served without a region only (corpus PR 2963).
+    let semicolon = "<Precision,1:1><Standard Format,0><Comma,;>";
+    for v in [Value::Integer(-1234567), Value::BigInteger(-1234567)] {
+        assert_eq!(text(&v, 0, semicolon, None), "-1234567");
+    }
     let decimal = Value::Decimal(Decimal::from(-1234567));
     assert_eq!(
         text(&decimal, 0, "<Integer Thousand>", Some("fr-CH")),

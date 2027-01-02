@@ -304,17 +304,16 @@ fn is_second_dec(code: &str) -> bool {
     code.eq_ignore_ascii_case("Second dec") || code.eq_ignore_ascii_case("Second dec.")
 }
 
-/// Whether the string has a `<Second dec>` or `<Second dec.>` in another case than the pinned strings, followed by literals
-/// only, whose element names another point than `.` (corpus PR 2963, FormatCommaElementTypes.al). Only such a string writes
-/// something else than one without the element; with a `.` both write the same, so it stays unmarked.
+/// Whether the string has a `<Second dec>` or `<Second dec.>` in another case than the pinned strings, whose element (the
+/// last one directly behind it) names another point than `.` (corpus PR 2963, FormatCommaElement.al `SecondDec_*`). Only
+/// such a string writes something else than one without the element; with a `.` both write the same, so it stays unmarked.
 fn respelled_point(stripped: &str, elements: &[Element]) -> bool {
-    let last = elements.iter().rev().find_map(|&(x, at)| {
-        let (head, tail) = stripped.split_at(at);
-        let code = head.strip_suffix('>')?.rsplit_once('<')?.1;
-        let respelled = is_second_dec(code) && writes_point(Kind::Time, code, false) == Some(false);
-        (respelled && !tail.contains('<')).then_some(x)
-    });
-    last.is_some_and(|x| x != '.')
+    elements.iter().enumerate().any(|(i, &(x, at))| {
+        let code = stripped[..at].strip_suffix('>').and_then(|head| head.rsplit_once('<'));
+        let respelled =
+            code.is_some_and(|(_, code)| is_second_dec(code) && writes_point(Kind::Time, code, false) == Some(false));
+        respelled && x != '.' && elements[i + 1..].iter().all(|(_, later)| *later != at)
+    })
 }
 
 /// What a string's elements do.
@@ -350,11 +349,10 @@ impl Points {
                 Some(true) => {
                     read.points.retain(|(i, _)| *i != n);
                     read.points.push((n, Some(x)));
-                    // Literals behind are measured, another code is not.
-                    let time = matches!(k, Kind::Time | Kind::DateTime);
-                    read.unmeasured |= time && stripped[at..].contains('<') && x != '.';
                 }
-                // A code in between: only the element directly after the decimals is measured.
+                // A code in between changes nothing on a Time and a DateTime (FormatCommaElement.al
+                // `SecondDec_ElementNotDirectlyBehind_ChangesNothing`); on a Decimal that is not measured.
+                Some(false) if matches!(k, Kind::Time | Kind::DateTime) => {}
                 Some(false) => {
                     let earlier = codes[..n]
                         .iter()
@@ -938,8 +936,9 @@ mod tests {
         }
     }
 
-    /// Corpus PR 2963, FormatCommaElementTypes.al: `<Second dec.>` writes the element's character in any case, also
-    /// before a literal. A string that writes `.` either way stays unmarked, and a region keeps the `.`.
+    /// Corpus PR 2963, FormatCommaElement.al `SecondDec_*`: each `<Second dec.>`, in any case, writes the character of the
+    /// last element directly behind it, whatever follows. A string that writes `.` either way stays unmarked, and a region
+    /// keeps the `.`.
     #[test]
     fn a_second_dec_in_any_case_takes_the_element() {
         let en = Session(1033, None);
@@ -950,6 +949,16 @@ mod tests {
             ("<second dec><Comma,,>", ",789"),
             ("<second dec.><Comma,,>Z", ",789Z"),
             ("<Second dec.><Comma,,>Z", ",789Z"),
+            ("<Second dec.><Comma,,>:<Seconds,2>", ",789:56"),
+            ("<second dec.><Comma,,>:<Seconds,2>", ",789:56"),
+            ("<second dec><Comma,,><Hours24>", ",78912"),
+            ("<second dec.><Comma,,><Hours><second dec.><Comma,,>", ",78912,789"),
+            ("<Second dec.><Comma,;><Hours><Second dec.><Comma,,>", ";78912,789"),
+            ("<second dec.><Comma,,><Hours><second dec.>", ",78912.789"),
+            ("<second dec.><Comma,,><Hours><second dec.><Comma,.>", ",78912.789"),
+            ("<Second dec.><Comma,;><Hours><Comma,,>", ";78912"),
+            ("<second dec.><Comma,,>:<Comma,;><Hours24>", ",789:12"),
+            ("<second dec.><Comma,,><Comma,;><Hours24>", ";78912"),
         ] {
             assert_eq!(assumed(&time, template, &en), Some(Ok(shown.into())), "{template}");
         }
