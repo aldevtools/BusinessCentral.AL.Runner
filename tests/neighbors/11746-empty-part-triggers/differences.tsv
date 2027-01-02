@@ -155,6 +155,7 @@ PG ELR Tests A::Write_OpenEdit_HostNavigation_PartTriggerRuns	ASSUMED empty-part
 PG ELR Tests A::Write_OpenView_HostActionReadsPartRec_KeepsOnNewRecordValue	ASSUMED empty-part-landing-runs
 PG ELR Tests A::Write_OpenView_HostNavigation_PartTriggerRuns	ASSUMED empty-part-landing-runs
 PG ELR Tests N::HostNew_NewAfterOpen	ASSUMED empty-part-landing-runs,xrec-ext-triggers-part-caller
+PG ELR Tests N::CardRO_OpenEdit_ErrorInOnNewRecord_ErrorCode	REFUSED GetLastErrorCode of an error whose text is not pinned
 PG ELR Tests R::Card_OpenEdit_ErrorInOnAfterGetCurrRecord_OpenSucceeds	REFUSED an error raised by OnValidate of the link field, OnNewRecord or OnAfterGetCurrRecord of an editable part that
 PG ELR Tests R::Card_OpenEdit_ErrorInOnNewRecord_OpenSucceeds	REFUSED an error raised by OnValidate of the link field, OnNewRecord or OnAfterGetCurrRecord of an editable part that
 PG ELR Tests R::ConstCard_OpenEdit_HostMoves_PartReadsNothing	ASSUMED const-linked-part-keeps-rows-at-host-move,empty-part-landing-runs,xrec-ext-triggers-part-caller

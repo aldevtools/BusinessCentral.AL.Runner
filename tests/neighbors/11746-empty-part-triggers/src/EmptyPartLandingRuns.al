@@ -4678,6 +4678,58 @@ table 93906 "PG ELR Quiet Row"
     }
 }
 
+page 93908 "PG ELR N Caption"
+{
+    PageType = Card;
+    SourceTable = "PG ELR Host";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+            part(P; "PG ELR Caption")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Host No." = field("No.");
+            }
+        }
+    }
+}
+
+// No trigger: only the function behind the caption tells how often the page evaluates its expressions.
+page 93909 "PG ELR Caption"
+{
+    PageType = CardPart;
+    SourceTable = "PG ELR Quiet Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(TxtCtl; Rec.Txt) { ApplicationArea = All; CaptionClass = CaptionOf(); }
+            }
+        }
+    }
+
+    local procedure CaptionOf(): Text
+    var
+        Log: Codeunit "PG ELR Log";
+    begin
+        Log.Add('cap');
+        exit('3,Text');
+    end;
+}
+
 codeunit 93917 "PG ELR Tests A"
 {
     Subtype = Test;
@@ -9532,6 +9584,48 @@ codeunit 93918 "PG ELR Tests N"
         Host.Next();
         Observer.Observe('next', Log.Take());
         Observer.Finish();
+    end;
+
+    [Test]
+    procedure Caption_OpenView_Evaluations()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "PG ELR N Caption";
+    begin
+        Initialize('');
+        Host.OpenView();
+        Observer.Observe('open', Log.Take());
+        Host.Next();
+        Observer.Observe('next H2', Log.Take());
+        Observer.Expect('open', 'cap');
+        Observer.Expect('next H2', 'cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Caption_OpenEdit_Evaluations()
+    var
+        Observer: Codeunit "Probe Observer";
+        Host: TestPage "PG ELR N Caption";
+    begin
+        Initialize('');
+        Host.OpenEdit();
+        Observer.Observe('open', Log.Take());
+        Host.Next();
+        Observer.Observe('next H2', Log.Take());
+        Observer.Expect('open', 'cap');
+        Observer.Expect('next H2', 'cap');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure CardRO_OpenEdit_ErrorInOnNewRecord_ErrorCode()
+    var
+        Host: TestPage "PG ELR H Card RO";
+    begin
+        Initialize('NEW');
+        asserterror Host.OpenEdit();
+        Error('code %1', GetLastErrorCode());
     end;
 }
 

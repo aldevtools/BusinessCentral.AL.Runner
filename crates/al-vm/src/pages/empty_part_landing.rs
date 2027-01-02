@@ -95,10 +95,10 @@ impl Session {
         let held = self.held_row_on_blank_landing(st)?;
         let ran = self.blank_runs(st, runs, &held, pinned);
         if runs == Runs::Once {
-            ran?;
+            ran.map_err(|e| if pinned { e } else { self.with_open_error_code(st, e) })?;
         } else {
             match ran {
-                // BC swallows the error, runs the rest of the landing in part, and ends the test at the next action of the page.
+                // BC drops the error and the open succeeds (probe pull request 2915, `Card_OpenEdit_ErrorInOnNewRecord_OpenSucceeds`).
                 Err(Signal::Error(_)) => {
                     return unsupported(
                         "an error raised by OnValidate of the link field, OnNewRecord or OnAfterGetCurrRecord of an editable part that shows no row (what BC runs after it is not modelled)",
@@ -112,6 +112,33 @@ impl Session {
             self.assume_rec_of_landing(st);
         }
         Ok(true)
+    }
+
+    /// The error `e` of the one run of part `st`. Its code is measured for an `Error(text)` in the OnNewRecord of a CardPart in the
+    /// content area of a host the test opens with OpenView (probe pull request 2915, `Card_OpenView_ErrorInOnNewRecord_ErrorCode`);
+    /// a read of any other one is refused.
+    fn with_open_error_code(&self, st: &St, e: Signal) -> Signal {
+        let Signal::Error(mut e) = e else {
+            return e;
+        };
+        let host = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
+        let measured = self.part_open_running
+            && e.code == "Dialog"
+            && self.own_new_record_failed(st)
+            && self.unextended_unsubscribed(st)
+            && !self.has_repeater(st)
+            && host
+                .is_some_and(|(h, c)| h.borrow().test_open_view() && !page_of(&self.engine(), &h).controls[c].factbox);
+        e.code = if measured {
+            "Dialog:TargetInvocation".into()
+        } else {
+            al_builtins::native::UNPINNED_ERROR.into()
+        };
+        Signal::Error(e)
     }
 
     /// Part `st` has landed: a read of a field on which Rec holds something else than a blank record marks
@@ -340,7 +367,10 @@ impl Session {
                 rec.borrow().fields.to_vec()
             };
             self.xrec_of_landing(st, after, pinned);
-            self.populate_expressions(st)?;
+            if pinned {
+                // As before; for every other landing the caller evaluates the expressions once, after the runs.
+                self.populate_expressions(st)?;
+            }
             self.curr_record_trigger(st)?;
         }
         Ok(())
