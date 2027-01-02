@@ -677,8 +677,8 @@ fn a_write_that_inserts_a_line_into_a_card_part_in_the_factboxes_under_a_blank_l
     }
 }
 
-/// A host opened with OpenView is measured for a link onto a Document (corpus-pr3173:"LT CDD Tests"/
-/// RunPageModeCreate_Document_HostOpenView), not for a link onto a List.
+/// A host opened with OpenView is measured for a link onto a Document, not for a link onto a List
+/// (corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView).
 #[test]
 fn a_host_opened_for_view_is_refused_for_a_link_onto_a_list() {
     let run = |page_type: &str| {
