@@ -2283,7 +2283,11 @@ impl Session {
         let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
+        let walk_from = stood_on
+            .clone()
+            .filter(|from| walk == Some(WalkParts::DocumentHost) && self.starts_at_first_row(st, from, Some(&want)));
         let mut passed = RowsPassed::new(walk, stood_on);
+        passed.from = walk_from;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
             if self.is_list(st) && st.borrow().window.from_start && !st.borrow().window.is_empty() {

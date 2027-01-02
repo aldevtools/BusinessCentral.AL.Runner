@@ -57,8 +57,9 @@ pub struct HeldRow {
 pub(super) struct RowsPassed {
     walk: Option<WalkParts>,
     show: Option<Vec<Value>>,
-    /// The row the walk was asked at (`goto_record_same_link.rs` `sync_parts_passed_from`).
-    from: Option<Vec<Value>>,
+    /// The row a walk asked at the first row of the view starts from, when it finds its row (`goto_record_same_link.rs`
+    /// `starts_at_first_row`).
+    pub(super) from: Option<Vec<Value>>,
     hold: Option<Vec<Value>>,
     first: bool,
     /// The passed rows no part holds a row of yet, in walk order. A walk that finds no row drops them on a Card host; on a
@@ -80,7 +81,7 @@ impl RowsPassed {
     pub(super) fn new(walk: Option<WalkParts>, stood_on: Option<Vec<Value>>) -> Self {
         let show = stood_on.clone().filter(|_| walk.is_some());
         RowsPassed {
-            from: stood_on.clone(),
+            from: None,
             walk,
             show,
             hold: stood_on,

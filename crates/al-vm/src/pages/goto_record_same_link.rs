@@ -214,6 +214,17 @@ impl Session {
         Ok(before.len() == 1 && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
     }
 
+    /// Whether `from` is the key of the first row of the view of `st`, as the GoToKey cells start, and with `want` whether the
+    /// view holds that row too. A view that cannot be read is no measured move.
+    pub(super) fn starts_at_first_row(&mut self, st: &St, from: &[Value], want: Option<&[Value]>) -> bool {
+        let rec = self.page_rec(st);
+        let (Ok(table), Ok(rows)) = (self.table(&rec), self.view_rows(&rec, usize::MAX)) else {
+            return false;
+        };
+        let is = |row: &Vec<Value>, key: &[Value]| Self::same_key(&table.primary_key(row), key);
+        rows.first().is_some_and(|row| is(row, from)) && want.is_none_or(|want| rows.iter().any(|row| is(row, want)))
+    }
+
     /// `sync_parts_passed` at a row the walk of a GoToKey passes, with the host marked when that row is forward of the row
     /// `from` the walk was asked at: BC leaves a part with an unchanged link alone there too (corpus PR 3319, the Hop_Key* cells).
     pub(super) fn sync_parts_passed_from(
@@ -242,7 +253,9 @@ impl Session {
         stayed: bool,
     ) -> Result<(), Signal> {
         let forward = match before {
-            Some(b) if name == PageMethod::GoToKey => self.moved_forward(st, b)?,
+            Some(b) if name == PageMethod::GoToKey => {
+                self.starts_at_first_row(st, b, None) && self.moved_forward(st, b)?
+            }
             _ => false,
         };
         st.borrow_mut().key_moved_forward = forward;
@@ -347,7 +360,7 @@ impl Session {
         {
             return Ok(false);
         }
-        // The Next, GoToKey and filter cells have one Code entry and a part control directly in the page, uncaptioned.
+        // The Next, GoToKey and filter cells link Code or Integer entries, with every part of the host measured.
         // The Next, GoToKey and filter cells have Code and Integer entries (corpus PR 3319, `Lay_IntSib_*`). A Next is under no
         // test filter; a GoToKey or SetFilter was held to the cells' host by `moved_forward`.
         let next = !host.borrow().key_moved_forward;

@@ -1088,6 +1088,43 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure GoToKey_Miss()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        if Host.GoToKey(99) then
+            Error('found');
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_FromSecondRow()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        AddHost(4);
+        Host.OpenEdit();
+        Host.Next();
+        Log.Take();
+        Host.GoToKey(4);
+        Runs := Log.Take();
+        if Runs = '' then
+            Error('the parts were left alone');
+        Host.Close();
+    end;
+
+    [Test]
     procedure Previous_SameCode()
     var
         Host: TestPage "NGL Doc Code";

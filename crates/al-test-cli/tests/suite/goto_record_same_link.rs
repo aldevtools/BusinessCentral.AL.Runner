@@ -13,7 +13,7 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/fix-11649-goto-rec
 #[test]
 fn a_part_with_an_unchanged_link_is_left_alone_by_goto_record() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NGL Tests");
-    assert_eq!(outcomes.len(), 77, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 79, "{outcomes:?}");
     for (name, outcome, marks) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         let moved = ["Served_Next_", "Served_GoToKey_", "Served_Filter_"]
@@ -30,6 +30,7 @@ fn a_part_with_an_unchanged_link_is_left_alone_by_goto_record() {
             "Previous_SameCode",
             "GoToKey_Backward",
             "Filter_Backward",
+            "GoToKey_FromSecondRow",
             "Next_CaptionedPart",
         ]
         .contains(&name.as_str());
