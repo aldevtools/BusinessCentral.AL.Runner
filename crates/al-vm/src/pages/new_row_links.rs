@@ -127,7 +127,9 @@ impl Session {
                 && unsaved_host(&host.borrow())
             {
                 self.note_refused_part_call(host, m, writes, false, self.is_list(child))?;
-                self.note_blank_key_part_call(host, m, writes, false);
+                if !self.leave_create_at_part_use(host, m, writes, false)? {
+                    self.note_blank_key_part_call(host, m, writes, false);
+                }
             }
             return Ok(false);
         }
@@ -145,6 +147,9 @@ impl Session {
         }
         flag(true);
         self.note_refused_part_call(host, m, writes, text_link, self.is_list(child))?;
+        if self.leave_create_at_part_use(host, m, writes, stores)? {
+            return Ok(false);
+        }
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {
