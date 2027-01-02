@@ -253,6 +253,21 @@ codeunit 95610 "Neighbor SFF Tests"
         Mock.Stop();
     end;
 
+    [Test]
+    procedure StoredAccessControlLoadedRecord()
+    var
+        Access: Record "Access Control";
+    begin
+        Access."User Security ID" := UserSecurityId();
+        Access."Role ID" := 'SFF';
+        if Access.Insert() then;
+        Access.SetRange("User Security ID", UserSecurityId());
+        Access.FindFirst();
+        Start();
+        Access.CalcFields("User Name");
+        Mock.Stop();
+    end;
+
     local procedure Start()
     var
         Parent: Record "Neighbor SFF Parent";

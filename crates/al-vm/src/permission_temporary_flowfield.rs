@@ -136,7 +136,8 @@ impl Session {
     }
 
     /// Whether `rec` is a stored `Access Control` record of the session's company holding the session user's "User Security
-    /// ID", and the session has blank Read on `Access Control` and on "User": the measured state.
+    /// ID", in a buffer no row was read or copied into, and the session has blank Read on `Access Control` and on "User": the
+    /// measured state (the probe assigned the field).
     fn own_access_control_without_read(&self, rec: &Rec) -> bool {
         let r = rec.borrow();
         let table = r.table as usize;
@@ -148,6 +149,11 @@ impl Session {
         let blank = |id| self.table_levels(id).is_some_and(|l| l[0] == 0);
         !r.temporary
             && r.company.is_none()
+            && r.position.is_none()
+            && r.row_id.is_none()
+            && !r.inserted
+            && !r.copied_in
+            && !r.fields_from_other
             && self.declared_table_id(table) == Some(ACCESS_CONTROL)
             && matches!(sid.and_then(|p| r.fields.get(p)),
                 Some(Value::Guid(g)) if *g == self.host.identity.user_security_id())

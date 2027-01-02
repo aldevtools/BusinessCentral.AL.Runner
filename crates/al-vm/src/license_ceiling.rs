@@ -69,7 +69,8 @@ impl Session {
 
     /// Whether the license, if one applies, gives `access` itself, not only indirectly.
     pub(crate) fn license_reads_directly(&self, access: Access) -> bool {
-        !self.engine.license_caps()
+        access.id >= SYSTEM_FIRST
+            || !self.engine.license_caps()
             || self.engine.license.as_deref().is_none_or(|lic| {
                 matches!(
                     lic.level("TableData", i64::from(access.id), access.op_license()),
