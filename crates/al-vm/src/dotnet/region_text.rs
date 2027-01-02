@@ -3,7 +3,8 @@
 //!
 //! corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion pins the culture's name, the short date and the times in the two triggers of
 //! `Session::region_culture_pinned`. Everything else a region decides carries the mark: a long date, a name of a day or month, a
-//! number, a text with a letter, a text read back, a changed format, and any of it in another trigger. An answer that the session's culture gives too carries
+//! number, the list separator, any other setting of the culture, a text with a letter, a text read back, a changed format, and any
+//! of it in another trigger. An answer that the session's culture gives too carries
 //! none (the .NET host compares, `RegionCulture.cs`).
 
 use super::registry::MemberKind;
@@ -80,12 +81,13 @@ impl Session {
 }
 
 /// The error of a write to the formats of a region, which are read-only. The text is measured for two properties
-/// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport, _Number_OnPreReport, _Date_OnAfterGetRecord); the code is the one of
+/// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport, _Number_OnPreReport, _List_OnPreReport, _Date_OnAfterGetRecord); the code is the one of
 /// the exception class (corpus:"DnExc Outcome"/DnExc_PlainCall_CodeunitRun_GetterCtor).
 fn read_only_write(clr_type: &str, member: &str, e: &DotNetException) -> Option<Signal> {
     let formats = [
         "System.Globalization.DateTimeFormatInfo",
         "System.Globalization.NumberFormatInfo",
+        "System.Globalization.TextInfo",
     ];
     (formats.contains(&clr_type)
         && !e.folded

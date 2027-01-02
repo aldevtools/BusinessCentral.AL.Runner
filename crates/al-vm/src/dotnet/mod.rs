@@ -1515,7 +1515,7 @@ impl Session {
                         value: DotNetValue::Str(s),
                         ..
                     }) => {
-                        self.assume_region_text(clr_type, "ToString", &[], Some(&Value::Text(s.as_str().into())));
+                        self.assume_culture_text(clr_type, "ToString", &[], &Value::Text(s.as_str().into()));
                         Ok(s)
                     }
                     Ok(_) => unsupported(format!("DotNet {shown} did not return a string")),

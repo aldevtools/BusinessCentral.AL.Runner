@@ -257,6 +257,7 @@ public sealed class Server
                 var (target, type) = Target(req["target"]!);
                 var flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy | (target != null ? BindingFlags.Instance : 0);
                 string name = BindName(type, flags, req["member"]!.GetValue<string>());
+                regionCulture.Reading(target, name);
                 var prop = type.GetProperty(name, flags, null, null, Type.EmptyTypes, null);
                 if (prop != null && Getter(prop) is { } getter)
                 {
@@ -287,6 +288,7 @@ public sealed class Server
                 {
                     var v = Coerce(value, prop.PropertyType) ?? throw new Refusal($"cannot assign {Describe(value)} to {type.FullName}.{name} ({prop.PropertyType.FullName})");
                     setter.Invoke(setter.IsStatic ? null : target, new[] { v.Value });
+                    regionCulture.Written(target, name, v.Value);
                     // After the setter, which clears it ([Bridge.AlPositionZero]).
                     if (target is Bridge b && name == "Position" && v.Value is 0L) b.AlPositionZero = true;
                     return Done(null, null, null, null);
@@ -354,7 +356,12 @@ public sealed class Server
             && ((m.Name == "Write" && m.GetParameters() is [{ ParameterType: var pt }] && pt == typeof(string))
                 || (m.Name == "Flush" && m.GetParameters().Length == 0)) ? wb : null;
         if (writer != null) writer.AlWriterCall = true;
-        try { return regionCulture.Invoke(m, m.IsStatic ? null : target, coerced); }
+        try
+        {
+            var result = regionCulture.Invoke(m, m.IsStatic ? null : target, coerced);
+            if (m.Name == nameof(DateTimeFormatInfo.SetAllDateTimePatterns)) regionCulture.Written(target, m.Name, coerced[1]);
+            return result;
+        }
         catch (TargetInvocationException) when (rewrite is { Replaced: true })
         {
             // A failed request hands back no bytes: a rewrite that then fails would reach the Blob late. The flag

@@ -191,6 +191,7 @@ impl DotNetReply {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RegionUse {
     pub dates: bool,
+    /// The number formats, or anything else of the culture but its name.
     pub numbers: bool,
 }
 

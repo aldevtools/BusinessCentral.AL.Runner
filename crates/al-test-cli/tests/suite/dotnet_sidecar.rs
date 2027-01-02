@@ -2432,6 +2432,47 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
     assert_eq!((st.started, st.reused, st.reset_dirty), (1, 2, 0), "{st:?}");
 }
 
+/// A time pattern that AL code wrote stays in every place, also one equal to a pattern the switch would take for its own, and so does
+/// a written FullDateTimePattern, which .NET drops when the LongTimePattern is set (review of pull request 12027, round 3).
+#[test]
+fn a_time_pattern_written_by_al_stays_in_every_place() {
+    let Some(h) = reuse_host() else { return };
+    let text = |s: &str| DotNetValue::Str(s.into());
+    for (written_in, pattern, value) in [
+        (None, "ShortTimePattern", "h:mm\u{202F}tt"),
+        (None, "LongTimePattern", "h:mm:ss\u{202F}tt"),
+        (Some("en-US"), "ShortTimePattern", "h:mm tt"),
+        (Some("en-US"), "LongTimePattern", LONG_TIME),
+        (None, "FullDateTimePattern", "yyyy HH"),
+        (Some("en-US"), "FullDateTimePattern", "yyyy HH"),
+    ] {
+        let mut a = h.open_session(&DotNetSessionConfig::default());
+        a.set_region_culture(written_in).unwrap();
+        let format = current_format(&mut *a);
+        a.set_property(format.clone(), pattern, text(value)).unwrap();
+        for place in [Some("en-US"), None, Some("en-US"), None] {
+            a.set_region_culture(place).unwrap();
+            let read = a.get_property(format.clone(), pattern).unwrap().value;
+            assert_eq!(
+                read,
+                text(value),
+                "{pattern} written in {written_in:?}, read in {place:?}"
+            );
+        }
+        a.close();
+    }
+    // A later LongTimePattern of AL code ends the written FullDateTimePattern, as in .NET.
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let format = current_format(&mut *a);
+    for (pattern, value) in [("FullDateTimePattern", "yyyy HH"), ("LongTimePattern", "HH")] {
+        a.set_property(format.clone(), pattern, text(value)).unwrap();
+    }
+    a.set_region_culture(Some("en-US")).unwrap();
+    let full = a.get_property(format, "FullDateTimePattern").unwrap().value;
+    assert_eq!(full, text("dddd, MMMM d, yyyy HH"));
+    a.close();
+}
+
 /// A report without a region has the session's culture object in every place, so what AL code writes to its formats there stays
 /// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnOpenPage, _Number_OnOpenPage). The process is not used again.
 #[test]

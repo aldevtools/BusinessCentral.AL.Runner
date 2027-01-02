@@ -13,7 +13,19 @@ public sealed class RegionCulture
     readonly CultureInfo start = CultureInfo.CurrentCulture;
     readonly Dictionary<string, Region> regions = [];
     Region? region;
+    readonly DateTimeFormatInfo formats = CultureInfo.CurrentCulture.DateTimeFormat;
     string? name;
+    /// AL code wrote this pattern of `formats`, so no switch changes it.
+    bool longWritten, shortWritten;
+    /// The FullDateTimePattern AL code wrote: .NET drops it when the LongTimePattern is set, so a switch sets it again.
+    string? full;
+
+    public RegionCulture()
+    {
+        // .NET keeps the region of the culture at its first read, which on BC is the session's: a report's region does not change it
+        // (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Info_PropertyDe).
+        _ = RegionInfo.CurrentRegion;
+    }
 
     /// `next`: `de-DE`, `en-GB`, or `en-US` for .NET's time patterns in the session's culture. Null: the session's culture. A culture
     /// that AL code set stays whatever the runtime asks for.
@@ -31,16 +43,31 @@ public sealed class RegionCulture
     }
 
     /// Gives the session's culture .NET's own time patterns, or takes them back. BC too has one object in every place of a report
-    /// without a region, so what AL code writes to it stays (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Number_OnOpenPage). A
-    /// pattern that AL code changed is left alone.
+    /// without a region, so what AL code writes to it stays (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Number_OnOpenPage): a
+    /// pattern that AL code wrote is left alone, whatever its value.
     void NetTimePatterns(bool give)
     {
-        var (f, net) = (start.DateTimeFormat, new CultureInfo("en-US").DateTimeFormat);
-        var bc = (Long: Program.LongTime, Short: Program.ShortTime);
-        var own = (Long: net.LongTimePattern, Short: net.ShortTimePattern);
-        var (from, to) = give ? (bc, own) : (own, bc);
-        if (f.LongTimePattern == from.Long) f.LongTimePattern = to.Long;
-        if (f.ShortTimePattern == from.Short) f.ShortTimePattern = to.Short;
+        var net = new CultureInfo("en-US").DateTimeFormat;
+        if (!longWritten) formats.LongTimePattern = give ? net.LongTimePattern : Program.LongTime;
+        if (!shortWritten) formats.ShortTimePattern = give ? net.ShortTimePattern : Program.ShortTime;
+        if (full != null) formats.FullDateTimePattern = full;
+    }
+
+    /// AL code set the property `member` of `target` to `value`, or called its SetAllDateTimePatterns for the format `value`.
+    public void Written(object? target, string member, object? value)
+    {
+        if (!ReferenceEquals(target, formats)) return;
+        switch (member)
+        {
+            case nameof(DateTimeFormatInfo.FullDateTimePattern): full = (string?)value; break;
+            case nameof(DateTimeFormatInfo.LongDatePattern): full = null; break;
+            case nameof(DateTimeFormatInfo.LongTimePattern): (longWritten, full) = (true, null); break;
+            case nameof(DateTimeFormatInfo.ShortTimePattern): shortWritten = true; break;
+            case nameof(DateTimeFormatInfo.SetAllDateTimePatterns):
+                longWritten |= value is 'T';
+                shortWritten |= value is 't';
+                break;
+        }
     }
 
     Region Of(string name)
@@ -51,8 +78,8 @@ public sealed class RegionCulture
                 // The short date and the two times: corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion. The other settings are
                 // those of corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_RegionSettings, written here because .NET's
                 // data for them depend on the ICU version of the machine.
-                "de-DE" => new(name, "dd.MM.yyyy", "dddd, d. MMMM yyyy", ".", ","),
-                "en-GB" => new(name, "dd/MM/yyyy", "dd MMMM yyyy", ",", "."),
+                "de-DE" => Region.Make(name, "dd.MM.yyyy", "dddd, d. MMMM yyyy", ".", ",", ";"),
+                "en-GB" => Region.Make(name, "dd/MM/yyyy", "dd MMMM yyyy", ",", ".", ","),
                 _ => throw new Refusal($"the culture of the format region '{name}' is not measured"),
             };
         return r;
@@ -101,25 +128,53 @@ public sealed class RegionCulture
 
     static bool HoldsPlain(object? v) => v is null or Enum || IsPlain(v.GetType()) || v is object?[] a && a.All(HoldsPlain);
 
-    /// Adds to the reply of a call which formats of a region it read: `d` the dates', `n` the numbers'.
+    /// AL code reads `member` of `target` itself. A region's name is pinned, its formats note their own reads, and a value that the
+    /// session's culture has too rests on no region.
+    public void Reading(object? target, string member)
+    {
+        if (target is not Region r || member is nameof(CultureInfo.Name) or nameof(ToString) or nameof(CultureInfo.DateTimeFormat)) return;
+        var p = typeof(CultureInfo).GetProperty(member);
+        if (p == null || !Equals(p.GetValue(r), p.GetValue(start))) r.ReadOther();
+    }
+
+    /// Adds to the reply of a call which formats of a region it read: `d` the dates', `n` the numbers' or anything else but the name.
     public void Note(JsonObject reply)
     {
         if (TakeUse() is { Length: > 0 } use) reply["regionUse"] = use;
     }
 
     /// The end of a session: the session's culture object is as it was; `SessionGuard.Reset` makes it the current one.
-    public void Forget() => Set(null);
+    public void Forget()
+    {
+        Set(null);
+        (longWritten, shortWritten, full) = (false, false, null);
+    }
 
-    /// The culture of a region: its formats are read-only, as on BC (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport), and
-    /// it notes that a call read them.
+    /// The culture of a region: it and its formats are read-only, as on BC
+    /// (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Date_OnPreReport, _List_OnPreReport, _Info_PropertyDe), and it notes that a call read them.
     sealed class Region : CultureInfo
     {
+        /// .NET writes the formats of the read-only copy it makes.
+        static bool copying;
+
         readonly DateTimeFormatInfo dates;
         readonly NumberFormatInfo numbers;
-        bool datesRead, numbersRead;
+        readonly TextInfo text;
+        bool datesRead, othersRead;
 
-        public Region(string name, string shortDate, string longDate, string group, string point) : base(name)
+        /// The read-only culture.
+        public static Region Make(string name, string shortDate, string longDate, string group, string point, string list)
         {
+            copying = true;
+            try { return (Region)ReadOnly(new Region(name, shortDate, longDate, group, point, list)); }
+            finally { copying = false; }
+        }
+
+        Region(string name, string shortDate, string longDate, string group, string point, string list) : base(name)
+        {
+            var t = (TextInfo)base.TextInfo.Clone();
+            t.ListSeparator = list;
+            text = TextInfo.ReadOnly(t);
             var d = (DateTimeFormatInfo)base.DateTimeFormat.Clone();
             d.ShortDatePattern = shortDate;
             d.LongDatePattern = longDate;
@@ -135,28 +190,43 @@ public sealed class RegionCulture
         public override DateTimeFormatInfo DateTimeFormat
         {
             get { datesRead = true; return dates; }
-            set => throw new InvalidOperationException("Instance is read-only.");
+            set => Written();
         }
 
         public override NumberFormatInfo NumberFormat
         {
-            get { numbersRead = true; return numbers; }
-            set => throw new InvalidOperationException("Instance is read-only.");
+            get { othersRead = true; return numbers; }
+            set => Written();
         }
+
+        /// The list separator, and the letter case of texts, which the session's culture gives too (`SameInSession`).
+        public override TextInfo TextInfo
+        {
+            get { othersRead = true; return text; }
+        }
+
+        static void Written()
+        {
+            if (!copying) throw new InvalidOperationException("Instance is read-only.");
+        }
+
+        public void ReadOther() => othersRead = true;
 
         /// A copy of its own, with formats that AL code can change, as on BC (corpus-pr2908:"DOT RcFormats Tests"/RcFormats_Copy_PropertyDe).
         public override object Clone()
         {
-            datesRead = numbersRead = true;
-            return new CultureInfo(Name) { DateTimeFormat = (DateTimeFormatInfo)dates.Clone(), NumberFormat = (NumberFormatInfo)numbers.Clone() };
+            datesRead = othersRead = true;
+            var copy = new CultureInfo(Name) { DateTimeFormat = (DateTimeFormatInfo)dates.Clone(), NumberFormat = (NumberFormatInfo)numbers.Clone() };
+            copy.TextInfo.ListSeparator = text.ListSeparator;
+            return copy;
         }
 
-        public bool Used => datesRead || numbersRead;
+        public bool Used => datesRead || othersRead;
 
         public string TakeUse()
         {
-            var use = (datesRead ? "d" : "") + (numbersRead ? "n" : "");
-            datesRead = numbersRead = false;
+            var use = (datesRead ? "d" : "") + (othersRead ? "n" : "");
+            datesRead = othersRead = false;
             return use;
         }
     }
