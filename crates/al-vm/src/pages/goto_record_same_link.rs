@@ -9,6 +9,7 @@ use al_builtins::value::RtType;
 use al_ir::{self as ir, LinkEntry};
 
 use super::parts::LINK_GROUP;
+use super::walk_parts::WalkParts;
 use super::*;
 
 /// The platform's fields start here; its user-name FlowFields are on every table, the cells' too.
@@ -148,7 +149,7 @@ impl Session {
     }
 
     /// Whether a TestPage Next, or a GoToKey or SetFilter that goes forward to another row, moves `host` (corpus PR 3230, the
-    /// Lnk_Next*, Lnk_Key* and Lnk_Filter* cells). Previous, First, Last and moves back are not measured.
+    /// Lnk_Next*, Lnk_Key* and Lnk_Filter* cells; corpus PR 3319, the Hop_* and Lay_* cells). Previous, First, Last and moves back are not measured.
     fn moves_by_next_key_or_filter(&self, host: &St) -> bool {
         host.borrow().key_moved_forward || self.host_move_running == Some(HostMove::moved(PageMethod::Next))
     }
@@ -165,8 +166,26 @@ impl Session {
         Ok(before.len() == 1 && crate::queries::key_cmp(&after, before, &[]).is_ok_and(|o| o.is_gt()))
     }
 
+    /// `sync_parts_passed` at a row the walk of a GoToKey passes, with the host marked when that row is forward of the row
+    /// `from` the walk was asked at: BC leaves a part with an unchanged link alone there too (corpus PR 3319, the Hop_Key* cells).
+    pub(super) fn sync_parts_passed_from(
+        &mut self,
+        st: &St,
+        walk: Option<WalkParts>,
+        from: Option<&[Value]>,
+    ) -> Result<(), Signal> {
+        let forward = match from {
+            Some(from) if walk == Some(WalkParts::DocumentHost) => self.moved_forward(st, from)?,
+            _ => false,
+        };
+        st.borrow_mut().key_moved_forward = forward;
+        let synced = self.sync_parts_passed(st, walk);
+        st.borrow_mut().key_moved_forward = false;
+        synced
+    }
+
     /// The parts of `st` after a TestPage move that none of the other arms takes, with the host marked when it is a GoToKey
-    /// that went forward from the row `before` and passed no host row with a part read.
+    /// that went forward from the row `before`.
     pub(super) fn sync_parts_after_unstayed_move(
         &mut self,
         st: &St,
@@ -175,7 +194,7 @@ impl Session {
         stayed: bool,
     ) -> Result<(), Signal> {
         let forward = match before {
-            Some(b) if name == PageMethod::GoToKey && !st.borrow().walk_synced_parts => self.moved_forward(st, b)?,
+            Some(b) if name == PageMethod::GoToKey => self.moved_forward(st, b)?,
             _ => false,
         };
         st.borrow_mut().key_moved_forward = forward;
@@ -281,12 +300,14 @@ impl Session {
             return Ok(false);
         }
         // The Next, GoToKey and filter cells have one Code entry and a part control directly in the page, uncaptioned.
-        // A Next is under no test filter; a GoToKey or SetFilter was held to the cells' host by `moved_forward`.
+        // The Next, GoToKey and filter cells have Code and Integer entries (corpus PR 3319, `Lay_IntSib_*`). A Next is under no
+        // test filter; a GoToKey or SetFilter was held to the cells' host by `moved_forward`.
         let next = !host.borrow().key_moved_forward;
         if !goto_record
-            && !(matches!(pair, (RtType::Code(_), RtType::Code(_)))
-                && self.plain_part_control(host, control)
-                && self.only_measured_parts(host)
+            && !(matches!(
+                pair,
+                (RtType::Code(_), RtType::Code(_)) | (RtType::Integer, RtType::Integer)
+            ) && self.only_measured_parts(host)
                 && (!next || self.host_as_move_cells(host, false)?))
         {
             return Ok(false);
@@ -348,13 +369,6 @@ impl Session {
                     .iter()
                     .any(|(at, c)| *at == i && self.measured_part_and_link(host, i, c).is_some())
             })
-    }
-
-    /// Whether the part control at `control` stands directly in the page's areas and has no `Caption`.
-    fn plain_part_control(&self, host: &St, control: usize) -> bool {
-        let engine = self.engine();
-        let control = &page_of(&engine, host).controls[control];
-        control.parent.is_none() && !control.props.iter().any(|(n, _)| n.eq_ignore_ascii_case("caption"))
     }
 
     /// The part and host fields of the one `field()` entry, when the part is as the cells have it: a ListPart,

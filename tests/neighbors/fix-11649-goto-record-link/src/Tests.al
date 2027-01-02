@@ -896,7 +896,7 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
-    procedure Next_SameInt()
+    procedure Served_Next_SameInt()
     var
         Host: TestPage "NGL Doc Int";
         Runs: Text;
@@ -906,18 +906,54 @@ codeunit 79890 "NGL Tests"
         Log.Take();
         Host.Next();
         Runs := Log.Take();
-        if Runs = '' then
-            Error('the parts were left alone');
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
         Host.Close();
     end;
 
     [Test]
-    procedure GoToKey_PassedRows()
+    procedure Served_GoToKey_PassedRows()
     var
         Host: TestPage "NGL Doc Code";
         Runs: Text;
     begin
         Seed('A');
+        AddHost(3);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(3);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Served_GoToKey_ManyPassedRows()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        AddHost(3);
+        AddHost(4);
+        AddHost(5);
+        Host.OpenEdit();
+        Log.Take();
+        Host.GoToKey(5);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_PassedRowOtherLink()
+    var
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('B');
         AddHost(3);
         Host.OpenEdit();
         Log.Take();
@@ -1069,7 +1105,7 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
-    procedure Next_CaptionedPart()
+    procedure Served_Next_CaptionedPart()
     var
         Host: TestPage "NGL Doc Capt";
         Runs: Text;
@@ -1079,8 +1115,8 @@ codeunit 79890 "NGL Tests"
         Log.Take();
         Host.Next();
         Runs := Log.Take();
-        if Runs = '' then
-            Error('the parts were left alone');
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
         Host.Close();
     end;
 

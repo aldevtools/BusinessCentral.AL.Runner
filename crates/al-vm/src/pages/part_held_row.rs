@@ -57,6 +57,8 @@ pub struct HeldRow {
 pub(super) struct RowsPassed {
     walk: Option<WalkParts>,
     show: Option<Vec<Value>>,
+    /// The row the walk was asked at (`goto_record_same_link.rs` `sync_parts_passed_from`).
+    from: Option<Vec<Value>>,
     hold: Option<Vec<Value>>,
     first: bool,
     /// The passed rows no part holds a row of yet, in walk order. A walk that finds no row drops them on a Card host; on a
@@ -78,6 +80,7 @@ impl RowsPassed {
     pub(super) fn new(walk: Option<WalkParts>, stood_on: Option<Vec<Value>>) -> Self {
         let show = stood_on.clone().filter(|_| walk.is_some());
         RowsPassed {
+            from: stood_on.clone(),
             walk,
             show,
             hold: stood_on,
@@ -92,7 +95,7 @@ impl Session {
     pub(super) fn pass_host_row(&mut self, host: &St, passed: &mut RowsPassed, here: &[Value]) -> Result<(), Signal> {
         if passed.show.as_ref().is_some_and(|shown| !Self::same_key(shown, here)) {
             self.hold_rows_passed(passed)?;
-            self.sync_parts_passed(host, passed.walk)?;
+            self.sync_parts_passed_from(host, passed.walk, passed.from.as_deref())?;
             passed.show = Some(here.to_vec());
         }
         if passed.hold.as_ref().is_some_and(|held| !Self::same_key(held, here)) {
