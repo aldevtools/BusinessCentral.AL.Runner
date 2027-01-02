@@ -10,8 +10,8 @@
 //! AL0107 for a section named, unquoted, by one of the keywords alc rejects as a parameter name, at
 //! the name: a table or table extension field (`field(2; Integer)`, al-runner issue 8630) and the page, page
 //! extension, enum, report, query, xmlport, key and field group sections its `NAMED` table lists
-//! (`field(Key; Rec.Key)`, issue 8634). Corpus must-not-compile 3300-3323 (every word as a table field), 3324-3327 (a
-//! table extension field; the other words are assumption `keyword-names-every-place`) and 3340-3408, 3700-3749 (every
+//! (`field(Key; Rec.Key)`, issue 8634). Corpus must-not-compile 3300-3323 (every word as a table field), 3327 (Key
+//! as the second field of a table), 3324-3326 (a table extension field: Area, Key, Event; the other words are assumption `keyword-names-every-place`) and 3340-3408, 3700-3749 (every
 //! word in every other section)
 
 use super::{IDENTIFIER_EXPECTED, PARAM_NAME_KEYWORDS, push};

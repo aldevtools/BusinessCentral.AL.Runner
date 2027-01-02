@@ -16,10 +16,10 @@
 //! global var section, `protected var`, the request page var section of a report, a report extension and an xmlport,
 //! procedure var sections (local procedures and event subscribers too) and trigger var sections (object triggers; field,
 //! action, data item, xmlport element and request page triggers) of codeunits, tables, table extensions, pages, page
-//! extensions, reports, report extensions, xmlports and queries. Corpus must-not-compile 3222-3277 (every word as the first
-//! declaration of a procedure, and one or more words for each other section, position and object type) and
-//! 0334-variable-named-area.al:1 (a page global, AL0104 `'}' expected`); the other words there are assumption
-//! `keyword-names-every-place`. Other object types, and a named return value
+//! extensions, reports, report extensions, xmlports and queries. Corpus must-not-compile 3222-3277 (every word this
+//! check judges there as the first declaration of a procedure, and one or more words for each other section, position and object type) and
+//! 0334-variable-named-area.al:1 (a page global, AL0104 `'}' expected`); the other words there are assumptions
+//! `keyword-names-every-place` and `keyword-names-sampled-places`. Other object types, and a named return value
 //! (`procedure P() Key: Integer`, which alc also rejects), are not judged.
 //!
 //! AL0104, AL0107, AL0303 and AL0519 for a variable named, unquoted, by a keyword alc does not take
@@ -33,8 +33,9 @@ use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The combinations of word and place that no pinned case holds. A compile refusal ends before any test runs, so it carries no
-/// flagged-pass mark; the entry is named here so that deleting it at the pin names this check.
+/// flagged-pass mark; the entries are named here so that deleting one at the pin names this check.
 const _: Assumption = Assumption::KeywordNamesEveryPlace;
+const _: Assumption = Assumption::KeywordNamesSampledPlaces;
 
 /// AL0519 for these as the first declaration of a procedure's var section.
 const NOT_A_VALUE_FIRST: &[&str] = &["area", "extends", "false", "fieldgroups", "key", "true"];

@@ -1,8 +1,8 @@
 //! al-runner issue 8539: a variable named, unquoted, by a word the AL compiler reads as a keyword there does not compile.
 //! Every expectation is the first diagnostic the AL compilers of the BC artifacts of every supported major gave for that shape
 //! (the same code and place on all three; the measurement is in the issue). Corpus must-not-compile
-//! 3222-3277 and, for a page global `area`, 0334-variable-named-area.al:1; the other combinations are assumption
-//! `keyword-names-every-place`.
+//! 3222-3277 and, for a page global `area`, 0334-variable-named-area.al:1; the other combinations are assumptions
+//! `keyword-names-every-place` and `keyword-names-sampled-places`.
 
 use super::*;
 

@@ -20,7 +20,8 @@
 //! references and other properties are not judged. Corpus must-not-compile 3410-3455 (after `.` in code: every word on a
 //! record field written, one word in each other place), 3158-3160 and 3460-3496 (after `::` in code: every word on an enum
 //! variable, one word in each other place) and 3500-3556 (every word in a control's Visible, one word in each other
-//! expression); the other words in those places are assumption `keyword-names-every-place`
+//! expression); the other words and places are assumptions
+//! `keyword-names-every-place` and `keyword-names-sampled-places`
 
 use super::{IDENTIFIER_EXPECTED, push};
 use crate::workspace::{Diagnostic, ObjKind, Workspace};
@@ -28,8 +29,9 @@ use al_builtins::assumptions::Assumption;
 use al_syntax::{SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 /// The combinations of word and place that no pinned case holds. A compile refusal ends before any test runs, so it carries no
-/// flagged-pass mark; the entry is named here so that deleting it at the pin names this check.
+/// flagged-pass mark; the entries are named here so that deleting one at the pin names this check.
 const _: Assumption = Assumption::KeywordNamesEveryPlace;
+const _: Assumption = Assumption::KeywordNamesSampledPlaces;
 
 /// The words the AL compilers reject as an unquoted member name. Of 99 words measured as a record field written and read
 /// through a record variable, and as an enum value after `::` on an enum variable, the same 32 give AL0107 at the word; the
