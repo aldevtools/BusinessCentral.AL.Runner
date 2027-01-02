@@ -228,18 +228,10 @@ impl Session {
             return Ok(());
         }
         let variable_run = host.borrow().trapped_run_after_view_and_record();
-        // Rec left on another row than the part stood on was not measured, unless that row is gone or the part read from it
-        // after a host action (`part_row_at_host_action.rs`).
+        // BC's client stays on its own row while the fill keeps that row, wherever the code left `Rec`
+        // (corpus PR TODO-HA, `Plain_Set`, `Set_RecOnThree`, `NoAction_Set`).
         let kept = keys_after.iter().any(|k| Self::same_key(k, &b.standing));
         let moved_off = !keys_before.is_empty() && kept && !Self::same_key(&standing, &b.standing);
-        if moved_off
-            && !(asks[..] == [false]
-                && b.armed
-                    .as_ref()
-                    .is_some_and(|a| Self::kept_row_survives_set(host, a.read_at.2, keys_before, &keys_after)))
-        {
-            return Ok(());
-        }
         let shape = Rebuild {
             before: keys_before.len(),
             after: keys_after.len(),
