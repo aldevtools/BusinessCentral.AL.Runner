@@ -53,6 +53,8 @@ pub(super) enum LastPartRead {
     AfterActionThenMove,
     /// An earlier set, and no action since.
     AfterSet,
+    /// A host action, then one set of the same control that only called into the part, so no read is noted.
+    AfterActionThenQuietSet,
     /// No such read, or a call since that no cell has.
     Unknown,
 }
@@ -75,7 +77,9 @@ impl LastPartRead {
     /// `Set_RecOnThree`, `Set_TwoUpdatesTrue`). Without an action the row is always read first, and a `Rec` that stays
     /// `moved_off` it was measured at a later set, the client below the first row: with one `Update(false)`
     /// (`NoAction_Set`, `NoAction_Set_RecOnThree`), and from the first row also with no Update or one `Update(true)`
-    /// (`NoAction_Set_NoUpdate`, `NoAction_Set_UpdateTrue`). A move in the part after the action leaves main's read.
+    /// (`NoAction_Set_NoUpdate`, `NoAction_Set_UpdateTrue`). After an action and one quiet set, a `moved_off` `Rec` was
+    /// measured with one `Update(false)` below the first row (`QuietSet_Set`); where no read is noted otherwise, main's
+    /// answer stays.
     pub(super) fn served_client_row(
         self,
         client_first: bool,
@@ -91,9 +95,8 @@ impl LastPartRead {
             Self::AfterSet if moved_off => {
                 !client_first && (asks == [false] || (rec_left == RecLeft::OnFirst && matches!(asks, [] | [true])))
             }
-            // A set that only called into the part came between (`QuietSet_Set`).
-            Self::Unknown if moved_off => !client_first && asks == [false],
-            Self::AfterSet | Self::Unknown => !moved_off,
+            Self::AfterActionThenQuietSet if moved_off => !client_first && asks == [false],
+            Self::AfterSet | Self::AfterActionThenQuietSet | Self::Unknown => !moved_off,
         };
         measured.then_some(self == Self::AfterAction && on_client_row)
     }
@@ -182,7 +185,10 @@ impl Session {
         let keys = self.row_keys(&rec)?;
         // In the cells that keep the row, the rows down to it stay as they were.
         let row_in_place = keys.get(kept.above.len()).is_some_and(|k| Self::same_key(k, &kept.row))
-            && keys.iter().zip(&kept.above).all(|(now, before)| Self::same_key(now, before));
+            && keys
+                .iter()
+                .zip(&kept.above)
+                .all(|(now, before)| Self::same_key(now, before));
         // More rows than one read holds are measured only where the action left them as they were
         // (`OnRowThreeOfTwentyFive_..`, `OnRowTenOfTwentyFive_..`).
         if !row_in_place
@@ -248,7 +254,11 @@ impl Session {
         };
         match kept.host_update {
             HostUpdate::None => {
-                kept.host_update = if on_later_row { HostUpdate::Alone } else { HostUpdate::OnFirstRow };
+                kept.host_update = if on_later_row {
+                    HostUpdate::Alone
+                } else {
+                    HostUpdate::OnFirstRow
+                };
                 false
             }
             HostUpdate::Alone => true,
@@ -285,9 +295,12 @@ impl Session {
 
     /// What the part's read that noted `mark` calls of the test followed. A part left with one row, its own gone, reads
     /// nothing at the close `AfterAction` (corpus PR 3317, `Set_OneRow`), as on main with any Update.
-    pub(super) fn last_part_read(&self, host: &St, mark: Option<usize>) -> LastPartRead {
+    pub(super) fn last_part_read(&self, host: &St, mark: Option<usize>, quiet: Option<usize>) -> LastPartRead {
         let Some(mark) = mark else {
-            return LastPartRead::Unknown;
+            return match quiet {
+                Some(at) if Self::one_control_set_twice_since(host, at) => LastPartRead::AfterActionThenQuietSet,
+                _ => LastPartRead::Unknown,
+            };
         };
         let (after_action, moved) = {
             let h = host.borrow();
@@ -306,6 +319,22 @@ impl Session {
             (false, _) if self.calls_since_rebuild_measured(host, mark) => LastPartRead::AfterSet,
             (false, _) => LastPartRead::Unknown,
         }
+    }
+
+    /// The host's control set only called into the part, so the read noted `mark` calls in is dropped: kept for the next set
+    /// when it was the one after a host action (corpus PR 3317, `QuietSet_Set`).
+    pub(super) fn note_quiet_call_after_action(&self, host: &St, part: &St, mark: Option<usize>) {
+        if Self::only_part(host).is_some() && self.last_part_read(host, mark, None) == LastPartRead::AfterAction {
+            part.borrow_mut().quiet_call_after_action = mark;
+        }
+    }
+
+    /// The calls on `host` since `mark` are the quiet set and the set that runs now, of one control, and nothing else.
+    fn one_control_set_twice_since(host: &St, mark: usize) -> bool {
+        let h = host.borrow();
+        let since: Vec<_> = h.tree_calls.iter().skip(mark).map(|c| (c.part, c.call)).collect();
+        super::pinned_shape::tree_calls_all_kept(&h)
+            && matches!(since[..], [(None, TestCall::Write(quiet)), (None, TestCall::Write(now))] if quiet == now)
     }
 
     /// The one part of a host without hidden parts. Several parts on one host are al-runner issue 12546.

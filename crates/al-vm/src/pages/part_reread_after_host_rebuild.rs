@@ -30,6 +30,8 @@ pub(super) struct PartBefore {
     database: u64,
     /// The close read an earlier rebuild left, put back when this OnValidate changed nothing.
     armed: Option<ArmedClose>,
+    /// `PageState::quiet_call_after_action` before this OnValidate.
+    quiet: Option<usize>,
     /// How often AL code had taken the part's page (`PageState::code_reaches`).
     reaches: usize,
 }
@@ -121,16 +123,18 @@ impl Session {
             } else {
                 None
             };
-            let armed = {
+            let (armed, quiet) = {
                 let mut p = part.borrow_mut();
                 p.row_at_update = None;
-                p.reread_at_changes.take().map(|read_at| ArmedClose {
+                let armed = p.reread_at_changes.take().map(|read_at| ArmedClose {
                     refill: std::mem::take(&mut p.host_refill),
                     read_at,
-                })
+                });
+                (armed, p.quiet_call_after_action.take())
             };
             before.push(PartBefore {
                 armed,
+                quiet,
                 reaches: part.borrow().code_reaches,
                 index: *index,
                 changes: self.store_changes(&rec),
@@ -272,7 +276,7 @@ impl Session {
         // With the standing row gone, only a part left with one row reads it again at the close
         // (`OpenCard_OnSecondRowThreeBecomeOne_ReadsTheOneRow`, `OpenCard_OnThirdRowThreeBecomeTwo_GoesToTheFirst`), and
         // not when it last read after a host action.
-        let last_read = self.last_part_read(host, b.armed.as_ref().map(|a| a.read_at.2));
+        let last_read = self.last_part_read(host, b.armed.as_ref().map(|a| a.read_at.2), b.quiet);
         let stood_below = !keys_before.is_empty()
             && (kept || (keys_after.len() == 1 && last_read != LastPartRead::AfterAction))
             && !keys_after.is_empty()
@@ -354,9 +358,12 @@ impl Session {
             if self.store_changes(&rec) != b.changes
                 || self.store.change_counter() != b.database
                 || !Self::same_key(&self.row_key(&rec)?, &b.standing)
-                // A call into the part, whatever it did.
-                || part.borrow().code_reaches != b.reaches
             {
+                return Ok(());
+            }
+            // A call into the part, whatever it did.
+            if part.borrow().code_reaches != b.reaches {
+                self.note_quiet_call_after_action(host, part, b.armed.as_ref().map(|a| a.read_at.2));
                 return Ok(());
             }
             if let Some(a) = &b.armed {
