@@ -607,6 +607,7 @@ impl Session {
         // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
         // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
         if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
+            self.writes.unstamped_write();
             self.note_temporary_write(t, rec);
             return None;
         }

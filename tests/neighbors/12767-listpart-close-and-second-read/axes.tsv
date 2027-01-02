@@ -1,0 +1,6 @@
+# gate: al-vm/src/pages/part_refill_from_host.rs, note_close_call, and part_open_pins.rs (second read:)
+second read: open route	cells	RunModal|OpenEdit
+calls before close	cells	none|part Previous|part Next|part First|host Next|host First
+second read: host	cells	XA RFW Host
+call between the part moves and close	cells	AssertEquals on the part|P.OK() read, not invoked
+close call	cells	OpenEdit: OK().Invoke()|RunModal: P.Close()

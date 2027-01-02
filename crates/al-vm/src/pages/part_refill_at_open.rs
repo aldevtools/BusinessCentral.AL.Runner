@@ -175,12 +175,23 @@ impl Session {
         let Some(read) = self.open_cell(st, &part, &saves, host_own)? else {
             return Ok(());
         };
-        assume(Assumption::OpenEditPartSecondRead);
+        // `ReadsOnce` reads nothing here: the close read it arms is what marks the assumption.
+        if read != OpenRead::ReadsOnce {
+            assume(Assumption::OpenEditPartSecondRead);
+        }
         match read {
             // The refill leaves the part as after a host control's refill: the host's close reads the row it stands on and
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            // The second read, then the close read as after `ReadsOnce`; the host's moves after it stay on main's path (corpus
+            // PR 3228 `Close_*_OpenEdit_*` and `Close_*_RunModal_*` read the same row at close).
+            OpenRead::SecondOnly => {
+                self.refill_part(&part, RefillFrom::Open)?;
+                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
+                st.borrow_mut().close_calls.opened_at = Some((self.write_mark(), self.writes.unstamped()));
+                Ok(())
+            }
             // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
             // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
             OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
@@ -193,6 +204,12 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+            // As after a refill whose part moves and host OK were measured: the close reads the row it stands on.
+            OpenRead::ReadsOnce => {
+                part.borrow_mut().host_refill = HostRefill::Done(RefillFrom::OpenClose, AsksInHostCall::default());
+                st.borrow_mut().close_calls.opened_at = Some((self.write_mark(), self.writes.unstamped()));
+                Ok(())
+            }
         }
     }
 
@@ -613,6 +630,9 @@ impl Session {
     /// the value a host field holds typed into it again, the host's OK and a host GoToRecord or GoToKey that answered No,
     /// but not after another value typed or a part's GoToKey (probe PRs 2747, 2768 and 2790).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
+        if from == RefillFrom::OpenCloseMoveRunning {
+            return !host.borrow().close_calls.unmeasured;
+        }
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
         };
@@ -646,7 +666,7 @@ impl Session {
                 moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
-            RefillFrom::Validate => false,
+            RefillFrom::Validate | RefillFrom::OpenClose | RefillFrom::OpenCloseMoveRunning => false,
         }
     }
 

@@ -1,0 +1,16 @@
+# key	entry
+NB RFW Walk Tests::Walk_OpenEdit	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_PlainPrevious	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_OpenEdit	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_NoFilter	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_NoMove	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_OnePrevious	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_ThreePrevious	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_AfterHostNext	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_OneNext	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_TwoHostRowsUnfiltered	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_AfterHostPrevious	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_AfterNext	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_AssertEquals	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_ModalClose	ASSUMED openedit-part-second-read corpus PR 3228
+NB RFW Walk Tests::Close_BareOK	ASSUMED openedit-part-second-read corpus PR 3228

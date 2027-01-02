@@ -122,6 +122,8 @@ pub struct WriteClock {
     id: u64,
     writes: i64,
     deletes: u64,
+    /// Writes [`WriteClock::mark`] does not count ([`WriteClock::unstamped_write`]).
+    unstamped: u64,
 }
 
 impl Default for WriteClock {
@@ -130,6 +132,7 @@ impl Default for WriteClock {
             id: NEXT_CLOCK.fetch_add(1, Ordering::Relaxed),
             writes: 0,
             deletes: 0,
+            unstamped: 0,
         }
     }
 }
@@ -139,6 +142,16 @@ impl WriteClock {
     pub fn write(&mut self) -> RowMark {
         self.writes += 1;
         self.stamp()
+    }
+
+    /// A write that stamps no row and sends no row version: a temporary record of an `SQLTimestamp` table.
+    pub fn unstamped_write(&mut self) {
+        self.unstamped += 1;
+    }
+
+    /// How many writes [`WriteClock::unstamped_write`] counted.
+    pub fn unstamped(&self) -> u64 {
+        self.unstamped
     }
 
     /// The mark of the write that moved the clock last.

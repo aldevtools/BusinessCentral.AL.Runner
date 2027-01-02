@@ -264,6 +264,7 @@ closed_check! {
     tree_calls_unknown: !*tree_calls_unknown,
     tree_calls_mark: tree_calls_mark.is_none(),
     tree_call_end: tree_call_end.is_none(),
+    close_calls: *close_calls == Default::default(),
     tree_call_running: !*tree_call_running,
     tree_gap: untouched(tree_gap),
     tree_call_set: untouched(tree_call_set),

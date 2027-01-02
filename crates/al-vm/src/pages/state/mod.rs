@@ -1105,6 +1105,8 @@ pub struct PageState {
     pub tree_calls_mark: Option<(i64, u64)>,
     /// The store when the last call on the page or its parts ended (`tree_gap.rs`).
     pub tree_call_end: Option<crate::pages::tree_gap::CallEnd>,
+    /// Whether every call and write since the open is one the close read of `RefillFrom::OpenClose` was measured after.
+    pub close_calls: crate::pages::part_refill_from_host::CloseCalls,
     /// The last of `tree_calls` runs now: noted by `note_tree_call`, not yet ended by `test_call_ended`.
     pub tree_call_running: bool,
     /// What the writes between two calls were (`tree_gap.rs`); `tree_calls_unknown` is set for each of them.
@@ -2069,6 +2071,7 @@ impl PageState {
         self.saving_update_asked = false;
         self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
+        self.close_calls = Default::default();
         self.tree_calls_unknown = false;
         self.tree_calls_mark = None;
         self.tree_call_end = None;

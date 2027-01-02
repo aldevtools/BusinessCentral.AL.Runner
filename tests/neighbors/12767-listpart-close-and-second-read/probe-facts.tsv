@@ -1,0 +1,14 @@
+# axis	value	cell
+second read: open route	RunModal	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100
+second read: open route	OpenEdit	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_NoCall_CloseReadsDay100
+calls before close	none	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100
+calls before close	part Previous	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous19_CloseReadsDay81
+calls before close	part Next	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Next_CloseReadsDay101
+calls before close	part First	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_First_CloseReadsNoRow
+calls before close	host Next	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_HostNext_CloseReadsDay100
+calls before close	host First	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_HostNext_HostFirst_CloseReadsDay100
+second read: host	XA RFW Host	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_NoCall_CloseReadsDay100
+call between the part moves and close	AssertEquals on the part	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous2_AssertEquals_CloseReadsDay98
+call between the part moves and close	P.OK() read, not invoked	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous2_OKNotInvoked_CloseReadsDay98
+close call	OpenEdit: OK().Invoke()	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_OpenEdit_Previous2_OKInvoke_CloseReadsDay98
+close call	RunModal: P.Close()	corpus-pr3228:"PAG RFW Moves Tests"/Close_Long_RunModal_Previous2_PageClose_CloseReadsDay98_ThenRunModalFails
