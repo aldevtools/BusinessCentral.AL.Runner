@@ -429,10 +429,11 @@ impl Session {
 
     /// Whether the stored row the page shows is the one its Create action started.
     pub(super) fn on_started_row(&self, st: &St, p: &PageState) -> bool {
-        p.created_row_key
-            .as_ref()
-            .zip(self.row_key(&self.page_rec(st)).ok())
-            .is_some_and(|(noted, shown)| same_key(noted, &shown))
+        // A page or request page without a source table notes no key, so its row is never read here.
+        p.created_row_key.as_ref().is_some_and(|noted| {
+            self.row_key(&self.page_rec(st))
+                .is_ok_and(|shown| same_key(noted, &shown))
+        })
     }
 
     /// Whether every host field the link of the part `control` reads is other than blank, in the row as it started or, with
