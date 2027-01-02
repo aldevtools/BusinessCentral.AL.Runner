@@ -1,0 +1,57 @@
+# axis	value	cell
+path	Post	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+path	Preview	corpus-pr2125:"GWM Tests"/WM_Preview_None_HeldErr
+run end	HeldErr	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+run end	LiftedErr	corpus-pr2125:"GWM Tests"/WM_Post_None_LiftedErr
+run end	HeldEnd	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldEnd
+run end	LiftedEnd	corpus-pr2125:"GWM Tests"/WM_Post_None_LiftedEnd
+commits before the mark	1	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+commits before the mark	0	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErrBare
+caller	table procedure	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+caller	event subscriber	corpus-pr2125:"GWM Tests"/WM_Preview_None_HeldErr
+CommitBehavior	Allow	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+CommitBehavior	Error	corpus-pr2125:"GWM Tests"/WM_Preview_None_HeldErr
+page open mode	OpenEdit	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+card	Invoice	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+card	Credit Memo	NOT MEASURED the probe header names it
+card	Return Order	NOT MEASURED the probe header names it
+card	Order	NOT MEASURED the probe header names it
+write kind	None	corpus-pr2125:"GWM Tests"/WM_Post_None_HeldErr
+write kind	mall	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+write kind	mallt	corpus-pr2125:"GWM Tests"/WM_Post_mallt_LV_HeldErr
+write kind	mallu	corpus-pr2125:"GWM Tests"/WM_Post_mallu_LV_HeldErr
+write kind	dall	corpus-pr2125:"GWM Tests"/WM_Post_dall_LV_HeldErr
+write kind	dallt	corpus-pr2125:"GWM Tests"/WM_Post_dallt_LV_HeldErr
+write kind	dallu	corpus-pr2125:"GWM Tests"/WM_Post_dallu_LV_HeldErr
+write kind	ren	corpus-pr2125:"GWM Tests"/WM_Post_ren_LV_HeldErr
+write kind	imd	corpus-pr2125:"GWM Tests"/WM_Post_imd_DV_HeldErr
+write kind	tmp	corpus-pr2125:"GWM Tests"/WM_Post_tmp_LV_HeldErr
+write kind	iso	corpus-pr2125:"GWM Tests"/WM_Post_iso_HeldErr
+write kind	isoc	corpus-pr2125:"GWM Tests"/WM_Post_isoc_HeldErr
+write kind	seq	corpus-pr2125:"GWM Tests"/WM_Post_seq_HeldErr
+write kind	seqdel	corpus-pr2125:"GWM Tests"/WM_Post_seqdel_HeldErr
+holder variable	local	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder variable	codeunit global	corpus-pr2125:"GWM Tests"/WM_Post_mall_DV_HeldErr
+holder table	V	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder table	U	corpus-pr2125:"GWM Tests"/WM_Post_mall_LU_HeldErr
+holder codeunit SingleInstance	false	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder temporary	false	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder temporary	true	corpus-pr2125:"GWM Tests"/WM_Post_tmp_LV_HeldErr
+write triggers	without	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+write triggers	with	corpus-pr2125:"GWM Tests"/WM_Post_mallt_LV_HeldErr
+write filter	primary key	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+write filter	none	corpus-pr2125:"GWM Tests"/WM_Post_mallu_LV_HeldErr
+write filter	non-key field	NOT MEASURED the probe header names it
+write filter	set by a caller	NOT MEASURED the probe header names it
+write position	p	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+write position	b	corpus-pr2125:"GWM Tests"/WM_Post_mallu_LV_HeldErr
+write position	a	corpus-pr2125:"GWM Tests"/WM_Post_mallu_DV_HeldErr
+holder depth	1	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder depth	3	corpus-pr2125:"GWM Tests"/WM_Post_mall_DV_HeldErr
+holder depth	more than 3	NOT MEASURED the probe header names it
+holder container	codeunit	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder container	interface or list	NOT MEASURED the probe header names it
+holder view at first use	declared	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder view at first use	filtered before the run	NOT MEASURED every cell holder is a variable of the run
+holder codeunit TableNo	none	corpus-pr2125:"GWM Tests"/WM_Post_mall_LV_HeldErr
+holder codeunit TableNo	of the written table	NOT MEASURED no cell holder has a TableNo

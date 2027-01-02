@@ -45,6 +45,7 @@ mod page_view;
 mod posting_entry;
 mod preview_args;
 mod set_site;
+mod write_cells;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use nested_drop::DropCells;
 pub(crate) use page_view::{
@@ -53,6 +54,7 @@ pub(crate) use page_view::{
 };
 pub(crate) use set_site::MarkerUses;
 use set_site::SetSite;
+pub(crate) use write_cells::WriteCells;
 
 /// How the variables of a table have called `Consistent` on its mark.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -269,6 +271,8 @@ pub(crate) struct RunStart<'a> {
     pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in the run (`GuardedBody::other_uses`).
     pub(crate) other_uses: Option<&'a OtherUses>,
+    /// Whether they did only what the write cells run (`GuardedBody::write_cells`).
+    pub(crate) write_cells: Option<&'a WriteCells>,
     /// The marks a `Consistent(true)` lifted while the run ran (`GuardedBody::lifted`).
     pub(crate) lifted: &'a [ConsistentMark],
     /// The frames below the run: the caller of `Codeunit.Run` is at index `caller_frame - 1` of `Session::frames`.

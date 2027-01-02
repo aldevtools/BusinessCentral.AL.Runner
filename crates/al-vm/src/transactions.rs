@@ -859,6 +859,7 @@ impl Session {
                 marker_uses: body.as_ref().map_or(MarkerUses::NONE, |b| b.marker_uses),
                 microsoft_code_only: body.as_ref().is_some_and(|b| b.microsoft_code_only),
                 other_uses: body.as_ref().map(|b| &b.other_uses),
+                write_cells: body.as_ref().map(|b| &b.write_cells),
                 lifted: body.as_ref().map_or(&[], |b| b.lifted.as_slice()),
                 caller_frame,
                 run_object: object,

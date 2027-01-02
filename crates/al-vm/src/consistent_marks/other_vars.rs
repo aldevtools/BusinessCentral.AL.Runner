@@ -150,9 +150,41 @@ fn measured_method(method: RecordOp, args: &[Value]) -> bool {
     }
 }
 
-/// A routine's parameter slots and its declared locals (`Routine::locals` holds the parameters first).
-fn params_and_locals(routine: &al_ir::Routine) -> (&[al_ir::Slot], &[al_ir::Slot]) {
-    routine.locals.split_at(routine.params.min(routine.locals.len()))
+/// A codeunit procedure, not a trigger, of a codeunit without a TableNo Rec.
+pub(super) fn plain_procedure(object: &al_ir::Object, routine: &al_ir::Routine) -> bool {
+    object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none()
+}
+
+/// How many variables of one table a routine and its object declare.
+pub(super) struct TableSlots {
+    pub(super) params: usize,
+    pub(super) locals: usize,
+    /// Globals of the object, without its own Rec (a codeunit's TableNo Rec).
+    pub(super) globals: usize,
+    /// Arrays of the table, of the routine and of the object.
+    pub(super) arrays: usize,
+}
+
+/// The variables of the table with object index `table` that `routine` of `object` declares or reaches as a global.
+pub(super) fn table_slots(object: &al_ir::Object, routine: &al_ir::Routine, table: u32) -> TableSlots {
+    let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
+    let is_array =
+        |s: &al_ir::Slot| matches!(&s.ty, RtType::Array(_, e) if matches!(**e, RtType::Record(t, _) if t == table));
+    let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
+    // `Routine::locals` holds the parameters first.
+    let (params, locals) = routine.locals.split_at(routine.params.min(routine.locals.len()));
+    let own_rec = |i: usize| object.rec_slot == Some(i);
+    TableSlots {
+        params: count(params, &is_table),
+        locals: count(locals, &is_table),
+        globals: object
+            .globals
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| !own_rec(*i) && is_table(s))
+            .count(),
+        arrays: count(&routine.locals, &is_array) + count(&object.globals, &is_array),
+    }
 }
 
 impl Session {
@@ -166,6 +198,7 @@ impl Session {
     /// AL code wrote the buffer of `rec`, a variable that set, released and marked again no mark, inside a guarded run
     /// (`note_write_after_consistent`).
     pub(super) fn note_other_write(&mut self, rec: &Rec, write: BufferWrite) {
+        self.note_write_cell_use(rec, false);
         match write {
             BufferWrite::FieldAssign => self.note_other_use(rec, true, false),
             // Write kinds the text of `guarded-run-consistent-preview-purchase` does not name: no cell measures them.
@@ -186,6 +219,7 @@ impl Session {
         }
         let stream = |v: &Value| matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _));
         if recv.is_some_and(stream) || values.iter().any(stream) {
+            self.note_outside_write_cells();
             self.note_use_in_window(None, OtherUse::Unnamed, false);
         }
     }
@@ -241,32 +275,19 @@ impl Session {
             return false;
         }
         let objects = &self.engine.program.objects;
-        let is_table = |s: &al_ir::Slot| matches!(s.ty, RtType::Record(t, _) if t == table);
-        let is_array =
-            |s: &al_ir::Slot| matches!(&s.ty, RtType::Array(_, e) if matches!(**e, RtType::Record(t, _) if t == table));
-        let count = |slots: &[al_ir::Slot], is: &dyn Fn(&al_ir::Slot) -> bool| slots.iter().filter(|s| is(s)).count();
         for (depth, (&object_at, call)) in self.frames.iter().zip(&self.call_stack).enumerate().rev() {
             let object = &objects[object_at];
             let routine = &object.routines[call.routine];
-            let (params, locals) = params_and_locals(routine);
-            let own_rec = |i: usize| object.rec_slot == Some(i);
-            let globals = object
-                .globals
-                .iter()
-                .enumerate()
-                .filter(|(i, s)| !own_rec(*i) && is_table(s))
-                .count();
-            let arrays = count(&routine.locals, &is_array) + count(&object.globals, &is_array);
-            if call.event || globals + arrays > 0 {
+            let slots = table_slots(object, routine, table);
+            if call.event || slots.globals + slots.arrays > 0 {
                 return false;
             }
-            let (p, l) = (count(params, &is_table), count(locals, &is_table));
-            let procedure = object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none();
+            let procedure = plain_procedure(object, routine);
             let own_trigger = object.kind == al_ir::ObjKind::Table
                 && object_at == table as usize
                 && routine.is_trigger
                 && depth + 1 == self.frames.len();
-            match (procedure, own_trigger, p, l) {
+            match (procedure, own_trigger, slots.params, slots.locals) {
                 (true, _, 0, 1..) => return true,
                 (true, _, 1.., 0) | (_, true, 0, 0) => continue,
                 _ => return false,

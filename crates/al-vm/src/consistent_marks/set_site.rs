@@ -9,6 +9,7 @@
 //! `Session::note_method_after_consistent` and `note_write_after_consistent` (a record method, a buffer write).
 
 use super::BufferWrite;
+use super::other_vars::plain_procedure;
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_op::RecordOp;
@@ -319,7 +320,7 @@ impl Session {
         let globals = count(&object.globals, &is_table);
         let arrays = count(&routine.locals, &is_array) + count(&object.globals, &is_array);
         // A codeunit procedure, of a codeunit without a TableNo Rec, as `GRV Steps.DoSteps` and `GRV W Holder.Mark`.
-        let procedure = object.kind == al_ir::ObjKind::Codeunit && !routine.is_trigger && object.rec_slot.is_none();
+        let procedure = plain_procedure(object, routine);
         if !(procedure && arrays == 0) {
             return SiteVar::Other;
         }

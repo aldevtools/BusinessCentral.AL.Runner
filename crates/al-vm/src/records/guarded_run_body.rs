@@ -33,8 +33,9 @@ enum Step {
 /// The body of one guarded `Codeunit.Run` that is running.
 #[derive(Debug)]
 pub(crate) struct GuardedBody {
-    /// The record a static `Codeunit.Run(Id, Rec)` passed (its address); `None` for the instance form or without a record.
-    rec: Option<usize>,
+    /// The record a static `Codeunit.Run(Id, Rec)` passed (its address and its table); `None` for the instance form or
+    /// without a record.
+    rec: Option<(usize, u32)>,
     step: Step,
     /// A guarded run nested in this one failed and dropped its Consistent(false) marks (`consistent_marks.rs`).
     pub(crate) marks_dropped_inside: bool,
@@ -58,12 +59,20 @@ pub(crate) struct GuardedBody {
     pub(crate) microsoft_code_only: bool,
     /// What variables that never marked did after a mark was set in this run (`consistent_marks/other_vars.rs`).
     pub(crate) other_uses: crate::consistent_marks::OtherUses,
+    /// Whether those variables did only what the write cells run, from the start of this run
+    /// (`consistent_marks/write_cells.rs`).
+    pub(crate) write_cells: crate::consistent_marks::WriteCells,
 }
 
 impl GuardedBody {
     /// The address of the record a static `Codeunit.Run(Id, Rec)` passed.
     pub(crate) fn arg_address(&self) -> Option<usize> {
-        self.rec
+        self.rec.map(|(at, _)| at)
+    }
+
+    /// The table of that record.
+    pub(crate) fn arg_table(&self) -> Option<u32> {
+        self.rec.map(|(_, table)| table)
     }
 }
 
@@ -77,7 +86,9 @@ impl Session {
                 b.runs_inside = true;
             }
             let rec = match rec {
-                Some(Value::Record(rc)) if static_form && !rc.borrow().temporary => Some(Rc::as_ptr(rc) as usize),
+                Some(Value::Record(rc)) if static_form && !rc.borrow().temporary => {
+                    Some((Rc::as_ptr(rc) as usize, rc.borrow().table))
+                }
                 _ => None,
             };
             self.tx.guarded_bodies.push(GuardedBody {
@@ -92,6 +103,7 @@ impl Session {
                 frames_at_start: self.frames.len(),
                 microsoft_code_only: true,
                 other_uses: Default::default(),
+                write_cells: Default::default(),
             });
         }
     }
@@ -120,6 +132,10 @@ impl Session {
         result: &Result<Value, Signal>,
     ) {
         self.note_method_after_consistent(method, rec, args);
+        if result.is_err() {
+            // A record method that raised (its trigger's `Error()` too) is in no write cell.
+            self.note_outside_write_cells();
+        }
         let Some(body) = self.tx.guarded_bodies.last_mut() else {
             return;
         };
@@ -128,7 +144,7 @@ impl Session {
             && args.is_empty()
             && result.is_ok()
             && body.step == Step::Start
-            && body.rec == Some(Rc::as_ptr(rec) as usize);
+            && body.arg_address() == Some(Rc::as_ptr(rec) as usize);
         body.step = if pinned_modify { Step::Modified } else { Step::Other };
     }
 

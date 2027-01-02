@@ -261,6 +261,8 @@ impl Session {
     pub(crate) fn use_kept_state(&mut self, state: KeptState, writes: bool) {
         self.store.read_kept(state);
         if writes {
+            // No write cell of a guarded run writes either state (`consistent_marks/write_cells.rs`).
+            self.note_outside_write_cells();
             let marks = self.marks.later | self.table_marks_now();
             self.store.write_kept(state, marks);
         }

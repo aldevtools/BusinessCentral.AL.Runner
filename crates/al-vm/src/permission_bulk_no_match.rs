@@ -87,8 +87,12 @@ impl Target {
 }
 
 impl Session {
-    /// A RecordRef's record method of AL code runs `record_op` next: the gate checks it as a RecordRef's call.
-    pub(crate) fn recordref_permission_call(&mut self) {
+    /// A RecordRef's record method `method` of AL code runs `record_op` next: the gate checks it as a RecordRef's call.
+    pub(crate) fn recordref_permission_call(&mut self, method: &str) {
+        // The write cells of a guarded run call only `Count` of a RecordRef (`consistent_marks/write_cells.rs`).
+        if method != "Count" {
+            self.note_outside_write_cells();
+        }
         if self.permission_checks() {
             self.permission_from_al = true;
             self.permission_from_recordref = true;
