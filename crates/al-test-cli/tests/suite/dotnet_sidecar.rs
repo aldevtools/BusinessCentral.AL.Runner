@@ -2419,12 +2419,6 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
     assert_eq!(pattern(&mut *a), narrow);
     a.set_region_culture(None).unwrap();
     assert!(a.formatting_at_start(), "the start culture is back");
-    a.set_region_culture(Some("en-US")).unwrap();
-    let format = current_format(&mut *a);
-    a.set_property(format, "ShortDatePattern", DotNetValue::Str("yyyy".into()))
-        .unwrap();
-    a.set_region_culture(None).unwrap();
-    assert_eq!(pattern(&mut *a), narrow, "a format AL code changed there stays");
     a.set_region_culture(Some("de-DE")).unwrap();
     let refused = a
         .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
@@ -2435,10 +2429,43 @@ fn the_culture_of_an_unmeasured_place_ends_with_it_and_with_its_session() {
     let mut b = h.open_session(&DotNetSessionConfig::default());
     assert!(b.formatting_at_start());
     b.set_region_culture(Some("en-US")).unwrap();
+    assert_eq!(pattern(&mut *b), narrow);
     b.close();
     let mut c = h.open_session(&DotNetSessionConfig::default());
     assert!(c.formatting_at_start());
     c.close();
     let st = h.stats();
     assert_eq!((st.started, st.reused, st.reset_dirty), (1, 2, 0), "{st:?}");
+}
+
+/// A report without a region has the session's culture object in every place, so what AL code writes to its formats there stays.
+/// The process is not used again.
+#[test]
+fn a_format_written_in_an_unmeasured_place_stays_after_it() {
+    let Some(h) = reuse_host() else { return };
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    let numbers = |sess: &mut dyn DotNetSession| {
+        let culture = sess
+            .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+            .unwrap();
+        let format = sess
+            .get_property(DotNetTarget::Instance(handle_of(&culture)), "NumberFormat")
+            .unwrap();
+        DotNetTarget::Instance(handle_of(&format))
+    };
+    a.set_region_culture(Some("en-US")).unwrap();
+    let format = numbers(&mut *a);
+    a.set_property(format, "NumberDecimalSeparator", DotNetValue::Str("#".into()))
+        .unwrap();
+    a.set_region_culture(None).unwrap();
+    let format = numbers(&mut *a);
+    let point = a.get_property(format, "NumberDecimalSeparator").unwrap();
+    assert_eq!(text_of(&point), "#");
+    let format = current_format(&mut *a);
+    let time = a.get_property(format, "LongTimePattern").unwrap();
+    assert_eq!(text_of(&time), LONG_TIME, "only the time patterns go back");
+    a.close();
+    h.open_session(&DotNetSessionConfig::default()).close();
+    let st = h.stats();
+    assert_eq!((st.reused, st.reset_dirty), (0, 1), "{st:?}");
 }
