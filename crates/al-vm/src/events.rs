@@ -1062,6 +1062,14 @@ impl Registry {
         ))
     }
 
+    /// Whether `event` (lower case) of `object` has a subscriber, and each one is compiled and automatic (its codeunit does
+    /// not declare `EventSubscriberInstance = Manual`). Nothing is raised here, so no assumption is marked.
+    pub fn only_automatic_subscribers(&self, object: usize, event: &str) -> bool {
+        let key = (object, event.to_string());
+        let compiled = self.subscribers.get(&key).filter(|v| !v.is_empty());
+        compiled.is_some_and(|v| v.iter().all(|s| !s.manual)) && !self.missing.contains_key(&key)
+    }
+
     /// Whether any subscriber (compiled or not) listens to an event of object `object`.
     pub fn any_subscriber_of(&self, object: usize) -> bool {
         self.subscribers.iter().any(|((o, _), v)| *o == object && !v.is_empty())

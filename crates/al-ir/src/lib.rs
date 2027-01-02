@@ -238,8 +238,8 @@ pub fn is_system_application_codeunit(stand_in: &str, name: &str, app_id: &str) 
 /// event of a page is refused when the page opens.
 pub const RAISED_PAGE_EVENTS: [&str; 10] = [
     "onopenpageevent",
-    // After the page's OnAfterGetRecord and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order); only on a page that declares the
-    // trigger (`check_page_events` refuses the others).
+    // After the page's OnAfterGetRecord and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order); on a page
+    // without the trigger as `al-vm/src/pages/row_event_without_trigger.rs` says.
     "onaftergetrecordevent",
     "onqueryclosepageevent",
     "onclosepageevent",

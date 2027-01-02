@@ -1,0 +1,27 @@
+# axis	value	cell
+# No hand-over file of the probe writer exists for corpus PR 2848: written from the pages and test names of that probe.
+page type	Card	corpus-pr2848:"PGE Card Tests"/GNone_View
+page type	List	corpus-pr2848:"PGE List Tests"/GNone_View
+page type	Document	corpus-pr2848:"PGE Other Tests"/DocumentGNone_View
+page type	ListPlus	corpus-pr2848:"PGE Other Tests"/ListPlusGNone_View
+page type	Worksheet	corpus-pr2848:"PGE Other Tests"/WorksheetGNone_View
+page type	NavigatePage	corpus-pr2848:"PGE Other Tests"/NavigateGNone_View
+page type	StandardDialog	corpus-pr2848:"PGE Other Tests"/DialogGNone_View
+page type	ListPart	corpus-pr2848:"PGE Part Tests"/ListGNone_View
+page type	CardPart	corpus-pr2848:"PGE Part Tests"/CardGNone_View
+page type	RoleCenter	NOT MEASURED not in the probe
+page type	HeadlinePart	NOT MEASURED not in the probe
+page type	ConfirmationDialog	NOT MEASURED not in the probe
+page type	API	NOT MEASURED not in the probe
+source table	yes	corpus-pr2848:"PGE Card Tests"/GNone_View
+OnAfterGetRecord of the page	none	corpus-pr2848:"PGE Card Tests"/GNone_View
+OnAfterGetRecord of a page extension	no	corpus-pr2848:"PGE List Tests"/GNone_View
+OnAfterGetRecord of a page extension	yes	corpus-pr2848:"PGE List Tests"/GExt_View
+OnAfterGetCurrRecordEvent subscribed	no	corpus-pr2848:"PGE List Tests"/GNone_View
+OnAfterGetCurrRecordEvent subscribed	yes	corpus-pr2848:"PGE Card Tests"/BothNone_GoToKey
+OnAfterGetCurrRecord of the page	none	corpus-pr2848:"PGE List Tests"/GNone_View
+OnAfterGetCurrRecord of the page	declared	corpus-pr2848:"PGE List Tests"/MixNone_View
+temporary source table	no	corpus-pr2848:"PGE List Tests"/GNone_View
+temporary source table	yes	corpus-pr2848:"PGE List Tests"/TempNone_View
+subscriber instance	automatic	corpus-pr2848:"PGE Card Tests"/GNone_View
+subscriber instance	Manual	NOT MEASURED not in the probe

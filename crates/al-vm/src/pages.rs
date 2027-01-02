@@ -274,6 +274,7 @@ mod relation_lookup_close_only;
 mod relation_lookup_variable;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
+mod row_event_without_trigger;
 mod row_var_outside_call;
 mod split_key_view;
 mod text_control_value;
@@ -722,8 +723,7 @@ impl Session {
         }
         let mut answer = None;
         let mut result = Ok(());
-        let declared =
-            page.triggers.iter().any(|(n, _)| n == name) || page.ext_triggers.iter().any(|(n, _, _)| n == name);
+        let declared = self.declares_or_ext_declares(st, name);
         if declared {
             st.borrow_mut().triggers_run += 1;
         }
@@ -855,9 +855,8 @@ impl Session {
             self.note_row_prop_vars(st)?;
         }
         // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order,
-        // PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;extA..;extB..;sub.OnAfterGetRecordEvent;`). Raised
-        // only where the page declares the trigger: when the client fetches a row of a page without it is not pinned
-        // (`check_page_events` refuses such a page).
+        // PageTriggers_ExtensionsAndSubscribers_Order: `page.OnAfterGetRecord;extA..;extB..;sub.OnAfterGetRecordEvent;`),
+        // also on a page without the trigger (`row_event_without_trigger`).
         if name == "onaftergetrecord" && result.is_ok() && self.declares(st, "onaftergetrecord") {
             self.page_event(st, "onaftergetrecordevent", None, None)?;
         }
@@ -1331,6 +1330,9 @@ impl Session {
                      raises it is not pinned"
                         .to_string(),
                 );
+            }
+            if ev == "onaftergetrecordevent" {
+                row_event_without_trigger::mark(&engine, object);
             }
             if *o == object
                 && ev.starts_with("on")

@@ -366,7 +366,7 @@ impl Session {
         else {
             return false;
         };
-        page.triggers.is_empty()
+        row_event_without_trigger::no_own_trigger(&self.engine, object)
             && page.ext_triggers.is_empty()
             && page.controls.iter().all(|c| {
                 let no_trigger = c.triggers.is_empty() && c.ext_triggers.is_empty();

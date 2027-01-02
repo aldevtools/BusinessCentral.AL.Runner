@@ -155,8 +155,7 @@ impl Session {
     /// after the page's (`page_trigger`), so an open that asks whether OnOpenPage ran code counts both.
     pub(in crate::pages) fn declares_or_ext_declares(&self, st: &St, name: &str) -> bool {
         let engine = self.engine();
-        let page = page_of(&engine, st);
-        page.triggers.iter().any(|(n, _)| n == name) || page.ext_triggers.iter().any(|(n, _, _)| n == name)
+        self.declares(st, name) || page_of(&engine, st).ext_triggers.iter().any(|(n, _, _)| n == name)
     }
 
     /// The page has no page extension and no event subscriber: nothing outside its own code observes or changes its triggers.
@@ -166,10 +165,13 @@ impl Session {
         page_of(&engine, st).extensions.is_empty() && !engine.events.any_subscriber_of(object)
     }
 
-    /// Whether the page declares trigger `name` (lower case) of its own.
+    /// Whether the page declares trigger `name` (lower case) of its own, or reads its rows as if it did
+    /// (`row_event_without_trigger`).
     pub(in crate::pages) fn declares(&self, st: &St, name: &str) -> bool {
         let engine = self.engine();
         page_of(&engine, st).triggers.iter().any(|(n, _)| n == name)
+            || (name == "onaftergetrecord"
+                && crate::pages::row_event_without_trigger::applies(&engine, st.borrow().object as usize))
     }
 
     /// FindFirst (`which` "-") or FindLast ("+") of the page's rowset. A page that declares

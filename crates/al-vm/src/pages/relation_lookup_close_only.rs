@@ -85,6 +85,7 @@ impl Session {
         super::pinned_shape::properties_within(&engine, object, &[])
             && page.unsupported.is_empty()
             && page.triggers.iter().all(|(n, _)| n == "onopenpage")
+            && !row_event_without_trigger::applies(&engine, object)
             && page.controls.iter().all(|c| match c.kind {
                 ir::ControlKind::Repeater => {
                     c.binding == ir::Binding::None

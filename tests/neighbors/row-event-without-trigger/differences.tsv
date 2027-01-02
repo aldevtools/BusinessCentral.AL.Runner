@@ -1,0 +1,23 @@
+# key	entry
+# _None: no OnAfterGetRecord, not run on main. _Empty: the same page with an empty one, the same expected values.
+# The _Empty rows differ only in the flag: on main they ran after a refused test of the same codeunit.
+RE Tests::List_None	ASSUMED row-event-without-trigger
+RE Tests::Card_None	ASSUMED row-event-without-trigger
+RE Tests::Worksheet_None	ASSUMED row-event-without-trigger
+RE Tests::DocumentPart_None	ASSUMED row-event-without-trigger
+RE Tests::XRec_None	ASSUMED row-event-without-trigger
+RE Tests::OrGroup_None	ASSUMED row-event-without-trigger
+RE Tests::Caption_None	ASSUMED row-event-without-trigger
+RE Tests::LookupClose_None	ASSUMED row-event-without-trigger
+RE Tests::RowGoneMiss_None	ASSUMED row-event-without-trigger
+RE Tests::CardBothEvents	ASSUMED row-event-without-trigger
+RE Tests::ListBothEvents_CurrEmpty	ASSUMED row-event-without-trigger
+RE Tests::List_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::Card_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::Worksheet_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::DocumentPart_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::XRec_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::OrGroup_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::Caption_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::LookupClose_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order
+RE Tests::RowGoneMiss_Empty	PINNED corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order

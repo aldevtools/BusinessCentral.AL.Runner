@@ -59,8 +59,8 @@ impl Session {
         };
         let engine = self.engine();
         let silent = |(_, part): &(usize, St)| {
-            let part = page_of(&engine, part);
-            part.triggers.is_empty() && part.ext_triggers.is_empty()
+            row_event_without_trigger::no_own_trigger(&engine, part.borrow().object as usize)
+                && page_of(&engine, part).ext_triggers.is_empty()
         };
         let measured = from.settled && !(page.list && page.row_triggers()) && st.borrow().parts.iter().all(silent);
         if page.list && !measured {

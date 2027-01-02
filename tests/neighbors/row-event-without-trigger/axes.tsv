@@ -1,0 +1,10 @@
+# gate: al-vm/src/pages/row_event_without_trigger.rs, applies
+# On a page other than a Card the gate refuses one combination of the two current-row axes: subscribed yes, trigger none.
+page type	cells	Card|List|Document|ListPlus|Worksheet|NavigatePage|StandardDialog|ListPart|CardPart
+source table	cells	yes
+OnAfterGetRecord of the page	cells	none
+OnAfterGetRecord of a page extension	rule
+OnAfterGetCurrRecordEvent subscribed	cells	no|yes
+OnAfterGetCurrRecord of the page	cells	none|declared
+temporary source table	rule
+subscriber instance	cells	automatic
