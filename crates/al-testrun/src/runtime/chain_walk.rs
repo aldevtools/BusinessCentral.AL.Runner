@@ -59,7 +59,7 @@ pub(super) struct ChainWalk<'a> {
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
     /// The codeunits (suite, id) that hand on what they leave in BC's order (`listed_order.rs`); none when `sequential`.
-    pub listed: &'a std::collections::BTreeSet<(usize, u32)>,
+    pub listed: &'a super::listed_order::Listed,
 }
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
@@ -128,9 +128,10 @@ impl KeptSingles {
 /// Whether the member after one of BC session `before` starts with fresh single instances when it belongs to BC
 /// session `next` (suite, hub leg; `None`: a member that is not run, or none before). ADR-066 amendment 8, decision 2:
 /// a new BC session starts fresh, and so does a member that is not run and the member after it (R3 of amendment 3).
-fn starts_fresh(before: Option<(usize, bool)>, next: Option<(usize, bool)>) -> bool {
+pub(super) fn starts_fresh(before: Option<(usize, bool)>, next: Option<(usize, bool)>) -> bool {
     next.is_none() || before != next
 }
+
 impl ChainWalk<'_> {
     /// Runs the chain in its order and returns what each member left. `slots` takes the result of each member that
     /// ran, `details` the detail of each test under `trace`, `report` the members.
@@ -160,14 +161,16 @@ impl ChainWalk<'_> {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = Some(None));
         }
         for (si, leg, id, link) in chain {
+            let session = match &link {
+                Link::Run(k) => Some((si, units[*k].hub_leg)),
+                Link::Discovery(p) => Some((si, units[p.unit].hub_leg)),
+                // BC runs it and it may change the single instances: what it would leave is not known (R3).
+                Link::Refused(..) => None,
+            };
             if keep {
-                singles.enter(match &link {
-                    Link::Run(k) => Some((si, units[*k].hub_leg)),
-                    Link::Discovery(p) => Some((si, units[p.unit].hub_leg)),
-                    // BC runs it and it may change the single instances: what it would leave is not known (R3).
-                    Link::Refused(..) => None,
-                });
+                singles.enter(session);
             }
+            listed_singles.enter(session, id, self.listed);
             let before = carried.iter().rev().find(|(s, _, _, _)| *s == si);
             let hub_oi = match &link {
                 Link::Run(k) if units[*k].hub_leg => Some(units[*k].oi),
@@ -209,7 +212,7 @@ impl ChainWalk<'_> {
                     };
                     let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
                     let held = self.sequential && super::strict_walk::singles_held();
-                    let listed = self.listed.contains(&(si, id));
+                    let listed = self.listed.has(si, id);
                     if listed {
                         ListedSingles::start_fresh();
                     }
@@ -218,7 +221,7 @@ impl ChainWalk<'_> {
                     let mut in_order = None;
                     if listed {
                         let run = || self.run_link(start, &u, None);
-                        if let Some(again) = listed_singles.again((si, units[k].hub_leg), run) {
+                        if let Some(again) = listed_singles.again(id, run) {
                             (left, stopped) = (again.1, again.2);
                             in_order = Some(again.0);
                         }
@@ -309,9 +312,6 @@ impl ChainWalk<'_> {
                 }
                 Link::Discovery(p) => self.discover(si, &p, &mut taint, report),
                 Link::Refused(oi, why) => {
-                    if self.listed.contains(&(si, id)) {
-                        listed_singles.forget();
-                    }
                     if self.sequential {
                         // `KeptSingles::enter(None)` dropped the single instances the session held (review finding 1).
                         taint.note(&lowered.program.objects[oi].name, &why);
