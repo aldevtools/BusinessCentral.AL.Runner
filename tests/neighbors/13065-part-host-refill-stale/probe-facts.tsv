@@ -32,3 +32,5 @@ rows changed	no	NOT MEASURED in "Not measured"
 standing row	later row	NOT MEASURED in "Not measured"
 host page type	other than Card	NOT MEASURED in "Not measured"
 CurrPage.Update asked	asked	NOT MEASURED in "Not measured"
+route	Lookup	corpus-pr3355:"PAG RN Tests"/Bare_LookupTwentyFive_ShowsAll
+rows after	25	corpus-pr3355:"PAG RN Tests"/Bare_LookupTwentyFive_ShowsAll
