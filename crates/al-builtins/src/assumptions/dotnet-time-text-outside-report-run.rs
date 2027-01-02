@@ -1,6 +1,6 @@
 DotnetTimeTextOutsideReportRun => {
     id: "dotnet-time-text-outside-report-run",
-    assumed: "A .NET text of a time in report code outside a started run has the session's culture, so a plain space before AM or PM: in a [ReportHandler] that answers Report.RunRequestPage and in the request page's OnInit before it, in the request page's OnInit before the error of a SaveAs of a processing-only report, in OnInitReport, the request page's OnInit and a procedure of a report variable, in an event that each of these places raises, and in a subscriber to SubstituteReport. The probe reads DateTime.ToString() and ToString('t'); the other forms and the patterns of the same culture follow from corpus codeunit 99043. The property FormatRegion does not count there, whatever its value; it is read with de-DE, en-GB, en-US, fr-FR and ja-JP. Nor does a layout (the variable procedure with an RDLC, Word, Excel and custom one, the handler with an RDLC one) or a language: GlobalLanguage (read with 1036, 2057, 1041 and 1025 in all these places but the event, and 1031 in the procedure), or Language 1031 set on the variable or in OnInitReport. Not covered: after FormatRegion := 'de-DE' on a report variable or in its OnInitReport, a procedure of it has the German culture on BC; the runner gives the en-US text with a plain space there.",
+    assumed: "A .NET text of a time in report code outside a started run has the session's culture, so a plain space before AM or PM: in a [ReportHandler] that answers Report.RunRequestPage and in the request page's OnInit before it, in the request page's OnInit before the error of a SaveAs of a processing-only report, in OnInitReport, the request page's OnInit and a procedure of a report variable, in an event that each of these places raises, and in a subscriber to SubstituteReport. The probe reads DateTime.ToString() and ToString('t'); the other forms and the patterns of the same culture follow from corpus codeunit 99043. The property FormatRegion does not count there, whatever its value; it is read with de-DE, en-GB, en-US, fr-FR and ja-JP. Nor does a layout (the variable procedure with an RDLC, Word, Excel and custom one, the handler with an RDLC one) or a language: GlobalLanguage (read with 1036, 2057, 1041 and 1025 in all these places but the event, and 1031 in the procedure), or Language 1031 set on the variable or in OnInitReport, also after an AL Format. Not covered: after FormatRegion := 'de-DE' on a report variable or in its OnInitReport, a procedure of it has the German culture on BC; the runner gives the en-US text with a plain space there.",
     tests: "No Microsoft test: the probes' runs on a local BC on Linux, of the 28 series (minor 5) for corpus pull request 3143 and of the 29 series (minor 0) for 2908.",
     probe: "tests/al-language-onprem-dotnet/dotnet/datetime-ampm-places/LTDtPlacesTests.Codeunit.al (corpus pull request 3143, codeunit 99429) and tests/al-language-onprem-dotnet/dotnet/report-culture/DotNetReportTimes.al (corpus pull request 2908, codeunit 99456).",
     awaiting: Awaiting {
@@ -29,6 +29,12 @@ DotnetTimeTextOutsideReportRun => {
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_VariableLanguage_RunRequestPage_Handler"#,
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_VariableLanguage_ProcedureAfterRunRequestPage"#,
             r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_VariableRegionDe_RunRequestPage_Handler"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_RunRequestPage_Handler_None"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_RunRequestPage_Handler_LanguageInOnInitReport"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_RunRequestPage_Handler_PropertyDe"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_VariableProcedure_None"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_VariableProcedure_LanguageInOnInitReport"#,
+            r#"corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Format_VariableProcedure_PropertyDe"#,
         ],
         since: "2027-01-01",
     },
