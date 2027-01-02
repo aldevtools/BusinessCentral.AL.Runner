@@ -1,6 +1,9 @@
-# gate: al-vm/src/single_track.rs, Session::adopt_setups
+# gate: al-vm/src/moved_setups.rs, Session::global_setups_to_move, adopt_setups, binding_ends_setup_moves
 asked before by an earlier test of the session	rule
 write after the ask	rule
 isolation of the later codeunit	rule
 first answer for the write	rule
 earlier ask	cells	answered
+isolation of the asking codeunit	cells	Disabled
+work of the asking codeunit	cells	committed
+setup subscriber bound or unbound since	cells	no

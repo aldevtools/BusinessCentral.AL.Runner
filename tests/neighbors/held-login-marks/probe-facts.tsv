@@ -11,3 +11,11 @@ first answer for the write	off	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_In
 first answer for the write	on	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
 earlier ask	answered	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
 earlier ask	raised	NOT MEASURED no cell reads it from a later codeunit
+isolation of the asking codeunit	Disabled	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+isolation of the asking codeunit	Codeunit	NOT MEASURED no cell asks first in such a codeunit
+isolation of the asking codeunit	Function	NOT MEASURED no cell asks first in such a codeunit
+work of the asking codeunit	committed	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+work of the asking codeunit	rolled back	NOT MEASURED no cell rolls the ask back
+setup subscriber bound or unbound since	no	corpus-pr2755:"LGH Read Disabled"/LGH_Disabled_InsertUnasked
+setup subscriber bound or unbound since	bound	NOT MEASURED no cell binds or unbinds between
+setup subscriber bound or unbound since	unbound	NOT MEASURED no cell binds or unbinds between
