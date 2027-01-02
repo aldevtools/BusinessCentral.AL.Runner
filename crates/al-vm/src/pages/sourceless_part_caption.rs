@@ -37,7 +37,7 @@ impl Session {
         let object = s.object as usize;
         let host_measured = match engine.object_facts[h.object as usize].page_type_lower() {
             "card" | "document" | "listplus" | "list" | "worksheet" | "navigatepage" | "standarddialog" => true,
-            "rolecenter" => h.opened_by_test,
+            "rolecenter" => Self::opened_by_test_for_edit_or_view(&h),
             _ => false,
         };
         let measured = h.host.is_none()
