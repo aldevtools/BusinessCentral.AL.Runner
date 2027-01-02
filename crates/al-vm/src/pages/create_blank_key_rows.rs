@@ -85,6 +85,36 @@ impl Session {
         Ok(())
     }
 
+    /// The test writes into part `child` of `host`, a part that is no list. BC's answer is measured
+    /// (corpus-pr3246:"RPM Create Part Card Write") and not served (al-runner issue 13035): from this write on the host is no
+    /// page of a Create action for any rule of this area, as in `leave_create_over_empty_part`. Nothing typed and not stored:
+    /// the part goes back to the blank link first. A host typed into over rows of the blank key before a part call read them
+    /// was refused at that SetValue before these rules, so the write refuses.
+    pub(super) fn leave_create_at_card_part_write(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        m: PageMethod,
+    ) -> Result<(), Signal> {
+        let (rows, untouched, typed) = {
+            let h = host.borrow();
+            let untouched = super::new_row_links::unsaved_host(&h) && !h.dirty;
+            (h.blank_key_rows, untouched, h.typed_over_blank_rows)
+        };
+        if typed || rows == BlankKeyRows::Unreached && !untouched {
+            return blank_part_host_refusal(m);
+        }
+        host.borrow_mut().create_action_filters = None;
+        if untouched {
+            self.sync_part(host, control, child)?;
+            if rows == BlankKeyRows::Reached {
+                host.borrow_mut().new_host_part_rows = false;
+            }
+        }
+        Ok(())
+    }
+
     fn runs_after_get_curr_record(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         self.declares_or_ext_declares(st, "onaftergetcurrrecord")
@@ -130,6 +160,7 @@ impl Session {
         if first_read && host.borrow().blank_key_rows == BlankKeyRows::Unreached && !self.is_list_page(host) {
             let mut s = host.borrow_mut();
             s.blank_rows_noted = false;
+            s.typed_over_blank_rows = s.dirty;
             s.blank_key_rows = if stores {
                 BlankKeyRows::None
             } else {

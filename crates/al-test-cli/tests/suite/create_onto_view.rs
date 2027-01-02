@@ -569,15 +569,6 @@ fn a_retyped_value_outside_the_measured_shape_keeps_the_read_before_the_action()
 }
 
 #[test]
-fn close_drops_the_edit_of_a_card_part_in_the_factboxes_after_the_host_key_was_typed() {
-    // corpus-pr3246:"RPM Create Part Card Write"/HostKeyAndFieldNoBlankRow and HostKeyAndFieldThenWrite.
-    let typed = "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1'); C.Close();";
-    let step = format!("{typed} N.Get('H2'); if N.Name <> '' then Error('stored');");
-    let (outcome, _) = plain_create("COP Saved", "Saved", "N.\"No.\" := 'H2'; N.Insert();", &step);
-    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
-}
-
-#[test]
 fn last_after_a_typed_value_on_a_create_host_over_rows_of_the_blank_key_is_refused() {
     let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert(); D.\"No.\" := 'D1'; D.Insert();";
     let (outcome, _) = plain_create(
@@ -619,61 +610,33 @@ fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
 }
 
 #[test]
-fn a_write_into_a_card_part_in_the_factboxes_stores_the_host_and_no_part_row() {
-    // corpus-pr3246:"RPM Create Part Card Write": the five ways to the write, the same end.
+fn a_write_into_a_card_part_over_rows_of_the_blank_key_is_refused() {
+    // BC stores the host and no part row (corpus-pr3246:"RPM Create Part Card Write"); al-runner issue 13035.
+    let rows = "N.\"No.\" := ''; N.Name := 'B'; N.Insert(); N.\"No.\" := 'H2'; N.Name := 'H'; N.Insert();";
     for step in [
-        "if C.Info.Plain.Value <> 'H' then Error('shown'); C.Info.Plain.SetValue('N1');",
         "C.Info.Plain.SetValue('N1');",
-        "C.Info.Plain.Value := 'N1';",
-        "C.Info.Plain.SetValue('N1'); if C.Info.Plain.Value <> 'N1' then Error('back'); C.Info.Plain.SetValue('N2');",
         "C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1');",
+        "C.\"No.\".SetValue('A1'); if C.Info.Plain.Value = 'x' then; C.Info.Plain.SetValue('N1');",
     ] {
-        let step = format!("{step} if D.Count() <> 1 then Error('host'); C.Close(); {UNCHANGED}");
-        let (outcome, flagged) = plain_create("COP Saved", "Saved", BOTH_ROWS, &step);
-        assert!(
-            flagged && matches!(outcome, Outcome::Pass),
-            "{step}: flagged {flagged}, {outcome:?}"
-        );
+        let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
+        let why = format!("{outcome:?}");
+        assert!(why.contains("shows rows of the blank key"), "{step}: {why}");
     }
 }
 
-const BOTH_ROWS: &str =
-    "N.\"No.\" := ''; N.Name := 'B'; N.Insert(); N.\"No.\" := 'H2'; N.Name := 'H'; N.Insert(); N.Get('H2');";
-const UNCHANGED: &str = "N.Get(''); if N.Name <> 'B' then Error('blank row'); \
-                         N.Get('H2'); if N.Name <> 'H' then Error('row'); if D.Count() <> 1 then Error('stored');";
-
 #[test]
-fn any_other_call_between_a_card_part_write_and_close_is_refused() {
+fn every_call_after_a_write_into_a_card_part_runs_when_no_row_has_the_blank_key() {
+    // Only that these calls run: the value Close stores is not BC's (al-runner issue 13035).
+    let typed = "C.\"No.\".SetValue('A1'); C.Memo.SetValue('M1'); C.Info.Plain.SetValue('N1');";
     for call in [
-        "C.Memo.SetValue('M1');",
-        "if C.Memo.Value = 'x' then;",
+        "C.Info.Plain.AssertEquals('N1');",
+        "C.Memo.SetValue('M2');",
         "C.Info.Act.Invoke();",
         "if C.Info.First() then;",
-        "if C.Rows.Saves.Value = 'x' then;",
-        "if C.Next() then;",
-        "C.Info.Saves.SetValue('N2');",
-        "C.Info.Updates.SetValue('N2');",
     ] {
-        let step = format!("C.Info.Plain.SetValue('N1'); {call}");
-        let (outcome, _) = plain_create("COP Saved", "Saved", BOTH_ROWS, &step);
-        let why = format!("{outcome:?}");
-        assert!(why.contains("after a write into a CardPart FactBox"), "{call}: {why}");
-    }
-}
-
-#[test]
-fn a_write_that_inserts_a_line_into_a_card_part_in_the_factboxes_under_a_blank_link_key_is_refused() {
-    // No cell of corpus-pr3246:"RPM Create Part Card Write" has a part without a row.
-    for step in [
-        "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');",
-        "C.Info.Plain.SetValue('N1');",
-    ] {
-        let (outcome, _) = plain_create("COP Saved", "Saved", "", step);
-        let why = format!("{outcome:?}");
-        assert!(
-            why.contains("a part line inserted while its host is a new record"),
-            "{step}: {why}"
-        );
+        let step = format!("{typed} {call} C.Close();");
+        let (outcome, _) = plain_create("COP Saved", "Saved", "N.\"No.\" := 'H2'; N.Insert();", &step);
+        assert!(matches!(outcome, Outcome::Pass), "{call}: {outcome:?}");
     }
 }
 

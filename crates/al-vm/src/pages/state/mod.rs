@@ -1274,12 +1274,14 @@ pub struct PageState {
     pub blank_key_rows: crate::pages::create_blank_key_rows::BlankKeyRows,
     /// Such rows and no part read since: it stays set after the host is stored (`refuse_blank_key_host_retyped`).
     pub blank_rows_noted: bool,
+    /// The first part read over such rows found a value the test had typed into the host (`leave_create_at_card_part_write`).
+    pub typed_over_blank_rows: bool,
     /// What the test typed into fields of the row a Create action started, the last value of each (`action_save.rs`
     /// `note_typed_on_created_row`).
     pub typed_on_created_row: Vec<(usize, Value)>,
     /// The pending edit is one SetValue of a value that list held already, on a field the cells cover (the same function).
     pub retyped_on_created_row: bool,
-    /// A part: a test write reached it while its key link was blank, and its new host was stored for it (`new_row_links.rs`).
+    /// A list part: a test write reached it while its key link was blank, and its new host was stored for it (`new_row_links.rs`).
     pub write_into_blank_link: bool,
     /// A page extension's OnInsertRecord answered false for the new row: the page goes on as if the row were stored, and the
     /// save of its next edit fails as the modify of a row that is not there (corpus:"LT UE Trigger Tests"
