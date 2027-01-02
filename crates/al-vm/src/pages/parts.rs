@@ -1825,8 +1825,12 @@ impl Session {
         };
         let host_read = self.page_xrec_fields(&host);
         // Both are images of the store, so a Blob is compared by its bytes: a host table with a Blob field did not change by that.
-        let host_changed = !Self::same_stored_images(&stored, &host_read)
-            && !self.only_host_flowfields_differ(st, (&host, c), &stored, &host_read)?;
+        let differs = !Self::same_stored_images(&stored, &host_read);
+        let flowfields = self.host_unchanged_but_flowfields(st, (&host, c), &stored, &host_read)?;
+        if differs && flowfields {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateHostFlowfield);
+        }
+        let host_changed = differs && !flowfields;
         if host_changed && host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
@@ -1854,7 +1858,7 @@ impl Session {
             }
         }
         if !host_changed {
-            return self.part_update_host_unchanged(st, &host, (c, both), part_stored);
+            return self.part_update_host_unchanged(st, &host, (c, both), (part_stored, flowfields));
         }
         let kept = self.tree_part_keeps_typed_row(st, both)?;
         {
@@ -1887,7 +1891,7 @@ impl Session {
         st: &St,
         host: &St,
         (c, both): (usize, bool),
-        part_stored: bool,
+        (part_stored, flowfields): (bool, bool),
     ) -> Result<bool, Signal> {
         if !self.pinned_part_host(host) || !part_stored || host.borrow().dirty {
             return unsupported(
@@ -1918,7 +1922,7 @@ impl Session {
             let refind = self.part_refind_measured(host, c, st)?;
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st, refind)?
+                && !self.part_keeps_later_row(st, refind, flowfields)?
             {
                 if refind {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
@@ -2029,7 +2033,7 @@ impl Session {
     /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
     /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St, refind: bool) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, refind: bool, flowfields: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -2059,9 +2063,12 @@ impl Session {
         if refind_last {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateRefindForward);
         }
-        let flowfield_card = !on_card && self.flowfield_part_keeps_later_row(st)?;
+        // A Card's temporary part over a host with a FlowField (`part_update_host_flowfield.rs`).
+        if flowfields {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartUpdateHostFlowfield);
+        }
         if !self.is_list(st)
-            || !(self.list_part_on_document_host(st) || on_card || flowfield_card)
+            || !(self.list_part_on_document_host(st) || on_card || flowfields)
             || (self.declares(st, "onfindrecord") && !refind_last)
             || self.declares(st, "onnextrecord")
         {

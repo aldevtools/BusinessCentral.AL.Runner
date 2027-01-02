@@ -19,6 +19,7 @@ FlowField negated	cells	no
 FlowField control	cells	yes
 FlowField value moved	cells	no
 test filter on the part	rule
-part row position	no-shape	the gate does not read where the part stands
+part row position	rule	first|middle|last
+part row count	rule	1|2|3
 host without a FlowField	no-shape	the gate reads only fields whose values differ
 action after the change	no-shape	a later call; the gate decides at the update

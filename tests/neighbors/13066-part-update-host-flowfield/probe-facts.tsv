@@ -21,8 +21,6 @@ FlowField control	yes	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_Secon
 FlowField value moved	no	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
 test filter on the part	filtered	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_RowKept
 test filter on the part	none	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
-part row position	second	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept
-part row position	only	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_RowKept
 update call	Update(false)	NOT MEASURED listed in the probe header
 part storage	stored	NOT MEASURED listed in the probe header
 host without a FlowField	yes	NOT MEASURED listed in the probe header
@@ -31,5 +29,10 @@ FlowField control	no	NOT MEASURED listed in the probe header
 FlowField value moved	yes	NOT MEASURED listed in the probe header
 host row triggers	AGR+AGCR	NOT MEASURED listed in the probe header
 part link	none	NOT MEASURED listed in the probe header
-part row position	unfiltered first	NOT MEASURED listed in the probe header
 action after the change	row reached by Next	NOT MEASURED listed in the probe header
+part row position	first	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_FirstRowKept
+part row position	middle	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_MiddleRowKept
+part row position	last	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_LastRowKept
+part row count	1	corpus-pr3356:"PAG RV Tests"/TotalNotZero_OneRow_RowKept
+part row count	3	corpus-pr3356:"PAG RV Tests"/TotalNotZero_ThreeRows_MiddleRowKept
+part row count	2	corpus-pr3349:"PAG RU Tests"/TotalNotZero_PartUpdate_SecondRowKept

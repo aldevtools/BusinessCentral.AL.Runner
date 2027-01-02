@@ -297,7 +297,7 @@ page 50115 "NB Part W"
                         Stock: Record "NB Stock";
                     begin
                         Log.Add('validate ' + Rec.Grp);
-                        Stock.Get('H', 1); Stock.Qty += 2; Stock.Modify();
+                        if Stock.Get('H', 1) then begin Stock.Qty += 2; Stock.Modify(); end else begin Stock."Box No." := 'H'; Stock.Line := 1; Stock.Qty := 2; Stock.Insert(); end;
                         CurrPage.Update();
                     end;
                 }
@@ -899,4 +899,75 @@ page 50132 "NB Host Extended"
 
 pageextension 50150 "NB Ext" extends "NB Host Extended"
 {
+}
+
+page 50160 "NB Host Hidden"
+{
+    PageType = Card;
+    SourceTable = "NB Box";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Total; Rec."Sum") { }
+            }
+            part(Lines; "NB Part")
+            {
+                SubPageLink = "Box No." = field("No.");
+                
+            }
+            
+            part(Other; "NB Part") { SubPageLink = "Box No." = field("No."); Visible = false; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('host');
+        CurrPage.Lines.Page.Fill();
+    end;
+
+}
+
+page 50161 "NB Host OnOpen"
+{
+    PageType = Card;
+    SourceTable = "NB Box";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { }
+                field(Total; Rec."Sum") { }
+            }
+            part(Lines; "NB Part")
+            {
+                SubPageLink = "Box No." = field("No.");
+                
+            }
+            
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB Log";
+    begin
+        Log.Add('host');
+        CurrPage.Lines.Page.Fill();
+    end;
+
 }

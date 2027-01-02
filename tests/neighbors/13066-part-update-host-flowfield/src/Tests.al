@@ -227,6 +227,76 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    procedure Hidden()
+    var
+        Card: TestPage "NB Host Hidden";
+    begin
+        Setup(5);
+        Card.OpenEdit();
+        Card.Lines.First();
+        Card.Lines.Next();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
+    procedure OnOpen()
+    var
+        Card: TestPage "NB Host OnOpen";
+    begin
+        Setup(5);
+        Card.OpenEdit();
+        Card.Lines.First();
+        Card.Lines.Next();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
+    procedure FirstRow()
+    var
+        Card: TestPage "NB Host Served";
+    begin
+        Setup(5);
+        Card.OpenEdit();
+        Card.Lines.First();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
+    procedure Switched()
+    var
+        Card: TestPage "NB Host Served";
+    begin
+        Setup(5);
+        Card.OpenView();
+        Card.Edit().Invoke();
+        Card.Lines.First();
+        Card.Lines.Next();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
+    procedure MovedFromZero()
+    var
+        Card: TestPage "NB Host ValueMoved";
+    begin
+        Setup(0);
+        Card.OpenEdit();
+        Card.Lines.First();
+        Card.Lines.Next();
+        Log.Take();
+        Card.Lines.Qty.SetValue(9);
+        Check(Log.Take() + '|' + Card.Lines.Grp.Value() + '=' + Card.Lines.Qty.Value());
+    end;
+
+    [Test]
     procedure Zero()
     var
         Card: TestPage "NB Host Zero";
