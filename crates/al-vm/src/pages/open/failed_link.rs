@@ -933,7 +933,7 @@ impl Session {
             );
         }
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        if self.same_link_filters(child, &fresh, &fields, true) {
+        if self.same_link_filters(child, link, &fresh, &fields, true)? {
             return Ok(());
         }
         let rec = self.page_rec(child);
