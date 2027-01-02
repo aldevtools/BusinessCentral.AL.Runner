@@ -129,10 +129,11 @@ impl Session {
         done
     }
 
-    /// `f`, the OnInitReport of a report or the OnInit of its request page that is not shown: in the session's culture, also when the report has a
-    /// region (corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Handler_RunRequestPage, _RefusedSaveAs, _RegionSet_Run, _VariableRegionDe_RunRequestPage,
-    /// corpus-pr3143:"LT DtPl Tests"/RunDe_RequestPageOnInit).
-    pub(crate) fn init_in_its_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+    /// `f`, the OnInitReport of a report, the OnInit of its request page that is not shown or its [ReportHandler]: in the session's culture, also when
+    /// the report has a region (corpus-pr2908:"DOT RcTimes Tests"/RcTimes_Handler_RunRequestPage, _RefusedSaveAs, _RegionSet_Run,
+    /// _VariableRegionDe_RunRequestPage_Handler, corpus-pr3143:"LT DtPl Tests"/RunDe_RequestPageOnInit, ReportHandlerRunDe_Handler). A region that
+    /// `f` sets ends with it.
+    pub(crate) fn in_session_culture<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.in_unmeasured_culture(false, f)
     }
 

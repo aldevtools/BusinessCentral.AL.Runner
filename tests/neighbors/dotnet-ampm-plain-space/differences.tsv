@@ -6,6 +6,8 @@ Nb AmPm Kept::RegionDe_OnInitReport	ASSUMED dotnet-time-text-in-report-run (corp
 Nb AmPm Kept::RegionDe_SetterUs	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb AmPm Kept::RegionUs_Setter	ASSUMED dotnet-report-region-culture (corpus PR 2908, DotNetReportCulture.al)
 Nb AmPm Kept::ReportHandler_Run	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
+Nb AmPm Kept::ReportHandler_SetsRegion_CodeAfterTheRun	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143) for the OnInit of the request page; the text after the run is pinned, as in the next row
+Nb AmPm Kept::ReportHandler_SetsRegion_NextTest	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'after_reports' the culture of the session is back
 Nb AmPm Kept::RequestPage_ReportRun_ToString	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
 Nb AmPm Kept::RequestPage_RunRequestPage_ToString	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
 Nb AmPm Kept::Unshown_Execute	ASSUMED dotnet-time-text-in-report-run (corpus PR 3143)
