@@ -17,11 +17,12 @@
 //! strings the pinned corpus measures. Every other string runs under the assumption `format-comma-element`.
 
 use super::{
-    FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, format_pieces, region, second_dec, separators, write_point,
+    FieldPlaces, INVALID_FORMAT_MARK, RAISE_MARK, code, fit_length, format_pieces, region, second_dec, separators,
+    write_point,
 };
 use crate::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 use crate::describe::Describe;
-use crate::format::{FormatCtx, WithoutRegion, pad};
+use crate::format::{FormatCtx, WithoutRegion};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -301,20 +302,18 @@ fn writes_point(k: Kind, code: &str, any_case: bool) -> Option<bool> {
     }
 }
 
-/// `<Second dec>` or `<Second dec.>` without a width, in any case.
+/// `<Second dec>` or `<Second dec.>` in any case, with or without a width.
 fn is_second_dec(code: &str) -> bool {
-    code.eq_ignore_ascii_case("Second dec") || code.eq_ignore_ascii_case("Second dec.")
+    second_dec::without_width(code.split(',').next().unwrap_or(code))
 }
 
-/// Whether the string has a `<Second dec>` or `<Second dec.>` in another case than the pinned strings, whose element (the
-/// last one directly behind it) names another point than `.` (corpus PR 2963, FormatCommaElement.al `SecondDec_*`). Only
-/// such a string writes something else than one without the element; with a `.` both write the same, so it stays unmarked.
-fn respelled_point(stripped: &str, elements: &[Element]) -> bool {
-    elements.iter().enumerate().any(|(i, &(x, at))| {
-        let code = stripped[..at].strip_suffix('>').and_then(|head| head.rsplit_once('<'));
-        let respelled =
-            code.is_some_and(|(_, code)| is_second_dec(code) && writes_point(Kind::Time, code, false) == Some(false));
-        respelled && x != '.' && elements[i + 1..].iter().all(|(_, later)| *later != at)
+/// The elements that name the point of a `<Second dec>`: the last one directly behind each such code, with the code.
+/// Pin: corpus PR 2963, FormatCommaElementSecondDecRegion.al.
+fn behind_second_dec<'a>(stripped: &'a str, elements: &'a [Element]) -> impl Iterator<Item = (char, &'a str)> {
+    elements.iter().enumerate().filter_map(move |(i, &(x, at))| {
+        let (_, code) = stripped[..at].strip_suffix('>')?.rsplit_once('<')?;
+        let last = elements[i + 1..].iter().all(|(_, later)| *later != at);
+        (last && is_second_dec(code)).then_some((x, code))
     })
 }
 
@@ -487,7 +486,7 @@ pub(super) fn serve(
     ctx: &dyn FormatCtx,
 ) -> Option<Result<String, String>> {
     if template.contains("<Comma") {
-        return Some(with_elements(v, length, template, places, ctx).map(|out| pad(out, length)));
+        return Some(with_elements(v, length, template, places, ctx).map(|out| fit_length(v, out, length)));
     }
     let k = kind(v)?;
     if template == NUMBER_STRING
@@ -589,17 +588,24 @@ fn with_elements(
         return refuse();
     }
     let zero = negative_zero(v, &stripped);
-    // A code in another case takes its element only where the entry covers the call, also under a `comma_region` at
-    // Length 0; elsewhere it keeps main's `.`.
-    let region_call = length == 0 && second_dec::comma_region(ctx);
-    let any_case = matches!(k, Kind::Time | Kind::DateTime)
-        && (covered || region_call && self::covered(v, k, template, true))
-        && respelled_point(&stripped, &elements);
-    let mut points = Points::read(k, &stripped, &elements, any_case);
-    let time_pinned = !any_case && pinned_time(k, &stripped, &elements);
+    // An element behind a `<Second dec>` is the point at every Length and under every measured region; elsewhere a
+    // spelling main does not read keeps main's `.`.
+    let takes_element = matches!(k, Kind::Time | Kind::DateTime)
+        && behind_second_dec(&stripped, &elements).next().is_some()
+        && matches!(places, (0, false, _))
+        && second_dec::measured_session(ctx)
+        && self::covered(v, k, template, true);
+    // Only a text that differs from main's is marked: main reads the two pinned spellings, and with a `.` or no point
+    // written every spelling gives the same.
+    let differs = takes_element
+        && behind_second_dec(&stripped, &elements).any(|(x, code)| {
+            x != '.' && writes_point(k, code, false) == Some(false) && second_dec::writes_a_point(v, code)
+        });
+    let mut points = Points::read(k, &stripped, &elements, takes_element);
+    let time_pinned = !differs && pinned_time(k, &stripped, &elements);
     if !pinned && !time_pinned {
         let to_zero = zero.is_none() && negative_to_zero(v, &stripped);
-        if points.unmeasured || !(covered || any_case) || to_zero {
+        if points.unmeasured || !(covered || takes_element) || to_zero {
             return refuse();
         }
     }
@@ -865,10 +871,32 @@ mod tests {
                     }
                 }
                 assert_eq!(show(&time, 2, "<Second dec.>", &ctx), Ok(",7".into()));
-                // A Length reads no lower-case element that no cell has.
-                assert_eq!(show(&time, 2, "<second dec.><Comma,;>", &ctx), Ok(".789".into()));
             }
         }
+        // The element behind any `<Second dec>`, at every Length and under every measured region.
+        for region in [None, Some("de-DE"), Some("fr-CH"), Some("en-US")] {
+            let ctx = Session(1033, region);
+            for (length, template, want) in [
+                (2, "<second dec.><Comma,;>", ";7"),
+                (12, "<second dec.><Comma,;>", "        ;789"),
+                (12, "<Second dec.><Comma,;>:<Seconds,2>", "     ;789:56"),
+                (0, "<Second dec.><Comma,;>:<Seconds,2>", ";789:56"),
+                (0, "<Second dec,4><Comma,;>", ";789"),
+                (0, "<second dec,5><Comma,;>", ";7890"),
+                (0, "<Second dec,3><Comma,;>", "***"),
+            ] {
+                let got = show(&time, length, template, &ctx).map(|s| s.trim_end().to_string());
+                assert_eq!(got, Ok(want.into()), "{region:?} {length} {template}");
+            }
+        }
+        // A value the code writes no point for stays unmarked.
+        clear_hits();
+        let whole = Value::Time(43_500_001);
+        assert_eq!(
+            show(&whole, 0, "<Second dec,4><Comma,;>", &Session(1033, None)),
+            Ok("0000".into())
+        );
+        assert!(take_hits().is_empty());
         for ctx in [
             Session(1033, None),
             Session(1033, Some("en-US")),

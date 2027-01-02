@@ -503,14 +503,18 @@ fn format_pieces(
         }
     }
     filler::mark(differs);
-    // A result longer than the length is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation `date len 5 custom`;
-    // a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
-    // (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
+    Ok(fit_length(v, out, length))
+}
+
+/// The text in a `Format` length: a result longer than it is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation
+/// `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames), a shorter one is padded. Which values take a
+/// length: `format::length` (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
+fn fit_length(v: &Value, out: String, length: i32) -> String {
     let cut = crate::format::length::cuts_to_length(v, length);
     if cut && out.chars().count() > length.unsigned_abs() as usize {
-        return Ok(out.chars().take(length.unsigned_abs() as usize).collect());
+        return out.chars().take(length.unsigned_abs() as usize).collect();
     }
-    Ok(crate::format::pad(out, length))
+    crate::format::pad(out, length)
 }
 
 /// `out`, rendered without a region, with its decimal point written as `point` (a `<Comma,x>` element's x, or `.` for

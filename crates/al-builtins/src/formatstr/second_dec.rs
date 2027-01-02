@@ -7,10 +7,20 @@ use crate::assumptions::{Assumption, assume};
 use crate::format::{FormatCtx, region_in_force};
 use crate::value::Value;
 
-/// Whether the report format region in force makes `<Second dec>` write `,`: de-DE, de-de or fr-CH with language 1033 or
-/// 1031 (assumption `format-comma-element`). en-US writes `.`; every other region and language is not measured.
-pub(super) fn comma_region(ctx: &dyn FormatCtx) -> bool {
-    matches!(ctx.language(), 1033 | 1031) && region::measured(ctx) && region_in_force(ctx).is_some_and(|r| r != "en-US")
+/// Whether `<Second dec>` is measured in this session: without a report format region, or under de-DE, de-de, fr-CH or
+/// en-US with language 1033 or 1031 (assumption `format-comma-element`).
+pub(super) fn measured_session(ctx: &dyn FormatCtx) -> bool {
+    region::measured(ctx) && (region_in_force(ctx).is_none() || matches!(ctx.language(), 1033 | 1031))
+}
+
+/// Whether the region of a [`measured_session`] makes `<Second dec>` write `,`: every measured one but en-US.
+fn comma_region(ctx: &dyn FormatCtx) -> bool {
+    measured_session(ctx) && region_in_force(ctx).is_some_and(|r| r != "en-US")
+}
+
+/// Whether `code` writes a point for `v`: not without milliseconds, and not where asterisks stand for the text.
+pub(super) fn writes_a_point(v: &Value, code: &str) -> bool {
+    matches!(without_region(v, code), Some(Ok(text)) if text.starts_with('.'))
 }
 
 /// What `<Second dec>` writes: [`without_region`], and under a [`comma_region`] a `,` for its period, on every value, width
