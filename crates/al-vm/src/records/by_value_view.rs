@@ -430,17 +430,38 @@ fn measured_state(s: &RecordState) -> bool {
     !load_after_read(s) && s.auto_calc.is_empty() && (s.read_isolation.assigned() == 0 || !s.filters.is_empty())
 }
 
-/// Whether `s` holds one of the two states [`measured_state`] leaves out that the cells of corpus PR 3293 hand on a declared
-/// secondary key without a filter: a ReadIsolation level, or a SetLoadFields after a read at the default level. No
-/// SetAutoCalcFields.
-fn second_key_state_measured(s: &RecordState) -> bool {
+/// Whether `s` stands on a declared secondary key without a filter, in an order and a state the cells of corpus PR 3293 hand to a
+/// procedure of another table from a codeunit and from a third table (`ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter`
+/// and the cells next to it). Ascending: each ReadIsolation level; a SetLoadFields before, after or without a read, at each level
+/// and the default one. Ascending(false): each level, no SetLoadFields. `auto_calc_measured`: a SetAutoCalcFields
+/// [`Session::measured_auto_calc`] names; the cells hand it ascending, without a SetLoadFields, at each level and the default one.
+fn second_key_state_measured(s: &RecordState, auto_calc_measured: bool) -> bool {
+    let load = s.load.list.request().is_some();
     let level = s.read_isolation.assigned() != 0;
-    s.auto_calc.is_empty()
-        && if level {
-            s.load.list.request().is_none()
-        } else {
-            load_after_read(s)
+    let declared_key = s.key != 0 && s.adhoc.is_none();
+    declared_key
+        && s.filters.is_empty()
+        && s.filter_group == 0
+        && s.field_descending == 0
+        && s.marks.is_empty()
+        && !s.marked_only
+        && match (s.auto_calc.is_empty(), s.ascending) {
+            (true, true) => load || level,
+            (true, false) => level && !load,
+            (false, true) => auto_calc_measured && !load,
+            (false, false) => false,
         }
+}
+
+/// Whether `s` is a card's local record as the cells `ByValueFacts_Card_SecondKeyNoFilter_LocalToOwn` and
+/// `ByValueFacts_Card_ReadIsolation_SecondKeyNoFilter_LocalToOwn` (and `_LocalToPart`) of corpus PR 3293 hand it: a declared
+/// secondary key without a filter, ascending, at any ReadIsolation level, no SetLoadFields and no SetAutoCalcFields.
+fn card_second_key_measured(s: &RecordState) -> bool {
+    s.key != 0
+        && s.filters.is_empty()
+        && group0_declared_view(s)
+        && s.load.list.request().is_none()
+        && s.auto_calc.is_empty()
 }
 
 /// Whether `s` reads a table of the session company with a view of its own: no ChangeCompany, no CRM table, no link filter of
@@ -1284,9 +1305,15 @@ impl Session {
                         .then(|| Evidence::of(Cells::PageCode, self.page_code_cell(call, &source.borrow())))
                 }
             }
-            (Dispatch::Direct, ObjKind::Page) => (self.page_rec_own_procedure(call, source, index)
-                || self.page_procedure_from_card(call, source, index))
-            .then(|| Evidence::of(Cells::PageCode, self.page_code_cell(call, &source.borrow()))),
+            (Dispatch::Direct, ObjKind::Page) => {
+                let pinned = || self.page_code_cell(call, &source.borrow());
+                if self.page_rec_own_procedure(call, source, index) {
+                    Some(Evidence::of(Cells::PageCode, pinned()))
+                } else {
+                    (self.page_procedure_from_card(call, source, index))
+                        .then(|| Evidence::of(Cells::PageCode, pinned() && source.borrow().key == 0))
+                }
+            }
             _ => None,
         }
     }
@@ -1345,6 +1372,7 @@ impl Session {
     /// Whether `call` from a page's code has the facts every cell of corpus:"REC BVPage Tests" and corpus:"REC BVPP Tests"
     /// shares, beside those [`Session::page_cell`] and [`Session::page_procedure_from_card`] ask for: no routine with an
     /// attribute, and a record `s` of an application table without SetAutoCalcFields or ReadIsolation.
+    /// The cells of a Card stand on the primary key; the secondary key of [`card_second_key_measured`] is no cell of theirs.
     fn page_code_cell(&self, call: &ByValueCall, s: &RecordState) -> bool {
         self.hand_on_routines_plain(call) && self.application_table(s.table as usize) && plain_state(s)
     }
@@ -1456,7 +1484,8 @@ impl Session {
     /// (corpus:"REC BVPP Tests"/ByValue_Route2_OpenView_HostRecToPartProc_FromOnAfterGetRecord_AfterNext). The caller's record
     /// in every cell: a record of an application table, filters in filter group 0 only, on Normal fields or FlowFilters,
     /// standing in group 0 on the primary key, ascending, no marks ([`group0_view`]), no SetLoadFields, SetAutoCalcFields or
-    /// ReadIsolation ([`plain_state`]).
+    /// ReadIsolation ([`plain_state`]). Served beside them: a local record of an action's OnAction on a secondary key without a
+    /// filter ([`card_second_key_measured`]).
     fn page_procedure_from_card(&self, call: &ByValueCall, source: &Rec, index: usize) -> bool {
         let objects = &self.engine.program.objects;
         let (Some(&page), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {
@@ -1475,7 +1504,8 @@ impl Session {
                 .and_then(|t| t.fields.get(f.field))
                 .is_some_and(|d| d.stored || d.calc.is_none())
         });
-        let measured_view = filter_fields && group0_view(&s) && s.unpinned_buffer.is_none();
+        let second_key = card_second_key_measured(&s);
+        let measured_view = filter_fields && (group0_view(&s) || second_key) && s.unpinned_buffer.is_none();
         let source_table = |o: usize| match objects[o].rec_slot.and_then(|slot| objects[o].globals.get(slot)) {
             Some(slot) => match slot.ty {
                 RtType::Record(t, _) => Some(t),
@@ -1514,6 +1544,7 @@ impl Session {
             && callee.params == 1
             && index == 0
             && !self.engine.routine_facts(call.callee, call.routine).publisher
+            && (!second_key || (local && from_action))
             && (callee_is_part || callee_is_card)
     }
 
@@ -1652,8 +1683,8 @@ impl Session {
     ///   `by-value-load-fields-after-read`, corpus PR 1543); with no filter this replaces the first case. Under
     ///   [`Evidence::Assumed`] or that assumption the copy is marked (`RecordState::view_assumptions`) so that a read of its
     ///   view marks the assumption (`by_value_view_read`, `by_value_view_handed`).
-    /// - The callee of `Buffer.Proc(Entry)`, no filter, a declared secondary key and a state [`second_key_state_measured`] names:
-    ///   the view of [`primary_view`], marked `by-value-beside-pinned-cells`.
+    /// - The callee of `Buffer.Proc(Entry)`, in a state [`second_key_state_measured`] names, or of a card's record in one
+    ///   [`card_second_key_measured`] names: the view of [`fresh_copy`], marked `by-value-beside-pinned-cells`.
     /// - Another callee that is not a report's procedure, or the callee of `Buffer.Proc(Entry)` ([`Cells::OtherTable`]) with a view
     ///   [`measured_view`] does not name, no filter and no mark on `source`, the caller in filter group 0, ascending, with no
     ///   marks: main's view (a declared secondary key stays). A report procedure's copy is marked [`BY_VALUE_VIEW`] there,
@@ -1712,13 +1743,6 @@ impl Session {
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
         let plain_view =
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
-        // `Ascending(false)` and nothing else, with a ReadIsolation level (`ByValueFacts_OtherTable_ReadIsolation_SecondKeyDescending`).
-        let descending_view = s.filter_group == 0
-            && !s.ascending
-            && s.read_isolation.assigned() != 0
-            && s.field_descending == 0
-            && s.marks.is_empty()
-            && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
         let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
@@ -1773,6 +1797,11 @@ impl Session {
         let where_held = measured == Some(Evidence::Assumed(Assumption::ByValueValidateHandOn))
             && self.holds_item_view_filters(source);
         let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
+        let second_key_fresh = match measured.and_then(Evidence::cells) {
+            Some(Cells::OtherTable) => second_key_state_measured(&s, self.measured_auto_calc(&s)),
+            Some(Cells::PageCode) => callee_kind == ObjKind::Page && card_second_key_measured(&s),
+            _ => false,
+        };
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
             c.auto_calc.clear();
@@ -1831,16 +1860,10 @@ impl Session {
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
             }
-            // `Buffer.Proc(Entry)` on a declared secondary key without a filter, with a ReadIsolation level or with a SetLoadFields
-            // after a read: the view of a fresh record (corpus PR 3293, `ByValueFacts_OtherTable_ReadIsolation_SecondKeyNoFilter`
-            // and the cells next to it). What the row loaded stays as handed.
-            None if measured.and_then(Evidence::cells) == Some(Cells::OtherTable)
-                && (plain_view || descending_view)
-                && no_filter
-                && !pinned_key
-                && second_key_state_measured(&s) =>
-            {
-                primary_view(&mut c);
+            // `Buffer.Proc(Entry)` or a card's record on a declared secondary key without a filter: the view of a fresh record, no
+            // SetLoadFields and no SetAutoCalcFields (corpus PR 3293). The fields the row loaded stay as handed.
+            None if second_key_fresh => {
+                fresh_copy(&mut c);
                 c.view_assumptions = [Assumption::ByValueBesidePinnedCells].into();
             }
             // Another callee, or `Buffer.Proc(Entry)` with a view no cell measured: main's view. A
