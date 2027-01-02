@@ -319,6 +319,20 @@ fn strict() -> RunOptions {
 /// counts the asks. The setup subscriber computes a power whose products are rounded (assumption
 /// `power-whole-exponent-products`), so the ask has a mark of its own.
 const SETUP_MOVES: &str = r#"
+table 2000000006 Company { DataPerCompany = false;
+    fields { field(1; Name; Text[30]) { } field(2; "Evaluation Company"; Boolean) { } field(3; "Display Name"; Text[250]) { }
+        field(8000; Id; Guid) { } }
+    keys { key(PK; Name) { } } }
+codeunit 60402 "Adds Other Company"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var C: Record Company;
+    begin
+        if not C.Get(CompanyName()) then begin C.Name := CompanyName(); C.Insert(); Commit(); end;
+        CopyCompany(CompanyName(), 'Other');
+    end;
+}
 table 60400 "Asked Row" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 codeunit 60403 "Ask Count"
 {
@@ -361,6 +375,14 @@ codeunit 60410 "Asks First"
         FIRST_BODY
     end;
     local procedure Ask(No: Integer) var R: Record "Asked Row"; begin R.No := No; R.Insert(); end;
+    local procedure AskOther(No: Integer) var R: Record "Asked Row"; begin R.ChangeCompany('Other'); R.No := No; R.Insert(); end;
+    local procedure AskOtherByRef(No: Integer)
+    var R: RecordRef;
+    begin
+        R.Open(Database::"Asked Row", false, 'Other');
+        R.Field(1).Value := No;
+        R.Insert();
+    end;
 }
 codeunit 60411 "Asks Later"
 {
@@ -373,11 +395,19 @@ codeunit 60411 "Asks Later"
         Ask(21);
         if C.Get() - Before <> WANT then Error('%1 asks', C.Get() - Before);
     end;
+    [Test] procedure LaterAgain() begin Ask(22); end;
     local procedure Ask(No: Integer) var R: Record "Asked Row"; begin R.No := No; R.Insert(); end;
+    local procedure AskOther(No: Integer) var R: Record "Asked Row"; begin R.ChangeCompany('Other'); R.No := No; R.Insert(); end;
+}
+codeunit 60412 "Asks Last"
+{
+    Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = Codeunit;
+    [Test] procedure Last() var R: Record "Asked Row"; begin R.No := 31; R.Insert(); end;
 }
 "#;
 
-/// Runs [`SETUP_MOVES`] and checks that the later codeunit's insert asked `asks` times and carries the ask's mark.
+/// Runs [`SETUP_MOVES`] and checks that the later codeunit's insert asked `asks` times, and that the first test of each
+/// codeunit to use the answer carries the ask's mark, asked again or not, and its second test does not.
 fn setup_moves(first_isolation: &str, first: &str, later: &str, asks: u32) {
     let src = (SETUP_MOVES.replace("FIRST_ISOLATION", first_isolation))
         .replace("FIRST_BODY", first)
@@ -385,19 +415,32 @@ fn setup_moves(first_isolation: &str, first: &str, later: &str, asks: u32) {
         .replace("WANT", &asks.to_string());
     let rt = run(&src, &strict());
     let shape = format!("{first_isolation}: {first} / {later}");
-    assert_eq!(rt.results().len(), 2, "{shape}");
+    assert_eq!(rt.results().len(), 4, "{shape}");
     for r in rt.results() {
         assert_eq!(r.outcome, Outcome::Pass, "{shape}: {}", r.test);
         let marks = format!("{:?}", r.assumptions);
-        assert!(
+        assert_eq!(
             marks.contains("PowerWholeExponentProducts"),
+            r.test != "LaterAgain",
             "{shape}: {} {marks}",
             r.test
         );
     }
 }
 
-/// The test that takes a moved answer rests on what the ask rested on.
+/// Whether BC keeps the answer of an ask by a write in another company is not measured: the later codeunit asks again. An
+/// answer asked in the session's company stays for a write in another one
+/// (corpus:"LT AZ Event Tests"/GlobalTriggerSetup_SecondCompany).
+#[test]
+fn a_setup_asked_by_a_write_in_another_company_is_asked_again() {
+    setup_moves("Disabled", "AskOther(1); Commit();", "", 1);
+    setup_moves("Disabled", "AskOther(1); Ask(2); Commit();", "", 1);
+    setup_moves("Disabled", "AskOtherByRef(1); Commit();", "", 1);
+    setup_moves("Disabled", "Ask(1); AskOther(2); Commit();", "", 0);
+    setup_moves("Disabled", "Ask(1); Commit();", "AskOther(20);", 0);
+}
+
+/// The first test that takes a moved answer rests on what the ask rested on.
 #[test]
 fn a_mark_of_the_ask_stays_on_the_moved_setup() {
     setup_moves("Disabled", "Ask(1); Commit();", "", 0);
