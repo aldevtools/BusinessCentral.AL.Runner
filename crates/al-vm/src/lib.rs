@@ -170,6 +170,7 @@ mod license_ceiling;
 mod load_fields_request;
 mod media_orphans;
 mod min_row_version;
+mod moved_setups;
 mod native_rows;
 mod object_ids;
 pub mod observer_tap;

@@ -577,11 +577,8 @@ pub struct MovedSingles {
     group1: crate::group1_sessions::MovedGroup1,
     /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
     marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
-    /// The Global Triggers setups the session holds. BC asks for a table once per session, also across tests
-    /// (corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable), and runs the codeunits in one session
-    /// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit takes the first answer
-    /// (test LGH_Disabled_InsertUnasked of "LGH Read Disabled", open corpus PR 2755, measures the two steps together).
-    setups: HashMap<usize, crate::globaltriggers::GlobalSetup>,
+    /// The Global Triggers setups the next codeunit takes (`moved_setups.rs`).
+    setups: crate::moved_setups::MovedSetups,
 }
 
 impl MovedSingles {
@@ -631,8 +628,7 @@ impl Session {
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
             group1: self.global_group1.move_on(),
-            // The session keeps them too: its end may still ask whether a write raises an event.
-            setups: self.events.global_setups.clone(),
+            setups: self.global_setups_to_move(),
         }
     }
 
@@ -667,8 +663,8 @@ impl Session {
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.global_group1.continue_from(moved.group1);
         self.singletons.extend(moved.singletons);
-        self.adopt_setups(moved.setups);
         self.events.bindings.splice(0..0, moved.bindings);
+        self.adopt_setups(moved.setups);
         // The carried instances stand in the place of this session's own login ones (an `only_login_bindings` check
         // compares the live bindings with the login's, in order): the login's handles of the moved bindings come first
         // (corpus:"CCA Own Area Tests", CaptionClassOwnArea.al:226, run after codeunit 62357 in BC's order).
@@ -676,18 +672,6 @@ impl Session {
         self.events.login_bindings.splice(0..0, moved.login_bindings);
         crate::partner_bindings::adopt(&mut self.events.partner_bindings, moved.partner_bindings);
         self.sync_active_instances();
-    }
-
-    /// Takes over the setups an earlier codeunit asked (`MovedSingles::setups`): the first answer stands, also for a table
-    /// this session's own login asked again. The marks of that second answer stay on it. A table noted as asked without an
-    /// answer is not handed on.
-    fn adopt_setups(&mut self, moved: HashMap<usize, crate::globaltriggers::GlobalSetup>) {
-        for (table, mut first) in moved.into_iter().filter(|(_, s)| s.answered) {
-            if let Some(own) = self.events.global_setups.get(&table) {
-                first.held.add_marks(own.held.marks());
-            }
-            self.events.global_setups.insert(table, first);
-        }
     }
 
     /// The first use in this session of a single instance an earlier test codeunit left.

@@ -2161,6 +2161,7 @@ fn start_singles(session: &mut Session, execute: bool, moved: Option<al_vm::sing
     if let Some(m) = moved {
         session.adopt_single_instances(m);
     }
+    session.begin_setup_moves();
     if watch {
         session.track_single_instances();
     }

@@ -294,19 +294,136 @@ codeunit 60411 "Asks Later"
 "#;
 
 /// BC asks for a table's Global Triggers setup once per session and runs the codeunits of the hub in one: in BC's order the
-/// later codeunit's insert takes the first answer and asks nothing (al-vm `MovedSingles::setups`, which has the citations).
+/// later codeunit's insert takes the first answer and asks nothing (al-vm `moved_setups.rs`, which has the citations).
 #[test]
 fn an_asked_trigger_setup_moves_with_the_single_instances_in_the_strict_walk() {
     for isolation in ["Disabled", "Codeunit", "Function"] {
-        let opts = RunOptions {
-            strict_order: true,
-            required_isolation: true,
-            ..Default::default()
-        };
-        let rt = run(&SETUP_ASKED_AGAIN.replace("ISOLATION", isolation), &opts);
+        let rt = run(&SETUP_ASKED_AGAIN.replace("ISOLATION", isolation), &strict());
         for r in rt.results() {
             assert_eq!(r.outcome, Outcome::Pass, "{isolation} {}", r.test);
         }
         assert_eq!(rt.results().len(), 3, "{isolation}");
     }
+}
+
+/// BC's order on the TestRunnerHub, each codeunit under its RequiredTestIsolation.
+fn strict() -> RunOptions {
+    RunOptions {
+        strict_order: true,
+        required_isolation: true,
+        ..Default::default()
+    }
+}
+
+/// A codeunit under `FIRST_ISOLATION` runs `FIRST_BODY`, a later one `LATER_BODY` and then inserts into the asked table and
+/// counts the asks. The setup subscriber computes a power whose products are rounded (assumption
+/// `power-whole-exponent-products`), so the ask has a mark of its own.
+const SETUP_MOVES: &str = r#"
+table 60400 "Asked Row" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+codeunit 60403 "Ask Count"
+{
+    SingleInstance = true;
+    procedure Add() begin N += 1; end;
+    procedure Get(): Integer begin exit(N); end;
+    var N: Integer;
+}
+codeunit 60404 "Setup Subs"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", GetDatabaseTableTriggerSetup, '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var C: Codeunit "Ask Count";
+    begin
+        if TableId <> Database::"Asked Row" then exit;
+        C.Add();
+        OnDatabaseInsert := Power(1.0000001, 8) > 1;
+    end;
+}
+codeunit 60405 "Bound Setup Subs"
+{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", GetDatabaseTableTriggerSetup, '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+    end;
+}
+codeunit 60406 "Bound Other Subs"
+{
+    EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", OnDatabaseInsert, '', false, false)]
+    local procedure Inserted(RecRef: RecordRef) begin end;
+}
+codeunit 60410 "Asks First"
+{
+    Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = FIRST_ISOLATION;
+    [Test] procedure AsksFirst()
+    var Bound: Codeunit "Bound Setup Subs"; Other: Codeunit "Bound Other Subs";
+    begin
+        FIRST_BODY
+    end;
+    local procedure Ask(No: Integer) var R: Record "Asked Row"; begin R.No := No; R.Insert(); end;
+}
+codeunit 60411 "Asks Later"
+{
+    Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = Codeunit;
+    [Test] procedure Later()
+    var C: Codeunit "Ask Count"; Bound: Codeunit "Bound Setup Subs"; Other: Codeunit "Bound Other Subs"; Before: Integer;
+    begin
+        Before := C.Get();
+        LATER_BODY
+        Ask(21);
+        if C.Get() - Before <> WANT then Error('%1 asks', C.Get() - Before);
+    end;
+    local procedure Ask(No: Integer) var R: Record "Asked Row"; begin R.No := No; R.Insert(); end;
+}
+"#;
+
+/// Runs [`SETUP_MOVES`] and checks that the later codeunit's insert asked `asks` times and carries the ask's mark.
+fn setup_moves(first_isolation: &str, first: &str, later: &str, asks: u32) {
+    let src = (SETUP_MOVES.replace("FIRST_ISOLATION", first_isolation))
+        .replace("FIRST_BODY", first)
+        .replace("LATER_BODY", later)
+        .replace("WANT", &asks.to_string());
+    let rt = run(&src, &strict());
+    let shape = format!("{first_isolation}: {first} / {later}");
+    assert_eq!(rt.results().len(), 2, "{shape}");
+    for r in rt.results() {
+        assert_eq!(r.outcome, Outcome::Pass, "{shape}: {}", r.test);
+        let marks = format!("{:?}", r.assumptions);
+        assert!(
+            marks.contains("PowerWholeExponentProducts"),
+            "{shape}: {} {marks}",
+            r.test
+        );
+    }
+}
+
+/// The test that takes a moved answer rests on what the ask rested on.
+#[test]
+fn a_mark_of_the_ask_stays_on_the_moved_setup() {
+    setup_moves("Disabled", "Ask(1); Commit();", "", 0);
+}
+
+/// Whether BC keeps the answer where the work of the codeunit that asked is rolled back is not measured: the later codeunit
+/// asks again.
+#[test]
+fn a_setup_asked_in_work_that_is_rolled_back_is_asked_again() {
+    setup_moves("Codeunit", "Ask(1);", "", 1);
+    setup_moves("Function", "Ask(1);", "", 1);
+    setup_moves("Disabled", "asserterror begin Ask(1); Error('undone'); end;", "", 1);
+}
+
+/// Whether BC keeps the answer once a manual subscriber of the setup event was bound or unbound is not measured: the later
+/// codeunit asks again. A subscriber of another event changes nothing, and an answer the codeunit took before the bind stays.
+#[test]
+fn a_setup_is_asked_again_after_a_bind_or_unbind_of_a_setup_subscriber() {
+    setup_moves("Disabled", "Ask(1); Commit();", "BindSubscription(Bound);", 1);
+    setup_moves(
+        "Disabled",
+        "Ask(1); Commit(); BindSubscription(Bound); UnbindSubscription(Bound);",
+        "",
+        1,
+    );
+    setup_moves("Disabled", "BindSubscription(Bound); Ask(1); Commit();", "", 1);
+    setup_moves("Disabled", "Ask(1); Commit();", "BindSubscription(Other);", 0);
+    setup_moves("Disabled", "Ask(1); Commit();", "Ask(20); BindSubscription(Bound);", 0);
 }
