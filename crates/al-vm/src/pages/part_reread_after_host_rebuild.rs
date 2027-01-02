@@ -70,9 +70,10 @@ struct Rebuild<'a> {
 
 impl Rebuild<'_> {
     /// The shapes of "PAG RF Tests" that `measured` does not hold: a host OnAfterGetRecord, a `field()` SubPageLink or a
-    /// Lookup(), one unextended part written, no `Update` asked, rows on both sides (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
+    /// Lookup(), one unextended part written, no `Update` asked (`HostRead_*`, `Linked_*`, `LinkedRead_*`,
     /// `Bare_Lookup_PartRows`). The host's OnAfterGetRecord and the link make no difference there (the four hosts of each
-    /// change give the same rows).
+    /// change give the same rows). Nor does the number of rows (corpus PR 3355, "PAG RN Tests": none, 2, 3, 25 and 30,
+    /// `*_NoRows_*`, `*_NoneThenTwo_*`, `*_Many*`).
     fn refilled(&self) -> bool {
         (self.host_get || self.field_linked || self.lookup)
             && !self.host_curr
@@ -81,8 +82,6 @@ impl Rebuild<'_> {
             && self.open_edit
             && self.written
             && self.asks.is_empty()
-            && (1..=CLIENT_ROWS).contains(&self.before)
-            && (1..=CLIENT_ROWS).contains(&self.after)
     }
 
     fn measured(&self) -> bool {
@@ -294,7 +293,7 @@ impl Session {
             && before.len() == 1
             && host.borrow().parts.len() == 1
             && host.borrow().hidden_parts.is_empty()
-            && keys_before.first().is_some_and(|k| Self::same_key(k, &b.standing))
+            && keys_before.first().is_none_or(|k| Self::same_key(k, &b.standing))
             && !(b.rows.len() == rows_after.len() && b.rows.iter().zip(&rows_after).all(|(x, y)| Self::same_key(x, y)));
         if !(shape.measured() || refilled) || !self.rebuild_part_measured(host, b.index, part) {
             return Ok(());
