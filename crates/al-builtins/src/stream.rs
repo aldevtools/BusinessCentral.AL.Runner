@@ -2150,10 +2150,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         // The Blob records the stream's own encoding whoever decodes it, so a later variable is judged as without a kept
         // decoder. A read that a kept decoder serves does not take the refusal.
         let mut switch = Some(s.refuse_unicode_switch());
-        // `ReadText` into a Code is not measured: the variable is not followed any more.
-        if matches!(a[0], Value::Code(_)) {
-            s.reader = crate::stream_text_reader::TextReader::Unknown;
-        }
+        s.stop_following_for_code(&a[0]);
         s.read_text_as(true, |s, kept| {
             if !kept && let Some(Err(refusal)) = switch.take() {
                 s.lift_switch_refusal(refusal)?;
@@ -2256,11 +2253,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             };
             Ok((got.text, got.count))
         };
-        let code = matches!(a[0], Value::Code(_));
         let (text, count) = with_in(r.as_deref_mut(), |s| {
+            s.stop_following_for_code(&a[0]);
             // A length above the bytes that are left is measured.
             let length_measured = usize::try_from(n).is_ok_and(|n| n > s.len().saturating_sub(s.pos.get()));
-            s.read_counted_as(length_measured && s.no_zero_byte_left(), code, read)
+            s.read_counted_as(length_measured && s.no_zero_byte_left(), false, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&text) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;

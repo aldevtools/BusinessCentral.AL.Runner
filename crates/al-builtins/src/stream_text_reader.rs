@@ -7,7 +7,7 @@
 
 use crate::native::Signal;
 use crate::stream::{Encoding, InState};
-use crate::value::LibraryValue;
+use crate::value::{LibraryValue, Value};
 
 /// What the variable behind a stream remembers of its text reads.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -64,6 +64,14 @@ pub(crate) fn carried(old: &LibraryValue) -> TextReader {
 }
 
 impl InState {
+    /// `ReadText` and `Read` with a length store a Text in a Code variable, so a later read cannot tell that its target is a
+    /// Code: after such a read the variable is not followed any more.
+    pub(crate) fn stop_following_for_code(&mut self, target: &Value) {
+        if matches!(target, Value::Code(_)) {
+            self.reader = TextReader::Unknown;
+        }
+    }
+
     /// A stream whose decoder is followed: on a Blob, moved by reads only.
     fn followed(&self) -> bool {
         self.on_blob_field && !self.shared_by_assign && !self.moved_by_call && !self.utf16_binary()

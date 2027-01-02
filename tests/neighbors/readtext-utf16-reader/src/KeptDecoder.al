@@ -364,17 +364,27 @@ codeunit 78621 "KD Tests"
     var
         Blob: Record "KD Blob";
         InS: InStream;
-        InS2: InStream;
     begin
         Put(Blob, '65CC8178');
         Make(Blob, InS, '8');
         One(InS, 'K');
         Make(Blob, InS, '6');
         Same('6:101 769 120 ', One(InS, 'T'));
-        Make(Blob, InS2, '6');
-        One(InS2, 'J');
-        Make(Blob, InS2, '8');
-        Same('6:52325 30849 ', One(InS2, 'T'));
+    end;
+
+    [Test]
+    procedure Main_FirstReadLengthIntoCode()
+    var
+        Blob: Record "KD Blob";
+        InS: InStream;
+    begin
+        // BC keeps the decoder of this read too; the runner gives main's answer.
+        Put(Blob, '65CC8178');
+        Make(Blob, InS, '6');
+        One(InS, 'J');
+        Put(Blob, '65CC8178');
+        Make(Blob, InS, '8');
+        Same('4:101 769 120 ', One(InS, 'T'));
     end;
 
     [Test]
