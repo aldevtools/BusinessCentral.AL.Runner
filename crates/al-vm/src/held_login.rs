@@ -134,7 +134,7 @@ impl Session {
     ) {
         for t in tables {
             if let Some(s) = self.events.global_setups.get_mut(t) {
-                s.held.marks = s.held.marks | marks;
+                s.held.add_marks(marks);
             }
         }
     }
@@ -310,6 +310,11 @@ impl AskReads {
     /// The marks the answer carries.
     pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
         self.marks
+    }
+
+    /// The answer carries `marks` too.
+    pub(crate) fn add_marks(&mut self, marks: al_builtins::assumptions::HitBits) {
+        self.marks = self.marks | marks;
     }
 
     /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
