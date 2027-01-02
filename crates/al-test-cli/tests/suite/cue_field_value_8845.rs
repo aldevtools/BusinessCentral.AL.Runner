@@ -49,8 +49,9 @@ fn cue_cells_pass() {
 /// The neighbors past the cells, each measured on BC: the shapes main refused and the cells of :2116-:2216 measure pass
 /// without a flag (a DateFormula field in a cuegroup, a Boolean field in a wide one, a Code field and a wide Integer on a Document page and
 /// in a CardPart read through a Card, the wide Integer on the Card), and a Code field of a CardPart read by its id through the
-/// Card's TestPart (:3159); just past them a wide Boolean on a List runs
-/// under the assumption, and a CardPart a Document shows and a DateFormula on a List refuse (BC shows `0` for each).
+/// Card's TestPart (:3159); just past them a wide Boolean on a List and
+/// a CardPart a Document shows (corpus-pr3315:"TP Cue Place Part Tests"/CardPartOfDocument_Plain_StoredRow) run under the assumption, and a
+/// DateFormula on a List refuses (BC shows `0` for each).
 #[test]
 fn neighbors_past_the_cells() {
     let src = include_str!("../fixtures/8845-cue-field-value/Neighbors.al");
@@ -63,7 +64,9 @@ fn neighbors_past_the_cells() {
         .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
         .chain(more.iter().filter(|(n, r, marks)| match n.as_str() {
             "PartThroughHostCueCode_ValueById" => *r != Outcome::Pass || !marks.is_empty(),
-            "ListWideCueBoolean_Value" => *r != Outcome::Pass || *marks != [CuegroupValueOtherSource],
+            "ListWideCueBoolean_Value" | "DocHostPartCueCode_Value" => {
+                *r != Outcome::Pass || *marks != [CuegroupValueOtherSource]
+            }
             _ => !matches!(r, Outcome::NotRun(why) if why.starts_with("Value of a field control in a cuegroup")),
         }))
         .collect();
