@@ -11,12 +11,13 @@
 
 use super::PageMode;
 
-/// An earlier open of the variable: the mode its page closed in, whether a clean `TestPage.Close()` closed it, and the test
-/// method it opened in (`PageState::opened_in_test_method`).
+/// An earlier open of the variable: the mode its page closed in, whether a clean `TestPage.Close()` closed it, whether it stood
+/// on the first row then (`ModeActions::page_closes`), and the test method it opened in (`PageState::opened_in_test_method`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EarlierOpen {
     pub mode: PageMode,
     pub test_close: bool,
+    pub on_first_row: bool,
     pub test_method: u32,
 }
 
@@ -39,6 +40,8 @@ pub struct ModeActions {
     edit: ModeAction,
     /// The View or Edit that runs now read the page's row again; taken when the call returns.
     row_read: bool,
+    /// The page stood on the first row of its view when a clean `TestPage.Close()` closed it.
+    closed_on_first_row: bool,
 }
 
 impl ModeActions {
@@ -49,6 +52,21 @@ impl ModeActions {
 
     pub fn take_row_read(&mut self) -> bool {
         std::mem::take(&mut self.row_read)
+    }
+
+    /// A clean `TestPage.Close()` closed the page, on the first row of its view or not (`Session::mark_closed_by_test`).
+    pub fn page_closes(&mut self, on_first_row: bool) {
+        self.closed_on_first_row = on_first_row;
+    }
+
+    /// The row the page closed on, for the next open.
+    pub fn take_closed_on_first_row(&mut self) -> bool {
+        std::mem::take(&mut self.closed_on_first_row)
+    }
+
+    /// The test took the View or Edit action on the page that is open now.
+    pub fn taken_on_open_page(&self) -> bool {
+        self.view == ModeAction::Live || self.edit == ModeAction::Live
     }
 
     fn slot(&mut self, edit: bool) -> &mut ModeAction {
@@ -91,6 +109,7 @@ mod tests {
         EarlierOpen {
             mode,
             test_close,
+            on_first_row: true,
             test_method,
         }
     }

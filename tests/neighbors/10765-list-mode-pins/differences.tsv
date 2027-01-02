@@ -11,7 +11,7 @@ LT PnF Find List Moves::WD_DayQueryPartHost_Trap_PreviousFromTheTopRowHeld_Ok	AS
 LT PnF Find List Moves::WD_DayOnClosePartHost_Trap_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayCloseHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayCloseHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayCloseHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayCloseHost_RunModal_FromTheFirstDay_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseHost_RunModal_AfterReadOn_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseHost_Trap_ThenPreviousToDayOne_Close	ASSUMED close-read-other-routes (corpus PR 2890)
@@ -20,7 +20,7 @@ LT PnF Find List Moves::WD_DayCloseHost_Trap_FromTheFirstDay_Close	ASSUMED close
 LT PnF Find List Moves::WD_DayCloseHost_Trap_AfterReadOn_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayExtHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayExtHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayExtHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayExtHost_RunModal_FromTheFirstDay_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayExtHost_RunModal_AfterReadOn_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayExtHost_Trap_ThenPreviousToDayOne_Close	ASSUMED close-read-other-routes (corpus PR 2890)
@@ -29,7 +29,7 @@ LT PnF Find List Moves::WD_DayExtHost_Trap_FromTheFirstDay_Close	ASSUMED close-r
 LT PnF Find List Moves::WD_DayExtHost_Trap_AfterReadOn_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayClosePartHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok
+LT PnF Find List Moves::WD_DayClosePartHost_RunModal_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayClosePartHost_RunModal_PartTwentyPrevious_ThenPreviousFromTheTopRowHeld_Ok and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayClosePartHost_RunModal_FromTheFirstDay_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayClosePartHost_RunModal_AfterReadOn_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayClosePartHost_Trap_ThenPreviousToDayOne_Close	ASSUMED close-read-other-routes (corpus PR 2890)
@@ -40,12 +40,12 @@ LT PnF Find List Moves::WD_DayQueryList_OpenView_PreviousFromTheTopRowHeld_Ok	AS
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_PreviousFromTheTopRowHeld_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseList_OpenView_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseList_OpenView_ThenFirst_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayCloseList_OpenView_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkInvoke
+LT PnF Find List Moves::WD_DayCloseList_OpenView_ThenNext_Ok	PINNED corpus:"LT PnF Find List Moves"/WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_OkInvoke and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayCloseList_OpenView_FromTheFirstDay_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayCloseList_OpenView_AfterReadOn_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayQueryList_OpenView_ThenPreviousToDayOne_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayQueryList_OpenView_ThenFirst_Close	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayQueryList_OpenView_ThenNext_Close	PINNED corpus:"LT PnF Find List Moves"/WD_DayQueryList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close
+LT PnF Find List Moves::WD_DayQueryList_OpenView_ThenNext_Close	PINNED corpus:"LT PnF Find List Moves"/WD_DayQueryList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayQueryList_OpenView_FromTheFirstDay_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayQueryList_OpenView_AfterReadOn_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayQueryList_OpenView_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
@@ -55,7 +55,7 @@ LT PnF Find List Moves::WD_DayQueryList_OpenView_FromTheFirstDay_Ok	ASSUMED clos
 LT PnF Find List Moves::WD_DayQueryList_OpenView_AfterReadOn_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_ThenPreviousToDayOne_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_ThenFirst_Close	ASSUMED close-read-other-routes (corpus PR 2890)
-LT PnF Find List Moves::WD_DayOnCloseList_OpenView_ThenNext_Close	PINNED corpus:"LT PnF Find List Moves"/WD_DayOnCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close
+LT PnF Find List Moves::WD_DayOnCloseList_OpenView_ThenNext_Close	PINNED corpus:"LT PnF Find List Moves"/WD_DayOnCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close and Next after the step-up from corpus:"LT PnF Find List Moves"/WD_DayCloseList_NineteenNext_ThirtyNinePrevious_ThenPreviousFromTheTopRowHeldAndNext_Close
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_FromTheFirstDay_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_AfterReadOn_Close	ASSUMED close-read-other-routes (corpus PR 2890)
 LT PnF Find List Moves::WD_DayOnCloseList_OpenView_ThenPreviousToDayOne_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
@@ -91,3 +91,22 @@ RLS Reopen After Switch::ClosedInEdit_Reopen_NewLine_Enabled	ASSUMED mode-action
 RLS Reopen After Switch::ClosedInView_Reopen_EmptyEdit_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
 RLS Reopen After Switch::ClosedInView_Reopen_EmptyView_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
 RLS Reopen After Switch::ClosedInView_Reopen_NewLine_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEdit_Reopen_Typed_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInView_Reopen_Typed_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEdit_Reopen_Typed_InvokeView	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEdit_Reopen_Typed_InvokeEdit	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInViewRow2_Reopen_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEdit_Reopen_OpenNewFirst_Enabled	PINNED corpus:"RLS Reopen After Switch"/Close_Reopen_Modes_PerOpenMode
+RLS Reopen After Switch::ClosedInEdit_Reopen_OpenNewTyped_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInView_Reopen_OpenNewFirst_Enabled	PINNED corpus:"RLS Reopen After Switch"/Close_Reopen_Modes_PerOpenMode
+RLS Reopen After Switch::ClosedInView_Reopen_OpenNewTyped_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEditOnlyEdit_Reopen_Switched_Enabled	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+RLS Reopen After Switch::ClosedInEditOnlyEdit_Reopen_Switched_InvokeEdit	ASSUMED mode-action-bound-other-open (corpus PR 2890)
+TP Close Tree Tests::EditList_OpenView_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::EditList_OpenView_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::EditList_TwentyPreviousThenView_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::EditList_TwentyPreviousThenView_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::ListWithFactBox_OpenView_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::ListWithFactBox_OpenView_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::HostWithTwoParts_Trap_StepUp_Close	ASSUMED close-read-other-routes (corpus PR 2890)
+TP Close Tree Tests::HostWithTwoParts_RunModal_StepUp_Ok	ASSUMED close-read-other-routes (corpus PR 2890)

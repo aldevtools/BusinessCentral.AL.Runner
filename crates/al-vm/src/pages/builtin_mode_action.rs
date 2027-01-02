@@ -91,10 +91,11 @@ impl Session {
     /// mode, on the reopened page in edit or view mode standing on a row, raises 'Server page is not open.' and runs nothing
     /// (ViewEdit_Close_OpenEdit_SwitchAgain `view-2`, `edit-2`; ReadViewEnabled_Close_OpenEdit_View;
     /// ViewEdit_Close_OpenView_WalkThenEdit `edit-2`). The text is the platform's (corpus:"LT P105 RpClose Tests"/P105_RequestPage_Close); its
-    /// code is not pinned here. Four neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
-    /// an open that closed in view mode, on a page in view mode; Invoke of View on a page in view mode; either call with the page on
-    /// another row than its first; Enabled with the page on no stored row (the new line, an empty list), not opened with
-    /// OpenNew. Every other shape refuses.
+    /// code is not pinned here. These neighbors run under the assumption `mode-action-bound-other-open`: Enabled of an Edit from
+    /// an open that closed in view mode, on a page in view mode; Invoke of View on a page in view mode; Enabled with the page on no
+    /// stored row (the new line, an empty list), not opened with OpenNew; and either call with the page on another row than its
+    /// first, with a value typed and not saved, opened with OpenNew and off its new line, switched by its other action, or after an
+    /// earlier page that closed on another row than its first. Every other shape refuses.
     fn bound_mode_action(&mut self, st: &St, edit: bool, earlier: EarlierOpen, m: PageMethod) -> Result<Value, Signal> {
         let mode = earlier.mode;
         let measured = earlier.test_close
@@ -107,9 +108,16 @@ impl Session {
             let other_row = cursor == Cursor::Row && !self.on_first_row_of_view(&self.page_rec(st))?;
             // The pinned reads off a row are those of a page opened with OpenNew (Close_Reopen_Modes_PerOpenMode).
             let no_stored_row = cursor != Cursor::Row && now != PageMode::New;
+            // No pinned test types a value, leaves the new line of OpenNew, or switches the reopened page with its other action
+            // before the call, and each earlier page closed on its first row.
+            let other_state = {
+                let s = st.borrow();
+                s.dirty || s.draft != (now == PageMode::New) || s.mode_switched_since_open || !earlier.on_first_row
+            };
+            let unpinned = other_row || no_stored_row || other_state;
             match m {
                 PageMethod::Enabled => {
-                    if other_row || no_stored_row || edit && mode == PageMode::View && now == PageMode::View {
+                    if unpinned || edit && mode == PageMode::View && now == PageMode::View {
                         assume(Assumption::ModeActionBoundOtherOpen);
                     }
                     return Ok(Value::Boolean(edit == (mode == PageMode::View)));
@@ -119,7 +127,7 @@ impl Session {
                         && matches!(now, PageMode::Edit | PageMode::View)
                         && cursor == Cursor::Row =>
                 {
-                    if other_row || (!edit && now == PageMode::View) {
+                    if unpinned || (!edit && now == PageMode::View) {
                         assume(Assumption::ModeActionBoundOtherOpen);
                     }
                     return Err(Signal::Error(Box::new(AlError {

@@ -1034,4 +1034,330 @@ codeunit 75643 "RLS Reopen After Switch"
         Observer.Expect('view', 'No');
         Observer.Verify();
     end;
+
+    // A View or Edit action taken on an earlier open, used in page states the tests above leave out: with a typed value, after an earlier
+    // page that closed on its second row, off the new line of OpenNew, and after the reopened page switched with the other action.
+
+    [Test]
+    procedure ClosedInEdit_Reopen_Typed_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.First();
+        P.Description.SetValue('x');
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('enabled', 'No|Yes');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '10000/x');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/x;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInView_Reopen_Typed_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.First();
+        P.Description.SetValue('x');
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('enabled', 'No|No');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '10000/x');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/x;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEdit_Reopen_Typed_InvokeView()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.First();
+        P.Description.SetValue('x');
+        Step('open-2');
+        TryInvoke(P, 'View', 'view-2');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('view-2', 'Server page is not open. []');
+        Observer.Expect('row', '10000/x');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/x;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEdit_Reopen_Typed_InvokeEdit()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.First();
+        P.Description.SetValue('x');
+        Step('open-2');
+        TryInvoke(P, 'Edit', 'edit-2');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('edit-2', 'Server page is not open. []');
+        Observer.Expect('row', '10000/x');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/x;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInViewRow2_Reopen_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.First();
+        P.Next();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(20000) agr(20000) agcr(20000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('enabled', 'No|No');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '10000/a');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEdit_Reopen_OpenNewFirst_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenNew();
+        P.First();
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open new agcr(0)]');
+        Observer.Expect('enabled', 'No|Yes');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '0/');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEdit_Reopen_OpenNewTyped_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenNew();
+        P."Line No.".SetValue(40000);
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open new agcr(0)]');
+        Observer.Expect('enabled', 'No|Yes');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '40000/');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;40000/;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInView_Reopen_OpenNewFirst_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenNew();
+        P.First();
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open new agcr(0)]');
+        Observer.Expect('enabled', 'No|No');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '0/');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInView_Reopen_OpenNewTyped_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenNew();
+        P."Line No.".SetValue(40000);
+        Step('open-2');
+        Observer.Observe('enabled', Format(P.Edit().Enabled()) + '|' + Format(P.View().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open new agcr(0)]');
+        Observer.Expect('enabled', 'No|No');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '40000/');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;40000/;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEditOnlyEdit_Reopen_Switched_Enabled()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenView();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.View().Invoke();
+        Step('open-2');
+        Observer.Observe('editEnabled', Format(P.Edit().Enabled()));
+        Step('enabled log');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('editEnabled', 'No');
+        Observer.Expect('enabled log', '[]');
+        Observer.Expect('row', '10000/a');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ClosedInEditOnlyEdit_Reopen_Switched_InvokeEdit()
+    var
+        P: TestPage "RLS Lines";
+    begin
+        Initialize();
+        P.OpenView();
+        P.Edit().Invoke();
+        P.Close();
+        Step('closed-1');
+        P.OpenEdit();
+        P.View().Invoke();
+        Step('open-2');
+        TryInvoke(P, 'Edit', 'edit-2');
+        Observer.Observe('row', P."Line No.".Value() + '/' + P.Description.Value());
+        P.Close();
+        Step('close-2');
+        Observer.Observe('stored', Stored());
+        Observer.Expect('closed-1', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000) close]');
+        Observer.Expect('open-2', '[open agr(10000) agr(20000) agr(30000) agr(10000) agr(10000) agcr(10000) agr(10000) agcr(10000)]');
+        Observer.Expect('edit-2', 'Server page is not open. []');
+        Observer.Expect('row', '10000/a');
+        Observer.Expect('close-2', '[close]');
+        Observer.Expect('stored', '10000/a;20000/b;30000/c;');
+        Observer.Verify();
+    end;
 }
