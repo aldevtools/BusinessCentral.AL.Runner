@@ -70,6 +70,8 @@ page 60101 "LT CUT Card"
                 field(BlankOnField; Rec.Blank) { }
                 field(BlankZeroCue; Rec.Plain) { BlankZero = true; }
                 field(Places; Rec.Amount) { DecimalPlaces = 2 : 2; }
+                field(HiddenPlain; Rec.Plain) { HideValue = true; }
+                field(HiddenName; Rec.Name) { HideValue = true; }
             }
         }
     }
@@ -220,6 +222,30 @@ codeunit 60100 "LT CUT Tests"
         Initialize(true);
         Pg.OpenView();
         Pg.Plain.AssertEquals(1000);
+    end;
+
+    // The Value of these cues is measured (corpus PR 3315), their typed reads and AssertEquals with HideValue are not: main's answers stay.
+    [Test]
+    procedure HiddenCue_ReadsAndComparesAsMain()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        Assert.AreEqual('1000', Format(Pg.HiddenPlain.AsInteger(), 0, 9), 'typed read');
+        Pg.HiddenPlain.AssertEquals('');
+        Pg.HiddenName.AssertEquals('');
+    end;
+
+    [Test]
+    procedure FormattedAndExtensionCue_ComparesAsMain()
+    var
+        Pg: TestPage "LT CUT Card";
+    begin
+        Initialize(true);
+        Pg.OpenView();
+        Pg.BlankZeroCue.AssertEquals(1000);
+        Pg.ExtPlain.AssertEquals(1000);
     end;
 
     // A call that only reads does not change what the page without a row shows.
