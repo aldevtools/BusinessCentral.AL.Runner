@@ -426,13 +426,7 @@ impl Session {
             self.seed_unopened_row(st);
             return Ok(Value::Null);
         }
-        let copy = Rc::new(RefCell::new(r.borrow().transfer(Transfer::PageSetRecord)));
-        copy.borrow_mut().crm_opened.into_new_record();
-        // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
-        // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
-        copy.borrow_mut().temporary = false;
-        copy.borrow_mut().temp_id = None;
-        Self::without_marked_only(&copy);
+        let copy = Self::record_for_a_page_variable(r);
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = false;

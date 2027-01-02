@@ -143,7 +143,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         Value::Blob(b) => {
             let buf = b.borrow();
             al_builtins::stream_live_view::look_at_left(&buf);
-            if let Some(what) = &buf.render_pending {
+            if let Some(what) = buf.content_mark() {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
                 }
@@ -1681,8 +1681,12 @@ impl Session {
             // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
             let version = crate::version_entry::row_version(t, &src_fields);
             let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
+            let held_row = Self::holds_free_read_row(t, &r);
             r.take_buffer_marks(&src.borrow(), Transfer::TransferFields);
             r.row_id = row_id;
+            if let Some(f) = &mut r.free_read {
+                f.rewritten &= held_row;
+            }
         }
         crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {

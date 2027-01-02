@@ -39,6 +39,7 @@ impl Session {
             page_triggers: self.pages.trigger_kinds.len(),
             typed_world: transaction_world::typed_world(schema, enters, world),
             request_page: Default::default(),
+            preview_action: None,
         });
         let ran = body(self, shows_page);
         self.report.report_running.pop();

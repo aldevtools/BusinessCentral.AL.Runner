@@ -1,0 +1,7 @@
+# gate: al-sema/src/relation.rs one_literal, al-vm/src/relation_literal.rs where_literal and rename_arm_takes, al-vm/src/relations.rs validate_relation, al-vm/src/rename.rs arm_takes_renamed_row
+written form	cells	const member, quoted|const member, bare|const text literal|filter quoted identifier
+type of F	cells	Option|Enum|Code|Text
+reader	cells	Validate|Rename
+class of F	cells	Normal
+row of a key condition	cells	before the rename
+type of a key condition field	cells	Code|Text|Option|Enum|Integer|Boolean

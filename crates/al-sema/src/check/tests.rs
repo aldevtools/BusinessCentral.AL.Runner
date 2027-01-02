@@ -629,6 +629,35 @@ fn resolutions_for_calls_pick_the_overload() {
     assert_eq!(r, Res::Builtin("System.Format#2".into()));
 }
 
+/// A number takes the Duration overload of `StartSession`, not the one with a company name (al-runner issue 12843).
+#[test]
+fn a_number_takes_the_timeout_overload_of_start_session() {
+    for (call, id) in [
+        ("StartSession(Id, 50000, 60000)", "Session.StartSession#3"),
+        ("StartSession(Id, 50000, D)", "Session.StartSession#3"),
+        ("StartSession(Id, 50000, B)", "Session.StartSession#3"),
+        (
+            "StartSession(Id, 50000, 60000, CompanyName())",
+            "Session.StartSession#3",
+        ),
+        (
+            "StartSession(Id, 50000, 60000, CompanyName(), R)",
+            "Session.StartSession#3",
+        ),
+        (
+            "StartSession(Id, 50000, CompanyName(), R, 60000)",
+            "Session.StartSession#2",
+        ),
+        ("StartSession(Id, 50000, CompanyName())", "Session.StartSession#1"),
+        ("StartSession(Id, 50000, CompanyName(), R)", "Session.StartSession#1"),
+    ] {
+        let src = cu(&format!(
+            "procedure P() var Id: Integer; B: BigInteger; D: Duration; R: Record \"ALT Universal\"; begin {call}; end;"
+        ));
+        assert_eq!(res_in(&[TABLE, &src], call, call), Res::Builtin(id.into()), "{call}");
+    }
+}
+
 #[test]
 fn resolutions_for_procedures() {
     let src = cu("procedure Q(): Integer begin end; procedure P() var I: Integer; begin I := Q(); end;");

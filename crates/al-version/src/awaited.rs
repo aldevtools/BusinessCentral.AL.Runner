@@ -388,10 +388,11 @@ pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
-/// Whether a failed background session started without a Record and ended by `Error('literal')` has its end measured on the
-/// target's major (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`,
-/// a local BC 28.5 only): every other major inherits it, flagged ([`measured_on`]); no target is `None` (assumption
-/// `failed-session-rolls-back`, al-vm `bgsession.rs`).
+/// Whether the end of a failed background session ended by `Error('literal')` is measured on the target's major, for a session
+/// started without a Record (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al
+/// `NoRecord_*_Error`) and for one started with a Timeout, with or without a Record (corpus PR 3254,
+/// StartSessionTimeoutTests.al). Both ran on a local BC 28.5 only: every other major inherits it, flagged ([`measured_on`]);
+/// no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_no_record_error_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ())], target)
 }

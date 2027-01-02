@@ -37,6 +37,9 @@ fn roll_back_and_restore(session: &mut Session, state: CarriedState) {
 /// `part` is what was refused: the test, or the codeunit's OnRun, which may be refused before it began.
 pub(crate) fn roll_back_refused_test(session: &mut Session, carried: CarriedState, part: Part) {
     roll_back_and_restore(session, carried);
+    if part == Part::OnRun {
+        session.refused_on_run_areas();
+    }
     session.group1_part_refused(part);
 }
 

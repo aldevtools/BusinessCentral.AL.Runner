@@ -1007,7 +1007,7 @@ fn blob_text(b: &crate::stream::BlobRef, ctx: &dyn FormatCtx) -> String {
     let buf = b.borrow();
     crate::stream_live_view::look_at_left(&buf);
     // ADR-040: the text shows whether the buffer holds data, which a pending buffer cannot say.
-    match &buf.render_pending {
+    match buf.content_mark() {
         // Content carried unread in the company build is never empty (a re-encoded picture, a re-zipped package):
         // it shows `*` (assumption `company-build-carried-content-not-empty`).
         Some(report) if ctx.carries_unread() && crate::stream::is_carried_mark(report) => {

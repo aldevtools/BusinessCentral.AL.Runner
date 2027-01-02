@@ -569,6 +569,7 @@ impl Session {
                 if let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) {
                     rec.borrow_mut().fields[i] = old[i].clone();
                 }
+                Self::note_rewritten(rec, true);
                 None
             }
             _ => {
@@ -600,6 +601,9 @@ impl Session {
 
     pub(super) fn bump_row_version(&mut self, t: &TableDef, rec: &Rec) -> Option<(usize, Value)> {
         let i = t.fields.iter().position(|f| f.id == 2_000_000_005)?;
+        if rec.borrow().temporary {
+            Self::note_rewritten(rec, false);
+        }
         // Two temporary branches differ in what they keep of main. A temporary record of a table with an SQLTimestamp field takes
         // no version and leaves no mark (pinned, `temp_never_stamps`); this early return is main's.
         if rec.borrow().temporary && !self.engine.table_facts[t.object as usize].sql_timestamp.is_empty() {
