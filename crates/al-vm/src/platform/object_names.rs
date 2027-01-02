@@ -18,7 +18,7 @@ use super::mat::Entry;
 use super::objects::{ALL_OBJ, ALL_OBJ_WITH_CAPTION, Catalog, caption_value, is_cds, object_type, prop, truncate};
 use crate::Engine;
 use crate::platform::{cell, column, columns};
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, inherited_in};
 use al_builtins::filter::{FieldFilter, OR_GROUP, key_cmp};
 use al_builtins::record_fields::ValueMark;
 use al_builtins::value::Value;
@@ -57,7 +57,8 @@ pub(super) fn long_cds_table(o: &ObjectHead) -> bool {
 /// Whether "Object Caption" of the kinds of [`CUT_CAPTION_KINDS`] holds the whole name on the version of `engine`
 /// (corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames).
 pub(super) fn full_captions(engine: &Engine) -> bool {
-    al_version::gate_on(engine.target.as_ref(), al_version::Gate::ObjectCaptionFullFrom29)
+    let target = engine.target.as_ref();
+    inherited_in(target, al_version::long_object_caption_is_whole(target))
 }
 
 /// "Object Caption" of `o`, `full` as [`full_captions`] says. No non-ASCII name is measured, so such a name stays cut.

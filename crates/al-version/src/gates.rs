@@ -254,9 +254,6 @@ pub enum Gate {
     /// case 0451). The conversion matrix holds its BigInteger and Enum pairs back the same way (types/operators-expressions/,
     /// Y31ConvCd.al, Y31ConvCmp.al, Y31ConvCv.al, Y31ConvSus.al). Not consumed yet.
     BigIntegerToEnumVariableFrom29,
-    /// From BC 29 AllObjWithCaption holds the full name in "Object Caption" of an enum, an enum extension and a permission
-    /// set extension (corpus PR 3162, open). Consumed by `al-vm` platform/object_names.rs, on assumption `long-object-name`.
-    ObjectCaptionFullFrom29,
     /// `Base64Convert.FromBase64` of text that is not Base64 raises from BC 28 (corpus:"PV Base64 Probe", corpus bump 9).
     /// Not consumed yet.
     FromBase64InvalidTextRaises,
@@ -543,7 +540,6 @@ impl Gate {
         Gate::IsolatedStorageIsolationLevelOverloadsFrom29,
         Gate::RecordIsDirtyFrom29,
         Gate::BigIntegerToEnumVariableFrom29,
-        Gate::ObjectCaptionFullFrom29,
         Gate::FromBase64InvalidTextRaises,
         Gate::MediaExportFirstBytesProbedFrom29,
         Gate::PlatformMetadataColumnsFrom29,
@@ -584,7 +580,6 @@ impl Gate {
             | Gate::ReportLayoutSelectionPartNamesFrom29
             | Gate::ReportPartNamePropertiesFrom29
             | Gate::BigIntegerToEnumVariableFrom29
-            | Gate::ObjectCaptionFullFrom29
             | Gate::MediaExportFirstBytesProbedFrom29
             | Gate::PlatformMetadataColumnsFrom29
             | Gate::InterfaceListCodeunitFrom29
@@ -678,9 +673,7 @@ impl Gate {
             | Gate::OtherRecordOptionCaptionFrom29
             | Gate::EmptyActionViewEveryRowFrom28
             | Gate::EmptyActionViewOneRowAgainFrom29
-            | Gate::ReportSaveAsXmlHeaderHasCompanyBlock
-            | Gate::PermissionObjectNameLongerFrom29
-            | Gate::ObjectCaptionFullFrom29 => self.evidence_of_first_gates(),
+            | Gate::ReportSaveAsXmlHeaderHasCompanyBlock => self.evidence_of_first_gates(),
             Gate::CallStackRunnerFramesGoneFrom28 => &[
                 Evidence(r#"corpus:"LT AG Cs Holder"/ExpectedRunnerFrames"#),
                 Evidence(r#"corpus:"LT RF Callstack Frames Plain"/CallstackRunnerFrames_Plain_Test_session"#),
@@ -720,6 +713,9 @@ impl Gate {
             ],
             Gate::SuperPermissionSetIgnoresAppId => &[Evidence(
                 r#"corpus:"Test Metadata Perm. Set"/MetadataPermissionSet_AppIdIsPartOfThePrimaryKey"#,
+            )],
+            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
+                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
             )],
             Gate::BigIntegerToEnumVariableFrom29 => &[
                 Evidence(r#"corpus:"LT Y31 Cd Enum"/Enum_BigInteger"#),
@@ -1101,15 +1097,6 @@ impl Gate {
                 Evidence(r#"corpus:"LT AY JsonToken SelectTokens""#),
                 Evidence(r#"corpus:"LT S Array SelectTokens""#),
                 Evidence(r#"corpus:"LT DB JPath Leads"/Y47_TokenFilter"#),
-            ],
-            Gate::PermissionObjectNameLongerFrom29 => &[Evidence(
-                r#"corpus:"W6 Permission Columns"/Permission_Column11_SecurityFilter"#,
-            )],
-            Gate::ObjectCaptionFullFrom29 => &[
-                Evidence(
-                    r#"corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames"#,
-                ),
-                Evidence(r#"corpus-pr3162:"Test Long Object Names"/AllObjNameAndCaptionAreCutTo30"#),
             ],
             _ => unreachable!("evidence_of_first_gates: a gate its match does not list"),
         }

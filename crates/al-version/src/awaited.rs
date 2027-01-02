@@ -164,6 +164,19 @@ pub fn recordref_rename_text_into_integer_evaluates(target: Option<&Target>) -> 
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether AllObjWithCaption holds the whole name in "Object Caption" of an enum, an enum extension and a permission set
+/// extension with a name longer than 30 characters: `false` on 27 and 28, `true` on 29. Open corpus PR 3162,
+/// record/table-properties/TestLongObjectNames.al, the `#if BC29PLUS` guards (al-vm `platform/object_names.rs`, assumption
+/// `long-object-name`).
+pub fn long_object_caption_is_whole(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
 /// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
 /// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
