@@ -81,26 +81,37 @@ impl Session {
     /// A page whose Rec holds no group 1 filter reads its rows while its table holds a key entry and no row: there is no
     /// row to hide (1873 :1650-:1820, the pages opened after RunModal0_Empty_PkFg1 over `Start(false)`). The page does not
     /// stamp the entry's value: :1789 RunModal0_Empty_PkSetFilterEqualRange shows a blank new line.
-    pub(crate) fn key_entry_page_over_empty(&mut self, rec: &Rec, table: u32) -> bool {
+    pub(crate) fn key_entry_page_over_empty(&mut self, rec: &Rec) -> bool {
+        let table = rec.borrow().table;
         let holds_entry = match self.global_group1.filters.read(table) {
             Some(e) => {
                 !e.signature.is_empty() && group1_signature(&rec.borrow()).is_empty() && self.key_entry_form(rec, e)
             }
             None => false,
         };
-        if !holds_entry || rec.borrow().temporary {
-            return false;
+        holds_entry && !rec.borrow().temporary && self.key_entry_row_count(rec) == Some(0)
+    }
+
+    /// Whether the database table of `rec` holds a row, whatever its filters, while group 1 of the table holds a key entry;
+    /// `None`: no such entry (or a temporary record). The question ignores the set, so its answer is no row read without the
+    /// set (`main_rows.rs`): the open of a lookup over an empty view asks it, also in a session whose login code made a call
+    /// only the assumption serves (corpus:"ELK Empty Lookup Tests"/RunModal0_Empty_PkFg1; over a row the set hides,
+    /// corpus:"GRL Global Filter Tests"/PageVar_Hidden_KeyFg1_Plain_TpCancel).
+    pub(crate) fn key_entry_table_has_rows(&mut self, rec: &Rec) -> Option<bool> {
+        let table = rec.borrow().table;
+        let entry = self.global_group1.filters.read(table)?;
+        if entry.signature.is_empty() || rec.borrow().temporary || !self.key_entry_form(rec, entry) {
+            return None;
         }
-        let Ok(t) = self.table(rec) else {
-            return false;
-        };
-        let Ok(cx) = self.cx_for(rec, &t) else {
-            return false;
-        };
-        let Ok(store) = self.store_for(rec) else {
-            return false;
-        };
-        store.count(&cx, &t, &[]).ok() == Some(0)
+        Some(self.key_entry_row_count(rec)? > 0)
+    }
+
+    /// The number of rows in the store of `rec`, whatever its filters.
+    fn key_entry_row_count(&mut self, rec: &Rec) -> Option<usize> {
+        let t = self.table(rec).ok()?;
+        let cx = self.cx_for(rec, &t).ok()?;
+        let store = self.store_for(rec).ok()?;
+        store.count(&cx, &t, &[]).ok()
     }
 }
 

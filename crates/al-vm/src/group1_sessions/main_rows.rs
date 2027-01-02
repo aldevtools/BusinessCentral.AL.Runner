@@ -176,7 +176,7 @@ impl Session {
     }
 
     /// `rec` reads rows with the filters it holds now.
-    pub(crate) fn group1_record_reads(&self, rec: &Rec) -> Result<(), Signal> {
+    pub(crate) fn group1_record_reads(&mut self, rec: &Rec) -> Result<(), Signal> {
         let sets = &self.global_group1.filters.by_table;
         if sets.is_empty() {
             return Ok(());
@@ -185,7 +185,8 @@ impl Session {
             let r = rec.borrow();
             (sets.get(&r.table)).is_none_or(|e| e.signature == group1_signature(&r))
         };
-        if in_set {
+        // An empty table has no row the set hides: what is read is BC's answer too.
+        if in_set || self.key_entry_page_over_empty(rec) {
             return Ok(());
         }
         self.keep_main_rows(Group1Op::OwnRead)
