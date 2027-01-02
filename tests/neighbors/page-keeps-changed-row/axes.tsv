@@ -29,3 +29,4 @@ route to the row	cells	open|GoToKey|Next|Last|First after GoToKey|Previous|Last 
 read before Close	cells	none|GetFilter|ValidationErrorCount|GetValidationError|field ValidationErrorCount|field GetValidationError
 row count	no-shape	the gate asks whether a row is there, never how many
 unstored drill-down, OnAfterGetRecord of a List that records at Close	cells	with code
+part served as filled by its host	cells	no

@@ -513,12 +513,14 @@ impl Session {
     }
 
     /// Whether First or Last finds no other row on a Card that holds a changed row: its one ListPart without a link then reads
-    /// nothing (corpus-pr3198:"LT CRN Tests"/PSN_Edge_First, PRN_Edge_LastNN, PXN_Edge_First).
+    /// nothing (corpus-pr3198:"LT CRN Tests"/PSN_Edge_First, PRN_Edge_LastNN, PXN_Edge_First). No cell has a part its
+    /// host filled before the first read: that one is read as without this rule (al-runner issue 13025).
     pub(super) fn held_row_keeps_part(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         if !matches!(how, PageMethod::First | PageMethod::Last)
             || st.borrow().changed_row.is_none()
             || self.is_list_page(st)
             || !self.has_one_unlinked_list_part(st)
+            || st.borrow().parts.iter().any(|(_, part)| part.borrow().served_as_filled())
         {
             return Ok(false);
         }

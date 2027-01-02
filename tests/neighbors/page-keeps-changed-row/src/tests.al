@@ -628,4 +628,33 @@ codeunit 50130 "NB Tests"
     begin
         W.Rows('ASSIGN'); P.OpenView(); P.First(); P.Status.DrillDown(); P.Next(); P.View().Invoke(); Done(P.No.Value());
     end;
+
+    // A part its host filled, on a held row: First and Last read it as main does, which does not run that read.
+    [Test]
+    procedure FilledPart_Assign_First()
+    var P: TestPage "NB Filled Host";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.First(); P.Close(); Done('ran');
+    end;
+
+    [Test]
+    procedure FilledPart_Store_First()
+    var P: TestPage "NB Filled Host";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Store.DrillDown(); P.First(); P.Close(); Done('ran');
+    end;
+
+    [Test]
+    procedure FilledPart_ReadAgain_First()
+    var P: TestPage "NB Filled Host";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Status.DrillDown(); P.Lines.No.Value(); P.First(); P.Close(); Done('ran');
+    end;
+
+    [Test]
+    procedure FilledPart_Assign_Last()
+    var P: TestPage "NB Filled Host";
+    begin
+        W.Rows('ASSIGN'); P.OpenView(); P.Next(); P.Next(); P.Status.DrillDown(); P.Last(); P.Close(); Done('ran');
+    end;
 }

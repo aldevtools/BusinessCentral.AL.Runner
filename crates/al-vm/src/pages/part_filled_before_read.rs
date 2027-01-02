@@ -8,6 +8,13 @@ use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RecordState;
 
+impl super::state::PageState {
+    /// The open read served this part as filled, now or before it was read again.
+    pub(super) fn served_as_filled(&self) -> bool {
+        self.filled_part_read || self.filled_part_reread
+    }
+}
+
 impl Session {
     /// The only kind of part served (corpus PR 3127): a ListPart with both OnFindRecord and OnNextRecord.
     pub(super) fn is_find_and_next_list_part(&self, st: &St) -> bool {
@@ -118,7 +125,7 @@ impl Session {
         via_action: bool,
         handler_end: bool,
     ) -> Result<(), Signal> {
-        let served = |c: &St| c.borrow().filled_part_read || c.borrow().filled_part_reread;
+        let served = |c: &St| c.borrow().served_as_filled();
         let (parts, hidden, modal) = {
             let s = st.borrow();
             let parts: Vec<(usize, St)> = s.parts.iter().filter(|(_, c)| served(c)).cloned().collect();
@@ -247,7 +254,7 @@ impl Session {
     pub(super) fn refuse_filled_part_after_handler_error(&self, st: &St) -> Result<(), Signal> {
         let s = st.borrow();
         let mut parts = s.parts.iter().chain(s.hidden_parts.iter());
-        if parts.any(|(_, c)| c.borrow().filled_part_read || c.borrow().filled_part_reread) {
+        if parts.any(|(_, c)| c.borrow().served_as_filled()) {
             return unsupported(
                 "the close after a page handler error of a page whose part was filled before its first read (not pinned)",
             );

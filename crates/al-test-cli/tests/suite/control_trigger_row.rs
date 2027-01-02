@@ -964,3 +964,54 @@ fn a_page_that_refuses_the_save_keeps_mains_answer_unflagged() {
         );
     }
 }
+
+/// A Card whose one part has OnFindRecord and OnNextRecord and was filled by its host: no cell moves such a host on a held
+/// row, so First and Last read the part as the runner without the rule does, which does not run that read (runner
+/// issue for the cells in the assumption entry).
+#[test]
+fn a_part_its_host_filled_is_read_again_at_first_and_last_of_a_held_row() {
+    let objects = r#"
+page 50130 "SV Lines"
+{
+    PageType = ListPart; SourceTable = "SV Row"; SourceTableTemporary = true; InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(LineNo; Rec."No.") { } } } }
+    trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;
+    trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;
+    trigger OnAfterGetRecord() begin end;
+    procedure Fill() var I: Integer;
+    begin
+        Rec.DeleteAll();
+        for I := 1 to 3 do begin Rec."No." := I; Rec.Insert(); end;
+        Rec.Get(3);
+    end;
+}
+page 50131 "SV Host"
+{
+    PageType = Card; SourceTable = "SV Row";
+    layout { area(Content) {
+        field(No; Rec."No.") { }
+        field(Assign; 'a') { trigger OnDrillDown() begin Rec.Status := 'x'; end; }
+        field(Store; 's') { trigger OnDrillDown() begin Rec.Status := 'x'; Rec.Modify(true); end; }
+        part(Lines; "SV Lines") { }
+    } }
+    trigger OnAfterGetRecord() begin CurrPage.Lines.Page.Fill(); end;
+}
+"#;
+    for steps in [
+        "P.Assign.DrillDown(); P.First();",
+        "P.Store.DrillDown(); P.First();",
+        "P.Assign.DrillDown(); P.Lines.LineNo.Value(); P.First();",
+        "P.Next(); P.Next(); P.Assign.DrillDown(); P.Last();",
+    ] {
+        let tests = format!(
+            "[Test] procedure T() var P: TestPage \"SV Host\"; begin Rows(''); P.OpenView(); {steps} P.Close(); end;"
+        );
+        let source = format!("{}{objects}", FIXTURE.replace("/*TESTS*/", &tests));
+        let out = al_testkit::outcomes_and_marks_in(&source, "SV Tests");
+        assert!(
+            matches!(&out[0].1, Outcome::NotRun(why) if why.contains("has rows before the first one read")),
+            "{steps}: {:?}",
+            out[0].1
+        );
+    }
+}

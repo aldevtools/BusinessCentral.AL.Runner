@@ -332,3 +332,40 @@ page 50122 "NB Held List"
     actions { area(Processing) { action(Act) { trigger OnAction() begin Rec.Status += 'a'; end; } } }
     trigger OnOpenPage() begin Rec."No." := 1; Rec.Insert(); Rec."No." := 2; Rec.Insert(); Rec.FindFirst(); end;
 }
+
+// A part with OnFindRecord and OnNextRecord that its host fills before the first read, Rec on the last of three rows.
+page 50129 "NB Filled Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NB Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    layout { area(Content) { repeater(R) { field(No; Rec."No.") { } } } }
+    trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;
+    trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;
+    trigger OnAfterGetRecord() begin end;
+    procedure Fill()
+    var I: Integer;
+    begin
+        Rec.DeleteAll();
+        for I := 1 to 3 do begin Rec."No." := I; Rec.Insert(); end;
+        Rec.Get(3);
+    end;
+}
+
+page 50130 "NB Filled Host"
+{
+    PageType = Card;
+    SourceTable = "NB Row";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            field(Status; Rec.Status) { trigger OnDrillDown() begin Rec.Status := 'x'; end; }
+            field(Store; 's') { trigger OnDrillDown() begin Rec.Status := 'x'; Rec.Modify(true); end; }
+            part(Lines; "NB Filled Lines") { }
+        }
+    }
+    trigger OnAfterGetRecord() begin CurrPage.Lines.Page.Fill(); end;
+}

@@ -91,3 +91,5 @@ read before Close	field GetValidationError	corpus-pr3177:"LT CRM Tests"/CR_Rd_FG
 row count	3	corpus-pr3177:"LT CRM Tests"/CR_Rd_None
 ModifyAllowed, Editable, OnModifyRecord	false,true,declared	corpus-pr3224:"LT FZP Tests"/PageModifyRecord_SaveRecord_Next
 unstored drill-down, OnAfterGetRecord of a List that records at Close	with code	corpus-pr3253:"LT FZU Tests"/X_cA_N
+part served as filled by its host	no	corpus-pr3198:"LT CRN Tests"/PSN_Edge_First
+part served as filled by its host	yes	NOT MEASURED no cell has a held row on a Card whose host filled the part (runner issue 13025)
