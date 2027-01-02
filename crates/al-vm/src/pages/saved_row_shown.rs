@@ -59,9 +59,34 @@ impl Session {
     /// The cursor moves onto row `at` and shows it as the client holds it. Flagged when a move saved the row and the client
     /// held it with other values before.
     pub(super) fn saved_row_shown(&self, st: &St, at: usize) {
-        let s = st.borrow();
-        let differs = |as_read: &[Value]| !Self::same_values(as_read, &s.window[at].shown);
-        if s.window.saved_at(at).is_some_and(|row| differs(&row.as_read)) {
+        let differs = {
+            let s = st.borrow();
+            (s.window.saved_at(at)).is_some_and(|row| !Self::same_values(&row.as_read, &s.window[at].shown))
+        };
+        if differs {
+            self.assume_saved_row(st);
+        }
+    }
+
+    /// The cursor stands on a row that shows other values than it did before this rule. On a page whose close reads nothing
+    /// the assumption waits for the first call that can see the row (`saved_row_read_by`): a test that comes back to the row
+    /// and closes the page does not rest on it.
+    fn assume_saved_row(&self, st: &St) {
+        let waits = {
+            let s = st.borrow();
+            s.opened_by_test && s.host.is_none() && s.parts.is_empty() && self.no_active_subscriber(s.object as usize)
+        };
+        if waits && !self.declares(st, "onqueryclosepage") && !self.declares(st, "onclosepage") {
+            st.borrow_mut().window.saved_row_unread = true;
+        } else {
+            assume(Assumption::ListRowSavedOnLeaveShown);
+        }
+    }
+
+    /// The test calls `method` on the page or on one of its controls: every call but Close can see the row the page stands on.
+    pub(super) fn saved_row_read_by(st: &St, method: PageMethod) {
+        let unread = std::mem::take(&mut st.borrow_mut().window.saved_row_unread);
+        if unread && method != PageMethod::Close {
             assume(Assumption::ListRowSavedOnLeaveShown);
         }
     }
@@ -86,7 +111,7 @@ impl Session {
         }
         let passed = (st.borrow().go_to_want.as_ref()).is_some_and(|want| !Self::same_key(want, key));
         if !passed && !Self::same_values(&held, &rec.borrow().fields) {
-            assume(Assumption::ListRowSavedOnLeaveShown);
+            self.assume_saved_row(st);
         }
         rec.borrow_mut().fields = held.into();
         self.set_xrec(st);

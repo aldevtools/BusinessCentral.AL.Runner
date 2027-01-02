@@ -97,6 +97,9 @@ pub struct RowBlock {
     /// The client has read the rows again since the block was loaded (a page action, or `Last`), so a row whose save moved
     /// it in the view no longer has the place it has in the block. Every new set of rows clears it.
     pub order_read_again: bool,
+    /// The cursor came back to a row a move saved, and neither the test nor page code has read it yet
+    /// (`saved_row_read_by`).
+    pub saved_row_unread: bool,
 }
 
 /// A row held as a move saved it.
