@@ -28,7 +28,9 @@
 //!   function.`: a try function for a member that returns Boolean (cases 1384, 1752, 3920); without a return value it is
 //!   AL0582 (3919).
 //!
-//! Only interfaces and codeunits of the workspace apps are judged; an interface of a dependency has no source here.
+//! Only interfaces and codeunits of the workspace apps are judged. Their bases and interfaces may be of a dependency app when
+//! the family has a list of bases (AL0867, AL0868, AL0582 and AL0831: cases 3922 to 3924); with one base of a dependency and no
+//! list the members are not compared (`judged`).
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, ObjKind, Resolution, Workspace};
@@ -43,13 +45,21 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
     }
 }
 
-/// A procedure as the interface rules compare it: its lower-case name and its parameters, each the type as text without
-/// blanks, in lower case, with a `var:` prefix for a `var` parameter (case 3902: `var` and non-`var` are two signatures).
+/// Whether the members of the interfaces `closure`, reached from interface `i`, are compared: always when they are of the
+/// workspace, and across a dependency app for a family with a list of bases (cases 3922 to 3924).
+fn judged(ws: &Workspace, i: usize, closure: &[usize]) -> bool {
+    ws.interface_multi_extends(i) || !closure.iter().any(|&k| ws.is_dependency(k))
+}
+
+/// A procedure as the interface rules compare it: its lower-case name and its parameters, each a `param_key` with a `var:`
+/// prefix for a `var` parameter (case 3902: `var` and non-`var` are two signatures).
 #[derive(Clone, PartialEq)]
 struct Sig {
     name: String,
     declared_as: String,
     params: Vec<String>,
+    /// A parameter is a page or an array of pages.
+    takes_page: bool,
 }
 
 fn type_key(t: Option<ast::TypeRef>) -> String {
@@ -65,16 +75,58 @@ fn type_key(t: Option<ast::TypeRef>) -> String {
     .unwrap_or_default()
 }
 
+/// The parameter type `t`, written in `file`, as the compiler compares it: an object type by the object it names
+/// (by name, by number, in any case: cases 3931, 3932, 3934), `List`, `Dictionary` and `array` by their element types, any
+/// other type as its text (case 3930). An object that `file` does not see is known only inside its app.
+fn param_key(ws: &Workspace, file: usize, t: &ast::TypeRef) -> String {
+    let name = t.type_name().to_lowercase();
+    let args = t.type_args();
+    if !args.is_empty() {
+        let args: Vec<String> = args.iter().map(|a| param_key(ws, file, a)).collect();
+        let sizes: Vec<String> = t.size_args().iter().map(u32::to_string).collect();
+        return format!("{name}[{}] of {}", sizes.join(", "), args.join(", "));
+    }
+    let kind = match name.as_str() {
+        "record" => Some(ObjKind::Table),
+        "enum" => Some(ObjKind::Enum),
+        "testpage" => Some(ObjKind::Page),
+        "testrequestpage" => Some(ObjKind::Report),
+        _ => ObjKind::from_type_name(&name),
+    };
+    let text = type_key(Some(t.clone()));
+    match kind.map(|k| ws.resolve_ref(file, k, &t.object_name_parts())) {
+        Some(Resolution::Found(o)) => format!("{name} {o}{}", if t.is_temporary() { " temporary" } else { "" }),
+        Some(_) => format!("{text} in app {}", ws.files[file].app),
+        None => text,
+    }
+}
+
+/// Whether procedures `a` and `b` have one name and one list of parameter types.
+fn same_signature(a: &Sig, b: &Sig) -> bool {
+    a.name == b.name && a.params == b.params
+}
+
 fn signatures(ws: &Workspace, i: usize) -> Vec<Sig> {
+    let file = ws.objects[i].file;
     ast::routines_in(ws.object_ast(i).syntax())
         .into_iter()
-        .map(|r| Sig {
-            name: r.name().to_lowercase(),
-            declared_as: r.name(),
-            params: r
-                .params()
-                .map(|p| format!("{}{}", if p.is_var() { "var:" } else { "" }, type_key(p.type_ref())))
-                .collect(),
+        .map(|r| {
+            let types: Vec<(bool, Option<ast::TypeRef>)> = r.params().map(|p| (p.is_var(), p.type_ref())).collect();
+            Sig {
+                name: r.name().to_lowercase(),
+                declared_as: r.name(),
+                params: types
+                    .iter()
+                    .map(|(var, t)| {
+                        let key = t.as_ref().map(|t| param_key(ws, file, t)).unwrap_or_default();
+                        format!("{}{key}", if *var { "var:" } else { "" })
+                    })
+                    .collect(),
+                takes_page: types.iter().flat_map(|(_, t)| t).any(|t| {
+                    let element = t.type_args().pop();
+                    element.as_ref().unwrap_or(t).type_name().eq_ignore_ascii_case("page")
+                }),
+            }
         })
         .collect()
 }
@@ -140,7 +192,7 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             _ => {}
         }
     }
-    // The members: only when every interface involved has source in the workspace.
+    // The members.
     let mut closure: Vec<usize> = direct.clone();
     for &b in &direct {
         for x in ws.interface_bases(b) {
@@ -149,22 +201,40 @@ fn interface(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnos
             }
         }
     }
-    if closure.contains(&oi) || closure.iter().any(|&i| ws.is_dependency(i)) {
+    if closure.contains(&oi) || !judged(ws, oi, &closure) {
         return;
     }
     redeclared(ws, oi, &closure, at, out);
     same_in_two_bases(ws, oi, &direct, &closure, at, out);
 }
 
-/// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types.
+/// Whether the compiler's verdict on `a` of interface `i` and `b` of interface `j`, one signature, is not known: the member has a
+/// `Page` parameter and the two are of two apps. AL 18.1 reports AL0868 there or not by what else the file holds, and no
+/// AL0867 (header of the probe of assumption `interface-list-of-other-app`), so neither is reported.
+fn undecided(ws: &Workspace, (i, a): (usize, &Sig), j: usize) -> bool {
+    a.takes_page && ws.objects[i].app != ws.objects[j].app
+}
+
+/// Whether two interfaces of `family`, one the base of the other or not, declare one member that is `undecided`.
+pub(crate) fn repeats_undecided_member(ws: &Workspace, family: &[usize]) -> bool {
+    family.iter().any(|&i| {
+        signatures(ws, i).iter().filter(|a| a.takes_page).any(|a| {
+            family
+                .iter()
+                .filter(|&&j| undecided(ws, (i, a), j))
+                .any(|&j| signatures(ws, j).iter().any(|b| same_signature(a, b)))
+        })
+    })
+}
+
+/// AL0867: a procedure of interface `oi` that an interface of `closure` declares with the same name and parameter types
+/// (but see `undecided`).
 fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut Vec<Diagnostic>) {
     let file = ws.objects[oi].file;
     for mine in signatures(ws, oi) {
-        let hit = closure.iter().find(|&&b| {
-            signatures(ws, b)
-                .iter()
-                .any(|s| s.name == mine.name && s.params == mine.params)
-        });
+        let hit = closure
+            .iter()
+            .find(|&&b| !undecided(ws, (oi, &mine), b) && signatures(ws, b).iter().any(|s| same_signature(&mine, s)));
         if let Some(&b) = hit {
             push(
                 out,
@@ -174,7 +244,7 @@ fn redeclared(ws: &Workspace, oi: usize, closure: &[usize], at: usize, out: &mut
                 "AL0867",
                 format!(
                     "The method '{}' is already declared in the interface '{}' in the extension '{}'.",
-                    mine.declared_as, ws.objects[b].name, ws.apps[ws.objects[oi].app].name
+                    mine.declared_as, ws.objects[b].name, ws.apps[ws.objects[b].app].name
                 ),
             );
         }
@@ -202,13 +272,13 @@ fn same_in_two_bases(
                     e != d
                         && !bases_of_d.contains(&e)
                         && !ws.interface_bases(e).contains(&d)
-                        && signatures(ws, e)
-                            .iter()
-                            .any(|t| t.name == s.name && t.params == s.params)
+                        && !undecided(ws, (d, &s), e)
+                        && signatures(ws, e).iter().any(|t| same_signature(&s, t))
                 })
                 .map(|e| (s, e))
         });
-        if let Some((s, _)) = conflict {
+        // Case 3923: the text names the app of the other interface.
+        if let Some((s, other)) = conflict {
             push(
                 out,
                 ws,
@@ -217,7 +287,7 @@ fn same_in_two_bases(
                 "AL0868",
                 format!(
                     "The method '{}' from this interface is already declared in the interface '{}' in the extension '{}'. It will not be possible to invoke this method via this interface.",
-                    s.declared_as, ws.objects[d].name, ws.apps[ws.objects[oi].app].name
+                    s.declared_as, ws.objects[d].name, ws.apps[ws.objects[other].app].name
                 ),
             );
         }
@@ -253,7 +323,7 @@ fn implementations(ws: &Workspace, oi: usize, out: &mut Vec<Diagnostic>) {
             continue;
         };
         let family: Vec<usize> = std::iter::once(i).chain(ws.interface_bases(i)).collect();
-        if family.iter().any(|&j| ws.is_dependency(j)) {
+        if !judged(ws, i, &family) {
             continue;
         }
         let lengths = ws.interface_multi_extends(i);

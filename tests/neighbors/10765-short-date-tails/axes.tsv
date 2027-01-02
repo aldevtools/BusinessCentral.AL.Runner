@@ -1,0 +1,12 @@
+# gate: al-builtins/src/evaluate/short_us_date.rs, shape and cell
+target	cells	Date|DateTime
+call form	rule
+format number	cells	none|0|1|2
+text after the date	cells	none|blank 12:00 PM|blank 12:00 AM|blank 1:20 AM|blank 13:00 PM|two blanks 12:00 PM|blank 23:59:59|blank 25:00|blank noon|T12:00
+digits of the date	cells	mm/dd/yy|m/d/yy|mm/dd/yyyy
+# served from 1899 to 2100 only; outside, main's result
+year of four digits	rule	1899|2000|2100
+month that does not exist (mm/dd/yy)	rule	00|13|99
+day that does not exist (mm/dd/yy)	rule	00|32|99
+month and day that do not exist together (mm/dd/yy)	rule
+digits of a date that does not exist	cells	mm/dd/yy

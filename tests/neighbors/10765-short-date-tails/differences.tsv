@@ -1,0 +1,25 @@
+# corpus PR 2879: refused on main, or a last error main does not leave or give a text for
+NBR Date Open::Date_Used_Day32_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_H2500_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_OneDigit_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Used_OneDigit_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Statement_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Rejected_TextRead	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_Month13_T1200_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_OneDigit_H2500_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::Date_Statement_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::Date_Used_Month13_Noon_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+# corpus PR 3292: years 1899 to 2100, more dates that do not exist, format numbers 1 and 2
+NBR Date Open::DateTime_Used_Day00_Pm1300_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_Month13Day32_H2500_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_Month99_T1200	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_Year2100_T1200	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_Year2100_T1200_Number2	ASSUMED evaluate-date-variable-time-dropped,evaluate-format-one-two,ran-after-refused-step
+NBR Date Open::Date_Used_Day99_Noon	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::Date_Used_Month13_Noon_Number1	ASSUMED evaluate-date-variable-time-dropped,evaluate-format-one-two,ran-after-refused-step
+NBR Date Open::Date_Used_Month13_Number1_Code	ASSUMED evaluate-date-variable-time-dropped,evaluate-format-one-two,ran-after-refused-step
+NBR Date Open::Date_Used_Year1899_Noon	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Rejected::DateTime_Used_OneDigit_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Rejected::DateTime_Statement_Day32_Pm1300	ASSUMED evaluate-date-variable-time-dropped

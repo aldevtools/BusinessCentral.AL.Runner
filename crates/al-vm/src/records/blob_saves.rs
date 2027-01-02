@@ -32,6 +32,11 @@ impl Session {
         self.blob_saves.isolation_codeunit = on;
     }
 
+    /// The test codeunit runs under TestIsolation = Codeunit.
+    pub(crate) fn isolation_codeunit(&self) -> bool {
+        self.blob_saves.isolation_codeunit
+    }
+
     /// The temporary read a load runs is Get, GetBySystemId, any form of Find, or Next. Measured for the AL record methods
     /// before the T12 form (a new key and Insert, no Rename) and before a copy and its Insert (BlobInsertUnloaded.al T12,
     /// T13, I2; BlobInsertUnloadedTemp.al:286 of corpus pull request 1670, merged at 06dc758f, not pinned yet;

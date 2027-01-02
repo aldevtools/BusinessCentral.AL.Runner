@@ -121,6 +121,11 @@ pub struct BlobBuf {
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
+    /// Counts what ends the saved state of every variable that holds this buffer: a content write
+    /// (`BlobBuf::content_written`). A variable's slot keeps the count of its save (`BlobRef::saved`).
+    pub saved_epoch: u32,
+    /// Set on the buffers that a second holder split (`blob_copies::own_content`); other copies drop it.
+    pub shared_before: Option<crate::blob_copies::SharedBefore>,
     /// The empty Blob `FieldRef.Value` hands out for a stored row's Blob that holds content and was not read with CalcFields
     /// ([`unread_content_blob`]): `Format` shows `*` (corpus:"LT Y49 FieldRef Text"/TbAppend_FieldIndexValue_AllTypes) and a comparison
     /// sees a Blob with content (`blob_compare`). A copy does not keep it.
@@ -134,6 +139,13 @@ pub struct BlobBuf {
     /// `Session::measured_temp_read`), or an XMLport export's pass (`Session::mark_pass_read`), or the unloaded Blob a
     /// temporary Rename kept (`Session::renamed_blob`). A copy of the record keeps it, a copy of the field does not.
     pub temp_read: bool,
+    /// The buffer is the one a temporary record's own Get handed out (`blob_copies::copy_blob_temp_row`); no copy keeps
+    /// it. A shorter write into it is measured by corpus PR 2574 only. Into any second holder's copy the pinned corpus
+    /// shows that the write is all of the content: corpus:"LT BC4 ByValue Temp", corpus:"LT FieldRef Blob Copy".
+    pub own_temp_read: bool,
+    /// The length of the stored content that a shorter write into an `own_temp_read` buffer took the place of
+    /// (`replace_unread_content`). Every copy of the content keeps it; a read of the content is flagged (`content_mark`).
+    pub replaced_longer: Option<usize>,
     /// A Write of a value other than a Text went through a UTF-16 OutStream to this buffer. A UTF-16 Read(Text) of such bytes
     /// reads less than corpus:"LT TF Stream Read Matrix" shows for the same bytes written through a stream of the default encoding
     /// (corpus:"LT PnE Stream Read"/TO_ReadText_NonAscii_NoTerminator `utf16` and `utf16terminated` read `4|w` of 77 00 F6 00 72 00, corpus:"LT PnE Stream Read"/ReadTextLength_Encodings `utf16len4`
@@ -195,9 +207,9 @@ pub const MEDIA_PNG_STORED_REENCODED: &str = "the Tenant Media Content of an imp
 /// The mark on the Tenant Media Content of a .jpg file holding a PNG (`media::jpg_holding_png`): BC re-encodes it.
 pub const MEDIA_JPG_HOLDING_PNG: &str = "Media.ImportFile of a .jpg holding a PNG";
 
-/// The mark a stream write puts on a Blob of a record read without `CalcFields` while the stored content is longer than what
-/// was written: what the Blob holds then is not pinned (AL Runner issue 5681). A write that reaches the stored content's end
-/// clears it (`write_bytes`): both readings agree then (corpus:"LT BlobCalc":
+/// The mark `CreateOutStream` puts on a Blob with stored content that nobody loaded and that is no database row's: until the
+/// first write, which takes the place of the content (`replace_unread_content`), a look at it is refused (AL Runner issue
+/// 5681). Any other write that reaches the content's end clears it too: both readings agree then (corpus:"LT BlobCalc":
 /// BlobCalcFields_UnsavedContent_Result, BlobCalcFields_AfterModifyAndClear_Result).
 pub const UNLOADED_WRITE: &str = "Blob.CreateOutStream without CalcFields";
 
@@ -273,6 +285,7 @@ pub fn mark_carried(blob: &BlobRef, mark: std::sync::Arc<str>) {
     buf.write_pos = 0;
     buf.loaded = true;
     buf.written = true;
+    buf.content_written();
     buf.put_mark(mark);
 }
 
@@ -422,7 +435,7 @@ impl BlobBuf {
     /// Refuses a look at the buffer when it is pending (ADR-040).
     pub fn observe(&self) -> Result<(), Signal> {
         crate::stream_live_view::look_at_left(self);
-        match &self.render_pending {
+        match self.content_mark() {
             Some(report) => Err(render_pending_error(report)),
             None => Ok(()),
         }
@@ -464,28 +477,79 @@ impl BlobCell {
     /// Shared access; panics while the buffer is borrowed mutably, as `RefCell::borrow` does.
     #[inline]
     pub fn borrow(&self) -> std::sync::RwLockReadGuard<'_, BlobBuf> {
-        match self.0.try_read() {
+        let guard = match self.0.try_read() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => panic!("already mutably borrowed"),
-        }
+        };
+        guard.looked_at();
+        guard
     }
 
     /// Exclusive access; panics while the buffer is borrowed, as `RefCell::borrow_mut` does.
     #[inline]
     pub fn borrow_mut(&self) -> std::sync::RwLockWriteGuard<'_, BlobBuf> {
-        match self.0.try_write() {
+        let guard = match self.0.try_write() {
             Ok(g) => g,
             Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => panic!("already borrowed"),
-        }
+        };
+        guard.looked_at();
+        guard
     }
 }
 
-pub type BlobRef = std::sync::Arc<BlobCell>;
+/// A Blob value in one slot (a record variable's field, a Variant): the buffer, which every holder of the value shares,
+/// and the saved state, which belongs to this slot alone. A clone of the slot copies both, so a second record that takes
+/// the fields over starts with the state of the first and changes only its own from there.
+#[derive(Debug, Clone)]
+pub struct BlobRef {
+    cell: std::sync::Arc<BlobCell>,
+    /// `BlobBuf::saved_epoch` when this variable's `Insert` or `Modify` stored the loaded buffer ([`BlobRef::saved`]).
+    saved_at: Option<u32>,
+}
+
+impl std::ops::Deref for BlobRef {
+    type Target = std::sync::Arc<BlobCell>;
+    fn deref(&self) -> &Self::Target {
+        &self.cell
+    }
+}
+
+impl BlobRef {
+    pub fn of(cell: BlobCell) -> BlobRef {
+        BlobRef {
+            cell: std::sync::Arc::new(cell),
+            saved_at: None,
+        }
+    }
+
+    /// The buffer was loaded when this variable's `Insert` or `Modify` stored it, and neither a `CalcFields` of this
+    /// variable nor a write to the buffer came after: a comparison sees both the bytes and the stored row
+    /// (`blob_compare`). The copy a record assignment makes keeps it, and so do the measured `RecordRef` transfers
+    /// (al-vm `blob_transfer::moved`); every other copy of the buffer starts without it.
+    pub fn saved(&self) -> bool {
+        self.saved_at == Some(self.cell.borrow().saved_epoch)
+    }
+
+    /// The slot's own record of its save, for a copy of the slot that rebuilds the buffer (al-vm `login_image`).
+    pub fn saved_at(&self) -> Option<u32> {
+        self.saved_at
+    }
+
+    /// Gives a rebuilt slot the record [`BlobRef::saved_at`] read from the original.
+    pub fn restore_saved_at(&mut self, count: u32) {
+        self.saved_at = Some(count);
+    }
+
+    /// This variable saved the buffer (`on`), or read it again or took it as a single field's value (not `on`).
+    pub fn set_saved(&mut self, on: bool) {
+        self.saved_at = on.then(|| self.cell.borrow().saved_epoch);
+    }
+}
 
 pub fn new_blob() -> BlobRef {
-    std::sync::Arc::new(BlobCell::new(BlobBuf {
+    BlobRef::of(BlobCell::new(BlobBuf {
         bytes: Vec::new(),
         write_pos: 0,
         shared_pos: None,
@@ -506,8 +570,11 @@ pub fn new_blob() -> BlobRef {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        saved_epoch: 0,
+        shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
+        own_temp_read: false,
         assigned_unsaved: false,
         replaced: Replaced::No,
         assigned_write: AssignedWrite::No,
@@ -518,68 +585,7 @@ pub fn new_blob() -> BlobRef {
     }))
 }
 
-/// A copy with its own buffer (what a database table stores and returns).
-/// The unloaded copy a Get of a temporary record hands out for a persisted Blob.
-pub fn copy_blob_temp_row(b: &BlobRef) -> BlobRef {
-    let c = copy_blob(b, false);
-    c.borrow_mut().temp_row = true;
-    c
-}
-
-/// The value `FieldRef.Value` hands out for a stored row's Blob with content that was not read with CalcFields: empty
-/// (`HasValue` No, `Length` 0, corpus:"LT RfT Values"/QP_Blob_GetTable_ValueWithoutCalcFields), marked `unread_content`.
-pub fn unread_content_blob() -> BlobRef {
-    let b = new_blob();
-    b.borrow_mut().unread_content = true;
-    b
-}
-
-pub fn copy_blob(b: &BlobRef, loaded: bool) -> BlobRef {
-    let b = b.borrow();
-    // The marks a copy keeps; every other field starts as a buffer's default (not written, not a row's, no stream).
-    std::sync::Arc::new(BlobCell::new(BlobBuf {
-        bytes: b.bytes.clone(),
-        loaded,
-        fetched: loaded,
-        render_pending: b.render_pending.clone(),
-        saved_output: b.saved_output.clone(),
-        call_stack_text: b.call_stack_text,
-        inserted: b.inserted,
-        utf16_binary: b.utf16_binary,
-        ..Default::default()
-    }))
-}
-
-/// The value `Target.Field := Source` stores when the source Blob is held elsewhere too (a field of another record, a
-/// Variant): a buffer of its own with everything the source shows, so a later Clear of the source or a new write to it does
-/// not reach the target, and the reverse (al-runner issue 7128): corpus:"LT BFA Blob Assign Copy"/RunCase
-/// RunCase, corpus:"LT BFA Blob Assign Copy"/Importer, expected at corpus:"LT BFA Blob Assign Copy"/ExpectAll (temporary and stored tables). A record assignment copies its Blobs as
-/// well (corpus:"LT PnA Blob AssignRename"/Assign_Temporary `copy-after-source-change`).
-pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
-    let mut copy = b.borrow().clone();
-    copy.dotnet_view = 0;
-    copy.dotnet_rewritten = false;
-    copy.temp_inserted = false;
-    copy.assigned_unsaved = false;
-    copy.replaced = Replaced::No;
-    copy.never_loaded_insert = false;
-    copy.temp_read = false;
-    copy.shared_pos = None;
-    copy.line_breaks = crate::stream_line_breaks::LineBreakHistory::cleared(copy.content_edits);
-    std::sync::Arc::new(BlobCell::new(copy))
-}
-
-/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`), of a field whose `Compressed` property is false when
-/// `uncompressed`.
-pub fn copy_blob_db_row_of(b: &BlobRef, uncompressed: bool) -> BlobRef {
-    let c = copy_blob(b, false);
-    {
-        let mut c = c.borrow_mut();
-        c.db_row = true;
-        c.uncompressed = uncompressed;
-    }
-    c
-}
+pub use crate::blob_copies::*;
 
 /// Writes `bytes` at the buffer's write position (over what is there, then past the end) and
 /// moves the position on.
@@ -620,6 +626,11 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool,
 /// `at` of `None` is the buffer's write position, read under the lock the write takes.
 fn write_chunk(b: &BlobRef, at: Option<usize>, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
+    let replaces = buf.render_pending.as_deref() == Some(UNLOADED_WRITE)
+        && (buf.write_pos, buf.never_loaded_insert, bytes.is_empty()) == (0, false, false);
+    if replaces {
+        buf.replace_unread_content(bytes.len());
+    }
     let at = at.unwrap_or(buf.write_pos);
     let mut at = crate::stream_after_stop::write_start(&mut buf, at, bytes.len());
     buf.unicode_read = None;
@@ -639,6 +650,7 @@ fn write_chunk(b: &BlobRef, at: Option<usize>, bytes: &[u8], text: Option<&str>)
             buf.write_pos = 0;
             at = 0;
             buf.render_pending = None;
+            buf.replaced_longer = None;
         }
     }
     note_write(&mut buf);
@@ -660,12 +672,14 @@ fn write_chunk(b: &BlobRef, at: Option<usize>, bytes: &[u8], text: Option<&str>)
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
+    buf.content_written();
     buf.written = true;
     buf.inserted = false;
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
     let end = buf.write_pos;
+    buf.replaced_longer = buf.replaced_longer.filter(|stored| end < *stored);
     if buf.dotnet_ahead {
         buf.live_view.copied_end = buf.live_view.copied_end.max(end);
     }
@@ -1171,6 +1185,7 @@ impl InState {
             Source::Live(b) => {
                 let mut buf = b.borrow_mut();
                 buf.bytes.clear();
+                buf.content_written();
                 buf.loaded = true;
                 buf.put_mark(what);
                 true
@@ -1201,7 +1216,7 @@ impl InState {
             Source::Snapshot(d) => f(d),
             Source::Live(b) => {
                 let buf = b.borrow();
-                if let Some(report) = &buf.render_pending {
+                if let Some(report) = buf.content_mark() {
                     // The stream sees nothing; the builtin that asked is refused when it returns.
                     note_pending_observation(report);
                     return f(&[]);
@@ -1297,7 +1312,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             if std::sync::Arc::strong_count(b) > 1 {
                 let mut copy = b.borrow().clone();
                 copy.inserted = false;
-                *b = std::sync::Arc::new(BlobCell::new(copy));
+                *b = BlobRef::of(BlobCell::new(copy));
             }
         }
     }
@@ -1331,12 +1346,14 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
             return Ok(Value::Null);
         }
         // That case writes over content the record holds. Another unloaded Blob (a temporary record's, a copy of an unloaded
-        // one) is not pinned: it is marked until a write reaches the stored content's end (`UNLOADED_WRITE`). A mark from an
-        // earlier stream stays, as the stored bytes still decide what the Blob holds.
+        // one) is marked until the first write takes the place of the content (`UNLOADED_WRITE`). A mark from an earlier
+        // stream stays, as the stored bytes still decide what the Blob holds.
         let unloaded_content = !buf.loaded && !buf.bytes.is_empty();
         buf.dotnet_view = 0;
-        if unloaded_content || buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
+        if unloaded_content {
             buf.put_mark(UNLOADED_WRITE.into());
+        } else if buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
+            // The mark stays.
         } else if !bytes_stay_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none() {
             // The bytes a .NET stream wrote after Close or over handed-back bytes stay unknown: the new stream writes over
             // the content, so the mark stays and a later read still refuses. So do a placeholder report output's: the stream
@@ -1404,8 +1421,11 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         dotnet_view: 0,
         dotnet_rewritten: false,
         unread_content: false,
+        saved_epoch: 0,
+        shared_before: None,
         never_loaded_insert: false,
         temp_read: false,
+        own_temp_read: false,
         assigned_unsaved: false,
         replaced: Replaced::No,
         assigned_write: AssignedWrite::No,
@@ -1414,10 +1434,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         content_edits: 0,
         ..Default::default()
     });
-    set_stream(
-        &a[0],
-        LibraryValue::InStream(InState::live(std::sync::Arc::new(b), enc)),
-    )
+    set_stream(&a[0], LibraryValue::InStream(InState::live(BlobRef::of(b), enc)))
 }
 
 fn blob_has_value(ctx: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
@@ -1477,9 +1494,11 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     buf.loaded = true;
     buf.refetch = false;
     buf.persisted = false;
+    buf.content_written();
     buf.written = true;
     buf.inserted = false;
     buf.render_pending = None;
+    buf.replaced_longer = None;
     Ok(Value::Text(name.into()))
 }
 
@@ -1588,9 +1607,7 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
             }
             if let Source::Live(b) = &s.source {
                 let buf = b.borrow();
-                if let Some(report) = &buf.render_pending {
-                    return Err(render_pending_error(report));
-                }
+                buf.observe()?;
                 if !buf.loaded {
                     return unsupported(
                         "DotNet ImageHandler of an InStream on a Blob a stored row did not load (not measured)",
@@ -1773,9 +1790,7 @@ fn with_in_core<T>(
             // One borrow of the buffer for the pending render and the use count.
             if let Source::Live(b) = &s.source {
                 let mut buf = b.borrow_mut();
-                if let Some(report) = &buf.render_pending {
-                    return Err(render_pending_error(report));
-                }
+                buf.observe()?;
                 count_buffer_use(&mut buf)?;
             }
             s.uses += 1;
@@ -1830,7 +1845,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     };
     crate::stream_live_view::follow(s);
     let mut live = match &s.source {
-        Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
+        Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.content_mark().is_none())?.into(),
         Source::Snapshot(_) => None,
     };
     if let Err(e) = crate::file_streams::read_check(&mut live) {
