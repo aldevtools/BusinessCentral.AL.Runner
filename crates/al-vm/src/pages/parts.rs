@@ -1228,6 +1228,11 @@ impl Session {
         if !child.borrow().open {
             return Ok(());
         }
+        {
+            let mut p = child.borrow_mut();
+            p.refilled_by_validate = false;
+            p.refill_read_back_to_first = None;
+        }
         // A measured unlinked part on a host with no row reads nothing at the host's filter (`unlinked_part.rs`).
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());

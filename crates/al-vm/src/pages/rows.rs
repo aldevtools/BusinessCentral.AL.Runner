@@ -546,7 +546,7 @@ impl Session {
             // nothing (corpus:"LT AI List Navigation Order"/Next_TwoRows_Nav#'next2_log', corpus:"LT AI List Navigation Order"/Next_TwoRows_NavCurr#'next2_log' Next_TwoRows_Nav/_NavCurr `next2_log` empty; corpus:"LT AI List Navigation Order"/OpenOnRow_SetPositionInOnOpenPage_LastRow
             // OpenOnRow_SetPositionInOnOpenPage_LastRow).
             st.borrow_mut().window.read_to_end = view_ended_at_open && !fills_a_load(keys.len());
-            let stepped_back = self.open_read_steps_back(st, moved_open)?;
+            let stepped_back = self.step_back_noting_the_refill(st, moved_open, view_ended_at_open, &keys)?;
             // On a row set before the open (a temporary Worksheet, `open_on_rec_moved_by_onopenpage`) the client reads each row
             // above it, stepping back with OnNextRecord(-1) until that answers 0, then reads the row again; the rows it holds then
             // start at the first row of the view (QrMovedTests.al:2538 QT_TempWsNext_RunModal_B
@@ -1119,7 +1119,12 @@ impl Session {
             top_read_last: true,
             previous_on_top_row: None,
             update_asked: false,
+            walk: None,
         });
+        s.refilled_by_validate = false;
+        s.refill_read_back_to_first = (refill && !full && !stopped)
+            .then(|| before.first().map(|w| (before.len(), w.key.clone())))
+            .flatten();
         s.window.set_rows(before);
         Ok(())
     }
@@ -1581,6 +1586,9 @@ impl Session {
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
+        if self.previous_on_the_first_refilled_row(st, how)? {
+            return Ok(Some(false));
+        }
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {

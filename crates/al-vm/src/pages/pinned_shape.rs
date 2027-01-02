@@ -598,6 +598,21 @@ impl Session {
             r.probe_calls = ProbeCalls::Broken;
         }
         r.probe_call = Some((part.is_some(), call));
+        if part.is_none()
+            && matches!(
+                call,
+                TestCall::Page(
+                    PageMethod::First
+                        | PageMethod::Last
+                        | PageMethod::Next
+                        | PageMethod::Previous
+                        | PageMethod::GoToRecord
+                        | PageMethod::GoToKey
+                )
+            )
+        {
+            r.host_moved = true;
+        }
         r.calls_after_open.started(kind, stepped_up);
         r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;

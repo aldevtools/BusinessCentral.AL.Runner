@@ -19,7 +19,8 @@
 //! (corpus PR 1899 WD_DayList_OpensOnDayTwentyOne_First_NoRowAboveTheTopRowHeld `close` = `R1;`; corpus PR 1823
 //! WD_DayList_AfterFirst_Next_CloseReadsTheRow `close` = `R2;`), and that read is not modeled. Every move after the page's own
 //! CurrPage.Update asked for a refresh that still waits is refused too (`note_update_asked_on_rows_held`): BC reads the page
-//! again first.
+//! again first. The part whose walk reads the rows above a load at a time, and what it serves after that, is
+//! `held_above_walk.rs`.
 
 use super::*;
 use crate::pages::state::PreviousOnTopRow;
@@ -60,6 +61,9 @@ impl Session {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
+        if let Some(walk) = held.walk {
+            return self.move_after_window_read(st, how, held, walk, at);
+        }
         if let Some(previous) = held.previous_on_top_row {
             return self.move_after_previous_on_top_row(st, how, held, at, previous);
         }
@@ -90,8 +94,18 @@ impl Session {
     /// corpus:"LT AI List Paging Order" PageRun_ and PageVarTrap_RecordOnThirtiethOfSixty_TwentyPrevious_...). Close then
     /// reads the cursor row (`rows_held_above_read_at_close`), before any code the close runs (`held_above_close.rs`).
     fn previous_on_top_row_held(&mut self, st: &St, held: HeldAbove) -> Result<bool, Signal> {
-        self.close_code_around_previous_on_top_row(st)?;
-        let mut new_rows = self.step_up_from_the_rows_held(st, 0, held)?;
+        // A read-on since the window was read (`top_read_last` false) is not in a walk cell.
+        let one_window = held.top_read_last && self.measured_walk_part(st);
+        if !one_window {
+            self.close_code_around_previous_on_top_row(st)?;
+        }
+        let mut new_rows = self.step_up_from_the_rows_held(st, 0, held, one_window)?;
+        if one_window && is_a_load(new_rows.len()) {
+            return self.move_into_the_window_above(st, new_rows, held).map(|()| true);
+        }
+        if one_window {
+            self.close_code_around_previous_on_top_row(st)?;
+        }
         let left_on = new_rows.len();
         let (shown, stored) = {
             let mut s = st.borrow_mut();
@@ -210,9 +224,13 @@ impl Session {
             let rec = self.page_rec(&page);
             let key = self.row_key(&rec)?;
             let at = page.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
+            // The walk reads both ways: Close reads the row stood on unless the part read it last.
+            let walked = page.borrow().window_held_above.is_some_and(|h| h.walk.is_some());
+            let read_last = walked && page.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
             match (previous, at) {
                 (_, Some(_)) if unsaved => {}
-                (PreviousOnTopRow::SteppedUp { .. }, Some(0)) => continue,
+                (_, Some(_)) if read_last => continue,
+                (PreviousOnTopRow::SteppedUp { .. }, Some(0)) if !walked => continue,
                 (_, Some(at)) => {
                     self.close_code_around_previous_on_top_row(&page)?;
                     self.read_held_row(&page, at)?;
@@ -280,7 +298,7 @@ impl Session {
     /// (WD_DayListDesc_OpensOnDayThirty_First).
     fn first_over_rows_held_above(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<bool, Signal> {
         assume(Assumption::ListFirstAboveHeldRows);
-        let mut new_rows = self.step_up_from_the_rows_held(st, at, held)?;
+        let mut new_rows = self.step_up_from_the_rows_held(st, at, held, false)?;
         if new_rows.is_empty() {
             return unsupported(
                 "First() on a list whose open read stepped back from a full first window, with no row above the rows it holds (what Close then reads is not modeled)",
@@ -309,7 +327,13 @@ impl Session {
     /// a read-on: corpus PR 1969 WD_DayList_NineteenNext_ThirtyNinePrevious_ThenFirstFromTheTopRowHeld `FYes:1[R10;...]`,
     /// _ThenPreviousFromTheTopRowHeld `PNo:10[R10;...]`; after the open nothing, WD_DayList_TwentyPreviousThenFirst_FromTheTopRowHeld).
     /// Then OnNextRecord(-1) and the read of each row until it answers 0. Returns the rows read, the first row of the view first.
-    fn step_up_from_the_rows_held(&mut self, st: &St, at: usize, held: HeldAbove) -> Result<Vec<WindowRow>, Signal> {
+    pub(super) fn step_up_from_the_rows_held(
+        &mut self,
+        st: &St,
+        at: usize,
+        held: HeldAbove,
+        one_window: bool,
+    ) -> Result<Vec<WindowRow>, Signal> {
         let rec = self.page_rec(st);
         if at > 0 {
             self.read_held_row(st, at)?;
@@ -318,7 +342,7 @@ impl Session {
             self.read_held_row(st, 0)?;
         }
         let mut new_rows = Vec::new();
-        while self.nav_next(st, -1)? {
+        while !(one_window && is_a_load(new_rows.len())) && self.nav_next(st, -1)? {
             let key = self.row_key(&rec)?;
             let stored = rec.borrow().fields.to_vec();
             self.populate_current(st)?;
@@ -349,7 +373,7 @@ impl Session {
     /// WD_DayListDesc_NextStepByStep, WD_DayHost_Trap_PartOfHundred_NextOntoTheLastRowHeldTwice,
     /// WD_DayHost_RunModal_PartNextStepByStep. Close then reads the cursor row on BC (`close` = `R51;`), which is not modeled
     /// (al-runner issue 9957 PR review).
-    fn next_onto_last_row_held(&mut self, st: &St, last: usize) -> Result<bool, Signal> {
+    pub(super) fn next_onto_last_row_held(&mut self, st: &St, last: usize) -> Result<bool, Signal> {
         assume(Assumption::ListNextOntoLastHeldRowReadsOn);
         let rec = self.page_rec(st);
         self.read_held_row(st, last - 1)?;

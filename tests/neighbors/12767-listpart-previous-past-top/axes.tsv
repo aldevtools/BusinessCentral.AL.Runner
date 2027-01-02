@@ -1,0 +1,15 @@
+# gate: al-vm/src/pages/held_above_walk.rs, cell_route_part (walk:, firstrow:)
+walk: open route	cells	RunModal|OpenEdit
+walk: part extensions	cells	none
+walk: window of	cells	control OnValidate refill|open read
+walk: close code	cells	none|host triggers|part triggers
+walk: host page type	cells	ListPlus
+walk: host moves and host extensions	cells	none
+firstrow: open route	cells	RunModal|OpenEdit
+firstrow: part extensions	cells	none
+firstrow: refill	cells	control OnValidate
+firstrow: refilled rows	rule	1|4|20|21|40
+walk: rows above held	rule	0|20|21|240
+firstrow: part table at a refill from the first row	cells	emptied
+walk: part page type	cells	ListPart
+walk: part order	cells	ascending

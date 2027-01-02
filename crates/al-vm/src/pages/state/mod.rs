@@ -52,7 +52,9 @@ pub use part_pass::PartPass;
 pub use refresh::{RefreshRequest, TakenRefresh};
 pub use row_block::RowBlock;
 pub use row_keyed::{RowKeyed, same_key};
-pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
+pub use stages::{
+    ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges, Walk,
+};
 pub use tree_call_set::TreeCallSet;
 use window::Window;
 
@@ -627,6 +629,13 @@ pub struct PageState {
     /// The open read of a list with OnFindRecord and OnNextRecord stepped back from a full first window over the rows above it
     /// (al-runner issues 5887 and 9957; `stages.rs`): the moves on those rows are `Session::move_from_rows_held_above`.
     pub window_held_above: Option<HeldAbove>,
+    /// A part's refill from its host's control stepped back until OnNextRecord(-1) answered 0, after a first window that did
+    /// not fill: how many rows it holds then (`Session::previous_on_the_first_refilled_row`).
+    pub refill_read_back_to_first: Option<(usize, Vec<Value>)>,
+    /// The part's window is the one its host control's OnValidate refilled, not read again since.
+    pub refilled_by_validate: bool,
+    /// The test moved the page itself (First, Last, Next, Previous, GoToRecord, GoToKey) since it opened.
+    pub host_moved: bool,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
     /// The client has read this page's rows since it opened (`populate_window_in_view`).
