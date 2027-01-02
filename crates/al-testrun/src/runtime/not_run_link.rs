@@ -254,15 +254,36 @@ pub(super) fn tables_changeable(
     Some(tables)
 }
 
+/// The tables that the triggers of test runner codeunit `runner` change around the tests, as far as their reach names them.
+/// BC commits those writes and no isolation takes them back (ADR-066 probe P4, corpus:"LT RP Reader").
+pub(super) fn runner_changes(engine: &Arc<al_vm::Engine>, lowered: &Lowered, runner: usize) -> BTreeSet<u32> {
+    let index = engine.derived(|| ReachIndex::new(&engine.events, lowered));
+    let triggers: Vec<_> = super::written::trigger_routines(&lowered.program.objects[runner], None)
+        .map(|r| (runner, r))
+        .collect();
+    let f = super::written::union_reach_facts_skipping(&engine.events, lowered, &index, &triggers, &[]);
+    index.changed_tables(lowered, &f)
+}
+
+/// Widens `left`, what codeunit `oi` left under Disabled isolation when it ran in part, from the rest (`run.rs`
+/// `carry_disabled`) to the whole codeunit: its run read something not known or flagged, so BC's run of a routine that
+/// ran to its end here can have written otherwise too. The stores follow in `chain_walk.rs` (`can_change`).
+pub(super) fn count_whole(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize, left: &mut Carried) {
+    let whole = tables_changeable(engine, lowered, &full_reach(engine, lowered, oi));
+    let named = (left.guard.named.iter().copied()).filter(|t| whole.as_ref().is_none_or(|w| w.contains(t)));
+    left.tables.extend(named);
+    if left.unfinished.is_some() {
+        left.unbounded |= can_leave(engine, lowered, oi, &link_roots(lowered, oi, false)).unbounded;
+        left.unknown.extend(&left.tables);
+    }
+}
+
 /// What BC's run of routines can have changed when they did not run here, or not to their end ([`can_leave`]).
 #[derive(Default)]
 pub(super) struct CanLeave {
     /// The tables their reach changes ([`ReachIndex::changed_tables`]), named by the codeunit or not, and every table the
     /// routines and their calls name when `unbounded`.
     pub tables: BTreeSet<u32>,
-    /// `tables` without those the runtime writes itself along with a write (a Rename): what a codeunit that was not run leaves.
-    /// A later reader of one of the others runs, as on main: not measured.
-    pub written: BTreeSet<u32>,
     /// One of them may write a table that its reach does not name ([`writes_bounded`], `Carried::unbounded`).
     pub unbounded: bool,
     /// The stores the known part of their reach changes.
@@ -287,12 +308,10 @@ pub(super) fn can_leave(
         left.unbounded |= !writes_bounded(&f);
         left.storage |= storage_changed(&f);
         left.changeable |= storage_changeable(engine, lowered, &f);
-        left.written.extend(f.writes);
     }
     if left.unbounded {
         let named = roots.iter().flat_map(|&(_, r)| tables_touched(lowered, oi, r));
-        left.written.extend(named);
-        left.tables.extend(&left.written);
+        left.tables.extend(named);
     }
     left
 }
@@ -382,19 +401,20 @@ pub(crate) fn note_stopped(
     let own = union_reach_facts_without_database_events(&engine.events, lowered, &index, &roots, &[]);
     let changed = session.store_mut().tables_changed_since(changes_from);
     let runner_rows = super::suite_rows::tables_of_runner(&engine.program, runner);
-    let other_changed = changed.difference(&runner_rows).any(|t| !own.writes.contains(t));
+    let writes = index.changed_tables(lowered, &own);
+    let other_changed = changed.difference(&runner_rows).any(|t| !writes.contains(t));
     if !own_reach_known(&own, lowered) || other_changed {
         return;
     }
     let kept = take_hit_bits();
-    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &own.writes, watched));
+    let quiet = scratch().is_some_and(|(mut s, watched)| asks_all_off(&mut s, &writes, watched));
     take_hit_bits();
     add_hit_bits(kept);
     if quiet {
         let stopped = StoppedSession {
             onrun_only,
             storage: storage_changed(&own),
-            writes: own.writes,
+            writes,
         };
         STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
     }
@@ -444,7 +464,7 @@ pub(super) fn not_run_link(
         Some(s) => (s.writes.clone(), s.storage, false),
         None => {
             let left = can_leave(engine, lowered, oi, &roots);
-            (left.written, left.storage, left.unbounded)
+            (left.tables, left.storage, left.unbounded)
         }
     };
     // The numbers its tests and the handler functions they name took ([`stores_by_calls`]).

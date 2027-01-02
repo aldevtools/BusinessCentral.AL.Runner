@@ -1859,6 +1859,9 @@ fn carry_disabled(
             let (open, _) = super::not_run_link::opens_of(engine, lowered, reach);
             tables.extend(open.met(&named));
         }
+        // No test names what the triggers of a test runner codeunit write.
+        let triggers = (scratch.runner).map(|r| super::not_run_link::runner_changes(engine, lowered, r));
+        tables.extend(triggers.into_iter().flatten());
         guard.named.extend(&named);
     }
     let unbounded = unfinished.is_some() && rest.as_ref().is_some_and(|rest| rest.unbounded);
@@ -1871,34 +1874,38 @@ fn carry_disabled(
     let open_may_have_set_keys = opened.contains(al_vm::StorageKind::IsolatedStorage);
     // Where BC runs OnRun twice, later codeunits find the isolated storage as OnRun left it, or it is not followed.
     let twice = super::onrun::runs_twice(lowered, object);
-    let onrun_end = super::onrun::served_end(session, scratch)
-        .filter(|end| twice && !runner_disabled && !open_may_have_set_keys && end.rollbacks == rollbacks_at_start);
+    let served_end = super::onrun::served_end(session, scratch)
+        .filter(|end| twice && !runner_disabled && end.rollbacks == rollbacks_at_start);
+    // BC takes back what the tests set in isolated storage, also where an undone open leaves the keys not followed.
+    let tests_taken_back = served_end.is_some();
+    let onrun_end = served_end.filter(|_| !open_may_have_set_keys);
     let keys_followed = onrun_end.is_some() || followed && !twice && !open_may_have_set_keys;
-    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers. What the company open of a
-    // started session changed is in `changed` by name, and widens nothing (issue 12163).
-    let changeable = match &rest {
+    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
+    let by_rest = match &rest {
         None => al_vm::StorageKinds::NONE,
         Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
-        Some(rest) => {
-            let related = rows
-                .as_ref()
-                .map(|rows| super::not_run_link::storage_changeable(engine, lowered, rows));
-            rest.changeable | related.unwrap_or(al_vm::StorageKinds::NONE)
-        }
+        Some(rest) => rest.changeable,
     };
-    // Also the stores of the opens, which count only where the chain holds the stores back: this link when it ran in part and
-    // changed one itself (measured on the 28 series, tests/neighbors/bump-partial-bound-undone-first), or a link with
-    // it (`carry_after.rs` `follow`).
-    let own = if partial { changeable | opened } else { changeable };
-    let mut changeable = changeable | opened;
-    // A store that the calls of the rest change counts as changed before its first change here. One that only an event or
-    // code that is not known can reach counts for none: then a run that changed none leaves both as they were.
-    let verb = if changed.is_empty() { "can change" } else { "changed" };
-    let mut storage = changed;
-    if let Some(roots) = roots.as_ref().filter(|_| unfinished.is_some()) {
-        storage.widen(super::not_run_link::stores_by_calls(engine, lowered, object, roots));
-    }
-    let mut storage = super::carry_after::widen_changed(own, storage);
+    let related = rows
+        .as_ref()
+        .filter(|_| !runner_disabled)
+        .map_or(al_vm::StorageKinds::NONE, |rows| {
+            super::not_run_link::storage_changeable(engine, lowered, rows)
+        });
+    let mut changeable = by_rest | related | opened;
+    let by_calls = match roots.as_ref().filter(|_| unfinished.is_some()) {
+        Some(roots) => super::not_run_link::stores_by_calls(engine, lowered, object, roots),
+        None => al_vm::StorageKinds::NONE,
+    };
+    let held = super::carry_after::PartStores {
+        by_calls,
+        by_rest,
+        can_change: if partial { changeable } else { al_vm::StorageKinds::NONE },
+        tests_taken_back,
+    };
+    let storage_only_by_rest = changed.is_empty();
+    let verb = if storage_only_by_rest { "can change" } else { "changed" };
+    let mut storage = held.left(changed);
     let changes = !storage.is_empty();
     let undone = onrun_end.map(|end| end.undo_tests(session, &start, &mut storage, &mut changeable));
     let storage_why = (changes || !storage.is_empty()).then(|| {
@@ -1930,6 +1937,7 @@ fn carry_disabled(
         storage_why,
         unpinned: left.unpinned,
         storage,
+        storage_only_by_rest,
         after_refused,
         followed: left.followed,
         followed_keys: left.followed_keys,
@@ -2325,6 +2333,9 @@ pub(crate) struct Carried {
     /// pinned (an OnRun's, `numbers_taken.rs`) and is not refused for the reason of another link (`carry_after.rs`
     /// `After::refusal`).
     pub unpinned: al_vm::StorageSet,
+    /// No codeunit of the carry changed a store: `storage` holds only what the rest of one that stopped can change
+    /// ([`Carried::changed_a_store`]).
+    pub storage_only_by_rest: bool,
     /// A BcContainerHelper discovery pass that did not run to its end left it (`discovery::not_known`): a later codeunit
     /// whose static reach can touch number sequences or isolated storage also counts as reading them
     /// (`discovery::reach_reads_storage`).
@@ -2374,6 +2385,7 @@ impl Carried {
             unbounded: false,
             storage: Default::default(),
             unpinned: Default::default(),
+            storage_only_by_rest: false,
             storage_by_reach: false,
             storage_why: None,
             after_refused: None,
@@ -2391,6 +2403,12 @@ impl Carried {
     /// A link of the carry has no complete result: a test of it failed, was refused or not run, or ran after a refused step.
     pub fn partial(&self) -> bool {
         self.unfinished.is_some() || self.after_refused.is_some()
+    }
+
+    /// A link of the carry changed a store here, or was not run as a whole and its known reach changes one. Only then does
+    /// `changeable` widen what is held back (`carry_after.rs` `follow`).
+    pub fn changed_a_store(&self) -> bool {
+        !self.storage.is_empty() && !self.storage_only_by_rest
     }
 }
 

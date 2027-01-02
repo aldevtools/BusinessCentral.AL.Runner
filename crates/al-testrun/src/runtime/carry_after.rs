@@ -331,7 +331,7 @@ fn changed_isolated(carry: &Carried) -> al_vm::StorageSet {
     if assumed != Default::default() {
         set.merge(&al_vm::StorageSet::new(isolated, Default::default(), assumed));
     }
-    if carry.partial() && !carry.storage.is_empty() {
+    if carry.partial() && carry.changed_a_store() {
         set.widen(isolated);
     }
     set.kinds = set.kinds.without(al_vm::StorageKind::Sequences);
@@ -374,6 +374,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     left.unfinished = left.unfinished.take().or_else(|| before.unfinished.clone());
     left.after_refused = left.after_refused.take().or_else(|| before.after_refused.clone());
     left.storage_why = left.storage_why.take().or_else(|| before.storage_why.clone());
+    left.storage_only_by_rest = !left.changed_a_store() && !before.changed_a_store();
     left.storage.merge(&before.storage);
     left.unpinned.merge(&before.unpinned);
     // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
@@ -409,7 +410,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
     left.changeable |= before.changeable;
-    if left.partial() && !left.storage.is_empty() {
+    if left.partial() && left.changed_a_store() {
         left.storage.widen(left.changeable);
         left.unpinned.widen(left.changeable);
         if left.changeable.contains(al_vm::StorageKind::Sequences) {
@@ -438,6 +439,36 @@ pub(super) fn widen_changed(changeable: al_vm::StorageKinds, mut set: al_vm::Sto
         set.widen(changeable);
     }
     set
+}
+
+/// The stores a codeunit under Disabled isolation that ran in part can have left otherwise than BC (`run.rs` `carry_disabled`).
+pub(super) struct PartStores {
+    /// The calls of the rest change them (`not_run_link::stores_by_calls`).
+    pub by_calls: al_vm::StorageKinds,
+    /// The reach of the rest can change them (`not_run_link::CanLeave::changeable`).
+    pub by_rest: al_vm::StorageKinds,
+    /// `by_rest`, with the subscribers of the related rows and the company opens it can start.
+    pub can_change: al_vm::StorageKinds,
+    /// BC takes back what its tests do to isolated storage (`onrun::OnRunEnd`).
+    pub tests_taken_back: bool,
+}
+
+impl PartStores {
+    /// The storage it leaves when its run here changed `changed`. Where it changed a store, nothing is known of any it can
+    /// change, the opens included (measured on the 28 series, tests/neighbors/bump-partial-bound-undone-first). Where it
+    /// changed none, only a store that the calls of the rest change holds readers back, with those the rest itself can change:
+    /// one that only an event, an open or code that is not known can reach leaves both as they were.
+    pub(super) fn left(&self, mut changed: al_vm::StorageSet) -> al_vm::StorageSet {
+        if !changed.is_empty() {
+            changed.widen(self.by_calls | self.can_change);
+            return changed;
+        }
+        let kept = |kinds: al_vm::StorageKinds| match self.tests_taken_back {
+            true => kinds.without(al_vm::StorageKind::IsolatedStorage),
+            false => kinds,
+        };
+        widen_changed(kept(self.by_rest), al_vm::StorageSet::any_of(kept(self.by_calls)))
+    }
 }
 
 /// The tables of `carry` whose rows are not known.

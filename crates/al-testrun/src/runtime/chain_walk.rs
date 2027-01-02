@@ -311,6 +311,11 @@ impl ChainWalk<'_> {
                             refused.apply(&mut done.0);
                         }
                         read_flagged = b.after_refused.is_some() && after.read(&r);
+                        if let Some(left) = left.as_mut().filter(|l| {
+                            l.partial() && units[k].isolation == TestIsolation::Disabled && (!known_run || read_flagged)
+                        }) {
+                            super::not_run_link::count_whole(engine, lowered, units[k].oi, left);
+                        }
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
                     }

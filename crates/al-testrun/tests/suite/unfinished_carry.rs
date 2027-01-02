@@ -154,11 +154,177 @@ codeunit 50904 "UC Quiet Reader"
     );
     assert_eq!(outcome(&o, "Reads"), &Outcome::Pass, "{o:?}");
     assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
-    assert!(held_back(&o, "OnlyReadReader"), "{o:?}");
-    // No test names the log that the runner's trigger writes: main's answer. Not BC's: there "Stops" passes, the trigger
-    // writes the row, and "LogReader" finds it.
-    for t in ["LogReader", "QuietReader"] {
-        assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
+    // No test names the log: the reach of the runner's trigger does.
+    for t in ["LogReader", "OnlyReadReader"] {
+        assert!(held_back(&o, t), "{t}: {o:?}");
+    }
+    assert_eq!(outcome(&o, "QuietReader"), &Outcome::Pass, "{o:?}");
+}
+
+// "First" of "Stops Early" ran to its end, but from a table that "Writes Before" left unknown: on BC it can have taken the
+// other branch. So what it can change counts too, by a record and by a `RecordRef`.
+#[test]
+fn a_test_before_the_stop_that_read_something_unknown_counts() {
+    for write in [
+        "W.K := 'A'; W.Insert();",
+        "Ref.GetTable(W); Ref.Field(1).Value := 'A'; Ref.Insert();",
+    ] {
+        let src = format!(
+            r#"
+table 50960 "UC Given" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50961 "UC Written" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50962 "UC Quiet" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50960 "Writes Before"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Gives() var T: Record "UC Given"; begin GlobalLanguage(-5); T.K := 'A'; T.Insert(); end;
+}}
+codeunit 50961 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure First()
+    var T: Record "UC Given"; W: Record "UC Written"; Ref: RecordRef;
+    begin
+        if not T.IsEmpty() then begin {write} end;
+    end;
+    [Test] procedure Second() begin Error('stop'); end;
+}}
+codeunit 50962 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsWritten() var W: Record "UC Written"; begin if not W.IsEmpty() then Error('rows'); end;
+}}
+codeunit 50963 "UC Quiet Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}}"#
+        );
+        let o = run(&src, None, &hub());
+        assert!(
+            matches!(outcome(&o, "ReadsWritten"), Outcome::NotRun(_)),
+            "{write}: {o:?}"
+        );
+        assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{write}: {o:?}");
+    }
+}
+
+// A Rename rewrites the related rows itself. That counts as well for a codeunit that stopped in its OnRun trigger, before its
+// tests, with a known reach and with one that is not known.
+#[test]
+fn a_rename_of_a_codeunit_that_was_not_run_as_a_whole_counts_for_the_related_table() {
+    for more in ["", "Codeunit.Run(Id);"] {
+        let src = format!(
+            r#"
+table 50970 "UC Parent" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50971 "UC Related" {{ fields {{ field(1; K; Code[20]) {{ }} field(2; P; Code[20]) {{ TableRelation = "UC Parent"; }} }} keys {{ key(PK; K) {{ }} }} }}
+table 50972 "UC Quiet" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50970 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    TestPermissions = Disabled;
+    trigger OnRun() begin Error('stopped'); end;
+    [Test] procedure Renames() var P: Record "UC Parent"; Id: Integer; begin {more} P.Get('A'); P.Rename('N'); end;
+}}
+codeunit 50971 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsRelated() var R: Record "UC Related"; begin if not R.IsEmpty() then Error('rows'); end;
+}}
+codeunit 50972 "UC Quiet Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsQuiet() var Q: Record "UC Quiet"; begin if not Q.IsEmpty() then Error('rows'); end;
+}}"#
+        );
+        let o = run(&src, None, &hub());
+        assert!(held_back(&o, "ReadsRelated"), "{more}: {o:?}");
+        assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{more}: {o:?}");
+    }
+}
+
+/// "Stops Early" (`properties`) stops before its first change of a store; the rest sets a key and starts a session whose
+/// company open runs `opened`. `before`: a codeunit before it.
+fn stops_before_a_session(before: &str, properties: &str, opened: &str) -> Vec<(String, Outcome)> {
+    let src = format!(
+        r#"
+table 50980 "UC Plain" {{ fields {{ field(1; K; Code[20]) {{ }} }} keys {{ key(PK; K) {{ }} }} }}
+codeunit 50980 "UC Session" {{ trigger OnRun() begin end; }}
+codeunit 50981 "UC Opened"
+{{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Company Triggers", 'OnCompanyOpenCompleted', '', false, false)]
+    local procedure Opened()
+    var N: BigInteger;
+    begin
+        if CurrentClientType() <> ClientType::Background then exit;
+        {opened}
+    end;
+}}
+{before}
+codeunit 50983 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    {properties}
+    [Test] procedure Stops()
+    var Id: Integer;
+    begin
+        GlobalLanguage(-5);
+        IsolatedStorage.Set('UCKEY', 'v', DataScope::Module);
+        StartSession(Id, Codeunit::"UC Session");
+    end;
+}}
+codeunit 50984 "UC Isolated Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsIsolated() begin if IsolatedStorage.Contains('UCKEY', DataScope::Module) then Error('kept'); end;
+}}
+codeunit 50985 "UC Sequence Reader"
+{{
+    Subtype = Test;
+    [Test] procedure ReadsSequence() begin if NumberSequence.Exists('UCSEQ', false) then Error('kept'); end;
+}}"#
+    );
+    let o = run(&src, None, &hub());
+    assert!(matches!(outcome(&o, "Stops"), Outcome::NotRun(_)), "{o:?}");
+    o
+}
+
+/// A codeunit that leaves a row and changes no store.
+const LEAVES_A_ROW: &str = r#"
+codeunit 50982 "UC Before"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    TestPermissions = Disabled;
+    [Test] procedure Leaves() var P: Record "UC Plain"; begin P.K := 'A'; P.Insert(); end;
+}"#;
+
+// Runner 130450 takes back what a test sets in isolated storage, so a rest that only sets a key there holds no reader back,
+// also when a company open it can have missed can set one: nothing here changed a store.
+#[test]
+fn a_key_the_rest_can_set_on_runner_130450_holds_no_reader_back() {
+    for before in ["", LEAVES_A_ROW] {
+        let opened = "IsolatedStorage.Set('UCOPENED', 'v', DataScope::Module);";
+        let o = stops_before_a_session(before, "trigger OnRun() begin end;", opened);
+        for t in ["ReadsIsolated", "ReadsSequence"] {
+            assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
+        }
+    }
+}
+
+// The rest can set a key, which holds isolated storage back. That is no change made here, so the sequence that only a
+// company open can draw from stays known.
+#[test]
+fn a_store_the_rest_only_can_change_does_not_hold_back_the_other_one() {
+    for before in ["", LEAVES_A_ROW] {
+        let opened = "if NumberSequence.Exists('UCSEQ', false) then N := NumberSequence.Next('UCSEQ', false);";
+        let o = stops_before_a_session(before, "TestPermissions = Disabled;", opened);
+        assert!(held_back(&o, "ReadsIsolated"), "{o:?}");
+        assert_eq!(outcome(&o, "ReadsSequence"), &Outcome::Pass, "{o:?}");
     }
 }
 
