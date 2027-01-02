@@ -77,3 +77,15 @@ N12785 Other Part::Axes_Refused_ReadAfterListAction	REFUSED RunPageMode = Create
 N12785 Other Part::Axes_Refused_ReadAfterListWrite	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
 N12785 Other Part::Lists_Write_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)
 N12785 Other Part::Lists_Action_X	ASSUMED ran-after-refused-step,run-object-create-onto-view (corpus PR 3192)
+# Editable of parts on the started row: Lists_* change main (BC says No), Cards_* main refuses.
+N12785 Part Editable::Lists_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Part	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Key_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Lists_Memo_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Field	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Key_Part	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Content	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Part Editable::Cards_Refused_ContentWithoutRow	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Part Editable::Cards_Refused_VariableField	REFUSED RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView
+N12785 Other Part::Axes_ListRead_Read	ASSUMED run-object-create-onto-view (corpus PR 3246)
+N12785 Other Part::Axes_Key_Read	ASSUMED run-object-create-onto-view (corpus PR 3246)

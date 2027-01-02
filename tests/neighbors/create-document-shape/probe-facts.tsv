@@ -179,3 +179,34 @@ host axes: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCrea
 host axes: target PageType	List	NOT MEASURED no cell opens a List link from such a host
 retype: page type	Document	corpus-pr3246:"RPM Create Retype"/TypedTwice_NoBlankRow
 retype: same value typed again	yes	corpus-pr3246:"RPM Create Retype"/TypedAgainAfterPartRead
+started part Editable: place	FactBox part	corpus-pr3246:"RPM Create Part Editable"/ListsSet_Fact
+started part Editable: place	content part	corpus-pr3246:"RPM Create Part Editable"/ListsSet_Content
+started part Editable: part page type	ListPart	corpus-pr3246:"RPM Create Part Editable"/ListsSet_Fact
+started part Editable: part page type	CardPart	corpus-pr3246:"RPM Create Part Editable"/CardsSet_Fact
+started part Editable: linked value	set, row present	corpus-pr3246:"RPM Create Part Editable"/ListsSet_Fact
+started part Editable: linked value	blank, no row	corpus-pr3246:"RPM Create Part Editable"/ListsBlank_Fact
+started part Editable: linked value	blank, row of the blank key	corpus-pr3246:"RPM Create Part Editable"/ListsBlank_Row_Fact
+started part Editable: typed before	nothing	corpus-pr3246:"RPM Create Part Editable"/PlainSet_Fact
+started part Editable: typed before	host key	corpus-pr3246:"RPM Create Part Editable"/PlainSet_Key_Fact
+started part Editable: typed before	another host field	corpus-pr3246:"RPM Create Part Editable"/PlainSet_Memo_Fact
+started part Editable: read of	field of the record	corpus-pr3246:"RPM Create Part Editable"/CardsSet_Fact
+started part Editable: read of	the part	corpus-pr3246:"RPM Create Part Editable"/CardsSet_FactPart
+started part Editable: read of	page variable field	NOT MEASURED every field of the cells is bound to the record
+started part Editable: opening	action alone	corpus-pr3246:"RPM Create Part Editable"/PlainBlank_Fact
+started part Editable: opening	action with RunPageLink	corpus-pr3246:"RPM Create Part Editable"/ListsBlank_Fact
+started content CardPart Editable: row	a row	corpus-pr3246:"RPM Create Part Editable"/CardsSet_Content
+started content CardPart Editable: row	no row	corpus-pr3246:"RPM Create Part Editable"/CardsBlank_Content
+CardPart read: place	FactBox part	corpus-pr3246:"RPM Create Part Card Read"/FactList_Read
+CardPart read: place	content part	corpus-pr3246:"RPM Create Part Card Read"/ContentCard_Read
+CardPart read: before	nothing	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Read
+CardPart read: before	list part read	corpus-pr3246:"RPM Create Part Card Read"/FactList_ListRead_Read
+CardPart read: before	host key typed	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Key_Read
+CardPart read: before	CardPart read, host unsaved	corpus-pr3246:"RPM Create Part Card Read"/FactList_Read_ListRead_Read
+CardPart read: before	host stored by another field	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Memo_Read
+CardPart read: before	list part written, moved or acted on	NOT MEASURED no cell reads the CardPart after such a call
+CardPart read: call	Value	corpus-pr3246:"RPM Create Part Card Read"/ContentList_Read
+CardPart read: call	Caption	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
+CardPart read: call	Visible	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
+CardPart read: call	Enabled	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
+CardPart read: call	Editable	corpus-pr3246:"RPM Create Part Card Read"/FactList_Properties
+CardPart read: call	SetValue	corpus-pr3246:"RPM Create Part Card Write"/WriteClose

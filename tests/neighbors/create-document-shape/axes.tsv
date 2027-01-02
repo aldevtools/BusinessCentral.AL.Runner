@@ -64,3 +64,13 @@ FactBox line edit: part page type	cells	ListPart
 host axes: target PageType	cells	Document
 retype: page type	cells	Document
 retype: same value typed again	cells	yes
+started part Editable: place	cells	FactBox part|content part
+started part Editable: part page type	cells	ListPart|CardPart
+started part Editable: linked value	cells	set, row present|blank, no row|blank, row of the blank key
+started part Editable: typed before	cells	nothing|host key|another host field
+started part Editable: read of	cells	field of the record|the part
+started part Editable: opening	cells	action alone|action with RunPageLink
+started content CardPart Editable: row	cells	a row
+CardPart read: place	cells	FactBox part|content part
+CardPart read: before	cells	nothing|list part read|host key typed|CardPart read, host unsaved
+CardPart read: call	cells	Value|Caption|Visible|Enabled|Editable

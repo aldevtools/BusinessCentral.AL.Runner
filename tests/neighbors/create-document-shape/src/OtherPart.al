@@ -4,7 +4,7 @@
 //   CardPart refuses.
 // - Lists_*: a page with list parts only, then a write into a CardPart on a stored row of an ordinary page.
 // Steps: K types the host key, M a host field, C closes. CardPart: R read, W write, N New, F First, L Last, P action, c Caption,
-// v Visible. List part: q read, l write, y Next, j action. X: the write on the ordinary page.
+// v Visible (Editable: PartEditable.al). List part: q read, l write, y Next, j action. X: the write on the ordinary page.
 table 54797 "N12785 OPRow"
 {
     fields { field(1; "No."; Code[10]) { } field(2; Name; Code[10]) { } }
@@ -279,6 +279,8 @@ codeunit 54784 "N12785 Other Part"
     [Test] procedure Axes_Read() begin Axes('RC'); end;
     [Test] procedure Axes_Caption() begin Axes('cC'); end;
     [Test] procedure Axes_Visible() begin Axes('vC'); end;
+    [Test] procedure Axes_ListRead_Read() begin Axes('qR'); end;
+    [Test] procedure Axes_Key_Read() begin Axes('KRcv'); end;
     [Test] procedure Axes_Refused_Write() begin Axes('WC'); end;
     [Test] procedure Axes_Refused_New() begin Axes('NC'); end;
     [Test] procedure Axes_Refused_First() begin Axes('FC'); end;
