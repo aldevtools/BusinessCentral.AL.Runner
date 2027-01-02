@@ -36,7 +36,7 @@ mod row_keyed;
 mod stages;
 mod tree_call_set;
 mod window;
-pub use after_go_to_key::AfterGoToKey;
+pub use after_go_to_key::{AfterGoToKey, HeldRows};
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, RowGoneBy, ShownRow, veto_error};
@@ -1018,6 +1018,28 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
+    /// A SetValue or a filter of the test ran since the page's last read (`plain_list_reads.rs` `forget_read_row`): the row
+    /// `MarkedAction::read_last` names is not one the cells measure from.
+    pub read_unknown: bool,
+    /// The writes of the page's table at the read `MarkedAction::read_last` names.
+    pub read_writes: u64,
+    /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
+    pub sort_refill: bool,
+    /// The rows read again after that are read once more.
+    pub sort_reads_more: bool,
+    /// The test set the key or the order, from the primary key ascending on.
+    pub test_sorted: bool,
+    /// The row an action started on, on a plain List with `test_sorted`.
+    pub sort_action_row: bool,
+    /// The writes of the page's table when the running action started.
+    pub action_writes: Option<u64>,
+    /// The last action wrote a row of the page's table.
+    pub action_wrote: bool,
+    /// The page's read was current when the running action started (`plain_list_reads.rs` `current_read`).
+    pub action_read_current: bool,
+    /// The rows a List held when an action came back to the row read last after a GoToKey (`plain_list_reads.rs`
+    /// `close_reads_nothing`).
+    pub close_quiet_rows: Option<HeldRows>,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

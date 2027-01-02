@@ -24,8 +24,12 @@ impl Session {
         if self.stored_row(&rec)?.is_some() {
             // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
             // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
+            // Back on the row read last it is not read for the GoToKey (`plain_list_reads.rs`).
+            let read_after_goto = read_after_goto && !self.back_on_read_row(st)?;
             if read_after_goto {
                 self.read_after_goto_move(st, false)?;
+            } else if self.action_reads_step_row(st)? {
+                self.populate_current(st)?;
             }
             // A later row the client reached by `Next` alone (`note_client_row_at_action`).
             if read_unread_row {
@@ -104,7 +108,8 @@ impl Session {
         if self.declares(st, "onaftergetcurrrecord") && self.declares(st, "onaftergetrecord") {
             return self.read_list_again_from_row(st, &rec, &key);
         }
-        if !self.stands_on_first_of_view(st, &rec, &key)?
+        self.read_sorted_row_after_action(st)?;
+        if self.refresh_reads_from_row(st, &rec, &key)?
             || self.view_row_count(st)? > 1 && self.get_record_only_rereads(st)?
         {
             return self.read_list_again_from_row(st, &rec, &key);
