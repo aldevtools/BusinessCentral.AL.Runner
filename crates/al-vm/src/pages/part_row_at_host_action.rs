@@ -3,7 +3,7 @@
 //! its rows from it after the action, and reads it once more at the close (al-runner issue 12572).
 //!
 //! Measured by corpus PR 3010 (pages/parts/PartReadAfterHostVariableRebuild.al, `OpenCard_OnSecondRowThenAction_..` and its
-//! three siblings) and by corpus PR 3027 (pages/parts/PartRowAtHostAction.al, codeunit "PAG HA Tests"), one test per body of the
+//! three siblings) and by corpus PR TODO-HA (pages/parts/PartRowAtHostAction.al, codeunit "PAG HA Tests"), one test per body of the
 //! action. What the body does decides nothing before the action: BC reads the row, then runs it. Assumption
 //! `part-reread-after-host-variable-rebuild` until those probes are pinned. On the first row, and in every other shape, main's
 //! path stays.
@@ -56,7 +56,7 @@ impl Session {
         let row = self.row_key(&rec)?;
         let keys = self.row_keys(&rec)?;
         // On the first row nothing is read before the action (`OnFirstRow_ReadsNothingBefore`). Below the first 20 rows BC reads
-        // the rows above in two goes (corpus PR 3027, "Not served"); the runner does not model that.
+        // the rows above in two goes (corpus PR TODO-HA, `OnRowTwentyTwoOfTwentyFive_..`); the runner does not model that.
         let below_first = keys
             .iter()
             .position(|k| Self::same_key(k, &row))
