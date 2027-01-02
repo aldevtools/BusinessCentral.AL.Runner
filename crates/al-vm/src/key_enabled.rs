@@ -98,14 +98,27 @@ impl Session {
         k < bt.keys.len() && !self.key_enabled(bt, k, rec.borrow().temporary, &KeyUse::CurrentKeyIndex)
     }
 
-    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: its position among the keys
-    /// `KeyIndex` counts (from 1), or -1 when it is disabled.
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key `k` that is current: -1 when it is disabled, else its
+    /// position among the keys `KeyIndex` counts (from 1), or its Key table `No.` (`TableKeys::read_apart`).
     pub(crate) fn current_key_number(&self, bt: &TableDef, rec: &Rec, k: usize) -> i32 {
         if self.current_key_disabled(bt, rec, k) {
-            -1
-        } else {
-            k as i32 + 1
+            return -1;
         }
+        let keys = self.table_keys(bt);
+        // Which declared key a Removed one follows, and how many stand before it, can rest on the extensions' order.
+        let schema = self.engine.program.objects[bt.object as usize].table.as_ref();
+        if schema.is_some_and(|t| t.removed_row_order_assumed && keys.read_rests_on_order(k, t)) {
+            assume(Assumption::TableExtensionKeyOrder);
+        }
+        let Some(number) = keys.read_apart(k) else {
+            return k as i32 + 1;
+        };
+        // Without a Removed key right after it, the number rests on the table having no SystemId key.
+        if !keys.removed_next(k) {
+            assume(Assumption::KeyTableDeclaredKeyProperties);
+        }
+        assume(Assumption::RemovedKeyCurrentKeyIndex);
+        number
     }
 
     /// Marks `table-extension-key-order` for a use of the table `object` that rests on it, beside the rows of the Key table

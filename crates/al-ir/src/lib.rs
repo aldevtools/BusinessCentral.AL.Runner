@@ -1860,6 +1860,8 @@ pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of 
 pub struct RemovedKey {
     /// How many of the table's `keys` are declared before it.
     pub before: u32,
+    /// The object index of the table or table extension that declares it.
+    pub declared_in: u32,
     /// Its fields, its properties and `Unique = true`, as for a key of `keys`.
     pub fields: Vec<usize>,
     pub props: Vec<(String, String)>,

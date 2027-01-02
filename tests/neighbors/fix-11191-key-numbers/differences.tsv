@@ -1,0 +1,29 @@
+# key	entry
+LT RKN Key Numbers::GetTableTemporary_Dis	ASSUMED disabled-key-current-key-index,removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTableTemporary_Mid	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_Dis	ASSUMED disabled-key-current-key-index,removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_End2	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_ExtEnd	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_Mid	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_Same	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_SameGone	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::GetTable_Temp	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Key Numbers::GetTable_TempEnd	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Key Numbers::Stored_Dis	ASSUMED disabled-key-current-key-index,removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_End2	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_ExtEnd	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_Mid	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_Same	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_SameGone	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::Stored_Temp	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Key Numbers::Stored_TempEnd	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Key Numbers::TemporaryOpen_Dis	ASSUMED disabled-key-current-key-index,removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::TemporaryOpen_Mid	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Key Numbers::TemporaryOpen_Temp	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Several::N2aR	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Several::N5aR	ASSUMED removed-key-current-key-index (corpus PR 2551, corpus PR 2486)
+LT RKN Several::T2aE	ASSUMED key-table-declared-key-properties,removed-key-current-key-index (corpus PR 2551, corpus PR 2781)
+LT RKN Several::O1GL_A	ASSUMED removed-key-current-key-index,table-extension-key-order (corpus PR 2575, corpus PR 2551): the number read differs between path order and object order
+LT RKN Several::O1LG_B	ASSUMED removed-key-current-key-index,table-extension-key-order (corpus PR 2575, corpus PR 2551): the number read differs between path order and object order
+LT RKN Several::O1GL_B	ASSUMED table-extension-key-order (corpus PR 2575): main passes clean; the number is another one in object order
+LT RKN Several::O1LG_A	ASSUMED table-extension-key-order (corpus PR 2575): main passes clean; the number is another one in object order

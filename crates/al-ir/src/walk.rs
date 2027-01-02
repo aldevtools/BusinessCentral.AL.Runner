@@ -695,6 +695,9 @@ fn walk_table<V: RefVisitor>(t: &mut Table, v: &mut V) {
     for d in removed_key_declared_in {
         object32(v, d);
     }
+    for r in removed_keys.iter_mut() {
+        object32(v, &mut r.declared_in);
+    }
     for k in keys.iter_mut().chain(removed_keys.iter_mut().map(|r| &mut r.fields)) {
         for f in k {
             fld(v, f, TableOf::Own);

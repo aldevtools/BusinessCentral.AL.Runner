@@ -23,6 +23,8 @@ pub(crate) struct TableKeys<'a> {
     system_id: Option<usize>,
     /// Whether BC adds the key on the SystemId.
     system_key: bool,
+    /// Whether the number read on a declared key is measured next to Removed keys: no TableType, Normal or Temporary.
+    read_measured: bool,
     /// The keys declared with `ObsoleteState = Removed`: only the Key table's numbers count them.
     removed: &'a [RemovedKey],
 }
@@ -39,10 +41,12 @@ impl<'a> TableKeys<'a> {
     /// The keys of `t`, a table of `engine`.
     pub(crate) fn of(engine: &'a Engine, t: &'a TableDef) -> TableKeys<'a> {
         let object = t.object as usize;
+        let facts = &engine.object_facts[object];
         TableKeys {
             declared: &t.keys,
             system_id: t.fields.iter().position(|f| f.id == SYSTEM_ID),
-            system_key: engine.object_facts[object].has_system_id_key(),
+            system_key: facts.has_system_id_key(),
+            read_measured: facts.has_system_id_key() || facts.temporary(),
             // From the head: the rows of the Key table ask for every table, and an object would be made for each (ADR-054).
             removed: (engine.program.objects.heads()[object].table.as_ref()).map_or(&[], |d| &d.removed_keys),
         }
@@ -97,14 +101,80 @@ impl<'a> TableKeys<'a> {
         !self.removed.is_empty()
     }
 
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key at place `k` where that is not its place: its `No.`,
+    /// when a Removed key follows it or no key at all follows it (corpus PR 2486, KeyRefActiveDisabledKeyNumbers.al; corpus
+    /// PR 2551, RecordRefCurrentKeyIndexRemovedNeighbors.al; corpus PR 2972, "LT CKR Next Key Row"; assumption
+    /// removed-key-current-key-index).
+    pub(crate) fn read_apart(&self, k: usize) -> Option<i32> {
+        let last_of_all = k + 1 == self.declared.len() && !self.system_key;
+        if !self.read_measured || !(self.removed_next(k) || last_of_all) {
+            return None;
+        }
+        Some(self.number(k)).filter(|&no| no != k as i32 + 1)
+    }
+
+    /// What `RecordRef.CurrentKeyIndex()` reads for the declared key at place `k`: its place from 1, or `read_apart`.
+    pub(crate) fn read(&self, k: usize) -> i32 {
+        self.read_apart(k).unwrap_or(k as i32 + 1)
+    }
+
+    /// Whether `read(k)` is another number with the extensions' keys in the order of their objects (`schema.extensions`)
+    /// than in the order of their paths, the one this table is lowered in (assumption table-extension-key-order).
+    pub(crate) fn read_rests_on_order(&self, k: usize, schema: &al_ir::Table) -> bool {
+        // The table's own rows have rank 0 and stay first.
+        let rank = |owner: Option<u32>| {
+            let at = owner.and_then(|o| schema.extensions.iter().position(|&e| e == o as usize));
+            at.map_or(0, |at| at + 1)
+        };
+        let mut removed = schema.removed_keys.iter();
+        let mut rows: Vec<(usize, KeyRow)> = (self.rows())
+            .filter_map(|(_, row)| match row {
+                KeyRow::Removed(r) => Some((rank(removed.next().map(|r| r.declared_in)), KeyRow::Removed(r))),
+                KeyRow::Declared(d) => Some((rank(schema.key_declared_in.get(d).copied().flatten()), row)),
+                KeyRow::SystemId => None,
+            })
+            .collect();
+        // Stable: the keys of one extension keep their written order.
+        rows.sort_by_key(|(rank, _)| *rank);
+        let (mut declared, mut removed, mut at) = (Vec::new(), Vec::new(), k);
+        for (_, row) in rows {
+            match row {
+                KeyRow::Removed(r) => removed.push(RemovedKey {
+                    before: declared.len() as u32,
+                    ..r.clone()
+                }),
+                KeyRow::Declared(d) => {
+                    if d == k {
+                        at = declared.len();
+                    }
+                    declared.push(self.declared[d].clone());
+                }
+                KeyRow::SystemId => {}
+            }
+        }
+        let by_object = TableKeys {
+            declared: &declared,
+            removed: &removed,
+            system_id: self.system_id,
+            system_key: self.system_key,
+            read_measured: self.read_measured,
+        };
+        by_object.read(at) != self.read(k)
+    }
+
+    /// Whether a Removed key is declared right after the declared key at place `k`.
+    pub(crate) fn removed_next(&self, k: usize) -> bool {
+        self.removed.iter().any(|r| r.before as usize == k + 1)
+    }
+
     /// Whether the table has the SystemId key, for a reader that marks what it leaves out itself.
     pub(crate) fn has_system_key(&self) -> bool {
         self.system_key
     }
 
     /// The number of the key at place `k` in the Key table (`No.`), which counts the Removed keys before it. `CurrentKeyIndex`
-    /// shows it in two places: what it reads for the SystemId key, and the error of a disabled key. A declared key is selected
-    /// by, and reads there as, its place.
+    /// shows it for the SystemId key, in the error of a disabled key, and for some declared keys (`read_apart`). A declared
+    /// key is selected by its place.
     pub(crate) fn number(&self, k: usize) -> i32 {
         let live = (self.rows()).filter(|(_, row)| !matches!(row, KeyRow::Removed(_)));
         live.map(|(no, _)| no).nth(k).expect("a key of the table")

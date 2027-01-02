@@ -1060,6 +1060,7 @@ impl Lowerer<'_> {
                             row_owners.push(o);
                             removed_keys.push(ir::RemovedKey {
                                 before: keys.len() as u32,
+                                declared_in: o as u32,
                                 fields: pos,
                                 props: props(),
                                 unique,
