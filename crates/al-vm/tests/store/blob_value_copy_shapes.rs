@@ -1525,12 +1525,11 @@ fn a_record_by_value_to_a_tryfunction_copies() {
 }
 
 #[test]
-fn record_copy_copies_in_every_pair_but_not_an_extension_field() {
-    // P3 :3108 C6 and :3274 E2 (Compressed = false through Record.Copy); a table extension field through Record.Copy is not
-    // measured and shares, as on main.
+fn record_copy_copies_in_every_pair() {
+    // P3 :3108 C6 and :3274 E2 (Compressed = false through Record.Copy); a table extension field through Record.Copy: NB.
     assert_eq!(
         run("NeighborVariationFieldsByValueAndCopy"),
-        "hv:alpha|hv:alpha|hv:yypha|hv:alpha"
+        "hv:alpha|hv:alpha|hv:alpha|hv:alpha"
     );
     // P4 :1256 temporary into not temporary, state mem.
     assert_eq!(run("NeighborCopyTemporaryToStored"), "hv:alpha");
@@ -1541,9 +1540,9 @@ fn record_copy_copies_in_every_pair_but_not_an_extension_field() {
 }
 
 #[test]
-fn other_arguments_share_and_the_measured_states_copy() {
-    // GetTable copies on the way; TransferFields(Rec, true, false) and SetTable(Rec, false) share, as on main.
-    assert_eq!(run("NeighborOtherArguments"), "hv:betaa|hv:zzpha");
+fn other_arguments_and_the_measured_states_copy() {
+    // TransferFields(Rec, true, false) and SetTable(Rec, false): NB.
+    assert_eq!(run("NeighborOtherArguments"), "hv:alpha|hv:alpha");
     // P4 :1434 a stored record's field read into a global Variant, state calc; :1107 TransferFields(Rec, true) between
     // temporary records, state empty.
     assert_eq!(run("NeighborOtherStates"), "hv:alpha|nohv:");
@@ -1625,54 +1624,54 @@ fn a_blob_read_into_a_global_variant_is_copied_and_moves_on_with_the_variant() {
     assert_eq!(run("NeighborVariantHeldBlobToVariantParameter"), "nohv:");
 }
 
-/// The probe read the field from a local record variable. A global record, a record in an array, a `var` parameter record and
-/// a two-dimensional array share, as on main; a local record that is not temporary copies (P4 :1434, state mem).
+// NB in this file: corpus-pr2574:"LT Y49 Blob Copy Neighbors", the case that runs the body of the routine (its name without
+// `Neighbor`; a `NeighborRr` routine is `RecordRef..ThenShare`; `blob-compare-record-states`). Every holder has its own content.
+
+/// A global record, a record in an array, a `var` parameter record and a two-dimensional array (NB); a local record that is not
+/// temporary (P4 :1434, state mem).
 #[test]
-fn a_field_of_another_source_record_into_a_global_variant_shares_as_before() {
+fn a_field_of_another_source_record_into_a_global_variant_copies() {
     assert_eq!(
         run("NeighborOtherSourceRecordsToGlobalVariant"),
-        "hv:betaa|hv:betaa|hv:betaa|hv:alpha|hv:betaa"
+        "hv:alpha|hv:alpha|hv:alpha|hv:alpha|hv:alpha"
     );
 }
 
-/// Shapes next to the cells of P4 that no probe ran: main's shared buffer.
+/// Shapes next to the cells of P4 (NB).
 #[test]
-fn neighbors_of_the_fourth_probe_keep_mains_shared_buffer() {
-    // A Commit between the Insert and the by-value call (P4 ran none).
-    assert_eq!(run("NeighborCommitBeforeByValue"), "hv:zzpha");
-    // A record method the probes did not run (SetRange) before the by-value call.
-    assert_eq!(run("NeighborSetRangeBeforeByValue"), "hv:zzpha");
+fn neighbors_of_the_fourth_probe_copy() {
+    // A Commit between the Insert and the by-value call.
+    assert_eq!(run("NeighborCommitBeforeByValue"), "hv:alpha");
+    // Another record method (SetRange) before the by-value call.
+    assert_eq!(run("NeighborSetRangeBeforeByValue"), "hv:alpha");
     // A temporary record into a table procedure, and into a codeunit subscriber (P4 measured a stored record there).
-    assert_eq!(run("NeighborTemporaryToTableProcedure"), "hv:zzpha");
-    assert_eq!(run("NeighborByValueEvent"), "hv:zzpha");
+    assert_eq!(run("NeighborTemporaryToTableProcedure"), "hv:alpha");
+    assert_eq!(run("NeighborByValueEvent"), "hv:alpha");
     // A procedure of a page.
-    assert_eq!(run("NeighborPageProcedure"), "hv:zzpha");
+    assert_eq!(run("NeighborPageProcedure"), "hv:alpha");
     // A subscriber of an isolated IntegrationEvent.
-    assert_eq!(run("NeighborIsolatedPublisher"), "hv:zzpha");
+    assert_eq!(run("NeighborIsolatedPublisher"), "hv:alpha");
     // A by-value OnBeforeInsertEvent subscriber of a temporary record.
-    assert_eq!(run("NeighborTemporaryInsertEvent"), "hv:zzpha");
+    assert_eq!(run("NeighborTemporaryInsertEvent"), "hv:alpha");
 }
 
-/// FieldRef.Validate on the GetTable copy ends its fact: SetTable(Rec, true) after it shares, as on main. GetTable copies on the
-/// way.
+/// SetTable(Rec, true) after a FieldRef.Validate on the GetTable copy (NB).
 #[test]
-fn settable_sharetable_after_a_fieldref_validate_shares_as_before() {
-    assert_eq!(run("NeighborValidateBeforeSetTableShared"), "hv:zzpha");
+fn settable_sharetable_after_a_fieldref_validate_copies() {
+    assert_eq!(run("NeighborValidateBeforeSetTableShared"), "hv:alpha");
 }
 
-/// A Commit while a local is fresh, before the call that makes it a measured source: no probe ran it (P3 :3208 D5 commits
-/// before a global record only Clear and a write touch), so the by-value call shares as on main.
+/// A Commit while a local is fresh, before the call that makes it a measured source (NB).
 #[test]
-fn a_commit_before_the_first_record_method_keeps_mains_shared_buffer() {
-    assert_eq!(run("NeighborCommitWhileFreshThenInsert"), "hv:zzpha");
-    assert_eq!(run("NeighborCommitWhileFreshThenAssign"), "hv:zzpha");
+fn a_commit_before_the_first_record_method_changes_nothing() {
+    assert_eq!(run("NeighborCommitWhileFreshThenInsert"), "hv:alpha");
+    assert_eq!(run("NeighborCommitWhileFreshThenAssign"), "hv:alpha");
 }
 
-/// A RecordRef call the probes did not run on the GetTable copy before SetTable(Rec, true): the copy's fact ends and the table
-/// is shared, as on main (GetTable copies on the way). FieldRef.SetRange with one value is a call P4 ran (:2446
-/// `ShareSetRange`): the RecordRef keeps its own Blob.
+/// A RecordRef call on the GetTable copy before SetTable(Rec, true) (NB). FieldRef.SetRange with one value: P4 :2446
+/// `ShareSetRange`.
 #[test]
-fn a_recordref_call_not_measured_before_settable_sharetable_shares_as_before() {
+fn a_recordref_call_before_settable_sharetable_changes_nothing() {
     for routine in [
         "NeighborRrIsTemporary",
         "NeighborRrSetView",
@@ -1682,12 +1681,11 @@ fn a_recordref_call_not_measured_before_settable_sharetable_shares_as_before() {
         "NeighborRrFieldRead",
         "NeighborRrFieldSetFilter",
         "NeighborRrCopiedFrom",
-        // An earlier SetTable(Rec, false) or SetTable(Rec, true) on the RecordRef (probe r3probe RR3_SetTableFalseFirst,
-        // RR3_SetTableTrueFirst: the runner before shared too).
+        // An earlier SetTable(Rec, false) or SetTable(Rec, true) on the RecordRef.
         "NeighborRrSetTableFalseFirst",
         "NeighborRrSetTableTrueFirst",
     ] {
-        assert_eq!(run(routine), "hv:zzpha", "{routine}");
+        assert_eq!(run(routine), "hv:alpha", "{routine}");
     }
     assert_eq!(run("RrFieldSetRange"), "hv:alpha");
 }

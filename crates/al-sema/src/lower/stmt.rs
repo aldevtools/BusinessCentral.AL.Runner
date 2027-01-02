@@ -44,7 +44,7 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
         }
-        if matches!(ty, Ty::Variant) {
+        if matches!(ty, Ty::Variant) || matches!(ty, Ty::Array(d, e) if d.len() == 1 && matches!(**e, Ty::Variant)) {
             self.local_variant_vars.insert(key.clone());
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
@@ -198,19 +198,6 @@ impl Lowerer<'_> {
                 self.stream_scope = scope;
             }
         }
-        // OnQueryClosePage with a named Boolean return value (corpus:"LT QCR Named Tests"): never assigned, the trigger
-        // answers Yes and the page closes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedNeverAssignedHandlerCancel_Observed); read before an assignment it reads as Yes (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedReadsResultFirstHandlerCancel_Observed, see the Load in
-        // lower/expr.rs); assigned false and ending without `exit`, the page stays open (corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerOk_Observed, corpus:"LT QCR Named Tests"/OnQueryClosePage_NamedFalseThenFallThroughHandlerCancel_Observed). The `__assigned` flag
-        // tells an unassigned value from an assigned one.
-        let qcp =
-            r.is_trigger() && r.name().eq_ignore_ascii_case("onqueryclosepage") && matches!(ret, Some(RtType::Boolean));
-        if qcp {
-            if let Some(l) = ret_local {
-                let flag = locals.len();
-                locals.push(ir::Slot::new("__assigned", RtType::Boolean));
-                self.qcp_ret = Some((l, flag));
-            }
-        }
         self.hidden_base = locals.len();
         self.hidden_locals.clear();
         let mut body = match r.body() {
@@ -223,24 +210,12 @@ impl Lowerer<'_> {
             body.splice(0..0, marks);
         }
         locals.append(&mut self.hidden_locals);
-        if qcp {
-            // A Boolean OnQueryClosePage that reaches its end without a value lets the page close
-            // (corpus:"LT QCR Branch Tests"/OnQueryClosePage_NamedTrueIfFlagFlagFalseHandlerOk_Observed and its siblings).
-            let yes = ir::Expr::Const(ir::Const::Boolean(true));
-            match self.qcp_ret.take() {
-                Some((l, flag)) => {
-                    let guard = vec![ir::Stmt::If(
-                        ir::Expr::Unary(ir::UnOp::Not, Box::new(ir::Expr::Load(ir::Place::Local(flag)))),
-                        vec![ir::Stmt::Assign(ir::Place::Local(l), yes.clone())],
-                        Vec::new(),
-                    )];
-                    body = guard_exits(body, &guard);
-                    body.extend(guard);
-                }
-                None => {
-                    body.push(ir::Stmt::Exit(Some(yes)));
-                }
-            }
+        if query_close_answer::applies(r, ret.as_ref()) {
+            let extension = matches!(
+                self.ws.objects[self.oi].kind,
+                ObjKind::PageExtension | ObjKind::ReportExtension
+            );
+            body = query_close_answer::start(body, ret_local, &mut locals, extension);
         }
         // The service tier implements a `[Native]` procedure; its AL body is empty. Running that body
         // would answer the default value of the return type, which is not what the platform answers.
@@ -597,6 +572,10 @@ impl Lowerer<'_> {
             // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
             // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
+            // A constant currency code of an amount or a unit amount: the currency's places win. A constant type 10 format: its
+            // precision wins (assumption `decimal-field-places-source`).
+            (Some("1" | "2"), Some(_)) => None,
+            (Some("10"), Some(e)) if e.starts_with("'<Precision,") => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
                  with a blank AutoFormatExpression is)",
@@ -639,8 +618,8 @@ impl Lowerer<'_> {
         ))
     }
 
-    /// The places `min:max` a Decimal table field declares for `Format`: its `DecimalPlaces`, else the precision of its
-    /// `AutoFormatExpression` (type 10), else the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2)
+    /// The places `min:max` a Decimal table field declares for `Format`: the precision of its `AutoFormatExpression` (type 10),
+    /// the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2), else its `DecimalPlaces`
     /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
     /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
     /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
@@ -648,7 +627,7 @@ impl Lowerer<'_> {
     /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
     /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
     /// and its siblings _2 to _4). Mode 0: the places always hold. Mode 3: they always hold and the field has an
-    /// AutoFormatExpression (`al-builtins` `format_decimal_field`). `None` for any other argument or field.
+    /// AutoFormatExpression. Modes 4 to 6: `al-builtins` `native/format_field_places.rs`. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -663,48 +642,32 @@ impl Lowerer<'_> {
                 .find(|(k, _)| k.eq_ignore_ascii_case(n))
                 .map(|(_, v)| v.trim().to_string())
         };
-        let digits = |p: &str| p.split(':').all(|x| x.trim().parse::<u32>().is_ok());
-        // An amount AutoFormat with a blank expression wins over DecimalPlaces (corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`).
-        if prop("AutoFormatType").as_deref() == Some("1") && prop("AutoFormatExpression").as_deref() == Some("''") {
-            return Some(("2:2".into(), 3));
-        }
-        // An amount without an expression and a unit amount with a blank one win over DecimalPlaces as they do without it
-        // (corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5; _DecAf2Expr: 2:5).
-        if prop("DecimalPlaces").is_some() {
-            match (
-                prop("AutoFormatType").as_deref(),
-                prop("AutoFormatExpression").as_deref(),
-            ) {
-                (Some("1"), None) => return Some(("2:2".into(), 1)),
-                (Some("2"), Some("''")) => return Some(("2:5".into(), 3)),
-                _ => {}
+        let digits = |p: &str| al_builtins::pagefmt::parse_format_places(p).is_some();
+        let declared = prop("DecimalPlaces").map(|p| p.replace(' ', "")).filter(|p| digits(p));
+        // An AutoFormat of type 1, 2 or 10 wins over DecimalPlaces beside it.
+        match (
+            prop("AutoFormatType").as_deref(),
+            prop("AutoFormatExpression").as_deref(),
+        ) {
+            // corpus:"LT RW Decimal Field Places"/RW_StrSubstNo_DecimalField_TempRecord `Dp33Amt1`: `70.00`.
+            (Some("1"), Some("''")) => Some(("2:2".into(), 3)),
+            // corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf1Places: 2:2 from BC 28, every digit on 27.5.
+            (Some("1"), None) => Some(("2:2".into(), 1)),
+            // corpus:"LT FM Fields Tests" StrSubstNo_Format_DecimalField_DecAf2Expr.
+            (Some("2"), Some("''")) => Some(("2:5".into(), 3)),
+            (Some("2"), None) => match declared {
+                Some(places) if !places.ends_with(':') => Some((places, 6)),
+                _ => Some(("2:5".into(), 2)),
+            },
+            // The expression gives the places when it runs (`auto_format_expression_field`; corpus:"LT SA UA Tests" `A2Dp`,
+            // corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow).
+            (Some("1" | "2"), Some(_)) => None,
+            (Some("10"), Some(text)) => {
+                let places = text.split("<Precision,").nth(1)?.split('>').next()?.trim().to_string();
+                let mode = if prop("DecimalPlaces").is_some() { 4 } else { 3 };
+                digits(&places).then_some((places, mode))
             }
-        }
-        // A unit amount whose expression is no text: its places come from the expression when it runs, DecimalPlaces beside it
-        // or not (`auto_format_expression_field`; corpus:"LT SA UA Tests" `A2Dp`). The same for an amount (types/
-        // corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow).
-        if matches!(prop("AutoFormatType").as_deref(), Some("1" | "2"))
-            && prop("AutoFormatExpression").is_some_and(|e| !e.starts_with('\''))
-        {
-            return None;
-        }
-        let expr = prop("AutoFormatExpression");
-        let auto_formatted = matches!(prop("AutoFormatType").as_deref(), Some("1" | "2" | "10")) && expr.is_some();
-        let held = if auto_formatted { 3 } else { 0 };
-        if let Some(p) = prop("DecimalPlaces").filter(|p| digits(p)) {
-            return Some((p.replace(' ', ""), held));
-        }
-        match prop("AutoFormatType").as_deref() {
-            Some("10") => {
-                let text = expr?;
-                let rest = text.split("<Precision,").nth(1)?;
-                let p = rest.split('>').next()?.trim().to_string();
-                digits(&p).then_some((p, 3))
-            }
-            Some("1") if expr.is_none() => Some(("2:2".into(), 1)),
-            Some("2") if expr.as_deref() == Some("''") => Some(("2:5".into(), 3)),
-            Some("2") if expr.is_none() => Some(("2:5".into(), 2)),
-            _ => None,
+            _ => declared.map(|places| (places, 0)),
         }
     }
 
@@ -1296,9 +1259,10 @@ impl Lowerer<'_> {
             ExitStmt => match kids.first() {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
+                    let mut v = v;
                     if let Some(decl) = self.ret_decl.clone() {
                         self.refuse_session_ending_ternary(&decl, e)?;
-                        self.text_constant_into_variant(&decl, e, super::convert::TextConstantSite::Other)?;
+                        v = self.text_constant_exit(&decl, e, v)?;
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
                     // result takes what an interface variable takes: a codeunit that implements
@@ -1844,19 +1808,6 @@ impl Lowerer<'_> {
             _ => value,
         };
         let value = self.guard_var_dotnet_param(&place, &target_ty, value);
-        if let Some((l, flag)) = self.qcp_ret {
-            if place == ir::Place::Local(l) {
-                // An assignment to the named return value of an OnQueryClosePage notes that it has one.
-                return Ok(ir::Stmt::If(
-                    ir::Expr::Const(ir::Const::Boolean(true)),
-                    vec![
-                        ir::Stmt::Assign(place, value),
-                        ir::Stmt::Assign(ir::Place::Local(flag), ir::Expr::Const(ir::Const::Boolean(true))),
-                    ],
-                    Vec::new(),
-                ));
-            }
-        }
         Ok(ir::Stmt::Assign(place, value))
     }
 
@@ -2294,53 +2245,6 @@ fn member_ident(n: &SyntaxNode) -> Option<String> {
     let text = n.text_string();
     let last = text.rsplit('.').next()?.trim().trim_matches('"');
     (!last.is_empty()).then(|| last.to_string())
-}
-
-/// `body` with `guard` in front of every `exit` that gives no value (the named return value of an OnQueryClosePage).
-fn guard_exits(body: Vec<ir::Stmt>, guard: &[ir::Stmt]) -> Vec<ir::Stmt> {
-    use ir::Stmt as S;
-    let mut out = Vec::with_capacity(body.len());
-    for s in body {
-        match s {
-            S::Exit(None) => {
-                out.extend(guard.iter().cloned());
-                out.push(S::Exit(None));
-            }
-            S::If(c, a, b) => out.push(S::If(c, guard_exits(a, guard), guard_exits(b, guard))),
-            S::While(c, b) => out.push(S::While(c, guard_exits(b, guard))),
-            S::Repeat(b, c) => out.push(S::Repeat(guard_exits(b, guard), c)),
-            S::AssertError(b) => out.push(S::AssertError(guard_exits(b, guard))),
-            S::For {
-                var,
-                from,
-                to,
-                down,
-                body,
-            } => out.push(S::For {
-                var,
-                from,
-                to,
-                down,
-                body: guard_exits(body, guard),
-            }),
-            S::Foreach { var, collection, body } => out.push(S::Foreach {
-                var,
-                collection,
-                body: guard_exits(body, guard),
-            }),
-            S::Case {
-                scrutinee,
-                branches,
-                otherwise,
-            } => out.push(S::Case {
-                scrutinee,
-                branches: branches.into_iter().map(|(e, b)| (e, guard_exits(b, guard))).collect(),
-                otherwise: guard_exits(otherwise, guard),
-            }),
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 /// `if <cond> then continue else <stmt>`, the then branch a bare `continue` or a block with a `continue` of its own.

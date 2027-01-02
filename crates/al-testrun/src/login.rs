@@ -127,6 +127,7 @@ pub(crate) fn raised(
 }
 
 /// How the test session of a test codeunit models the login ([`decide`]).
+#[derive(PartialEq)]
 pub(crate) enum Login {
     /// No app under test subscribes to a login event: nothing to model.
     None,
@@ -152,7 +153,7 @@ pub(crate) enum Login {
 }
 
 /// One login event raised to the apps under test's own subscribers ([`Login::Own`]).
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct OwnEvent {
     /// The publisher routine (object, routine).
     pub publisher: (usize, usize),
@@ -286,11 +287,22 @@ pub(crate) fn dependency_login_subscribers(lowered: &Lowered, events: &Registry)
 }
 
 /// The automatic subscribers of any app to event `(id, name, event)` of a dependency app's codeunit.
-fn automatic_subscribers<'a>(
+pub(crate) fn automatic_subscribers<'a>(
+    lowered: &'a Lowered,
+    events: &'a Registry,
+    event: (u32, &'a str, &'a str),
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    event_subscribers(lowered, events, event)
+        .filter(|s| !s.manual)
+        .map(|s| (s.object, s.routine))
+}
+
+/// [`automatic_subscribers`] and the `Manual` ones, bound or not.
+pub(crate) fn event_subscribers<'a>(
     lowered: &'a Lowered,
     events: &'a Registry,
     (id, name, event): (u32, &'a str, &'a str),
-) -> impl Iterator<Item = (usize, usize)> + 'a {
+) -> impl Iterator<Item = &'a al_vm::events::Subscriber> + 'a {
     (lowered.program.objects.heads().iter().enumerate())
         .filter(move |(i, o)| {
             o.is_kind(al_ir::ObjKind::Codeunit)
@@ -299,8 +311,6 @@ fn automatic_subscribers<'a>(
                 && o.name.eq_ignore_ascii_case(name)
         })
         .flat_map(move |(i, _)| events.subscribers.get(&(i, event.to_string())).into_iter().flatten())
-        .filter(|s| !s.manual)
-        .map(|s| (s.object, s.routine))
 }
 
 /// The publisher routine (object, routine) of "System Initialization".`OnAfterLogin` in a dependency app ([`LOGIN_EVENTS`]).

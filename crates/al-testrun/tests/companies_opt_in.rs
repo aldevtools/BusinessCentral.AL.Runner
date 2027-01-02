@@ -489,6 +489,476 @@ fn crm_connection_setup_starts_empty_in_my_company() {
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }
 
+/// The outcomes, with the assumptions each run relied on, of one test that reads table `name` in "My Company" on a run of
+/// version `bc` (none: a run without a version). `base` declares the table in Base Application.
+fn read_in_my_company(base: &str, name: &str, bc: Option<&str>) -> (Outcome, Vec<&'static str>) {
+    read_after("", base, name, bc, true)
+}
+
+/// Statements that delete "My Company" and insert it again.
+const REMAKE: &str = "C.Get('My Company'); C.Delete(); C.Init(); C.Name := 'My Company'; C.Insert();";
+
+/// [`read_in_my_company`] after the statements `first` (`C`: the Company table), on a run that knows its database for one
+/// of W1 (`w1`) or not.
+fn read_after(first: &str, base: &str, name: &str, bc: Option<&str>, w1: bool) -> (Outcome, Vec<&'static str>) {
+    read_installed("", first, base, name, bc, w1)
+}
+
+/// [`read_after`] with further objects of the app under test, which run as it installs.
+fn read_installed(
+    objects: &str,
+    first: &str,
+    base: &str,
+    name: &str,
+    bc: Option<&str>,
+    w1: bool,
+) -> (Outcome, Vec<&'static str>) {
+    let main = format!(
+        "{COMPANY_TABLE}
+        {objects}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure Read() var C: Record Company; R: Record \"{name}\"; begin
+                {first}
+                R.ChangeCompany('My Company');
+                if not R.IsEmpty() then Error('not empty');
+                if R.Count() <> 0 then Error('count %1', R.Count());
+            end; }}"
+    );
+    let (mut engine, l, _, oi) = compiled(&[(BASE_APP, &[], base), ("main", &[BASE_APP], &main)], None, false);
+    let e = Arc::get_mut(&mut engine).expect("a new engine");
+    e.target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).expect("a version")));
+    e.w1_database = w1;
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Codeunit;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+/// A test with the statements `body` (`C`: the Company table) under Disabled isolation. Worker writes a row that names its
+/// company, Failing ends with an error, Nested starts a session of its own, Deleting deletes the row of the test's company.
+fn start_sessions(body: &str) -> (Outcome, Vec<&'static str>) {
+    let (engine, l, oi) = sessions_module(&start_test(body));
+    let mut hits = Vec::new();
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    let mut o = al_testrun::runtime::run_codeunit_each_test_alone(&engine, &l, oi, isolation, &mut hits);
+    let marks = hits.into_iter().flat_map(|(_, marks)| marks);
+    (o.remove(0).1, marks.map(|a| a.info().id).collect())
+}
+
+/// The test method `Start` of [`start_sessions`] with the statements `body`.
+fn start_test(body: &str) -> String {
+    format!(
+        "[Test] procedure Start() var C: Record Company; S: Record Seen; L: Record Local; R: RecordRef; Id: Integer; begin {body} end;"
+    )
+}
+
+/// The apps of [`start_sessions`] with the test methods `tests` in the test codeunit, and its object index.
+fn sessions_module(tests: &str) -> (Arc<Engine>, al_sema::lower::Lowered, usize) {
+    let main = format!(
+        "{COMPANY_TABLE}
+        table 60110 Seen {{ DataPerCompany = false; fields {{ field(1; Name; Text[30]) {{ }} }} }}
+        codeunit 60111 Worker {{ trigger OnRun() var S: Record Seen; begin S.Name := CompanyName(); S.Insert(); end; }}
+        codeunit 60112 Failing {{ trigger OnRun() begin Error('failed'); end; }}
+        codeunit 60113 Nested {{ trigger OnRun() var Id: Integer; begin StartSession(Id, Codeunit::Worker); end; }}
+        codeunit 60115 Deleting {{ trigger OnRun() var C: Record Company; begin C.Get('{SESSION}'); C.Delete(); end; }}
+        codeunit 60121 German {{ trigger OnRun() var S: Record Seen; begin GlobalLanguage(1031); asserterror S.Get('none'); end; }}
+        codeunit 60122 Copying {{ trigger OnRun() begin Database.CopyCompany('{SESSION}', 'My Company'); end; }}
+        table 60116 Local {{ fields {{ field(1; K; Integer) {{ }} }} }}
+        codeunit 60117 Counting {{ trigger OnRun() var L: Record Local; S: Record Seen; begin S.Name := Format(L.Count()); S.Insert(); end; }}
+        codeunit 60118 DeletingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Delete(); end; }}
+        codeunit 60119 DeletingTest {{ trigger OnRun() var C: Record Company; begin C.Name := '{SESSION} '; C.Delete(); end; }}
+        codeunit 60120 RenamingOwn {{ trigger OnRun() var C: Record Company; begin C.Name := 'My Company '; C.Rename('Moved'); end; }}
+        codeunit 60114 T {{ Subtype = Test; {tests} }}"
+    );
+    let (engine, l, _, oi) = compiled(&[("main", &[], &main)], None, false);
+    (engine, l, oi)
+}
+
+// A declared company that was deleted and inserted again takes a session like any other
+// (corpus-pr3187:"LT OC Remade Company Tests"/RemadeCompany_IsEmptyAndTakesASession); a deleted one stays refused.
+#[test]
+fn a_session_starts_in_a_remade_company_and_not_in_a_deleted_one() {
+    let start = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); S.Get('My Company');";
+    for first in ["", REMAKE] {
+        let (o, marks) = start_sessions(&format!("{first} {start}"));
+        assert_eq!(o, Outcome::Pass, "first {first:?}");
+        assert!(marks.contains(&"started-session-other-company"), "{marks:?}");
+    }
+    let (o, _) = start_sessions(&format!("C.Get('My Company'); C.Delete(); {start}"));
+    assert!(
+        matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company (not pinned)")),
+        "{o:?}"
+    );
+}
+
+// A delete through a name with trailing blanks deletes the company's row, and its rows go with it: the company made again
+// starts empty. A rename through such a name takes the rows to the new name. Assumption
+// `company-row-name-trailing-blank` (corpus-pr3235:"Probe Chg Company Blank Name"): such a pass is marked.
+#[test]
+fn a_company_named_with_trailing_blanks_loses_or_moves_its_rows() {
+    let marked = |marks: &[&str]| marks.contains(&"company-row-name-trailing-blank");
+    let written = "L.ChangeCompany('My Company'); L.Insert(); Commit(); C.Name := 'My Company ';";
+    let again = "C.Init(); C.Name := 'My Company'; C.Insert(); Commit(); L.Reset();";
+    let counted = "StartSession(Id, Codeunit::Counting, 'My Company'); S.Get('0');";
+    let reference = "R.Open(Database::Company); R.Field(1).Value := 'My Company '; R.Delete();";
+    for gone in ["C.Delete();", "C.Delete(true);", "C.Rename('Moved');", reference] {
+        let (o, marks) = start_sessions(&format!("{written} {gone} {again} {counted}"));
+        assert_eq!(o, Outcome::Pass, "{gone}");
+        assert!(marked(&marks), "{gone}: {marks:?}");
+    }
+    let moved = "L.ChangeCompany('Moved'); if L.Count() <> 1 then Error('moved %1', L.Count());";
+    let (o, marks) = start_sessions(&format!("{written} C.Rename('Moved'); {moved}"));
+    assert_eq!(o, Outcome::Pass);
+    assert!(marked(&marks), "{marks:?}");
+    let exact = "C.Name := 'My Company'; C.Delete();";
+    let (o, marks) = start_sessions(exact);
+    assert_eq!((o, marked(&marks)), (Outcome::Pass, false), "{marks:?}");
+}
+
+// The test session keeps what it did with its own company's row under a name with trailing blanks: the row goes, the rows
+// of the company stay.
+#[test]
+fn the_test_session_keeps_its_rows_when_its_row_goes_through_a_name_with_trailing_blanks() {
+    for gone in ["C.Delete();", "C.Rename('Moved');"] {
+        let body = format!(
+            "L.Insert(); C.Name := '{SESSION} '; {gone} if C.Get('{SESSION}') then Error('the row stayed');
+             if L.Count() <> 1 then Error('rows %1', L.Count());"
+        );
+        let (o, _) = start_sessions(&body);
+        assert_eq!(o, Outcome::Pass, "{gone}");
+    }
+}
+
+// A session in another company gets the refusal of the exact name for the row of its own company and of the test's.
+#[test]
+fn a_session_in_another_company_does_not_delete_or_rename_a_company_in_use_through_trailing_blanks() {
+    for (codeunit, why) in [
+        (
+            "DeletingOwn",
+            "Delete of the session company's row in the Company table",
+        ),
+        (
+            "DeletingTest",
+            "Delete of the session company's row in the Company table",
+        ),
+        ("RenamingOwn", "renaming selected company My Company"),
+    ] {
+        let body = format!("Commit(); StartSession(Id, Codeunit::{codeunit}, 'My Company');");
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
+    }
+}
+
+// What no corpus test measures: a start from a session in another company, and such a session that ends with an error or
+// deletes the row of the test's company.
+#[test]
+fn an_unmeasured_start_around_a_session_in_another_company_is_refused() {
+    for (codeunit, why) in [
+        ("Nested", "a session started from a session in another company"),
+        ("Failing", "an error in the new session"),
+        ("Deleting", "Delete of the session company's row in the Company table"),
+    ] {
+        let body = format!("Commit(); StartSession(Id, Codeunit::{codeunit}, 'My Company');");
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{codeunit}: {o:?}");
+    }
+}
+
+// Two reads of which a cell shows that BC answers another value (corpus-pr2924:"LT SHV Tests"/StartedSession_OTHERCOMP_TEST,
+// issue 12841; corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST, issue 11772): a test that makes one, itself or in a
+// session it starts in its own company, and starts a session in another company is not run, as on main, whichever comes
+// first. Without the start, or with a start in its own company only, the read stays main's.
+#[test]
+fn a_test_with_a_known_wrong_read_starts_no_session_in_another_company() {
+    let missing_row = "Id := GlobalLanguage(); GlobalLanguage(1031); asserterror S.Get('none'); GlobalLanguage(Id);";
+    let english = "a record error was built in English";
+    let elsewhere = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    for (read, why) in [
+        (
+            "if ApplicationArea() = '' then;",
+            "ApplicationArea() answered an empty text",
+        ),
+        (missing_row, english),
+        ("Commit(); StartSession(Id, Codeunit::German);", english),
+    ] {
+        for body in [format!("{read} {elsewhere}"), format!("{elsewhere} {read}")] {
+            let (o, _) = start_sessions(&body);
+            assert!(
+                matches!(&o, Outcome::NotRun(r) if r.contains("a session in another company") && r.contains(why)),
+                "{body}: {o:?}"
+            );
+        }
+        let (o, _) = start_sessions(&format!("{read} Commit(); StartSession(Id, Codeunit::Worker);"));
+        assert_eq!(o, Outcome::Pass, "{why}, own company");
+    }
+}
+
+// The error of a Get by one Code value is German where BC's is (corpus-pr2924:"LT SHV Tests"/StartedSession_VARCOMP_TEST), so
+// it closes no start. The same Get under a language without a cell does, and so does one in another company.
+#[test]
+fn a_get_error_in_the_language_of_the_session_is_no_wrong_read() {
+    al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
+    let elsewhere = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    for (first, language, passes) in [
+        ("", 1031, true),
+        ("", 1036, false),
+        ("K.ChangeCompany('My Company');", 1031, false),
+    ] {
+        let read = format!(
+            "{first} Id := GlobalLanguage(); GlobalLanguage({language}); asserterror K.Get('NONE'); GlobalLanguage(Id);"
+        );
+        for body in [format!("{read} {elsewhere}"), format!("{elsewhere} {read}")] {
+            let src = format!(
+                "{COMPANY_TABLE}
+                table 60123 Coded {{ fields {{ field(1; K; Code[20]) {{ }} }} }}
+                codeunit 60131 Worker {{ trigger OnRun() begin end; }}
+                codeunit 60132 T {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                    [Test] procedure Start() var K: Record Coded; Id: Integer; begin {body} end; }}"
+            );
+            let o = run_on_the_hub(src, false).results()[0].outcome.clone();
+            assert_eq!(o == Outcome::Pass, passes, "{body}: {o:?}");
+        }
+    }
+}
+
+// A later test method of the same session can use a value an earlier one kept, so the wrong read lasts as long as the session.
+#[test]
+fn a_known_wrong_read_of_an_earlier_test_method_lets_no_later_one_start_in_another_company() {
+    let later = "[Test] procedure Later() var Id: Integer; begin Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); end;";
+    let isolation = al_testrun::isolation::TestIsolation::Disabled;
+    for (first, refused) in [("if ApplicationArea() = '' then;", true), ("", false)] {
+        let (engine, l, oi) = sessions_module(&format!("{} {later}", start_test(first)));
+        let o = al_testrun::runtime::run_codeunit_isolated(&engine, &l, oi, None, isolation);
+        assert_eq!(o[0].1, Outcome::Pass, "{first}");
+        let later_is_refused =
+            matches!(&o[1].1, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text"));
+        assert_eq!(
+            (later_is_refused, o[1].1 == Outcome::Pass),
+            (refused, !refused),
+            "{first}: {:?}",
+            o[1]
+        );
+    }
+}
+
+/// The app `src` on BC's TestRunnerHub: each codeunit under its RequiredTestIsolation.
+fn run_on_the_hub(src: String, strict_order: bool) -> al_testrun::runtime::CorpusRuntime {
+    let app = AppSource {
+        id: "a".into(),
+        name: "a".into(),
+        dependencies: vec![],
+        files: vec![("main.al".into(), src)],
+    };
+    al_testrun::runtime::CorpusRuntime::run_suites_with(
+        vec![app],
+        vec![al_sema::AppKind::Workspace],
+        &[],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[al_testrun::runtime::SuiteRun::everything()],
+        &al_testrun::runtime::RunOptions {
+            required_isolation: true,
+            strict_order,
+            ..Default::default()
+        },
+    )
+}
+
+// A later codeunit reads the rows an earlier Disabled one committed, which can hold the wrong value, so the fact goes
+// with those rows: in the default order mode, where each codeunit has fresh single instances, and under `--strict-order`.
+// It also passes through a Disabled codeunit between the two that gets no wrong value itself.
+#[test]
+fn a_known_wrong_read_of_an_earlier_codeunit_lets_no_later_one_start_in_another_company() {
+    al_testrun::host::set_companies(al_host::Companies::List(vec![SESSION.into(), OTHER.into()]));
+    let run = |read: &str, strict_order: bool| {
+        let src = format!(
+            "{COMPANY_TABLE}
+            table 60130 Kept {{ DataPerCompany = false; fields {{ field(1; K; Integer) {{ }} field(2; Stored; Text[50]) {{ }} }} }}
+            codeunit 60131 Worker {{ trigger OnRun() begin end; }}
+            codeunit 60132 First {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Reads() var K: Record Kept; begin K.K := 1; {read} K.Insert(); Commit(); end; }}
+            codeunit 60133 Between {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Writes() var K: Record Kept; begin K.K := 2; K.Insert(); Commit(); end; }}
+            codeunit 60134 Later {{ Subtype = Test; RequiredTestIsolation = Disabled;
+                [Test] procedure Starts() var K: Record Kept; Id: Integer;
+                begin K.Get(1); K.Get(2); Commit(); StartSession(Id, Codeunit::Worker, 'My Company'); end; }}"
+        );
+        let rt = run_on_the_hub(src, strict_order);
+        let outcome = |test: &str| rt.results().iter().find(|r| r.test == test).unwrap().outcome.clone();
+        assert_eq!(
+            (outcome("Reads"), outcome("Writes")),
+            (Outcome::Pass, Outcome::Pass),
+            "{read}, strict {strict_order}"
+        );
+        outcome("Starts")
+    };
+    for strict_order in [false, true] {
+        assert_eq!(run("", strict_order), Outcome::Pass, "strict {strict_order}");
+        let o = run("K.Stored := ApplicationArea();", strict_order);
+        assert!(
+            matches!(&o, Outcome::NotRun(r) if r.contains("ApplicationArea() answered an empty text")),
+            "strict {strict_order}: {o:?}"
+        );
+    }
+}
+
+// The same text inside the session in another company: main does not run that session.
+#[test]
+fn a_record_error_under_another_language_in_a_session_in_another_company_is_refused() {
+    let (o, _) = start_sessions("Commit(); StartSession(Id, Codeunit::German, 'My Company');");
+    let why = "in which a record error was built in English under another language";
+    assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{o:?}");
+}
+
+// No cell starts a session in a company that Database.CopyCompany made from the company of the test. The test itself cannot
+// make the copy, a session it starts can.
+#[test]
+fn a_copy_of_the_company_of_the_test_takes_no_session() {
+    let gone = "C.Get('My Company'); C.Delete(); Commit();";
+    let start = "Commit(); StartSession(Id, Codeunit::Worker, 'My Company');";
+    let copied = format!("{gone} StartSession(Id, Codeunit::Copying);");
+    let (o, _) = start_sessions(&format!("{copied} C.Get('My Company');"));
+    assert_eq!(o, Outcome::Pass, "the copy is there");
+    for (body, why) in [
+        (
+            format!("{gone} CopyCompany('{SESSION}', 'My Company'); {start}"),
+            "Database.CopyCompany of the session company while a test runs",
+        ),
+        (
+            format!("{copied} {start}"),
+            "StartSession under Disabled test isolation: a session in another company (not pinned)",
+        ),
+    ] {
+        let (o, _) = start_sessions(&body);
+        assert!(matches!(&o, Outcome::NotRun(r) if r.contains(why)), "{body}: {o:?}");
+    }
+}
+
+fn refused_as_not_known(o: &Outcome) -> bool {
+    matches!(o, Outcome::NotRun(r) if r.contains("decision 5"))
+}
+
+// A run not known to be of W1 keeps the refusal: the same sweep of a DE database found rows in 197 tables, not in 22.
+// So does a table no sweep of the major saw: 11000 is one of DE alone, 57 came with 29.
+#[test]
+fn a_table_the_w1_sweep_did_not_see_stays_refused_in_my_company() {
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("28.5"), false);
+    assert!(refused_as_not_known(&o), "not W1: {o:?}");
+    for (id, bc) in [(11000, "28.5"), (57, "28.5"), (290, "29.0")] {
+        let (o, _) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{id} on {bc}: {o:?}");
+    }
+    let (o, _) = read_in_my_company(&base_table(57, ""), "Some Table", Some("29.0"));
+    assert_eq!(o, Outcome::Pass);
+}
+
+// The sweep speaks for the company of the database only: once AL code deleted it, a company that takes the name "My Company"
+// keeps the refusal, whatever the sweep found (402 no rows, 1222 rows). A rollback brings the company of the database back.
+#[test]
+fn a_my_company_that_al_code_deleted_is_not_answered_by_the_sweep() {
+    let replaced =
+        "C.Name := 'New'; C.Insert(); C.Get('My Company'); C.Delete(); C.Get('New'); C.Rename('My Company');";
+    // The key of a text ignores trailing blanks, so these statements delete or rename the row "My Company" too.
+    let padded = "C.Name := 'My Company '; C.Delete(); C.Init(); C.Name := 'My Company'; C.Insert();";
+    let moved = "C.Name := 'My Company '; C.Rename('Old'); C.Init(); C.Name := 'My Company'; C.Insert();";
+    for first in [REMAKE, replaced, padded, moved] {
+        for id in [402, 1222] {
+            let (o, _) = read_after(first, &base_table(id, ""), "Some Table", Some("28.5"), true);
+            assert!(refused_as_not_known(&o), "{id} after {first}: {o:?}");
+        }
+    }
+    let undone = format!("asserterror begin {REMAKE} Error('undone'); end;");
+    let (o, marks) = read_after(&undone, &base_table(402, ""), "Some Table", Some("28.5"), true);
+    assert_eq!((o, marks), (Outcome::Pass, vec!["other-company-empty-tables"]));
+}
+
+// Install code that runs in "My Company" deletes or renames that company through a name with trailing blanks, and a row
+// takes the name again: a swept table there stays refused, as for the exact name.
+#[test]
+fn install_code_of_my_company_that_deletes_it_through_a_blank_leaves_the_sweep_unanswered() {
+    for gone in ["C.Delete();", "C.Rename('Old');"] {
+        let install = format!(
+            "codeunit 60130 Inst {{ Subtype = Install; trigger OnInstallAppPerCompany() var C: Record Company; begin
+                if CompanyName() <> 'My Company' then exit;
+                C.Name := 'My Company '; {gone} C.Init(); C.Name := 'My Company'; C.Insert(); end; }}"
+        );
+        let table = base_table(402, "");
+        let (o, _) = read_installed(&install, "", &table, "Some Table", Some("28.5"), true);
+        assert!(refused_as_not_known(&o), "{gone}: {o:?}");
+    }
+}
+
+/// A table of the app under the id of Base Application that has nothing but a key.
+fn base_table(id: u32, properties: &str) -> String {
+    format!("table {id} \"Some Table\" {{ {properties} fields {{ field(1; \"Primary Key\"; Code[10]) {{ }} }} }}")
+}
+
+// Issue 12177: a normal table of the measured apps that the sweep of "My Company" found without rows on the version of
+// the run is empty there, and the pass is marked. Each measured major has its own sweep: table 61 has rows there from 28
+// on only, table 244 on 29 only. A table a corpus test pins carries no mark.
+#[test]
+fn a_table_the_sweep_found_empty_in_my_company_is_empty_there_and_marked() {
+    for (bc, id) in [("27.5", 402), ("28.5", 402), ("29.0", 402), ("27.5", 61), ("28.5", 244)] {
+        let (o, marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        assert_eq!(
+            (o, marks),
+            (Outcome::Pass, vec!["other-company-empty-tables"]),
+            "{id} on {bc}"
+        );
+    }
+    let pinned = "table 5330 \"CRM Connection Setup\" { fields { field(1; \"Primary Key\"; Code[20]) { } } }";
+    let (o, marks) = read_in_my_company(pinned, "CRM Connection Setup", Some("29.0"));
+    assert_eq!((o, marks), (Outcome::Pass, vec![]));
+}
+
+// A version without a sweep of its own takes the sweep of the nearest measured one at or below it, or of the oldest
+// (ADR-046 amendment 13, al-version `resolve`), and the pass is flagged for both. Table 244 has rows on the sweep of 29.0
+// only, so 29.1 refuses it and 28.4, which takes the sweep of the 27 series, finds it empty.
+#[test]
+fn a_version_without_a_sweep_of_my_company_takes_the_nearest_one_and_is_flagged() {
+    let both = vec!["other-company-empty-tables", "version-inherits-nearest-measured"];
+    for (bc, id) in [("27.4", 402), ("28.4", 244), ("29.1", 402), ("30.0", 402)] {
+        let (o, mut marks) = read_in_my_company(&base_table(id, ""), "Some Table", Some(bc));
+        marks.sort_unstable();
+        assert_eq!((o, marks), (Outcome::Pass, both.clone()), "{bc}");
+    }
+    for bc in ["29.1", "30.0"] {
+        let (o, _) = read_in_my_company(&base_table(244, ""), "Some Table", Some(bc));
+        assert!(refused_as_not_known(&o), "{bc}: {o:?}");
+    }
+    // Another country stays refused on such a version too.
+    let (o, _) = read_after("", &base_table(402, ""), "Some Table", Some("29.1"), false);
+    assert!(refused_as_not_known(&o), "{o:?}");
+}
+
+// What the sweep did not look at, or found with rows, stays refused: a table with rows there, a removed table, and a run
+// without a version.
+#[test]
+fn a_table_the_sweep_did_not_find_empty_in_my_company_stays_refused() {
+    for (case, base, bc) in [
+        ("rows there", base_table(1222, ""), Some("28.5")),
+        ("61 on 28", base_table(61, ""), Some("28.5")),
+        ("1222 on 27", base_table(1222, ""), Some("27.5")),
+        ("244 on 29", base_table(244, ""), Some("29.0")),
+        ("245 on 29", base_table(245, ""), Some("29.0")),
+        ("99000765 on 29", base_table(99000765, ""), Some("29.0")),
+        ("removed", base_table(402, "ObsoleteState = Removed;"), Some("28.5")),
+        ("an id the sweep left out", base_table(50000, ""), Some("28.5")),
+        ("the last id of the first gap", base_table(99999, ""), Some("28.5")),
+        ("an id of the second gap", base_table(196856, ""), Some("28.5")),
+        ("the last id of the second gap", base_table(12586756, ""), Some("28.5")),
+        ("no version", base_table(402, ""), None),
+    ] {
+        let (o, _) = read_in_my_company(&base, "Some Table", bc);
+        assert!(
+            matches!(&o, Outcome::NotRun(r) if r.contains("decision 5")),
+            "{case}: {o:?}"
+        );
+    }
+}
+
 // The same inside install code: per-company install code of the app under test that reads CDS Connection Setup (as Base
 // Application's database trigger setup does on every insert) runs in "My Company" too, and its writes there are answered.
 #[test]

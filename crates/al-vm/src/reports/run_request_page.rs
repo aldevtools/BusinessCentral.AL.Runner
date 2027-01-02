@@ -81,7 +81,7 @@ impl Session {
             printers_error,
         };
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
-        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call))
+        self.report_in_world(enters, |s| s.report_request_only(&inst, &schema, call, enters))
             .map(|s| Value::Text(s.into()))
     }
 
@@ -108,20 +108,31 @@ impl Session {
     /// (corpus:"Test Report RunRequestPage"/TestReport_RunRequestPage_CancelledHandlerReturnsNoParameters);
     /// confirming it is not a run, so a `SaveValues` page does not remember what was confirmed
     /// (corpus:"Rpt RequestPage SaveValues"/SourceReport_SaveValues_RunRequestPageReturnsTheValueWithoutSavingIt).
-    fn report_request_only(&mut self, inst: &Inst, schema: &Schema, mut call: PageCall) -> Result<String, Signal> {
+    fn report_request_only(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        mut call: PageCall,
+        enters: bool,
+    ) -> Result<String, Signal> {
         // A [ReportHandler] answers RunRequestPage as well, and the parameters are empty
         // (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
         self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
-        let run = self.report_prepare(inst, schema, false)?;
+        let how = (call.seed.as_deref()).map_or(ItemStart::Unpinned(""), ItemStart::PageParameters);
+        let run = self.report_prepare(inst, schema, false, how)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
         self.report
             .report_preview_pinned
             .push(crate::state::ReportStart::RequestOnly);
-        let closed = self.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true);
+        let closed = self.request_page_in_region(schema, |s| {
+            s.request_page_turned_on(inst, schema, |s| {
+                s.run_request_page(inst, schema.object, call.seed.as_deref(), ext, true)
+            })
+        });
         self.report.report_preview_pinned.pop();
         match before {
             Some(v) => {
@@ -136,14 +147,38 @@ impl Session {
         match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
+            (RequestClosed::Vetoed, _) => {
+                self.refuse_given_view_unmeasured(inst, call.seed.as_deref())?;
+                self.report_run_vetoed(&run, schema, enters)
+            }
             (RequestClosed::SavedAsXml, _) => {
                 unsupported("SaveAsXml in the request page of a RunRequestPage (not pinned)")
             }
-            // This page has no Preview action and `request_preview_print_pinned` refuses Print: neither closes it.
+            // This page offers neither action (`request_builtin_offered`).
             (RequestClosed::Preview | RequestClosed::Print, _) => {
                 unsupported("Preview or Print in the request page of a RunRequestPage (not pinned)")
             }
         }
+    }
+}
+
+impl Session {
+    /// The request page refused to close: the report runs inside RunRequestPage as one Run of the instance
+    /// (corpus-pr3194:"QCL Ext Tests"/Params_Leave, corpus-pr3194:"QCL Run Tests"/Base_Params_Leave). The parameters are the
+    /// views its data items have after that run (corpus-pr3194:"QCL Run Tests"/View_Group0_PostReport); CurrReport.Quit leaves
+    /// none (corpus-pr3194:"QCL Run Tests"/Quit_Params_Leave, corpus-pr3194:"QCL Run Tests"/QuitPre_Params_Leave). Unlike after
+    /// a Run, a report variable is not cleared (corpus-pr3194:"QCL Run Tests"/Base_VarParams_Leave).
+    fn report_run_vetoed(&mut self, run: &Run, schema: &Schema, enters: bool) -> Result<String, Signal> {
+        // The start gate of a Run (`report_run_unshown`): a report that declares InherentPermissions or InherentEntitlements
+        // is decided here; any other report the lookup checked when the call began.
+        self.report_start_gate(&run.base, schema, super::permission_gates::StartKind::Run, false)?;
+        let ran = self.report_in_setup(&run.base, schema, Entry::Vetoed, true, enters, |s, _| {
+            s.report_after_page(run, schema)
+        })?;
+        if !ran {
+            return Ok(String::new());
+        }
+        self.parameters_after_run(run)
     }
 }
 

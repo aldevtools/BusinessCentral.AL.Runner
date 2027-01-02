@@ -78,7 +78,7 @@ fn refusals(l: &al_sema::lower::Lowered, engine: &al_vm::Engine, wrote: &Company
     let index = written::ReachIndex::new(&engine.events, l);
     let t = object(l, "T");
     (0..l.program.objects[t].routines.len())
-        .map(|r| wrote.refuses(&written::test_reach_facts(&engine.events, l, &index, t, r), l))
+        .map(|r| wrote.refuses(&written::test_reach_facts(&engine.events, l, &index, (t, r), false), l))
         .collect()
 }
 

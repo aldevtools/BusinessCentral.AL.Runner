@@ -1,0 +1,15 @@
+# key	entry
+FFN Tests::MinimumOnly_FieldForms	ASSUMED decimal-field-places-source
+FFN Tests::MinimumOnly_TemporaryRecord	ASSUMED decimal-field-places-source
+FFN Tests::ProcedureUnderFormatString	ASSUMED decimal-field-places-source
+FFN Tests::UnitAmountBesidePlaces	ASSUMED decimal-field-places-source
+FFN Substituted Tests::MinimumOnly_Substituted	ASSUMED decimal-field-places-source
+FFN Message Tests::Message_MinimumOnly	ASSUMED decimal-field-places-source
+FFN Amount Tests::AmountFewDecimals	ASSUMED decimal-field-places-source
+FFN Code Tests::ConstantCodeBesidePlaces	ASSUMED decimal-field-places-source
+FFN Length Tests::TwoPlaces_Lengths	ASSUMED decimal-field-places-source
+FFN Type Tests::TypeZeroConstant	ASSUMED decimal-field-places-source
+FFN Currency Tests::TypeFourExistingCurrency	ASSUMED decimal-field-places-source
+FFN Code Number Two Tests::ConstantCodeBesidePlaces_NumberTwoInLength	REFUSED Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `<Standard Format,2>` (not pinned)
+FFN Code Number Three Tests::ConstantCodeBesidePlaces_NumberThreeInLength	REFUSED Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `<Standard Format,3>` (not pinned)
+FFN Proc Refusing Tests::ProcedureFormatString_Refusing	REFUSED Format of a Decimal field with DecimalPlaces or an AutoFormat with the format string `<Standard Format,3>` (not pinned)

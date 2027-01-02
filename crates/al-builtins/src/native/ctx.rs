@@ -452,6 +452,11 @@ pub trait Ctx: FormatCtx {
             "Format of a field with an AutoFormatExpression outside a session".into(),
         ))
     }
+    /// The field's AutoFormatExpression procedure in the last [`Ctx::auto_format_field_places`]: `None` when it did not run,
+    /// else whether it returned (`false`: it stopped in an error or a refusal).
+    fn auto_format_procedure_returned(&self) -> Option<bool> {
+        None
+    }
     /// Why `Format` in code of a Decimal field of AutoFormatType `kind` is refused while a subscriber could write the AutoFormat
     /// result (al-vm `auto_format_writer`); `None` where the context has no session.
     fn auto_format_writer_refusal(&self, _kind: &str) -> Option<String> {
@@ -537,10 +542,18 @@ pub trait Ctx: FormatCtx {
     fn platform_text_language(&self) -> Option<i32> {
         Some(1033)
     }
-    /// The language id, locale id and Windows time zone name of the running session, which
-    /// `SessionSettings.Init` reads. `None` where the context has no host.
+    /// The language id, locale id and Windows time zone name of the running session. `None` where the context has no host.
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         None
+    }
+    /// `GetLastErrorText(true)` reads the error `_e`.
+    fn redacted_text_read(&self, _e: &AlError) -> Result<(), Signal> {
+        Ok(())
+    }
+    /// The same three values as `SessionSettings.Init` reads them: from the session user's User Personalization row
+    /// where that is measured, else the running session's.
+    fn session_settings_locale(&self) -> Option<(i32, i32, String)> {
+        self.session_locale()
     }
     /// The profile id, the profile's app id and the company of the session user's User Personalization row, which
     /// `SessionSettings.Init` reads (corpus:"W6 User Personalization"). `None` where the context has none.

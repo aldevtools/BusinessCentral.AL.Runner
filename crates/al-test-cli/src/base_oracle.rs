@@ -165,11 +165,7 @@ impl Base {
                     Ok(text) => parse_oracle(&text, format).map_err(|e| format!("{}: {e}", path.display()))?,
                     Err(_) => Vec::new(),
                 };
-                heads.push(rename_map::HeadOracle {
-                    suite: suite.map(str::to_string),
-                    app: app.to_string(),
-                    cases: cases.into_iter().map(|c| c.id).collect(),
-                });
+                heads.push(rename_map::HeadOracle::new(suite, app, &cases));
             }
         }
         let map = rename_map_at_head(root, head)?;

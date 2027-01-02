@@ -20,7 +20,8 @@
 //!
 //! A buffer the last Commit did not leave behind is written, but for one case: a read without a lock gave it a committed row
 //! before the open transaction wrote or locked the table (`RecordState::free_read`), and another variable changed the row
-//! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`).
+//! since. That write raises DB:RecordChanged (`changed_since_free_read`, assumption `stale-write-after-free-read`). It is
+//! written when a Modify that changed nothing ran through the buffer after the read (`note_rewritten`).
 //! A Modify raises it at the SQL write, after the events and triggers before it (`refuse_changed_modify`); after a one-statement
 //! ModifyAll the text is "Sorry, we just updated this page" (`swept_since`). The save of a Card at its Close over such a row
 //! raises too (`plain_card_saves`). All of this is BC's page runner. In a codeunit BC runs on the TestRunnerHub such a write
@@ -39,7 +40,7 @@ use super::*;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::state::{ReadSource, TxWrite, TxWriteKind, WriteLogMark};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{ReadBy, RowOrigin};
+use al_builtins::value::{FreeRead, ReadBy, RowOrigin};
 
 /// Whether `r` is a Get of the row `pk` of `t` in `company`.
 fn is_get_of(r: &crate::state::OpenRead, t: &TableDef, company: &Option<String>, pk: &[Value]) -> bool {
@@ -214,19 +215,24 @@ impl Session {
         rec: &Rec,
         version: Option<&Value>,
         [by_get, by_sysid, by_find]: [bool; 3],
-    ) -> Result<Option<i64>, Signal> {
+    ) -> Result<Option<FreeRead>, Signal> {
         let Some(Value::BigInteger(v)) = version else {
             return Ok(None);
         };
+        let free = FreeRead {
+            version: *v,
+            rewritten: false,
+        };
         if rec.borrow().temporary {
             // The row a buffer with the fact went into, read back (Moved_ThroughTemporary).
-            return Ok((rec.borrow().free_read).filter(|held| (by_get || by_sysid) && held == v));
+            let held = rec.borrow().free_read;
+            return Ok(held.filter(|f| (by_get || by_sysid) && f.version == *v).map(|_| free));
         }
         // Only AL code calls GetBySystemId; a RecordRef's runs without `through_recordref`.
         if !(by_sysid || self.by_al(rec) && (by_get || by_find)) {
             return Ok(None);
         }
-        Ok(self.is_free_read(t, rec, *v)?.then_some(*v))
+        Ok(self.is_free_read(t, rec, *v)?.then_some(free))
     }
 
     /// Whether the record operation that runs now on `rec` is AL code's, on the variable or through a RecordRef, and not the
@@ -239,7 +245,78 @@ impl Session {
     /// page's save) of a Rec that got such a buffer is not measured to raise: only [`Self::plain_card_saves`] decides there
     /// (the cells on a Card with code and a List, corpus PR 3204, are writes by AL code).
     fn al_writes_free_read(&self, rec: &Rec, v: i64) -> bool {
-        self.by_al(rec) && rec.borrow().free_read == Some(v)
+        self.by_al(rec) && rec.borrow().free_read.is_some_and(|f| f.version == v)
+    }
+
+    /// A Modify that changed nothing ran through `rec`: a later write through this buffer, or a copy of it, over a row another
+    /// variable changed is accepted (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_*; Row_CopyModifySame_* and
+    /// Row_RefModifySame_* raise, because there another buffer ran it). An Insert into a temporary table ends it (`rewritten`
+    /// false): the buffer writes again as the free read left it. Only a buffer [`Self::holds_row_read_in_full`] holds for gets it.
+    pub(super) fn note_rewritten(rec: &Rec, rewritten: bool) {
+        let mut r = rec.borrow_mut();
+        let whole = Self::holds_row_read_in_full(&r);
+        if let Some(f) = &mut r.free_read {
+            f.rewritten = rewritten && whole;
+        }
+    }
+
+    /// Whether `r` holds a row that a read without a load list gave it. Not a buffer that read nothing or was cleared, and
+    /// not one a read with a load list filled, whatever became of that list since: BC leaves the fields it left out
+    /// unloaded after the unchanged Modify and the runner loaded them there, so the two differ in later reads and writes
+    /// (al-runner issue 12998).
+    fn holds_row_read_in_full(r: &al_builtins::value::RecordState) -> bool {
+        !r.load.partial
+            && r.load
+                .buffer
+                .as_ref()
+                .is_some_and(|b| !b.cleared && b.fetched.0.is_none())
+    }
+
+    /// Whether `target` holds a row as a free read gave it, the same row as the source's or another one. TransferFields with the
+    /// key into such a buffer hands the fact of [`Self::note_rewritten`] on. Into a buffer that holds no row it does not: the
+    /// write raises (corpus PR 3297, "LT UMM Unchanged Modify Tests" TransferRead_* and TransferFresh_*). A target that is
+    /// not [`Self::holds_row_read_in_full`], or a temporary one, has no cell and does not get it.
+    pub(crate) fn holds_free_read_row(t: &TableDef, target: &al_builtins::value::RecordState) -> bool {
+        let version = crate::version_entry::row_version(t, &target.fields);
+        !target.temporary
+            && Self::holds_row_read_in_full(target)
+            && target.free_read.is_some_and(|f| f.version == version)
+    }
+
+    /// Whether `target` holds the same row as `source`, as its own free read gave it. RecordRef.SetTable hands the fact of
+    /// [`Self::note_rewritten`] only into such a variable (corpus PR 3297, "LT UMM Unchanged Modify Tests", which sets the
+    /// RecordRef back into the variable that read the row). Into one that read nothing or another row no case is published.
+    pub(crate) fn holds_same_free_read_row(
+        t: &TableDef,
+        target: &al_builtins::value::RecordState,
+        source: &al_builtins::value::RecordState,
+    ) -> bool {
+        Self::holds_free_read_row(t, target)
+            && target.free_read.map(|f| f.version) == source.free_read.map(|f| f.version)
+    }
+
+    /// Whether the buffer of `rec` has the fact of [`Self::note_rewritten`], for a write this function makes accepted.
+    fn accepts_as_rewritten(rec: &Rec) -> bool {
+        let rewritten = rec.borrow().free_read.is_some_and(|f| f.rewritten);
+        if rewritten {
+            assume(Assumption::StaleWriteAfterFreeRead);
+        }
+        rewritten
+    }
+
+    /// Whether a Rename through `rec` writes over a row another variable changed, because of [`Self::note_rewritten`]
+    /// (corpus PR 3276, "LT SWO Own Write Tests" Row_ModifySame_Var_Rename_Accepted). Arguments: [`Self::row_changed_since`].
+    pub(crate) fn rewritten_rename_writes(
+        &self,
+        t: &TableDef,
+        rec: &Rec,
+        pk: &[Value],
+        versions: (i64, i64, Option<i64>),
+        written: usize,
+    ) -> bool {
+        self.al_writes_free_read(rec, versions.0)
+            && self.row_changed_since(t, rec, pk, versions, written)
+            && Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the read by AL code that gave `rec` the version `v` of a row of the database table `t` is a free read
@@ -320,6 +397,7 @@ impl Session {
         }
         if !self.row_changed_since(t, rec, pk, versions, self.tx.open.writes.len())
             || !(free || self.plain_card_saves(t, rec, pk))
+            || (free && Self::accepts_as_rewritten(rec))
         {
             return Ok(());
         }
@@ -385,7 +463,9 @@ impl Session {
         versions: (i64, i64, Option<i64>),
         written: usize,
     ) -> bool {
-        self.al_writes_free_read(rec, versions.0) && self.row_changed_since(t, rec, pk, versions, written)
+        self.al_writes_free_read(rec, versions.0)
+            && self.row_changed_since(t, rec, pk, versions, written)
+            && !Self::accepts_as_rewritten(rec)
     }
 
     /// Whether the open transaction changed the row `pk` since `rec` got its committed version. `versions`: the buffer's, the
@@ -1022,7 +1102,10 @@ impl Session {
             let t = self.table(rec)?;
             let version = crate::version_entry::row_version(&t, &rec.borrow().fields);
             let free = version != 0 && self.is_free_read(&t, rec, version)?;
-            rec.borrow_mut().free_read = free.then_some(version);
+            rec.borrow_mut().free_read = free.then_some(FreeRead {
+                version,
+                rewritten: false,
+            });
         }
         got
     }

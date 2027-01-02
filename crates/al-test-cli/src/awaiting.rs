@@ -9,11 +9,13 @@
 //! a moved file does not leave its entry waiting forever; a name that two objects of the kind share is an error, not a
 //! case that waits. When an entry's cases are all present, `main.rs` `awaiting_assumptions` runs the test codeunits
 //! they name (by id) and compiles the must-not-compile cases they name (`compiled`, `mnc::run_case`) on every selected
-//! BC version, and gives one verdict per entry (ADR-081): BLOCK, "the pin contradicts the assumption: fix the code",
+//! BC version, and gives one verdict per entry (ADR-081): CONTRADICTED, "the pin contradicts the assumption",
 //! when an awaited test ends otherwise than on real BC or a must-not-compile case gets other codes on any version;
 //! PENDING-SERVE when some awaited tests do not run yet (listed per area, the entry stays, `awaiting_pending.rs` keeps
 //! its id); REMOVE, "the pin landed: remove the assumption", when all pass (`awaiting_remove.rs` prints the edits).
-//! Only BLOCK (and `NoCases`) fails the check (owner, 2026-12-13): a REMOVE the bump tool cannot apply changes no test
+//! CONTRADICTED is a warning when every wrong case is on its not-passing list and the entry has a `contradicted` row
+//! with a `wrong-result` issue (ADR-081 amendment 2, point 3; `awaiting_contradicted.rs`); else it fails the check, as
+//! `NoCases` does. The others do not fail (owner, 2026-12-13): a REMOVE the bump tool cannot apply changes no test
 //! result, so it goes to a row of `metrics/awaiting-pending.txt` (`awaiting_pending_removal.rs`) with a `pending-remove`
 //! line per area and the check prints its edits; a REMOVE it can apply is applied under `--apply-removals` (without the
 //! flag the run is a dry run that names it and fails). Some present
@@ -22,12 +24,12 @@
 //! status report, the oldest entry first. `tools/corpus_bump.sh` prints it after the baselines;
 //! `tests/suite/awaiting_assumptions.rs` checks its mechanics on entries it injects (`AL_AWAITING_EXTRA` replaces the
 //! registry); `tests/awaiting_registry.rs` runs the real registry once, over the real pin, against the release binary.
-//! A BLOCK message ends with `contradicted-by-pin <id>`; `contradicted` reads those ids back for the pass-loss table.
-//! Entry points: `entries_or_injected`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `contradicted`, `summary`.
+//! Entry points: `entries_or_injected`, `Pin`, `presence`, `keys`, `compiled`, `verdict`, `message`, `summary`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::awaiting_contradicted as contradicted;
 use crate::citation::{self, Citation, Corpus, Resolved, Status};
 use crate::citation_scan;
 use crate::mnc;
@@ -309,8 +311,11 @@ pub fn keys(pin: &Pin, w: &Awaiting) -> Result<Vec<Landed>, String> {
 /// One oracle case of a landed entry's codeunits, as the runtime ran it.
 #[derive(Debug, Clone)]
 pub struct AwaitedCase {
-    /// The BC version whose oracle has the case.
+    /// The BC version whose oracle has the case, and its major.
     pub bc_version: String,
+    pub major: u16,
+    /// The suite whose oracle has the case; empty for the main app.
+    pub suite: String,
     pub codeunit: u32,
     /// The codeunit's name, for the messages.
     pub codeunit_name: String,
@@ -320,6 +325,8 @@ pub struct AwaitedCase {
     pub bc_failed: bool,
     /// Real BC skipped the case on this version (the CI run never ran it): the oracle measured nothing there.
     pub bc_skipped: bool,
+    /// The not-passing list of its version and test app names the case.
+    pub listed: bool,
     /// The assumption ids the case ran through; `None` when the run recorded no marks for it.
     pub marks: Option<Vec<&'static str>>,
     /// The corpus area folder of its codeunit (`CorpusIndex::area_of`): the area issue of a pending case (ADR-081).
@@ -388,8 +395,17 @@ pub enum Verdict {
         areas: BTreeSet<String>,
         unmeasured: Vec<String>,
     },
-    /// BLOCK (ADR-081 decision 1a): awaited cases the runtime ends otherwise than real BC; the assumption is wrong.
-    Block { cases: Vec<String> },
+    /// CONTRADICTED (ADR-081 amendment 2, point 3): awaited cases the runtime ends otherwise than real BC; the
+    /// assumption is wrong. `unlisted` are those of `cases` that no not-passing list names: a case main passes, a test
+    /// real BC failed on purpose and a must-not-compile case have no line, so they always fail the check. `rows` are the
+    /// oracle cases among them, each a row of `metrics/awaiting-pending.txt`. `by_area` as in `PendingServe`: the cases
+    /// of the entry that do not run yet, which its contradiction does not hide.
+    Contradicted {
+        cases: Vec<String>,
+        unlisted: Vec<String>,
+        rows: BTreeSet<contradicted::Case>,
+        by_area: BTreeMap<String, Vec<String>>,
+    },
     /// PENDING-SERVE (ADR-081 decision 2): awaited cases the runtime does not run yet, by the area of their codeunit
     /// (`must-not-compile` for a must-not-compile case). They are new cases on the not-passing lists; the entry stays
     /// until the area issue serves them.
@@ -409,16 +425,18 @@ impl Verdict {
     pub fn compared(&self) -> bool {
         matches!(
             self,
-            Verdict::Remove { .. } | Verdict::Block { .. } | Verdict::PendingServe { .. }
+            Verdict::Remove { .. } | Verdict::Contradicted { .. } | Verdict::PendingServe { .. }
         )
     }
 
-    /// Whether the verdict fails the check (ADR-081, amended 2026-12-13): a wrong value or an entry whose cases run
-    /// nothing. `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
+    /// Whether the verdict fails the check by itself (ADR-081 amendment 2, point 3): a wrong value no not-passing list
+    /// names, or an entry whose cases run nothing. A listed wrong value also needs its row with a `wrong-result` issue
+    /// (`awaiting_contradicted::problems`, asked by `main.rs`). `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
     /// or, as a dry run, fails. `PendingServe` and `NoOracleCase` keep the entry and do not fail.
     pub fn blocks(&self) -> bool {
         match self {
-            Verdict::Block { .. } | Verdict::NoCases => true,
+            Verdict::Contradicted { unlisted, .. } => !unlisted.is_empty(),
+            Verdict::NoCases => true,
             Verdict::Remove { .. } | Verdict::PendingServe { .. } | Verdict::NoOracleCase { .. } => false,
         }
     }
@@ -521,22 +539,28 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
     };
     let compile_label =
         |c: &AwaitedCompile, why: &str| format!("{MUST_NOT_COMPILE}{} on BC {} ({why})", c.stem, c.bc_version);
-    let wrong: Vec<String> = mine
-        .iter()
-        .filter(|c| match c.outcome {
-            Outcome::Pass => c.bc_failed,
-            Outcome::Fail(_) => !c.bc_failed && ran_through(c, id) && !after_refused(c),
-            Outcome::NotRun(_) | Outcome::Skipped(_) => false,
+    let wrong_cases = mine.iter().filter(|c| match c.outcome {
+        Outcome::Pass => c.bc_failed,
+        Outcome::Fail(_) => !c.bc_failed && ran_through(c, id) && !after_refused(c),
+        Outcome::NotRun(_) | Outcome::Skipped(_) => false,
+    });
+    let rows = wrong_cases
+        .clone()
+        .map(|c| contradicted::Case {
+            major: c.major,
+            suite: c.suite.clone(),
+            codeunit: c.codeunit,
+            test: c.name.clone(),
         })
-        .map(|c| label(c))
+        .collect();
+    // (the case, whether a not-passing list names it)
+    let wrong: Vec<(String, bool)> = wrong_cases
+        .map(|c| (label(c), c.listed))
         .chain(compiled.iter().filter_map(|c| match &c.verdict {
-            mnc::Verdict::Mismatch(why) => Some(compile_label(c, why)),
+            mnc::Verdict::Mismatch(why) => Some((compile_label(c, why), false)),
             _ => None,
         }))
         .collect();
-    if !wrong.is_empty() {
-        return Verdict::Block { cases: wrong };
-    }
     let mut by_area: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for c in mine.iter().filter(|c| matches!(c.outcome, Outcome::NotRun(_))) {
         by_area.entry(c.area.clone()).or_default().push(label(c));
@@ -563,6 +587,14 @@ pub fn verdict(id: &str, keys: &[Landed], cases: &[AwaitedCase], compiles: &[Awa
                 .or_default()
                 .push(compile_label(c, why));
         }
+    }
+    if !wrong.is_empty() {
+        return Verdict::Contradicted {
+            unlisted: wrong.iter().filter(|(_, l)| !l).map(|(c, _)| c.clone()).collect(),
+            cases: wrong.into_iter().map(|(c, _)| c).collect(),
+            rows,
+            by_area,
+        };
     }
     if !by_area.is_empty() {
         return Verdict::PendingServe { by_area };
@@ -629,19 +661,17 @@ pub fn pending_remove_lines(e: &Entry, areas: &BTreeSet<String>) -> String {
         .collect()
 }
 
-/// The first word of the line a BLOCK message ends with, `contradicted-by-pin <id>`: the assumptions the pin shows
-/// wrong, read back by [`contradicted`].
-const CONTRADICTED: &str = "contradicted-by-pin";
-
-/// The ids of the BLOCK verdicts in `output`, the text of an `--awaiting-assumptions` run: the assumptions the new pin
-/// contradicts in this bump (`--pass-loss-awaiting`, `pass_loss::Before::contradicted_by_pin`, ADR-081 decision 1).
-pub fn contradicted(output: &str) -> BTreeSet<String> {
-    output
-        .lines()
-        .filter_map(|l| l.strip_prefix(CONTRADICTED)?.strip_prefix(' '))
-        .map(str::to_string)
+/// The `pending-serve <area>: <cases> (assumption `<id>`)` line of each area, each after a line break.
+fn pending_serve_lines(e: &Entry, by_area: &BTreeMap<String, Vec<String>>) -> String {
+    by_area
+        .iter()
+        .map(|(area, cases)| format!("\n{PENDING_SERVE} {area}: {} (assumption `{}`)", cases.join(", "), e.id))
         .collect()
 }
+
+/// The first word of the line in a CONTRADICTED message, `contradicted-by-pin <id>: <cases>`, which
+/// `tools/contradicted_assumptions.py` reads for the warning of the CI job summary.
+const CONTRADICTED: &str = "contradicted-by-pin";
 
 /// The message of a landed entry checked on BC `bc_versions` (joined): a failure, or the warning of
 /// `Verdict::NoOracleCase`.
@@ -657,25 +687,35 @@ pub fn message(e: &Entry, v: &Verdict, bc_versions: &str) -> String {
         Verdict::Remove { total, through, .. } => format!(
             "{head}: the pin landed: remove the assumption and cite the pin ({files}). {total} awaited test(s) pass as on real BC, {through} of them still run through the assumption."
         ),
-        Verdict::Block { cases } => format!(
-            "{head}: the pin contradicts the assumption: fix the code. Awaited test(s) that end otherwise than on real BC: {}.\n{CONTRADICTED} {}",
-            cases.join(", "),
-            e.id
-        ),
+        Verdict::Contradicted {
+            cases,
+            unlisted,
+            rows,
+            by_area,
+        } => {
+            let mut m = format!(
+                "{head}: the pin contradicts the assumption: fix the code in its own pull request (ADR-081 amendment 2). \
+                 {} awaited test(s) end otherwise than on real BC.",
+                cases.len()
+            );
+            if !unlisted.is_empty() {
+                m.push_str(&format!("\n  on no not-passing list: {}", unlisted.join(", ")));
+            }
+            m.push_str(&format!("\n{CONTRADICTED} {}: {}", e.id, cases.join(", ")));
+            // Each wrong case as its row in the list file: `tools/contradicted_assumptions.py` compares main's with it.
+            for c in rows {
+                m.push_str(&format!("\n{}", contradicted::case_row(e.id, c)));
+            }
+            m.push_str(&pending_serve_lines(e, by_area));
+            m
+        }
         Verdict::PendingServe { by_area } => {
             let n: usize = by_area.values().map(Vec::len).sum();
-            let mut m = format!(
+            format!(
                 "{head}: the pin landed ({files}); serving pending: {n} awaited test(s) do not run yet. They stay on the \
-                 not-passing lists and the assumption stays until the issue of their area serves them (ADR-081)."
-            );
-            for (area, cases) in by_area {
-                m.push_str(&format!(
-                    "\n{PENDING_SERVE} {area}: {} (assumption `{}`)",
-                    cases.join(", "),
-                    e.id
-                ));
-            }
-            m
+                 not-passing lists and the assumption stays until the issue of their area serves them (ADR-081).{}",
+                pending_serve_lines(e, by_area)
+            )
         }
         Verdict::NoCases => format!(
             "{head}: the pin's cases are in the corpus ({files}) but they run nothing: check the awaited cases."
@@ -791,15 +831,34 @@ mod tests {
     fn case(codeunit: u32, outcome: Outcome, bc_failed: bool, marks: &[&'static str]) -> AwaitedCase {
         AwaitedCase {
             bc_version: "29.1".into(),
+            major: 29,
+            suite: String::new(),
             codeunit,
             codeunit_name: format!("Cu {codeunit}"),
             name: "T".into(),
             outcome,
             bc_failed,
             bc_skipped: false,
+            listed: false,
             marks: Some(marks.to_vec()),
             area: format!("area{codeunit}"),
         }
+    }
+
+    /// `v` is the verdict of the wrong values `expected`, which no not-passing list names. Returns its rows and areas.
+    fn unlisted(v: Verdict, expected: &[&str]) -> (BTreeSet<contradicted::Case>, BTreeMap<String, Vec<String>>) {
+        let Verdict::Contradicted {
+            cases,
+            unlisted,
+            rows,
+            by_area,
+        } = v
+        else {
+            panic!("{v:?}")
+        };
+        assert_eq!(cases, expected);
+        assert_eq!(unlisted, expected);
+        (rows, by_area)
     }
 
     fn pin(files: &[&str], must_not_compile: &[&str]) -> Pin {
@@ -1000,20 +1059,50 @@ mod tests {
         ];
         let v = verdict("a", &keys, &cases, &[]);
         assert!(v.blocks());
-        assert_eq!(
-            v,
-            Verdict::Block {
-                cases: vec![
-                    concat!("corpus", r#":"Cu 1"/T on BC 29.1"#).into(),
-                    concat!("corpus", r#":"Cu 2"/T on BC 29.1"#).into()
-                ]
-            }
-        );
         let m = message(&entry("a", "2026-10-24"), &v, "29.1");
         assert!(m.contains("the pin contradicts the assumption: fix the code"), "{m}");
-        // The pass-loss table of the same bump reads the id back (`--pass-loss-awaiting`, ADR-081 decision 1).
-        let out = format!("other line\n{m}\nassumption `b`: the pin landed\n");
-        assert_eq!(contradicted(&out), BTreeSet::from(["a".to_string()]));
+        assert!(m.contains("\n  on no not-passing list: "), "{m}");
+        assert!(m.contains("\ncontradicted-by-pin a: "), "{m}");
+        assert!(
+            m.contains("\na contradicted-case 29 - 1 T\na contradicted-case 29 - 2 T\n"),
+            "{m}"
+        );
+        // The case that does not run is not hidden by the wrong values.
+        assert!(m.contains("\npending-serve area2: "), "{m}");
+        let (rows, by_area) = unlisted(
+            v,
+            &[
+                concat!("corpus", r#":"Cu 1"/T on BC 29.1"#),
+                concat!("corpus", r#":"Cu 2"/T on BC 29.1"#),
+            ],
+        );
+        assert_eq!((rows.len(), by_area["area2"].len()), (2, 1));
+    }
+
+    /// ADR-081 amendment 2, point 3: a wrong value on the not-passing list does not fail the check by itself; one case
+    /// without a line beside it does, and only that one is named.
+    #[test]
+    fn a_wrong_value_fails_only_without_its_not_passing_line() {
+        let keys = [Landed::Codeunit(1), Landed::Codeunit(2)];
+        let listed = AwaitedCase {
+            listed: true,
+            ..case(1, Outcome::Fail("e".into()), false, &["a"])
+        };
+        let v = verdict("a", &keys, std::slice::from_ref(&listed), &[]);
+        assert!(!v.blocks(), "{v:?}");
+        assert!(!message(&entry("a", "2026-10-24"), &v, "29.1").contains("on no not-passing list"));
+        let v = verdict(
+            "a",
+            &keys,
+            &[listed, case(2, Outcome::Fail("e".into()), false, &["a"])],
+            &[],
+        );
+        assert!(v.blocks());
+        let Verdict::Contradicted { cases, unlisted, .. } = v else {
+            panic!("{v:?}")
+        };
+        assert_eq!((cases.len(), unlisted.len()), (2, 1));
+        assert!(unlisted[0].contains("Cu 2"), "{unlisted:?}");
     }
 
     /// ADR-083: a failure that carries `ran-after-refused-step` failed only because an earlier step of its codeunit was
@@ -1105,11 +1194,14 @@ mod tests {
         let fail28 = on("28.5", case(1, Outcome::Fail("e".into()), false, &["a"]));
         assert!(matches!(
             verdict("a", &keys, &[skipped("27.5"), fail28], &[]),
-            Verdict::Block { .. }
+            Verdict::Contradicted { .. }
         ));
         // A real failure of the oracle is not a skip: the runtime passing it still blocks.
         let failed27 = on("27.5", case(1, Outcome::Pass, true, &[]));
-        assert!(matches!(verdict("a", &keys, &[failed27], &[]), Verdict::Block { .. }));
+        assert!(matches!(
+            verdict("a", &keys, &[failed27], &[]),
+            Verdict::Contradicted { .. }
+        ));
         assert!(matches!(
             verdict("a", &keys, &[skipped("27.5")], &[]),
             Verdict::NoOracleCase { .. }
@@ -1166,7 +1258,7 @@ mod tests {
             case(1, Outcome::NotRun("r".into()), false, &[]),
             case(2, Outcome::Fail("e".into()), false, &["a"]),
         ];
-        assert!(matches!(verdict("a", &keys, &cases, &[]), Verdict::Block { .. }));
+        assert!(matches!(verdict("a", &keys, &cases, &[]), Verdict::Contradicted { .. }));
     }
 
     /// Landed codeunits or tests that no oracle of the checked versions has a case of: a warning that names them and
@@ -1204,12 +1296,11 @@ mod tests {
         let keys = [Landed::MustNotCompile("0001-x".into())];
         let v = |m: mnc::Verdict| verdict("a", &keys, &[], &[compile("0001-x", m)]);
         assert_eq!(v(mnc::Verdict::Match), remove(1, 0, &["must-not-compile"]));
-        assert_eq!(
+        let (rows, _) = unlisted(
             v(mnc::Verdict::Mismatch("expected [AL0161], got []".into())),
-            Verdict::Block {
-                cases: vec!["must-not-compile:0001-x on BC 29.1 (expected [AL0161], got [])".into()]
-            }
+            &["must-not-compile:0001-x on BC 29.1 (expected [AL0161], got [])"],
         );
+        assert!(rows.is_empty(), "{rows:?}");
         assert_eq!(
             v(mnc::Verdict::NotChecked("AL0175: why".into())),
             Verdict::PendingServe {
@@ -1251,7 +1342,7 @@ mod tests {
         );
         assert!(matches!(
             verdict("a", &keys, &pass, &[compile("0001-x", mnc::Verdict::Mismatch("m".into()))]),
-            Verdict::Block { ref cases } if cases == &["must-not-compile:0001-x on BC 29.1 (m)".to_string()]
+            Verdict::Contradicted { ref cases, .. } if cases == &["must-not-compile:0001-x on BC 29.1 (m)".to_string()]
         ));
     }
 
@@ -1262,11 +1353,9 @@ mod tests {
         let keys = [Landed::Codeunit(1)];
         let mut c = case(1, Outcome::Fail("e".into()), false, &["a"]);
         c.bc_version = "28.5".into();
-        assert_eq!(
+        unlisted(
             verdict("a", &keys, &[c], &[]),
-            Verdict::Block {
-                cases: vec![concat!("corpus", r#":"Cu 1"/T on BC 28.5"#).into()]
-            }
+            &[concat!("corpus", r#":"Cu 1"/T on BC 28.5"#)],
         );
     }
 

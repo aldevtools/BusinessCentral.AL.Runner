@@ -668,6 +668,7 @@ pub(crate) fn run_apps_under_test(
     lowered: &Lowered,
     session: &mut Session,
     order: MethodOrder,
+    at_point: &mut crate::install_orders::AtPoint,
 ) -> Vec<al_vm::SkippedInstall> {
     let engine = session.engine.clone();
     ensure_facts(&engine, lowered, order);
@@ -687,25 +688,21 @@ pub(crate) fn run_apps_under_test(
         company: &company,
         skipped: &mut skipped,
     };
-    for app in plans.iter().filter(|a| microsoft.contains(&(a.app as u32))) {
-        if app.company.is_empty() && app.database.is_empty() {
-            continue;
-        }
-        // One app at a time: the apps under test after it are not installed yet (`InstallView`).
-        view.apply(session, app.app as u32, &microsoft, &partner);
-        crate::install_orders::AppInstalls::install(&mut inst, session, app.app as u32);
-    }
-    let group = crate::install_orders::PartnerGroup {
-        view: &view,
-        group: partner.clone(),
-        held: BTreeSet::new(),
-        apps: plans
+    // One app at a time: the apps under test after it are not installed yet (`InstallView`).
+    for (group, held) in [(microsoft, partner.clone()), (partner, BTreeSet::new())] {
+        let apps = plans
             .iter()
-            .filter(|a| partner.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
+            .filter(|a| group.contains(&(a.app as u32)) && !(a.company.is_empty() && a.database.is_empty()))
             .map(|a| a.app as u32)
-            .collect(),
-    };
-    crate::install_orders::install_partner_apps(session, &group, &mut inst);
+            .collect();
+        let group = crate::install_orders::InstallGroup {
+            view: &view,
+            group,
+            held,
+            apps,
+        };
+        crate::install_orders::install_group(session, &group, &mut inst, at_point);
+    }
     session.set_install_session_id(None);
     // The test session follows: the group 1 filters of the last install session are gone (al-vm `group1_sessions.rs`).
     session.end_group1_install_session();
@@ -719,7 +716,7 @@ pub(crate) fn run_apps_under_test(
     skipped
 }
 
-/// The apps under test, for `install_orders::install_partner_apps` and the Microsoft apps before them.
+/// The apps under test, for `install_orders::install_group`.
 struct UnderTestInstalls<'a> {
     lowered: &'a Lowered,
     plans: &'a [AppInstall],
@@ -1667,21 +1664,26 @@ pub(crate) struct HeldReads {
 }
 
 impl HeldReads {
-    fn refuses(&self, facts: &crate::runtime::written::ReachFacts, lowered: &Lowered) -> Option<String> {
-        let single = match &facts.unknown {
+    /// Why a test whose static reach is `facts` is not run for a global of one of `singles`.
+    pub(crate) fn refuses_single(
+        &self,
+        facts: &crate::runtime::written::ReachFacts,
+        lowered: &Lowered,
+    ) -> Option<String> {
+        let o = match &facts.unknown {
             Some(_) => self.singles.first(),
-            None => facts
-                .globals_read
-                .iter()
-                .map(|(o, _)| o)
-                .find(|o| self.singles.contains(o)),
-        };
-        if let Some(o) = single {
-            let name = CompanyOpenWrites::table_name(lowered, *o as u32);
-            return Some(format!(
-                "{}: this test can read the SingleInstance codeunit {name}",
-                self.singles_why
-            ));
+            None => (facts.globals_read.iter().map(|(o, _)| o)).find(|o| self.singles.contains(o)),
+        }?;
+        let name = CompanyOpenWrites::table_name(lowered, *o as u32);
+        Some(format!(
+            "{}: this test can read the SingleInstance codeunit {name}",
+            self.singles_why
+        ))
+    }
+
+    fn refuses(&self, facts: &crate::runtime::written::ReachFacts, lowered: &Lowered) -> Option<String> {
+        if let Some(why) = self.refuses_single(facts, lowered) {
+            return Some(why);
         }
         if facts.unknown.is_some() {
             return None;
@@ -1737,26 +1739,38 @@ pub(crate) fn test_session_company_open(
     skipped: &[al_vm::SkippedInstall],
     after_refusal: bool,
 ) -> Result<CompanyOpenWrites, NotOpened> {
-    match crate::runtime::watching_skipped_installs(lowered, session, skipped, crate::runtime::Assumed::Marked, |s| {
-        s.opening_company = true;
-        s.group1_part_begins(al_vm::group1_sessions::Part::Open);
-        let opened = al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
-        s.opening_company = false;
-        // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
-        // closes on every exit.
-        let end = s.store_mut().watch_window_end();
-        let mut wrote = opened?;
-        match wrote.partner_login.after_open(s, end, lowered) {
-            Some(why) => Err(why.into()),
-            None => Ok(wrote),
-        }
-    }) {
+    let opened: Result<CompanyOpenWrites, NotOpened> = match crate::runtime::watching_skipped_installs(
+        lowered,
+        session,
+        skipped,
+        crate::runtime::Assumed::Marked,
+        |s| {
+            s.opening_company = true;
+            s.group1_part_begins(al_vm::group1_sessions::Part::Open);
+            let opened =
+                al_data::memory::hold_row_marks(|| open_test_session_company(lowered, s, disabled, after_refusal));
+            s.opening_company = false;
+            // The window the partner dependency apps' login subscribers opened (`partner_login::PartnerLogin::watch_after`)
+            // closes on every exit.
+            let end = s.store_mut().watch_window_end();
+            let mut wrote = opened?;
+            match wrote.partner_login.after_open(s, end, lowered) {
+                Some(why) => Err(why.into()),
+                None => Ok(wrote),
+            }
+        },
+    ) {
         (Ok(_), Some(why)) => Err(format!(
             "the code that runs when the test session opens the company (Company Triggers subscribers, the login) {why}"
         )
         .into()),
         (opened, _) => opened,
-    }
+    };
+    let opened = opened?;
+    // Last: the company-open subscribers still read the empty text. BC gives them the list, but what they do with it
+    // would put the assumption on every test of the codeunit (`disabled-login-application-areas`, "As before").
+    crate::login_areas::set_up(lowered, session, skipped);
+    Ok(opened)
 }
 
 /// [`test_session_company_open`] without the watch.
@@ -2042,8 +2056,9 @@ fn own_login(
 /// had. Pinned: WorkDate in the test codeunit's OnRun and in its first test is that date in a demo company with G/L
 /// entries (corpus:"LT RL WorkDate Start Tests"/WorkDateAtCodeunitStart, al-runner issue 5743); install code still sees today
 /// (corpus:"LT RL Install Ui Tests"/InstallSubscriber_PlainMessageAndOtherUi, corpus:"LT RL Install Ui Tests"/InstallSubscriberPerDatabase_PlainMessage). The rest of the login code (language, user personalization,
-/// application areas) does not run here, as before. Without the codeunit, or in a session without a client, nothing changes.
+/// application areas) is not here; the areas have their own step (`login_areas.rs`). No codeunit or client: no change.
 pub(crate) fn login_work_date(engine: &Engine, lowered: &Lowered, session: &mut Session) -> Result<(), String> {
+    session.watch_login_touched();
     // `--no-client`: the login code is skipped as in every session without a client, but that the session answers
     // GuiAllowed with false is assumed (`no-client-session`): the session marks its WorkDate reads when there is login
     // code that a session with a client would have run.

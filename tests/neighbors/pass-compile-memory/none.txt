@@ -1,1 +1,0 @@
-Memory only, no AL code sees it: the compile of a later corpus pass takes the same objects as before, but no longer holds the programs of the earlier passes. A neighbor app is one pass, so it does not reach the changed code. Covered by the al-sema tests lower::extend and by tools/fresh_vs_grown.sh.
