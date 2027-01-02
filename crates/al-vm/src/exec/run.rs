@@ -119,7 +119,7 @@ impl Session {
         } else {
             v
         };
-        mark_assigned_stream(&v);
+        mark_assigned_stream(&mut self.stream_variables, &v);
         let how = match own {
             Some(op) => crate::var_option::Store::AssignCompound(op),
             None => crate::var_option::Store::Assign,
@@ -166,7 +166,7 @@ impl Session {
     /// `Session::store_variant_copy` when the assignment is a `variant_copy.rs` site, every value else to `write`.
     #[inline(never)]
     fn store_local_held(&mut self, chunk: &Chunk, p: u32, v: Value, f: &mut Frame) -> Result<(), Signal> {
-        mark_assigned_stream(&v);
+        mark_assigned_stream(&mut self.stream_variables, &v);
         match chunk.variant_copies.iter().find(|site| site.at == p) {
             Some(site) if matches!(v, Value::Record(_)) => self.store_variant_copy(site, v, f),
             _ => self.write(&chunk.places[p as usize], v, f),
@@ -949,6 +949,10 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::Chosen => {
+                self.stream_variables.handed_out(&v);
+                v
+            }
             AuxSite::IntoVarVariant { place } => {
                 if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &v
                     && matches!(self.place_type(place, f), al_builtins::value::RtType::Library(_))
@@ -1202,7 +1206,9 @@ impl Session {
         let mut values = Vec::with_capacity(site.arg_regs.len());
         let mut places = Vec::with_capacity(site.arg_regs.len());
         for (&r, a) in site.arg_regs.iter().zip(&site.args) {
-            values.push(take(f, r, nl));
+            let v = take(f, r, nl);
+            self.stream_variables.handed_out(&v);
+            values.push(v);
             places.push(match a {
                 ir::Arg::Ref(p) => Some(p.clone()),
                 ir::Arg::Value(_) => None,
@@ -1249,7 +1255,7 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
-        self.builtin_prologue(site, recv.as_ref(), &mut values)?;
+        self.builtin_prologue(site, recv.as_ref(), &mut values, f)?;
         if let Some(answer) = self.value_builtin_guards(site, recv.as_ref(), &values)? {
             return Ok(answer);
         }
@@ -1281,7 +1287,7 @@ impl Session {
             set(slot, take(f, r, nl));
         }
         let values = &mut args[..site.arg_regs.len()];
-        self.builtin_prologue(site, Some(&f.locals[i]), values)?;
+        self.builtin_prologue(site, Some(&f.locals[i]), values, f)?;
         if let Some(answer) = self.value_builtin_guards(site, Some(&f.locals[i]), values)? {
             return Ok(answer);
         }
@@ -1303,6 +1309,7 @@ impl Session {
         site: &BuiltinSite,
         recv: Option<&Value>,
         values: &mut [Value],
+        f: &Frame,
     ) -> Result<(), Signal> {
         self.receiver.place = site.receiver_place;
         // A held TestPage field may be passed by value. Check the callback before
@@ -1318,6 +1325,7 @@ impl Session {
         }
         self.note_builtin_call(Some(site.id));
         self.note_stream_write(recv, values);
+        self.note_stream_call(site.id, recv, &site.args, values, f);
         // The steps below look for a record, a reference to one or a TextConstant.
         if values.iter().all(is_scalar) && recv.is_none_or(|r| is_scalar(r) || holds_in_place_kind(r)) {
             return Ok(());
@@ -1564,7 +1572,7 @@ impl Session {
         for &r in &site.arg_regs {
             values.push(take(f, r, nl));
         }
-        self.builtin_prologue(site, recv.as_ref(), &mut values)?;
+        self.builtin_prologue(site, recv.as_ref(), &mut values, f)?;
         let open = match site.temp_blob {
             SiteCheck::Never => None,
             SiteCheck::StreamsKept if !crate::temp_blob_share::streams_kept() => None,
@@ -1797,7 +1805,8 @@ impl Session {
 /// variable assignment shared it (`al_builtins::stream_line_breaks`). An OutStream's copy loses its stamp
 /// (`dotnet::unstamp_out_stream`).
 #[inline]
-fn mark_assigned_stream(v: &Value) {
+fn mark_assigned_stream(followed: &mut crate::stream_variables::StreamVariables, v: &Value) {
+    followed.handed_out(v);
     if let Value::Library(al_builtins::library_kind::LibraryKind::InStream, h) = v
         && let al_builtins::value::LibraryValue::InStream(s) = &mut *h.borrow_mut()
     {

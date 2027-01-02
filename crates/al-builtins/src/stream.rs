@@ -1039,6 +1039,10 @@ pub struct InState {
     pub ended_by_read_text: bool,
     /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
+    /// The Unicode decoder the variable keeps (`stream_text_reader`).
+    pub reader: crate::stream_text_reader::TextReader,
+    /// The running read is into a variable declared as a Text (`stream_text_reader::note_target`).
+    pub into_text: bool,
 }
 
 impl InState {
@@ -1065,6 +1069,8 @@ impl InState {
             moved_by_call: false,
             ended_by_read_text: false,
             borrowed: None,
+            reader: Default::default(),
+            into_text: false,
         }
     }
 
@@ -1155,26 +1161,9 @@ impl InState {
         let created_edits = blob.borrow().content_edits;
         InState {
             source: Source::Live(blob),
-            pos: Default::default(),
-            enc,
-            hit_end: false,
-            handed_to_content: false,
-            owner_gone: false,
-            not_initialized: false,
-            len0_over_mark: false,
-            past_call_stack_mark: false,
             view,
-            after_line_break_call: false,
-            on_blob_field: false,
             created_edits,
-            text_len_pos: 0,
-            text_len_reads: 0,
-            uses: 0,
-            shared_by_assign: false,
-            made: Made::Other,
-            moved_by_call: false,
-            ended_by_read_text: false,
-            borrowed: None,
+            ..InState::snapshot(Vec::new(), enc)
         }
     }
 
@@ -1393,7 +1382,12 @@ fn blob_create_in(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> 
         buf.line_breaks.in_creates += 1;
         crate::stream_self_copy::in_created(&mut buf);
     }
-    set_stream(&a[0], LibraryValue::InStream(InState::of_blob_field(b, enc)))?;
+    let mut stream = InState::of_blob_field(b, enc);
+    stream.reader = match &a[0] {
+        Value::Library(_, h) if ctx.follows_stream_variable(&a[0]) => crate::stream_text_reader::carried(&h.borrow()),
+        _ => crate::stream_text_reader::TextReader::Unknown,
+    };
+    set_stream(&a[0], LibraryValue::InStream(stream))?;
     Ok(Value::Null)
 }
 
@@ -2035,6 +2029,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         // A length of 0 or less raises and leaves the text and the position alone (corpus:"LT StT Streams":
         // ReadTextLengthZeroAndNegative, `An invalid length 0 was specified in stream function...` for 0 and -1).
         Some(Value::Integer(n)) => {
+            crate::stream_text_reader::unmeasured_text_read(r.as_deref());
             return crate::native::raise(
                 format!(
                     "An invalid length {n} was specified in stream function. Length must be in range 1 to 2147483647."
@@ -2055,13 +2050,13 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         && let Some(answer) =
             crate::placeholder_output::pdf_in(r.as_deref(), a, crate::placeholder_output::PdfRead::Text(max_chars))
     {
+        crate::stream_text_reader::unmeasured_text_read(r.as_deref());
         return answer;
     }
     let mut call_stack = false;
     let mut enc_used = Encoding::Windows;
     crate::stream_cleared::refuse_cleared_read_text(r.as_deref(), a)?;
-    let text = with_in_of(r, false, |s| {
-        s.refuse_unicode_switch()?;
+    let mut read = |s: &mut InState| {
         // A UTF-8 mark is taken as one only by a stream created with `TextEncoding::UTF8` (handlers/
         // corpus:"Probe Report SaveAs Dataset"/DatasetLines); a stream with the default encoding reads it as the three
         // characters 239, 187, 191 (corpus:"Probe RP SaveAsXml"/FileText). A UTF-16 mark
@@ -2170,7 +2165,19 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         s.past_call_stack_mark |= call_stack;
         enc_used = enc;
         Ok(text)
+    };
+    let (text, own) = with_in_of(r, false, |s| {
+        // The Blob records the stream's own encoding whoever decodes it, so a later variable is judged as without a kept
+        // decoder. A read that a kept decoder serves does not take the refusal.
+        let mut switch = Some(s.refuse_unicode_switch());
+        s.read_text_as(true, |s, kept| {
+            if !kept && let Some(Err(refusal)) = switch.take() {
+                s.lift_switch_refusal(refusal)?;
+            }
+            read(s)
+        })
     })?;
+    let enc_used = own.unwrap_or(enc_used);
     if call_stack && ctx.ret_used() {
         crate::stream_call_stack::refuse_count("InStream.ReadText")?;
     }
@@ -2237,6 +2244,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         && matches!(a[0], Value::Text(_))
         && let Some(read) = crate::rendered_text::read_in(r.as_deref(), c.ret_used(), "InStream.Read")
     {
+        crate::stream_text_reader::unmeasured_text_read(r.as_deref());
         a[0] = Value::Text(read?.into());
         return Ok(Value::Null);
     }
@@ -2253,10 +2261,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
         // A stream whose owner went out of scope reads nothing: 0, and the text is empty
         // (corpus:"LT Y62 Gone InStream"/GoneStream_ReadAndPosition `step2` `0|[]`).
         if used && with_in(r.as_deref_mut(), |s| Ok(s.owner_gone && s.rest().is_empty()))? {
+            crate::stream_text_reader::unmeasured_text_read(r.as_deref());
             a[0] = Value::Text(String::new().into());
             return Ok(Value::Integer(0));
         }
-        let (text, count) = with_in(r.as_deref_mut(), |s| {
+        let read = |s: &mut InState| {
             crate::stream_call_stack::refuse_position(s, "Read")?;
             let got = match s.enc {
                 Encoding::Utf8 => crate::stream_read_len::utf8(s, n)?,
@@ -2264,6 +2273,11 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
                 Encoding::Utf16 => crate::stream_read_len::utf16(s, Some(n))?,
             };
             Ok((got.text, got.count))
+        };
+        let (text, count) = with_in(r.as_deref_mut(), |s| {
+            // A length above the bytes that are left is measured.
+            let length_measured = usize::try_from(n).is_ok_and(|n| n > s.len().saturating_sub(s.pos.get()));
+            s.read_counted_as(length_measured && s.no_zero_byte_left(), false, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&text) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;
@@ -2309,7 +2323,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     // the caller's assignment, which truncates to its length (:InStreamRead_Text_ReturnValueIsLength).
     if matches!(a[0], Value::Text(_) | Value::Code(_)) {
         let used = c.ret_used();
-        let (taken, count) = with_in(r.as_deref_mut(), |s| {
+        let read = |s: &mut InState| {
             crate::stream_call_stack::refuse_position(s, "Read")?;
             if s.enc == Encoding::Utf16 {
                 let got = crate::stream_read_len::utf16(s, None)?;
@@ -2363,6 +2377,9 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             // `utf8 none`, `utf8 msdos`, `trunc none`).
             s.pos.advance(consumed);
             Ok((s.decode(body), counted))
+        };
+        let (taken, count) = with_in(r.as_deref_mut(), |s| {
+            s.read_counted_as(s.whole_read_measured(), !s.into_text, read)
         })?;
         if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
             crate::stream_call_stack::refuse_count("InStream.Read")?;

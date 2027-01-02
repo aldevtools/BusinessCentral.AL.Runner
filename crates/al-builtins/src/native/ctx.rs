@@ -857,6 +857,11 @@ pub trait Ctx: FormatCtx {
     fn receiver_holders(&self, _object: &Value) -> usize {
         2
     }
+    /// Whether the Unicode decoder that the InStream variable `stream` keeps is followed (`stream_text_reader`; al-vm
+    /// `stream_variables.rs` lists the kinds of variable).
+    fn follows_stream_variable(&self, _stream: &Value) -> bool {
+        false
+    }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context
     /// with no UI refuses explicitly.

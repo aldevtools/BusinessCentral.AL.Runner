@@ -1,0 +1,24 @@
+# gate: al-builtins/src/stream_text_reader.rs, InState::measured, followed, kept_decoder, lift_switch_refusal, carried; al-vm/src/stream_variables.rs, declared, follow_global_stream, keeps_decoder; al-vm/src/blob_transfer.rs, measured_local
+read method	cells	ReadText|ReadText of one character|Read into Text|Read into Text with a maximum|first Read into Code
+new encoding	cells	UTF8|UTF16
+kept encoding	cells	UTF8|UTF16
+stream source	cells	Blob field
+data left	cells	some|none after a read
+text under both decoders	cells	different|one ASCII character as UTF16
+zero byte for Read	cells	absent
+maximum of Read into Text	cells	above the bytes left
+ReadText maximum	cells	none|one|above one
+mark at the start	cells	none
+character at the end	cells	whole
+variable history	cells	stream after stream
+stream moved by a call	cells	no
+switched read into a Code	cells	no
+switched UTF16 read start	cells	not between surrogate halves
+earlier stream moved after its read	rule
+switched Read into Text, bytes under the kept decoder	cells	UTF8
+variable scope	cells	local of a codeunit procedure|parameter|only global of a test codeunit without ClearAll
+record of the Blob	rule
+read errors	rule
+later text read that no kept decoder serves	cells	at the end of the data|one ASCII character as UTF16|measured data in the kept encoding
+zero byte in a Read without a maximum of kept UTF16 through UTF16	cells	no zero character
+call between two text reads	cells	CreateInStream on a Blob|ReadText into Text|Read into Text|Read into Code without a maximum|Read into Byte|ResetPosition or an assignment to Position|EOS|the value of Position

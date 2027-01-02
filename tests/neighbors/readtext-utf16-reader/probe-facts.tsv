@@ -1,0 +1,91 @@
+# axis	value	cell
+read method	ReadText	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	ReadText of one character	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Text	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Text with a maximum	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	BigText.Read	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	Read into Byte	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read method	CopyStream	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+new encoding	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	UTF16	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	MSDos	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	Windows	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+new encoding	default	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	UTF16	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+kept encoding	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamNeverRead
+stream source	Blob field	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+stream source	HttpContent	corpus-pr3271:"LT ISR Tests"/HttpContentStreams
+data left	some	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+data left	none after a read	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+data left	empty Blob	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+text under both decoders	different	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+text under both decoders	one ASCII character as UTF16	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+zero byte for Read	absent	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+zero byte for Read	present	NOT MEASURED Read into Text over data with a zero byte
+zero byte in a Read without a maximum of kept UTF16 through UTF16	no zero character	corpus:"LT P175 Stream Written"/P175_Written_Utf16
+later text read that no kept decoder serves	at the end of the data	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+later text read that no kept decoder serves	one ASCII character as UTF16	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+later text read that no kept decoder serves	measured data in the kept encoding	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+later text read that no kept decoder serves	any other	NOT MEASURED a text read after a cut Read, a Read over a zero byte, a moved stream, a switched Read into a Code or a switched read that the kept decoder refuses
+maximum of Read into Text	above the bytes left	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+maximum of Read into Text	cuts the text	NOT MEASURED Read(Text, Length) that cuts the text
+ReadText maximum	none	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+ReadText maximum	one	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+ReadText maximum	above one	corpus-pr3271:"LT ISR Tests"/ReadTextLengths
+ReadText maximum	0 or less	NOT MEASURED the decoder after InStream.ReadText with a length of 0 or less
+mark at the start	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+mark at the start	UTF8 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+mark at the start	UTF16 mark	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+character at the end	whole	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+character at the end	half a surrogate pair	corpus-pr3271:"LT ISR Tests"/LaterReadsAndByteOrderMarks
+character at the end	cut off	NOT MEASURED a character cut off at the end of the data
+variable history	stream after stream	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+variable history	Clear	corpus-pr3271:"LT ISR Tests"/ClearOfTheVariable
+variable history	assignment	corpus-pr3271:"LT ISR Tests"/AssignmentToAnotherVariable
+variable history	ClearAll	NOT MEASURED in a corpus case: a standalone probe on a 28 series tier shows that globals can share a decoder after ClearAll (issue 12981); a codeunit with ClearAll keeps the answer of main
+stream moved by a call	no	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+stream moved by a call	ResetPosition or Position	NOT MEASURED InStream.Position or ResetPosition before the read
+variable scope	local of a codeunit procedure	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+variable scope	local of a trigger or of another object kind	NOT MEASURED an InStream local of a trigger, a page, a table or a report
+variable scope	only global of a test codeunit without ClearAll	corpus-pr3271:"LT ISR Tests"/GlobalVariable_2_CreatesUtf16
+variable scope	several globals	NOT MEASURED two InStream globals of one codeunit (issue 12981)
+variable scope	array element	NOT MEASURED an element of an InStream array (issue 12981)
+variable scope	global of a held or SingleInstance codeunit	NOT MEASURED an InStream global of a codeunit variable or of a SingleInstance codeunit (issue 12981)
+variable scope	parameter	corpus-pr3271:"LT ISR Tests"/Parameters
+record of the Blob	database	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+record of the Blob	temporary	corpus-pr3271:"LT ISR Tests"/TemporaryRecordBlob
+record of the Blob	another record	corpus-pr3271:"LT ISR Tests"/TwoBlobsAndTwoVariables
+read errors	invalid UTF8 bytes	corpus-pr3271:"LT ISR Tests"/FirstReadKind_Utf8ThenUtf16_InvalidBytes
+read errors	none	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+read method	first Read into Code	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched read into a Code	no	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched read into a Code	yes	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+switched UTF16 read start	not between surrogate halves	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+switched UTF16 read start	between surrogate halves	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+earlier stream moved after its read	no	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+earlier stream moved after its read	yes	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
+switched Read into Text, bytes under the kept decoder	UTF8	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+switched Read into Text, bytes under the kept decoder	no UTF8	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+read method	ReadText into Code	NOT MEASURED InStream.ReadText into a Code variable cannot be measured: BC does not compile it (AL0133), the runner does (issue 13040)
+read method	Read into Code with a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+variable scope	return value	NOT MEASURED an InStream that a procedure returns, passed on or read directly
+variable scope	Variant parameter	NOT MEASURED an InStream handed to a parameter of type Variant
+call between two text reads	CreateInStream on a Blob	corpus-pr3271:"LT ISR Tests"/EncodingPairs_FirstStreamRead
+call between two text reads	ReadText into Text	corpus-pr3271:"LT ISR Tests"/ReadTextLengths
+call between two text reads	Read into Text	corpus-pr3271:"LT ISR Tests"/PositionAfterARaisingRead
+call between two text reads	Read into Code without a maximum	corpus-pr3271:"LT ISR Tests"/ReadIntoCode
+call between two text reads	Read into Byte	corpus-pr3271:"LT ISR Tests"/ReadFromTheMiddleOfACharacter
+call between two text reads	BigText.Read	NOT MEASURED BigText.Read that succeeds between two text reads; corpus PR 3271 measures only one that raises
+call between two text reads	ResetPosition or an assignment to Position	corpus-pr3271:"LT ISR Tests"/EarlierStreamMoved
+call between two text reads	XML or DotNet reader	NOT MEASURED XmlDocument.ReadFrom or a DotNet reader on the stream between two text reads
+call between two text reads	JSON reader	NOT MEASURED JsonObject.ReadFrom on the stream between two text reads
+call between two text reads	HttpContent.WriteFrom	NOT MEASURED HttpContent.WriteFrom of the stream between two text reads
+call between two text reads	CopyStream	NOT MEASURED CopyStream from the stream, with or without a number of bytes, between two text reads
+call between two text reads	EOS	corpus:"LT PnA Stream ReadMisc"/WriteText_ReadText_Encodings
+call between two text reads	the value of Position	corpus:"LT StT Encodings"/PositionPerEncoding
+call between two text reads	Length	NOT MEASURED InStream.Length between two text reads
+call between two text reads	XMLport	NOT MEASURED an XMLport that reads the stream between two text reads
+call between two text reads	Read into another type	NOT MEASURED InStream.Read into an Integer or another type that is no Text, Code or Byte
+call between two text reads	read into a Variant	NOT MEASURED InStream.ReadText into a Variant, whatever it holds
+variable scope	conditional expression	NOT MEASURED an InStream variable that is the value of a conditional expression

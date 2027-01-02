@@ -250,6 +250,7 @@ mod state_facts;
 mod state_render;
 mod state_stamp;
 mod stream_holder;
+mod stream_variables;
 mod table_facts;
 mod table_filter_captions;
 mod table_keys;
@@ -1312,6 +1313,7 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
+    pub(crate) stream_variables: stream_variables::StreamVariables,
     /// What the assumed tables the session used mark later tests and rows with (`tables.rs`).
     pub(crate) marks: tables::SessionMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
@@ -1541,7 +1543,6 @@ impl Session {
         let host = testdata::session_host(&engine, host);
         let (company, user) = (host.identity.company_name(), host.identity.user_id());
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
-        let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
@@ -1560,6 +1561,7 @@ impl Session {
             through_recordref: false,
             relation_field_no_refs: Default::default(),
             assumed_values_stored: Default::default(),
+            clock_key: al_host::seed::clock_key(host.run_seed, 0, ""),
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
@@ -1580,7 +1582,6 @@ impl Session {
             temp_blob_impl_fields: Default::default(),
             test_local_blob_fields: Default::default(),
             last_stamp: i64::MIN / 2,
-            clock_key,
             clock_draws: 0,
             work_date: None,
             engine,
@@ -1747,6 +1748,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
+            stream_variables: Default::default(),
             marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
@@ -1782,8 +1784,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
-        // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
+        // No permission is lowered yet: a thread-local left by an earlier session must not restrict the first instances.
         al_builtins::value::set_born_restricted(false);
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
@@ -2234,6 +2235,7 @@ impl Session {
     /// true runs its test methods on it (corpus:"LT QI SI Manual Test"/QI_SI_1_OwnTypeVariableAndManualSubscriber, corpus:"LT QI SI Manual Test"/QI_SI_2_SecondTestSeesTheFirst).
     pub fn codeunit_instance(&mut self, object: usize) -> Rc<RefCell<Instance>> {
         let fresh = self.instance(object);
+        self.follow_global_stream(object, &fresh.borrow().globals);
         self.shared_instance(fresh)
     }
 
@@ -2567,6 +2569,7 @@ impl Session {
                 let v = self.slot_default(s);
                 if blob_transfer::measured_local(engine.program.objects[object].kind, r, i) {
                     blob_transfer::new_variable(&v, self.commits, &mut self.blob_sources);
+                    self.stream_variables.declared(&v);
                 }
                 locals.push(v);
             }
@@ -2694,7 +2697,7 @@ impl Session {
                 // A `var` Option parameter with another member list than the value (`var_option`).
                 (a, true) if carried_kept.get(i) == Some(&true) => a,
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
-                (a, by_var) => Self::argument(a, &r.locals[i].ty, by_var)?,
+                (a, by_var) => self.argument(a, &r.locals[i].ty, by_var)?,
             };
             self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
             locals[i] = self.bind_blobs(argument, bound)?;

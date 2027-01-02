@@ -110,6 +110,7 @@ impl Session {
         let value = self.returned(value, locals, r);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
+        self.stream_variables.handed_out(&value);
         self.returned_array(value, locals, object, r)
     }
 
@@ -134,8 +135,11 @@ impl Session {
 
     /// The value a parameter of type `param` gets where `call_inner` has no other rule: a handle is the caller's own object.
     /// An OutStream handed by value is a copy (`dotnet::unstamp_out_stream`), and an XML name table or namespace manager
-    /// notes the step (`xml::note_handed`).
-    pub(crate) fn argument(v: Value, param: &RtType, by_var: bool) -> Result<Value, Signal> {
+    /// notes the step (`xml::note_handed`). An InStream in a Variant is not followed any more (`stream_variables`).
+    pub(crate) fn argument(&mut self, v: Value, param: &RtType, by_var: bool) -> Result<Value, Signal> {
+        if matches!(param, RtType::Variant) {
+            self.stream_variables.handed_out(&v);
+        }
         if !by_var && matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _)) {
             crate::dotnet::unstamp_out_stream(&v);
         }
