@@ -695,6 +695,298 @@ codeunit 50332 "SOR Kept Tests"
     end;
 
     [Test]
+    procedure PageOverflow_Rdlc_Html_RefOther_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_RefOther_ThenRun()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.UseRequestPage(false);
+        SaveRpt.Run();
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_RefOther_ClearThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_RefOther_ClearThenSaveVariant()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        Finish(First + Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Word_Pdf_RefOther_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        asserterror SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        First := GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_VariantRecord_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_VariantRecord_ThenRun()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.UseRequestPage(false);
+        SaveRpt.Run();
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_VariantRecord_ClearThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageOverflow_Rdlc_Html_VariantRecord_ClearThenSaveVariant()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        Finish(First + Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageOverflow_Word_Pdf_VariantRecord_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init";
+        First: Text;
+    begin
+        Prepare('page overflow');
+        asserterror SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V);
+        First := GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_RefOther_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_RefOther_ThenRun()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.UseRequestPage(false);
+        SaveRpt.Run();
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_RefOther_ClearThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_RefOther_ClearThenSaveVariant()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, RecRef), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        Finish(First + Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Word_Pdf_RefOther_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init";
+        First: Text;
+    begin
+        Prepare('page quit');
+        asserterror SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, RecRef);
+        First := GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_VariantRecord_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_VariantRecord_ThenRun()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.UseRequestPage(false);
+        SaveRpt.Run();
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_VariantRecord_ClearThenExecute()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
+    procedure PageQuit_Rdlc_Html_VariantRecord_ClearThenSaveVariant()
+    var
+        SaveRpt: Report "SOR Init Rdlc";
+        First: Text;
+    begin
+        Prepare('page quit');
+        First := Format(SaveRpt.SaveAs('', ReportFormat::Html, OutS, V), 0, 9) + GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        Clear(SaveRpt);
+        Finish(First + Format(SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure PageQuit_Word_Pdf_VariantRecord_ThenExecute()
+    var
+        SaveRpt: Report "SOR Init";
+        First: Text;
+    begin
+        Prepare('page quit');
+        asserterror SaveRpt.SaveAs('', ReportFormat::Pdf, OutS, V);
+        First := GetLastErrorCode() + Log.Take() + '; ';
+        // The cause of the error is gone when the variable is used again.
+        Mode.Set('');
+        SaveRpt.Execute('');
+        Finish(First + 'ran');
+    end;
+
+    [Test]
     procedure InitOverflow_Rdlc_Html_RefOther_Static_Statement()
     begin
         Prepare('overflow');

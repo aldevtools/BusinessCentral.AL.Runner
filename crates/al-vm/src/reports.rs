@@ -2195,17 +2195,19 @@ impl Session {
         let record_ref = args.get(at + 3);
         let call = self.save_call(at == 1, !parameters.is_empty(), record_ref.is_some(), &blob, encoding);
         let target = SaveTarget::Stream(blob);
-        self.report_save_core(
-            id,
-            receiver,
-            args,
-            at,
-            parameters,
-            &format,
-            target,
-            record_ref,
-            Some(call),
-        )
+        self.with_kept_ends(|s| {
+            s.report_save_core(
+                id,
+                receiver,
+                args,
+                at,
+                parameters,
+                &format,
+                target,
+                record_ref,
+                Some(call),
+            )
+        })
     }
 
     /// `SaveAsPdf`, `SaveAsExcel`, `SaveAsWord` and `SaveAsHtml` with a file name, on a report variable (`FileName`) or by

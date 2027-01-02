@@ -96,7 +96,12 @@ impl Session {
         let Err(mut error) = answer else {
             return Ok(());
         };
-        if self.page_init_end_is_kept(inst) {
+        if self
+            .report
+            .save_rule_left
+            .iter()
+            .any(|w| w.as_ptr() == Rc::as_ptr(inst))
+        {
             // An earlier save on the variable went on as without this module, and so does this one.
             assumptions::assume(Assumption::SaveasRecordArgument);
             return Ok(());
@@ -220,10 +225,6 @@ impl Session {
                     return self.false_or_raise(e, call.result_used).map(Some);
                 }
                 Err(end @ (Signal::Error(_) | Signal::Unsupported(_))) => {
-                    if self.format_unsupported_by_layout(schema, call.format) {
-                        // Without this rule the save ends before OnInitReport.
-                        assumptions::assume(Assumption::SaveasRecordArgument);
-                    }
                     self.keep_end(inst, End::Init(Err(end)));
                     return Ok(None);
                 }
@@ -299,6 +300,8 @@ impl Session {
     fn page_init_not_measured(&mut self, inst: &Inst, end: Signal) {
         assumptions::assume(Assumption::SaveasRecordArgument);
         self.keep_end(inst, End::PageInit(end));
+        self.report.save_rule_left.retain(|w| w.strong_count() > 0);
+        self.report.save_rule_left.push(Rc::downgrade(inst));
     }
 
     /// A record as the pinned calls hand it over: of an ordinary application table, without a filter, a mark or another view.
