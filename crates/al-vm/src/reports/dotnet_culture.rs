@@ -311,6 +311,13 @@ impl RegionRun {
     }
 }
 
+fn no_layout(report: &ir::Report) -> bool {
+    report.layout_properties.is_empty()
+        && report.rendering_layouts.is_empty()
+        && report.extension_layouts.is_empty()
+        && !report.layout_file_missing
+}
+
 /// Operations after which .NET has the culture it had before
 /// (corpus-pr2908:"DOT RcConv Tests"/ReportCulture_RowAfterOperation_PropertyAndOtherRegionSet). `Evaluate` with format 9 is measured into a Date, and into a
 /// DateTime by corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion.
@@ -370,11 +377,4 @@ mod tests {
         ));
         assert!(!keeps_culture(ids::SYSTEM_FORMAT_1, &[Value::Integer(9)]));
     }
-}
-
-fn no_layout(report: &ir::Report) -> bool {
-    report.layout_properties.is_empty()
-        && report.rendering_layouts.is_empty()
-        && report.extension_layouts.is_empty()
-        && !report.layout_file_missing
 }
