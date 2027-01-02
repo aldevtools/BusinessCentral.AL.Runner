@@ -10,3 +10,4 @@ NB Tests::ViewChangedFilterKeepsRow	ASSUMED testfilter-card-part-lands-at-start 
 NB Tests::FindOnlyFirstBetween	ASSUMED testfilter-card-part-lands-at-start corpus PR 3266
 NB Tests::FindOnlyPart	ASSUMED testfilter-card-part-lands-at-start corpus PR 3266
 NB Tests::ViewPageItself	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216
+NB Tests::FirstAfterNoOpBooleanFilter	ASSUMED testfilter-card-part-lands-at-start corpus PR 3216

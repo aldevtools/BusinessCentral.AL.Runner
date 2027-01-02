@@ -486,6 +486,21 @@ codeunit 50101 "NB Tests"
     end;
 
     [Test]
+    procedure FirstAfterNoOpBooleanFilter()
+    var
+        Host: TestPage "NB View Document";
+        Log: Codeunit "NB Log";
+        Seen: Text;
+    begin
+        Host.OpenEdit();
+        Host.Lines.Filter.SetFilter("Component No.", 'WASHER');
+        Host.Lines.Filter.SetFilter(Selected, 'true');
+        Log.Take();
+        Seen := 'first ' + Format(Host.Lines.First()) + ' ' + Host.Lines."Component No.".Value() + ' [' + Log.Take() + ']';
+        Error(Seen);
+    end;
+
+    [Test]
     procedure Anchor()
     begin
     end;

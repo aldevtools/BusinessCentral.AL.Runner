@@ -193,13 +193,13 @@ impl Session {
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
                 if matches!(option_text, Some(super::filter_reading::OptionText::NotApplied)) {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // `yes` on a Boolean field without a filter applies nothing (`filter_reading.rs`).
                 if matches!(ty, al_builtins::value::RtType::Boolean)
                     && self.filter_reading_bool_text(st, &rec, pos, &text) == Some(true)
                 {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // `Filter.SetFilter(Active, 'true')` and `'false'` on a Boolean field change nothing the handler of a modal list sees: the rows
                 // stay as the record handed to RunModal left them (corpus:"LT MLK Tests":
@@ -208,7 +208,7 @@ impl Session {
                 if matches!(ty, al_builtins::value::RtType::Boolean)
                     && matches!(text.trim().to_ascii_lowercase().as_str(), "true" | "false")
                 {
-                    return Ok(Value::Null);
+                    return Ok(filter_left_as_is(st));
                 }
                 // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
                 let (typed, mut shown_as) = (text.to_string(), None);
@@ -578,6 +578,13 @@ impl Session {
             Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts_of_host_rows(st),
         }
     }
+}
+
+/// A `SetFilter` that applies nothing: no filter change ran, so the landing of an earlier one no longer answers the next
+/// First() (`end_move_no_read.rs`; no probe cell has this call between).
+fn filter_left_as_is(st: &St) -> Value {
+    st.borrow_mut().card_filter_landing = false;
+    Value::Null
 }
 
 fn test_group_filters(rec: &Rec) -> usize {
