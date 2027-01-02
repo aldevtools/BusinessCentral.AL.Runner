@@ -167,3 +167,15 @@ new host move over blank key part rows	Last on a Card	corpus-pr3246:"RPM Create 
 new host part link entry	field only	corpus-pr3246:"RPM Create Part Blank Rows"/Ext_Rows
 new host part link entry	const with rows	corpus-pr3246:"RPM Create Part Blank Rows"/Const_Rows
 new host part link entry	const without rows	corpus-pr3246:"RPM Create Part Blank Rows"/Const_NoRows
+part move: link entries	1	corpus-pr3214:"RPM Create Part Typed Later"/H_D_NW
+part move: link entries	2	NOT MEASURED every part of the cells links one field
+part move: part Rec	persistent	corpus-pr3214:"RPM Create Part Typed Later"/S_F_NW
+part move: part Rec	temporary	NOT MEASURED all tables are persistent
+part move: test filter on the part	none	corpus-pr3214:"RPM Create Part Typed Later"/S_F_LA
+part move: test filter on the part	set by the test	NOT MEASURED no cell filters a part
+FactBox line edit: part page type	ListPart	corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM
+FactBox line edit: part page type	CardPart	NOT MEASURED every part of these cells is a ListPart
+host axes: target PageType	Document	corpus-pr3173:"LT CDD Tests"/RunPageModeCreate_Document_HostOpenView
+host axes: target PageType	List	NOT MEASURED no cell opens a List link from such a host
+retype: page type	Document	neighbor cell sell_then_ship_twice, one local BC run
+retype: same value typed again	yes	neighbor cell BlankHost_SameValueAfterPartRead, one local BC run

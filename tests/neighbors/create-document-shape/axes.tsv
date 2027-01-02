@@ -57,3 +57,10 @@ outside view filter change beside	cells	a written row|a changed field|a FlowFilt
 new host part rows value set by	cells	page extension|subscriber
 new host move over blank key part rows	cells	Last on a Card
 new host part link entry	cells	field only
+part move: link entries	cells	1
+part move: part Rec	cells	persistent
+part move: test filter on the part	cells	none
+FactBox line edit: part page type	cells	ListPart
+host axes: target PageType	cells	Document
+retype: page type	cells	Document
+retype: same value typed again	cells	yes
