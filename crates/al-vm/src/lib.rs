@@ -18,7 +18,9 @@ pub(crate) type RemovedMedia = (
 );
 use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
+mod also_written;
 mod autoinc;
+pub use also_written::{AlsoWritten, also_written_by_call, also_written_by_row};
 mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
@@ -49,9 +51,11 @@ mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
 pub use hostvalues::TimeAt;
+pub use isolated_carry::{IsolatedLeft, LastingMark};
 pub use login_left_storage::COUNTS_LOGINS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
+pub use rename::{events_a_rename_raises, tables_a_rename_rewrites};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
 pub use single_unmeasured::MarkedUses;
 pub use storage_kind::{IsoScope, SeqScope, StorageCalls, StorageKind, StorageKinds, StorageSet};
@@ -166,6 +170,7 @@ pub use login_image::{
 };
 mod interfaces;
 mod isdirty;
+mod isolated_carry;
 mod license_ceiling;
 mod load_fields_request;
 mod media_orphans;

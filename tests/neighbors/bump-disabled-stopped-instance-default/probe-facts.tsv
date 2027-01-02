@@ -1,0 +1,4 @@
+# axis	value	cell
+single instance read before the stop	new	corpus:"CU P7 A Setter"/P7A_SecondTestSeesFirstTestsStateAndRows
+single instance read before the stop	written by an earlier codeunit	corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft
+declared isolation of the stopped codeunit	Disabled	corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees

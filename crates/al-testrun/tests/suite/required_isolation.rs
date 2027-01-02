@@ -65,7 +65,7 @@ fn run_with(src: &str, opts: RunOptions) -> Vec<(u32, String, Outcome)> {
     out
 }
 
-fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
+fn assumptions_of(src: &str, required: bool, test: &str) -> Vec<al_builtins::assumptions::Assumption> {
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -80,6 +80,7 @@ fn assumptions_of(src: &str, test: &str) -> Vec<al_builtins::assumptions::Assump
         Default::default(),
         &[SuiteRun::everything()],
         &RunOptions {
+            required_isolation: required,
             strict_order: true,
             ..Default::default()
         },
@@ -277,10 +278,12 @@ fn a_codeunit_between_hub_writers_that_reads_only_the_earlier_ones_table_runs() 
     );
 }
 
-// A 130450 codeunit placed before a hub writer that changes isolated storage, and whose reach touches it, is refused by the
-// carry rule (`carry_after.rs` `After::refusal`): the walk runs the hub leg first, and who reads that storage is not followed.
+// The hub leg runs first, so a 130450 codeunit listed before a hub writer reads what the writer set. Measured 2026-12-26,
+// standalone app on a local BC, the 28 series, minor 5, two equal runs, corpus CI route (TestRunnerHub leg first, then
+// runner 130450; not BcContainerHelper; the writer also declared TestPermissions = Disabled there, which is what the CI
+// script routes by): Contains is true.
 #[test]
-fn a_codeunit_before_a_hub_storage_writer_that_reads_the_storage_is_refused() {
+fn a_codeunit_before_a_hub_storage_writer_reads_what_the_hub_leg_set() {
     let o = run(
         r#"
 codeunit 50650 "Early Storage"
@@ -297,13 +300,7 @@ codeunit 50651 "Storage W"
 "#,
         true,
     );
-    assert!(
-        not_run(
-            outcome(&o, "S1_Reads"),
-            "an earlier codeunit under RequiredTestIsolation = Disabled, Storage W, changed isolated storage"
-        ),
-        "{o:?}"
-    );
+    assert_eq!(outcome(&o, "S1_Reads"), &Outcome::Fail("set".into()), "{o:?}");
 }
 
 #[test]
@@ -515,9 +512,52 @@ codeunit 50662 "Later Reader"
         true,
     );
     assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{o:?}");
-    // Only a later codeunit whose reach can touch isolated storage or a number sequence depends on what was left there.
     assert_eq!(outcome(&o, "L1"), &Outcome::Pass, "{o:?}");
-    assert!(not_run(outcome(&o, "L2"), "isolated storage"), "{o:?}");
+    // The later reader finds the key. Measured 2026-12-26, standalone app on a local BC, the 28 series, minor 5, two equal
+    // runs, corpus CI route (TestRunnerHub leg first, then runner 130450; not BcContainerHelper; DStorage also declared
+    // TestPermissions = Disabled there).
+    assert_eq!(outcome(&o, "L2"), &Outcome::Pass, "{o:?}");
+}
+
+// A Rename rewrites the rows of each table that relates to the renamed one, in the runtime and not in a trigger
+// (corpus:"LT TR Arms"/Seed Rename_FollowsOnlyTheArmsThatApply). A Disabled codeunit whose Rename did not run here left
+// rows on BC that the run does not have: a later reader of the related table is not run on the old ones. A reader of a
+// table that no Rename rewrites and no reached code writes runs.
+#[test]
+fn a_reader_of_a_table_that_an_unfinished_rename_rewrites_is_not_run() {
+    let o = run(
+        r#"
+table 50670 "RnA" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+table 50671 "RnB"
+{
+    fields { field(1; N; Integer) { } field(2; A; Code[10]) { TableRelation = "RnA"; } }
+    keys { key(PK; N) { } }
+}
+table 50672 "RnC" { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+codeunit 50670 "RnDisabled"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Rn1() var B: Record "RnB"; C: Record "RnC"; begin if not B.IsEmpty() or not C.IsEmpty() then Error('rows'); end;
+    [Test] procedure Rn2() var A: Record "RnA"; begin A.FindFirst(); A.Rename('NEW'); end;
+}
+codeunit 50671 "RnReader"
+{
+    Subtype = Test;
+    [Test] procedure RnB1() var B: Record "RnB"; begin if not B.IsEmpty() then Error('rows'); end;
+}
+codeunit 50672 "RnOther"
+{
+    Subtype = Test;
+    [Test] procedure RnC1() var C: Record "RnC"; begin if not C.IsEmpty() then Error('rows'); end;
+}
+"#,
+        true,
+    );
+    assert_eq!(outcome(&o, "Rn1"), &Outcome::Pass, "{o:?}");
+    assert!(matches!(outcome(&o, "Rn2"), Outcome::Fail(_)), "{o:?}");
+    assert!(not_run(outcome(&o, "RnB1"), "its test Rn2"), "{o:?}");
+    assert_eq!(outcome(&o, "RnC1"), &Outcome::Pass, "{o:?}");
 }
 
 // StartSession in a test raises TestStartSessionNotAllowed under a runner's TestIsolation = Codeunit
@@ -694,7 +734,7 @@ fn an_unfinished_onrun_under_runner_130450_blocks_only_readers_of_what_onrun_wri
     let o = run(ONRUN_UNFINISHED_130450, false);
     assert_eq!(outcome(&o, "OU1"), &Outcome::Pass, "{o:?}");
     assert!(
-        assumptions_of(ONRUN_UNFINISHED_130450, "OU1")
+        assumptions_of(ONRUN_UNFINISHED_130450, false, "OU1")
             .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
     );
     assert!(
@@ -781,7 +821,7 @@ fn under_runner_130450_a_refused_onrun_that_writes_nothing_known_does_not_hold_b
     let o = run(ONRUN_REFUSED_130450, false);
     assert_eq!(outcome(&o, "OR1"), &Outcome::Pass, "{o:?}");
     assert!(
-        assumptions_of(ONRUN_REFUSED_130450, "OR1")
+        assumptions_of(ONRUN_REFUSED_130450, false, "OR1")
             .contains(&al_builtins::assumptions::Assumption::RanAfterRefusedStep)
     );
     assert_eq!(outcome(&o, "RR1"), &Outcome::Pass, "{o:?}");
@@ -934,7 +974,7 @@ fn under_runner_130450_a_delete_a_test_made_is_rolled_back_for_the_later_codeuni
     assert_eq!(outcome(&o, "DL1"), &Outcome::Pass, "{o:?}");
     assert_eq!(outcome(&o, "RD1"), &Outcome::Pass, "{o:?}");
     // Pinned by corpus:"LT Y56 D1 Deletes"/D1_Act and corpus:"LT Y56 D2 Reads"/D2_Act (corpus pin 9cf26907): a clean pass, no assumption.
-    assert_eq!(assumptions_of(TEST_DELETE_130450, "RD1"), vec![]);
+    assert_eq!(assumptions_of(TEST_DELETE_130450, false, "RD1"), vec![]);
     let took_first = TEST_DELETE_130450.replace(
         "NumberSequence.Delete('D', false);",
         "if NumberSequence.Next('D', false) <> 1 then Error('next');\n        NumberSequence.Delete('D', false);",
@@ -1006,7 +1046,7 @@ fn issue_6638_a_restart_in_an_earlier_codeunit_leaves_the_later_codeunits_runnab
         "ALaterCodeunitInsertsAndReadsItsOwnRow",
         "ALaterCodeunitTakesANumberFromTheSequence",
     ] {
-        assert_eq!(assumptions_of(ISSUE_6638, t), vec![], "{t}");
+        assert_eq!(assumptions_of(ISSUE_6638, false, t), vec![], "{t}");
     }
     // The Restart is rolled back: the later codeunit takes the install's first number, 1, not the 0 of a seedless Restart.
     let exact = ISSUE_6638.replace(
@@ -1135,5 +1175,126 @@ codeunit 50694 "D Starts"
         );
         assert_eq!(outcome(&o, "S1"), &Outcome::Pass, "{reads}: {o:?}");
         assert_eq!(outcome(&o, "S2"), &Outcome::Pass, "{reads}: {o:?}");
+    }
+}
+
+// A key that OnRun of a hub codeunit under Disabled isolation sets (Module or Company scope, absent before) or deletes
+// (Module scope, present before) the next codeunit finds so, flagged (corpus-pr2941:"LT ISC Hub Reader"). The other shapes stay refused.
+const ONRUN_KEYS_FOLLOWED: &str = r#"
+codeunit 50700 "Keys Install" { Subtype = Install;
+    trigger OnInstallAppPerCompany() begin
+        IsolatedStorage.Set('GONE', 'before', DataScope::Module);
+    end;
+}
+codeunit 50701 "Keys Helper"
+{
+    procedure Write()
+    begin
+        IsolatedStorage.Set('HELPED', 'onrun', DataScope::Module);
+    end;
+}
+codeunit 50702 "Keys Writer"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun()
+    var Helper: Codeunit "Keys Helper";
+    begin
+        IsolatedStorage.Set('NEW', 'onrun', DataScope::Module);
+        Commit();
+        IsolatedStorage.Set('COMP', 'onrun', DataScope::Company);
+        IsolatedStorage.Delete('GONE', DataScope::Module);
+        Helper.Write();
+    end;
+    [Test] procedure W1() begin end;
+}
+codeunit 50703 "Keys Reader"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure R1_New() var V: Text; begin if not IsolatedStorage.Get('NEW', DataScope::Module, V) then Error('no'); if V <> 'onrun' then Error(V); end;
+    [Test] procedure R2_Company() begin if not IsolatedStorage.Contains('COMP', DataScope::Company) then Error('no'); end;
+    [Test] procedure R3_Gone() begin if IsolatedStorage.Contains('GONE', DataScope::Module) then Error('there'); end;
+    [Test] procedure R4_Helped() begin if not IsolatedStorage.Contains('HELPED', DataScope::Module) then Error('no'); end;
+}
+"#;
+
+// A codeunit on runner 130450 that stopped before it changed a store, and starts no session: the key that its rest can set
+// keeps main's answer for a later reader, with no id.
+#[test]
+fn a_key_that_only_the_rest_of_an_unchanged_130450_codeunit_can_set_has_no_id() {
+    let src = r#"
+codeunit 50800 "Stops"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() begin end;
+    [Test] procedure T_Stops() begin GlobalLanguage(-5); IsolatedStorage.Set('RK', 'v', DataScope::Module); end;
+}
+codeunit 50801 "Reads"
+{
+    Subtype = Test;
+    [Test] procedure T_Reads() begin if IsolatedStorage.Contains('RK', DataScope::Module) then Error('kept'); end;
+}
+"#;
+    assert_eq!(outcome(&run(src, true), "T_Reads"), &Outcome::Pass);
+    let id = al_builtins::assumptions::Assumption::DisabledTestIsolatedKeyNextCodeunit;
+    assert!(!assumptions_of(src, true, "T_Reads").contains(&id));
+}
+
+#[test]
+fn what_onrun_of_a_disabled_hub_codeunit_set_or_deleted_reaches_the_later_codeunits() {
+    let o = run(ONRUN_KEYS_FOLLOWED, true);
+    for t in ["R1_New", "R2_Company", "R3_Gone", "R4_Helped"] {
+        assert_eq!(outcome(&o, t), &Outcome::Pass, "{t}: {o:?}");
+        assert_eq!(
+            assumptions_of(ONRUN_KEYS_FOLLOWED, true, t),
+            [al_builtins::assumptions::Assumption::DisabledTestIsolatedKeyNextCodeunit],
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn an_onrun_change_of_another_shape_still_stops_the_later_readers() {
+    for (body, scope) in [
+        (
+            "IsolatedStorage.Set('K', 'a', DataScope::Module); IsolatedStorage.Set('K', 'b', DataScope::Module);",
+            "Module",
+        ),
+        ("IsolatedStorage.SetEncrypted('K', 'a', DataScope::Module);", "Module"),
+        ("IsolatedStorage.Set('K', 'a', DataScope::User);", "User"),
+        ("IsolatedStorage.Delete('CHELD', DataScope::Company);", "Company"),
+        ("IsolatedStorage.Set('MHELD', 'b', DataScope::Module);", "Module"),
+        ("IsolatedStorage.Set('CHELD', 'b', DataScope::Company);", "Company"),
+    ] {
+        let key = ["CHELD", "MHELD"].into_iter().find(|k| body.contains(k)).unwrap_or("K");
+        let src = format!(
+            r#"
+codeunit 50709 "Install" {{ Subtype = Install;
+    trigger OnInstallAppPerCompany() begin
+        IsolatedStorage.Set('CHELD', 'a', DataScope::Company);
+        IsolatedStorage.Set('MHELD', 'a', DataScope::Module);
+    end;
+}}
+codeunit 50710 "Writer"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+    trigger OnRun() begin {body} end;
+    [Test] procedure W1() begin end;
+}}
+codeunit 50711 "Reader"
+{{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    [Test] procedure R1() begin if IsolatedStorage.Contains('{key}', DataScope::{scope}) then; end;
+}}
+"#
+        );
+        let o = run(&src, true);
+        assert!(not_run(outcome(&o, "R1"), "changed isolated storage"), "{body}: {o:?}");
     }
 }

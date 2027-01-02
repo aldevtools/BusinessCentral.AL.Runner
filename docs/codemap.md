@@ -161,6 +161,7 @@ al-testkit   dev only: run AL from a string      al-testfiles  dev only: Microso
 
 ### al-vm
 
+- `also_written.rs`: the runtime's own writes. Entry: `also_written_by_row`.
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
 - `field_error_flag.rs`: `FieldError` in `GetLastErrorText(true)`. Entry: `Shape`.
 - `module_dependencies.rs`: `ModuleInfo.Dependencies` of an app. Entry: `module_dependencies`.

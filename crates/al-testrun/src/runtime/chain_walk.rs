@@ -17,9 +17,10 @@
 //! link or a member with a test refused mid-run starts fresh); `ChainReport::singles_kept` and `singles_read_carried`
 //! count for `--timings`.
 
-use super::carry_after::After;
+use super::carry_after::{After, Ran};
 use super::corpus::observed_detail;
 use super::not_run_link::not_run_link;
+use super::onrun_held::Earlier;
 use super::*;
 
 /// A member of the chain: a codeunit to run (an index into the units), or one with RequiredTestIsolation = Disabled
@@ -54,7 +55,12 @@ pub(super) struct ChainWalk<'a> {
     /// The sequential walk's runner 130450 codeunits whose place against some hub-leg writers is not pinned
     /// (`strict_walk.rs` `groups`).
     pub unpinned: Option<&'a super::strict_walk::Unpinned>,
+    /// The default order: the BC sessions of the run and the codeunits not run ([`Earlier`]).
+    pub lane: Option<DefaultOrder<'a>>,
 }
+
+/// [`ChainWalk::lane`].
+type DefaultOrder<'a> = (&'a super::single_lane::Lane<'a>, &'a [(usize, u32, usize, String)]);
 
 /// The single instances the walk keeps from member to member (`ChainWalk::sequential`): which BC session they belong
 /// to, the globals the members of that session wrote so far with the member (unit) that wrote each last, and what a
@@ -144,6 +150,7 @@ impl ChainWalk<'_> {
         // default walk starts each member with fresh single instances.
         let keep = self.sequential;
         let mut singles = KeptSingles::default();
+        let mut first_runs = super::onrun_held::FirstRuns::default();
         // Sequential: the first member that stopped the session (a test refused while it ran, a time-limit stop, a codeunit
         // not run as a whole); every later member is flagged (ADR-083, `strict_walk::Stopped`).
         let mut taint = super::strict_walk::Stopped::default();
@@ -160,6 +167,7 @@ impl ChainWalk<'_> {
                     // BC runs it and it may change the single instances: what it would leave is not known (R3).
                     Link::Refused(..) => None,
                 });
+                first_runs.enter(singles.session);
             }
             let before = carried.iter().rev().find(|(s, _, _, _)| *s == si);
             let hub_oi = match &link {
@@ -179,11 +187,16 @@ impl ChainWalk<'_> {
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
+            // It is not, but what it did to isolated storage is (`After::onrun_known`).
+            let mut onrun_known = false;
+            // Whether it read what a link before it left after a refused step: it ran flagged (`After::mark`).
+            let mut read_flagged = false;
             let link_oi = match &link {
                 Link::Run(k) => units[*k].oi,
                 Link::Refused(oi, _) => *oi,
                 Link::Discovery(p) => units[p.unit].oi,
             };
+            let discovery = matches!(link, Link::Discovery(_));
             // Whether the run of a run link made a NumberSequence call (`carry_after.rs` `follow`).
             let mut called_sequences = false;
             let mut left = match link {
@@ -196,34 +209,65 @@ impl ChainWalk<'_> {
                     u.leak = super::carry_after::leak(before.map(|(_, _, _, c)| c));
                     u.singles_past_stop = self.sequential;
                     super::discovery::skip_methods_if_raised(&mut u, &report.discovery_raised);
+                    let after = before.map(|(_, _, leg, b)| After::new(engine, lowered, b, units[k].oi, *leg));
+                    // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
+                    // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
+                    let unplaced = |r: &UnitResult| {
+                        (self.unpinned.and_then(|u| u.get(&id)))
+                            .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, r))
+                    };
+                    let login_only = |r: &UnitResult| after.as_ref().is_some_and(|a| a.login_only(r).is_some());
+                    let all = |r: &UnitResult| login_only(r) || unplaced(r).is_some();
                     // `--explain` names where a test of the chain failed too (al-runner issue 6924).
                     let mut observe = |name: &str, _: &Outcome, seen: &Observed| {
                         details.insert((si, id, name.to_lowercase()), observed_detail(lowered, seen));
                     };
-                    let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
                     // The walk's own run counts as a running codeunit (ADR-066 amendment 10): its growth is the cost of
                     // a thread. The walk's thread never ends for memory.
                     let running = (!self.sequential).then(|| self.pool.enter());
                     let held = self.sequential && super::strict_walk::singles_held();
-                    super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
-                    let mut r = run_unit(engine, lowered, start, &u, trace, self.limit);
+                    let member = super::onrun_held::Member {
+                        lowered,
+                        after: after.as_ref(),
+                        written: &singles.last,
+                        whole: &all,
+                    };
+                    let ran = first_runs.run(&mut u, &member, &mut |u| {
+                        let trace: Option<&mut Observer> = self.trace.then_some(&mut observe);
+                        super::not_run_link::STOPPED.with(|s| *s.borrow_mut() = Some(None));
+                        run_unit(engine, lowered, start, u, trace, self.limit)
+                    });
+                    let mut r = ran.r;
                     drop(running);
                     let mut left = super::run::CARRIED.with(|c| c.borrow_mut().take());
                     let stopped = super::not_run_link::STOPPED.with(|s| s.borrow_mut().take()).flatten();
                     let plain = self.sequential && super::strict_walk::leaves_nothing(&units[k]);
+                    // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
+                    // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
+                    if plain && left.is_none() {
+                        left = Some(super::run::Carried::nothing());
+                    }
+                    let earlier = (self.lane).map(|(lane, refused)| Earlier::new(lane, refused, k));
+                    // The single instances that the strict walk hands on are not BC's after a codeunit that stopped.
+                    let after_stop = taint.any();
+                    let served = after.as_ref().map(|after| {
+                        let rerun = super::onrun::Rerun {
+                            engine,
+                            lowered,
+                            unit: &u,
+                            limit: self.limit,
+                            trace: self.trace,
+                            held: ran.held,
+                            earlier,
+                            details,
+                        };
+                        super::onrun::serve(after, &mut r, ran.left, &all, rerun)
+                    });
                     if self.sequential {
+                        // After the second run, whose results the flag holds for too.
                         let dropped = held && !super::strict_walk::singles_held();
-                        super::strict_walk::after_run(
-                            &mut taint,
-                            &lowered.program.objects[units[k].oi].name,
-                            &mut r,
-                            dropped,
-                        );
-                        // A codeunit whose tests roll back and whose OnRun cannot write leaves nothing in the database even
-                        // when it was not run: the later codeunits are flagged when they can read what it changed, not refused.
-                        if plain && left.is_none() {
-                            left = Some(super::run::Carried::nothing());
-                        }
+                        let name = &lowered.program.objects[units[k].oi].name;
+                        super::strict_walk::after_run(&mut taint, name, &mut r, dropped);
                     }
                     let reads = if keep {
                         singles.left(k, &r, super::strict_walk::singles_held(), report)
@@ -251,24 +295,36 @@ impl ChainWalk<'_> {
                     if let Some(l) = left.as_mut().filter(|l| l.baseline.is_none()) {
                         l.baseline = start.cloned();
                     }
-                    if let Some((_, _, before_leg, b)) = before {
-                        let after = After::new(engine, lowered, b, units[k].oi, *before_leg);
-                        // Sequential: a 130450 codeunit whose place against some hub-leg writers is not pinned
-                        // (`strict_walk.rs` `groups`) is refused when it read what those writers left.
-                        let unpinned = (self.unpinned.and_then(|u| u.get(&id)))
-                            .and_then(|w| hub_left.refusal(w, lowered, units[k].oi, &r));
-                        let refused = super::carry_after::Refused::with_whole(
-                            after.refused(&r),
-                            after.login_only(&r).or(unpinned.as_ref()),
-                        );
-                        known_run = r.result.is_ok() && refused.is_none();
+                    if let (Some((_, _, _, b)), Some(after), Some(served)) = (before, &after, served) {
+                        let unpinned = unplaced(&r);
+                        let whole = after.login_only(&r).or(unpinned.as_ref());
                         called_sequences = (r.result.as_ref())
                             .is_ok_and(|done| done.5.calls.kinds.contains(al_vm::StorageKind::Sequences));
+                        let refused = super::carry_after::Refused::with_whole(served.refused, whole);
+                        known_run = r.result.is_ok() && refused.is_none() && served.run_known;
+                        super::onrun::count_second(left.as_mut(), served.second);
+                        if let Some(left) = &mut left {
+                            left.onrun_named_changed =
+                                units[k].isolation != TestIsolation::Disabled && after.named_changed(&r);
+                        }
+                        onrun_known = units[k].isolation == TestIsolation::Disabled
+                            && super::onrun::runs_twice(lowered, units[k].oi)
+                            && served.onrun_known;
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
                             refused.apply(&mut done.0);
                         }
+                        read_flagged = b.after_refused.is_some() && after.read(&r);
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
+                    }
+                    if let Some(left) = (left.as_mut())
+                        .filter(|l| l.partial() && units[k].isolation == TestIsolation::Disabled)
+                        .filter(|_| {
+                            let read_unlike = before.is_some() && (!known_run || read_flagged);
+                            read_unlike || after_stop || earlier.is_some_and(|e| e.can_write_what(engine, [&r, &r]))
+                        })
+                    {
+                        super::not_run_link::count_whole(engine, lowered, units[k].oi, left);
                     }
                     if !self.sequential {
                         r.note_carry(carried.iter().rposition(|c| c.0 == si), Some(carried.len()));
@@ -311,11 +367,33 @@ impl ChainWalk<'_> {
                 left.baseline = self.baseline.cloned();
             }
             if let Some((_, _, _, b)) = before {
-                let takes = !known_run
-                    && !b.followed.is_empty()
-                    && (called_sequences
-                        || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed));
-                super::carry_after::follow(&mut left, b, known_run, takes);
+                // The stores BC's run of it may have changed otherwise, when it is not a known run or read what a link after a
+                // refused step left: both when it runs code that the reach of `link_oi` does not name.
+                let can_change = match known_run && !read_flagged {
+                    true => al_vm::StorageKinds::NONE,
+                    false if discovery || self.runner_code(si) => al_vm::StorageKinds::ALL,
+                    false => {
+                        let reach = super::not_run_link::changeable_storage(engine, lowered, link_oi);
+                        left.storage.kinds | left.changeable | reach
+                    }
+                };
+                let can_change = match onrun_known && !read_flagged && !self.runner_code(si) {
+                    true => can_change.without(al_vm::StorageKind::IsolatedStorage),
+                    false => can_change,
+                };
+                if left.partial() || b.partial() {
+                    left.changeable |= can_change;
+                }
+                let ran = match known_run {
+                    true => Ran::Known,
+                    false => Ran::NotKnown {
+                        can_change,
+                        takes_numbers: !b.followed.is_empty()
+                            && (called_sequences
+                                || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed)),
+                    },
+                };
+                super::carry_after::follow(&mut left, b, ran);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);
             carried.push((si, id, leg, left));
@@ -328,6 +406,13 @@ impl ChainWalk<'_> {
             super::run::LANE_SINGLES.with(|c| *c.borrow_mut() = None);
         }
         carried
+    }
+
+    /// Whether the codeunits of suite `si` run through a test runner codeunit other than the TestRunnerHub (`Unit::runner`, or
+    /// `run.rs` `runner_disabled`): its triggers can change either store, and no reach of a test codeunit names them.
+    fn runner_code(&self, si: usize) -> bool {
+        (self.units.iter())
+            .any(|u| u.si == si && !u.hub && (u.runner.is_some() || u.isolation == TestIsolation::Disabled))
     }
 
     /// Runs BcContainerHelper's discovery pass `p` of suite `si` from the walk's start and returns what it left

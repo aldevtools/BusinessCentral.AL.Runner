@@ -366,3 +366,21 @@ fn an_own_isolated_event_in_the_open_takes_no_isolated_storage_back() {
         assert_eq!(own_event_after(event, stays), "true:after;run;true:old", "{event}");
     }
 }
+
+/// An open that al-runner does not serve (a subscriber that sleeps) is as if no subscriber had run: its isolated storage
+/// change is neither noted for the key nor counted.
+#[test]
+fn an_unserved_open_leaves_no_isolated_change_noted() {
+    let starter = "codeunit 50949 Iso {
+        procedure Start(): Text var Id: Integer; begin if StartSession(Id, Codeunit::Started) then; end;
+    }";
+    let body = "IsolatedStorage.Set('k', 'v'); Sleep(1);";
+    let src = format!("{BASE} {starter} {}", four("OnCompanyOpen", body).concat());
+    let apps: [App<'_>; 2] = [("S", &[], SYSTEM_INITIALIZATION, false), ("A", &[0], &src, true)];
+    let ids = [al_ir::SYSTEM_APPLICATION_APP_ID.to_string(), "app1".to_string()];
+    let mut s = session_of(program_with_ids(&ids, &apps));
+    let before = s.isolated_left();
+    call_of(&mut s, "Iso", "Start");
+    assert_eq!(s.isolated_left().changed(), al_vm::IsoScope::default());
+    assert!(!s.isolated_changed_outside_tests_since(&before));
+}

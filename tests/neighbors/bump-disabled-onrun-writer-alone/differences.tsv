@@ -1,0 +1,4 @@
+# key	entry
+# No difference: with no earlier codeunit that changed a key, head answers as main does.
+OK W Run Alone::SecondValue	ASSUMED test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)
+OK W Run Alone::Toggle	ASSUMED test-codeunit-onrun-rows,test-codeunit-onrun-second-run (corpus PR 2941)

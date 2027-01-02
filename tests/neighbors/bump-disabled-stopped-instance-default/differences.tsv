@@ -1,0 +1,5 @@
+# key	entry
+# Main does not run this reader. SI G Stops::First passes before the stop and finds a new instance, so it writes no row, and the
+# rest of the codeunit names no table. The pin measures the step: the next codeunit finds what such a codeunit left.
+# This chain itself has no cell of its own.
+SI G Reader::AfterAFreshInstance	PINNED corpus:"LT RQ Disabled B"/RQ_D11_NextCodeunitSees

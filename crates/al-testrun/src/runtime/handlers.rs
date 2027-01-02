@@ -74,18 +74,33 @@ pub(crate) fn test_roots(lowered: &Lowered, oi: usize, routine: usize) -> Vec<(u
     roots
 }
 
-/// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its `OnRun` trigger with `onrun`, and the
+/// The routines test codeunit `oi` starts AL code from: its `[Test]` methods, its data-driven tests (the walk of
+/// `written.rs` goes on from them into their data sources), its `OnRun` trigger with `onrun`, and the
 /// handler functions its tests name ([`test_roots`]). With `test_roots`, the one root list of a test codeunit's static
 /// reach (`chain.rs`, `strict_taint.rs`, `not_run_link.rs`; the per-test walks of
 /// `run.rs` take [`test_roots`]).
 pub(crate) fn unit_roots(lowered: &Lowered, oi: usize, onrun: bool) -> Vec<(usize, usize)> {
+    unit_roots_of(lowered, oi, onrun, |_| true)
+}
+
+/// [`unit_roots`] of the test routines `keep` answers true for.
+pub(crate) fn unit_roots_of(
+    lowered: &Lowered,
+    oi: usize,
+    onrun: bool,
+    keep: impl Fn(usize) -> bool,
+) -> Vec<(usize, usize)> {
     let o = &lowered.program.objects[oi];
-    let is_test = |r: &al_ir::Routine| r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"));
-    let tests: Vec<usize> = (0..o.routines.len()).filter(|&r| is_test(&o.routines[r])).collect();
+    let is_test = |r: &al_ir::Routine| {
+        r.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test")) || super::data_driven::is_data_driven(r)
+    };
+    let tests: Vec<usize> = (0..o.routines.len())
+        .filter(|&r| is_test(&o.routines[r]) && keep(r))
+        .collect();
     let mut roots: Vec<(usize, usize)> = (0..o.routines.len())
         .filter(|&r| {
             let routine = &o.routines[r];
-            is_test(routine) || (onrun && routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun"))
+            (is_test(routine) && keep(r)) || (onrun && routine.is_trigger && routine.name.eq_ignore_ascii_case("OnRun"))
         })
         .map(|r| (oi, r))
         .collect();

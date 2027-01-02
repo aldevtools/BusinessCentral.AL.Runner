@@ -34,7 +34,7 @@ use std::sync::Arc;
 
 pub(crate) const USER: u32 = 2_000_000_120;
 pub(crate) const USER_PROPERTY: u32 = 2_000_000_121;
-const ACCESS_CONTROL: u32 = 2_000_000_053;
+pub(crate) const ACCESS_CONTROL: u32 = 2_000_000_053;
 
 // Field ids of the User table.
 const F_SID: u32 = 1;

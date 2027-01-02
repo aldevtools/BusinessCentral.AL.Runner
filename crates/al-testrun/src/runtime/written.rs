@@ -13,7 +13,8 @@
 //! What a test that did not run to its end can change that a later test of the codeunit reads (static
 //! reach: tables, codeunit globals, session state; `unknown` for a refused construct or a run by a
 //! run-time id), for the trust of later failures. Entry points: `ReachFacts` (`inserts`: the tables a
-//! reach can add rows to), `changes_read_by`, `ReachIndex`, `reach_facts`, `union_call_reach_facts`
+//! reach can add rows to; `also_written`: what the runtime writes itself along with it), `changes_read_by`, `ReachIndex`
+//! (`changed_tables`: what a reach writes plus what the runtime writes itself), `reach_facts`, `union_call_reach_facts`
 //! (calls only, for `login.rs`), `login_subscriber_reach_facts` (a login subscriber's calls, runs,
 //! table triggers and the app's own events), `remainder_reach_facts` (a test a statement of its own
 //! body refused: its writes plus the rest of its body), `settled_flags`.
@@ -22,13 +23,17 @@
 use super::*;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
+use al_vm::AlsoWritten;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// Session state that lasts from one test of a codeunit to the next, as bits of [`ReachFacts::state_reads`] and
 /// [`ReachFacts::state_writes`].
+mod also_written;
 mod builtin_class;
 mod own_entries;
+
+pub(crate) use also_written::reach_with_related_rows;
 
 pub(crate) mod state {
     /// The session's `Random` sequence (`Random`, `Randomize`). Whether a later test reads it is what it drew when it
@@ -118,6 +123,11 @@ pub(crate) struct ReachFacts {
     /// Tables a reached routine writes: Insert, Modify, Delete, DeleteAll, ModifyAll and Rename on a record of a known
     /// table, and the source table of a page variable.
     pub writes: BTreeSet<u32>,
+    /// What the runtime writes itself along with what a reached routine does: a row operation on a record of a known table
+    /// not declared temporary, the source table of a page variable unless the page says SourceTableTemporary, and builtin
+    /// calls. [`ReachIndex::changed_tables`] names the tables. They are no writes of the routine itself, which is what
+    /// `login.rs` asks `writes` for.
+    pub also_written: BTreeSet<AlsoWritten>,
     /// The tables of `writes` a reached routine can add a row to: Insert on a record of a known table that is not
     /// declared temporary, and the source table of a page variable unless the page says SourceTableTemporary (the page
     /// client inserts). Modify, Delete, DeleteAll, ModifyAll and Rename need a row that is already there, and a
@@ -146,6 +156,8 @@ pub(crate) struct ReachFacts {
     pub state_reads: u16,
     /// The session state a reached routine changes.
     pub state_writes: u16,
+    /// A reached routine names `StartSession`: a session it starts opens the company, which this reach does not hold.
+    pub starts_session: bool,
     /// Why part of the reach is not known (a refused routine, a run by an id known only at run time): it may change
     /// anything.
     pub unknown: Option<String>,
@@ -159,6 +171,7 @@ impl ReachFacts {
     pub fn absorb(&mut self, other: &ReachFacts) {
         self.touched.extend(other.touched.iter().copied());
         self.writes.extend(other.writes.iter().copied());
+        self.also_written.extend(other.also_written.iter().copied());
         self.inserts.extend(other.inserts.iter().copied());
         self.writes_any |= other.writes_any;
         self.persistent_writes.extend(other.persistent_writes.iter().copied());
@@ -168,6 +181,7 @@ impl ReachFacts {
         self.globals_written.extend(other.globals_written.iter().copied());
         self.state_reads |= other.state_reads;
         self.state_writes |= other.state_writes;
+        self.starts_session |= other.starts_session;
         if self.unknown.is_none() {
             self.unknown.clone_from(&other.unknown);
         }
@@ -188,7 +202,7 @@ impl ReachFacts {
 }
 
 /// The routines of `obj` that are triggers whose name contains `word` (every trigger when `None`).
-fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
+pub(super) fn trigger_routines<'a>(obj: &'a al_ir::Object, word: Option<&'a str>) -> impl Iterator<Item = usize> + 'a {
     (obj.routines.iter().enumerate())
         .filter(move |(_, rt)| rt.is_trigger && word.is_none_or(|w| rt.name.contains(w)))
         .map(|(r, _)| r)
@@ -215,6 +229,10 @@ pub(crate) struct ReachIndex {
     report_clean: std::sync::Mutex<Vec<u64>>,
     /// [`ReachIndex::own_entries_take`]: the sequences the bodies behind the entry points name, collected once.
     own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
+    /// Per table object: the tables a Rename of its rows rewrites (al-vm `tables_a_rename_rewrites`), asked once.
+    rewritten: Vec<OnceLock<BTreeSet<u32>>>,
+    /// Per table object: the events a Rename of its rows raises (al-vm `events_a_rename_raises`), asked once.
+    raised: Vec<OnceLock<BTreeSet<(u32, &'static str)>>>,
 }
 
 impl ReachIndex {
@@ -295,6 +313,8 @@ impl ReachIndex {
             report_clean: std::sync::Mutex::new(vec![0; total.div_ceil(64)]),
             first_routine,
             own_entries_taken: OnceLock::new(),
+            rewritten: objs.iter().map(|_| OnceLock::new()).collect(),
+            raised: objs.iter().map(|_| OnceLock::new()).collect(),
         }
     }
 
@@ -327,8 +347,9 @@ impl ReachIndex {
         for step in &self.summary(events, lowered, o, r)?.steps {
             match step {
                 Step::Write(Some(t), _) => out.push(*t),
-                // A persistent write always comes with its `Write` step.
+                // A persistent write always comes with its `Write` step; what the runtime writes itself is no write of `r`.
                 Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) => {}
+                Step::Also(_) => {}
                 Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
                     return None;
                 }
@@ -1067,6 +1088,7 @@ impl<'a> Walk<'a> {
             self.out.globals_written.extend(s.globals_written.iter().copied());
             self.out.state_reads |= s.state_reads;
             self.out.state_writes |= s.state_writes;
+            self.out.starts_session |= s.starts_session;
             self.out.reads_any |= s.reads_any;
         }
         for step in &s.steps {
@@ -1086,6 +1108,7 @@ impl<'a> Walk<'a> {
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
                 Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
+                Step::Also(a) => self.also(*a),
             }
         }
     }
@@ -1102,6 +1125,7 @@ pub(crate) struct Summary {
     globals_written: Vec<(usize, usize)>,
     state_reads: u16,
     state_writes: u16,
+    starts_session: bool,
     reads_any: bool,
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
@@ -1136,6 +1160,8 @@ enum Step {
     Write(Option<u32>, bool),
     /// [`Walk::note_persistent_write`]: the table, or none for a `RecordRef`.
     Persistent(Option<u32>),
+    /// What the runtime writes itself ([`ReachFacts::also_written`]).
+    Also(AlsoWritten),
 }
 
 /// Whether a slot of type `ty` holds a Record, also as the elements of an array.
@@ -1179,6 +1205,7 @@ impl Rec<'_> {
         summary.globals_written = out.globals_written.into_iter().collect();
         summary.state_reads = out.state_reads;
         summary.state_writes = out.state_writes;
+        summary.starts_session = out.starts_session;
         summary.reads_any = out.reads_any;
         summary.steps.shrink_to_fit();
         summary.pushes.shrink_to_fit();
@@ -1299,6 +1326,13 @@ impl Rec<'_> {
             self.places(o, r, body);
             al_ir::types::for_each_expr_post(body, &mut |e| self.expr(o, r, e));
         });
+        // The test framework calls the data source of a data-driven test before its cases (BiDataDriven.al:11-34).
+        if super::data_driven::is_data_driven(rt) {
+            match super::data_driven::named_source(&lowered.program, rt) {
+                Ok(s) => self.push([(s.object, s.list), (s.object, s.get)]),
+                Err(why) => self.unknown(|| format!("{}.{}: {why}", obj.name, rt.name)),
+            }
+        }
         let mut calls = Vec::new();
         lowered.calls_into(o, r, &mut calls);
         self.push(calls);
@@ -1325,6 +1359,8 @@ impl Rec<'_> {
                             self.note_table_write(Some(*t));
                         } else {
                             self.note_table_insert(*t);
+                            // A changed key field renames the row.
+                            self.also_written_by_row(*t, ops::ALL);
                         }
                         // The page client inserts, modifies, deletes and validates with the triggers.
                         self.table_ops(*t as usize, ops::ALL);
@@ -1721,6 +1757,9 @@ impl Rec<'_> {
             _ => None,
         };
         let has_args = !args.is_empty();
+        for &a in al_vm::also_written_by_call(kind, method) {
+            self.step(Step::Also(a));
+        }
         match builtin_class::class(kind, method, has_args, receiver.is_some()) {
             Class::Neutral => {}
             Class::State { reads, writes } => {
@@ -1742,8 +1781,11 @@ impl Rec<'_> {
                     _ if op != ops::VALIDATE => self.note_table_write(table),
                     _ => {}
                 }
-                if let (Some(t), false, true) = (table, temporary, op & ops::KEEPS != 0) {
-                    self.note_persistent_write(Some(t));
+                if let (Some(t), false) = (table, temporary) {
+                    if op & ops::KEEPS != 0 {
+                        self.note_persistent_write(Some(t));
+                    }
+                    self.also_written_by_row(t, op);
                 }
                 if ops::runs_triggers(method, args) {
                     match table {
@@ -1834,12 +1876,18 @@ impl Rec<'_> {
             // Under Disabled isolation the session runs its codeunit to its end inside the call (al-vm bgsession.rs): what
             // that can change is what a run of the codeunit can (a superset: its own session state is not the caller's).
             // Elsewhere the call raises or is refused and changes nothing.
-            Class::StartSession => match const_arg(1) {
-                Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
-                None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
-            },
+            Class::StartSession => {
+                self.out.starts_session = true;
+                match const_arg(1) {
+                    Some(n) => self.enter_by_id(ObjKind::Codeunit, n),
+                    None => self.unknown(|| format!("{name} with a codeunit id known only at run time")),
+                }
+            }
             Class::Task { write, insert } => {
-                self.out.state_writes |= OTHER;
+                // `CanCreateTask` and `TaskExists` leave nothing.
+                if write {
+                    self.out.state_writes |= OTHER;
+                }
                 match (self.platform_table(al_vm::SCHEDULED_TASK), write, insert) {
                     (Some(t), true, true) => self.note_table_insert(t),
                     (Some(t), true, false) => self.note_table_write(Some(t)),
@@ -2058,11 +2106,51 @@ pub(crate) mod tests {
         assert!(!has(&all, &|f| f.writes_any));
     }
 
+    // A Rename of a stored record, in AL or by the page client, changes the tables that relate to the renamed one; `writes`
+    // stays what the routine writes itself. A temporary record and a Modify change no other table.
+    #[test]
+    fn a_rename_changes_the_tables_that_relate_to_the_renamed_one() {
+        let l = lowered(
+            r#"
+            table 50100 A { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+            table 50101 B { fields { field(1; N; Integer) { } field(2; A; Code[10]) { TableRelation = A; } }
+                keys { key(PK; N) { } } }
+            table 50102 C { fields { field(1; K; Code[10]) { } } keys { key(PK; K) { } } }
+            page 50103 "A Card" { SourceTable = A; layout { area(Content) { field(K; Rec.K) { } } } }
+            page 50104 "A Temp" { SourceTable = A; SourceTableTemporary = true;
+                layout { area(Content) { field(K; Rec.K) { } } } }
+            codeunit 50105 X {
+                procedure Renames() var R: Record A; begin R.Rename('N'); end;
+                procedure Modifies() var R: Record A; begin R.Modify(); end;
+                procedure Temporary() var R: Record A temporary; begin R.Rename('N'); end;
+                procedure Page() var P: TestPage "A Card"; begin P.OpenEdit(); end;
+                procedure TempPage() var P: TestPage "A Temp"; begin P.OpenEdit(); end; }
+            "#,
+        );
+        let events = al_vm::events::Registry::build(&l.program);
+        let index = ReachIndex::new(&events, &l);
+        let table = |name: &str| l.program.objects.heads().iter().position(|o| o.name == name).unwrap() as u32;
+        let (a, b) = (table("A"), table("B"));
+        for (name, changed) in [
+            ("Renames", BTreeSet::from([a, b])),
+            ("Page", BTreeSet::from([a, b])),
+            ("Modifies", BTreeSet::from([a])),
+            ("Temporary", BTreeSet::from([a])),
+            ("TempPage", BTreeSet::from([a])),
+        ] {
+            let (o, r) = routine(&l, "X", name);
+            let f = reach_facts(&events, &l, &index, o, r);
+            assert_eq!(f.writes, BTreeSet::from([a]), "{name}");
+            assert_eq!(index.changed_tables(&l, &f), changed, "{name}");
+        }
+    }
+
     /// Every fact of `a` and `b`, with only whether there is a reason for `unknown` and `report_cannot_run` (which reason a
     /// walk names first depends on the order it visits routines in).
     fn same_facts(a: &ReachFacts, b: &ReachFacts) -> bool {
         a.touched == b.touched
             && a.writes == b.writes
+            && a.also_written == b.also_written
             && a.inserts == b.inserts
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any

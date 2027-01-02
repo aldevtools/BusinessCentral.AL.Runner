@@ -85,6 +85,9 @@ pub struct SingleOut {
     /// instance holds (ADR-058 amendment 1, decision 2: a carried value is a suspect only when it differs from this).
     /// An instance moved in from an earlier codeunit (`adopt_single_instances`) has no entry.
     pub fresh: BTreeMap<GlobalKey, Fp>,
+    /// The IsolatedStorage calls before the first test, in order, and the globals read before them: what could decide whether
+    /// they are made. Calls with the same globals before them are one entry.
+    pub looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -116,6 +119,22 @@ pub(crate) struct Track {
     read_in: BTreeMap<GlobalKey, u32>,
     /// `SingleOut::fresh`: taken when an instance is made in this session.
     fresh: BTreeMap<GlobalKey, Fp>,
+    /// `SingleOut::looks`.
+    looks: Vec<(crate::StorageCalls, BTreeSet<GlobalKey>)>,
+}
+
+impl Track {
+    /// IsolatedStorage call `call` is made (`SingleOut::looks`).
+    pub(crate) fn note_look(&mut self, call: &crate::StorageCalls) {
+        if self.test != 0 {
+            return;
+        }
+        match self.looks.last_mut() {
+            // Globals are only added to `observed`.
+            Some((calls, before)) if before.len() == self.observed.len() => calls.merge(call),
+            _ => (self.looks).push((call.clone(), self.observed.keys().copied().collect())),
+        }
+    }
 }
 
 /// What a watched global held when the session made its instance. A handle whose holders `state_stamp.rs` or
@@ -482,6 +501,7 @@ impl Session {
             refill: t.refill.clone(),
             read_in: t.read_in.clone(),
             fresh: t.fresh.clone(),
+            looks: t.looks.clone(),
             ..Default::default()
         };
         for (&object, inst) in &self.singletons {
@@ -568,6 +588,9 @@ pub struct MovedSingles {
     login_bindings: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Those of `bindings` a partner app's login subscriber made (`partner_bindings.rs`).
     partner_bindings: Vec<crate::partner_bindings::PartnerBinding>,
+    /// The manual bindings live before the move were not exactly those the earlier session's login left: one more, or one
+    /// of them gone ([`Session::login_bindings_unchanged`]).
+    binds_unlike_login: bool,
     /// The single instances' `Execute` check state, see [`Session::adopt_single_instances`].
     unclaimed: HashSet<usize>,
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
@@ -580,9 +603,19 @@ pub struct MovedSingles {
 }
 
 impl MovedSingles {
+    /// Whether nothing moves: no single instance, no temporary table, no manual binding.
+    pub fn is_empty(&self) -> bool {
+        self.singletons.is_empty() && self.temps.is_empty() && self.bindings.is_empty()
+    }
+
     /// Whether a manual binding moves with the single instances.
     pub fn has_bindings(&self) -> bool {
         !self.bindings.is_empty()
+    }
+
+    /// Whether the session the single instances leave had other manual bindings than the ones its login made.
+    pub fn binds_unlike_login(&self) -> bool {
+        self.binds_unlike_login
     }
 }
 
@@ -607,6 +640,8 @@ impl Session {
                 bound_in: None,
             })
             .collect();
+        // Every live binding counts, also one that does not move (a login's that a single instance holds in an array).
+        let binds_unlike_login = !self.login_bindings_unchanged();
         let login_bindings = (bindings.iter())
             .map(|b| &b.instance)
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
@@ -618,6 +653,7 @@ impl Session {
             partner_bindings: crate::partner_bindings::moving(&self.events.partner_bindings, &bindings),
             bindings,
             login_bindings,
+            binds_unlike_login,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
             assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),

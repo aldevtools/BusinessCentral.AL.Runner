@@ -1,0 +1,16 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-78630fe5e002",
+  "name": "Neighbors: a data source of an unfinished Disabled codeunit",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78620,
+      "to": 78639
+    }
+  ],
+  "dependencies": []
+}

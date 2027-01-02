@@ -1,0 +1,3 @@
+# key	entry
+# Main passes on an absent key. BC 28.5, the same code without the stop (standalone app): the key is there, so that pass is false.
+SO Key Reader::KeyOfTheRest	REFUSED an earlier codeunit under RequiredTestIsolation = Disabled, SO Stops, can change isolated storage or a number sequence

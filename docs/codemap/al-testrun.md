@@ -55,5 +55,8 @@ Line format and rules: the head of `docs/codemap.md`.
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: `--test-suites` file.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
+- `runtime/onrun.rs`: the test codeunit's OnRun. Entry: `runs_twice`.
+- `runtime/onrun_held.rs`: single instances of the two OnRun runs. Entry: `FirstRuns::run`, `Earlier::can_write_what`.
+- `runtime/written/also_written.rs`: tables a reach changes. Entry: `ReachIndex::changed_tables`.
 - `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.

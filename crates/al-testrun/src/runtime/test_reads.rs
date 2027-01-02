@@ -26,6 +26,8 @@ impl Reads {
 pub(super) struct PerTest {
     before: Reads,
     tests: Vec<(String, Reads)>,
+    /// The slots the [`PerTest::note_loose`] calls read: a data source's `Get` can be a test's.
+    loose_read: al_vm::IsoScope,
 }
 
 impl PerTest {
@@ -56,6 +58,13 @@ impl PerTest {
     /// Every counted call belongs to someone, so no call a later call site adds goes unjudged.
     pub(super) fn note_loose(&mut self, calls: &al_vm::StorageCalls) {
         self.before.calls.merge(calls);
+        self.loose_read.merge(&calls.isolated_read);
+    }
+
+    /// Whether a test, or a call that no test owns after OnRun ([`PerTest::note_loose`]), read a slot of `slots`.
+    pub(super) fn tests_read(&self, slots: &al_vm::IsoScope) -> bool {
+        let mut tests = self.tests.iter().map(|(_, test)| &test.calls.isolated_read);
+        slots.reads_scope(&self.loose_read) || tests.any(|read| slots.reads_scope(read))
     }
 
     /// Ends the counting of test `name`: its own calls are taken from `session` and noted with `tables` (the tables of the
@@ -63,6 +72,14 @@ impl PerTest {
     pub(super) fn note_test_calls(&mut self, session: &mut al_vm::Session, name: &str, tables: BTreeSet<u32>) {
         let calls = session.take_storage_calls();
         self.note_test(name, Reads { calls, tables });
+    }
+
+    /// Takes the reads of the tests `names` from `second`, a second run of the codeunit; what either run read outside its
+    /// tests adds up.
+    pub(super) fn take_tests(&mut self, second: PerTest, names: &BTreeSet<String>) {
+        self.before.merge(&second.before);
+        self.loose_read.merge(&second.loose_read);
+        super::onrun::take_rows(&mut self.tests, second.tests, names);
     }
 
     /// Every call the run made: before its first test, in each test and the loose ones ([`PerTest::note_loose`]).

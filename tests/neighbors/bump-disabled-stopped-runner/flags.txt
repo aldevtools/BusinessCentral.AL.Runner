@@ -1,0 +1,3 @@
+--strict-order
+--test-runner
+50250

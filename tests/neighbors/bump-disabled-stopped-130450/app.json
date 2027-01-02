@@ -1,0 +1,16 @@
+{
+  "id": "4f0c7a5e-93b1-4d0e-8a62-50320121890d",
+  "name": "Neighbors: isolated storage after a stop on runner 130450",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 50320,
+      "to": 50339
+    }
+  ],
+  "dependencies": []
+}
