@@ -188,6 +188,7 @@ impl Session {
     /// (corpus:"ALT Page Update Gone Test"/List_DeletedByAction_OnFindRecord_PicksTheRow); `-` and `+` are assumed (docs/probes-needed.md).
     pub(in crate::pages) fn nav_find(&mut self, st: &St, which: &str) -> Result<bool, Signal> {
         if self.declares(st, "onfindrecord") {
+            self.note_part_rec_before_find(st)?;
             let v = self.page_trigger(st, "onfindrecord", vec![Value::Text(which.into())])?;
             return Ok(matches!(v, Some(Value::Boolean(true))));
         }
