@@ -420,6 +420,88 @@ fn strict_after_runs_the_listed_codeunits_again_over_the_same_compile() {
     assert_eq!(rt.phases.compiles, 1);
 }
 
+/// Three codeunits under RequiredTestIsolation = Disabled, the shape of corpus:"LGH Read Disabled": the second needs
+/// the single instance the first left and commits a row that shows what it read; the third reads the row.
+const DISABLED_LINKS: &str = r#"
+table 60490 "Order Link Row" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { Clustered = true; } } }
+codeunit 60491 "Order Link Setter"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkSets() var S: Codeunit "Order State"; begin S.SetFlag('left'); end;
+}
+codeunit 60492 "Order Link Reader"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkReads()
+    var S: Codeunit "Order State"; R: Record "Order Link Row";
+    begin
+        R.K := CopyStr('K' + S.GetFlag(), 1, 20);
+        R.Insert();
+        Commit();
+        if S.GetFlag() <> 'left' then Error('flag is %1', S.GetFlag());
+    end;
+}
+codeunit 60493 "Order Link After"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure LinkAfter()
+    var R: Record "Order Link Row";
+    begin
+        if R.Count() <> 1 then Error('%1 rows', R.Count());
+        R.FindFirst();
+        if R.K <> 'KLEFT' then Error('row %1', R.K);
+    end;
+}
+"#;
+
+fn run_links(listed: &[u32]) -> CorpusRuntime {
+    let opts = RunOptions {
+        required_isolation: true,
+        strict_after: Some(al_testrun::runtime::StrictAfter {
+            only: listed.iter().map(|id| (0, *id)).collect(),
+            listed: listed.iter().map(|id| (String::new(), *id)).collect(),
+        }),
+        ..Default::default()
+    };
+    run(DISABLED_LINKS, &opts)
+}
+
+/// A listed codeunit under RequiredTestIsolation = Disabled hands on what it leaves in BC's order, not what it leaves
+/// with fresh single instances: the default order's failure is no failure on BC (corpus:"LGH Read Disabled"), so the
+/// later codeunits read its rows. Its default-order outcome stays the one with fresh single instances (ADR-070
+/// decision 5 compares it with the strict one).
+#[test]
+fn a_listed_disabled_codeunit_hands_on_what_it_leaves_in_bcs_order() {
+    let rt = run_links(&[60491, 60492]);
+    let case = |name: &str, codeunit| al_testrun::CaseId {
+        codeunit,
+        name: name.into(),
+    };
+    assert_eq!(rt.outcome_in("", &case("LinkReads", 60492)), Outcome::Pass);
+    assert!(matches!(
+        rt.default_order_recorded(None, &case("LinkReads", 60492)),
+        Some(Outcome::Fail(_))
+    ));
+    assert_eq!(rt.outcome_in("", &case("LinkAfter", 60493)), Outcome::Pass);
+}
+
+/// The control: a codeunit that fails in the order its list gives too (its setter is not listed), or that is not
+/// listed, left rows that are not BC's. The reader after it is not run.
+#[test]
+fn a_disabled_codeunit_that_fails_in_the_listed_order_still_stops_the_later_readers() {
+    for listed in [&[60492][..], &[]] {
+        let rt = run_links(listed);
+        assert!(
+            matches!(&result(&rt, "LinkAfter").outcome, Outcome::NotRun(m) if m.contains("LinkReads failed")),
+            "{listed:?}: {:?}",
+            result(&rt, "LinkAfter")
+        );
+    }
+}
+
 /// al-runner issue 8247: under `--strict-order` with Codeunit isolation a later codeunit reads the numbers an earlier
 /// codeunit took (the file header of corpus:"LT Y35 A0 Prepare") also in a message handler of its test and in a table event behind a RecordRef
 /// insert: the codeunit joins the chain whichever of its routines reads the sequence.
