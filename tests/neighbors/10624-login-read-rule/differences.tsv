@@ -4,3 +4,11 @@ LRR Open Reach::RowsOfATableNoLoginWrites	ASSUMED partner-login-isolated-storage
 LRR Storage::ReadsNothing	ASSUMED partner-login-isolated-storage (corpus PR 3147)
 LRR Storage::SetThenGet_OwnKey	ASSUMED partner-login-isolated-storage,ran-after-refused-step (corpus PR 3147)
 LRR Storage::SetThenDelete_LoginKey	ASSUMED partner-login-isolated-storage,ran-after-refused-step (corpus PR 3147)
+LRR Storage::Get_Module	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::Get_Company	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::Get_CompanyAndUser	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::Get_User	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::Contains_KeyNoLoginNames	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::Delete_LoginKey	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Storage::SetRolledBack_ThenGet	REFUSED a read of isolated storage after a login subscriber of a dependency app changed it
+LRR Open Reach::RowThatALoginWithoutClientWrites	REFUSED the login subscribers of the partner dependency apps ran before the first test and wrote or filtered table LRR Log

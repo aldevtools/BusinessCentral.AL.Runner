@@ -1,3 +1,4 @@
 # key	entry
 LRL Storage::Get_Constant	ASSUMED partner-login-isolated-storage (corpus PR 3147)
 LRL Storage::Get_SessionIdOfThisSession	ASSUMED partner-login-isolated-storage (corpus PR 3147)
+LRL Storage::ReadsNothing	PINNED corpus:"LT G1S Install Session Tests"/G1S_LoginFilter_ClearedInInstallCode tests run after a partner OnAfterLogin subscriber; this one reads no isolated storage
