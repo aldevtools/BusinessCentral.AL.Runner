@@ -610,15 +610,32 @@ fn a_save_from_a_part_lookup_after_a_test_write_is_refused() {
 }
 
 #[test]
-fn a_write_into_a_card_part_in_the_factboxes_under_a_blank_link_key_is_refused() {
+fn a_write_into_a_card_part_in_the_factboxes_after_a_read_stores_no_host() {
+    // No cell has a CardPart here. The write goes to the row the read showed, the one of the started value, and stores
+    // no host.
+    let rows = "N.\"No.\" := ''; N.Insert(); N.\"No.\" := 'H2'; N.Insert();";
+    let step = "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1'); C.Close(); \
+                N.Get('H2'); if N.Name <> 'N1' then Error('row'); if D.Count() <> 0 then Error('stored');";
+    let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
+    assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
+}
+
+#[test]
+fn a_write_that_inserts_a_line_into_a_card_part_in_the_factboxes_under_a_blank_link_key_is_refused() {
     // The cells that keep such a write (corpus-pr3214:"RPM Create Part Typed Later"/X_F_HM) have a ListPart.
+    // A first write is refused too: no cell has it.
     let row = "N.\"No.\" := 'H2'; N.Insert();";
-    let (outcome, _) = plain_create("COP Saved", "Saved", row, "C.Info.Plain.SetValue('N1');");
-    let why = format!("{outcome:?}");
-    assert!(
-        why.contains("a part line inserted while its host is a new record"),
-        "{why}"
-    );
+    for (rows, step) in [
+        ("", "if C.Info.Plain.Value <> '' then Error('shown'); C.Info.Plain.SetValue('N1');"),
+        (row, "C.Info.Plain.SetValue('N1');"),
+    ] {
+        let (outcome, _) = plain_create("COP Saved", "Saved", rows, step);
+        let why = format!("{outcome:?}");
+        assert!(
+            why.contains("a part line inserted while its host is a new record"),
+            "{rows}: {why}"
+        );
+    }
 }
 
 /// A host opened with OpenView is measured for a link onto a Document (corpus-pr3173:"LT CDD Tests"/

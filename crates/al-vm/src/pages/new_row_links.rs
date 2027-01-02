@@ -107,6 +107,7 @@ impl Session {
         child: &St,
         m: PageMethod,
         writes: bool,
+        first_call: bool,
     ) -> Result<bool, Signal> {
         let control = child.borrow().host.as_ref().map(|(_, c)| *c);
         let Some(control) = control else { return Ok(false) };
@@ -124,16 +125,22 @@ impl Session {
             flag(!stores && host.borrow().dirty);
             return Ok(!stores);
         }
+        let text_link = writes && self.links_text_key(host, control, child)?;
+        // Only a ListPart has cells for the edit a write under a text-key link leaves pending. A write into another
+        // FactBox stores no host: the row the part was read on takes it, as on any part of an unstored host. A write
+        // that inserts a line, and a first call on the part (no cell, and refused without this rule), stay refused.
+        if text_link && page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child) {
+            let on_row = child.borrow().cursor == Cursor::Row && !child.borrow().draft;
+            if first_call || !on_row || host.borrow().dirty {
+                return unsupported(super::draft::BLANK_LINK_PART_LINE);
+            }
+            return Ok(false);
+        }
         flag(true);
         let content = self.part_call_stores_host(host, control, false);
         self.note_blank_key_part_call(host, m, writes, content);
         if stores {
-            if writes && self.links_text_key(host, control, child)? {
-                // Only a ListPart has cells for the edit such a write leaves pending. Another FactBox keeps the refusal
-                // of a line written under a blank link key.
-                if page_of(&self.engine(), host).controls[control].factbox && !self.is_list(child) {
-                    return unsupported(super::draft::BLANK_LINK_PART_LINE);
-                }
+            if text_link {
                 child.borrow_mut().write_into_blank_link = true;
             }
             return self.insert_new_host_for_part(host, m, true, false);
