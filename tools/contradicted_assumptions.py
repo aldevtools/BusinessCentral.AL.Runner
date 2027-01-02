@@ -18,7 +18,8 @@ with a case on no not-passing list; this script holds only what needs the networ
     python3 -I tools/contradicted_assumptions.py --added BASE_LIST LIST [MAIN_OUTPUT MAIN_EXIT [HEAD_OUTPUT]]
 
 The case rows (`<id> contradicted-case ...`) that LIST has and the base branch's BASE_LIST has not. Without MAIN_OUTPUT it
-prints them, one per line. MAIN_OUTPUT is what the base branch's `al-test-cli --awaiting-assumptions` printed on the tree
+prints them, one per line. A case row of LIST that it cannot read exits 1. CI runs this on `pull_request` runs only (see
+awaiting_contradicted.rs for the bump bot's push). MAIN_OUTPUT is what the base branch's `al-test-cli --awaiting-assumptions` printed on the tree
 of LIST, MAIN_EXIT its exit code: exit 1 unless it has every added row, so a wrong value that main does not give cannot
 enter, at a new pin or at the same one. A run of main that broke or timed out (an exit code above 1), or that passed no
 corpus test of a major with an added row (no Microsoft apps), gives no row: every added row is refused. The job summary
@@ -36,7 +37,7 @@ from corpus_bump_area_issues import gh_and_repo  # noqa: E402
 
 LABEL = "wrong-result"
 ROW = re.compile(r"^(\S+) contradicted (\S+)$", re.M)
-CASE_ROW = re.compile(r"^\S+ contradicted-case \d+ \S+ \d+ \S")
+CASE_ROW = re.compile(r"^\S+ contradicted-case [0-9]+ \S+ [0-9]+ \S")
 PASSED = re.compile(r"^BC (\d+)\.\S+: [1-9]\d*/\d+ pass", re.M)
 # The form of a base branch from before the case rows (pull request 12982): the cases first, then the id.
 OLD_BY_PIN = re.compile(r"end otherwise than on real BC: (.*)\.\ncontradicted-by-pin (\S+)$", re.M)
@@ -147,6 +148,12 @@ def given(text, head_output):
 
 def added(base_list, list_file, main_output=None, main_exit=None, head_output=None):
     base, now = read(base_list), read(list_file)
+    # Fail closed: a case row in a form this script does not read would never be compared with the base branch.
+    unread = [l for l in now.splitlines() if l.split(" ")[1:2] == ["contradicted-case"] and not CASE_ROW.match(l)]
+    for l in unread:
+        print(f"::error::`{l}` is not a case row this script can read", file=sys.stderr)
+    if unread:
+        return 1
     rows = sorted(case_rows(now) - case_rows(base))
     if main_output is None:
         print("".join(f"{r}\n" for r in rows), end="")

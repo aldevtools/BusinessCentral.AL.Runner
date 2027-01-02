@@ -6,10 +6,15 @@
 //! row `<id> contradicted-case <major> <suite or -> <codeunit> <test>` per wrong case. The rows share the file, its pin
 //! and its one atomic write with the serving list (`awaiting_pending.rs` owns the file; this module owns the rows). A
 //! bump (`--update-awaiting-pending` at a new pin) adds rows; at the same pin that command only deletes them. A case row
-//! put in by hand at the same pin (copied from the check's output) is the one exception of the ratchet. At every pin CI
-//! proves that main gives each added case's wrong value: it runs main's binary on the tree of the pull request and looks
-//! for the same case rows in its output (`tools/contradicted_assumptions.py --added`). So a change of the runtime cannot
-//! record a wrong value it introduces, also not one of an assumption that has a row for another case.
+//! put in by hand at the same pin (copied from the check's output) is the one exception of the ratchet. A `pull_request`
+//! run of CI proves, at every pin, that main gives each added case's wrong value: it runs main's binary, with main's .NET
+//! sidecar, on the tree of the pull request and looks for the same case rows in its output
+//! (`tools/contradicted_assumptions.py --added`). So a change of the runtime cannot record a wrong value it introduces,
+//! also not one of an assumption that has a row for another case.
+//!
+//! A `push` run compares nothing, also not the one of the bump bot's branch `corpus-bump/**`. The rows are compared
+//! before they reach main all the same: the bump lands through a merge train (`docs/agents/workflow.md`), and the
+//! train's pull request runs the step. A person's push to the bot's branch (for a new issue number) runs it too.
 //!
 //! The check fails on a contradicted assumption without a row or without an issue number and on a wrong case without a
 //! row (`problems`), and on a row whose assumption or case is not wrong any more (`check`). That the issue is open and
@@ -58,7 +63,8 @@ pub fn case_row(id: &str, c: &Case) -> String {
     format!("{id} {CASE_WORD} {} {suite} {} {}", c.major, c.codeunit, c.test)
 }
 
-/// A case row read (the test name may hold spaces): `None` when `line` is no case row.
+/// A case row read (the test name may hold spaces): `None` when `line` is no case row. Only a line equal to what
+/// `case_row` writes is read (no `+29`): CI compares the rows as text.
 fn parse_case(line: &str) -> Option<Result<(&str, Case), String>> {
     let (id, rest) = line.split_once(' ')?;
     let rest = rest.strip_prefix(CASE_WORD)?.strip_prefix(' ')?;
@@ -76,6 +82,7 @@ fn parse_case(line: &str) -> Option<Result<(&str, Case), String>> {
     };
     Some(
         case()
+            .filter(|c| !c.test.is_empty() && case_row(id, c) == line)
             .map(|c| (id, c))
             .ok_or_else(|| format!("`{line}` is not `<id> {CASE_WORD} <major> <suite or -> <codeunit> <test>`")),
     )
@@ -276,6 +283,10 @@ mod tests {
             "a contradicted-case 28 - 50100",
             "a contradicted-case x - 50100 T",
             "a contradicted-case 29 iso 50100 T",
+            // Only the form `case_row` writes: `tools/contradicted_assumptions.py` reads no other.
+            "a contradicted-case +29 - 50100 T",
+            "a contradicted-case 29 - 050100 T",
+            "a contradicted-case 29 - 50100 ",
             "c contradicted-case 29 - 50100 T",
             "a contradicted 8",
             "c contradicted x",

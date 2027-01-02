@@ -169,7 +169,7 @@ amendment is in force.
    *How the check does it (built):* the awaiting check records the assumption as `<id> contradicted <issue>` in
    `metrics/awaiting-pending.txt` and fails on one without a row, an issue number or a not-passing line for each wrong
    case. Each wrong case has its own row, `<id> contradicted-case <major> <suite or -> <codeunit> <test>`, written by the
-   tool only at a new pin. For every added case CI builds the base commit, runs its check, with the Microsoft apps, on the
+   tool only at a new pin. For every added case a `pull_request` run of CI builds the base commit, runs its check, with the Microsoft apps, on the
    tree of the pull request, and fails on a case whose wrong value it does not give, or when that build or run breaks. So a
    case row, and no other kind of row, may also come in by hand at the same pin (2027-01-02); the job summary shows how
    many did. Awaited tests of the entry that do not run are listed as serving pending beside the rows. A case

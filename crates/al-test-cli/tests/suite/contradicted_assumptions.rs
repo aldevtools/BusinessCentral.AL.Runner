@@ -385,6 +385,62 @@ fn an_added_case_row_needs_the_same_row_in_the_output_of_main() {
     }
 }
 
+/// A case row the script cannot read is refused, not skipped: a skipped row is never compared with main.
+#[test]
+fn an_unreadable_case_row_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name);
+    std::fs::write(at("base"), "corpus 0\n").unwrap();
+    for row in [
+        "a contradicted-case +29 - 1 T",
+        "a contradicted-case 29 - +1 T",
+        "a contradicted-case 29 - 1",
+        "a contradicted-case",
+    ] {
+        std::fs::write(at("head"), format!("corpus 0\na contradicted 7\n{row}\n")).unwrap();
+        let out = Command::new("python3")
+            .arg("-I")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/contradicted_assumptions.py"))
+            .arg("--added")
+            .args([at("base"), at("head")])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{row}: {out:?}");
+        // On stderr: the CI step captures stdout.
+        assert!(String::from_utf8_lossy(&out.stderr).contains(row), "{row}: {out:?}");
+    }
+}
+
+/// Main's run takes no input that the pull request built: its .NET sidecar is published from the base commit. A publish
+/// that fails ends the step red (the default shell stops at the first failed command), so no row is accepted.
+#[test]
+fn main_runs_with_the_sidecar_of_the_base_commit() {
+    let ci = include_str!("../../../../.github/workflows/ci.yml");
+    let step = &ci[ci.find("name: Main gives the added contradicted cases too").unwrap()..];
+    let step = &step[..step.find("\n\n").unwrap()];
+    let line = |what: &str| {
+        step.lines()
+            .position(|l| l.contains(what))
+            .unwrap_or_else(|| panic!("no `{what}` in {step}"))
+    };
+    let publish = line("dotnet publish \"$RUNNER_TEMP/base/tools/dotnet-sidecar\"");
+    assert!(
+        step.lines()
+            .nth(publish)
+            .unwrap()
+            .contains("-o \"$RUNNER_TEMP/base-sidecar\""),
+        "{step}"
+    );
+    let run = line("--awaiting-assumptions");
+    assert!(publish < run, "{step}");
+    let run = step.lines().nth(run).unwrap();
+    assert!(
+        run.contains("ALRT_DOTNET_SIDECAR=\"$RUNNER_TEMP/base-sidecar/AlDotNetSidecar.dll\" timeout "),
+        "{run}"
+    );
+    assert!(!step.contains("set +e") && !step.contains("shell:"), "{step}");
+}
+
 /// Fail closed: what main's check printed is no proof when its run broke, timed out or had no Microsoft apps.
 #[test]
 fn a_broken_run_of_main_refuses_every_added_case_row() {

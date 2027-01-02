@@ -431,7 +431,7 @@ impl Verdict {
 
     /// Whether the verdict fails the check by itself (ADR-081 amendment 2, point 3): a wrong value no not-passing list
     /// names, or an entry whose cases run nothing. A listed wrong value also needs its row with a `wrong-result` issue
-    /// (`awaiting_contradicted::problem`, asked by `main.rs`). `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
+    /// (`awaiting_contradicted::problems`, asked by `main.rs`). `Remove` changes no test result: `main.rs` `remove` applies it, lists it (`awaiting_pending_removal.rs`)
     /// or, as a dry run, fails. `PendingServe` and `NoOracleCase` keep the entry and do not fail.
     pub fn blocks(&self) -> bool {
         match self {
