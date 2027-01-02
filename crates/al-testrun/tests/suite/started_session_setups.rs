@@ -105,6 +105,11 @@ codeunit 60511 "Asks Later"
 /// Runs [`SOURCE`] with `body` as the later codeunit's first test, in BC's order on the TestRunnerHub. That test carries the
 /// mark of an ask, and the next one, which takes the same answer, does not.
 fn later(body: &str) {
+    later_marks(body, false);
+}
+
+/// As [`later`]; `again`: whether the next test carries the mark.
+fn later_marks(body: &str, again: bool) {
     let app = AppSource {
         id: "main".into(),
         name: "main".into(),
@@ -112,7 +117,6 @@ fn later(body: &str) {
         files: vec![("main.al".into(), SOURCE.replace("LATER_BODY", body))],
     };
     let manifest = Manifest {
-        name: "main".into(),
         publisher: "Me".into(),
         ..Default::default()
     };
@@ -138,7 +142,7 @@ fn later(body: &str) {
         let marks = format!("{:?}", r.assumptions);
         assert_eq!(
             marks.contains("PowerWholeExponentProducts"),
-            r.test != "LaterAgain",
+            r.test != "LaterAgain" || again,
             "{body}: {} {marks}",
             r.test
         );
@@ -158,7 +162,8 @@ fn a_started_session_asks_for_itself_and_the_test_keeps_the_first_answer() {
 /// Once with an open that is served, and once with one that is undone (its subscriber also sleeps).
 #[test]
 fn a_company_open_of_a_started_session_takes_no_answer_of_the_test() {
-    later("Arm(2); Starts(Codeunit::Nothing, 1, 1); Writes(21, 0, 0);");
+    // The rows a served open left carry its marks to the next test too.
+    later_marks("Arm(2); Starts(Codeunit::Nothing, 1, 1); Writes(21, 0, 0);", true);
     later("Arm(2); Arm(3); Starts(Codeunit::Nothing, 0, 0); Writes(21, 0, 0);");
 }
 

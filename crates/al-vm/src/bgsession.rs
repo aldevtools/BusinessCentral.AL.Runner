@@ -297,6 +297,7 @@ impl Session {
         // A failed open of a statement call is measured for the end of a chain: in a company-open subscriber, where it goes up
         // the chain, and in the test itself, which gets the error.
         let chain_end_measured = from_open || !starter_in_background;
+        let moved_setups = self.set_moved_setups_aside();
         let opened = self.run_started_open(value_used, chain_end_measured);
         self.started_open.failed = opened == Opened::Failed;
         // Only the session that the test starts goes on without its subscribers, as on a runner that raises to none.
@@ -349,6 +350,7 @@ impl Session {
         };
         self.started_open.asks = starter_asks;
         self.drop_open_asks(starter_asked);
+        self.put_moved_setups_back(moved_setups);
         let committed_row_version = self.tx.committed_row_version;
         self.singletons = parked.singletons;
         self.si_track = parked.si_track;

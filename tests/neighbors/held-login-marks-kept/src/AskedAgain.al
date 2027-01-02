@@ -2,11 +2,18 @@
 // not measured.
 // "Rolled Back": asked first in a codeunit whose work is rolled back. "Bind Between": asked in the first codeunit, written
 // again after a manual subscriber of the setup event was bound. "Other Company": asked in the first codeunit by a write
-// through ChangeCompany, written again in the session's company. Apart from `held-login-marks`, whose tests fail on main
-// and then stop the later codeunits of its run.
+// through ChangeCompany, written again in the session's company. "Started": asked in the first codeunit, written again by a
+// session StartSession starts, which asks for itself (corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable). Apart
+// from `held-login-marks`, whose tests fail on main and then stop the later codeunits of its run.
 table 78635 "HLM Rolled Back" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78636 "HLM Bind Between" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 78637 "HLM Other Company" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+table 78638 "HLM Started" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+table 78639 "HLM Started Result"
+{
+    fields { field(1; No; Integer) { } field(2; Asks; Integer) { } field(3; Runs; Integer) { } }
+    keys { key(PK; No) { } }
+}
 
 codeunit 78637 "HLM Bound Subs"
 {
@@ -27,6 +34,8 @@ codeunit 78635 "HLM State"
     procedure Asked() begin Asks += 1; end;
     procedure Raised() begin Runs += 1; end;
     procedure Reset() begin Asks := 0; Runs := 0; end;
+    procedure GetAsks(): Integer begin exit(Asks); end;
+    procedure GetRuns(): Integer begin exit(Runs); end;
     procedure Want(WantAsks: Integer; WantRuns: Integer)
     begin
         if (Asks <> WantAsks) or (Runs <> WantRuns) then
@@ -46,7 +55,7 @@ codeunit 78636 "HLM Subs"
     var
         State: Codeunit "HLM State";
     begin
-        if (TableId < 78635) or (TableId > 78637) then
+        if (TableId < 78635) or (TableId > 78638) then
             exit;
         State.Asked();
         OnDatabaseInsert := State.IsLate();
@@ -57,8 +66,26 @@ codeunit 78636 "HLM Subs"
     var
         State: Codeunit "HLM State";
     begin
-        if RecRef.Number in [78635 .. 78637] then
+        if RecRef.Number in [78635 .. 78638] then
             State.Raised();
+    end;
+}
+
+codeunit 78638 "HLM Started Writer"
+{
+    trigger OnRun()
+    var
+        R: Record "HLM Started";
+        Result: Record "HLM Started Result";
+        State: Codeunit "HLM State";
+    begin
+        State.SetLate();
+        R.No := 10 + Result.Count();
+        R.Insert();
+        Result.No := R.No;
+        Result.Asks := State.GetAsks();
+        Result.Runs := State.GetRuns();
+        Result.Insert();
     end;
 }
 
@@ -73,17 +100,19 @@ codeunit 78640 "HLM A First"
     var
         Between: Record "HLM Bind Between";
         Other: Record "HLM Other Company";
+        Started: Record "HLM Started";
         Company: Record Company;
         State: Codeunit "HLM State";
     begin
         State.Reset();
         Between.Insert();
-        State.Want(1, 0);
+        Started.Insert();
+        State.Want(2, 0);
         Company.Name := 'HLM OTHER';
         Company.Insert();
         Other.ChangeCompany(Company.Name);
         Other.Insert();
-        State.Want(2, 0);
+        State.Want(3, 0);
         Commit();
         State.SetLate();
     end;
@@ -147,5 +176,40 @@ codeunit 78643 "HLM D Later"
         R.No := 1;
         R.Insert();
         State.Want(1, 1);
+    end;
+}
+
+codeunit 78644 "HLM E Starts"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure StartedSession_Insert()
+    var
+        Result: Record "HLM Started Result";
+        Id: Integer;
+    begin
+        StartSession(Id, Codeunit::"HLM Started Writer");
+        Result.Get(10);
+        if (Result.Asks <> 1) or (Result.Runs <> 1) then
+            Error('asks %1, runs %2', Result.Asks, Result.Runs);
+    end;
+
+    [Test]
+    procedure StartedSession_InsertAfterTheTestsOwn()
+    var
+        R: Record "HLM Started";
+        Result: Record "HLM Started Result";
+        Id: Integer;
+    begin
+        R.No := 1;
+        R.Insert();
+        Commit();
+        StartSession(Id, Codeunit::"HLM Started Writer");
+        Result.Get(11);
+        if Result.Runs <> 1 then
+            Error('runs %1', Result.Runs);
     end;
 }

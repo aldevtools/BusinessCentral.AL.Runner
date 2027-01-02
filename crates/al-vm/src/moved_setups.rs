@@ -14,6 +14,9 @@
 //! company, of one whose work is rolled back, and after a manual subscriber of the setup was bound or unbound, is not
 //! measured.
 //!
+//! A session `StartSession` starts is not the session of the test codeunits: no moved answer stands in its company open or its
+//! codeunit, and the test's session goes on with the moved answers afterwards (`Session::set_moved_setups_aside`).
+//!
 //! Entry points: `Session::begin_setup_moves`, `Session::global_setups_to_move`, `Session::adopt_setups`.
 
 use crate::Session;
@@ -39,27 +42,90 @@ pub(crate) struct SetupMoves {
 enum Known {
     /// The codeunit's code asked. `marks`: what the ask rests on. `rollbacks`: `Session::rollbacks` then.
     Asked { marks: HitBits, rollbacks: u64 },
-    /// An earlier codeunit's session asked, and no write of this one took the answer yet. `marks`: what that ask rests on.
-    /// `own`: the answer this session's login got, which it stands in for.
-    Waiting { marks: HitBits, own: Option<GlobalSetup> },
-    /// As `Waiting`, and a write took the answer.
-    Taken { marks: HitBits },
+    /// An earlier codeunit's session asked. `marks`: what that ask rests on. `own`: the answer this session's login got, which
+    /// it stands in for. `taken`: a write of this session took it.
+    Moved {
+        marks: HitBits,
+        own: Option<GlobalSetup>,
+        taken: bool,
+    },
+}
+
+/// A moved setup of a table that a started session does not see ([`Session::set_moved_setups_aside`]).
+pub(crate) struct SetAside {
+    table: usize,
+    setup: GlobalSetup,
+    known: Known,
 }
 
 impl SetupMoves {
-    /// The session takes the setup of `table` again. The first take of a moved answer carries the marks of its ask, as the
-    /// ask it stands in for would; a later one does not, as after an ask of this session.
-    pub(crate) fn taken(&mut self, table: usize) {
-        if let Some(known) = self.known.get_mut(&table)
-            && let Known::Waiting { marks, .. } = *known
-        {
-            *known = Known::Taken { marks };
-            al_builtins::assumptions::add_hit_bits(marks);
+    /// Notes a take of the setup of `table`, and gives the marks of its ask when it is the first take of a moved answer.
+    fn first_take(&mut self, table: usize) -> Option<HitBits> {
+        match self.known.get_mut(&table) {
+            Some(Known::Moved { marks, taken, .. }) if !*taken => {
+                *taken = true;
+                Some(*marks)
+            }
+            _ => None,
         }
     }
 }
 
 impl Session {
+    /// The session takes `setup`, the one it holds for `table`. The first take of a moved answer carries what the ask it
+    /// stands in for would: its marks, and what it read of the held login as [`Session::carry_ask_marks`] says. A later take
+    /// is one after an ask of this session ([`Session::reads_again`]).
+    pub(crate) fn setup_taken(&mut self, table: usize, setup: &GlobalSetup) {
+        let Some(marks) = self.events.setup_moves.first_take(table) else {
+            return self.reads_again(&setup.uses, &setup.held);
+        };
+        al_builtins::assumptions::add_hit_bits(marks);
+        let ((), held) = self.held_reads_in(|s| s.reads_again(&setup.uses, &setup.held));
+        self.carry_ask_marks(&held);
+    }
+
+    /// Before the company open of a session `StartSession` starts: BC asks once per table and session
+    /// (corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerTable), so that session takes no moved answer. It finds what this
+    /// one's login asked, as where no answer moved.
+    pub(crate) fn set_moved_setups_aside(&mut self) -> Vec<SetAside> {
+        let setups = &mut self.events.global_setups;
+        let known = &mut self.events.setup_moves.known;
+        let moved: Vec<usize> = (known.iter())
+            .filter(|(_, k)| matches!(k, Known::Moved { .. }))
+            .map(|(table, _)| *table)
+            .collect();
+        (moved.into_iter())
+            .filter_map(|table| {
+                let setup = setups.remove(&table)?;
+                let known = known.remove(&table)?;
+                if let Known::Moved { own: Some(own), .. } = &known {
+                    setups.insert(table, own.clone());
+                }
+                Some(SetAside { table, setup, known })
+            })
+            .collect()
+    }
+
+    /// The started session ended: the moved answers stand again, in place of what it asked. Where its codeunit asked, that
+    /// ask's answer would have stood for the starting test's later writes, so the moved one counts as taken by that test. A
+    /// bind in the started session ends the moves as [`Session::binding_ends_setup_moves`] does.
+    pub(crate) fn put_moved_setups_back(&mut self, aside: Vec<SetAside>) {
+        for SetAside { table, setup, known } in aside {
+            let Known::Moved { own, taken, .. } = &known else {
+                continue;
+            };
+            if !taken && self.events.setup_moves.bound {
+                continue;
+            }
+            let asked = !taken && own.is_none() && self.events.global_setups.contains_key(&table);
+            self.events.global_setups.insert(table, setup.clone());
+            self.events.setup_moves.known.insert(table, known);
+            if asked {
+                self.setup_taken(table, &setup);
+            }
+        }
+    }
+
     /// The login ended and the codeunit's own code follows.
     pub fn begin_setup_moves(&mut self) {
         self.events.setup_moves.own_asks = self.hub_disabled;
@@ -89,7 +155,7 @@ impl Session {
             .filter_map(|(table, known)| {
                 let marks = match *known {
                     Known::Asked { rollbacks, .. } if !committed(rollbacks) => return None,
-                    Known::Asked { marks, .. } | Known::Waiting { marks, .. } | Known::Taken { marks } => marks,
+                    Known::Asked { marks, .. } | Known::Moved { marks, .. } => marks,
                 };
                 Some((*table, (self.events.global_setups.get(table)?.clone(), marks)))
             })
@@ -111,7 +177,8 @@ impl Session {
                 first.held.add_marks(own.held.marks());
             }
             self.events.global_setups.insert(table, first);
-            (self.events.setup_moves.known).insert(table, Known::Waiting { marks, own });
+            let taken = false;
+            (self.events.setup_moves.known).insert(table, Known::Moved { marks, own, taken });
         }
     }
 
@@ -122,12 +189,15 @@ impl Session {
             return;
         }
         self.events.setup_moves.bound = true;
-        for (table, known) in std::mem::take(&mut self.events.setup_moves.known) {
-            if let Known::Waiting { own, .. } = known {
-                self.events.global_setups.remove(&table);
-                self.events.global_setups.extend(own.map(|own| (table, own)));
-            }
-        }
+        let setups = &mut self.events.global_setups;
+        self.events.setup_moves.known.retain(|table, known| {
+            let Known::Moved { own, taken: false, .. } = known else {
+                return true;
+            };
+            setups.remove(table);
+            setups.extend(own.take().map(|own| (*table, own)));
+            false
+        });
     }
 
     /// Whether an instance of a manual subscriber of the setup is bound.
@@ -146,5 +216,32 @@ impl Session {
                     *publisher == events.global_key && [SETUP_ASK, SETUP_MASK].contains(event)
                 })
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_builtins::assumptions::{Assumption, add_hit_bits, take_hit_bits};
+
+    /// A moved answer whose first taker is a runner step (a test codeunit's OnRun that deletes) leaves the held login's marks
+    /// off, as an ask made there does (`Session::carry_ask_marks`): no test reads the answer. A test's own take carries them.
+    #[test]
+    fn a_first_take_in_a_runner_step_leaves_the_marks_of_the_held_login_to_a_test_that_takes_it() {
+        let l = al_testkit::compile("codeunit 50100 C { }");
+        let mut s = Session::new(crate::Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        take_hit_bits();
+        let login = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+        let of_ask = HitBits::EMPTY.with(Assumption::ClearSharedCodeunit);
+        let ((), held) = s.held_reads_in(|_| add_hit_bits(login));
+        let setup = GlobalSetup {
+            held,
+            ..Default::default()
+        };
+        s.adopt_setups([(0, (setup.clone(), of_ask))].into());
+        s.in_runner_step(|s| s.setup_taken(0, &setup));
+        assert_eq!(take_hit_bits(), of_ask);
+        s.setup_taken(0, &setup);
+        assert_eq!(take_hit_bits(), login);
     }
 }

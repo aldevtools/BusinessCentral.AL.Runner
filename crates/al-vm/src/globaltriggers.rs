@@ -162,8 +162,7 @@ impl Session {
     pub(crate) fn global_setup(&mut self, t: &TableDef) -> Result<GlobalSetup, Signal> {
         let table = t.object as usize;
         if let Some(s) = self.events.global_setups.get(&table).cloned() {
-            self.events.setup_moves.taken(table);
-            self.reads_again(&s.uses, &s.held);
+            self.setup_taken(table, &s);
             return Ok(s);
         }
         // A subscriber that writes the table it is asked about sees the table as not enabled.
