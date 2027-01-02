@@ -1,9 +1,10 @@
-# gate: al-vm/src/pages/part_row_at_host_action.rs, read_part_rows_before_action and served_client_row
+# gate: al-vm/src/pages/part_row_at_host_action.rs, read_part_rows_before_action and client_row_reads
 client row at the action	cells	2|3|10|20
 host action before the set	rule
 Rec left on at the set	rule
 Update calls of the set	cells	one false|none|one true|two
-host Update in the action	cells	alone, save or not
-set without an action	cells	later set, Rec on the first row|later set, Rec below, one false
+host Update in the action	cells	alone, save or not|twice|with a fill|with an Update of the part|with the row removed|then an error
+set without an action	cells	first set|later set, Rec on the first row|later set, Rec below, one false|later set, other Update calls
 rows down to the kept row after the action	cells	unchanged
-part Update calls in the action	cells	none|one false|two false|one true
+part Update calls in the action	cells	none|one false|two false|one true|two with a true, Rec on the kept row
+rows in all, with a fill	cells	25 to 25|25 to 3
