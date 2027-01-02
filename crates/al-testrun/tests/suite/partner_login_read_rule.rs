@@ -186,6 +186,140 @@ fn a_login_whose_code_can_change_more_than_storage() {
     assert_eq!(ran, Vec::<String>::new());
 }
 
+/// The steps of `steps` with which the codeunit is served, with the further objects `more` of the login's app and
+/// `microsoft` of Microsoft's: each runs in a codeunit that the login runs from the 50th on, with the variables `vars`.
+fn served<'a>(microsoft: &str, more: &str, vars: &str, steps: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let login = from_the_50th("Codeunit.Run(Codeunit::Does);");
+    (steps.into_iter())
+        .filter_map(|step| {
+            let more = format!("{more} codeunit 60925 Does {{ trigger OnRun() var {vars} begin {step} end; }}");
+            let test = format!("Subtype = Test; [Test] procedure A1() var T: Text; N: Integer; begin {NO_READ} end;");
+            let got = run_beside(microsoft, &more, "", &login, &test, &RunOptions::default());
+            let got = got.results()[0].outcome.clone();
+            (!matches!(&got, Outcome::NotRun(why) if why.contains(NOT_RUN))).then(|| format!("{step}: {got:?}"))
+        })
+        .collect()
+}
+
+/// A SingleInstance codeunit keeps what its globals hold, also behind a reference: whatever route the login code takes to
+/// a procedure of one that has a global, the codeunit is not run.
+#[test]
+fn a_login_that_reaches_a_single_instance_codeunit_with_state() {
+    let more = "interface IAdd { procedure Inc(); }
+        codeunit 60940 Cell implements IAdd { var V: Text; procedure Inc() begin V += 'x'; end; }
+        codeunit 60941 Take { procedure Cell(C: Codeunit Cell) begin C.Inc(); end; procedure Face(I: Interface IAdd) begin I.Inc(); end;
+            procedure Items(L: List of [Text]) begin L.Add('x'); end; procedure Dict(D: Dictionary of [Text, Text]) begin D.Set('x', 'x'); end;
+            procedure Json(J: JsonObject) begin J.Add('x', 1); end; procedure Build(B: TextBuilder) begin B.Append('x'); end; }
+        codeunit 60942 Memo implements IAdd { SingleInstance = true;
+            var C: Codeunit Cell; I: Interface IAdd; L: List of [Text]; D: Dictionary of [Text, Text]; J: JsonObject; B: TextBuilder; V: Text;
+            procedure Inc() begin V += 'x'; end;
+            procedure Size(): Integer begin exit(StrLen(V)); end;
+            procedure InCell() begin C.Inc(); end; procedure InFace() begin I.Inc(); end; procedure InItems() begin L.Add('x'); end;
+            procedure InDict() begin D.Set('x', 'x'); end; procedure InJson() begin J.Add('x', 1); end; procedure InBuild() begin B.Append('x'); end;
+            procedure GetCell(): Codeunit Cell begin exit(C); end; procedure GetFace(): Interface IAdd begin exit(I); end;
+            procedure GetItems(): List of [Text] begin exit(L); end; procedure GetDict(): Dictionary of [Text, Text] begin exit(D); end;
+            procedure GetJson(): JsonObject begin exit(J); end; procedure GetBuild(): TextBuilder begin exit(B); end;
+            procedure GiveCell() var T: Codeunit Take; begin T.Cell(C); end; procedure GiveFace() var T: Codeunit Take; begin T.Face(I); end;
+            procedure GiveItems() var T: Codeunit Take; begin T.Items(L); end; procedure GiveDict() var T: Codeunit Take; begin T.Dict(D); end;
+            procedure GiveJson() var T: Codeunit Take; begin T.Json(J); end; procedure GiveBuild() var T: Codeunit Take; begin T.Build(B); end; }
+        codeunit 60943 RunMemo { SingleInstance = true; var V: Text; trigger OnRun() begin V := 'x'; end; }";
+    let vars = "M: Codeunit Memo; C: Codeunit Cell; I: Interface IAdd; L: List of [Text]; D: Dictionary of [Text, Text];
+        J: JsonObject; B: TextBuilder; N: Integer;";
+    let ran = served(
+        "",
+        more,
+        vars,
+        [
+            "M.InCell();",
+            "M.InFace();",
+            "M.InItems();",
+            "M.InDict();",
+            "M.InJson();",
+            "M.InBuild();",
+            "C := M.GetCell(); C.Inc();",
+            "I := M.GetFace(); I.Inc();",
+            "L := M.GetItems(); L.Add('x');",
+            "D := M.GetDict(); D.Set('x', 'x');",
+            "J := M.GetJson(); J.Add('x', 1);",
+            "B := M.GetBuild(); B.Append('x');",
+            "M.GiveCell();",
+            "M.GiveFace();",
+            "M.GiveItems();",
+            "M.GiveDict();",
+            "M.GiveJson();",
+            "M.GiveBuild();",
+            "N := M.Size();",
+            "M.Inc();",
+            "I := M; I.Inc();",
+            "Codeunit.Run(60943);",
+        ],
+    );
+    assert_eq!(ran, Vec::<String>::new());
+}
+
+/// The code that a statement of the login sets off without a call: the subscribers of both validate events (of the app's
+/// own table, a Microsoft table, a temporary record), Microsoft's subscribers, a page. Another session is not followed.
+#[test]
+fn a_login_whose_statements_set_off_other_code() {
+    let hears = |id: u32, table: &str, event: &str| {
+        format!(
+            "codeunit {id} H{id} {{ [EventSubscriber(ObjectType::Table, Database::{table}, '{event}', 'V', false, false)]
+                local procedure G() var M: Codeunit Memo; begin M.Put('x'); end; }}"
+        )
+    };
+    let table = |id: u32, name: &str| {
+        format!("table {id} {name} {{ fields {{ field(1; K; Code[10]) {{ }} field(2; V; Integer) {{ }} }} }}")
+    };
+    let memo = "codeunit 60920 Memo { SingleInstance = true; var V: Text; procedure Put(X: Text) begin V := X; end; }
+        page 60948 Card { trigger OnOpenPage() var L: List of [Text]; begin L.Add('x'); end; }
+        codeunit 60949 Quiet { trigger OnRun() begin end; }";
+    let tables = [table(60944, "OwnBefore"), table(60945, "OwnAfter")].concat();
+    let heard = [
+        hears(60946, "OwnBefore", "OnBeforeValidateEvent"),
+        hears(60947, "OwnAfter", "OnAfterValidateEvent"),
+        hears(60950, "MsBefore", "OnBeforeValidateEvent"),
+        hears(60951, "MsAfter", "OnAfterValidateEvent"),
+    ]
+    .concat();
+    let microsoft = [
+        &table(90, "MsBefore"),
+        &table(91, "MsAfter"),
+        "codeunit 92 MsPub { procedure Go() begin OnGo(); end; [IntegrationEvent(false, false)] local procedure OnGo() begin end; }
+        codeunit 93 MsMemo { SingleInstance = true; var V: Text;
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::MsPub, 'OnGo', '', false, false)] local procedure G() begin V += 'x'; end; }",
+    ]
+    .concat();
+    let vars = "OB: Record OwnBefore; OA: Record OwnAfter; MB: Record MsBefore; MA: Record MsAfter;
+        TB: Record OwnBefore temporary; TA: Record OwnAfter temporary; P: Codeunit MsPub; N: Integer;";
+    let ran = served(
+        &microsoft,
+        &[memo, &tables, &heard].concat(),
+        vars,
+        [
+            "OB.Validate(V, 1);",
+            "OA.Validate(V, 1);",
+            "MB.Validate(V, 1);",
+            "MA.Validate(V, 1);",
+            "TB.Validate(V, 1);",
+            "TA.Validate(V, 1);",
+            "P.Go();",
+            "Page.Run(60948);",
+            "if Session.StartSession(N, 60949) then;",
+        ],
+    );
+    assert_eq!(ran, Vec::<String>::new());
+}
+
+/// What does not last: a codeunit that is not SingleInstance, one that is and has no variable, a Validate that nothing hears.
+#[test]
+fn a_login_whose_code_reaches_nothing_that_lasts() {
+    let more = "codeunit 60920 Plain { var V: Text; L: List of [Text]; procedure Put(X: Text) begin V := X; L.Add(X); end; }
+        codeunit 60921 Single { SingleInstance = true; var Lbl: Label 'a'; procedure Put(X: Text): Text begin exit(X + Lbl); end; }";
+    let steps = ["P.Put('x');", "S.Put('x');", "R.Validate(V, 1);"];
+    let ran = served("", more, "P: Codeunit Plain; S: Codeunit Single; R: Record Row;", steps);
+    assert_eq!(ran, steps.map(|s| format!("{s}: Pass")));
+}
+
 /// What the login code changes only for itself: a filter in another group, a list.
 #[test]
 fn a_login_whose_code_changes_only_storage_and_its_own_variables() {
