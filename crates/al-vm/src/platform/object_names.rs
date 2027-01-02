@@ -57,15 +57,12 @@ pub(super) fn long_cds_table(o: &ObjectHead) -> bool {
 /// Whether "Object Caption" of the kinds of [`CUT_CAPTION_KINDS`] holds the whole name on the version of `engine`
 /// (corpus-pr3162:"Test Long Object Names"/TwoEnumsWithTheSameFirst30CharactersAreTwoEqualNames).
 pub(super) fn full_captions(engine: &Engine) -> bool {
-    al_version::gate_on(
-        engine.target.as_ref(),
-        al_version::Gate::ObjectCaptionFullAndInterfaceRowsFrom29,
-    )
+    al_version::gate_on(engine.target.as_ref(), al_version::Gate::ObjectCaptionFullFrom29)
 }
 
-/// "Object Caption" of `o`, `full` as [`full_captions`] says.
+/// "Object Caption" of `o`, `full` as [`full_captions`] says. No non-ASCII name is measured, so such a name stays cut.
 pub(super) fn object_caption(o: &ObjectHead, full: bool) -> Value {
-    match (cuts_caption(o), full) {
+    match (cuts_caption(o), full && o.name.is_ascii()) {
         (true, true) => Value::Text(o.name.clone().into()),
         (true, false) => cut(&o.name),
         (false, _) => caption_value(o, 249),
