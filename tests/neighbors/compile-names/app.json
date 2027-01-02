@@ -3,6 +3,7 @@
  "version": "1.0.0.0",
  "platform": "1.0.0.0",
  "runtime": "16.0",
+ "target": "OnPrem",
  "features": [
   "NoImplicitWith"
  ],

@@ -1496,6 +1496,9 @@ fn marked_text(v: &Value) -> Option<&str> {
 /// inside `'A' .. 'Z'`: corpus:"LT AX Code Compare"/InRange_CodeAndTextMixedCase, InRange_CodeAndTextMixedCase). Char values compare by
 /// number (`'K' in ['a' .. 'z']` is No, `char-range-upper`). Other pairs as [`compare`].
 pub fn range_end(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    if let Some((l, r)) = crate::conv::text_constant::operands_as_before(l, r) {
+        return range_end(op, &l, &r);
+    }
     match crate::unknown_number::compare(op, l, r) {
         Some(certain) => Ok(certain),
         None => compare_range_end(l, r).map(|o| op.holds(o)),
@@ -1607,6 +1610,11 @@ pub fn compare(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         (V::Unknown(a), V::Unknown(b)) if a == b => return Ok(Ordering::Equal),
         (V::Unknown(why), _) | (_, V::Unknown(why)) => return Err(Signal::unsupported(why.to_string())),
         (V::SqlCount(_), _) | (_, V::SqlCount(_)) => return crate::sqlcount::order(l, r),
+        (V::TextConst(..), _) | (_, V::TextConst(..))
+            if let Some((l, r)) = crate::conv::text_constant::operands_as_before(l, r) =>
+        {
+            return compare(&l, &r);
+        }
         (V::PlaceholderSize(_), _) | (_, V::PlaceholderSize(_)) => {
             return crate::placeholder_output::size_order(l, r);
         }

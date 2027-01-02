@@ -215,18 +215,28 @@ pub(super) fn strsubstno(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [V
 /// refused: it may fall back through a parent culture, so not even its ENU text or a single text is pinned there.
 pub(super) fn textconst_text(language: i32, args: &[Value]) -> Result<Value, Signal> {
     const KNOWN: [(&str, i32); 3] = [("ENU", 1033), ("DEU", 1031), ("FRA", 1036)];
-    // An ENU then DAN TextConst read in 1030 takes its DAN text; no other list is read in 1030.
+    // An ENU then DAN TextConst read in 1030 takes its DAN text, read from the variable
+    // (corpus-pr3238:"TextConst Variant Lang Tests"/TextMadeFromTextConst_KeepsItsLanguage) or from a Variant that holds it
+    // (corpus-pr3238:"TextConst Variant Lang Tests"/Variant_FollowsTheLanguageOfTheRead). Measured with two texts that are
+    // not empty; no other list is read in 1030.
     if language == 1030
-        && let [Value::Text(enu), _, Value::Text(dan), Value::Text(text)] = args
+        && let [
+            Value::Text(enu),
+            Value::Text(first),
+            Value::Text(dan),
+            Value::Text(text),
+        ] = args
         && enu == "ENU"
         && dan == "DAN"
+        && !first.is_empty()
+        && !text.is_empty()
     {
         assume(Assumption::TextConstantIntoVariant);
         return Ok(Value::Text(text.clone()));
     }
     if !KNOWN.iter().any(|(_, id)| *id == language) {
         return unsupported(format!(
-            "a TextConst read in language {language}: only 1033, 1031 and 1036 are pinned (docs/probes-needed.md \"TextConst\")"
+            "a TextConst read in language {language}: only 1033, 1031 and 1036, and 1030 for an ENU and a DAN text, are measured (docs/probes-needed.md \"TextConst\")"
         ));
     }
     let mut texts = Vec::new();

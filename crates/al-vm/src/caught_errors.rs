@@ -31,7 +31,8 @@ use crate::Session;
 /// Pinned for an Option (OptionVarMemberlessHeard.al:360-375), assumed for the types listed here (`subscriber-error-keeps-var-writes`).
 /// An array and a record share their writes with the subscriber already; any other type keeps `had`.
 pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
-    use al_builtins::library_kind::LibraryKind as Kind;
+    use al_builtins::{conv::text_constant::as_before, library_kind::LibraryKind as Kind};
+    let (v, had) = (&as_before(v.clone()), &as_before(had.clone()));
     // A handle is written when the subscriber assigned another one; a write into the same one the caller has already.
     let written = match (v, had) {
         (Value::Option(..) | Value::CaptionedOption(_), _) => return true,

@@ -577,6 +577,9 @@ impl Session {
         // Both are set for this call only (`exec/run.rs`): taken before any early return, so no later call reads them.
         let result_ty = self.dotnet.result_ty.take();
         let al_datetime_args = std::mem::take(&mut self.dotnet.al_datetime_args);
+        for v in &mut values {
+            *v = al_builtins::conv::text_constant::as_before(std::mem::replace(v, Value::Null));
+        }
         // `[RunOnClient]` bookkeeping, not a .NET call: it leaves the null-string flag of the value it passes on.
         match op {
             ir::DotNetOp::ClientNull => return Ok(run_on_client_null()),

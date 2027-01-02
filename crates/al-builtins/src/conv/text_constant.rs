@@ -69,6 +69,23 @@ pub(crate) fn held(args: &[Value]) -> Result<Value, Signal> {
     }
 }
 
+/// `v` for a reader that looks at the kind of the value without [`read`]: a `TextConstFrom::WasText` value is the Text
+/// it was, any other value is itself. Callers: `Variant.Into#1`, [`operands_as_before`], and in al-vm a .NET argument, an append
+/// (`append_finish`), a report column and the write of a subscriber that raised.
+pub fn as_before(v: Value) -> Value {
+    match v {
+        Value::TextConst(text, TextConstFrom::WasText(_)) => Value::Text(text),
+        v => v,
+    }
+}
+
+/// The operands of a comparison that is no operator (`in`, `case`, `ops::compare` and `ops::range_end`), each
+/// [`as_before`]; `None` when neither changes.
+pub(crate) fn operands_as_before(l: &Value, r: &Value) -> Option<(Value, Value)> {
+    let was_text = |v: &Value| matches!(v, Value::TextConst(_, TextConstFrom::WasText(_)));
+    (was_text(l) || was_text(r)).then(|| (as_before(l.clone()), as_before(r.clone())))
+}
+
 /// `v` as `reader` gets it: the value itself unless it is a TextConstant (see the module).
 pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     // Into another Variant it stays a TextConstant: the copy keeps the kind (`AllFlags(V)`, corpus:"LT VaM Is Matrix"/Simple_Kinds).
@@ -132,8 +149,10 @@ pub fn read_arguments(
     let reads_text = super::option_field_variant::reads_text(name);
     for (i, a) in args.iter_mut().enumerate() {
         // A TextConst with more than one language reads in the language in force at this read
-        // (corpus-pr3238:"TextConst Variant Lang Tests").
+        // (corpus-pr3238:"TextConst Variant Lang Tests"). `Clear(V)` reads no text. An operator does not come here: it
+        // reads the text taken at the assignment.
         match a {
+            _ if name == "System.Clear#1" => {}
             Value::TextConst(text, TextConstFrom::Languages(texts)) => {
                 *text = crate::native::textconst_in(ctx.language(), texts)?;
             }
